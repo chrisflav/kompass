@@ -787,6 +787,113 @@ describe("submission flow — Erstattung", () => {
   });
 });
 
+describe("submission flow — Erstattung", () => {
+  it("commits a chosen allowance recipient and shows the payout preview", async () => {
+    flowReturns();
+    detailReturns({ real_staff_count: 2, allowance_per_yl: 40, total_allowance: 0 });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
+
+    expect(await screen.findByText("Voraussichtliche Auszahlung")).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: /^Aufwandsentschädigung an/ }),
+    );
+    await user.click(dropdown().getByRole("button", { name: "Hannah Beckers" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ allowance_to_ids: [7] });
+  });
+
+  it("commits the chosen subsidy and LJP recipients separately", async () => {
+    flowReturns();
+    detailReturns({ real_staff_count: 2, allowance_per_yl: 40 });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
+
+    await user.click(
+      await screen.findByRole("button", { name: /^Fahrt- und Übernachtungszuschuss an/ }),
+    );
+    await user.click(dropdown().getByRole("button", { name: "Hannah Beckers" }));
+    await waitFor(() => expect(patched).toMatchObject({ subsidy_to_id: 7 }));
+
+    patched = null;
+    await user.click(screen.getByRole("button", { name: /^LJP-Beitrag an/ }));
+    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await waitFor(() => expect(patched).toMatchObject({ ljp_to_id: 9 }));
+  });
+
+  it("clears a recipient back to niemand", async () => {
+    flowReturns();
+    detailReturns({
+      real_staff_count: 2,
+      allowance_per_yl: 40,
+      subsidy_to: { id: 7, name: "Hannah Beckers" },
+    });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
+
+    await user.click(
+      await screen.findByRole("button", { name: /^Fahrt- und Übernachtungszuschuss an/ }),
+    );
+    await user.click(dropdown().getByRole("button", { name: "— niemand —" }));
+    await waitFor(() => expect(patched).toMatchObject({ subsidy_to_id: null }));
+  });
+
+  it("commits the night cost once typing settles", async () => {
+    flowReturns();
+    detailReturns({ real_staff_count: 2, allowance_per_yl: 40 });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
+
+    const input = await screen.findByLabelText(/^Preis pro Übernachtung/);
+    await user.clear(input);
+    await user.type(input, "15");
+
+    await waitFor(() => expect(patched).not.toBeNull(), { timeout: 2000 });
+    expect(patched).toMatchObject({ night_cost: 15 });
+  });
+
+  it("says there are no youth leaders to pick for a trip without any", async () => {
+    flowReturns([{ id: 3, code: "F26-01", name: "Skifreizeit" }]);
+    server.use(
+      http.get(api("/api/members/excursions/3"), () =>
+        HttpResponse.json({ ...EXCURSION_DETAIL, jugendleiter: [] }),
+      ),
+    );
+    detailReturns({ real_staff_count: 0 });
+    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
+
+    await user.click(
+      await screen.findByRole("button", { name: /^Aufwandsentschädigung an/ }),
+    );
+    expect(screen.getByText("Diese Fahrt hat keine Jugendleiter*innen.")).toBeInTheDocument();
+  });
+});
+
 describe("submission flow — Abschluss", () => {
   const READY = {
     bills: [
@@ -1371,6 +1478,20 @@ describe("review pipeline", () => {
     await waitFor(() => expect(patched).toEqual({ ledger_id: 2 }));
   });
 
+  it("reverts an optimistic account assignment once the server refuses it", async () => {
+    server.use(
+      http.patch(api("/api/finance/transactions/20"), () =>
+        HttpResponse.json({ detail: "Ungültiges Konto." }, { status: 422 }),
+      ),
+    );
+    const { user } = openStage("bookings", {}, [{ ...TRANSACTION, ledger: null }]);
+
+    await screen.findByText("Fahrtkosten");
+    await user.click(document.querySelector(".ss-trigger") as HTMLElement);
+    await user.click(dropdown().getByRole("button", { name: "Sektionskonto" }));
+    expect(await screen.findByText("Ungültiges Konto.")).toBeInTheDocument();
+  });
+
   it("opens the account dropdown outside the scrolling table", async () => {
     const { user } = openStage("bookings", {}, [{ ...TRANSACTION, ledger: null }]);
     await screen.findByText("Fahrtkosten");
@@ -1516,6 +1637,25 @@ describe("review pipeline", () => {
     expect(screen.getByText(/1 Buchung\(en\) ohne QR-Code/)).toBeInTheDocument();
   });
 
+  it("says when a booking has no IBAN at all, not merely an invalid one", async () => {
+    openStage("payout", {}, [{ ...TRANSACTION, code: "", iban: "", iban_valid: false }]);
+
+    const row = (await screen.findByText("Mila Nowak")).closest(".payout-row") as HTMLElement;
+    expect(within(row).getByText("keine IBAN hinterlegt")).toBeInTheDocument();
+    expect(within(row).queryByText("ungültig")).not.toBeInTheDocument();
+  });
+
+  it("says a confirmed statement is already paid out, without the acknowledgement gate", async () => {
+    openStage("payout", { confirmed: true, status: 2, status_display: "Bezahlt" }, [TRANSACTION]);
+
+    expect(
+      await screen.findByText("Diese Abrechnung ist bereits ausgezahlt."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/Ich habe die aufgeführten Überweisungen ausgeführt/),
+    ).not.toBeInTheDocument();
+  });
+
   it("refuses to confirm until the transfers are acknowledged", async () => {
     const { user } = openStage("payout", {}, [TRANSACTION]);
     await screen.findByText("Mila Nowak");
@@ -1658,5 +1798,18 @@ describe("statement detail — submitted and confirmed", () => {
     );
     await user.click(screen.getByRole("button", { name: "Bestätigung aufheben" }));
     expect(await screen.findByText("Wirklich zurücksetzen?")).toBeInTheDocument();
+  });
+
+  it("groups two or more workflow actions into an Aktionen menu", async () => {
+    // Confirmed but, unusually, not (yet) marked submitted: both "Bestätigung
+    // aufheben" and "Löschen" apply, so there are two actions to group.
+    detailReturns({ confirmed: true, submitted: false });
+    const { user } = renderRoute("/kompass/finance/statements/1");
+
+    const menu = await screen.findByRole("button", { name: "Aktionen ▾" });
+    expect(screen.queryByRole("button", { name: "Bestätigung aufheben" })).not.toBeInTheDocument();
+    await user.click(menu);
+    expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 });
