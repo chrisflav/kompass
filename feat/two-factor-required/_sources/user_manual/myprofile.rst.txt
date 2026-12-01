@@ -94,8 +94,8 @@ vorschreibt, auch wenn eine andere ihn nicht vorschreibt; sonst gilt die Voreins
 Sektion. Wer andere davon ausnehmen will, braucht dieselben Rechte wie zum Zurücksetzen ihrer
 Zwei-Faktor-Authentifizierung; das eigene Konto kann nur eine Administrator*in ausnehmen.
 
-Wird ein Faktor entfernt oder deine Zwei-Faktor-Authentifizierung zurückgesetzt, bekommst du
-eine E-Mail. Warst du das nicht, melde dich bitte sofort.
+Wird ein Faktor hinzugefügt oder entfernt oder deine Zwei-Faktor-Authentifizierung zurückgesetzt,
+bekommst du eine E-Mail. Warst du das nicht, melde dich bitte sofort.
 
 .. note::
    Nach fünf Fehlversuchen sperrt Kompass die Anmeldung mit zweitem Faktor für 15 Minuten, bei
