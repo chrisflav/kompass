@@ -325,6 +325,19 @@ Deine JDAV {SEKTION}""".format(SEKTION=SEKTION, RESPONSIBLE_MAIL=RESPONSIBLE_MAI
 )
 
 
+TWO_FACTOR_ADDED_TEXT = get_text(
+    "two_factor_added",
+    default="""Hallo {{name}},
+
+zu deinem Kompass-Konto wurde am {{time}} der zweite Faktor „{{factor}}“ hinzugefügt.
+{{tokens}}
+Warst du das nicht? Wende dich sofort an die Administration: {RESPONSIBLE_MAIL}.
+
+Viele Grüße
+Deine JDAV {SEKTION}""".format(SEKTION=SEKTION, RESPONSIBLE_MAIL=RESPONSIBLE_MAIL),
+)
+
+
 TWO_FACTOR_RESET_TEXT = get_text(
     "two_factor_reset",
     default="""Hallo {{name}},

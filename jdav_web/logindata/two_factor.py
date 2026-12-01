@@ -43,6 +43,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_refresh_token_model
 from webauthn import generate_authentication_options
@@ -320,6 +321,50 @@ def revoke_other_tokens(user, keep):
     get_access_token_model().objects.filter(user=user, personal__isnull=True).exclude(
         pk=getattr(keep, "pk", None)
     ).delete()
+
+
+def revoke_older_personal_tokens(user, before):
+    """End the personal access tokens of ``user`` created before ``before``; how many."""
+    tokens = get_access_token_model().objects.filter(
+        user=user, personal__isnull=False, personal__created__lt=before
+    )
+    count = tokens.count()
+    tokens.delete()
+    return count
+
+
+def factor_added(user, factor, first):
+    """Tell ``user`` by mail that ``factor`` was added to their login.
+
+    Someone who knew only the password could add one, so the owner is told.
+    For the first factor of an account that must have one, the personal access
+    tokens it created before stop working: they were made with the password
+    alone, and are not accepted while it has no factor.
+    """
+    revoked = 0
+    if first and mandatory_for(user):
+        revoked = revoke_older_personal_tokens(user, factor.created)
+    tokens = ""
+    if revoked:
+        tokens = (
+            "\n"
+            + ngettext(
+                "Your personal access token created before was revoked.",
+                "Your %(count)d personal access tokens created before were revoked.",
+                revoked,
+            )
+            % {"count": revoked}
+            + "\n"
+        )
+    notify(
+        user,
+        _("A second factor was added to your Kompass login"),
+        settings.TWO_FACTOR_ADDED_TEXT,
+        factor=factor.name,
+        time=timezone.localtime(factor.created).strftime("%d.%m.%Y %H:%M"),
+        tokens=tokens,
+    )
+    return revoked
 
 
 def notify(user, subject, text, **context):

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 22:12+0100\n"
+"POT-Creation-Date: 2026-12-01 22:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -422,6 +422,18 @@ msgstr ""
 
 msgid "Your Kompass login was locked"
 msgstr "Die Anmeldung in deinem Kompass-Konto wurde gesperrt"
+
+#, python-format
+msgid "Your personal access token created before was revoked."
+msgid_plural ""
+"Your %(count)d personal access tokens created before were revoked."
+msgstr[0] "Dein zuvor erstelltes persönliches Zugangstoken wurde widerrufen."
+msgstr[1] ""
+"Deine %(count)d zuvor erstellten persönlichen Zugangstokens wurden "
+"widerrufen."
+
+msgid "A second factor was added to your Kompass login"
+msgstr "Zu deinem Kompass-Konto wurde ein zweiter Faktor hinzugefügt"
 
 msgid "Documentation"
 msgstr "Dokumentation"

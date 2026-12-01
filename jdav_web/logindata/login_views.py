@@ -250,6 +250,7 @@ def login_two_factor_setup(request):
                 codes = two_factor.generate_recovery_codes(user)
                 # A token obtained with the password alone does not outlive this.
                 two_factor.revoke_other_tokens(user, None)
+                two_factor.factor_added(user, factor, True)
                 pending.pop("secret")
                 pending["set_up"] = True
                 request.session[PENDING_KEY] = pending

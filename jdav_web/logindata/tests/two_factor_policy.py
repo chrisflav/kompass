@@ -11,6 +11,7 @@ from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import override_settings
 from django.test import TestCase
 from django.urls import reverse
@@ -37,6 +38,7 @@ from members.models import Member
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 
+from .api_two_factor import add_member
 from .authenticator import SoftAuthenticator
 from .two_factor import add_key
 from .two_factor import add_totp
@@ -701,6 +703,8 @@ class ClassicAdminTestCase(TestCase):
             )
         )
         self.subject = User.objects.create_user("subject", password=PASSWORD)
+        # Made mandatory for a group of theirs, the session would end without one.
+        add_totp(self.manager)
         self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
 
     def user_form(self, user, **extra):
@@ -769,3 +773,202 @@ class ClassicAdminTestCase(TestCase):
         self.assertEqual(
             two_factor.group_requirement(AuthGroup.objects.get(name="Gäste")), NOT_REQUIRED
         )
+
+
+@local_login
+@mandatory
+class FactorAddedMailTestCase(TestCase):
+    """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        add_member(self.user)
+
+    def pat(self, name):
+        token = AccessToken.objects.create(
+            user=self.user,
+            token="pat-{}".format(name),
+            expires=timezone.now() + datetime.timedelta(days=30),
+            scope="read",
+        )
+        PersonalAccessToken.objects.create(access_token=token, name=name)
+        return token
+
+    def test_the_forced_setup_mails_and_revokes_older_personal_tokens(self):
+        old = self.pat("Skript")
+        self.client.post("/accounts/login/", {"username": "pflicht", "password": PASSWORD})
+        self.client.get("/accounts/login/two-factor/setup/")
+        secret = two_factor.decrypt_secret(self.client.session[PENDING_KEY]["secret"])
+        self.client.post(
+            "/accounts/login/two-factor/setup/",
+            {"method": "totp", "name": "Fremdes Handy", "code": next_code(secret)},
+        )
+        self.assertFalse(AccessToken.objects.filter(pk=old.pk).exists())
+        self.assertEqual(len(mail.outbox), 1)
+        body = mail.outbox[0].body
+        self.assertIn("„Fremdes Handy“", body)
+        self.assertIn(timezone.localtime().strftime("%d.%m.%Y"), body)
+        self.assertIn("Warst du das nicht? Wende dich sofort an die Administration", body)
+        self.assertIn("Zugangstoken", body)
+
+    def test_newer_personal_tokens_and_other_accounts_stay(self):
+        device = TOTPDevice.objects.create(user=self.user, name="App", encrypted_secret="x")
+        newer = self.pat("Neu")
+        other = AccessToken.objects.create(
+            user=User.objects.create_user("andere"),
+            token="fremd",
+            expires=timezone.now() + datetime.timedelta(days=1),
+        )
+        PersonalAccessToken.objects.create(access_token=other, name="Fremd")
+        PersonalAccessToken.objects.filter(access_token=newer).update(
+            created=device.created + datetime.timedelta(seconds=1)
+        )
+        self.assertEqual(two_factor.factor_added(self.user, device, True), 0)
+        self.assertEqual(AccessToken.objects.filter(pk__in=[newer.pk, other.pk]).count(), 2)
+        self.assertNotIn("Zugangstoken", mail.outbox[0].body)
+
+    def test_several_revoked_tokens_are_counted(self):
+        self.pat("Eins")
+        self.pat("Zwei")
+        device = TOTPDevice.objects.create(user=self.user, name="App", encrypted_secret="x")
+        PersonalAccessToken.objects.update(created=device.created - datetime.timedelta(seconds=1))
+        self.assertEqual(two_factor.factor_added(self.user, device, True), 2)
+        self.assertIn("2 zuvor erstellten persönlichen Zugangstokens", mail.outbox[0].body)
+
+    @override_settings(TWO_FACTOR_REQUIRED=False)
+    def test_adding_one_in_the_settings_mails_too(self):
+        frontend = Application.objects.create(
+            name="Kompass",
+            client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
+            client_type=Application.CLIENT_PUBLIC,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+            client_secret="test-secret",
+        )
+        session = AccessToken.objects.create(
+            user=self.user,
+            application=frontend,
+            token="sitzung",
+            expires=timezone.now() + datetime.timedelta(hours=1),
+            scope="read write",
+        )
+        old = self.pat("Skript")
+        TwoFactorElevation.objects.create(
+            access_token=session, expires=timezone.now() + datetime.timedelta(minutes=10)
+        )
+        headers = {"HTTP_AUTHORIZATION": "Bearer sitzung"}
+        setup = self.client.post("/api/logindata/two-factor/totp/setup", **headers).json()
+        r = self.client.post(
+            "/api/logindata/two-factor/totp",
+            {"name": "Tablet", "code": next_code(setup["secret"]), "state": setup["state"]},
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("„Tablet“", mail.outbox[0].body)
+        # Not mandatory: personal tokens stay.
+        self.assertTrue(AccessToken.objects.filter(pk=old.pk).exists())
+
+
+class GroupDeletionTestCase(TestCase):
+    """Deleting a group that requires a factor exempts its members like "inherit" does."""
+
+    def setUp(self):
+        self.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
+        self.manager.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="logindata",
+                codename__in=("view_authgroup", "delete_authgroup"),
+            ),
+            Permission.objects.get(content_type__app_label="auth", codename="delete_group"),
+        )
+        add_totp(self.manager)
+        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        add_totp(self.superuser)
+        self.required = group_with("Kasse", REQUIRED, self.superuser)
+        self.plain = group_with("Gäste", None, self.superuser)
+
+    def api_delete(self, group, user):
+        token = AccessToken.objects.create(
+            user=user,
+            token="t-{}".format(uuid.uuid4().hex),
+            expires=timezone.now() + datetime.timedelta(hours=1),
+            scope="read write",
+        )
+        return self.client.delete(
+            "/api/logindata/permission-groups/{}".format(group.pk),
+            HTTP_AUTHORIZATION="Bearer " + token.token,
+        )
+
+    def test_the_api_refuses_unless_the_caller_may_exempt_the_group(self):
+        r = self.api_delete(self.required, self.manager)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(EXEMPT_GROUP))
+        self.assertTrue(AuthGroup.objects.filter(pk=self.required.pk).exists())
+        self.assertEqual(self.api_delete(self.plain, self.manager).status_code, 204)
+        self.assertEqual(self.api_delete(self.required, self.superuser).status_code, 204)
+
+    def test_the_admin_refuses_single_and_bulk_deletes(self):
+        self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
+        url = reverse("admin:logindata_authgroup_delete", args=[self.required.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        r = self.client.post(
+            reverse("admin:logindata_authgroup_changelist"),
+            {
+                "action": "delete_selected",
+                "_selected_action": [self.required.pk, self.plain.pk],
+                "post": "yes",
+            },
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(
+            AuthGroup.objects.filter(pk__in=[self.required.pk, self.plain.pk]).count(), 2
+        )
+        url = reverse("admin:logindata_authgroup_delete", args=[self.plain.pk])
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
+
+
+@local_login
+@mandatory
+class OldSessionTestCase(TestCase):
+    """A session from before the duty is ended, and the next login sets a factor up."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
+
+    def assertSentToLogin(self, path):
+        r = self.client.get(path)
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r["Location"].startswith(settings.LOGIN_URL), r["Location"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+        # Signed out now: no loop, the login page itself is served.
+        self.assertEqual(self.client.get(settings.LOGIN_URL).status_code, 200)
+
+    def test_the_classic_admin(self):
+        self.assertSentToLogin("/de/kompass/")
+
+    def test_protected_media(self):
+        self.assertSentToLogin("/de/media/memberlists/liste.pdf")
+
+    def test_the_authorization_endpoint(self):
+        self.assertSentToLogin("/de/o/authorize/?response_type=code&client_id=x")
+        self.assertFalse(AccessToken.objects.exists())
+
+    def test_the_sign_in_pages_and_static_files_are_left_alone(self):
+        self.assertEqual(self.client.get(settings.LOGIN_URL).status_code, 200)
+        self.client.get(settings.STATIC_URL + "logindata/webauthn-login.js")
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_the_api_is_left_to_the_token_check(self):
+        self.client.get("/api/members/me")
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_a_session_with_a_factor_stays(self):
+        add_totp(self.user)
+        self.assertEqual(self.client.get("/de/kompass/").status_code, 200)
+
+    @override_settings(OIDC_ENABLED=True)
+    def test_nothing_happens_where_the_identity_provider_signs_in(self):
+        self.client.get("/de/kompass/")
+        self.assertIn("_auth_user_id", self.client.session)

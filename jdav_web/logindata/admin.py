@@ -19,6 +19,7 @@ from .models import RegistrationPassword
 from .models import TwoFactorRequirement
 from .rights import account_refusal
 from .rights import credential_refusal
+from .rights import group_deletion_refusal
 from .rights import group_requirement_change_refusal
 from .rights import MISSING_PERMISSIONS
 from .rights import missing_permissions
@@ -86,6 +87,12 @@ class AuthGroupAdmin(BaseAuthGroupAdmin):
         super().save_model(request, obj, form, change)
         if form.cleaned_data.get("two_factor_requirement"):
             two_factor.set_group_requirement(obj, form.cleaned_data["two_factor_requirement"])
+
+    def has_delete_permission(self, request, obj=None):
+        # Also what the changelist's bulk delete asks of every selected group.
+        if obj is not None and group_deletion_refusal(request.user, obj):
+            return False
+        return super().has_delete_permission(request, obj)
 
 
 class UserInline(admin.StackedInline):

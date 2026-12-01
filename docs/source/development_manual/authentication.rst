@@ -60,9 +60,11 @@ are created after signing in.
 An account's factors can be removed by anyone with ``auth.change_user`` (a
 superuser's only by a superuser) from the user's page in the frontend. Each such
 reset is logged as a warning by ``logindata.api.admin_router``. The user is
-mailed when a factor is removed or reset. The mails' texts can be changed in
-``texts.toml`` as ``two_factor_locked``, ``two_factor_removed`` (with
-``{factor}``) and ``two_factor_reset``, each with ``{name}``.
+mailed when a factor is added, removed or reset. The mails' texts can be
+changed in ``texts.toml`` as ``two_factor_locked``, ``two_factor_added`` (with
+``{factor}``, ``{time}`` and ``{tokens}``, the note on revoked personal access
+tokens), ``two_factor_removed`` (with ``{factor}``) and ``two_factor_reset``,
+each with ``{name}``.
 
 .. _development_manual/authentication/mandatory:
 
@@ -87,19 +89,26 @@ weaker setting or by a change of groups that leaves an account exempt, follows
 the rule for resetting its factors: a non-superuser cannot exempt a superuser,
 an account with rights they lack (also through its member record), or their own
 account, nor a group that holds permissions they lack or has such a member.
+The same applies to deleting a group that requires a second factor.
 
 An account that must have a second factor and has none yet is not logged in by
 its password. ``/accounts/login/two-factor/setup/`` asks it to set up an
 authenticator app or a security key first, under the same rules as the second
 step (no session, a fifteen-minute deadline, attempts counted towards the
 lockout, the password hash's fingerprint), shows the recovery codes and only
-then calls ``login()``. A passkey still signs in on its own. Until the account
+then calls ``login()``. Since anyone who knows the password can do this, the
+user is mailed about the new factor, as for any factor added. The account's
+other OAuth2 tokens and its personal access tokens from before are revoked. A
+passkey still signs in on its own. Until the account
 has a factor, the OAuth2 password grant refuses it and the API answers its
 access tokens, personal ones included, with 403 ("Für dein Konto ist die
 Zwei-Faktor-Authentifizierung vorgeschrieben…"); signing out still works, and
 signing in again leads to the setup. Its last factor cannot be removed in the
 frontend. An administrator's reset is allowed; the account then sets up a new
-factor at its next login.
+factor at its next login. A browser session opened before the duty (or before
+the reset) is ended by ``logindata.middleware.TwoFactorSetupMiddleware`` at
+its next page, including ``/o/authorize/`` and protected media, which sends it
+to the login.
 
 Where OIDC is enabled, the identity provider is responsible for second factors:
 nothing is mandatory in Kompass, and none of the above applies.

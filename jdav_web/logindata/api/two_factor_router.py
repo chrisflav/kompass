@@ -22,7 +22,7 @@ confirmation here offer first (see :func:`logindata.two_factor.preferred`).
 Adding a factor takes two requests; the first answers with a ``state`` naming a
 :class:`~logindata.models.TwoFactorSetup` that holds the new secret or the
 WebAuthn challenge for ten minutes, and the second uses it up, so it cannot be
-replayed. Removing a factor tells the user by mail; where a second factor is
+replayed. Adding or removing a factor tells the user by mail; where a second factor is
 mandatory for the user, the last one cannot be removed. Where OIDC is
 configured, the identity provider owns the second factor, and changing anything
 is refused.
@@ -302,6 +302,7 @@ def _added(request, factor, first):
         codes = two_factor.generate_recovery_codes(request.user)
         # Signed in elsewhere with the password alone: that ends here.
         two_factor.revoke_other_tokens(request.user, request.access_token)
+    two_factor.factor_added(request.user, factor, first)
     factor_out = _factor(factor, two_factor.default_for(request.user))
     return 201, {"factor": factor_out, "recovery_codes": codes}
 

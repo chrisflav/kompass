@@ -24,6 +24,7 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 
 from . import two_factor
+from .models import TwoFactorRequirement
 
 SUPERUSER_ACCOUNT = _("Only a superuser may change a superuser account.")
 STRONGER_ACCOUNT = _("You cannot change an account that has rights you do not hold yourself.")
@@ -237,3 +238,12 @@ def group_requirement_change_refusal(actor, group, new):
     if new and two_factor.weakens(two_factor.group_requirement(group), new):
         return group_exemption_refusal(actor, group)
     return None
+
+
+def group_deletion_refusal(actor, group):
+    """Why ``actor`` may not delete the permission group ``group``, or ``None``.
+
+    Deleting a group that requires a second factor exempts its members as much
+    as setting it to "inherit" does.
+    """
+    return group_requirement_change_refusal(actor, group, TwoFactorRequirement.INHERIT)

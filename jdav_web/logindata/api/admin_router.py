@@ -44,6 +44,7 @@ from logindata.models import LoginDatum
 from logindata.models import RegistrationPassword
 from logindata.rights import account_refusal
 from logindata.rights import credential_refusal
+from logindata.rights import group_deletion_refusal
 from logindata.rights import group_requirement_change_refusal
 from logindata.rights import MISSING_PERMISSIONS
 from logindata.rights import missing_permissions
@@ -346,7 +347,11 @@ def update_permission_group(request, group_id: int, payload: AuthGroupIn):
 @router.delete("/permission-groups/{group_id}", response={204: None})
 def delete_permission_group(request, group_id: int):
     authorize(request, "auth.delete_group")
-    get_object_or_404(AuthGroup, pk=group_id).delete()
+    group = get_object_or_404(AuthGroup, pk=group_id)
+    refusal = group_deletion_refusal(request.user, group)
+    if refusal:
+        raise Forbidden(refusal)
+    group.delete()
     return 204, None
 
 
