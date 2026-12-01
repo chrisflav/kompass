@@ -20,6 +20,7 @@ import {
   type DetailRow,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
+import { settingLabel, TwoFactorSettingSelect } from "./twoFactorPolicy";
 
 type AuthGroupBrief = components["schemas"]["AuthGroupBrief"];
 type AuthGroupOut = components["schemas"]["AuthGroupOut"];
@@ -188,6 +189,14 @@ export function PermissionGroupDetailPage() {
   );
 }
 
+function formOf(group: AuthGroupOut) {
+  return {
+    name: group.name,
+    permission_ids: group.permissions.map((p) => p.id),
+    two_factor_requirement: group.two_factor_requirement,
+  };
+}
+
 function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -195,10 +204,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
   const { can } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [form, setForm] = useState(() => ({
-    name: group.name,
-    permission_ids: group.permissions.map((p) => p.id),
-  }));
+  const [form, setForm] = useState(() => formOf(group));
 
   const save = useApiMutation(
     () =>
@@ -249,6 +255,18 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
       edit: <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />,
     },
     { label: "Benutzer*innen in dieser Gruppe", value: group.user_count },
+    {
+      label: "Zwei-Faktor-Pflicht",
+      field: "two_factor_requirement",
+      value: settingLabel(group.two_factor_requirement),
+      edit: (
+        <TwoFactorSettingSelect
+          value={form.two_factor_requirement}
+          onChange={(two_factor_requirement) => setForm({ ...form, two_factor_requirement })}
+        />
+      ),
+      hint: "Ob die Mitglieder sich mit zweitem Faktor anmelden müssen. „Vorgeschrieben“ in einer Gruppe geht „Nicht vorgeschrieben“ in einer anderen vor; die Einstellung eines Kontos selbst geht beiden vor.",
+    },
     {
       label: "Rechte",
       field: "permissions",
@@ -323,10 +341,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
                 <Button
                   type="button"
                   onClick={() => {
-                    setForm({
-                      name: group.name,
-                      permission_ids: group.permissions.map((p) => p.id),
-                    });
+                    setForm(formOf(group));
                     setFieldErrors({});
                     setEditing(true);
                   }}

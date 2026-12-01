@@ -9,8 +9,16 @@ Passwords are write-only: no schema here ever surfaces a hash.
 """
 
 from datetime import datetime
+from typing import Literal
 
 from ninja import Schema
+
+# Whether a second factor is mandatory, per account or permission group (see
+# ``logindata.two_factor.requirement``).
+TwoFactorSetting = Literal["inherit", "required", "not_required"]
+# What decided it: the account's own setting, a group's, or the configuration;
+# null where an identity provider handles the second factor.
+TwoFactorSource = Literal["user", "group", "default"]
 
 
 class PermissionBrief(Schema):
@@ -34,11 +42,13 @@ class AuthGroupOut(Schema):
     name: str
     permissions: list[PermissionBrief] = []
     user_count: int
+    two_factor_requirement: TwoFactorSetting = "inherit"
 
 
 class AuthGroupIn(Schema):
     name: str
     permission_ids: list[int] | None = None
+    two_factor_requirement: TwoFactorSetting | None = None
 
 
 class LoginUserBrief(Schema):
@@ -64,6 +74,11 @@ class LoginUserOut(Schema):
     member_id: int | None = None
     member_name: str | None = None
     two_factor_enabled: bool = False
+    # The account's own setting, and what follows from it with its groups'.
+    two_factor_requirement: TwoFactorSetting = "inherit"
+    two_factor_mandatory: bool = False
+    two_factor_source: TwoFactorSource | None = None
+    two_factor_groups: list[str] = []
 
 
 class LoginUserCreate(Schema):
@@ -86,6 +101,7 @@ class LoginUserUpdate(Schema):
     is_staff: bool | None = None
     is_superuser: bool | None = None
     group_ids: list[int] | None = None
+    two_factor_requirement: TwoFactorSetting | None = None
 
 
 class SetPasswordIn(Schema):

@@ -1,0 +1,37 @@
+{% extends "registration/login_base.html" %}
+{% load i18n %}
+{% block content %}
+    <p class="sub">{% translate "Two-factor authentication is mandatory for your account. Set up a second factor to finish signing in." %}</p>
+    {% if error %}
+      <p class="errors">{{ error }}</p>
+    {% endif %}
+    <p class="errors" data-webauthn-error hidden>{% translate "The security key did not respond. Please try again." %}</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="method" value="totp">
+      <p class="hint">{% translate "Scan the code with your authenticator app, or enter the key by hand." %}</p>
+      <p class="qr">{{ qr_code }}</p>
+      <p class="hint"><a href="{{ uri }}">{% translate "Open in authenticator app" %}</a></p>
+      <p class="hint">{% translate "Key:" %} <code>{{ secret }}</code></p>
+      <label>{% translate "Name" %}
+        <input type="text" name="name" maxlength="100" value="{% translate 'Authenticator app' %}" required>
+      </label>
+      <label>{% translate "Code from your authenticator app" %}
+        <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9 ]*" maxlength="8" required{% if method != "webauthn" %} autofocus{% endif %}>
+      </label>
+      <button type="submit">{% translate "Set up authenticator app" %}</button>
+    </form>
+    <div data-webauthn hidden>
+      <p class="divider">{% translate "or" %}</p>
+      <form method="post" data-webauthn-form data-webauthn-create data-options-url="{% url 'login-two-factor-setup-options' %}" data-retry-label="{% translate 'Try again' %}">
+        {% csrf_token %}
+        <input type="hidden" name="method" value="webauthn">
+        <input type="hidden" name="credential">
+        <label>{% translate "Name" %}
+          <input type="text" name="name" maxlength="100" value="{% translate 'Security key' %}" required>
+        </label>
+        <button type="submit" class="secondary">{% translate "Set up security key" %}</button>
+      </form>
+    </div>
+{% endblock %}

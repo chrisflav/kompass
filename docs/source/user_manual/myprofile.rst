@@ -33,7 +33,8 @@ Zwei-Faktor-Authentifizierung
 Mit einem zweiten Faktor ist dein Konto auch dann geschützt, wenn jemand dein Passwort kennt:
 Nach dem Passwort fragt Kompass zusätzlich nach einem Code aus einer Authenticator-App oder nach
 einem Sicherheitsschlüssel. Die Einstellungen findest du im Menü unter deinem Namen bei
-"Zwei-Faktor-Authentifizierung". Ob du sie nutzt, entscheidest du selbst.
+"Zwei-Faktor-Authentifizierung". Ob du sie nutzt, entscheidest du selbst, außer sie ist für
+dein Konto vorgeschrieben (siehe unten).
 
 Bevor die Seite deine Faktoren zeigt, bestätigst du, dass du es bist: solange du noch keinen
 zweiten Faktor hast, mit deinem Passwort, danach mit einem deiner Faktoren (Code aus der App,
@@ -71,7 +72,27 @@ bekommst du jederzeit zehn neue, die alten verlieren dann ihre Gültigkeit.
 
 Hast du alle Faktoren und alle Codes verloren, kann eine Person mit dem Recht, Benutzerkonten zu
 bearbeiten, deine Zwei-Faktor-Authentifizierung in der Benutzerverwaltung zurücksetzen. Danach
-genügt wieder dein Passwort, und du kannst neue Faktoren einrichten.
+genügt wieder dein Passwort, und du kannst neue Faktoren einrichten; ist ein zweiter Faktor für
+dich vorgeschrieben, richtest du bei der nächsten Anmeldung gleich einen neuen ein.
+
+**Vorgeschriebene Zwei-Faktor-Authentifizierung:** Deine Sektion kann einen zweiten Faktor für
+alle Konten, für die Mitglieder einer Rechtegruppe oder für einzelne Konten vorschreiben. Die
+Einstellungsseite zeigt dann an, dass er vorgeschrieben ist und warum: für alle, durch eine
+Rechtegruppe oder für dein Konto. Hast du noch keinen zweiten Faktor, fragt Kompass nach deinem
+Passwort direkt danach: Du richtest eine Authenticator-App (QR-Code scannen oder Schlüssel
+abtippen, dann den Code eingeben) oder einen Sicherheitsschlüssel ein, bekommst deine
+Wiederherstellungscodes angezeigt und bist erst danach angemeldet. Brichst du vorher ab, bist du
+nicht angemeldet. Warst du schon angemeldet, als die Pflicht dazukam, zeigt Kompass „Für dein
+Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben“: Melde dich ab und wieder an, um den
+Faktor einzurichten. Deinen letzten zweiten Faktor kannst du nicht entfernen, solange die Pflicht
+besteht; richte vorher einen neuen ein.
+
+In der Benutzerverwaltung und bei den Rechtegruppen stellt man unter "Zwei-Faktor-Pflicht" ein,
+ob ein zweiter Faktor "Vorgeschrieben", "Nicht vorgeschrieben" ist oder die Einstellung
+übernommen wird. Die Einstellung eines Kontos geht vor; sonst genügt eine Rechtegruppe, die ihn
+vorschreibt, auch wenn eine andere ihn nicht vorschreibt; sonst gilt die Voreinstellung der
+Sektion. Wer andere davon ausnehmen will, braucht dieselben Rechte wie zum Zurücksetzen ihrer
+Zwei-Faktor-Authentifizierung; das eigene Konto kann nur eine Administrator*in ausnehmen.
 
 Wird ein Faktor entfernt oder deine Zwei-Faktor-Authentifizierung zurückgesetzt, bekommst du
 eine E-Mail. Warst du das nicht, melde dich bitte sofort.

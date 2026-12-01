@@ -45,6 +45,9 @@ function status(factors: Factor[], elevated = true, extra: Record<string, unknow
     recovery_codes_remaining: elevated && factors.length ? 8 : 0,
     default_method: null,
     default_key_id: null,
+    mandatory: false,
+    mandatory_source: "default",
+    mandatory_groups: [],
     ...extra,
   };
 }
@@ -117,6 +120,55 @@ describe("two-factor authentication", () => {
     expect(await screen.findByText(/verwaltet euer Identitätsanbieter/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Faktor hinzufügen" })).toBeNull();
     expect(screen.queryByLabelText(/Dein Passwort/)).toBeNull();
+  });
+});
+
+describe("a mandatory second factor", () => {
+  it("says it is mandatory through a group and keeps the last factor", async () => {
+    statusReturns([APP], true, {
+      mandatory: true,
+      mandatory_source: "group",
+      mandatory_groups: ["Jugendleitung"],
+    });
+    renderRoute("/kompass/security");
+    expect(await screen.findByRole("note")).toHaveTextContent(
+      /vorgeschrieben \(durch die Rechtegruppe Jugendleitung\)/,
+    );
+    expect(await screen.findByText("Handy")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entfernen" })).toBeNull();
+  });
+
+  it("names the account and the default as reasons, before the confirmation too", async () => {
+    statusReturns([], false, { mandatory: true, mandatory_source: "user" });
+    renderRoute("/kompass/security");
+    expect(await screen.findByRole("note")).toHaveTextContent(/\(für dein Konto\)/);
+  });
+
+  it("names several groups and the default", async () => {
+    statusReturns([APP], false, {
+      mandatory: true,
+      mandatory_source: "group",
+      mandatory_groups: ["A", "B"],
+    });
+    const { unmount } = renderRoute("/kompass/security");
+    expect(await screen.findByRole("note")).toHaveTextContent(/durch die Rechtegruppen A, B/);
+    unmount();
+    statusReturns([APP], false, { mandatory: true, mandatory_source: "default" });
+    renderRoute("/kompass/security");
+    expect(await screen.findByRole("note")).toHaveTextContent(/für alle/);
+  });
+
+  it("still removes one of several factors", async () => {
+    statusReturns([APP, PASSKEY], true, { mandatory: true, mandatory_source: "default" });
+    renderRoute("/kompass/security");
+    expect(await screen.findAllByRole("button", { name: "Entfernen" })).toHaveLength(2);
+  });
+
+  it("says nothing where it is not mandatory", async () => {
+    statusReturns([APP]);
+    renderRoute("/kompass/security");
+    expect(await screen.findByText("Handy")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 

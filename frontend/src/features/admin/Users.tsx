@@ -22,6 +22,7 @@ import {
   type DetailRow,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
+import { settingLabel, sourceLabel, TwoFactorSettingSelect } from "./twoFactorPolicy";
 
 type LoginUserBrief = components["schemas"]["LoginUserBrief"];
 type LoginUserOut = components["schemas"]["LoginUserOut"];
@@ -209,6 +210,17 @@ export function UserDetailPage() {
   );
 }
 
+function formOf(user: LoginUserOut) {
+  return {
+    username: user.username,
+    is_active: user.is_active,
+    is_staff: user.is_staff,
+    is_superuser: user.is_superuser,
+    group_ids: user.groups.map((g) => g.id),
+    two_factor_requirement: user.two_factor_requirement,
+  };
+}
+
 function UserDetailBody({ user }: { user: LoginUserOut }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -219,13 +231,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
   const [editing, setEditing] = useState(false);
   const [settingPassword, setSettingPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [form, setForm] = useState(() => ({
-    username: user.username,
-    is_active: user.is_active,
-    is_staff: user.is_staff,
-    is_superuser: user.is_superuser,
-    group_ids: user.groups.map((g) => g.id),
-  }));
+  const [form, setForm] = useState(() => formOf(user));
 
   const groups = useApiQuery(["auth", "permission-groups"], () =>
     unwrap(client.GET("/api/logindata/permission-groups")),
@@ -359,7 +365,11 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
               onClick={async () => {
                 if (
                   await confirm({
-                    message: `Alle zweiten Faktoren und Wiederherstellungscodes von „${user.username}“ entfernen? Danach genügt wieder das Passwort zur Anmeldung.`,
+                    message: `Alle zweiten Faktoren und Wiederherstellungscodes von „${user.username}“ entfernen? ${
+                      user.two_factor_mandatory
+                        ? "Da ein zweiter Faktor vorgeschrieben ist, richtet die Person bei der nächsten Anmeldung einen neuen ein."
+                        : "Danach genügt wieder das Passwort zur Anmeldung."
+                    }`,
                     danger: true,
                     confirmLabel: "Zurücksetzen",
                   })
@@ -374,6 +384,28 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
       ) : (
         "nicht eingerichtet"
       ),
+    },
+    {
+      label: "Zwei-Faktor-Pflicht",
+      field: "two_factor_requirement",
+      value: (
+        <span>
+          {user.two_factor_mandatory ? (
+            <Badge tone="warning">vorgeschrieben</Badge>
+          ) : (
+            <Badge>nicht vorgeschrieben</Badge>
+          )}{" "}
+          {user.two_factor_source &&
+            sourceLabel(user.two_factor_source, user.two_factor_groups, "für dieses Konto")}
+        </span>
+      ),
+      edit: (
+        <TwoFactorSettingSelect
+          value={form.two_factor_requirement}
+          onChange={(two_factor_requirement) => setForm({ ...form, two_factor_requirement })}
+        />
+      ),
+      hint: `Eigene Einstellung: ${settingLabel(user.two_factor_requirement)}. Sie geht den Rechtegruppen vor; „Übernehmen“ folgt den Rechtegruppen und sonst der Voreinstellung.`,
     },
     { label: "Angelegt am", value: user.date_joined ? formatDate(user.date_joined) : "—" },
     { label: "Zuletzt angemeldet", value: user.last_login ? formatDate(user.last_login) : "—" },
@@ -432,13 +464,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
                 <Button
                   type="button"
                   onClick={() => {
-                    setForm({
-                      username: user.username,
-                      is_active: user.is_active,
-                      is_staff: user.is_staff,
-                      is_superuser: user.is_superuser,
-                      group_ids: user.groups.map((g) => g.id),
-                    });
+                    setForm(formOf(user));
                     setFieldErrors({});
                     setEditing(true);
                   }}

@@ -23,6 +23,8 @@ from members.models import Member
 from members.models import PermissionGroup
 from members.models import PermissionMember
 
+from . import two_factor
+
 SUPERUSER_ACCOUNT = _("Only a superuser may change a superuser account.")
 STRONGER_ACCOUNT = _("You cannot change an account that has rights you do not hold yourself.")
 MEMBER_RIGHTS = _(
@@ -30,6 +32,13 @@ MEMBER_RIGHTS = _(
     "the member access lists or by leading groups or excursions."
 )
 MISSING_PERMISSIONS = _("You cannot grant permissions you do not hold yourself: %(permissions)s")
+EXEMPT_OWN_ACCOUNT = _(
+    "Only a superuser may exempt your own account from two-factor authentication."
+)
+EXEMPT_GROUP = _(
+    "You cannot exempt this permission group from two-factor authentication: it or one of its "
+    "members has rights you do not hold yourself."
+)
 
 
 def _codenames(permissions):
@@ -171,4 +180,60 @@ def member_change_refusal(actor, member, changes):
     for field in _EMAIL_FIELDS:
         if field in changes and (changes[field] or None) != (getattr(member, field) or None):
             return login_refusal(actor, member)
+    return None
+
+
+def exemption_refusal(actor, user):
+    """Why ``actor`` may not exempt ``user`` from a second factor, or ``None`` if they may.
+
+    Exempting an account weakens its login like resetting its factors does, so
+    the same rule applies (:func:`credential_refusal`); and only a superuser
+    exempts their own account. Making a second factor mandatory needs no more
+    than being allowed to change the account.
+    """
+    if actor.is_superuser:
+        return None
+    if actor.pk == user.pk:
+        return EXEMPT_OWN_ACCOUNT
+    return credential_refusal(actor, user)
+
+
+def group_exemption_refusal(actor, group):
+    """Why ``actor`` may not exempt the members of ``group`` from a second factor, or ``None``.
+
+    The group must hold no permission the actor lacks, and the actor must be
+    allowed to exempt each of its members (:func:`exemption_refusal`).
+    """
+    if actor.is_superuser:
+        return None
+    if missing_permissions(actor, group.permissions.all()) or any(
+        exemption_refusal(actor, user) for user in group.user_set.all()
+    ):
+        return EXEMPT_GROUP
+    return None
+
+
+def requirement_change_refusal(actor, user, new=None, groups=None):
+    """Why ``actor`` may not give ``user`` the own setting ``new`` and ``groups``, or ``None``.
+
+    ``None`` for either keeps the account's current one. Only a change that may
+    exempt the account is checked (:func:`exemption_refusal`): a weaker setting
+    of its own, or a combination that leaves it without a requirement it has.
+    """
+    old = two_factor.own_requirement(user)
+    new = new or old
+    if groups is None:
+        groups = user.groups.all()
+    exempts = two_factor.mandatory_for(user) and not (
+        two_factor.resolve(new, two_factor.group_requirements(groups)).mandatory
+    )
+    if two_factor.weakens(old, new) or exempts:
+        return exemption_refusal(actor, user)
+    return None
+
+
+def group_requirement_change_refusal(actor, group, new):
+    """Why ``actor`` may not give the permission group ``group`` the setting ``new``, or ``None``."""
+    if new and two_factor.weakens(two_factor.group_requirement(group), new):
+        return group_exemption_refusal(actor, group)
     return None

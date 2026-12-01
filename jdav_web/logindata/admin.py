@@ -1,7 +1,9 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import GroupAdmin as BaseAuthGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.forms import UserChangeForm
 from django.contrib.auth.models import Group as BaseAuthGroup
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User as BaseUser
@@ -10,13 +12,17 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from members.models import Member
 
+from . import two_factor
 from .models import AuthGroup
 from .models import LoginDatum
 from .models import RegistrationPassword
+from .models import TwoFactorRequirement
 from .rights import account_refusal
 from .rights import credential_refusal
+from .rights import group_requirement_change_refusal
 from .rights import MISSING_PERMISSIONS
 from .rights import missing_permissions
+from .rights import requirement_change_refusal
 
 
 def _check_granted(form, request, field, permissions):
@@ -28,7 +34,33 @@ def _check_granted(form, request, field, permissions):
         )
 
 
+def _requirement_field():
+    """Whether a second factor is mandatory; left empty, the setting stays as it is."""
+    return forms.ChoiceField(
+        label=_("Two-factor authentication"),
+        choices=TwoFactorRequirement.choices,
+        required=False,
+        help_text=_(
+            "Whether signing in needs a second factor. An account's own setting comes "
+            "first, then its permission groups (required before not required), then "
+            "the configured default."
+        ),
+    )
+
+
+class AuthGroupForm(forms.ModelForm):
+    two_factor_requirement = _requirement_field()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["two_factor_requirement"] = two_factor.group_requirement(self.instance)
+
+
 class AuthGroupAdmin(BaseAuthGroupAdmin):
+    form = AuthGroupForm
+    fields = ("name", "permissions", "two_factor_requirement")
+
     def get_form(self, request, obj=None, **kwargs):
         base = super().get_form(request, obj, **kwargs)
 
@@ -40,9 +72,20 @@ class AuthGroupAdmin(BaseAuthGroupAdmin):
                     if self.instance.pk:
                         added = added.exclude(group=self.instance)
                     _check_granted(self, request, "permissions", added)
+                if self.instance.pk:
+                    refusal = group_requirement_change_refusal(
+                        request.user, self.instance, cleaned.get("two_factor_requirement")
+                    )
+                    if refusal:
+                        self.add_error("two_factor_requirement", refusal)
                 return cleaned
 
         return Form
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if form.cleaned_data.get("two_factor_requirement"):
+            two_factor.set_group_requirement(obj, form.cleaned_data["two_factor_requirement"])
 
 
 class UserInline(admin.StackedInline):
@@ -51,7 +94,16 @@ class UserInline(admin.StackedInline):
     verbose_name_plural = "member"
 
 
+class LoginDatumForm(UserChangeForm):
+    two_factor_requirement = _requirement_field()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["two_factor_requirement"] = two_factor.own_requirement(self.instance)
+
+
 class LoginDatumAdmin(BaseUserAdmin):
+    form = LoginDatumForm
     list_display = ("username", "is_superuser")
     # inlines = [UserInline]
     fieldsets = (
@@ -65,6 +117,7 @@ class LoginDatumAdmin(BaseUserAdmin):
                     "is_superuser",
                     "groups",
                     "user_permissions",
+                    "two_factor_requirement",
                 ),
             },
         ),
@@ -124,9 +177,25 @@ class LoginDatumAdmin(BaseUserAdmin):
                         "groups",
                         Permission.objects.filter(group__in=cleaned["groups"]),
                     )
+                # Exempting an account (by its own setting or its groups') is
+                # checked like resetting its factors; a new one has nothing to lose.
+                if self.instance.pk:
+                    refusal = requirement_change_refusal(
+                        request.user,
+                        self.instance,
+                        cleaned.get("two_factor_requirement"),
+                        cleaned.get("groups"),
+                    )
+                    if refusal:
+                        self.add_error("two_factor_requirement", refusal)
                 return cleaned
 
         return Form
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change and form.cleaned_data.get("two_factor_requirement"):
+            two_factor.set_own_requirement(obj, form.cleaned_data["two_factor_requirement"])
 
 
 admin.site.unregister(BaseUser)

@@ -7,9 +7,14 @@ existing identity infrastructure — no new token system is introduced.
 A personal access token (``logindata.PersonalAccessToken``) is such a token too,
 created from the web interface rather than by an OAuth flow. One marked read
 only is refused for anything but reading.
+
+No token of an account that must use a second factor and has none yet is
+accepted (403), whenever it was issued: the account sets one up at its next
+sign-in first (see ``logindata.two_factor.needs_setup``).
 """
 
 from django.utils.translation import gettext_lazy as _
+from logindata import two_factor
 from ninja.security import HttpBearer
 from oauth2_provider.models import get_access_token_model
 
@@ -17,14 +22,21 @@ from .perms import Forbidden
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
+SETUP_REQUIRED = _(
+    "Two-factor authentication is mandatory for your account. "
+    "Please sign out and sign in again to set it up."
+)
 
-def user_for_token(token, request=None):
+
+def user_for_token(token, request=None, allow_setup_pending=False):
     """Resolve a bearer token to its user, or ``None`` if it is unusable.
 
-    A token of a deactivated account is unusable, whatever its expiry. With
-    ``request``, the token is recorded on it as ``request.access_token`` (and a
-    personal one as ``request.personal_token``), and a read-only personal token
-    is refused (403) for any method that is not safe.
+    A token of a deactivated account is unusable, whatever its expiry. One of
+    an account that must set up a second factor first is refused (403), unless
+    ``allow_setup_pending``. With ``request``, the token is recorded on it as
+    ``request.access_token`` (and a personal one as ``request.personal_token``),
+    and a read-only personal token is refused (403) for any method that is not
+    safe.
     """
     AccessToken = get_access_token_model()
     try:
@@ -37,6 +49,8 @@ def user_for_token(token, request=None):
     # A client-credentials token has no user to act as.
     if not access_token.is_valid() or user is None or not user.is_active:
         return None
+    if not allow_setup_pending and two_factor.needs_setup(user):
+        raise Forbidden(SETUP_REQUIRED)
     personal = getattr(access_token, "personal", None)
     if request is not None:
         if personal is not None and personal.read_only and request.method not in SAFE_METHODS:
@@ -47,10 +61,18 @@ def user_for_token(token, request=None):
 
 
 class OAuth2Bearer(HttpBearer):
-    """Validate an OAuth2 access token and bind ``request.user``."""
+    """Validate an OAuth2 access token and bind ``request.user``.
+
+    ``allow_setup_pending`` accepts the token of an account that still has to
+    set up a mandatory second factor, for signing out.
+    """
+
+    def __init__(self, allow_setup_pending=False):
+        super().__init__()
+        self.allow_setup_pending = allow_setup_pending
 
     def authenticate(self, request, token):
-        user = user_for_token(token, request)
+        user = user_for_token(token, request, self.allow_setup_pending)
         if user is None:
             return None
         # Bind the authenticated user so downstream permission checks

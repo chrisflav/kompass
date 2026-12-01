@@ -22,7 +22,8 @@ Two-factor authentication
 
 Where Kompass checks passwords itself (OIDC is off), every user can add second
 factors from the frontend: authenticator apps (TOTP), WebAuthn security keys and
-passkeys, and ten one-time recovery codes. It is optional for everyone.
+passkeys, and ten one-time recovery codes. It is optional unless it is made
+mandatory (see :ref:`below <development_manual/authentication/mandatory>`).
 
 A user with a second factor who gives the right password at ``/accounts/login/``
 is not logged in yet. The session only notes the account, the password hash's
@@ -63,6 +64,46 @@ mailed when a factor is removed or reset. The mails' texts can be changed in
 ``texts.toml`` as ``two_factor_locked``, ``two_factor_removed`` (with
 ``{factor}``) and ``two_factor_reset``, each with ``{name}``.
 
+.. _development_manual/authentication/mandatory:
+
+Mandatory second factor
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A second factor can be made mandatory for every account, per permission group
+("Rechtegruppe") and per account. Groups and accounts each have one of
+"inherit" (the default), "required" and "not required", set on their pages in
+the frontend's administration or in the classic admin. Whether a factor is
+mandatory for an account (``logindata.two_factor.mandatory_for``) is decided in
+this order:
+
+1. the account's own "required" or "not required";
+2. otherwise "required" if any of its groups requires it;
+3. otherwise "not required" if any of its groups says so (and none requires it);
+4. otherwise ``[two_factor] required`` from ``settings.toml``.
+
+Making a factor mandatory is open to anyone who may change the account
+(``auth.change_user``) or group (``auth.change_group``). Exempting one, by a
+weaker setting or by a change of groups that leaves an account exempt, follows
+the rule for resetting its factors: a non-superuser cannot exempt a superuser,
+an account with rights they lack (also through its member record), or their own
+account, nor a group that holds permissions they lack or has such a member.
+
+An account that must have a second factor and has none yet is not logged in by
+its password. ``/accounts/login/two-factor/setup/`` asks it to set up an
+authenticator app or a security key first, under the same rules as the second
+step (no session, a fifteen-minute deadline, attempts counted towards the
+lockout, the password hash's fingerprint), shows the recovery codes and only
+then calls ``login()``. A passkey still signs in on its own. Until the account
+has a factor, the OAuth2 password grant refuses it and the API answers its
+access tokens, personal ones included, with 403 ("Für dein Konto ist die
+Zwei-Faktor-Authentifizierung vorgeschrieben…"); signing out still works, and
+signing in again leads to the setup. Its last factor cannot be removed in the
+frontend. An administrator's reset is allowed; the account then sets up a new
+factor at its next login.
+
+Where OIDC is enabled, the identity provider is responsible for second factors:
+nothing is mandatory in Kompass, and none of the above applies.
+
 Configuration
 ^^^^^^^^^^^^^
 
@@ -81,6 +122,10 @@ it. The defaults usually fit:
     # The name a browser shows when creating a key, and the issuer in
     # authenticator apps. Default: "Kompass".
     webauthn_rp_name = 'Kompass JDAV Town'
+    # Whether a second factor is mandatory for every account whose groups
+    # and own setting do not say otherwise. Ignored where OIDC is enabled.
+    # Default: false.
+    required = true
 
 In the production setup the frontend and ``/accounts/`` share one origin, so a
 key registered in the frontend's settings works on its login page. If the

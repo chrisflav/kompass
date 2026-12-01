@@ -4,6 +4,9 @@
 // server checks everything; this only converts between the browser's binary
 // buffers and the base64url strings the server speaks.
 //
+// A form also marked `data-webauthn-create` registers a new key instead, as the
+// setup of a mandatory second factor does, and submits the key's attestation.
+//
 // A form marked `data-autostart` asks the key once, as the page loads. When
 // that (or any) attempt fails, the error shows, the button reads its
 // `data-retry-label` and the other methods open; nothing asks again by itself.
@@ -41,6 +44,30 @@
     return publicKey;
   }
 
+  function creationOptions(publicKey) {
+    publicKey.challenge = toBytes(publicKey.challenge);
+    publicKey.user.id = toBytes(publicKey.user.id);
+    (publicKey.excludeCredentials || []).forEach(function (c) {
+      c.id = toBytes(c.id);
+    });
+    return publicKey;
+  }
+
+  function attestationJSON(credential) {
+    var r = credential.response;
+    return {
+      id: credential.id,
+      rawId: toBase64url(credential.rawId),
+      type: credential.type,
+      response: {
+        clientDataJSON: toBase64url(r.clientDataJSON),
+        attestationObject: toBase64url(r.attestationObject),
+        transports: r.getTransports ? r.getTransports() : [],
+      },
+      clientExtensionResults: credential.getClientExtensionResults(),
+    };
+  }
+
   function assertionJSON(credential) {
     var r = credential.response;
     return {
@@ -75,6 +102,7 @@
   });
 
   document.querySelectorAll("form[data-webauthn-form]").forEach(function (form) {
+    var create = form.hasAttribute("data-webauthn-create");
     form.addEventListener("submit", function (event) {
       if (form.elements.credential.value) {
         return;
@@ -92,10 +120,14 @@
           return response.json();
         })
         .then(function (options) {
+          if (create) {
+            return navigator.credentials.create({ publicKey: creationOptions(options.publicKey) });
+          }
           return navigator.credentials.get({ publicKey: requestOptions(options.publicKey) });
         })
         .then(function (credential) {
-          form.elements.credential.value = JSON.stringify(assertionJSON(credential));
+          var answer = create ? attestationJSON(credential) : assertionJSON(credential);
+          form.elements.credential.value = JSON.stringify(answer);
           form.submit();
         })
         .catch(function () {

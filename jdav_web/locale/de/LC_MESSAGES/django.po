@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-25 22:44+0100\n"
+"POT-Creation-Date: 2026-12-01 22:12+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -28,6 +28,13 @@ msgstr "Unzureichende Berechtigungen"
 #, python-format
 msgid "You are not allowed to view %(name)s."
 msgstr "Du hast nicht die notwendigen Berechtigungen um %(name)s zu sehen."
+
+msgid ""
+"Two-factor authentication is mandatory for your account. Please sign out and "
+"sign in again to set it up."
+msgstr ""
+"Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Bitte "
+"melde dich ab und wieder an, um sie einzurichten."
 
 msgid "This access token may only read."
 msgstr "Dieses Zugangstoken darf nur lesen."
@@ -118,6 +125,18 @@ msgstr "Antworten auf Feedback"
 msgid "Startpage"
 msgstr "Startseite"
 
+msgid "Two-factor authentication"
+msgstr "Zwei-Faktor-Authentifizierung"
+
+msgid ""
+"Whether signing in needs a second factor. An account's own setting comes "
+"first, then its permission groups (required before not required), then the "
+"configured default."
+msgstr ""
+"Ob die Anmeldung einen zweiten Faktor braucht. Die Einstellung des Kontos "
+"selbst geht vor, dann die seiner Rechtegruppen (vorgeschrieben vor nicht "
+"vorgeschrieben), dann die Voreinstellung."
+
 msgid "Permissions"
 msgstr "Berechtigungen"
 
@@ -159,6 +178,14 @@ msgstr "Wähle eine der angebotenen Gültigkeitsdauern."
 
 msgid "Only superusers can create tokens for other accounts."
 msgstr "Nur Superuser können Tokens für andere Konten erstellen."
+
+msgid ""
+"Two-factor authentication is mandatory for your account, so your last second "
+"factor cannot be removed. Add another one first."
+msgstr ""
+"Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben, daher "
+"kannst du deinen letzten zweiten Faktor nicht entfernen. Richte zuerst einen "
+"weiteren ein."
 
 msgid ""
 "Two-factor authentication can only be managed after signing in to Kompass."
@@ -223,6 +250,12 @@ msgstr ""
 "Deine Authenticator-App kann gerade nicht geprüft werden. Bitte verwende "
 "einen Sicherheitsschlüssel oder einen Wiederherstellungscode."
 
+msgid "Security key"
+msgstr "Sicherheitsschlüssel"
+
+msgid "Authenticator app"
+msgstr "Authenticator-App"
+
 msgid "Permission group"
 msgstr "Berechtigungsgruppe"
 
@@ -268,17 +301,20 @@ msgstr "Kann persönliche Zugangstokens erstellen"
 msgid "last used"
 msgstr "zuletzt benutzt"
 
-msgid "Authenticator app"
-msgstr "Authenticator-App"
-
 msgid "Authenticator apps"
 msgstr "Authenticator-Apps"
 
-msgid "Security key"
-msgstr "Sicherheitsschlüssel"
-
 msgid "Security keys"
 msgstr "Sicherheitsschlüssel"
+
+msgid "Inherit"
+msgstr "Übernehmen"
+
+msgid "Required"
+msgstr "Vorgeschrieben"
+
+msgid "Not required"
+msgstr "Nicht vorgeschrieben"
 
 msgid "Only a superuser may change a superuser account."
 msgstr ""
@@ -299,6 +335,20 @@ msgstr ""
 msgid "You cannot grant permissions you do not hold yourself: %(permissions)s"
 msgstr ""
 "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(permissions)s"
+
+msgid ""
+"Only a superuser may exempt your own account from two-factor authentication."
+msgstr ""
+"Nur Administrator*innen können dein eigenes Konto von der Zwei-Faktor-"
+"Authentifizierung ausnehmen."
+
+msgid ""
+"You cannot exempt this permission group from two-factor authentication: it "
+"or one of its members has rights you do not hold yourself."
+msgstr ""
+"Du kannst diese Rechtegruppe nicht von der Zwei-Faktor-Authentifizierung "
+"ausnehmen: Sie oder eines ihrer Mitglieder hat Rechte, die du selbst nicht "
+"hast."
 
 msgid "Registration"
 msgstr "Registrierung"
@@ -592,3 +642,51 @@ msgstr "Wiederherstellungscode"
 
 msgid "Confirm with a recovery code"
 msgstr "Mit Wiederherstellungscode bestätigen"
+
+msgid "Your second factor is set up."
+msgstr "Dein zweiter Faktor ist eingerichtet."
+
+msgid ""
+"These are your recovery codes. Each signs you in once when no second factor "
+"is at hand. Keep them somewhere safe: they are shown only now."
+msgstr ""
+"Das sind deine Wiederherstellungscodes. Jeder meldet dich einmal an, wenn du "
+"keinen zweiten Faktor zur Hand hast. Bewahre sie sicher auf: Sie werden nur "
+"jetzt angezeigt."
+
+msgid ""
+"Your recovery codes were shown once already. New ones can be generated in "
+"the two-factor settings."
+msgstr ""
+"Deine Wiederherstellungscodes wurden bereits angezeigt. Neue kannst du in "
+"den Einstellungen zur Zwei-Faktor-Authentifizierung erzeugen."
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid ""
+"Two-factor authentication is mandatory for your account. Set up a second "
+"factor to finish signing in."
+msgstr ""
+"Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Richte "
+"einen zweiten Faktor ein, um die Anmeldung abzuschließen."
+
+msgid "Scan the code with your authenticator app, or enter the key by hand."
+msgstr ""
+"Scanne den Code mit deiner Authenticator-App oder gib den Schlüssel von Hand "
+"ein."
+
+msgid "Open in authenticator app"
+msgstr "In der Authenticator-App öffnen"
+
+msgid "Key:"
+msgstr "Schlüssel:"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Set up authenticator app"
+msgstr "Authenticator-App einrichten"
+
+msgid "Set up security key"
+msgstr "Sicherheitsschlüssel einrichten"

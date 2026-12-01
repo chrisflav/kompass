@@ -227,6 +227,56 @@ class TwoFactorElevation(models.Model):
         default_permissions = ()
 
 
+class TwoFactorRequirement(models.TextChoices):
+    """Whether an account or a permission group must use a second factor.
+
+    How the settings of an account, its groups and the configured default
+    combine is decided by ``logindata.two_factor.requirement``.
+    """
+
+    INHERIT = "inherit", _("Inherit")
+    REQUIRED = "required", _("Required")
+    NOT_REQUIRED = "not_required", _("Not required")
+
+
+class UserTwoFactorPolicy(models.Model):
+    """Whether one account must use a second factor; no row means "inherit"."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="two_factor_policy"
+    )
+    requirement = models.CharField(
+        _("Two-factor authentication"),
+        max_length=20,
+        choices=TwoFactorRequirement.choices,
+        default=TwoFactorRequirement.INHERIT,
+    )
+
+    class Meta:
+        verbose_name = _("Two-factor authentication")
+        verbose_name_plural = _("Two-factor authentication")
+        default_permissions = ()
+
+
+class GroupTwoFactorPolicy(models.Model):
+    """Whether the members of one permission group must use a second factor."""
+
+    group = models.OneToOneField(
+        "auth.Group", on_delete=models.CASCADE, related_name="two_factor_policy"
+    )
+    requirement = models.CharField(
+        _("Two-factor authentication"),
+        max_length=20,
+        choices=TwoFactorRequirement.choices,
+        default=TwoFactorRequirement.INHERIT,
+    )
+
+    class Meta:
+        verbose_name = _("Two-factor authentication")
+        verbose_name_plural = _("Two-factor authentication")
+        default_permissions = ()
+
+
 def initial_user_setup(user, member):
     try:
         standard_group = AuthGroup.objects.get(name="Standard")

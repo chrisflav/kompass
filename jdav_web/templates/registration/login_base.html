@@ -1,5 +1,6 @@
 {% load i18n static %}<!DOCTYPE html>
-{% comment %}The pages of the sign-in flow: the password form and the second step after it.
+{% comment %}The pages of the sign-in flow: the password form, the second step after it, and
+   the setup of a mandatory second factor.
    Deliberately standalone: they are served under whichever domain the frontend
    runs on, so they must not depend on the public site's chrome or context
    processors.{% endcomment %}
@@ -37,6 +38,11 @@
     summary { cursor: pointer; color: #5d6460; margin-bottom: 1rem; }
     .hint { margin: .5rem 0 0; color: #5d6460; font-size: .8rem; }
     details form + form { margin-top: 1.25rem; }
+    p.qr { margin: 1rem 0; text-align: center; }
+    p.qr svg { max-width: 100%; height: auto; border-radius: 4px; }
+    code { font-family: "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+    ul.codes { margin: 1rem 0 1.5rem; padding: 0; list-style: none;
+               display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; font-size: .9rem; }
     [hidden] { display: none !important; }
     @media (prefers-color-scheme: dark) {
       body { background: #151a17; color: #e8e6e1; }

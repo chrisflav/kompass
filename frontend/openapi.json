@@ -12514,7 +12514,7 @@
             "description": "No Content"
           }
         },
-        "description": "Remove a factor; the recovery codes go with the last one.",
+        "description": "Remove a factor; the recovery codes go with the last one, unless it is mandatory.",
         "tags": [
           "logindata"
         ],
@@ -12586,7 +12586,7 @@
             "description": "No Content"
           }
         },
-        "description": "Revoke the token the request names and end the browser's session.\n\nThe token is revoked even when it has expired: knowing it is all it takes\nto end it, and its refresh token would otherwise stay usable. A personal\naccess token is left alone: it belongs to a script, not to the browser\nsigning out, and is ended from the token list instead. A confirmation for\nthe second-factor settings goes with the revoked token, which it cascades\nfrom.",
+        "description": "Revoke the token the request names and end the browser's session.\n\nThe token is revoked even when it has expired: knowing it is all it takes\nto end it, and its refresh token would otherwise stay usable. A personal\naccess token is left alone: it belongs to a script, not to the browser\nsigning out, and is ended from the token list instead. The token of an\naccount that has to set up a mandatory second factor still signs out, which\nis what it is asked to do. A confirmation for\nthe second-factor settings goes with the revoked token, which it cascades\nfrom.",
         "tags": [
           "logindata"
         ],
@@ -25785,6 +25785,45 @@
             "default": false,
             "title": "Two Factor Enabled",
             "type": "boolean"
+          },
+          "two_factor_requirement": {
+            "default": "inherit",
+            "enum": [
+              "inherit",
+              "required",
+              "not_required"
+            ],
+            "title": "Two Factor Requirement",
+            "type": "string"
+          },
+          "two_factor_mandatory": {
+            "default": false,
+            "title": "Two Factor Mandatory",
+            "type": "boolean"
+          },
+          "two_factor_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "group",
+                  "default"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Two Factor Source"
+          },
+          "two_factor_groups": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Two Factor Groups",
+            "type": "array"
           }
         },
         "required": [
@@ -25881,6 +25920,22 @@
               }
             ],
             "title": "Group Ids"
+          },
+          "two_factor_requirement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inherit",
+                  "required",
+                  "not_required"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Two Factor Requirement"
           }
         },
         "title": "LoginUserUpdate",
@@ -25925,6 +25980,16 @@
           "user_count": {
             "title": "User Count",
             "type": "integer"
+          },
+          "two_factor_requirement": {
+            "default": "inherit",
+            "enum": [
+              "inherit",
+              "required",
+              "not_required"
+            ],
+            "title": "Two Factor Requirement",
+            "type": "string"
           }
         },
         "required": [
@@ -25983,6 +26048,22 @@
               }
             ],
             "title": "Permission Ids"
+          },
+          "two_factor_requirement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inherit",
+                  "required",
+                  "not_required"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Two Factor Requirement"
           }
         },
         "required": [
@@ -26250,6 +26331,33 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "mandatory": {
+            "title": "Mandatory",
+            "type": "boolean"
+          },
+          "mandatory_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "group",
+                  "default"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandatory Source"
+          },
+          "mandatory_groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mandatory Groups",
+            "type": "array"
+          },
           "has_totp": {
             "title": "Has Totp",
             "type": "boolean"
@@ -26337,6 +26445,9 @@
         "required": [
           "available",
           "enabled",
+          "mandatory",
+          "mandatory_source",
+          "mandatory_groups",
           "has_totp",
           "has_webauthn",
           "elevated_until",
