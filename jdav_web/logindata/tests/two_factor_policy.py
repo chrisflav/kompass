@@ -379,6 +379,7 @@ class ForcedSetupTestCase(TestCase):
         )
 
 
+@local_login
 @mandatory
 class MandatoryPasswordGrantTestCase(TestCase):
     def test_an_account_that_must_have_a_factor_gets_no_token(self):
@@ -544,6 +545,7 @@ class AdminResetTestCase(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
 
 
+@local_login
 class EditRightsTestCase(TestCase):
     """Requiring a factor is open to whoever may change the account; exempting is not."""
 
@@ -685,6 +687,7 @@ class EditRightsTestCase(TestCase):
         self.assertEqual(r.json()["two_factor_requirement"], NOT_REQUIRED)
 
 
+@local_login
 class ClassicAdminTestCase(TestCase):
     """The same settings and rules on the classic admin's user and group pages."""
 
@@ -870,6 +873,7 @@ class FactorAddedMailTestCase(TestCase):
         self.assertTrue(AccessToken.objects.filter(pk=old.pk).exists())
 
 
+@local_login
 class GroupDeletionTestCase(TestCase):
     """Deleting a group that requires a factor exempts its members like "inherit" does."""
 
