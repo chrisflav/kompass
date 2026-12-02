@@ -467,7 +467,7 @@ describe("activities — Notizlisten: remaining paths", () => {
     expect(screen.getAllByDisplayValue("").length).toBeGreaterThan(0);
   });
 
-  it("closes the participant dialog with ×", async () => {
+  it("closes the participant search with its own button", async () => {
     server.use(
       http.get(api("/api/members/note-lists/8"), () => HttpResponse.json(NOTELIST)),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
@@ -476,11 +476,10 @@ describe("activities — Notizlisten: remaining paths", () => {
     const { user } = renderRoute("/kompass/notelists/8");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    expect(await dropdown().findByRole("button", { name: "Anna Ärmel" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Suche schließen" }));
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
   });
 
   it("reports a refused delete", async () => {
@@ -794,14 +793,10 @@ describe("activities — Notizlisten", () => {
     const { user } = renderRoute("/kompass/notelists/8");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByRole("button", { name: "Hinzufügen" })).toBeDisabled();
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
-    await user.type(dialog.getByLabelText("Kommentar"), "kommt später");
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    await user.type(panel.getByRole("textbox"), "kommt später");
 
     // Staged only.
     expect(created).toBeNull();
@@ -876,16 +871,14 @@ describe("activities — Notizlisten", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
-  it("closes the participant dialog on Abbrechen", async () => {
+  it("closes the participant search with Escape", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/notelists/8");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
   });
 
   it("deletes a note list once confirmed", async () => {

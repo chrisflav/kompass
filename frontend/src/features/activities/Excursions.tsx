@@ -39,6 +39,7 @@ import {
   TOUR_TYPE_OPTIONS,
   fromDatetimeLocal,
   toDatetimeLocal,
+  useNewLeaders,
   type Option,
 } from "./_controls";
 import type { components } from "../../api/schema";
@@ -206,7 +207,6 @@ function ExcursionCreateForm({ onDone }: { onDone: () => void }) {
     difficulty: "1",
     tour_type: "0",
     group_ids: [] as number[],
-    jugendleiter_ids: [] as number[],
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -220,6 +220,7 @@ function ExcursionCreateForm({ onDone }: { onDone: () => void }) {
     () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
     [membersQuery.data],
   );
+  const leaders = useNewLeaders(memberOptions);
 
   const mutation = useApiMutation(
     () => {
@@ -231,7 +232,7 @@ function ExcursionCreateForm({ onDone }: { onDone: () => void }) {
         difficulty: Number(form.difficulty),
         tour_type: Number(form.tour_type),
         group_ids: form.group_ids,
-        jugendleiter_ids: form.jugendleiter_ids,
+        jugendleiter_ids: leaders.ids,
         activity_ids: [],
       };
       return unwrap(client.POST("/api/members/excursions", { body }));
@@ -305,9 +306,9 @@ function ExcursionCreateForm({ onDone }: { onDone: () => void }) {
       </Field>
       <Field group label="Leiter*innen">
         <MultiSelect
-          options={memberOptions}
-          selected={form.jugendleiter_ids}
-          onChange={(ids) => setForm({ ...form, jugendleiter_ids: ids })}
+          options={leaders.options}
+          selected={leaders.ids}
+          onChange={leaders.setIds}
           placeholder="Leiter*in hinzufügen…"
           searchable
         />
@@ -1262,7 +1263,11 @@ function FinanceOverviewModal({
 
 /* --- LJP interventions (the seminar time schedule) ----------------------- */
 
-type InterventionData = { date_start: string; duration: string; activity: string };
+type InterventionData = {
+  date_start: string;
+  duration: string;
+  activity: string;
+};
 
 const emptyIntervention: InterventionData = { date_start: "", duration: "0", activity: "" };
 
@@ -1390,7 +1395,10 @@ function InterventionsInline({
   // and the text being edited there, written back only on "Übernehmen". Only
   // the key is kept, so applying merges into the row as it is then — a refetch
   // while the dialog is open must not have its start or duration overwritten.
-  const [expanded, setExpanded] = useState<{ key: string; text: string } | null>(null);
+  const [expanded, setExpanded] = useState<{
+    key: string;
+    text: string;
+  } | null>(null);
 
   // A schedule is read in time order, so show it that way rather than in the
   // order the entries happened to be typed.

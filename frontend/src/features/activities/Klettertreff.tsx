@@ -22,7 +22,13 @@ import {
 } from "../../components/ui";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
-import { AddMembersModal, MultiSelect, type Option } from "./_controls";
+import {
+  MemberAddPicker,
+  MultiSelect,
+  todayInputValue,
+  useNewLeaders,
+  type Option,
+} from "./_controls";
 import type { components } from "../../api/schema";
 
 type KlettertreffBrief = components["schemas"]["KlettertreffBrief"];
@@ -163,16 +169,23 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [groupId, setGroupId] = useState("");
-  const [date, setDate] = useState("");
+  // A Klettertreff is mostly entered on the day it takes place.
+  const [date, setDate] = useState(() => todayInputValue());
   const [location, setLocation] = useState("");
   const [topic, setTopic] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups();
+  const membersQuery = useMembers();
   const groupOptions = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
+  const memberOptions: Option[] = useMemo(
+    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [membersQuery.data],
+  );
+  const leaders = useNewLeaders(memberOptions);
 
   const mutation = useApiMutation(
     (body: KlettertreffCreate) => unwrap(client.POST("/api/members/klettertreff", { body })),
@@ -201,7 +214,7 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
           date: date || null,
           location,
           topic,
-          jugendleiter_ids: [],
+          jugendleiter_ids: leaders.ids,
         });
       }}
     >
@@ -229,6 +242,14 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
       <Field label="Thema">
         <input value={topic} onChange={(e) => setTopic(e.target.value)} />
         {fieldErrors.topic && <div className="field-error">{fieldErrors.topic.join(" ")}</div>}
+      </Field>
+      <Field group label="Leiter*innen">
+        <MultiSelect
+          options={leaders.options}
+          selected={leaders.ids}
+          onChange={leaders.setIds}
+          placeholder="Leiter*in hinzufügen…"
+        />
       </Field>
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending} disabled={groupId === ""}>
@@ -542,32 +563,22 @@ function KlettertreffAttendeesInline({
     remove: (id) => removeM.mutateAsync(id),
     registerFlush,
   });
-  const [adding, setAdding] = useState(false);
-
   return (
-    <>
-      <InlineTable
-        title="Teilnehmer*innen"
-        rows={rows}
-        rowKey={(row) => row.key}
-        editing={editing}
-        onDelete={(row) => removeRow(row)}
-        onAdd={() => setAdding(true)}
-        addLabel="Teilnehmende"
-        columns={[{ header: "Teilnehmende", cell: (row) => row.data.member_name || "—" }]}
-      />
-      {adding && (
-        <AddMembersModal
+    <InlineTable
+      title="Teilnehmer*innen"
+      rows={rows}
+      rowKey={(row) => row.key}
+      editing={editing}
+      onDelete={(row) => removeRow(row)}
+      renderAdd={() => (
+        <MemberAddPicker
           options={memberOptions}
           loading={membersQuery.isLoading}
           excludeIds={rows.map((row) => row.data.member_id)}
-          onAdd={(members) => {
-            members.forEach((m) => addRow({ member_id: m.value, member_name: m.label }));
-            setAdding(false);
-          }}
-          onClose={() => setAdding(false)}
+          onAdd={(m) => addRow({ member_id: m.value, member_name: m.label })}
         />
       )}
-    </>
+      columns={[{ header: "Teilnehmende", cell: (row) => row.data.member_name || "—" }]}
+    />
   );
 }

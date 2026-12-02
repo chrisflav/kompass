@@ -9,6 +9,7 @@ import {
   sortByEveryColumn,
 } from "../../test/utils";
 import { dateBucket } from "./Klettertreff";
+import { todayInputValue } from "./_controls";
 
 const dropdown = () => within(document.querySelector(".ms-dropdown") as HTMLElement);
 
@@ -154,7 +155,7 @@ describe("activities — Klettertreff list", () => {
     expect(screen.queryByRole("button", { name: "Neuer Klettertreff" })).not.toBeInTheDocument();
   });
 
-  it("creates a date, requiring a group and sending an empty date as null", async () => {
+  it("creates a date, requiring a group, with today and the creator as leader preset", async () => {
     useMe({ permissions: ["members.add_klettertreff"] });
     listReturns();
     let body: unknown = null;
@@ -174,18 +175,64 @@ describe("activities — Klettertreff list", () => {
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.type(dialog.getByLabelText("Ort"), "Kletterhalle");
     await user.type(dialog.getByLabelText("Thema"), "Vorstieg");
+    expect(dialog.getByLabelText("Datum")).toHaveValue(todayInputValue());
+    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
+    expect(
+      await leaders.findByRole("button", { name: "Hannah Beckers entfernen" }),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() =>
+      expect(body).toEqual({
+        group_id: 5,
+        date: todayInputValue(),
+        location: "Kletterhalle",
+        topic: "Vorstieg",
+        jugendleiter_ids: [7],
+      }),
+    );
+    expect(await screen.findByText("Klettertreff angelegt.")).toBeInTheDocument();
+  });
+
+  it("sends a cleared date as null and no leader for an account without a member", async () => {
+    useMe({ permissions: ["members.add_klettertreff"], member_id: null as unknown as number });
+    listReturns();
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/klettertreff"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(KT);
+      }),
+    );
+    detailReturns();
+    const { user } = renderRoute("/kompass/klettertreff");
+    await user.click(await screen.findByRole("button", { name: "Neuer Klettertreff" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.clear(dialog.getByLabelText("Datum"));
+    expect(
+      within(dialog.getByRole("group", { name: "Leiter*innen" })).queryByRole("button", {
+        name: /entfernen$/,
+      }),
+    ).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Anlegen" }));
 
     await waitFor(() =>
       expect(body).toEqual({
         group_id: 5,
         date: null,
-        location: "Kletterhalle",
-        topic: "Vorstieg",
+        location: "",
+        topic: "",
         jugendleiter_ids: [],
       }),
     );
-    expect(await screen.findByText("Klettertreff angelegt.")).toBeInTheDocument();
+  });
+
+  it("takes today's date in local time", () => {
+    expect(todayInputValue(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
+    expect(todayInputValue(new Date(2026, 11, 31, 0, 5))).toBe("2026-12-31");
   });
 
   it("fills every field of the create form", async () => {
@@ -336,20 +383,18 @@ describe("activities — Klettertreff detail", () => {
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByRole("button", { name: "Hinzufügen" })).toBeDisabled();
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
 
+    // The pick lands in the list at once, but is only staged.
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    expect(panel.getByRole("cell", { name: "Mila Nowak" })).toBeInTheDocument();
     expect(created).toBeNull();
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(created).toMatchObject({ member_id: 43 }));
   });
 
-  it("adds several attendees at once, without offering one already there", async () => {
+  it("adds attendees one after another, without offering one already there", async () => {
     detailReturns({
       attendees: [{ id: 30, klettertreff_id: 9, member: { id: 42, name: "Anna Ärmel" } }],
     });
@@ -364,25 +409,20 @@ describe("activities — Klettertreff detail", () => {
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    const toggle = await screen.findByRole("button", {
+      name: "+ Teilnehmende hinzufügen",
+    });
+    await user.click(toggle);
     expect(dropdown().queryByRole("button", { name: "Anna Ärmel" })).not.toBeInTheDocument();
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    // The search stays open for the next one; a staged pick is not offered again.
+    expect(dropdown().queryByRole("button", { name: "Mila Nowak" })).not.toBeInTheDocument();
     await user.click(dropdown().getByRole("button", { name: "Jonas Berg" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
 
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
     expect(panel.getByText("Mila Nowak")).toBeInTheDocument();
     expect(panel.getByText("Jonas Berg")).toBeInTheDocument();
-
-    // Staged rows are not offered again either.
-    await user.click(screen.getByRole("button", { name: "+ Teilnehmende" }));
-    const again = within(await screen.findByRole("dialog"));
-    await user.click(again.getByRole("button", { name: "+ Mitglieder wählen…" }));
     expect(dropdown().getByText("Alle Mitglieder sind bereits eingetragen.")).toBeInTheDocument();
-    await user.click(again.getByRole("button", { name: "Abbrechen" }));
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(created).toHaveLength(2));
@@ -425,12 +465,9 @@ describe("activities — Klettertreff detail", () => {
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
     await panel.findByText("Anna Ärmel");
     await user.click(panel.getByRole("button", { name: "Entfernen" }));
-    await user.click(screen.getByRole("button", { name: "+ Teilnehmende" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
     await user.click(dropdown().getByRole("button", { name: "Jonas Berg" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText(/Gerade nicht möglich\./)).toBeInTheDocument();
@@ -474,11 +511,8 @@ describe("activities — Klettertreff detail", () => {
     await user.click(panel.getByRole("button", { name: "Entfernen" }));
 
     // Once removed, Anna is offered again.
-    await user.click(screen.getByRole("button", { name: "+ Teilnehmende" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
@@ -509,16 +543,19 @@ describe("activities — Klettertreff detail", () => {
     await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it("closes the attendee dialog on Abbrechen", async () => {
+  it("closes the attendee search with its own button and with Escape", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.click(screen.getByRole("button", { name: "Suche schließen" }));
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" })).toBeInTheDocument();
   });
 
   it("deletes a date once confirmed, and reports a refusal", async () => {
@@ -651,18 +688,6 @@ describe("activities — Klettertreff: remaining paths", () => {
     await waitFor(() => expect(patched).toMatchObject({ date: null }));
   });
 
-  it("closes the attendee dialog with ×", async () => {
-    detailReturns();
-    const { user } = renderRoute("/kompass/klettertreff/9");
-    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
-    await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  });
-
   it("says so when there are no attendees, and shows an em dash for a nameless one", async () => {
     detailReturns({ attendees: [{ id: 30, klettertreff_id: 9, member: { id: 43, name: "" } }] });
     const { user } = renderRoute("/kompass/klettertreff/9");
@@ -739,11 +764,8 @@ describe("activities — Klettertreff: remaining paths", () => {
 
     // Add Mila.
     await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await screen.findByRole("button", { name: "Bearbeiten" });
     expect(await panel().findByText("Mila Nowak")).toBeInTheDocument();

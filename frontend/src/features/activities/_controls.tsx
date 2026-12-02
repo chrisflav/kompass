@@ -1,17 +1,47 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { useMe } from "../../api/me";
 import { useMembers } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
-import { Button, Field, Modal, MultiSelect, Select, formatDate } from "../../components/ui";
+import { AddPicker, MultiSelect, Select, formatDate } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 // Re-export the shared searchable-badge MultiSelect so activities call sites
 // (Groups/Excursions/Klettertreff) pick it up unchanged.
 export { MultiSelect };
+
+/**
+ * The leaders of an activity being created. Until the field is changed they are
+ * the signed-in user's own member, since whoever creates an activity almost
+ * always leads it; an account without a linked member starts empty. The own
+ * member is added to `options` so its badge shows a name while the member list
+ * is still loading.
+ */
+export function useNewLeaders(options: Option[]) {
+  const me = useMe();
+  const [chosen, setChosen] = useState<number[] | null>(null);
+  const ownId = me.data?.member_id ?? null;
+  const ownName = me.data?.name ?? "";
+  const ids = chosen ?? (ownId === null ? [] : [ownId]);
+  const withOwn = useMemo(
+    () =>
+      ownId === null || options.some((o) => o.value === ownId)
+        ? options
+        : [{ value: ownId, label: ownName }, ...options],
+    [options, ownId, ownName],
+  );
+  return { ids, setIds: setChosen, options: withOwn };
+}
+
+/** Today's date as an `<input type="date">` value, in local time. */
+export function todayInputValue(now = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 /**
  * Shared edit controls for the activities feature. The members `/enums` endpoint
@@ -107,64 +137,38 @@ export function ChoiceSelect({
 }
 
 /**
- * Picks several members at once to stage on an inline: the klettertreff
- * attendees and the excursion / note-list participants. Members already on the
- * list (saved or staged) are not offered again, so none is added twice.
+ * Adds members to an inline one per click, straight into its list: the
+ * klettertreff attendees and the excursion / note-list participants. Members
+ * already on the list (saved or staged) are not offered again, so none is added
+ * twice; a pick drops out of the options for the same reason.
  */
-export function AddMembersModal({
+export function MemberAddPicker({
   options,
   loading,
   excludeIds,
   onAdd,
-  onClose,
-  children,
 }: {
   options: Option[];
   /** The member list is still being fetched. */
   loading: boolean;
   excludeIds: (number | null)[];
-  /** Receives the picked members in the order of `options`. */
-  onAdd: (members: Option[]) => void;
-  onClose: () => void;
-  /** Further fields that apply to every picked member (e.g. a comment). */
-  children?: ReactNode;
+  onAdd: (member: Option) => void;
 }) {
-  const [selected, setSelected] = useState<number[]>([]);
   const taken = new Set(excludeIds);
   const available = options.filter((o) => !taken.has(o.value));
-  const emptyText = loading
-    ? "Mitglieder werden geladen …"
-    : available.length === 0 && options.length > 0
+  const emptyText =
+    available.length === 0 && options.length > 0
       ? "Alle Mitglieder sind bereits eingetragen."
       : "Keine Treffer.";
 
   return (
-    <Modal title="Teilnehmende hinzufügen" onClose={onClose} size="sm">
-      <div className="stack">
-        <Field label="Teilnehmende" group>
-          <MultiSelect
-            options={available}
-            selected={selected}
-            onChange={setSelected}
-            placeholder="Mitglieder wählen…"
-            emptyText={emptyText}
-          />
-        </Field>
-        {children}
-        <div className="row-actions">
-          <Button
-            type="button"
-            disabled={selected.length === 0}
-            onClick={() => onAdd(available.filter((o) => selected.includes(o.value)))}
-          >
-            Hinzufügen
-          </Button>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Abbrechen
-          </Button>
-        </div>
-      </div>
-    </Modal>
+    <AddPicker
+      label="Teilnehmende hinzufügen"
+      options={available}
+      onAdd={onAdd}
+      loading={loading}
+      emptyText={emptyText}
+    />
   );
 }
 
@@ -300,9 +304,6 @@ export function ParticipantsInline({
     registerFlush,
   });
 
-  // The comment typed while adding, applied to every picked member; null when
-  // the dialog is closed.
-  const [adding, setAdding] = useState<string | null>(null);
   const [birthColumn, setBirthColumn] = useState<BirthColumn>(readBirthColumn);
   const toggleBirthColumn = () => {
     const next = birthColumn === "age" ? "birth_date" : "age";
@@ -318,8 +319,14 @@ export function ParticipantsInline({
         rowKey={(row) => row.key}
         editing={editing}
         onDelete={(row) => removeRow(row)}
-        onAdd={() => setAdding("")}
-        addLabel="Teilnehmende"
+        renderAdd={() => (
+          <MemberAddPicker
+            options={memberOptions}
+            loading={membersQuery.isLoading}
+            excludeIds={rows.map((row) => row.data.member_id)}
+            onAdd={(m) => addRow({ member_id: m.value, member_name: m.label, comments: "" })}
+          />
+        )}
         columns={[
           {
             header: "Teilnehmende",
@@ -363,24 +370,6 @@ export function ParticipantsInline({
           },
         ]}
       />
-      {adding !== null && (
-        <AddMembersModal
-          options={memberOptions}
-          loading={membersQuery.isLoading}
-          excludeIds={rows.map((row) => row.data.member_id)}
-          onAdd={(members) => {
-            members.forEach((m) =>
-              addRow({ member_id: m.value, member_name: m.label, comments: adding }),
-            );
-            setAdding(null);
-          }}
-          onClose={() => setAdding(null)}
-        >
-          <Field label="Kommentar">
-            <input value={adding} onChange={(e) => setAdding(e.target.value)} />
-          </Field>
-        </AddMembersModal>
-      )}
     </>
   );
 }
