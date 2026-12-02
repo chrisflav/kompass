@@ -50,9 +50,9 @@ else ifeq ($(DEV_CMD),docs)
 	@echo "file://$$(pwd)/docs/build/html/index.html"
 else ifeq ($(DEV_CMD),test)
 ifneq ($(keepdb),false)
-	cd docker/development; USER_ID=$$(id -u) GROUP_ID=$$(id -g) USERNAME=$$(id -un) docker compose exec master bash -c "cd jdav_web && coverage run manage.py test --keepdb $(DEV_EXTRA_ARGS); coverage html"
+	cd docker/development; USER_ID=$$(id -u) GROUP_ID=$$(id -g) USERNAME=$$(id -un) docker compose exec master bash -c "cd jdav_web && coverage erase && coverage run manage.py test --keepdb $(DEV_EXTRA_ARGS); coverage combine; coverage html"
 else
-	cd docker/development; USER_ID=$$(id -u) GROUP_ID=$$(id -g) USERNAME=$$(id -un) docker compose exec master bash -c "cd jdav_web && coverage run manage.py test $(DEV_EXTRA_ARGS); coverage html"
+	cd docker/development; USER_ID=$$(id -u) GROUP_ID=$$(id -g) USERNAME=$$(id -un) docker compose exec master bash -c "cd jdav_web && coverage erase && coverage run manage.py test $(DEV_EXTRA_ARGS); coverage combine; coverage html"
 endif
 	@echo ""
 	@echo "Generated coverage report. To read it, point your browser to:"
@@ -79,6 +79,11 @@ ifeq ($(quiet), true)
 	@cd docker/test; docker compose build > /dev/null 2>&1
 else
 	cd docker/test; docker compose build
+endif
+
+# `make test parallel=N` runs the tests in N worker processes (default: one per CPU).
+ifdef parallel
+export DJANGO_TEST_PARALLEL := $(parallel)
 endif
 
 test-only:

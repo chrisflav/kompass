@@ -20,6 +20,8 @@ The test command supports several optional parameters:
 - ``keepdb=true`` - Preserve the database between test runs (default: false)
 - ``verbosity=N`` - Set Django test verbosity level 0-3 (default: 2)
 - ``quiet=true`` - Show only master container output, hide other services (default: false)
+- ``parallel=N`` - Run the tests in N worker processes (default: ``auto``, one per CPU). Each
+  worker gets its own copy of the test database. ``parallel=1`` runs them in one process.
 
 .. code-block:: bash
 

@@ -12,6 +12,7 @@ services:
           - DJANGO_SETTINGS_MODULE=jdav_web.settings
           - DJANGO_TEST_KEEPDB=$DJANGO_TEST_KEEPDB
           - DJANGO_TEST_VERBOSITY=$DJANGO_TEST_VERBOSITY
+          - DJANGO_TEST_PARALLEL=${DJANGO_TEST_PARALLEL:-auto}
         depends_on:
           - redis
           - cache
