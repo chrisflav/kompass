@@ -156,15 +156,16 @@ translation files are out of date and need to be regenerated and committed.</p><
 </section>
 <section id="build-documentation">
 <h3>Build documentation<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#build-documentation" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#build-documentation'">¶</a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">build-docs</span></code> workflow runs on every pull request and every push to <code class="docutils literal notranslate"><span class="pre">main</span></code>. It builds
-the Sphinx documentation and deploys it to GitHub Pages. For pull requests, a comment is posted
-with a link to the deployed documentation preview.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">build-docs</span></code> workflow runs on every pull request and every push to <code class="docutils literal notranslate"><span class="pre">main</span></code>. Its <code class="docutils literal notranslate"><span class="pre">docs</span></code>
+job builds the Sphinx documentation with a read-only token. A separate <code class="docutils literal notranslate"><span class="pre">deploy</span></code> job then
+deploys the result to GitHub Pages, for <code class="docutils literal notranslate"><span class="pre">main</span></code> and for pull requests from a branch of this
+repository. For such pull requests, a comment is posted with a link to the deployed documentation
+preview. Pull requests from forks are built but not deployed; see <a class="reference internal" href="#development-manual-ci-forks"><span class="std std-ref">Pull requests from forks</span></a>.</p>
 </section>
 <section id="build-and-test">
 <h3>Build and test<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#build-and-test" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#build-and-test'">¶</a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">build-internal</span></code> and <code class="docutils literal notranslate"><span class="pre">build-fork</span></code> workflows run on every pull request and every push to
-<code class="docutils literal notranslate"><span class="pre">main</span></code>; <code class="docutils literal notranslate"><span class="pre">build-internal</span></code> also runs when a version tag (<code class="docutils literal notranslate"><span class="pre">v*</span></code>) is pushed. They build the
-production Docker image and then:</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">build-internal</span></code> workflow runs on every pull request, every push to <code class="docutils literal notranslate"><span class="pre">main</span></code> and every
+pushed version tag (<code class="docutils literal notranslate"><span class="pre">v*</span></code>). It builds the production Docker image and then:</p>
 <ul class="simple">
 <li><p>Run the full test suite.</p></li>
 <li><p>Enforce 100% test coverage. Any uncovered line causes the job to fail.</p></li>
@@ -173,9 +174,29 @@ production Docker image and then:</p>
 <code class="docutils literal notranslate"><span class="pre">pr-&lt;number&gt;</span></code> for a pull request, <code class="docutils literal notranslate"><span class="pre">main</span></code>, <code class="docutils literal notranslate"><span class="pre">main-&lt;sha&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">latest</span></code> for <code class="docutils literal notranslate"><span class="pre">main</span></code>, and the
 tag’s name (for example <code class="docutils literal notranslate"><span class="pre">v2.0.1</span></code>) for a version tag. For pull requests, a comment is posted
 with the tags of the built Docker images. See <a class="reference internal" href="releases.html#development-manual-releases"><span class="std std-ref">Releases</span></a> for how
-releases are tagged.</p>
+releases are tagged. Pull requests from forks are built and tested the same way, but publish
+nothing; see <a class="reference internal" href="#development-manual-ci-forks"><span class="std std-ref">Pull requests from forks</span></a>.</p>
 <p>See <a class="reference internal" href="testing.html#development-manual-testing"><span class="std std-ref">Testing</span></a> for details on how to run the tests locally.</p>
 </section>
+</section>
+<section id="pull-requests-from-forks">
+<span id="development-manual-ci-forks"></span><h2>Pull requests from forks<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pull-requests-from-forks" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pull-requests-from-forks'">¶</a></h2>
+<p>A pull request from a fork runs every check under the <code class="docutils literal notranslate"><span class="pre">pull_request</span></code> event, like any other
+pull request, but GitHub gives it a read-only token and no secrets. No workflow runs fork code
+under <code class="docutils literal notranslate"><span class="pre">pull_request_target</span></code>, which would execute it with write access and the repository’s
+secrets.</p>
+<p>So a fork pull request gets the same build and test signal as an internal one: the production
+image is built, the full test suite runs, the 100% coverage gate applies, the nginx and SPA
+images are built and the documentation is built. Its checks carry the same names (<code class="docutils literal notranslate"><span class="pre">build</span> <span class="pre">/</span>
+<span class="pre">build</span></code>, <code class="docutils literal notranslate"><span class="pre">docs</span></code>, …), so the same rules gate its merge. What it does not get:</p>
+<ul class="simple">
+<li><p>no images are pushed to GHCR, so there is no <code class="docutils literal notranslate"><span class="pre">pr-&lt;number&gt;</span></code> tag and no comment listing it;</p></li>
+<li><p>no documentation preview is deployed to GitHub Pages, and no comment links to one;</p></li>
+<li><p>it cannot be deployed to a staging server with the <code class="docutils literal notranslate"><span class="pre">awaiting-deployment</span></code> label.</p></li>
+</ul>
+<p>To preview a fork pull request, push its branch to this repository and open a pull request
+from there. For a first-time contributor, GitHub holds the workflows until a maintainer approves
+them on the pull request.</p>
 </section>
 <section id="deploying-pull-requests-to-a-staging-server">
 <h2>Deploying pull requests to a staging server<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#deploying-pull-requests-to-a-staging-server" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#deploying-pull-requests-to-a-staging-server'">¶</a></h2>
@@ -211,6 +232,7 @@ server and posts a comment with the URL of the deployed instance.</p>
 <li><a :data-current="activeSection === '#build-and-test'" class="reference internal" href="#build-and-test">Build and test</a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#pull-requests-from-forks'" class="reference internal" href="#pull-requests-from-forks">Pull requests from forks</a></li>
 <li><a :data-current="activeSection === '#deploying-pull-requests-to-a-staging-server'" class="reference internal" href="#deploying-pull-requests-to-a-staging-server">Deploying pull requests to a staging server</a></li>
 </ul>
 </div>
