@@ -48,6 +48,11 @@ jobs:
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # Every publish pushes to gh-pages, so they run one after another: two at
+    # once would race, and the later push would be rejected.
+    concurrency:
+      group: gh-pages-deploy
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
