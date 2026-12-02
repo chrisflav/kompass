@@ -20,6 +20,14 @@ on:
         required: false
         type: boolean
         default: false
+      publish:
+        description: >-
+          Whether to push the images to GHCR and comment on the PR. A fork PR
+          passes false: its run has a read-only token and no secrets, so it
+          only builds and tests.
+        required: false
+        type: boolean
+        default: true
 
 env:
   REGISTRY: ghcr.io
@@ -30,11 +38,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: write
-      pull-requests: write
-      actions: write
+    # No `permissions` here: the job takes those of the calling job. A called
+    # job may not ask for more than its caller grants, and a fork PR's caller
+    # grants only `contents: read`.
 
     steps:
       - name: Checkout repository
@@ -47,6 +53,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: inputs.publish
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -121,7 +128,7 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
 
       - name: Comment docker image tags
-        if: inputs.is_pr
+        if: inputs.is_pr && inputs.publish
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           number: ${{ inputs.pr_number }}
@@ -153,6 +160,7 @@ jobs:
           fi
 
       - name: Tag and push application image
+        if: inputs.publish
         run: |
           # Tag the built image with all required tags
           echo "${{ steps.meta-app.outputs.tags }}" | while read -r tag; do
@@ -160,12 +168,14 @@ jobs:
             docker push "$tag"
           done
 
+      # Without `publish`, the nginx and spa images are still built, so a fork
+      # PR learns whether they build, but nothing is pushed.
       - name: Build and push nginx image
         uses: docker/build-push-action@v6
         with:
           context: docker/production/nginx
           file: docker/production/nginx/Dockerfile
-          push: true
+          push: ${{ inputs.publish }}
           tags: ${{ steps.meta-nginx.outputs.tags }}
           labels: ${{ steps.meta-nginx.outputs.labels }}
           cache-from: |
@@ -183,7 +193,7 @@ jobs:
           # The SPA sources live outside docker/, so this builds from the root.
           context: .
           file: docker/production/spa/Dockerfile
-          push: true
+          push: ${{ inputs.publish }}
           tags: ${{ steps.meta-spa.outputs.tags }}
           labels: ${{ steps.meta-spa.outputs.labels }}
           cache-from: |
@@ -196,6 +206,7 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
 
       - name: Output image tags
+        if: inputs.publish
         run: |
           echo "Application image tags:"
           echo "${{ steps.meta-app.outputs.tags }}"
@@ -207,7 +218,7 @@ jobs:
           echo "${{ steps.meta-spa.outputs.tags }}"
 
       - name: Check for awaiting-deployment label and trigger deploy
-        if: inputs.is_pr
+        if: inputs.is_pr && inputs.publish
         uses: actions/github-script@v7
         with:
           script: |
