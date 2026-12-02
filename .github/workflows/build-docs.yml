@@ -1,7 +1,11 @@
 name: Build documentation
 
+# The docs are built for every pull request, forks included, with a read-only
+# token. Only main and internal PRs deploy them to GitHub Pages, in a separate
+# job that never runs code from the pull request: it only publishes the HTML
+# the build job produced.
 on:
-  pull_request_target:
+  pull_request:
   push:
     branches: [main]
 
@@ -13,8 +17,7 @@ jobs:
       # for which dependencies like Pillow may not ship wheels yet.
       UV_PYTHON: "3.13"
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -30,16 +33,42 @@ jobs:
           DJANGO_SETTINGS_MODULE: jdav_web.settings
         run: uv run sphinx-build -b html docs/source docs-output
 
+      - name: Upload documentation
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-html
+          path: docs-output
+          retention-days: 1
+
+  deploy:
+    needs: docs
+    # A fork PR gets a read-only token here, so it cannot deploy, and the
+    # preview would publish fork content under this repository's pages.
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Download documentation
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-html
+          path: docs-output
+
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./docs-output
-          destination_dir: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.ref || '.' }}
+          destination_dir: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || '.' }}
           keep_files: true
 
       - name: Comment documentation link
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           number: ${{ github.event.pull_request.number }}
