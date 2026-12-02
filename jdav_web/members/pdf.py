@@ -2,7 +2,6 @@ import contextlib
 import logging
 import os
 import subprocess
-import time
 from datetime import datetime
 from io import BytesIO
 
@@ -84,7 +83,6 @@ def render_docx(name, template_path, context, date=None, save_only=False):
     )
     logger.debug(f"Pandoc stdout: {result.stdout}")
     logger.debug(f"Pandoc stderr: {result.stderr}")
-    time.sleep(1)
     if save_only:
         return filename_docx
     return serve_media(filename_docx, "application/docx")
@@ -121,7 +119,6 @@ def render_tex(name, template_path, context, date=None, save_only=False):
     )
     logger.debug(f"pdflatex stdout: {result.stdout}")
     logger.debug(f"pdflatex stderr: {result.stderr}")
-    time.sleep(1)
 
     # do some cleanup: only this run's own auxiliary files, since other renders
     # may be compiling in the same directory at the same time
