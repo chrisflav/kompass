@@ -280,6 +280,9 @@ describe("activities — Ausfahrten list", () => {
     await user.click(dropdown().getByRole("button", { name: "Ausbildung" }));
     await user.click(dialog.getByRole("button", { name: "+ Gruppe hinzufügen…" }));
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    // Whoever creates the excursion leads it, until the field says otherwise.
+    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
+    expect(leaders.getByRole("button", { name: "Hannah Beckers entfernen" })).toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "+ Leiter*in hinzufügen…" }));
     await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
     await user.click(dialog.getByRole("button", { name: "Anlegen" }));
@@ -291,7 +294,7 @@ describe("activities — Ausfahrten list", () => {
       difficulty: 3,
       tour_type: 2,
       group_ids: [5],
-      jugendleiter_ids: [42],
+      jugendleiter_ids: [7, 42],
       activity_ids: [],
       // An empty "Bis" is null, and "Von" becomes a full ISO timestamp.
       end: null,
@@ -337,7 +340,28 @@ describe("activities — Ausfahrten list", () => {
 
     await user.click(dialog.getByRole("button", { name: "Anlegen" }));
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ group_ids: [5, 6], jugendleiter_ids: [42] });
+    expect(body).toMatchObject({ group_ids: [5, 6], jugendleiter_ids: [7, 42] });
+  });
+
+  it("creates an excursion without its creator as leader once removed", async () => {
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    detailReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Aktivität"), "Skifreizeit");
+    await user.click(await dialog.findByRole("button", { name: "Hannah Beckers entfernen" }));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ jugendleiter_ids: [] });
   });
 
   it("sends a null place when it is left blank", async () => {
@@ -479,18 +503,14 @@ describe("activities — Ausfahrt detail", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).toMatchObject({ member_id: 43 }));
   });
 
-  it("adds several participants at once with a shared comment", async () => {
+  it("adds participants straight into the list, keeping the search open", async () => {
     detailReturns();
     const created: unknown[] = [];
     server.use(
@@ -503,23 +523,32 @@ describe("activities — Ausfahrt detail", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
 
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    // A pick clears the search and leaves the cursor in it, so the next name
+    // can be typed straight away; the person picked is not offered again.
+    const search = dropdown().getByPlaceholderText("Suchen…");
+    expect(search).toHaveFocus();
+    await user.keyboard("ann");
     await user.click(await dropdown().findByRole("button", { name: "Anna Ärmel" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(dropdown().queryByRole("button", { name: "Anna Ärmel" })).toBeNull();
+    await user.keyboard("mila");
     await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    // A badge's × takes a member back off the selection; the list stays open.
-    await user.click(dialog.getByRole("button", { name: "Mila Nowak entfernen" }));
-    expect(dialog.queryByRole("button", { name: "Mila Nowak entfernen" })).not.toBeInTheDocument();
-    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    await user.type(dialog.getByLabelText("Kommentar"), "Bus");
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+    await user.click(screen.getByRole("button", { name: "Suche schließen" }));
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+
+    // Both are rows of the list already; a comment is typed per row.
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    expect(panel.getByRole("cell", { name: "Anna Ärmel" })).toBeInTheDocument();
+    expect(panel.getByRole("cell", { name: "Mila Nowak" })).toBeInTheDocument();
+    await user.type(panel.getAllByRole("textbox")[1], "Bus");
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).toHaveLength(2));
     expect(created).toEqual([
-      { member_id: 42, comments: "Bus" },
+      { member_id: 42, comments: "" },
       { member_id: 43, comments: "Bus" },
     ]);
   });
@@ -637,11 +666,8 @@ describe("activities — Ausfahrt detail", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
-    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "+ Mitglieder wählen…" }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
-    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
     expect(memberRequests).toBe(1);
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));

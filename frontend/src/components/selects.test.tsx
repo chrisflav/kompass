@@ -1,11 +1,11 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { api, http, HttpResponse, server } from "../test/server";
 import { renderWithApp } from "../test/utils";
 import { InlineTable } from "./inline";
-import { DownloadButton, Field, MultiSelect, SearchableSelect, Select } from "./ui";
+import { AddPicker, DownloadButton, Field, MultiSelect, SearchableSelect, Select } from "./ui";
 
 const OPTIONS = [
   { value: 1, label: "Klettergruppe" },
@@ -104,12 +104,11 @@ describe("MultiSelect", () => {
     await user.click(document.body);
     await waitFor(() => expect(document.querySelector(".ms-dropdown")).toBeNull());
   });
-  it("focuses the search box only once the panel is visible", async () => {
-    // The panel mounts `visibility: hidden` and is revealed after measuring.
-    // A real browser refuses focus on a hidden element — jsdom grants it, so
-    // without modelling that rule here this test would pass even unfixed.
-    // Swallow focus requests made while the panel is still hidden, exactly as
-    // a browser does, so asking at mount (React's `autoFocus`) is not enough.
+  it("focuses the search box within the click that opens it", () => {
+    // A phone brings up its keyboard only for focus given while the tap is
+    // still being handled, so the box must have it once the click returns —
+    // not on a later render. A browser refuses focus on a hidden element
+    // (jsdom grants it), so model that too: the panel must not mount hidden.
     const realFocus = HTMLInputElement.prototype.focus;
     HTMLInputElement.prototype.focus = function (...args) {
       const panel = this.closest(".ms-dropdown") as HTMLElement | null;
@@ -117,12 +116,57 @@ describe("MultiSelect", () => {
       return realFocus.apply(this, args);
     };
     try {
-      const { user } = renderWithApp(<Harness />, { authenticated: false });
-      await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+      renderWithApp(<Harness />, { authenticated: false });
+      fireEvent.click(screen.getByRole("button", { name: "+ Auswählen…" }));
       expect(dropdown().getByPlaceholderText("Suchen…")).toHaveFocus();
     } finally {
       HTMLInputElement.prototype.focus = realFocus;
     }
+  });
+
+  it("clears the search after a pick and keeps the cursor in it", async () => {
+    const { user } = renderWithApp(<Harness />, { authenticated: false });
+    await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+    const search = dropdown().getByPlaceholderText("Suchen…");
+
+    await user.keyboard("boulder");
+    await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
+    expect(screen.getByTestId("value")).toHaveTextContent("3");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    // Every option is back for the next search.
+    expect(dropdown().getByRole("button", { name: "Jugendleiter" })).toBeInTheDocument();
+  });
+
+  it("turns its button into Suche schließen while the search is open", async () => {
+    const { user } = renderWithApp(<Harness />, { authenticated: false });
+    const toggle = screen.getByRole("button", { name: "+ Auswählen…" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(toggle);
+    expect(toggle).toHaveTextContent("Suche schließen");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(toggle);
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    expect(toggle).toHaveTextContent("+ Auswählen…");
+  });
+
+  it("closes on Escape from the search box or an option, focusing its button", async () => {
+    const { user } = renderWithApp(<Harness />, { authenticated: false });
+    await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    const toggle = screen.getByRole("button", { name: "+ Auswählen…" });
+    expect(toggle).toHaveFocus();
+
+    // Tabbed onto an option, Escape still closes and the focus goes back.
+    await user.keyboard("{Enter}");
+    await user.tab();
+    expect(dropdown().getByRole("button", { name: "Klettergruppe" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 
   it("lets you type straight into the search box", async () => {
@@ -149,6 +193,97 @@ describe("MultiSelect", () => {
     await waitFor(() => expect(search).not.toHaveFocus());
   });
 
+});
+
+describe("MultiSelect double-click", () => {
+  it("toggles only once on a double-click", async () => {
+    function Harness() {
+      const [selected, setSelected] = useState<number[]>([]);
+      return (
+        <>
+          <span data-testid="value">{selected.join(",")}</span>
+          <MultiSelect options={OPTIONS} selected={selected} onChange={setSelected} />
+        </>
+      );
+    }
+    const { user } = renderWithApp(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+    await user.dblClick(dropdown().getByRole("button", { name: "Jugendleiter" }));
+    expect(screen.getByTestId("value")).toHaveTextContent("2");
+    expect(screen.getByRole("status")).toHaveTextContent("Jugendleiter ausgewählt");
+    // Selected, the option's name carries its tick.
+    await user.click(dropdown().getByRole("button", { name: /^Jugendleiter/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Jugendleiter entfernt");
+  });
+});
+
+describe("AddPicker", () => {
+  function Harness() {
+    const [rows, setRows] = useState<string[]>([]);
+    const taken = new Set(rows);
+    return (
+      <>
+        <ul>
+          {rows.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+        <AddPicker
+          label="Teilnehmende hinzufügen"
+          options={OPTIONS.filter((o) => !taken.has(o.label))}
+          onAdd={(o) => setRows((prev) => [...prev, o.label])}
+        />
+      </>
+    );
+  }
+
+  it("keeps the search open after a pick, cleared, and moves it down with the button", async () => {
+    // jsdom has no layout: the button sits 40px lower for every row above it.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const top = 100 + 40 * document.querySelectorAll("li").length;
+        return {
+          top,
+          bottom: top + 30,
+          left: 10,
+          right: 210,
+          width: 200,
+          height: 30,
+        } as DOMRect;
+      });
+    const { user } = renderWithApp(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    const panel = document.querySelector(".ms-dropdown") as HTMLElement;
+    expect(panel.style.top).toBe("134px");
+
+    const search = dropdown().getByPlaceholderText("Suchen…");
+    await user.keyboard("kletter");
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    expect(screen.getByRole("listitem")).toHaveTextContent("Klettergruppe");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(dropdown().queryByRole("button", { name: "Klettergruppe" })).toBeNull();
+    expect(panel.style.top).toBe("174px");
+
+    await user.click(screen.getByRole("button", { name: "Suche schließen" }));
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    rect.mockRestore();
+  });
+
+  it("ignores the second click of a double-click, which lands on the next entry", async () => {
+    const { user } = renderWithApp(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    // The next entry has moved up under the pointer when the second click lands.
+    fireEvent.click(dropdown().getByRole("button", { name: "Jugendleiter" }), { detail: 2 });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Klettergruppe"]);
+    // A screen reader hears what the pick did.
+    expect(screen.getByRole("status")).toHaveTextContent("Klettergruppe hinzugefügt");
+    // A deliberate click afterwards still adds.
+    await user.click(dropdown().getByRole("button", { name: "Jugendleiter" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
 });
 
 describe("SearchableSelect (list filter)", () => {

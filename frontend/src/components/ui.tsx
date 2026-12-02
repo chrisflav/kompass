@@ -46,6 +46,12 @@ function useOutsideClose(
  * positioning in a portal escapes every ancestor's overflow. It flips above the
  * trigger when there is not enough room below, and never runs off either edge.
  */
+function sameStyle(a: CSSProperties, b: CSSProperties) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof CSSProperties>;
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+}
+
 function AnchoredDropdown({
   anchorRef,
   panelRef,
@@ -55,49 +61,74 @@ function AnchoredDropdown({
   panelRef: React.RefObject<HTMLDivElement>;
   children: ReactNode;
 }) {
-  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
-  const focused = useRef(false);
+  // The panel mounts transparent, not `visibility: hidden`, until `place()` has
+  // measured it: a hidden element cannot take focus, and the search box has to
+  // take it in the very commit that opens the panel. Only focus given while the
+  // tap that opened it is still being handled brings up a phone's keyboard;
+  // focus given on a later render puts the cursor there, but leaves the
+  // keyboard down on iOS.
+  const [style, setStyle] = useState<CSSProperties>({
+    position: "fixed",
+    top: 0,
+    left: 0,
+    opacity: 0,
+    pointerEvents: "none",
+  });
 
   useLayoutEffect(() => {
+    panelRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [panelRef]);
+
+  const place = useCallback(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
-    const place = () => {
-      const r = anchor.getBoundingClientRect();
-      const width = Math.max(r.width, 200);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      const panelHeight = panelRef.current?.offsetHeight ?? 260;
-      const openUp = window.innerHeight - r.bottom < panelHeight && r.top > panelHeight;
-      setStyle({
-        position: "fixed",
-        width,
-        left,
-        ...(openUp
-          ? { bottom: window.innerHeight - r.top + 4 }
-          : { top: r.bottom + 4, maxHeight: window.innerHeight - r.bottom - 16 }),
-      });
+    const r = anchor.getBoundingClientRect();
+    // The visible part of the page. On a phone the on-screen keyboard shrinks
+    // the visual viewport but not `window.innerHeight`, so measuring against
+    // the latter put the list behind the keyboard.
+    const vv = window.visualViewport;
+    const viewTop = vv?.offsetTop ?? 0;
+    const viewBottom = viewTop + (vv?.height ?? window.innerHeight);
+    const width = Math.max(r.width, 200);
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    const panelHeight = panelRef.current?.offsetHeight ?? 260;
+    const below = viewBottom - r.bottom;
+    const above = r.top - viewTop;
+    const openUp = below < panelHeight && above > below;
+    const next: CSSProperties = {
+      position: "fixed",
+      width,
+      left,
+      ...(openUp
+        ? { bottom: window.innerHeight - r.top + 4, maxHeight: above - 12 }
+        : { top: r.bottom + 4, maxHeight: below - 16 }),
     };
-    place();
+    setStyle((prev) => (sameStyle(prev, next) ? prev : next));
+  }, [anchorRef, panelRef]);
+
+  // After every render: a row added to the list above the trigger pushes it
+  // down, and the panel has to follow it.
+  useLayoutEffect(place);
+
+  useLayoutEffect(() => {
     // `true` catches scrolls of any ancestor, including the table wrapper.
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
+    // Layout changes elsewhere on the page (a row added by another render)
+    // move the trigger without any scroll or resize event.
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => place());
+    observer?.observe(document.body);
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
+      observer?.disconnect();
     };
-  }, [anchorRef, panelRef]);
-
-  // The panel mounts `visibility: hidden` and is only revealed once `place()`
-  // has measured it, but React applies `autoFocus` during that first commit —
-  // and a hidden element cannot take focus, so every search box came up
-  // unfocused. Focus it here instead, on the render that reveals the panel
-  // (`place()` sets the style through state, so the DOM is still hidden for
-  // the rest of the effect above). Once only, or re-placing on scroll would
-  // yank focus back mid-typing.
-  useLayoutEffect(() => {
-    if (focused.current || style.visibility === "hidden") return;
-    focused.current = true;
-    panelRef.current?.querySelector("input")?.focus();
-  }, [style, panelRef]);
+  }, [place]);
 
   return createPortal(
     <div className="ms-dropdown is-anchored" ref={panelRef} style={style}>
@@ -706,6 +737,128 @@ export interface MultiOption {
   label: string;
 }
 
+/** The label of the button that opens a picker's search, and closes it again. */
+function pickerToggleLabel(open: boolean, label: string) {
+  return open ? "Suche schließen" : `+ ${label}`;
+}
+
+/**
+ * The search box and option list of the pickers that take one entry per click
+ * ({@link MultiSelect}, {@link AddPicker}). A pick clears the search and keeps
+ * the cursor in the box, so the next name can be typed straight away (on a
+ * phone the keyboard stays up). Escape is handled by the picker around it
+ * ({@link usePickerEscape}), so it works from an option as well.
+ */
+function PickerPanel({
+  anchorRef,
+  panelRef,
+  options,
+  isSelected,
+  onPick,
+  emptyText,
+  loading = false,
+}: {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  panelRef: React.RefObject<HTMLDivElement>;
+  options: MultiOption[];
+  isSelected: (value: number) => boolean;
+  onPick: (value: number) => void;
+  emptyText: string;
+  loading?: boolean;
+}) {
+  const [q, setQ] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const needle = q.trim().toLowerCase();
+  const filtered = needle
+    ? options.filter((o) => o.label.toLowerCase().includes(needle))
+    : options;
+
+  const pick = (v: number) => {
+    setQ("");
+    inputRef.current?.focus({ preventScroll: true });
+    onPick(v);
+  };
+
+  return (
+    <AnchoredDropdown anchorRef={anchorRef} panelRef={panelRef}>
+      <input
+        ref={inputRef}
+        className="ms-search"
+        type="search"
+        placeholder="Suchen…"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <div className="ms-options">
+        {loading ? (
+          <div className="muted small ms-empty" role="status">
+            Lädt …
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="muted small ms-empty">{emptyText}</div>
+        ) : (
+          filtered.map((o) => (
+            <button
+              type="button"
+              key={o.value}
+              className={isSelected(o.value) ? "ms-opt selected" : "ms-opt"}
+              // Keep the focus in the search box: a tap on an option would
+              // otherwise take it, and close a phone's keyboard after each pick.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                // A pick reshuffles the list (the search clears, an added
+                // entry drops out), so the second click of a double-click or
+                // double-tap would land on a different entry. The browser
+                // counts it as detail 2; a keyboard press has detail 0.
+                if (e.detail > 1) return;
+                pick(o.value);
+              }}
+            >
+              <span>{o.label}</span>
+              {isSelected(o.value) && <span className="ms-check">✓</span>}
+            </button>
+          ))
+        )}
+      </div>
+    </AnchoredDropdown>
+  );
+}
+
+/**
+ * Tells a screen reader what a pick did. The picked entry only vanishes from
+ * the options or gains a tick while the focus stays in the search box, so
+ * without this nothing was read out. Kept outside the panel, so the last
+ * notice is still read when a pick and a close come together.
+ */
+function PickerNotice({ text }: { text: string }) {
+  return (
+    <span className="sr-only" role="status" aria-live="polite">
+      {text}
+    </span>
+  );
+}
+
+/**
+ * Escape anywhere in an open picker, the search box or an option, closes it
+ * and hands the focus back to its button, as the theme switch does; otherwise
+ * the focus fell onto the page once the panel unmounted. The panel is a portal,
+ * but React bubbles its key events through the component tree to the picker's
+ * root, where this handler sits.
+ */
+function usePickerEscape(
+  open: boolean,
+  setOpen: (open: boolean) => void,
+  toggleRef: React.RefObject<HTMLButtonElement | null>,
+) {
+  return (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !open) return;
+    // Only the picker closes, not a dialog it sits in.
+    e.stopPropagation();
+    setOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  };
+}
+
 /**
  * Multi-select rendered as a row of removable badges plus a searchable dropdown.
  * Operates on numeric ids. Drop-in for the old checkbox-list MultiSelect
@@ -726,23 +879,25 @@ export function MultiSelect({
   emptyText?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null!);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   useOutsideClose(ref, () => setOpen(false), panelRef);
+  const onKeyDown = usePickerEscape(open, setOpen, toggleRef);
+  const [notice, setNotice] = useState("");
 
   const selectedSet = new Set(selected);
   const byValue = new Map(options.map((o) => [o.value, o.label]));
-  const needle = q.trim().toLowerCase();
-  const filtered = needle
-    ? options.filter((o) => o.label.toLowerCase().includes(needle))
-    : options;
 
-  const toggle = (v: number) =>
-    onChange(selectedSet.has(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+  const toggle = (v: number) => {
+    const removing = selectedSet.has(v);
+    setNotice(`${byValue.get(v) ?? v} ${removing ? "entfernt" : "ausgewählt"}`);
+    onChange(removing ? selected.filter((x) => x !== v) : [...selected, v]);
+  };
 
   return (
-    <div className="multiselect" ref={ref}>
+    <div className="multiselect" ref={ref} onKeyDown={onKeyDown}>
+      <PickerNotice text={notice} />
       <div className="ms-badges">
         {selected.map((v) => (
           <span className="badge ms-badge" key={v}>
@@ -757,38 +912,96 @@ export function MultiSelect({
             </button>
           </span>
         ))}
-        <button type="button" className="ms-toggle" onClick={() => setOpen((o) => !o)}>
-          + {placeholder}
+        <button
+          ref={toggleRef}
+          type="button"
+          className="ms-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {pickerToggleLabel(open, placeholder)}
         </button>
       </div>
       {open && (
-        <AnchoredDropdown anchorRef={ref} panelRef={panelRef}>
-          <input
-            className="ms-search"
-            type="search"
-            autoFocus
-            placeholder="Suchen…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          <div className="ms-options">
-            {filtered.length === 0 ? (
-              <div className="muted small ms-empty">{emptyText}</div>
-            ) : (
-              filtered.map((o) => (
-                <button
-                  type="button"
-                  key={o.value}
-                  className={selectedSet.has(o.value) ? "ms-opt selected" : "ms-opt"}
-                  onClick={() => toggle(o.value)}
-                >
-                  <span>{o.label}</span>
-                  {selectedSet.has(o.value) && <span className="ms-check">✓</span>}
-                </button>
-              ))
-            )}
-          </div>
-        </AnchoredDropdown>
+        <PickerPanel
+          anchorRef={ref}
+          panelRef={panelRef}
+          options={options}
+          isSelected={(v) => selectedSet.has(v)}
+          onPick={toggle}
+          emptyText={emptyText}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Adds entries to a list one per click, like the "add another" row of the old
+ * admin: each pick lands in the list at once, the search clears and stays
+ * open, and the list moves down with the button below the new row, so several
+ * entries go in one after the other. The caller leaves out what is already on
+ * the list, so a pick drops out of the options.
+ */
+export function AddPicker({
+  label,
+  options,
+  onAdd,
+  loading = false,
+  emptyText = "Keine Einträge.",
+}: {
+  /** What the button adds, e.g. "Teilnehmende hinzufügen". */
+  label: string;
+  options: MultiOption[];
+  onAdd: (option: MultiOption) => void;
+  loading?: boolean;
+  emptyText?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [added, setAdded] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null!);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useOutsideClose(ref, () => setOpen(false), panelRef);
+  const onKeyDown = usePickerEscape(open, setOpen, toggleRef);
+  const [notice, setNotice] = useState("");
+
+  // Once the new row has pushed the button down, keep it on screen; on a phone
+  // it would otherwise slide under the keyboard after a few picks.
+  useEffect(() => {
+    if (added > 0) ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [added]);
+
+  const byValue = new Map(options.map((o) => [o.value, o]));
+
+  return (
+    <div className="multiselect add-picker" ref={ref} onKeyDown={onKeyDown}>
+      <PickerNotice text={notice} />
+      <button
+        ref={toggleRef}
+        type="button"
+        className="ms-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {pickerToggleLabel(open, label)}
+      </button>
+      {open && (
+        <PickerPanel
+          anchorRef={ref}
+          panelRef={panelRef}
+          options={options}
+          isSelected={() => false}
+          onPick={(v) => {
+            const option = byValue.get(v);
+            if (!option) return;
+            onAdd(option);
+            setNotice(`${option.label} hinzugefügt`);
+            setAdded((n) => n + 1);
+          }}
+          emptyText={emptyText}
+          loading={loading}
+        />
       )}
     </div>
   );

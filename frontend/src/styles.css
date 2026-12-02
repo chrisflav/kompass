@@ -1064,6 +1064,19 @@ input[type="radio"] {
   border-color: var(--accent);
 }
 
+/* Read out by screen readers, not shown: a picker's "… hinzugefügt" notice. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .ms-dropdown {
   position: absolute;
   z-index: 30;
