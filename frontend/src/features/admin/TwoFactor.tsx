@@ -19,6 +19,7 @@ import {
   useToast,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
+import { sourceLabel } from "./twoFactorPolicy";
 import { createCredential, getCredential, webauthnSupported } from "./webauthn";
 
 type TwoFactorStatus = components["schemas"]["TwoFactorStatus"];
@@ -114,10 +115,15 @@ export function TwoFactorPage() {
             <EmptyState>
               Die Anmeldung und ihre Faktoren verwaltet euer Identitätsanbieter, nicht Kompass.
             </EmptyState>
-          ) : isElevated(status) ? (
-            <TwoFactorBody status={status} onDialog={setDialog} />
           ) : (
-            <ConfirmStep status={status} />
+            <>
+              {status.mandatory && <MandatoryNotice status={status} />}
+              {isElevated(status) ? (
+                <TwoFactorBody status={status} onDialog={setDialog} />
+              ) : (
+                <ConfirmStep status={status} />
+              )}
+            </>
           )
         }
       </QueryBoundary>
@@ -134,6 +140,18 @@ export function TwoFactorPage() {
       )}
       {dialog?.kind === "codes" && <RecoveryCodesModal codes={dialog.codes} onClose={close} />}
     </div>
+  );
+}
+
+/** That a second factor is mandatory here, and who decided it. */
+function MandatoryNotice({ status }: { status: TwoFactorStatus }) {
+  return (
+    <p className="fieldset-help" role="note">
+      <Badge tone="warning">Vorgeschrieben</Badge> Für dein Konto ist die
+      Zwei-Faktor-Authentifizierung vorgeschrieben (
+      {sourceLabel(status.mandatory_source, status.mandatory_groups, "für dein Konto")}). Deinen
+      letzten zweiten Faktor kannst du deshalb nicht entfernen.
+    </p>
   );
 }
 
@@ -346,6 +364,8 @@ function TwoFactorBody({
   if (status.factors.length === 0) {
     return <EmptyState>Du hast noch keinen zweiten Faktor eingerichtet.</EmptyState>;
   }
+  // Where a second factor is mandatory, the last one stays; the API refuses it too.
+  const removable = !status.mandatory || status.factors.length > 1;
   return (
     <>
       <DataTable
@@ -388,22 +408,24 @@ function TwoFactorBody({
                 <Button type="button" variant="ghost" onClick={() => onDialog({ kind: "rename", factor: f })}>
                   Umbenennen
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        message: `„${f.name}“ entfernen? Danach meldest du dich nicht mehr damit an. Ist es dein letzter zweiter Faktor, verfallen auch deine Wiederherstellungscodes.`,
-                        danger: true,
-                        confirmLabel: "Entfernen",
-                      })
-                    )
-                      remove.mutate(f);
-                  }}
-                >
-                  Entfernen
-                </Button>
+                {removable && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={async () => {
+                      if (
+                        await confirm({
+                          message: `„${f.name}“ entfernen? Danach meldest du dich nicht mehr damit an. Ist es dein letzter zweiter Faktor, verfallen auch deine Wiederherstellungscodes.`,
+                          danger: true,
+                          confirmLabel: "Entfernen",
+                        })
+                      )
+                        remove.mutate(f);
+                    }}
+                  >
+                    Entfernen
+                  </Button>
+                )}
               </div>
             ),
           },

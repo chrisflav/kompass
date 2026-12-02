@@ -17,12 +17,12 @@ class CustomOAuth2Validator(OAuth2Validator):
     # otherwise the OIDC standard scopes are used.
 
     def validate_user(self, username, password, client, request, *args, **kwargs):
-        """The password grant: refused for an account with a second factor.
+        """The password grant: refused for an account with a second factor, or that must have one.
 
         This grant swaps a username and password for a token with no second
         step at all, so for such an account it would be a way around it. Only a
-        password that checks out *and* an account without a factor pass;
-        anything else, an error included, refuses.
+        password that checks out *and* an account without a factor, and without
+        the duty to have one, pass; anything else, an error included, refuses.
         """
         try:
             if not super().validate_user(username, password, client, request, *args, **kwargs):

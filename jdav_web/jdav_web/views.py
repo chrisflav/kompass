@@ -44,10 +44,16 @@ class BuiltinLoginView(LoginView):
     def form_valid(self, form):
         # The password alone does not log in a user with a second factor: the
         # session only notes them as half way, and the second step logs them in.
+        # One who must have a factor and has none sets one up first instead.
         user = form.get_user()
-        if two_factor.required_for(user):
+        if two_factor.enabled_for(user):
             begin_second_step(self.request, user, self.get_success_url())
             return HttpResponseRedirect(reverse("login-two-factor"))
+        if two_factor.mandatory_for(user):
+            begin_second_step(
+                self.request, user, self.get_success_url(), settings.TWO_FACTOR_SETUP_SECONDS
+            )
+            return HttpResponseRedirect(reverse("login-two-factor-setup"))
         return super().form_valid(form)
 
 

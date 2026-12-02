@@ -4699,7 +4699,7 @@ export interface paths {
         put?: never;
         /**
          * Remove Factor
-         * @description Remove a factor; the recovery codes go with the last one.
+         * @description Remove a factor; the recovery codes go with the last one, unless it is mandatory.
          */
         post: operations["logindata_api_two_factor_router_remove_factor"];
         delete?: never;
@@ -4767,7 +4767,9 @@ export interface paths {
          *     The token is revoked even when it has expired: knowing it is all it takes
          *     to end it, and its refresh token would otherwise stay usable. A personal
          *     access token is left alone: it belongs to a script, not to the browser
-         *     signing out, and is ended from the token list instead. A confirmation for
+         *     signing out, and is ended from the token list instead. The token of an
+         *     account that has to set up a mandatory second factor still signs out, which
+         *     is what it is asked to do. A confirmation for
          *     the second-factor settings goes with the revoked token, which it cascades
          *     from.
          */
@@ -9996,6 +9998,24 @@ export interface components {
              * @default false
              */
             two_factor_enabled: boolean;
+            /**
+             * Two Factor Requirement
+             * @default inherit
+             * @enum {string}
+             */
+            two_factor_requirement: "inherit" | "required" | "not_required";
+            /**
+             * Two Factor Mandatory
+             * @default false
+             */
+            two_factor_mandatory: boolean;
+            /** Two Factor Source */
+            two_factor_source?: ("user" | "group" | "default") | null;
+            /**
+             * Two Factor Groups
+             * @default []
+             */
+            two_factor_groups: string[];
         };
         /**
          * LoginUserCreate
@@ -10027,6 +10047,8 @@ export interface components {
             is_superuser?: boolean | null;
             /** Group Ids */
             group_ids?: number[] | null;
+            /** Two Factor Requirement */
+            two_factor_requirement?: ("inherit" | "required" | "not_required") | null;
         };
         /** SetPasswordIn */
         SetPasswordIn: {
@@ -10048,6 +10070,12 @@ export interface components {
             permissions: components["schemas"]["PermissionBrief"][];
             /** User Count */
             user_count: number;
+            /**
+             * Two Factor Requirement
+             * @default inherit
+             * @enum {string}
+             */
+            two_factor_requirement: "inherit" | "required" | "not_required";
         };
         /**
          * PermissionBrief
@@ -10069,6 +10097,8 @@ export interface components {
             name: string;
             /** Permission Ids */
             permission_ids?: number[] | null;
+            /** Two Factor Requirement */
+            two_factor_requirement?: ("inherit" | "required" | "not_required") | null;
         };
         /** RegistrationPasswordIn */
         RegistrationPasswordIn: {
@@ -10175,6 +10205,12 @@ export interface components {
             available: boolean;
             /** Enabled */
             enabled: boolean;
+            /** Mandatory */
+            mandatory: boolean;
+            /** Mandatory Source */
+            mandatory_source: ("user" | "group" | "default") | null;
+            /** Mandatory Groups */
+            mandatory_groups: string[];
             /** Has Totp */
             has_totp: boolean;
             /** Has Webauthn */

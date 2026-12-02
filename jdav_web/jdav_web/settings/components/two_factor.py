@@ -23,8 +23,14 @@ WEBAUTHN_ORIGINS = list(
     )
 )
 
-# How long the second step of a login waits after the password, in seconds.
+# Whether every account must use a second factor, unless its permission groups
+# or its own setting say otherwise (see logindata.two_factor.requirement).
+TWO_FACTOR_REQUIRED = as_bool(get_var("two_factor", "required", default=False))
+
+# How long the second step of a login waits after the password, in seconds, and
+# how long setting up a first factor may take where one is mandatory.
 TWO_FACTOR_PENDING_SECONDS = 300
+TWO_FACTOR_SETUP_SECONDS = 900
 # Every this many attempts without a successful second factor (codes at login,
 # wrong passwords when changing factors) lock an account's second step: first
 # for TWO_FACTOR_LOCKOUT_SECONDS, then twice as long each time, up to

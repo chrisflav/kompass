@@ -57,14 +57,18 @@ def _revoke(access_token):
         refresh_token.revoke()
 
 
-@router.post("/logout", auth=[OAuth2Bearer(), django_auth], response={204: None})
+@router.post(
+    "/logout", auth=[OAuth2Bearer(allow_setup_pending=True), django_auth], response={204: None}
+)
 def logout(request):
     """Revoke the token the request names and end the browser's session.
 
     The token is revoked even when it has expired: knowing it is all it takes
     to end it, and its refresh token would otherwise stay usable. A personal
     access token is left alone: it belongs to a script, not to the browser
-    signing out, and is ended from the token list instead. A confirmation for
+    signing out, and is ended from the token list instead. The token of an
+    account that has to set up a mandatory second factor still signs out, which
+    is what it is asked to do. A confirmation for
     the second-factor settings goes with the revoked token, which it cascades
     from.
     """

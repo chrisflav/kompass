@@ -118,6 +118,9 @@ class TwoFactorApiTestCase(ApiTestCase):
             {
                 "available": True,
                 "enabled": False,
+                "mandatory": False,
+                "mandatory_source": "default",
+                "mandatory_groups": [],
                 "has_totp": False,
                 "has_webauthn": False,
                 "preferred_method": None,

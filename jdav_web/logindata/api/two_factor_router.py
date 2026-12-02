@@ -22,8 +22,10 @@ confirmation here offer first (see :func:`logindata.two_factor.preferred`).
 Adding a factor takes two requests; the first answers with a ``state`` naming a
 :class:`~logindata.models.TwoFactorSetup` that holds the new secret or the
 WebAuthn challenge for ten minutes, and the second uses it up, so it cannot be
-replayed. Removing a factor tells the user by mail. Where OIDC is configured,
-the identity provider owns the second factor, and changing anything is refused.
+replayed. Adding or removing a factor tells the user by mail; where a second factor is
+mandatory for the user, the last one cannot be removed. Where OIDC is
+configured, the identity provider owns the second factor, and changing anything
+is refused.
 """
 
 import secrets
@@ -58,6 +60,11 @@ ELEVATION_SECONDS = 600
 
 FactorKind = Literal["totp", "webauthn"]
 
+LAST_FACTOR = _(
+    "Two-factor authentication is mandatory for your account, so your last second factor "
+    "cannot be removed. Add another one first."
+)
+
 
 class FactorOut(Schema):
     id: int
@@ -75,6 +82,12 @@ class TwoFactorStatus(Schema):
     # False where an identity provider handles sign-in and its factors.
     available: bool
     enabled: bool
+    # Whether a second factor is mandatory for the user, and what decided it:
+    # their own account ("user"), the permission groups in ``mandatory_groups``
+    # ("group") or the configuration ("default"); null where OIDC is on.
+    mandatory: bool
+    mandatory_source: Literal["user", "group", "default"] | None
+    mandatory_groups: list[str]
     # What the user can confirm with, before the sign-in is elevated.
     has_totp: bool
     has_webauthn: bool
@@ -289,6 +302,7 @@ def _added(request, factor, first):
         codes = two_factor.generate_recovery_codes(request.user)
         # Signed in elsewhere with the password alone: that ends here.
         two_factor.revoke_other_tokens(request.user, request.access_token)
+    two_factor.factor_added(request.user, factor, first)
     factor_out = _factor(factor, two_factor.default_for(request.user))
     return 201, {"factor": factor_out, "recovery_codes": codes}
 
@@ -304,9 +318,13 @@ def two_factor_status(request):
     factors = sorted([*totp, *keys], key=lambda f: f.created) if elevated_until else []
     default = two_factor.default_for(user) if elevated_until else (None, None)
     preferred_method, preferred_key = two_factor.preferred(user)
+    requirement = two_factor.requirement(user)
     return {
         "available": two_factor.available(),
         "enabled": bool(totp or keys),
+        "mandatory": requirement.mandatory,
+        "mandatory_source": requirement.source,
+        "mandatory_groups": requirement.groups,
         "has_totp": bool(totp),
         "has_webauthn": bool(keys),
         "elevated_until": elevated_until,
@@ -451,11 +469,15 @@ def set_default(request, payload: DefaultIn):
 
 @router.post("/two-factor/{kind}/{factor_id}/remove", response={204: None})
 def remove_factor(request, kind: FactorKind, factor_id: int):
-    """Remove a factor; the recovery codes go with the last one."""
+    """Remove a factor; the recovery codes go with the last one, unless it is mandatory."""
     _require_elevation(request)
     factor = get_object_or_404(_factor_model(kind), pk=factor_id, user=request.user)
     with transaction.atomic():
         factor.delete()
+        # Checked after the deletion, so two requests removing the last two
+        # factors cannot both pass; raising rolls it back.
+        if two_factor.needs_setup(request.user):
+            raise Forbidden(LAST_FACTOR)
         two_factor.factor_removed(request.user)
     two_factor.notify(
         request.user,

@@ -72,6 +72,17 @@ urlpatterns += [
         login_views.login_two_factor_options,
         name="login-two-factor-options",
     ),
+    # Setting up a mandatory second factor before the login completes.
+    path(
+        "accounts/login/two-factor/setup/",
+        login_views.login_two_factor_setup,
+        name="login-two-factor-setup",
+    ),
+    path(
+        "accounts/login/two-factor/setup/options/",
+        login_views.login_two_factor_setup_options,
+        name="login-two-factor-setup-options",
+    ),
     path("accounts/login/passkey/", login_views.passkey_login, name="login-passkey"),
     path(
         "accounts/login/passkey/options/",

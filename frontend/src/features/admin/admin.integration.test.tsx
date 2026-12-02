@@ -349,6 +349,19 @@ describe("user detail", () => {
     expect(await screen.findByText("nicht eingerichtet")).toBeInTheDocument();
   });
 
+  it("says a reset leads to a new setup where a second factor is mandatory", async () => {
+    server.use(
+      http.get(api("/api/logindata/users/2"), () =>
+        HttpResponse.json({ ...DETAIL, two_factor_enabled: true, two_factor_mandatory: true }),
+      ),
+      http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json(GROUPS)),
+    );
+    const { user } = renderRoute("/kompass/users/2");
+    await user.click(await screen.findByRole("button", { name: "Zurücksetzen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/bei der nächsten Anmeldung einen neuen ein/)).toBeInTheDocument();
+  });
+
   it("offers no reset without the right to change accounts", async () => {
     useMe({ permissions: ["auth.view_user"] });
     server.use(
@@ -391,6 +404,56 @@ describe("user detail", () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toMatchObject({ username: "hannah.b", is_active: false, group_ids: [] });
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+  });
+
+  it("shows why a second factor is mandatory and changes the account's own setting", async () => {
+    server.use(
+      http.get(api("/api/logindata/users/2"), () =>
+        HttpResponse.json({
+          ...DETAIL,
+          two_factor_requirement: "inherit",
+          two_factor_mandatory: true,
+          two_factor_source: "group",
+          two_factor_groups: ["Jugendleitung"],
+        }),
+      ),
+      http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json(GROUPS)),
+      http.get(api("/api/logindata/users"), () => HttpResponse.json(USERS)),
+    );
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/logindata/users/2"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(DETAIL);
+      }),
+    );
+    const { user } = renderRoute("/kompass/users/2");
+    expect(await screen.findByText("vorgeschrieben")).toBeInTheDocument();
+    expect(screen.getByText(/durch die Rechtegruppe Jugendleitung/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.selectOptions(screen.getByLabelText("Zwei-Faktor-Pflicht"), "not_required");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ two_factor_requirement: "not_required" });
+  });
+
+  it("names the account's own setting as the reason", async () => {
+    server.use(
+      http.get(api("/api/logindata/users/2"), () =>
+        HttpResponse.json({
+          ...DETAIL,
+          two_factor_requirement: "required",
+          two_factor_mandatory: true,
+          two_factor_source: "user",
+          two_factor_groups: [],
+        }),
+      ),
+      http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json(GROUPS)),
+    );
+    renderRoute("/kompass/users/2");
+    expect(await screen.findByText(/für dieses Konto/)).toBeInTheDocument();
   });
 
   it("reports a rejected save and leaves edit mode on Abbrechen", async () => {
@@ -709,6 +772,25 @@ describe("permission groups", () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toEqual({ name: "Standard 2026", permission_ids: [10, 11] });
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+  });
+
+  it("makes a second factor mandatory for a group's members", async () => {
+    detailReturns({ two_factor_requirement: "not_required" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/logindata/permission-groups/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(DETAIL);
+      }),
+    );
+    const { user } = renderRoute("/kompass/permission-groups/1");
+    expect(await screen.findByText("Nicht vorgeschrieben")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.selectOptions(screen.getByLabelText("Zwei-Faktor-Pflicht"), "required");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ two_factor_requirement: "required" });
   });
 
   it("reports a rejected save and leaves edit mode on Abbrechen", async () => {

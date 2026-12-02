@@ -15,9 +15,13 @@ Attempts are counted per account in :class:`~logindata.models.TwoFactorAttempts`
 account's second step, for ``TWO_FACTOR_LOCKOUT_SECONDS`` and twice as long each
 further time, whichever session the attempts came from.
 
-Whether a login needs a second step is :func:`required_for`. Today that is
-"the user has set up a factor"; making it mandatory for some accounts would
-change that one function and send those without a factor to a setup page.
+Whether a second factor is mandatory for an account is :func:`mandatory_for`,
+from the account's own setting, those of its permission groups and the
+configured default (see :func:`requirement`). A login needs a second step
+(:func:`required_for`) where the account has a factor or must have one; one
+without a factor yet that must have one (:func:`needs_setup`) sets one up before
+it is logged in, and its tokens are not accepted until then. Where OIDC signs
+users in, the identity provider decides, and nothing here is mandatory.
 """
 
 import base64
@@ -27,6 +31,7 @@ import json
 import logging
 import secrets
 import time
+from collections import namedtuple
 from datetime import timedelta
 
 import pyotp
@@ -38,6 +43,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_refresh_token_model
 from webauthn import generate_authentication_options
@@ -53,10 +59,13 @@ from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 from webauthn.helpers.structs import ResidentKeyRequirement
 from webauthn.helpers.structs import UserVerificationRequirement
 
+from .models import GroupTwoFactorPolicy
 from .models import RecoveryCode
 from .models import TOTPDevice
 from .models import TwoFactorAttempts
 from .models import TwoFactorDefault
+from .models import TwoFactorRequirement
+from .models import UserTwoFactorPolicy
 from .models import WebAuthnCredential
 
 logger = logging.getLogger(__name__)
@@ -81,9 +90,110 @@ def enabled_for(user):
     return user.totp_devices.exists() or user.webauthn_credentials.exists()
 
 
+# Whether a second factor is mandatory, and what decided it: ``"user"`` (the
+# account's own setting), ``"group"`` (the permission groups named in
+# ``groups``), ``"default"`` (the configuration), or ``None`` where OIDC is on.
+Requirement = namedtuple("Requirement", ["mandatory", "source", "groups"])
+
+# How strict each setting is, to tell when a change weakens one.
+_STRICTNESS = {
+    TwoFactorRequirement.NOT_REQUIRED: 0,
+    TwoFactorRequirement.INHERIT: 1,
+    TwoFactorRequirement.REQUIRED: 2,
+}
+
+
+def resolve(own, groups):
+    """Combine an account's setting ``own`` with its groups' ``(name, setting)`` pairs.
+
+    1. The account's own "required" or "not required" decides.
+    2. Otherwise one group requiring it makes it mandatory,
+    3. and otherwise one group exempting it makes it not.
+    4. Otherwise ``[two_factor] required`` from the configuration applies.
+    """
+    if own == TwoFactorRequirement.REQUIRED:
+        return Requirement(True, "user", [])
+    if own == TwoFactorRequirement.NOT_REQUIRED:
+        return Requirement(False, "user", [])
+    for setting in (TwoFactorRequirement.REQUIRED, TwoFactorRequirement.NOT_REQUIRED):
+        names = sorted(name for name, value in groups if value == setting)
+        if names:
+            return Requirement(setting == TwoFactorRequirement.REQUIRED, "group", names)
+    return Requirement(settings.TWO_FACTOR_REQUIRED, "default", [])
+
+
+def own_requirement(user):
+    """The setting of ``user``'s account itself: one of :class:`TwoFactorRequirement`."""
+    return (
+        UserTwoFactorPolicy.objects.filter(user=user).values_list("requirement", flat=True).first()
+        or TwoFactorRequirement.INHERIT
+    )
+
+
+def group_requirement(group):
+    """The setting of the permission group ``group``."""
+    return (
+        GroupTwoFactorPolicy.objects.filter(group=group)
+        .values_list("requirement", flat=True)
+        .first()
+        or TwoFactorRequirement.INHERIT
+    )
+
+
+def group_requirements(groups):
+    """The ``(name, setting)`` pairs of those of ``groups`` with a setting of their own."""
+    return list(
+        GroupTwoFactorPolicy.objects.filter(group__in=groups)
+        .exclude(requirement=TwoFactorRequirement.INHERIT)
+        .values_list("group__name", "requirement")
+    )
+
+
+def requirement(user):
+    """Whether a second factor is mandatory for ``user``, and why (see :func:`resolve`)."""
+    if not available():
+        return Requirement(False, None, [])
+    return resolve(own_requirement(user), group_requirements(user.groups.all()))
+
+
+def mandatory_for(user):
+    """Whether ``user`` must sign in with a second factor."""
+    return requirement(user).mandatory
+
+
+def needs_setup(user):
+    """Whether ``user`` must have a second factor and has none yet."""
+    return mandatory_for(user) and not enabled_for(user)
+
+
+def weakens(old, new):
+    """Whether changing a setting from ``old`` to ``new`` may exempt someone."""
+    return _STRICTNESS[new] < _STRICTNESS[old]
+
+
+def set_own_requirement(user, value):
+    """Store ``user``'s own setting; "inherit" keeps no row."""
+    if value == TwoFactorRequirement.INHERIT:
+        UserTwoFactorPolicy.objects.filter(user=user).delete()
+    else:
+        UserTwoFactorPolicy.objects.update_or_create(user=user, defaults={"requirement": value})
+
+
+def set_group_requirement(group, value):
+    """Store the permission group ``group``'s setting; "inherit" keeps no row."""
+    if value == TwoFactorRequirement.INHERIT:
+        GroupTwoFactorPolicy.objects.filter(group=group).delete()
+    else:
+        GroupTwoFactorPolicy.objects.update_or_create(group=group, defaults={"requirement": value})
+
+
 def required_for(user):
-    """Whether signing in as ``user`` takes a second step after the password."""
-    return enabled_for(user)
+    """Whether signing in as ``user`` takes a second step after the password.
+
+    That is entering a factor, or for an account that must have one and has
+    none yet, setting one up.
+    """
+    return enabled_for(user) or mandatory_for(user)
 
 
 def default_for(user):
@@ -211,6 +321,50 @@ def revoke_other_tokens(user, keep):
     get_access_token_model().objects.filter(user=user, personal__isnull=True).exclude(
         pk=getattr(keep, "pk", None)
     ).delete()
+
+
+def revoke_older_personal_tokens(user, before):
+    """End the personal access tokens of ``user`` created before ``before``; how many."""
+    tokens = get_access_token_model().objects.filter(
+        user=user, personal__isnull=False, personal__created__lt=before
+    )
+    count = tokens.count()
+    tokens.delete()
+    return count
+
+
+def factor_added(user, factor, first):
+    """Tell ``user`` by mail that ``factor`` was added to their login.
+
+    Someone who knew only the password could add one, so the owner is told.
+    For the first factor of an account that must have one, the personal access
+    tokens it created before stop working: they were made with the password
+    alone, and are not accepted while it has no factor.
+    """
+    revoked = 0
+    if first and mandatory_for(user):
+        revoked = revoke_older_personal_tokens(user, factor.created)
+    tokens = ""
+    if revoked:
+        tokens = (
+            "\n"
+            + ngettext(
+                "Your personal access token created before was revoked.",
+                "Your %(count)d personal access tokens created before were revoked.",
+                revoked,
+            )
+            % {"count": revoked}
+            + "\n"
+        )
+    notify(
+        user,
+        _("A second factor was added to your Kompass login"),
+        settings.TWO_FACTOR_ADDED_TEXT,
+        factor=factor.name,
+        time=timezone.localtime(factor.created).strftime("%d.%m.%Y %H:%M"),
+        tokens=tokens,
+    )
+    return revoked
 
 
 def notify(user, subject, text, **context):

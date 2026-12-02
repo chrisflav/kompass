@@ -9,4 +9,5 @@ from .api_two_factor import *
 from .oauth import *
 from .oidc import *
 from .two_factor import *
+from .two_factor_policy import *
 from .views import *

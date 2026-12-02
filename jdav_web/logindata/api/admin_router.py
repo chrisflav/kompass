@@ -19,6 +19,12 @@ rights than the caller already holds (see ``logindata.rights``): only a
 superuser may make anyone one, an account holding rights the caller lacks is
 left alone, and a permission (directly on a group, or through a group a user
 is added to) can only be handed out by someone who holds it.
+
+Whether a second factor is mandatory is set per account and per group. Making it
+mandatory is open to whoever may change the account or group; a change that may
+exempt someone (a weaker setting, or a group change that leaves an account
+without a requirement it had) follows ``requirement_change_refusal`` and
+``group_requirement_change_refusal``.
 """
 
 import logging
@@ -38,8 +44,11 @@ from logindata.models import LoginDatum
 from logindata.models import RegistrationPassword
 from logindata.rights import account_refusal
 from logindata.rights import credential_refusal
+from logindata.rights import group_deletion_refusal
+from logindata.rights import group_requirement_change_refusal
 from logindata.rights import MISSING_PERMISSIONS
 from logindata.rights import missing_permissions
+from logindata.rights import requirement_change_refusal
 from ninja import Router
 
 from .admin_schemas import AuthGroupBrief
@@ -70,6 +79,7 @@ def _member_of(user):
 
 def _user_payload(user):
     member = _member_of(user)
+    requirement = two_factor.requirement(user)
     return {
         "id": user.pk,
         "username": user.username,
@@ -82,6 +92,10 @@ def _user_payload(user):
         "member_id": member.pk if member else None,
         "member_name": member.name if member else None,
         "two_factor_enabled": two_factor.enabled_for(user),
+        "two_factor_requirement": two_factor.own_requirement(user),
+        "two_factor_mandatory": requirement.mandatory,
+        "two_factor_source": requirement.source,
+        "two_factor_groups": requirement.groups,
     }
 
 
@@ -179,9 +193,15 @@ def update_user(request, user_id: int, payload: LoginUserUpdate):
             raise Forbidden(_("Only a superuser may grant or revoke superuser status."))
     if data.get("is_staff") and not user.is_staff and not request.user.is_staff:
         raise Forbidden(_("You cannot grant Kompass access without having it yourself."))
+    groups = None
     if data.get("group_ids") is not None:
         groups = AuthGroup.objects.filter(pk__in=data["group_ids"])
         _guard_granted_permissions(request, Permission.objects.filter(group__in=groups))
+    refusal = requirement_change_refusal(
+        request.user, user, data.get("two_factor_requirement"), groups
+    )
+    if refusal:
+        raise Forbidden(refusal)
     for field in ("username", "is_active", "is_staff", "is_superuser"):
         if field in data and data[field] is not None:
             setattr(user, field, data[field])
@@ -189,6 +209,8 @@ def update_user(request, user_id: int, payload: LoginUserUpdate):
     user.save()
     if data.get("group_ids") is not None:
         user.groups.set(AuthGroup.objects.filter(pk__in=data["group_ids"]))
+    if data.get("two_factor_requirement") is not None:
+        two_factor.set_own_requirement(user, data["two_factor_requirement"])
     return _user_payload(user)
 
 
@@ -272,6 +294,10 @@ def create_permission_group(request, payload: AuthGroupIn):
     group.save()
     if payload.permission_ids is not None:
         group.permissions.set(Permission.objects.filter(pk__in=payload.permission_ids))
+    # A new group has no members, and only permissions the caller holds: any
+    # setting is the caller's to choose.
+    if payload.two_factor_requirement is not None:
+        two_factor.set_group_requirement(group, payload.two_factor_requirement)
     return 201, _group_payload(group)
 
 
@@ -286,6 +312,7 @@ def _group_payload(group):
             )
         ],
         "user_count": group.user_set.count(),
+        "two_factor_requirement": two_factor.group_requirement(group),
     }
 
 
@@ -304,18 +331,27 @@ def update_permission_group(request, group_id: int, payload: AuthGroupIn):
             request,
             Permission.objects.filter(pk__in=payload.permission_ids).exclude(group=group),
         )
+    refusal = group_requirement_change_refusal(request.user, group, payload.two_factor_requirement)
+    if refusal:
+        raise Forbidden(refusal)
     group.name = payload.name
     group.full_clean()
     group.save()
     if payload.permission_ids is not None:
         group.permissions.set(Permission.objects.filter(pk__in=payload.permission_ids))
+    if payload.two_factor_requirement is not None:
+        two_factor.set_group_requirement(group, payload.two_factor_requirement)
     return _group_payload(group)
 
 
 @router.delete("/permission-groups/{group_id}", response={204: None})
 def delete_permission_group(request, group_id: int):
     authorize(request, "auth.delete_group")
-    get_object_or_404(AuthGroup, pk=group_id).delete()
+    group = get_object_or_404(AuthGroup, pk=group_id)
+    refusal = group_deletion_refusal(request.user, group)
+    if refusal:
+        raise Forbidden(refusal)
+    group.delete()
     return 204, None
 
 
