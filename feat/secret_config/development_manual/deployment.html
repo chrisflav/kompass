@@ -308,8 +308,8 @@ to the local configuration.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>To keep passwords and keys out of the <code class="docutils literal notranslate"><span class="pre">config</span></code> folder (and thus out of possible VCS, put
-them in a separate TOML file and point <code class="docutils literal notranslate"><span class="pre">KOMPASS_SECRETS_FILE</span></code> at it. Its tables are merged
+<p>To keep passwords and keys out of the <code class="docutils literal notranslate"><span class="pre">config</span></code> folder (and thus out of version control),
+put them in a separate TOML file and point <code class="docutils literal notranslate"><span class="pre">KOMPASS_SECRETS_FILE</span></code> at it. Its tables are merged
 over <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> key by key, so it only needs the values it overrides:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
 </span><span id="line-2"><span class="n">secret_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'...'</span>
