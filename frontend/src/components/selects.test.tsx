@@ -152,11 +152,21 @@ describe("MultiSelect", () => {
     expect(toggle).toHaveTextContent("+ Auswählen…");
   });
 
-  it("closes the search on Escape", async () => {
+  it("closes on Escape from the search box or an option, focusing its button", async () => {
     const { user } = renderWithApp(<Harness />, { authenticated: false });
     await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
     await user.keyboard("{Escape}");
     expect(document.querySelector(".ms-dropdown")).toBeNull();
+    const toggle = screen.getByRole("button", { name: "+ Auswählen…" });
+    expect(toggle).toHaveFocus();
+
+    // Tabbed onto an option, Escape still closes and the focus goes back.
+    await user.keyboard("{Enter}");
+    await user.tab();
+    expect(dropdown().getByRole("button", { name: "Klettergruppe" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 
   it("lets you type straight into the search box", async () => {
@@ -183,6 +193,28 @@ describe("MultiSelect", () => {
     await waitFor(() => expect(search).not.toHaveFocus());
   });
 
+});
+
+describe("MultiSelect double-click", () => {
+  it("toggles only once on a double-click", async () => {
+    function Harness() {
+      const [selected, setSelected] = useState<number[]>([]);
+      return (
+        <>
+          <span data-testid="value">{selected.join(",")}</span>
+          <MultiSelect options={OPTIONS} selected={selected} onChange={setSelected} />
+        </>
+      );
+    }
+    const { user } = renderWithApp(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+    await user.dblClick(dropdown().getByRole("button", { name: "Jugendleiter" }));
+    expect(screen.getByTestId("value")).toHaveTextContent("2");
+    expect(screen.getByRole("status")).toHaveTextContent("Jugendleiter ausgewählt");
+    // Selected, the option's name carries its tick.
+    await user.click(dropdown().getByRole("button", { name: /^Jugendleiter/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Jugendleiter entfernt");
+  });
 });
 
 describe("AddPicker", () => {
@@ -237,6 +269,20 @@ describe("AddPicker", () => {
     await user.click(screen.getByRole("button", { name: "Suche schließen" }));
     expect(document.querySelector(".ms-dropdown")).toBeNull();
     rect.mockRestore();
+  });
+
+  it("ignores the second click of a double-click, which lands on the next entry", async () => {
+    const { user } = renderWithApp(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    // The next entry has moved up under the pointer when the second click lands.
+    fireEvent.click(dropdown().getByRole("button", { name: "Jugendleiter" }), { detail: 2 });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Klettergruppe"]);
+    // A screen reader hears what the pick did.
+    expect(screen.getByRole("status")).toHaveTextContent("Klettergruppe hinzugefügt");
+    // A deliberate click afterwards still adds.
+    await user.click(dropdown().getByRole("button", { name: "Jugendleiter" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 });
 

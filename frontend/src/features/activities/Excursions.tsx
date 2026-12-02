@@ -1263,11 +1263,7 @@ function FinanceOverviewModal({
 
 /* --- LJP interventions (the seminar time schedule) ----------------------- */
 
-type InterventionData = {
-  date_start: string;
-  duration: string;
-  activity: string;
-};
+type InterventionData = { date_start: string; duration: string; activity: string };
 
 const emptyIntervention: InterventionData = { date_start: "", duration: "0", activity: "" };
 
@@ -1395,10 +1391,7 @@ function InterventionsInline({
   // and the text being edited there, written back only on "Übernehmen". Only
   // the key is kept, so applying merges into the row as it is then — a refetch
   // while the dialog is open must not have its start or duration overwritten.
-  const [expanded, setExpanded] = useState<{
-    key: string;
-    text: string;
-  } | null>(null);
+  const [expanded, setExpanded] = useState<{ key: string; text: string } | null>(null);
 
   // A schedule is read in time order, so show it that way rather than in the
   // order the entries happened to be typed.

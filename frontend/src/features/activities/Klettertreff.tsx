@@ -211,7 +211,7 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
         setFieldErrors({});
         mutation.mutate({
           group_id: Number(groupId),
-          date: date || null,
+          date,
           location,
           topic,
           jugendleiter_ids: leaders.ids,
@@ -230,7 +230,7 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
         )}
       </Field>
       <Field label="Datum">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         {fieldErrors.date && <div className="field-error">{fieldErrors.date.join(" ")}</div>}
       </Field>
       <Field label="Ort">
@@ -252,7 +252,7 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
         />
       </Field>
       <div className="row-actions">
-        <Button type="submit" busy={mutation.isPending} disabled={groupId === ""}>
+        <Button type="submit" busy={mutation.isPending} disabled={groupId === "" || date === ""}>
           Anlegen
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>

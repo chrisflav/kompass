@@ -746,7 +746,8 @@ function pickerToggleLabel(open: boolean, label: string) {
  * The search box and option list of the pickers that take one entry per click
  * ({@link MultiSelect}, {@link AddPicker}). A pick clears the search and keeps
  * the cursor in the box, so the next name can be typed straight away (on a
- * phone the keyboard stays up); Escape closes the list.
+ * phone the keyboard stays up). Escape is handled by the picker around it
+ * ({@link usePickerEscape}), so it works from an option as well.
  */
 function PickerPanel({
   anchorRef,
@@ -754,7 +755,6 @@ function PickerPanel({
   options,
   isSelected,
   onPick,
-  onClose,
   emptyText,
   loading = false,
 }: {
@@ -763,7 +763,6 @@ function PickerPanel({
   options: MultiOption[];
   isSelected: (value: number) => boolean;
   onPick: (value: number) => void;
-  onClose: () => void;
   emptyText: string;
   loading?: boolean;
 }) {
@@ -789,9 +788,6 @@ function PickerPanel({
         placeholder="Suchen…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-        }}
       />
       <div className="ms-options">
         {loading ? (
@@ -809,7 +805,14 @@ function PickerPanel({
               // Keep the focus in the search box: a tap on an option would
               // otherwise take it, and close a phone's keyboard after each pick.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(o.value)}
+              onClick={(e) => {
+                // A pick reshuffles the list (the search clears, an added
+                // entry drops out), so the second click of a double-click or
+                // double-tap would land on a different entry. The browser
+                // counts it as detail 2; a keyboard press has detail 0.
+                if (e.detail > 1) return;
+                pick(o.value);
+              }}
             >
               <span>{o.label}</span>
               {isSelected(o.value) && <span className="ms-check">✓</span>}
@@ -819,6 +822,41 @@ function PickerPanel({
       </div>
     </AnchoredDropdown>
   );
+}
+
+/**
+ * Tells a screen reader what a pick did. The picked entry only vanishes from
+ * the options or gains a tick while the focus stays in the search box, so
+ * without this nothing was read out. Kept outside the panel, so the last
+ * notice is still read when a pick and a close come together.
+ */
+function PickerNotice({ text }: { text: string }) {
+  return (
+    <span className="sr-only" role="status" aria-live="polite">
+      {text}
+    </span>
+  );
+}
+
+/**
+ * Escape anywhere in an open picker, the search box or an option, closes it
+ * and hands the focus back to its button, as the theme switch does; otherwise
+ * the focus fell onto the page once the panel unmounted. The panel is a portal,
+ * but React bubbles its key events through the component tree to the picker's
+ * root, where this handler sits.
+ */
+function usePickerEscape(
+  open: boolean,
+  setOpen: (open: boolean) => void,
+  toggleRef: React.RefObject<HTMLButtonElement | null>,
+) {
+  return (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !open) return;
+    // Only the picker closes, not a dialog it sits in.
+    e.stopPropagation();
+    setOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  };
 }
 
 /**
@@ -843,16 +881,23 @@ export function MultiSelect({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null!);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   useOutsideClose(ref, () => setOpen(false), panelRef);
+  const onKeyDown = usePickerEscape(open, setOpen, toggleRef);
+  const [notice, setNotice] = useState("");
 
   const selectedSet = new Set(selected);
   const byValue = new Map(options.map((o) => [o.value, o.label]));
 
-  const toggle = (v: number) =>
-    onChange(selectedSet.has(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+  const toggle = (v: number) => {
+    const removing = selectedSet.has(v);
+    setNotice(`${byValue.get(v) ?? v} ${removing ? "entfernt" : "ausgewählt"}`);
+    onChange(removing ? selected.filter((x) => x !== v) : [...selected, v]);
+  };
 
   return (
-    <div className="multiselect" ref={ref}>
+    <div className="multiselect" ref={ref} onKeyDown={onKeyDown}>
+      <PickerNotice text={notice} />
       <div className="ms-badges">
         {selected.map((v) => (
           <span className="badge ms-badge" key={v}>
@@ -868,6 +913,7 @@ export function MultiSelect({
           </span>
         ))}
         <button
+          ref={toggleRef}
           type="button"
           className="ms-toggle"
           aria-expanded={open}
@@ -883,7 +929,6 @@ export function MultiSelect({
           options={options}
           isSelected={(v) => selectedSet.has(v)}
           onPick={toggle}
-          onClose={() => setOpen(false)}
           emptyText={emptyText}
         />
       )}
@@ -916,7 +961,10 @@ export function AddPicker({
   const [added, setAdded] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null!);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   useOutsideClose(ref, () => setOpen(false), panelRef);
+  const onKeyDown = usePickerEscape(open, setOpen, toggleRef);
+  const [notice, setNotice] = useState("");
 
   // Once the new row has pushed the button down, keep it on screen; on a phone
   // it would otherwise slide under the keyboard after a few picks.
@@ -927,8 +975,10 @@ export function AddPicker({
   const byValue = new Map(options.map((o) => [o.value, o]));
 
   return (
-    <div className="multiselect add-picker" ref={ref}>
+    <div className="multiselect add-picker" ref={ref} onKeyDown={onKeyDown}>
+      <PickerNotice text={notice} />
       <button
+        ref={toggleRef}
         type="button"
         className="ms-toggle"
         aria-expanded={open}
@@ -946,9 +996,9 @@ export function AddPicker({
             const option = byValue.get(v);
             if (!option) return;
             onAdd(option);
+            setNotice(`${option.label} hinzugefügt`);
             setAdded((n) => n + 1);
           }}
-          onClose={() => setOpen(false)}
           emptyText={emptyText}
           loading={loading}
         />

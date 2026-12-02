@@ -56,6 +56,8 @@ function listReturns(rows: unknown[] = [KT_BRIEF]) {
   server.use(
     http.get(api("/api/members/klettertreff"), () => HttpResponse.json(rows)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+    // The create form lists members for its leader picker.
+    http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
   );
 }
 
@@ -194,7 +196,9 @@ describe("activities — Klettertreff list", () => {
     expect(await screen.findByText("Klettertreff angelegt.")).toBeInTheDocument();
   });
 
-  it("sends a cleared date as null and no leader for an account without a member", async () => {
+  it("needs a date, and sends no leader for an account without a member", async () => {
+    // A Klettertreff always has a date: the backend refuses null, so a cleared
+    // date blocks Anlegen instead of failing on the server.
     useMe({ permissions: ["members.add_klettertreff"], member_id: null as unknown as number });
     listReturns();
     let body: unknown = null;
@@ -211,7 +215,10 @@ describe("activities — Klettertreff list", () => {
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Gruppe" }));
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
-    await user.clear(dialog.getByLabelText("Datum"));
+    const date = dialog.getByLabelText("Datum");
+    await user.clear(date);
+    expect(dialog.getByRole("button", { name: "Anlegen" })).toBeDisabled();
+    await user.type(date, "2026-03-04");
     expect(
       within(dialog.getByRole("group", { name: "Leiter*innen" })).queryByRole("button", {
         name: /entfernen$/,
@@ -222,7 +229,7 @@ describe("activities — Klettertreff list", () => {
     await waitFor(() =>
       expect(body).toEqual({
         group_id: 5,
-        date: null,
+        date: "2026-03-04",
         location: "",
         topic: "",
         jugendleiter_ids: [],
