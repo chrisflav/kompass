@@ -63,7 +63,13 @@ class StatementTestCase(TestCase):
     staff_count = 5
     allowance_to_count = 3
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
+        # Once for the class rather than before every test: a statement is
+        # evaluated again on each save of it or one of its bills, which made
+        # this setup about two seconds, 49 times over. Django gives every test
+        # its own copy of the objects assigned to `cls` here and rolls the
+        # database back after each one.
         # The section's numbers are a ruleset version's parameters now, and a
         # statement is bound to the version that is active when it is created.
         # So these are set first and imported into a version, once, before any
@@ -74,70 +80,68 @@ class StatementTestCase(TestCase):
         settings.LJP_CONTRIBUTION_PER_DAY = 20
         import_from_directory(reference_directory())
 
-        self.jl = Group.objects.create(name="Jugendleiter")
-        self.fritz = Member.objects.create(
+        cls.jl = Group.objects.create(name="Jugendleiter")
+        cls.fritz = Member.objects.create(
             prename="Fritz",
             lastname="Wulter",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
         )
-        self.fritz.group.add(self.jl)
+        cls.fritz.group.add(cls.jl)
         # With an account that may approve statements: the section's rules name
         # whoever holds that capability, and a group that comes out empty means
         # nobody may sign rather than anybody. The admin and the API check the
         # same capability before they call `confirm()`, so this is the state
         # every real confirmation happens in.
-        self.fritz.user = User.objects.create_user("fritz", password="secret")
-        self.fritz.user.user_permissions.add(
+        cls.fritz.user = User.objects.create_user("fritz", password="secret")
+        cls.fritz.user.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="finance", codename="process_statementsubmitted"
             )
         )
-        self.fritz.save()
+        cls.fritz.save()
 
-        self.personal_account = Ledger.objects.create(name="personal account")
+        cls.personal_account = Ledger.objects.create(name="personal account")
 
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
         Bill.objects.create(
-            statement=self.st,
+            statement=cls.st,
             short_description="food",
             explanation="i was hungry",
             amount=67.3,
             costs_covered=False,
-            paid_by=self.fritz,
+            paid_by=cls.fritz,
         )
         Transaction.objects.create(
             reference="gift",
             amount=12.3,
-            ledger=self.personal_account,
-            member=self.fritz,
-            statement=self.st,
+            ledger=cls.personal_account,
+            member=cls.fritz,
+            statement=cls.st,
         )
 
-        self.st2 = Statement.objects.create(short_description="Actual expenses")
+        cls.st2 = Statement.objects.create(short_description="Actual expenses")
         Bill.objects.create(
-            statement=self.st2,
+            statement=cls.st2,
             short_description="food",
             explanation="i was hungry",
             amount=67.3,
             costs_covered=True,
-            paid_by=self.fritz,
+            paid_by=cls.fritz,
         )
 
         ex = Freizeit.objects.create(
             name="Wild trip",
-            kilometers_traveled=self.kilometers_traveled,
+            kilometers_traveled=cls.kilometers_traveled,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.st3 = Statement.objects.create(
-            excursion=ex, inputs={"night_cost": str(self.night_cost), "subsidy_to": self.fritz.pk}
+        cls.st3 = Statement.objects.create(
+            excursion=ex, inputs={"night_cost": str(cls.night_cost), "subsidy_to": cls.fritz.pk}
         )
-        for i in range(self.participant_count):
+        for i in range(cls.participant_count):
             m = Member.objects.create(
                 prename="Fritz {}".format(i),
                 lastname="Walter",
@@ -147,7 +151,7 @@ class StatementTestCase(TestCase):
             )
             mol = NewMemberOnList.objects.create(member=m, memberlist=ex)
             ex.membersonlist.add(mol)
-        for i in range(self.staff_count):
+        for i in range(cls.staff_count):
             m = Member.objects.create(
                 prename="Fritz {}".format(i),
                 lastname="Walter",
@@ -156,17 +160,17 @@ class StatementTestCase(TestCase):
                 gender=MALE,
             )
             Bill.objects.create(
-                statement=self.st3,
+                statement=cls.st3,
                 short_description="food",
                 explanation="i was hungry",
                 amount=42.69,
                 costs_covered=True,
                 paid_by=m,
             )
-            m.group.add(self.jl)
+            m.group.add(cls.jl)
             ex.jugendleiter.add(m)
-            if i < self.allowance_to_count:
-                also(self.st3, "allowance_to", m)
+            if i < cls.allowance_to_count:
+                also(cls.st3, "allowance_to", m)
 
         # Create a small excursion with < 5 theoretic LJP participants for LJP contribution test
         small_ex = Freizeit.objects.create(
@@ -196,17 +200,17 @@ class StatementTestCase(TestCase):
         small_ex.ljpproposal = ljp_proposal
         small_ex.save()
 
-        self.st_small = Statement.objects.create(excursion=small_ex, inputs={"night_cost": "10"})
+        cls.st_small = Statement.objects.create(excursion=small_ex, inputs={"night_cost": "10"})
 
         ex = Freizeit.objects.create(
             name="Wild trip 2",
-            kilometers_traveled=self.kilometers_traveled,
+            kilometers_traveled=cls.kilometers_traveled,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=2,
         )
-        self.st4 = Statement.objects.create(
-            excursion=ex, inputs={"night_cost": str(self.night_cost), "subsidy_to": self.fritz.pk}
+        cls.st4 = Statement.objects.create(
+            excursion=ex, inputs={"night_cost": str(cls.night_cost), "subsidy_to": cls.fritz.pk}
         )
         for i in range(2):
             m = Member.objects.create(
@@ -222,7 +226,7 @@ class StatementTestCase(TestCase):
         base = timezone.now()
         ex = Freizeit.objects.create(
             name="Wild trip with old people",
-            kilometers_traveled=self.kilometers_traveled,
+            kilometers_traveled=cls.kilometers_traveled,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=2,
@@ -230,9 +234,7 @@ class StatementTestCase(TestCase):
             end=timezone.datetime(2024, 1, 5, 17, 0, 0, tzinfo=base.tzinfo),
         )
 
-        self.st5 = Statement.objects.create(
-            excursion=ex, inputs={"night_cost": str(self.night_cost)}
-        )
+        cls.st5 = Statement.objects.create(excursion=ex, inputs={"night_cost": str(cls.night_cost)})
 
         for i in range(9):
             m = Member.objects.create(
@@ -251,7 +253,7 @@ class StatementTestCase(TestCase):
             goal=LJPProposal.LJP_ENVIRONMENT,
             goal_strategy="my strategy",
             not_bw_reason=LJPProposal.NOT_BW_ROOMS,
-            excursion=self.st5.excursion,
+            excursion=cls.st5.excursion,
         )
 
         for i in range(3):
@@ -262,28 +264,28 @@ class StatementTestCase(TestCase):
                 ljp_proposal=ljpproposal,
             )
 
-        self.b1 = Bill.objects.create(
-            statement=self.st5,
+        cls.b1 = Bill.objects.create(
+            statement=cls.st5,
             short_description="covered bill",
             explanation="hi",
             amount="300",
-            paid_by=self.fritz,
+            paid_by=cls.fritz,
             costs_covered=True,
             refunded=False,
         )
 
-        self.b2 = Bill.objects.create(
-            statement=self.st5,
+        cls.b2 = Bill.objects.create(
+            statement=cls.st5,
             short_description="non-covered bill",
             explanation="hi",
             amount="900",
-            paid_by=self.fritz,
+            paid_by=cls.fritz,
             costs_covered=False,
             refunded=False,
         )
 
-        self.st6 = Statement.objects.create(inputs={"night_cost": str(self.night_cost)})
-        Bill.objects.create(statement=self.st6, amount="42", costs_covered=True)
+        cls.st6 = Statement.objects.create(inputs={"night_cost": str(cls.night_cost)})
+        Bill.objects.create(statement=cls.st6, amount="42", costs_covered=True)
 
     def test_org_fee(self):
         # org fee should be collected if participants are older than 26
