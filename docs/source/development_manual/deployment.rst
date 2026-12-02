@@ -219,8 +219,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       to the local configuration.
 
    .. note::
-      To keep passwords and keys out of the ``config`` folder (and thus out of possible VCS, put
-      them in a separate TOML file and point ``KOMPASS_SECRETS_FILE`` at it. Its tables are merged
+      To keep passwords and keys out of the ``config`` folder (and thus out of version control),
+      put them in a separate TOML file and point ``KOMPASS_SECRETS_FILE`` at it. Its tables are merged
       over ``settings.toml`` key by key, so it only needs the values it overrides:
 
       .. code-block:: toml
