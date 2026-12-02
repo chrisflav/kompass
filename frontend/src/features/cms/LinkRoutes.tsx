@@ -75,7 +75,10 @@ export function LinksList() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<LinkIn>(emptyLink);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const query = useApiQuery(["links"], () =>
+  // Its own key: the dashboard caches the visible-only list under ["links"],
+  // and sharing it would hand one view the other's rows. Prefix matching
+  // still lets the mutations' ["links"] invalidate both.
+  const query = useApiQuery(["links", { includeHidden: true }], () =>
     unwrap(
       client.GET("/api/startpage/links", { params: { query: { include_hidden: true } } }),
     ),
