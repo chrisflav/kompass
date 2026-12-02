@@ -147,7 +147,8 @@ domain the frontend is served from. See
 <h2>Two-factor authentication<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#two-factor-authentication" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#two-factor-authentication'">¶</a></h2>
 <p>Where Kompass checks passwords itself (OIDC is off), every user can add second
 factors from the frontend: authenticator apps (TOTP), WebAuthn security keys and
-passkeys, and ten one-time recovery codes. It is optional for everyone.</p>
+passkeys, and ten one-time recovery codes. It is optional unless it is made
+mandatory (see <a class="reference internal" href="#development-manual-authentication-mandatory"><span class="std std-ref">below</span></a>).</p>
 <p>A user with a second factor who gives the right password at <code class="docutils literal notranslate"><span class="pre">/accounts/login/</span></code>
 is not logged in yet. The session only notes the account, the password hash’s
 fingerprint and a five-minute deadline, and <code class="docutils literal notranslate"><span class="pre">/accounts/login/two-factor/</span></code>
@@ -179,9 +180,53 @@ are created after signing in.</p>
 <p>An account’s factors can be removed by anyone with <code class="docutils literal notranslate"><span class="pre">auth.change_user</span></code> (a
 superuser’s only by a superuser) from the user’s page in the frontend. Each such
 reset is logged as a warning by <code class="docutils literal notranslate"><span class="pre">logindata.api.admin_router</span></code>. The user is
-mailed when a factor is removed or reset. The mails‘ texts can be changed in
-<code class="docutils literal notranslate"><span class="pre">texts.toml</span></code> as <code class="docutils literal notranslate"><span class="pre">two_factor_locked</span></code>, <code class="docutils literal notranslate"><span class="pre">two_factor_removed</span></code> (with
-<code class="docutils literal notranslate"><span class="pre">{factor}</span></code>) and <code class="docutils literal notranslate"><span class="pre">two_factor_reset</span></code>, each with <code class="docutils literal notranslate"><span class="pre">{name}</span></code>.</p>
+mailed when a factor is added, removed or reset. The mails‘ texts can be
+changed in <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code> as <code class="docutils literal notranslate"><span class="pre">two_factor_locked</span></code>, <code class="docutils literal notranslate"><span class="pre">two_factor_added</span></code> (with
+<code class="docutils literal notranslate"><span class="pre">{factor}</span></code>, <code class="docutils literal notranslate"><span class="pre">{time}</span></code> and <code class="docutils literal notranslate"><span class="pre">{tokens}</span></code>, the note on revoked personal access
+tokens), <code class="docutils literal notranslate"><span class="pre">two_factor_removed</span></code> (with <code class="docutils literal notranslate"><span class="pre">{factor}</span></code>) and <code class="docutils literal notranslate"><span class="pre">two_factor_reset</span></code>,
+each with <code class="docutils literal notranslate"><span class="pre">{name}</span></code>.</p>
+<section id="mandatory-second-factor">
+<span id="development-manual-authentication-mandatory"></span><h3>Mandatory second factor<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mandatory-second-factor" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mandatory-second-factor'">¶</a></h3>
+<p>A second factor can be made mandatory for every account, per permission group
+(„Rechtegruppe“) and per account. Groups and accounts each have one of
+„inherit“ (the default), „required“ and „not required“, set on their pages in
+the frontend’s administration or in the classic admin. Whether a factor is
+mandatory for an account (<code class="docutils literal notranslate"><span class="pre">logindata.two_factor.mandatory_for</span></code>) is decided in
+this order:</p>
+<ol class="arabic simple">
+<li><p>the account’s own „required“ or „not required“;</p></li>
+<li><p>otherwise „required“ if any of its groups requires it;</p></li>
+<li><p>otherwise „not required“ if any of its groups says so (and none requires it);</p></li>
+<li><p>otherwise <code class="docutils literal notranslate"><span class="pre">[two_factor]</span> <span class="pre">required</span></code> from <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>.</p></li>
+</ol>
+<p>Making a factor mandatory is open to anyone who may change the account
+(<code class="docutils literal notranslate"><span class="pre">auth.change_user</span></code>) or group (<code class="docutils literal notranslate"><span class="pre">auth.change_group</span></code>). Exempting one, by a
+weaker setting or by a change of groups that leaves an account exempt, follows
+the rule for resetting its factors: a non-superuser cannot exempt a superuser,
+an account with rights they lack (also through its member record), or their own
+account, nor a group that holds permissions they lack or has such a member.
+The same applies to deleting a group that requires a second factor.</p>
+<p>An account that must have a second factor and has none yet is not logged in by
+its password. <code class="docutils literal notranslate"><span class="pre">/accounts/login/two-factor/setup/</span></code> asks it to set up an
+authenticator app or a security key first, under the same rules as the second
+step (no session, a fifteen-minute deadline, attempts counted towards the
+lockout, the password hash’s fingerprint), shows the recovery codes and only
+then calls <code class="docutils literal notranslate"><span class="pre">login()</span></code>. Since anyone who knows the password can do this, the
+user is mailed about the new factor, as for any factor added. The account’s
+other OAuth2 tokens and its personal access tokens from before are revoked. A
+passkey still signs in on its own. Until the account
+has a factor, the OAuth2 password grant refuses it and the API answers its
+access tokens, personal ones included, with 403 („Für dein Konto ist die
+Zwei-Faktor-Authentifizierung vorgeschrieben…“); signing out still works, and
+signing in again leads to the setup. Its last factor cannot be removed in the
+frontend. An administrator’s reset is allowed; the account then sets up a new
+factor at its next login. A browser session opened before the duty (or before
+the reset) is ended by <code class="docutils literal notranslate"><span class="pre">logindata.middleware.TwoFactorSetupMiddleware</span></code> at
+its next page, including <code class="docutils literal notranslate"><span class="pre">/o/authorize/</span></code> and protected media, which sends it
+to the login.</p>
+<p>Where OIDC is enabled, the identity provider is responsible for second factors:
+nothing is mandatory in Kompass, and none of the above applies.</p>
+</section>
 <section id="configuration">
 <h3>Configuration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#configuration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#configuration'">¶</a></h3>
 <p>WebAuthn ties a security key to a <em>relying party ID</em>, a domain, and accepts it
@@ -196,6 +241,10 @@ it. The defaults usually fit:</p>
 </span><span id="line-7"><span class="c1"># The name a browser shows when creating a key, and the issuer in</span>
 </span><span id="line-8"><span class="c1"># authenticator apps. Default: "Kompass".</span>
 </span><span id="line-9"><span class="n">webauthn_rp_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Kompass JDAV Town'</span>
+</span><span id="line-10"><span class="c1"># Whether a second factor is mandatory for every account whose groups</span>
+</span><span id="line-11"><span class="c1"># and own setting do not say otherwise. Ignored where OIDC is enabled.</span>
+</span><span id="line-12"><span class="c1"># Default: false.</span>
+</span><span id="line-13"><span class="n">required</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </span></code></pre></div>
 </div>
 <p>In the production setup the frontend and <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> share one origin, so a
@@ -303,6 +352,7 @@ and follow the instructions.</p>
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#two-factor-authentication'" class="reference internal" href="#two-factor-authentication">Two-factor authentication</a><ul>
+<li><a :data-current="activeSection === '#mandatory-second-factor'" class="reference internal" href="#mandatory-second-factor">Mandatory second factor</a></li>
 <li><a :data-current="activeSection === '#configuration'" class="reference internal" href="#configuration">Configuration</a></li>
 </ul>
 </li>
