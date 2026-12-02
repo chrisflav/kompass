@@ -32,22 +32,51 @@ See :ref:`development_manual/translations` for details on how to update translat
 Build documentation
 ^^^^^^^^^^^^^^^^^^^
 
-The ``build-docs`` workflow runs on every pull request and every push to ``main``. It builds
-the Sphinx documentation and deploys it to GitHub Pages. For pull requests, a comment is posted
-with a link to the deployed documentation preview.
+The ``build-docs`` workflow runs on every pull request and every push to ``main``. Its ``docs``
+job builds the Sphinx documentation with a read-only token. A separate ``deploy`` job then
+deploys the result to GitHub Pages, for ``main`` and for pull requests from a branch of this
+repository. For such pull requests, a comment is posted with a link to the deployed documentation
+preview. Pull requests from forks are built but not deployed; see :ref:`development_manual/ci/forks`.
 
 Build and test
 ^^^^^^^^^^^^^^
 
-The ``build-internal`` and ``build-fork`` workflows run on every pull request and every push to
-``main``. They build the production Docker image and then:
+The ``build-internal`` workflow runs on every pull request, every push to ``main`` and every
+pushed version tag (``v*``). It builds the production Docker image and then:
 
 - Run the full test suite.
 - Enforce 100% test coverage. Any uncovered line causes the job to fail.
 
-For pull requests, a comment is posted with the tags of the built Docker images.
+Only then are the app, nginx and SPA images published to GHCR, tagged after what was built:
+``pr-<number>`` for a pull request, ``main``, ``main-<sha>`` and ``latest`` for ``main``, and the
+tag's name (for example ``v2.0.1``) for a version tag. For pull requests, a comment is posted
+with the tags of the built Docker images. Pull requests from forks are built and tested the same
+way, but publish nothing; see :ref:`development_manual/ci/forks`.
 
 See :ref:`development_manual/testing` for details on how to run the tests locally.
+
+.. _development_manual/ci/forks:
+
+Pull requests from forks
+------------------------
+
+A pull request from a fork runs every check under the ``pull_request`` event, like any other
+pull request, but GitHub gives it a read-only token and no secrets. No workflow runs fork code
+under ``pull_request_target``, which would execute it with write access and the repository's
+secrets.
+
+So a fork pull request gets the same build and test signal as an internal one: the production
+image is built, the full test suite runs, the 100% coverage gate applies, the nginx and SPA
+images are built and the documentation is built. Its checks carry the same names (``build /
+build``, ``docs``, ...), so the same rules gate its merge. What it does not get:
+
+- no images are pushed to GHCR, so there is no ``pr-<number>`` tag and no comment listing it;
+- no documentation preview is deployed to GitHub Pages, and no comment links to one;
+- it cannot be deployed to a staging server with the ``awaiting-deployment`` label.
+
+To preview a fork pull request, push its branch to this repository and open a pull request
+from there. For a first-time contributor, GitHub holds the workflows until a maintainer approves
+them on the pull request.
 
 Deploying pull requests to a staging server
 --------------------------------------------
