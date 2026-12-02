@@ -306,6 +306,41 @@ about two dozen in a default deployment, far below MariaDB’s default
 <p>We recommend to initialize a <code class="docutils literal notranslate"><span class="pre">git</span></code> repository in the <code class="docutils literal notranslate"><span class="pre">config</span></code> folder to version control any changes
 to the local configuration.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>To keep passwords and keys out of the <code class="docutils literal notranslate"><span class="pre">config</span></code> folder (and thus out of version control),
+put them in a separate TOML file and point <code class="docutils literal notranslate"><span class="pre">KOMPASS_SECRETS_FILE</span></code> at it. Its tables are merged
+over <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> key by key, so it only needs the values it overrides:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">secret_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'...'</span>
+</span><span id="line-3">
+</span><span id="line-4"><span class="k">[database]</span>
+</span><span id="line-5"><span class="n">password</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'...'</span>
+</span><span id="line-6">
+</span><span id="line-7"><span class="k">[mail]</span>
+</span><span id="line-8"><span class="n">password</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'...'</span>
+</span></code></pre></div>
+</div>
+<p>The same goes for <code class="docutils literal notranslate"><span class="pre">[oidc]</span> <span class="pre">rp_client_secret</span></code> and <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">oidc_rsa_private_key</span></code>. A relative
+path is taken relative to <code class="docutils literal notranslate"><span class="pre">KOMPASS_CONFIG_DIR_PATH</span></code>. Unlike <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>, a secrets file
+that is configured but missing stops Kompass from starting, rather than letting it run with
+the default secret key. With docker secrets, add to every kompass service in
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> (the <code class="docutils literal notranslate"><span class="pre">x-kompass</span></code> block covers all of them):</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nt">x-kompass</span><span class="p">:</span>
+</span><span id="line-2"><span class="w">    </span><span class="nl">&amp;kompass</span>
+</span><span id="line-3"><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+</span><span id="line-4"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">DJANGO_SETTINGS_MODULE=jdav_web.settings</span>
+</span><span id="line-5"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KOMPASS_CONFIG_DIR_PATH=/app/config/</span>
+</span><span id="line-6"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KOMPASS_SECRETS_FILE=/run/secrets/kompass_secrets</span>
+</span><span id="line-7"><span class="w">    </span><span class="nt">secrets</span><span class="p">:</span>
+</span><span id="line-8"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kompass_secrets</span>
+</span><span id="line-9">
+</span><span id="line-10"><span class="nt">secrets</span><span class="p">:</span>
+</span><span id="line-11"><span class="w">  </span><span class="nt">kompass_secrets</span><span class="p">:</span>
+</span><span id="line-12"><span class="w">    </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./secrets.toml</span>
+</span></code></pre></div>
+</div>
+</div>
 </li>
 <li><p>Run the container in background mode: If everything is working, you can cancel the
 <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">--build</span></code> command from above and run</p>
