@@ -294,6 +294,8 @@ class GroupInlineApiTestCase(TestCase):
         body = r.json()
         self.assertEqual([i["id"] for i in body], [invitation.pk])
         self.assertEqual(body[0]["group"]["id"], self.group.pk)
+        self.assertEqual(body[0]["status_code"], "undecided")
+        self.assertIsNone(body[0]["confirmed_at"])
 
     def test_list_waiter_invitations_forbidden(self):
         InvitationToGroup.objects.create(waiter=self.waiter, group=self.group)

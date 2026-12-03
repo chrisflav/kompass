@@ -37,6 +37,28 @@ function formatDate(value: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
 }
 
+type InvitationStatus = components["schemas"]["InvitationBrief"]["status_code"];
+
+type BadgeTone = "success" | "warning" | "danger" | "neutral";
+
+const INVITATION_STATUS: Record<InvitationStatus, { label: string; tone: BadgeTone }> = {
+  confirmed: { label: "Bestätigt", tone: "success" },
+  undecided: { label: "Ausstehend", tone: "warning" },
+  rejected: { label: "Abgelehnt", tone: "danger" },
+  expired: { label: "Abgelaufen", tone: "neutral" },
+};
+
+/** A group invitation's status as a badge, so leaders see at a glance who confirmed. */
+function invitationBadge(status: InvitationStatus | null | undefined, label: string) {
+  if (!status) return label || "—";
+  return <Badge tone={INVITATION_STATUS[status].tone}>{label}</Badge>;
+}
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+}
+
 /** Tri-state waiting-status badge: null = pending, true = confirmed, false = expired. */
 function waitingBadge(value: boolean | null | undefined) {
   if (value === null || value === undefined) return <Badge tone="warning">Ausstehend</Badge>;
@@ -98,6 +120,15 @@ export function WaitersList() {
         },
         { key: "age", label: "Alter", options: ageOptions, match: (w, v) => String(w.age) === v },
         {
+          key: "invitation",
+          label: "Letzte Einladung",
+          options: [
+            ...Object.entries(INVITATION_STATUS).map(([value, { label }]) => ({ value, label })),
+            { value: "none", label: "Keine" },
+          ],
+          match: (w, v) => (w.latest_group_invitation_status ?? "none") === v,
+        },
+        {
           key: "waiting",
           label: "Wartestatus",
           options: [
@@ -156,7 +187,11 @@ export function WaitersList() {
                 cell: (w) => formatDate(w.application_date),
                 sortKey: "application_date",
               },
-              { header: "Letzte Gruppeneinladung", cell: (w) => w.latest_group_invitation || "—" },
+              {
+                header: "Letzte Gruppeneinladung",
+                cell: (w) =>
+                  invitationBadge(w.latest_group_invitation_status, w.latest_group_invitation),
+              },
               {
                 header: "E-Mail bestätigt",
                 cell: (w) => (w.confirmed_mail ? <Badge tone="success">Ja</Badge> : "—"),
@@ -364,7 +399,10 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
       ),
     },
     { label: "Wartestatus bestätigt", value: waitingBadge(waiter.waiting_confirmed) },
-    { label: "Letzte Gruppeneinladung", value: waiter.latest_group_invitation || "—" },
+    {
+      label: "Letzte Gruppeneinladung",
+      value: invitationBadge(waiter.latest_group_invitation_status, waiter.latest_group_invitation),
+    },
   ];
 
   return (
@@ -459,8 +497,9 @@ function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
         empty="Keine Einladungen."
         columns={[
           { header: "Gruppe", cell: (i) => i.group.name },
-          { header: "Status", cell: (i) => i.status },
+          { header: "Status", cell: (i) => invitationBadge(i.status_code, i.status) },
           { header: "Datum", cell: (i) => formatDate(i.date) },
+          { header: "Bestätigt am", cell: (i) => formatDateTime(i.confirmed_at) },
         ]}
       />
     </div>

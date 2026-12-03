@@ -46,6 +46,7 @@ from ninja import Router
 from ninja import Schema
 
 from .schemas import GroupBrief
+from .schemas import InvitationStatus
 from .schemas import klettertreff_attendees
 from .schemas import KlettertreffAttendeeOut
 
@@ -188,14 +189,19 @@ class WaiterInvitationOut(ModelSchema):
     id: int
     group: GroupBrief
     status: str
+    status_code: InvitationStatus
 
     class Meta:
         model = InvitationToGroup
-        fields = ["date"]
+        fields = ["date", "confirmed_at"]
 
     @staticmethod
     def resolve_status(obj) -> str:
         return str(obj.status())
+
+    @staticmethod
+    def resolve_status_code(obj) -> str:
+        return obj.status_code()
 
 
 # --- registration passwords -----------------------------------------------

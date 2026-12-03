@@ -30,14 +30,14 @@ export function InvitedRegistrationFlow() {
 
   if (!key) {
     return (
-      <FlowShell title="Einladung annehmen">
+      <FlowShell title="Anmeldung zur Gruppe">
         <FlowResult tone="error">Dieser Link ist ungültig (kein Schlüssel angegeben).</FlowResult>
       </FlowShell>
     );
   }
 
   return (
-    <FlowShell title="Einladung annehmen">
+    <FlowShell title="Anmeldung zur Gruppe">
       <QueryBoundary query={query}>
         {(data: InvitedRegisterPrefillOut) => (
           <InvitedForm flowKey={key} prefill={data} />

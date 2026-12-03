@@ -20,6 +20,9 @@ class InvitationToGroup(CommonModel):
     group = models.ForeignKey(Group, verbose_name=_("Group"), on_delete=models.CASCADE)
     date = models.DateField(default=timezone.now, verbose_name=_("Invitation date"))
     rejected = models.BooleanField(verbose_name=_("Invitation rejected"), default=False)
+    confirmed_at = models.DateTimeField(
+        verbose_name=_("Invitation confirmed at"), blank=True, null=True
+    )
     key = models.CharField(max_length=32, default=gen_key)
     created_by = models.ForeignKey(
         "Member",
@@ -41,15 +44,42 @@ class InvitationToGroup(CommonModel):
             "delete_obj": has_global_perm("members.delete_global_memberwaitinglist"),
         }
 
+    UNDECIDED = "undecided"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    STATUS_LABELS = {
+        UNDECIDED: _("Undecided"),
+        CONFIRMED: _("Confirmed"),
+        REJECTED: _("Rejected"),
+        EXPIRED: _("Expired"),
+    }
+
+    def is_confirmed(self):
+        return self.confirmed_at is not None and not self.rejected
+
     def is_expired(self):
-        return self.date < (timezone.now() - timezone.timedelta(days=30)).date()
+        """An undecided invitation expires after 30 days, a confirmed one does not."""
+        if self.is_confirmed():
+            return False
+        return self.date < self.expiry_cutoff()
+
+    @staticmethod
+    def expiry_cutoff():
+        """Undecided invitations dated before this day have expired."""
+        return (timezone.now() - timezone.timedelta(days=30)).date()
+
+    def status_code(self):
+        if self.rejected:
+            return self.REJECTED
+        if self.is_confirmed():
+            return self.CONFIRMED
+        if self.is_expired():
+            return self.EXPIRED
+        return self.UNDECIDED
 
     def status(self):
-        if self.rejected:
-            return _("Rejected")
-        elif self.is_expired():
-            return _("Expired")
-        return _("Undecided")
+        return self.STATUS_LABELS[self.status_code()]
 
     status.short_description = _("Status")
 
@@ -105,8 +135,10 @@ class InvitationToGroup(CommonModel):
             self.send_left_waitinglist_notification_to(jl)
 
     def reject(self):
-        """Reject this invitation. Informs the youth leaders of the group of the rejection."""
+        """Reject this invitation, also after it was confirmed. Informs the youth
+        leaders of the group of the rejection."""
         self.rejected = True
+        self.confirmed_at = None
         self.save()
         # send notifications
         if self.created_by:
@@ -115,9 +147,25 @@ class InvitationToGroup(CommonModel):
             self.send_reject_notification_to(jl)
 
     def confirm(self):
-        """Confirm this invitation. Informs the youth leaders of the group of the invitation."""
-        self.rejected = False
-        self.save()
+        """Confirm this invitation. Informs the youth leaders of the group of the confirmation.
+
+        Only an undecided invitation can be confirmed: a rejected, expired or
+        already confirmed one is left as it is and no mails are sent. The
+        confirmation is recorded with a conditional update, so even two
+        concurrent requests send the mails only once. Returns whether this call
+        confirmed the invitation.
+        """
+        now = timezone.now()
+        confirmed = InvitationToGroup.objects.filter(
+            pk=self.pk,
+            rejected=False,
+            confirmed_at__isnull=True,
+            date__gte=self.expiry_cutoff(),
+        ).update(confirmed_at=now)
+        if not confirmed:
+            self.refresh_from_db(fields=["rejected", "confirmed_at"])
+            return False
+        self.confirmed_at = now
         # confirm the confirmation
         self.send_confirm_confirmation()
         # send notifications
@@ -125,3 +173,4 @@ class InvitationToGroup(CommonModel):
             self.send_confirm_notification_to(self.created_by)
         for jl in self.group.leiters.all():
             self.send_confirm_notification_to(jl)
+        return True

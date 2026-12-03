@@ -211,6 +211,8 @@ class InvitationDetailOut(Schema):
     groupname: str
     contact_email: str | None = None
     timeinfo: str
+    # The invitation was already confirmed (the confirm link opened again).
+    confirmed: bool = False
 
 
 class RejectInvitationIn(Schema):
@@ -226,6 +228,8 @@ class RejectInvitationOut(Schema):
 
 class ConfirmInvitationOut(Schema):
     groupname: str
+    # True when the invitation had been confirmed before; no mails were sent.
+    already_confirmed: bool = False
 
 
 # --- confirm mail ---------------------------------------------------------

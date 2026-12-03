@@ -11326,7 +11326,7 @@
             }
           }
         },
-        "description": "Confirm attendance for a group invitation.",
+        "description": "Confirm attendance for a group invitation.\n\nRefuses exactly what the verify GET refuses. Confirming again is answered\nwith success but sends no further mails.",
         "tags": [
           "members-public"
         ]
@@ -15830,6 +15830,23 @@
             "title": "Latest Group Invitation",
             "type": "string"
           },
+          "latest_group_invitation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "undecided",
+                  "confirmed",
+                  "rejected",
+                  "expired"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Group Invitation Status"
+          },
           "waiting_confirmed": {
             "anyOf": [
               {
@@ -15914,16 +15931,39 @@
             "title": "Status",
             "type": "string"
           },
+          "status_code": {
+            "enum": [
+              "undecided",
+              "confirmed",
+              "rejected",
+              "expired"
+            ],
+            "title": "Status Code",
+            "type": "string"
+          },
           "date": {
             "format": "date",
             "title": "Invitation date",
             "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation confirmed at"
           }
         },
         "required": [
           "id",
           "group",
-          "status"
+          "status",
+          "status_code"
         ],
         "title": "InvitationBrief",
         "type": "object"
@@ -15967,6 +16007,23 @@
           "latest_group_invitation": {
             "title": "Latest Group Invitation",
             "type": "string"
+          },
+          "latest_group_invitation_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "undecided",
+                  "confirmed",
+                  "rejected",
+                  "expired"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Group Invitation Status"
           },
           "invitations": {
             "default": [],
@@ -17135,16 +17192,39 @@
             "title": "Status",
             "type": "string"
           },
+          "status_code": {
+            "enum": [
+              "undecided",
+              "confirmed",
+              "rejected",
+              "expired"
+            ],
+            "title": "Status Code",
+            "type": "string"
+          },
           "date": {
             "format": "date",
             "title": "Invitation date",
             "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation confirmed at"
           }
         },
         "required": [
           "id",
           "group",
-          "status"
+          "status",
+          "status_code"
         ],
         "title": "WaiterInvitationOut",
         "type": "object"
@@ -25522,6 +25602,11 @@
           "timeinfo": {
             "title": "Timeinfo",
             "type": "string"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -25565,6 +25650,11 @@
           "groupname": {
             "title": "Groupname",
             "type": "string"
+          },
+          "already_confirmed": {
+            "default": false,
+            "title": "Already Confirmed",
+            "type": "boolean"
           }
         },
         "required": [
