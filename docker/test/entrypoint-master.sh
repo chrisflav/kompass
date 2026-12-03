@@ -46,15 +46,26 @@ VERBOSITY=${DJANGO_TEST_VERBOSITY:-2}
 
 set +o errexit
 
+# Run the tests in parallel worker processes, one per CPU by default. Django
+# gives each worker a copy of the test database (cloned with `mysqldump`); the
+# grant lets the `kompass` user create them, also on a database volume that was
+# initialised before it was added to provision/mysql/init.
+PARALLEL=${DJANGO_TEST_PARALLEL:-auto}
+mariadb -h db -u root -p"$MYSQL_ROOT_PASSWORD" -e "GRANT ALL PRIVILEGES ON \`test_kompass%\`.* TO 'kompass'@'%';"
+
+KEEPDB_ARG=""
 if [[ "$DJANGO_TEST_KEEPDB" == 1 ]]; then
-    coverage run manage.py test startpage finance members contrib logindata mailer material equipment ludwigsburgalpin feedback test_data jdav_web -v $VERBOSITY --noinput --keepdb 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
-else
-    coverage run manage.py test startpage finance members contrib logindata mailer material equipment ludwigsburgalpin feedback test_data jdav_web -v $VERBOSITY --noinput 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
+    KEEPDB_ARG="--keepdb"
 fi
+
+coverage erase
+coverage run manage.py test startpage finance members contrib logindata mailer material equipment ludwigsburgalpin feedback test_data jdav_web -v $VERBOSITY --noinput --parallel $PARALLEL $KEEPDB_ARG 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
 TEST_EXIT_CODE=${PIPESTATUS[0]}
 
 set -o errexit
 
+# Each worker process wrote its own data file.
+coverage combine
 coverage html --show-contexts
 coverage json -o htmlcov/coverage.json
 coverage report --show-missing

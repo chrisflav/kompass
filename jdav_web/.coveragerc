@@ -2,6 +2,12 @@
     source =
         .
     dynamic_context = test_function
+    # The tests run in parallel worker processes (`manage.py test --parallel`).
+    # Each writes its own data file, which `coverage combine` merges.
+    parallel = true
+    concurrency =
+        multiprocessing
+        thread
 
 [report]
     omit =

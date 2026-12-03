@@ -59,6 +59,7 @@ whoever writes a ruleset already holds the database password.
 """
 
 import ast
+import functools
 from collections.abc import Mapping
 
 #: Stdlib modules a ruleset may import.
@@ -152,10 +153,20 @@ def check_source(path: str, source: str) -> list[str]:
     A syntax error is one problem, named like the rest, so that a broken
     ruleset is refused rather than raising out of the importer.
     """
+    return list(_check_source(path, source))
+
+
+# The check runs on every load, and a statement's ruleset is loaded each time
+# the statement is evaluated, i.e. on every save of it or of one of its bills.
+# Walking the syntax tree again each time was a third of that. The answer
+# depends on nothing but the file's path and text, so it is computed once per
+# file. A tuple, so no caller can change what the next one is given.
+@functools.lru_cache(maxsize=256)
+def _check_source(path: str, source: str) -> tuple[str, ...]:
     try:
         tree = ast.parse(source, filename=path)
     except SyntaxError as error:
-        return [f"{path}:{error.lineno or 0}: cannot be parsed: {error.msg}"]
+        return (f"{path}:{error.lineno or 0}: cannot be parsed: {error.msg}",)
 
     problems: list[str] = []
     parents: dict[int, ast.AST] = {}
@@ -193,7 +204,7 @@ def check_source(path: str, source: str) -> list[str]:
             called = node.func
             if isinstance(called, ast.Attribute) and called.attr in CLOCK_CALLS:
                 refuse(node, f"may not read the clock ({called.attr}())")
-    return problems
+    return tuple(problems)
 
 
 def _ordinary_dunder(node: ast.Attribute, parents: Mapping[int, ast.AST]) -> bool:

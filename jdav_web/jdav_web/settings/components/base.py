@@ -1,5 +1,7 @@
 # ruff: noqa F821
 
+import sys
+
 deployed = get_var("django", "deployed", default=False)
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
@@ -172,6 +174,14 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
+
+# The test suite creates a few thousand users and OAuth applications, and bcrypt
+# is slow on purpose: hashing their passwords and client secrets took over 90 %
+# of the suite's time. MD5 is fast and unfit for anything but a throwaway test
+# database. `sys.argv` rather than a test runner hook, so parallel test workers
+# started with `spawn` (which re-import the settings) pick it up as well.
+if sys.argv[1:2] == ["test"]:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 MARKDOWNIFY = {
     "default": {
