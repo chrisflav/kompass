@@ -3601,7 +3601,8 @@ export interface paths {
          *     The public site and the Kompass chrome both carry the section's name, and
          *     the imprint its postal details; none of that is section-independent, so it
          *     is served from the deployment's configuration rather than built into the
-         *     frontend.
+         *     frontend. The same goes for which Kompass it runs: the release version and
+         *     the commit the image was built from (empty outside a built image).
          */
         get: operations["startpage_api_router_public_site"];
         put?: never;
@@ -9174,6 +9175,10 @@ export interface components {
             latitude?: number | null;
             /** Longitude */
             longitude?: number | null;
+            /** Version */
+            version: string;
+            /** Build Sha */
+            build_sha: string;
         };
         /**
          * NavigationOut

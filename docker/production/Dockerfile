@@ -47,3 +47,13 @@ COPY --chown=app:app . /app
 # ~1600 third-party catalogues under `/app/.local`, and a single one of them
 # failing `msgfmt --check-format` would fail the build.
 RUN cd jdav_web && python manage.py compilemessages --locale de
+
+# Which Kompass this image is, read by `settings.KOMPASS_VERSION` and
+# `KOMPASS_BUILD_SHA` and served by `/api/startpage/public/site`. The build
+# workflow passes the release version for a tag build and the commit for every
+# build. Declared last so a new commit does not invalidate the layers above.
+# Left empty, the version falls back to pyproject.toml.
+ARG KOMPASS_VERSION=""
+ARG KOMPASS_BUILD_SHA=""
+ENV KOMPASS_VERSION=$KOMPASS_VERSION \
+    KOMPASS_BUILD_SHA=$KOMPASS_BUILD_SHA

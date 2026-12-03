@@ -330,6 +330,12 @@ class VersionIdentityTestCase(SimpleTestCase):
         self.assertIn("CPython", engine_version())
         self.assertTrue(engine_version().startswith("kompass "))
 
+    def test_the_record_names_the_running_kompass(self):
+        with override_settings(KOMPASS_VERSION="2.0.1"):
+            self.assertTrue(engine_version().startswith("kompass 2.0.1; "))
+        with override_settings(KOMPASS_VERSION=""):
+            self.assertTrue(engine_version().startswith("kompass unknown; "))
+
     def test_when_a_version_applies_from(self):
         """A declared date is honoured, **including one in the past**.
 

@@ -421,6 +421,11 @@ class PublicSiteOut(Schema):
     # coordinate readout rather than inventing a location.
     latitude: float | None = None
     longitude: float | None = None
+    # Which Kompass serves the deployment (``settings.KOMPASS_VERSION``) and
+    # the commit its image was built from; the sha is empty outside a built
+    # image. Public on purpose: it is what a bug report has to name.
+    version: str
+    build_sha: str
 
 
 class NavigationOut(Schema):

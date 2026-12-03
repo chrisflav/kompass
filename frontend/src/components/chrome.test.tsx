@@ -157,6 +157,7 @@ describe("layouts", () => {
     );
     expect(await screen.findByText("Inhalt")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Hauptnavigation" })).toBeInTheDocument();
+    expect(await screen.findByText("JDAV Ludwigsburg · Kompass 2.0.1")).toBeInTheDocument();
   });
 
   it("wraps the public site in the same shell plus a footer", async () => {
@@ -171,6 +172,22 @@ describe("layouts", () => {
     );
     expect(await screen.findByText("Startseite")).toBeInTheDocument();
     expect(await screen.findByText(/JDAV Ludwigsburg · Kompass/)).toBeInTheDocument();
+  });
+
+  it("names the image's commit next to the version", async () => {
+    useSite({ version: "2.1.0", build_sha: "15cb2527a3c1d9e8" });
+    navReturns();
+    renderWithApp(
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<p>Startseite</p>} />
+        </Route>
+      </Routes>,
+      { route: "/", authenticated: false },
+    );
+    expect(
+      await screen.findByText("JDAV Ludwigsburg · Kompass 2.1.0 (15cb252)"),
+    ).toBeInTheDocument();
   });
 });
 

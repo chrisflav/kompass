@@ -65,12 +65,12 @@ def engine_version() -> str:
 
     The Kompass version and the interpreter, because a stdlib function that
     changed between interpreters is one of the two things a text hash cannot
-    notice. Both come from the environment, which is where the image will put
-    them once it carries a version at all (#499); until then this says
-    ``unknown`` rather than pretending.
+    notice. The version is ``settings.KOMPASS_VERSION``, which the image stamps
+    and a checkout reads from ``pyproject.toml``; should neither be there, this
+    says ``unknown`` rather than pretending.
     """
     parts = [
-        f"kompass {os.environ.get('KOMPASS_VERSION', '') or 'unknown'}",
+        f"kompass {settings.KOMPASS_VERSION or 'unknown'}",
         f"{platform.python_implementation()} {platform.python_version()}",
     ]
     digest = os.environ.get("KOMPASS_IMAGE_DIGEST", "")

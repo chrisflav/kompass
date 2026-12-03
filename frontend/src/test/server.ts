@@ -65,6 +65,8 @@ export const DEFAULT_SITE: Site = {
   responsible_mail: "verantwortlich@example.org",
   latitude: 48.8974,
   longitude: 9.1916,
+  version: "2.0.1",
+  build_sha: "",
 };
 
 /**

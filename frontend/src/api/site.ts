@@ -24,6 +24,8 @@ const FALLBACK: Site = {
   responsible_mail: "",
   latitude: null,
   longitude: null,
+  version: "",
+  build_sha: "",
 };
 
 /**
@@ -70,4 +72,18 @@ export function formatCoordinates(site: Site): string {
   const lat = `${Math.abs(latitude).toFixed(4)}° ${latitude < 0 ? "S" : "N"}`;
   const lon = `${Math.abs(longitude).toFixed(4)}° ${longitude < 0 ? "W" : "O"}`;
   return `${lat} · ${lon}`;
+}
+
+/**
+ * Which Kompass serves the deployment: `Kompass 2.0.1 (15cb252)`.
+ *
+ * The commit is shortened to the seven characters git prints and left out
+ * when the image did not record one (a development checkout); the version is
+ * left out while the endpoint has not answered, so the line never shows a
+ * half-filled placeholder.
+ */
+export function formatKompassVersion(site: Site): string {
+  if (!site.version) return "Kompass";
+  const sha = site.build_sha ? ` (${site.build_sha.slice(0, 7)})` : "";
+  return `Kompass ${site.version}${sha}`;
 }

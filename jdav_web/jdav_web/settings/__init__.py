@@ -85,6 +85,13 @@ def get_text(*keys, default=""):
     return get_var(*keys, default=default, dictionary=texts)
 
 
+def _project_version(path):
+    """
+    The `version` of the `pyproject.toml` at `path`, or `""` if there is none.
+    """
+    return get_var("project", "version", dictionary=_load_toml(path))
+
+
 def as_bool(value):
     """
     Read a config value as a boolean. A TOML boolean is taken as it is, while a
@@ -110,6 +117,7 @@ base_settings = [
     "components/logging.py",
     "components/oauth.py",
     "components/two_factor.py",
+    "components/version.py",
 ]
 
 include(*base_settings)

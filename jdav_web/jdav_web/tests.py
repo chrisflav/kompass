@@ -22,6 +22,7 @@ from startpage.models import Link
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
+from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
@@ -72,6 +73,21 @@ class LoadSecretsTestCase(TestCase):
             f.write("[database]\npassword = 'p'\n")
             f.flush()
             self.assertEqual(_load_secrets(f.name), {"database": {"password": "p"}})
+
+
+class ProjectVersionTestCase(TestCase):
+    def test_reads_the_version(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".toml") as f:
+            f.write('[project]\nname = "kompass"\nversion = "2.0.1"\n')
+            f.flush()
+            self.assertEqual(_project_version(f.name), "2.0.1")
+
+    def test_missing_file_has_no_version(self):
+        self.assertEqual(_project_version("/nonexistent/path/pyproject.toml"), "")
+
+    def test_the_checkout_has_a_version(self):
+        """Without a stamped image, the version comes from this repository's pyproject.toml."""
+        self.assertTrue(settings.KOMPASS_VERSION)
 
 
 class AsBoolTestCase(TestCase):
