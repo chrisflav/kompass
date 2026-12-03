@@ -15,10 +15,10 @@ identical to the view; their errors surface as 422 via the root API's Django
 """
 
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
+from logindata.forms import LoginDatumCreationForm
 from logindata.models import initial_user_setup
 from logindata.models import RegistrationPassword
 from logindata.rights import login_key_member
@@ -87,7 +87,7 @@ def set_password(request, payload: RegisterIn):
         member.clear_login_key()
         member.save()
     else:
-        form = UserCreationForm(
+        form = LoginDatumCreationForm(
             {
                 "username": payload.username or member.suggested_username(),
                 "password1": payload.new_password1,

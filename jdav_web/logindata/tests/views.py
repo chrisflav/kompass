@@ -8,6 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Member
 
@@ -178,6 +179,23 @@ class RegisterViewTestCase(TestCase):
         )
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertContains(response, _("Set login data"))
+
+    def test_register_post_with_a_forwarding_address_as_username_shows_errors(self):
+        EmailAddress.objects.create(name="testuser")
+        response = self.client.post(
+            reverse("logindata:register"),
+            {
+                "key": self.member.invite_as_user_key,
+                "password": self.registration_password.password,
+                "save": "true",
+                "username": "testuser",
+                "password1": "testpass123",
+                "password2": "testpass123",
+            },
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertIn("username", response.context["form"].errors)
+        self.assertFalse(User.objects.filter(username="testuser").exists())
 
     def test_register_post_with_save_and_valid_form_shows_success(self):
         """Test POST request with save and valid form shows success page."""

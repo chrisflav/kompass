@@ -33,12 +33,12 @@ from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
+from logindata.forms import LoginDatumCreationForm
 from logindata.models import AuthGroup
 from logindata.models import LoginDatum
 from logindata.models import RegistrationPassword
@@ -161,7 +161,7 @@ def list_users(request):
 def create_user(request, payload: LoginUserCreate):
     """Create a login account via Django's ``UserCreationForm`` (as the admin does)."""
     authorize(request, "auth.add_user")
-    form = UserCreationForm(
+    form = LoginDatumCreationForm(
         {
             "username": payload.username,
             "password1": payload.password1,

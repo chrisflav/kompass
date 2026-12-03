@@ -156,6 +156,49 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertFalse(EmailAddress.objects.filter(name="empty").exists())
 
+    def test_email_address_create_rejects_a_username(self):
+        # mail to it would never reach the alias, see ``mailer.addresses``
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": self.admin_user.username.upper(), "to_members": [self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("name", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.exists())
+
+    def test_email_address_rename_to_a_username_rejected(self):
+        address = EmailAddress.objects.create(name="old")
+        address.to_members.add(self.owner)
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={"name": self.admin_user.username, "to_members": [self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.name, "old")
+
+    def test_email_address_that_already_collides_can_still_be_edited(self):
+        # created before the check existed
+        address = EmailAddress.objects.create(name=self.admin_user.username)
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={
+                "name": self.admin_user.username,
+                "to_members": [self.owner.pk],
+                "internal_only": True,
+            },
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertTrue(address.internal_only)
+        self.assertEqual(list(address.to_members.all()), [self.owner])
+
     def test_email_address_create_forbidden_without_permission(self):
         r = self.client.post(
             "/api/mailer/email-addresses",

@@ -13,6 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from members.models import Member
 
 from . import two_factor
+from .forms import AdminLoginDatumCreationForm
 from .models import AuthGroup
 from .models import LoginDatum
 from .models import RegistrationPassword
@@ -111,6 +112,7 @@ class LoginDatumForm(UserChangeForm):
 
 class LoginDatumAdmin(BaseUserAdmin):
     form = LoginDatumForm
+    add_form = AdminLoginDatumCreationForm
     list_display = ("username", "is_superuser")
     # inlines = [UserInline]
     fieldsets = (

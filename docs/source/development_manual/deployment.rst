@@ -444,6 +444,22 @@ or texts used in automatically generated emails. Here we will explain how to con
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
 
+Forwarding addresses and usernames
+==================================
+
+Mail to ``<name>@<domain>`` reaches either a forwarding address or the login with that
+username, compared without regard to case. Kompass refuses a forwarding address named like an
+existing login and a login named like an existing forwarding address. Installations from before
+that check may still hold such a pair, and there only the forwarding address receives the mail.
+To list them:
+
+.. code-block:: bash
+
+   docker compose exec master python jdav_web/manage.py check_address_collisions
+
+The command changes nothing and exits with an error while any pair remains. Rename one side of
+each pair it reports.
+
 .. rubric:: Footnotes
 
 .. [#ip-address] The choice of the subnet ``10.26.42.0/24`` is arbitrarily chosen
