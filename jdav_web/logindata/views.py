@@ -1,10 +1,10 @@
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.forms import UserCreationForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from .forms import LoginDatumCreationForm
 from .models import initial_user_setup
 from .models import RegistrationPassword
 from .rights import login_key_member
@@ -89,7 +89,7 @@ def register(request):
             return render_register_success(request, is_reset_mode)
         else:
             # New user registration
-            form = UserCreationForm(request.POST)
+            form = LoginDatumCreationForm(request.POST)
             if not form.is_valid():
                 return render_register_form(request, key, password, member, form, is_reset_mode)
             user = form.save(commit=False)
@@ -103,5 +103,5 @@ def register(request):
             form = SetPasswordForm(member.user)
         else:
             prefill = {"username": member.suggested_username()}
-            form = UserCreationForm(initial=prefill)
+            form = LoginDatumCreationForm(initial=prefill)
         return render_register_form(request, key, password, member, form, is_reset_mode)

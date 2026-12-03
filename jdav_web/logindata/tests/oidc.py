@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 from logindata.oidc import MyOIDCAB
+from mailer.models import EmailAddress
 
 CLAIMS = {
     settings.OIDC_CLAIM_USERNAME: "testuser",
@@ -39,3 +40,13 @@ class MyOIDCABTestCase(TestCase):
         self.ab.update_user(self.user, CLAIMS)
         self.assertTrue(self.user.is_staff)
         self.assertTrue(self.user.is_superuser)
+
+    def test_create_user_named_like_a_forwarding_address_is_logged(self):
+        # the provider owns the username, so the login is not refused
+        EmailAddress.objects.create(name="Foo")
+        with self.assertLogs("logindata.oidc", level="WARNING") as cm:
+            self.ab.create_user(CLAIMS2)
+        self.assertIn("foo", cm.output[0])
+        self.assertTrue(
+            User.objects.filter(username=CLAIMS2[settings.OIDC_CLAIM_USERNAME]).exists()
+        )

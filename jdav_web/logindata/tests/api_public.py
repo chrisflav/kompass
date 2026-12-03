@@ -6,11 +6,13 @@ member's login credentials from an emailed invite link (new account + reset).
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from logindata.models import RegistrationPassword
+from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Member
 
@@ -112,6 +114,23 @@ class LogindataPublicApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(User.objects.filter(username=self.member.suggested_username()).exists())
+
+    def test_create_user_rejects_a_forwarding_address(self):
+        # the suggested username is taken by a forwarding address
+        EmailAddress.objects.create(name=self.member.suggested_username())
+        r = self._post(
+            key=self.member.invite_as_user_key,
+            registration_password="invite-secret",
+            new_password1="Str0ngPass!x",
+            new_password2="Str0ngPass!x",
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        # this endpoint reports form errors without their field, so look for the address
+        self.assertIn(
+            "{}@{}".format(self.member.suggested_username(), settings.DOMAIN),
+            r.json()["errors"]["__all__"][0],
+        )
+        self.assertFalse(User.objects.filter(username=self.member.suggested_username()).exists())
 
     def test_create_user_password_mismatch_rejected(self):
         r = self._post(
