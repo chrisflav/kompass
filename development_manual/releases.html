@@ -167,6 +167,25 @@ publishes images for its tags if it already contains the workflow that does so (
 pushed; otherwise the tag push runs nothing.</p>
 </div>
 </section>
+<section id="which-version-is-running">
+<h2>Which version is running<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#which-version-is-running" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#which-version-is-running'">¶</a></h2>
+<p>Every image knows which Kompass it is. The build workflow passes two build arguments into the
+application image, which <code class="docutils literal notranslate"><span class="pre">docker/production/Dockerfile</span></code> turns into environment variables:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">KOMPASS_VERSION</span></code> – for a tag build the tag without its <code class="docutils literal notranslate"><span class="pre">v</span></code> (<code class="docutils literal notranslate"><span class="pre">v2.0.2</span></code> stamps <code class="docutils literal notranslate"><span class="pre">2.0.2</span></code>),
+empty for every other build;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">KOMPASS_BUILD_SHA</span></code> – the commit the image was built from, for every build.</p></li>
+</ul>
+<p>The settings read them into <code class="docutils literal notranslate"><span class="pre">settings.KOMPASS_VERSION</span></code> and <code class="docutils literal notranslate"><span class="pre">settings.KOMPASS_BUILD_SHA</span></code>
+(<code class="docutils literal notranslate"><span class="pre">jdav_web/settings/components/version.py</span></code>). Where <code class="docutils literal notranslate"><span class="pre">KOMPASS_VERSION</span></code> is empty – an image
+built from <code class="docutils literal notranslate"><span class="pre">main</span></code> or a pull request, or a development checkout – the version is the
+<code class="docutils literal notranslate"><span class="pre">version</span></code> in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>; the build sha then tells such an image apart from the release.
+A checkout that was not built as an image has no build sha.</p>
+<p>Both are served, without authentication, by <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/startpage/public/site</span></code> as <code class="docutils literal notranslate"><span class="pre">version</span></code> and
+<code class="docutils literal notranslate"><span class="pre">build_sha</span></code>, and the Kompass frontend shows them in the footer of every page, for example
+<code class="docutils literal notranslate"><span class="pre">JDAV</span> <span class="pre">Ludwigsburg</span> <span class="pre">·</span> <span class="pre">Kompass</span> <span class="pre">2.0.2</span> <span class="pre">(15cb252)</span></code>. A bug report should name that line. The finance
+engine records the same version with every imported ruleset.</p>
+</section>
 <section id="backporting-a-fix">
 <h2>Backporting a fix<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#backporting-a-fix" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#backporting-a-fix'">¶</a></h2>
 <p>Once the fix is merged into <code class="docutils literal notranslate"><span class="pre">main</span></code>:</p>
@@ -232,6 +251,7 @@ are on GHCR under the tag’s name.</p></li>
 <ul>
 <li><a :data-current="activeSection === '#versions-and-branches'" class="reference internal" href="#versions-and-branches">Versions and branches</a></li>
 <li><a :data-current="activeSection === '#docker-images-of-a-release'" class="reference internal" href="#docker-images-of-a-release">Docker images of a release</a></li>
+<li><a :data-current="activeSection === '#which-version-is-running'" class="reference internal" href="#which-version-is-running">Which version is running</a></li>
 <li><a :data-current="activeSection === '#backporting-a-fix'" class="reference internal" href="#backporting-a-fix">Backporting a fix</a></li>
 <li><a :data-current="activeSection === '#cutting-a-release'" class="reference internal" href="#cutting-a-release">Cutting a release</a></li>
 </ul>

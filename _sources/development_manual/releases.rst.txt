@@ -40,6 +40,27 @@ a release, pull these images, or check out the tag and build from it.
    #355). A branch cut from an older commit needs that change backported before its first tag is
    pushed; otherwise the tag push runs nothing.
 
+Which version is running
+------------------------
+
+Every image knows which Kompass it is. The build workflow passes two build arguments into the
+application image, which ``docker/production/Dockerfile`` turns into environment variables:
+
+- ``KOMPASS_VERSION`` -- for a tag build the tag without its ``v`` (``v2.0.2`` stamps ``2.0.2``),
+  empty for every other build;
+- ``KOMPASS_BUILD_SHA`` -- the commit the image was built from, for every build.
+
+The settings read them into ``settings.KOMPASS_VERSION`` and ``settings.KOMPASS_BUILD_SHA``
+(``jdav_web/settings/components/version.py``). Where ``KOMPASS_VERSION`` is empty -- an image
+built from ``main`` or a pull request, or a development checkout -- the version is the
+``version`` in ``pyproject.toml``; the build sha then tells such an image apart from the release.
+A checkout that was not built as an image has no build sha.
+
+Both are served, without authentication, by ``GET /api/startpage/public/site`` as ``version`` and
+``build_sha``, and the Kompass frontend shows them in the footer of every page, for example
+``JDAV Ludwigsburg · Kompass 2.0.2 (15cb252)``. A bug report should name that line. The finance
+engine records the same version with every imported ruleset.
+
 Backporting a fix
 -----------------
 
