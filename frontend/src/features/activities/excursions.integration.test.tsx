@@ -966,6 +966,41 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     expect(duration.value).toBe("99.99");
   });
 
+  it("sends an entry without a duration as null and shows it as a dash", async () => {
+    detailReturns({}, {
+      ...LJP,
+      interventions: [
+        { id: 7, date_start: "2026-02-14T09:00:00Z", duration: null, activity: "Mittagspause" },
+      ],
+    });
+    let created: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.patch(api("/api/members/ljp-proposals/4"), () => HttpResponse.json(LJP)),
+      http.post(api("/api/members/ljp-proposals/4/interventions"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 8 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "LJP-Antrag" }));
+    const row = (await screen.findByText("Mittagspause")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("—")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    await user.click(await screen.findByRole("button", { name: "+ Programmpunkt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // The duration starts out empty and may stay so.
+    expect((dialog.getByLabelText(/Dauer/) as HTMLInputElement).value).toBe("");
+    await user.type(dialog.getByLabelText(/Aktion/), "Abendessen");
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ activity: "Abendessen", duration: null });
+  });
+
   it("adds, edits and removes a schedule entry", async () => {
     detailReturns({}, {
       ...LJP,

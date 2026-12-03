@@ -95,7 +95,12 @@ class Intervention(CommonModel):
 
     date_start = models.DateTimeField(verbose_name=_("Starting time"))
     duration = models.DecimalField(
-        verbose_name=_("Duration in hours"), max_digits=4, decimal_places=2
+        verbose_name=_("Duration in hours"),
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Leave this field empty if the activity is not part of the course content."),
     )
     activity = models.TextField(verbose_name=_("Activity and method"))
 

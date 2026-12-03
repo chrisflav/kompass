@@ -17178,9 +17178,17 @@
             "type": "string"
           },
           "duration": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Duration in hours",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Leave this field empty if the activity is not part of the course content.",
+            "title": "Duration in hours"
           },
           "activity": {
             "title": "Activity and method",
@@ -17191,7 +17199,6 @@
           "id",
           "ljp_proposal_id",
           "date_start",
-          "duration",
           "activity"
         ],
         "title": "LJPInterventionOut",
@@ -17428,6 +17435,9 @@
               {
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Duration"
@@ -17439,7 +17449,6 @@
         },
         "required": [
           "date_start",
-          "duration",
           "activity"
         ],
         "title": "LJPInterventionCreate",

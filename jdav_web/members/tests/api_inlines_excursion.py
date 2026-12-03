@@ -347,6 +347,22 @@ class ExcursionInlineApiTestCase(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(proposal.intervention_set.count(), 1)
 
+    def test_add_intervention_without_duration(self):
+        proposal = LJPProposal.objects.create(
+            excursion=self.excursion,
+            category=LJPProposal.LJP_EDUCATIONAL,
+            goal=LJPProposal.LJP_PARTICIPATION,
+        )
+        r = self.client.post(
+            "/api/members/ljp-proposals/{}/interventions".format(proposal.pk),
+            data={"date_start": "2026-07-12T10:00:00", "activity": "Pause"},
+            content_type="application/json",
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIsNone(r.json()["duration"])
+        self.assertIsNone(proposal.intervention_set.get().duration)
+
     def test_add_intervention_forbidden(self):
         proposal = LJPProposal.objects.create(
             excursion=self.excursion,
