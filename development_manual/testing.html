@@ -144,6 +144,8 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">keepdb=true</span></code> - Preserve the database between test runs (default: false)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">verbosity=N</span></code> - Set Django test verbosity level 0-3 (default: 2)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">quiet=true</span></code> - Show only master container output, hide other services (default: false)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parallel=N</span></code> - Run the tests in N worker processes (default: <code class="docutils literal notranslate"><span class="pre">auto</span></code>, one per CPU). Each
+worker gets its own copy of the test database. <code class="docutils literal notranslate"><span class="pre">parallel=1</span></code> runs them in one process.</p></li>
 </ul>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="c1"># Run tests with minimal output</span>
 </span><span id="line-2">make<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="nv">verbosity</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">quiet</span><span class="o">=</span><span class="nb">true</span>
