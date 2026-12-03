@@ -1265,7 +1265,8 @@ function FinanceOverviewModal({
 
 type InterventionData = { date_start: string; duration: string; activity: string };
 
-const emptyIntervention: InterventionData = { date_start: "", duration: "0", activity: "" };
+// The duration is optional: an entry that is not course content has none.
+const emptyIntervention: InterventionData = { date_start: "", duration: "", activity: "" };
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -1338,7 +1339,7 @@ function InterventionsInline({
           params: { path: { proposal_id: vars.proposalId } },
           body: {
             date_start: fromDatetimeLocal(vars.d.date_start) ?? vars.d.date_start,
-            duration: vars.d.duration,
+            duration: vars.d.duration === "" ? null : vars.d.duration,
             activity: vars.d.activity,
           },
         }),
@@ -1352,7 +1353,7 @@ function InterventionsInline({
           params: { path: { intervention_id: vars.id } },
           body: {
             date_start: fromDatetimeLocal(vars.d.date_start) ?? vars.d.date_start,
-            duration: vars.d.duration,
+            duration: vars.d.duration === "" ? null : vars.d.duration,
             activity: vars.d.activity,
           },
         }),
@@ -1373,7 +1374,7 @@ function InterventionsInline({
     id: i.id,
     data: {
       date_start: toDatetimeLocal(i.date_start),
-      duration: String(i.duration),
+      duration: i.duration == null ? "" : String(i.duration),
       activity: i.activity,
     } as InterventionData,
   }));
@@ -1481,7 +1482,7 @@ function InterventionsInline({
                   }
                 />
               ) : (
-                row.data.duration
+                row.data.duration || "—"
               ),
           },
           {
@@ -1525,7 +1526,7 @@ function InterventionsInline({
                 onChange={(e) => setAdding({ ...adding, date_start: e.target.value })}
               />
             </Field>
-            <Field label="Dauer (Stunden)" hint="In Stunden, z. B. 1.5 für 90 Minuten. Höchstens 99,99.">
+            <Field label="Dauer (Stunden)" hint="In Stunden, z. B. 1.5 für 90 Minuten. Höchstens 99,99. Leer lassen, falls der Punkt kein Kursinhalt ist.">
               <input
                 type="number"
                 step="0.25"

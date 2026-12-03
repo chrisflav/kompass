@@ -83,6 +83,8 @@ default_sending_address = 'info@jdav-town.de'
 default_sending_name = 'JDAV Town'
 
 [database]
+# 'django.db.backends.mysql' (MySQL/MariaDB, the default) or 'django.db.backends.postgresql'
+engine = 'django.db.backends.mysql'
 host = 'host'
 port = 3306
 database = 'kompass'

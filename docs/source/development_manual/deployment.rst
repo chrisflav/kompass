@@ -215,6 +215,26 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``max_connections`` of 151. With ``0``, idle threads hold no connection at all.
 
    .. note::
+      Instead of MySQL/MariaDB, Kompass can use a PostgreSQL database. Create the user and the
+      database there, then set ``engine`` in the ``[database]`` section:
+
+      .. code-block:: toml
+
+         [database]
+         engine = 'django.db.backends.postgresql'
+         host = 'host'
+         port = 5432
+         database = 'kompass'
+         user = 'kompass'
+         password = 'kompass-db-user-password'
+
+      ``port`` defaults to ``3306`` for MySQL and ``5432`` for PostgreSQL, so it can be left out.
+      The default ``engine`` is ``django.db.backends.mysql``. Further options for the database
+      driver go in a ``[database.options]`` table, which is passed on as it is and therefore
+      depends on the engine, e.g. ``sslmode = 'require'`` for PostgreSQL or
+      ``charset = 'utf8mb4'`` for MySQL.
+
+   .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
       to the local configuration.
 

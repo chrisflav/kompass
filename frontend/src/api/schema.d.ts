@@ -6550,8 +6550,11 @@ export interface components {
              * Format: date-time
              */
             date_start: string;
-            /** Duration in hours */
-            duration: string;
+            /**
+             * Duration in hours
+             * @description Leave this field empty if the activity is not part of the course content.
+             */
+            duration?: string | null;
             /** Activity and method */
             activity: string;
         };
@@ -6652,7 +6655,7 @@ export interface components {
              */
             date_start: string;
             /** Duration */
-            duration: number | string;
+            duration?: number | string | null;
             /** Activity */
             activity: string;
         };

@@ -94,7 +94,7 @@ class LJPInterventionOut(ModelSchema):
 
 class LJPInterventionCreate(Schema):
     date_start: datetime
-    duration: Decimal
+    duration: Decimal | None = None
     activity: str
 
 

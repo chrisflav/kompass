@@ -8,7 +8,21 @@ from django.utils import timezone
 from finance.engine.versions import version_hash
 
 
-class StatusMigrationTestCase(django.test.TransactionTestCase):
+class MigrationTestCase(django.test.TransactionTestCase):
+    """Leaves the database at the latest migrations again after each test.
+
+    The flush between tests truncates the tables of the current models. On an older
+    schema, PostgreSQL refuses to truncate a table another one still references,
+    while MySQL does not check foreign keys during the flush at all.
+    """
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class StatusMigrationTestCase(MigrationTestCase):
     """Test the migration from submitted/confirmed fields to status field."""
 
     app = "finance"
@@ -77,7 +91,7 @@ class StatusMigrationTestCase(django.test.TransactionTestCase):
         )
 
 
-class StatementSettingsSnapshotMigrationTestCase(django.test.TransactionTestCase):
+class StatementSettingsSnapshotMigrationTestCase(MigrationTestCase):
     app = "finance"
     migrate_from = [("finance", "0012_statementonexcursionproxy")]
     migrate_to = [("finance", "0013_statement_settings_snapshot")]
@@ -123,7 +137,7 @@ class StatementSettingsSnapshotMigrationTestCase(django.test.TransactionTestCase
         self.assertEqual(unsubmitted.settings_snapshot, {})
 
 
-class RulesetStoreMigrationTestCase(django.test.TransactionTestCase):
+class RulesetStoreMigrationTestCase(MigrationTestCase):
     """What ``0016`` does to a database that already holds statements.
 
     The four things the migration promises, in order: the reference ruleset

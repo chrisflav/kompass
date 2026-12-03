@@ -199,7 +199,8 @@ class Freizeit(CommonModel):
     @property
     def total_intervention_hours(self):
         if hasattr(self, "ljpproposal"):
-            return sum([i.duration for i in self.ljpproposal.intervention_set.all()])
+            # an intervention without a duration counts as 0 hours
+            return sum([i.duration or 0 for i in self.ljpproposal.intervention_set.all()])
         else:
             return 0
 
@@ -223,7 +224,7 @@ class Freizeit(CommonModel):
         for intervention in self.ljpproposal.intervention_set.all():
             # the calendar day of the stored UTC time, as the database cast had it
             day = intervention.date_start.astimezone(UTC).date()
-            hours[day] = hours.get(day, 0) + intervention.duration
+            hours[day] = hours.get(day, 0) + (intervention.duration or 0)
         return [
             {
                 "day": day,

@@ -66,6 +66,7 @@ from members.models import Freizeit
 from members.models import FUEHRUNGS_TOUR
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
+from members.models import Intervention
 from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
@@ -1747,6 +1748,26 @@ class FreizeitTestCase(BasicMemberTestCase):
     def test_no_ljpproposal(self):
         self.assertEqual(self.ex2.total_intervention_hours, 0)
         self.assertEqual(self.ex2.seminar_time_per_day, [])
+
+    def test_intervention_without_duration_counts_as_zero(self):
+        proposal = LJPProposal.objects.create(excursion=self.ex2, title="Kurs")
+        start = timezone.datetime(2024, 7, 12, 10, 0, tzinfo=datetime.UTC)
+        Intervention.objects.create(
+            ljp_proposal=proposal, date_start=start, duration=3, activity="Knoten"
+        )
+        Intervention.objects.create(ljp_proposal=proposal, date_start=start, activity="Pause")
+        self.ex2.refresh_from_db()
+        self.assertEqual(self.ex2.total_intervention_hours, 3)
+        self.assertEqual(
+            self.ex2.seminar_time_per_day,
+            [{"day": start.date(), "total_duration": 3, "sum_days": 0.5}],
+        )
+        report = get_template("members/seminar_report_docx.tex").render(
+            {"memberlist": self.ex2, "settings": settings}
+        )
+        self.assertIn("& 3,00 h", report)
+        self.assertIn("& --", report)
+        self.assertIn("Summe: 3,00 h", report)
 
     def test_relative_costs(self):
         # after deducting contributions, the total costs should still be non-negative
