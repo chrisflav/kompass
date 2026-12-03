@@ -3,6 +3,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
 
 /**
+ * What went wrong, for a message naming the failing part: a rejection's
+ * field errors when it has any, otherwise its message, otherwise the thrown
+ * value itself (a rejected promise can carry anything).
+ */
+export function errorDetail(cause: unknown): string {
+  return cause instanceof ApiError && Object.keys(cause.fieldErrors).length
+    ? Object.values(cause.fieldErrors).flat().join(" ")
+    : cause instanceof Error
+      ? cause.message
+      : String(cause);
+}
+
+/**
  * Raised when a related-object inline fails to save during the parent form's
  * Save. It is deliberately NOT an `ApiError`: a parent's submit catch routes
  * `ApiError.fieldErrors` onto its OWN fields, and an inline's field names (e.g.
@@ -12,13 +25,7 @@ import { ApiError } from "../api/http";
  */
 export class InlineFlushError extends Error {
   constructor(cause: unknown) {
-    const detail =
-      cause instanceof ApiError && Object.keys(cause.fieldErrors).length
-        ? Object.values(cause.fieldErrors).flat().join(" ")
-        : cause instanceof Error
-          ? cause.message
-          : String(cause);
-    super(`Ein verknüpfter Eintrag konnte nicht gespeichert werden: ${detail}`);
+    super(`Ein verknüpfter Eintrag konnte nicht gespeichert werden: ${errorDetail(cause)}`);
     this.name = "InlineFlushError";
   }
 }

@@ -15,7 +15,7 @@ import {
 } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { InlineTable } from "../../components/inline";
-import { useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
+import { errorDetail, useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
 import { useUnloadWarning } from "../../components/unsavedChanges";
 import {
   Badge,
@@ -768,13 +768,7 @@ function Attachments({
     try {
       await uploadM.mutateAsync({ id: target(), file: d.file });
     } catch (e) {
-      const detail =
-        e instanceof ApiError && Object.keys(e.fieldErrors).length
-          ? Object.values(e.fieldErrors).flat().join(" ")
-          : e instanceof Error
-            ? e.message
-            : String(e);
-      throw new Error(`„${d.filename}“: ${detail}`);
+      throw new Error(`„${d.filename}“: ${errorDetail(e)}`);
     }
   }
 
