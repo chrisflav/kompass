@@ -24,6 +24,7 @@ dependencies = [
     "mozilla-django-oidc",
     "mysqlclient",
     "openpyxl",
+    "psycopg[binary]>=3.3.9",
     "pymemcache",
     "pyotp>=2.10.0",
     "pypdf",
