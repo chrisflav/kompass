@@ -27,14 +27,16 @@ export default defineConfig({
         "src/vite-env.d.ts",
         "**/*.test.{ts,tsx}",
       ],
-      // CI enforces these (check-frontend runs `test:coverage`). They sit just
-      // under what the suite reaches today, so coverage cannot slip unnoticed;
-      // raise them as the gaps are closed.
+      // Every statement and line is covered; the suite fails if that slips.
+      // Branches and functions stop just short: the remainder is defensive code
+      // the UI cannot reach (`x instanceof Error` where only Errors arrive,
+      // `?? []` on fields the schema marks non-null, a bearer-token guard behind
+      // the auth route). Raise these as that code is reached or removed.
       thresholds: {
-        statements: 99,
-        lines: 99,
-        branches: 95,
-        functions: 94,
+        statements: 100,
+        lines: 100,
+        branches: 97,
+        functions: 98,
       },
     },
   },
