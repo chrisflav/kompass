@@ -513,6 +513,19 @@ deploys without a ruleset settles its statements under Heidelberg’s rules.</p>
 </div>
 </li>
 </ul>
+</section>
+<section id="forwarding-addresses-and-usernames">
+<h2>Forwarding addresses and usernames<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#forwarding-addresses-and-usernames" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#forwarding-addresses-and-usernames'">¶</a></h2>
+<p>Mail to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;@&lt;domain&gt;</span></code> reaches either a forwarding address or the login with that
+username, compared without regard to case. Kompass refuses a forwarding address named like an
+existing login and a login named like an existing forwarding address. Installations from before
+that check may still hold such a pair, and there only the forwarding address receives the mail.
+To list them:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>master<span class="w"> </span>python<span class="w"> </span>jdav_web/manage.py<span class="w"> </span>check_address_collisions
+</span></code></pre></div>
+</div>
+<p>The command changes nothing and exits with an error while any pair remains. Rename one side of
+each pair it reports.</p>
 <p class="rubric">Footnotes</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="ip-address" role="doc-footnote">
@@ -542,6 +555,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#initial-installation'" class="reference internal" href="#initial-installation">Initial installation</a></li>
 <li><a :data-current="activeSection === '#trying-the-new-frontend-on-a-second-domain'" class="reference internal" href="#trying-the-new-frontend-on-a-second-domain">Trying the new frontend on a second domain</a></li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
+<li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 </ul>
 </div>
 </aside>
