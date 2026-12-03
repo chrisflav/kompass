@@ -6,6 +6,7 @@ member's login credentials from an emailed invite link (new account + reset).
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -124,6 +125,11 @@ class LogindataPublicApiTestCase(TestCase):
             new_password2="Str0ngPass!x",
         )
         self.assertEqual(r.status_code, 422, r.content)
+        # this endpoint reports form errors without their field, so look for the address
+        self.assertIn(
+            "{}@{}".format(self.member.suggested_username(), settings.DOMAIN),
+            r.json()["errors"]["__all__"][0],
+        )
         self.assertFalse(User.objects.filter(username=self.member.suggested_username()).exists())
 
     def test_create_user_password_mismatch_rejected(self):

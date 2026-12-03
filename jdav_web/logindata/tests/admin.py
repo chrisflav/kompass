@@ -243,6 +243,17 @@ class RightsAdminTestCase(TestCase):
         self.subject.refresh_from_db()
         self.assertNotEqual(self.subject.username, "vorstand")
 
+    def test_an_account_that_already_collides_can_still_be_edited(self):
+        # a pair from before the check must not block deactivating the account
+        EmailAddress.objects.create(name="Subject")
+        self.login(self.staff)
+        data = self.user_form(self.subject)
+        del data["is_active"]
+        r = self.client.post(self.user_url("change", self.subject), data)
+        self.assertEqual(r.status_code, 302)
+        self.subject.refresh_from_db()
+        self.assertFalse(self.subject.is_active)
+
     # --- rights groups ----------------------------------------------------
 
     def test_a_group_cannot_be_given_permissions_the_caller_lacks(self):

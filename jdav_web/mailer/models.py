@@ -14,6 +14,7 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from utils import RestrictedFileField
 
+from .addresses import name_unchanged
 from .addresses import username_conflict
 from .mailutils import addr_with_name
 from .mailutils import get_content
@@ -77,6 +78,8 @@ class EmailAddress(models.Model):
 
     def clean(self):
         super().clean()
+        if name_unchanged(self, "name"):
+            return
         conflict = username_conflict(self.name)
         if conflict:
             raise ValidationError({"name": conflict})

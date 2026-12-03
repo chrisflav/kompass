@@ -199,6 +199,19 @@ class LogindataAdminApiTestCase(TestCase):
         self.subject.refresh_from_db()
         self.assertEqual(self.subject.username, "subject")
 
+    def test_update_user_that_already_collides_can_still_be_edited(self):
+        # the SPA sends the username back unchanged with every edit
+        EmailAddress.objects.create(name="subject")
+        r = self.patch(
+            "/api/logindata/users/{}".format(self.subject.pk),
+            {"username": "Subject", "is_active": False},
+            **self.as_admin("auth.change_user"),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.subject.refresh_from_db()
+        self.assertEqual(self.subject.username, "Subject")
+        self.assertFalse(self.subject.is_active)
+
     def test_update_user_forbidden(self):
         r = self.patch(
             "/api/logindata/users/{}".format(self.subject.pk),

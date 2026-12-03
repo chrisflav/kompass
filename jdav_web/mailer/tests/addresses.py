@@ -59,6 +59,33 @@ class AddressCollisionTestCase(BasicMailerTestCase):
         message = cm.exception.message_dict["username"][0]
         self.assertIn("FooBar@{}".format(settings.DOMAIN), message)
 
+    def test_login_renamed_to_an_email_address_is_rejected(self):
+        user = LoginDatum.objects.get(pk=self.user.pk)
+        user.username = self.em.name.upper()
+        with self.assertRaises(ValidationError) as cm:
+            user.full_clean()
+        self.assertIn("username", cm.exception.message_dict)
+
+    def test_existing_collisions_do_not_block_other_edits(self):
+        # a pair from before the check; only changing the name is checked
+        clash = EmailAddress.objects.create(name="FRITZ.WULTER")
+        clash.internal_only = True
+        clash.full_clean()
+        user = LoginDatum.objects.get(pk=self.user.pk)
+        user.is_active = False
+        user.full_clean()
+        # changing only the case keeps the same address
+        clash.name = "fritz.wulter"
+        clash.full_clean()
+
+    def test_existing_collision_cannot_move_to_another_collision(self):
+        EmailAddress.objects.create(name="fritz.wulter")
+        user = LoginDatum.objects.get(pk=self.user.pk)
+        user.username = "Foobar"
+        with self.assertRaises(ValidationError) as cm:
+            user.full_clean()
+        self.assertIn("username", cm.exception.message_dict)
+
     def test_free_username_is_valid(self):
         LoginDatum(username="paul.wulter", password="x").full_clean()
 

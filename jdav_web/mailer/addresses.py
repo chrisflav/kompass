@@ -5,6 +5,14 @@ personal address (its username, see ``mailer.routing.resolve``) share the
 local parts of ``settings.DOMAIN``, compared case-insensitively. Each table is
 unique on its own; these checks keep the two apart, so that neither one
 silently shadows the other when mail is routed.
+
+The checks run in ``clean()`` and are not enforced by the database, so two
+admins creating a forwarding address and a login of the same name at the same
+moment can still collide; that race is accepted, and
+``check_address_collisions`` finds the result.
+
+Only a new record or a changed name is checked: a pair that collided before
+these checks existed must not block every other edit of either side.
 """
 
 from django.conf import settings
@@ -22,6 +30,16 @@ EMAIL_ADDRESS_TAKEN = _(
 
 def _address(local_part):
     return "{}@{}".format(local_part, settings.DOMAIN)
+
+
+def name_unchanged(instance, field):
+    """Whether ``instance`` is stored and its ``field`` equals the stored value, ignoring case."""
+    if instance._state.adding:
+        return False
+    stored = (
+        type(instance)._default_manager.filter(pk=instance.pk).values_list(field, flat=True).first()
+    )
+    return stored is not None and stored.lower() == (getattr(instance, field) or "").lower()
 
 
 def username_conflict(name):
