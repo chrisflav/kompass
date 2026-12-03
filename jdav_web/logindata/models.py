@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth.models import Group as BaseAuthGroup
 from django.contrib.auth.models import User as BaseUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -13,6 +14,14 @@ class AuthGroup(BaseAuthGroup):
 
 
 class LoginDatum(BaseUser):
+    def clean(self):
+        super().clean()
+        from mailer.addresses import email_address_conflict
+
+        conflict = email_address_conflict(self.username)
+        if conflict:
+            raise ValidationError({"username": conflict})
+
     class Meta:
         proxy = True
         verbose_name = _("Login Datum")

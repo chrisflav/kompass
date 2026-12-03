@@ -1,5 +1,6 @@
 # ruff: noqa F403
 
+from .addresses import *
 from .admin import *
 from .api_public import *
 from .bounce import *

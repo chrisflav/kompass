@@ -14,6 +14,7 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from utils import RestrictedFileField
 
+from .addresses import username_conflict
 from .mailutils import addr_with_name
 from .mailutils import get_content
 from .mailutils import NOT_SENT
@@ -73,6 +74,12 @@ class EmailAddress(models.Model):
 
     def __str__(self):
         return self.email
+
+    def clean(self):
+        super().clean()
+        conflict = username_conflict(self.name)
+        if conflict:
+            raise ValidationError({"name": conflict})
 
     class Meta:
         verbose_name = _("email address")

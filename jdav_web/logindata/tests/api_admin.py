@@ -27,6 +27,7 @@ from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from logindata.models import RegistrationPassword
 from logindata.rights import MEMBER_RIGHTS
+from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Group as MemberGroup
 from members.models import Member
@@ -133,6 +134,22 @@ class LogindataAdminApiTestCase(TestCase):
         self.assertIn("password2", r.json()["errors"])
         self.assertFalse(User.objects.filter(username="neuling").exists())
 
+    def test_create_user_rejects_a_forwarding_address(self):
+        # mail to the login's personal address would reach the alias instead
+        EmailAddress.objects.create(name="vorstand")
+        r = self.post(
+            "/api/logindata/users",
+            {
+                "username": "Vorstand",
+                "password1": "ein-langes-passwort-42",
+                "password2": "ein-langes-passwort-42",
+            },
+            **self.as_admin("auth.add_user"),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("username", r.json()["errors"])
+        self.assertFalse(User.objects.filter(username="Vorstand").exists())
+
     def test_create_user_forbidden(self):
         r = self.post(
             "/api/logindata/users",
@@ -167,6 +184,18 @@ class LogindataAdminApiTestCase(TestCase):
             **self.as_admin("auth.change_user"),
         )
         self.assertEqual(r.status_code, 422, r.content)
+        self.subject.refresh_from_db()
+        self.assertEqual(self.subject.username, "subject")
+
+    def test_update_user_rejects_a_forwarding_address(self):
+        EmailAddress.objects.create(name="vorstand")
+        r = self.patch(
+            "/api/logindata/users/{}".format(self.subject.pk),
+            {"username": "vorstand"},
+            **self.as_admin("auth.change_user"),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("username", r.json()["errors"])
         self.subject.refresh_from_db()
         self.assertEqual(self.subject.username, "subject")
 

@@ -12,6 +12,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from logindata.models import AuthGroup
+from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Group as MemberGroup
 from members.models import Member
@@ -214,6 +215,33 @@ class RightsAdminTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 302)
         self.assertTrue(User.objects.filter(username="neuling").exists())
+
+    def test_an_account_cannot_take_a_forwarding_address(self):
+        EmailAddress.objects.create(name="neuling")
+        self.login(self.staff)
+        r = self.client.post(
+            reverse("admin:logindata_logindatum_add"),
+            {
+                "username": "neuling",
+                "password1": "ein-langes-pw-42",
+                "password2": "ein-langes-pw-42",
+            },
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("username", r.context["adminform"].form.errors)
+        self.assertFalse(User.objects.filter(username="neuling").exists())
+
+    def test_an_account_cannot_be_renamed_to_a_forwarding_address(self):
+        EmailAddress.objects.create(name="vorstand")
+        self.login(self.staff)
+        r = self.client.post(
+            self.user_url("change", self.subject),
+            self.user_form(self.subject, username="vorstand"),
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("username", r.context["adminform"].form.errors)
+        self.subject.refresh_from_db()
+        self.assertNotEqual(self.subject.username, "vorstand")
 
     # --- rights groups ----------------------------------------------------
 
