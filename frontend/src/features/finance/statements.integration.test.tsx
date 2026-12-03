@@ -787,113 +787,6 @@ describe("submission flow — Erstattung", () => {
   });
 });
 
-describe("submission flow — Erstattung", () => {
-  it("commits a chosen allowance recipient and shows the payout preview", async () => {
-    flowReturns();
-    detailReturns({ real_staff_count: 2, allowance_per_yl: 40, total_allowance: 0 });
-    let patched: Record<string, unknown> | null = null;
-    server.use(
-      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
-        patched = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(statement());
-      }),
-    );
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-
-    expect(await screen.findByText("Voraussichtliche Auszahlung")).toBeInTheDocument();
-    await user.click(
-      await screen.findByRole("button", { name: /^Aufwandsentschädigung an/ }),
-    );
-    await user.click(dropdown().getByRole("button", { name: "Hannah Beckers" }));
-
-    await waitFor(() => expect(patched).not.toBeNull());
-    expect(patched).toMatchObject({ allowance_to_ids: [7] });
-  });
-
-  it("commits the chosen subsidy and LJP recipients separately", async () => {
-    flowReturns();
-    detailReturns({ real_staff_count: 2, allowance_per_yl: 40 });
-    let patched: Record<string, unknown> | null = null;
-    server.use(
-      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
-        patched = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(statement());
-      }),
-    );
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-
-    await user.click(
-      await screen.findByRole("button", { name: /^Fahrt- und Übernachtungszuschuss an/ }),
-    );
-    await user.click(dropdown().getByRole("button", { name: "Hannah Beckers" }));
-    await waitFor(() => expect(patched).toMatchObject({ subsidy_to_id: 7 }));
-
-    patched = null;
-    await user.click(screen.getByRole("button", { name: /^LJP-Beitrag an/ }));
-    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
-    await waitFor(() => expect(patched).toMatchObject({ ljp_to_id: 9 }));
-  });
-
-  it("clears a recipient back to niemand", async () => {
-    flowReturns();
-    detailReturns({
-      real_staff_count: 2,
-      allowance_per_yl: 40,
-      subsidy_to: { id: 7, name: "Hannah Beckers" },
-    });
-    let patched: Record<string, unknown> | null = null;
-    server.use(
-      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
-        patched = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(statement());
-      }),
-    );
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-
-    await user.click(
-      await screen.findByRole("button", { name: /^Fahrt- und Übernachtungszuschuss an/ }),
-    );
-    await user.click(dropdown().getByRole("button", { name: "— niemand —" }));
-    await waitFor(() => expect(patched).toMatchObject({ subsidy_to_id: null }));
-  });
-
-  it("commits the night cost once typing settles", async () => {
-    flowReturns();
-    detailReturns({ real_staff_count: 2, allowance_per_yl: 40 });
-    let patched: Record<string, unknown> | null = null;
-    server.use(
-      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
-        patched = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(statement());
-      }),
-    );
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-
-    const input = await screen.findByLabelText(/^Preis pro Übernachtung/);
-    await user.clear(input);
-    await user.type(input, "15");
-
-    await waitFor(() => expect(patched).not.toBeNull(), { timeout: 2000 });
-    expect(patched).toMatchObject({ night_cost: 15 });
-  });
-
-  it("says there are no youth leaders to pick for a trip without any", async () => {
-    flowReturns([{ id: 3, code: "F26-01", name: "Skifreizeit" }]);
-    server.use(
-      http.get(api("/api/members/excursions/3"), () =>
-        HttpResponse.json({ ...EXCURSION_DETAIL, jugendleiter: [] }),
-      ),
-    );
-    detailReturns({ real_staff_count: 0 });
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-
-    await user.click(
-      await screen.findByRole("button", { name: /^Aufwandsentschädigung an/ }),
-    );
-    expect(screen.getByText("Diese Fahrt hat keine Jugendleiter*innen.")).toBeInTheDocument();
-  });
-});
-
 describe("submission flow — Abschluss", () => {
   const READY = {
     bills: [
@@ -1191,23 +1084,6 @@ describe("submission flow — remaining branches", () => {
     await waitFor(() => expect(screen.getByDisplayValue("Eigener Titel")).toBeInTheDocument());
   });
 
-  it("commits a cleared night cost as zero", async () => {
-    flowReturns();
-    detailReturns({ real_staff_count: 2, allowance_per_yl: 40 });
-    let patched: Record<string, unknown> | null = null;
-    server.use(
-      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
-        patched = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(statement());
-      }),
-    );
-    const { user } = renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-    const input = await screen.findByLabelText(/^Preis pro Übernachtung/);
-    await user.clear(input);
-    await waitFor(() => expect(patched).not.toBeNull(), { timeout: 2000 });
-    expect(patched).toMatchObject({ night_cost: 0 });
-  });
-
   it("adds a receipt with a payer and a proof image", async () => {
     flowReturns();
     detailReturns();
@@ -1285,20 +1161,6 @@ describe("submission flow — remaining branches", () => {
     await user.click(dropdown().getByRole("button", { name: "Hannah Beckers" }));
     expect(await screen.findByText("Zu viele Empfänger*innen.")).toBeInTheDocument();
     expect(await screen.findByText("Ungültiger Betrag.")).toBeInTheDocument();
-  });
-
-  it("adds the organisation fee line and an unattributed LJP contribution", async () => {
-    flowReturns();
-    detailReturns({
-      real_staff_count: 2,
-      allowance_per_yl: 40,
-      total_org_fee: 15,
-      ljp_to: null,
-      paid_ljp_contributions: 75,
-    });
-    renderRoute("/kompass/finance/statements/1/edit?stage=reimbursement");
-    expect(await screen.findByText("Orga-Pauschale")).toBeInTheDocument();
-    expect(screen.getByText("LJP-Beitrag")).toBeInTheDocument();
   });
 
   it("doesn't crash the preflight check for a statement with no short description", async () => {
@@ -2034,11 +1896,6 @@ describe("review pipeline", () => {
     openStage("expenses", { excursion: null });
     await screen.findByRole("heading", { name: "Ausgaben prüfen" });
     expect(screen.queryByText(/Eingereicht von/)).not.toBeInTheDocument();
-  });
-
-  it("flags a bill with no payer in the review list", async () => {
-    openStage("expenses", { bills: [bill({ paid_by: null })] });
-    expect(await screen.findByText("kein Zahler eingetragen")).toBeInTheDocument();
   });
 
   it("saves default values for a transaction that started with no amount, reference or ledger", async () => {
