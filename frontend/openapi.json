@@ -10090,7 +10090,7 @@
             }
           }
         },
-        "description": "Which section this deployment belongs to (``settings.SEKTION*``).\n\nThe public site and the Kompass chrome both carry the section's name, and\nthe imprint its postal details; none of that is section-independent, so it\nis served from the deployment's configuration rather than built into the\nfrontend.",
+        "description": "Which section this deployment belongs to (``settings.SEKTION*``).\n\nThe public site and the Kompass chrome both carry the section's name, and\nthe imprint its postal details; none of that is section-independent, so it\nis served from the deployment's configuration rather than built into the\nfrontend. The same goes for which Kompass it runs: the release version and\nthe commit the image was built from (empty outside a built image).",
         "tags": [
           "startpage"
         ]
@@ -23999,6 +23999,14 @@
               }
             ],
             "title": "Longitude"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "build_sha": {
+            "title": "Build Sha",
+            "type": "string"
           }
         },
         "required": [
@@ -24009,7 +24017,9 @@
           "town",
           "telephone",
           "contact_mail",
-          "responsible_mail"
+          "responsible_mail",
+          "version",
+          "build_sha"
         ],
         "title": "PublicSiteOut",
         "type": "object"

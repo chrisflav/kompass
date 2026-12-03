@@ -369,7 +369,8 @@ def public_site(request):
     The public site and the Kompass chrome both carry the section's name, and
     the imprint its postal details; none of that is section-independent, so it
     is served from the deployment's configuration rather than built into the
-    frontend.
+    frontend. The same goes for which Kompass it runs: the release version and
+    the commit the image was built from (empty outside a built image).
     """
     return {
         "name": settings.SEKTION,
@@ -382,6 +383,8 @@ def public_site(request):
         "responsible_mail": settings.RESPONSIBLE_MAIL,
         "latitude": settings.SEKTION_LATITUDE,
         "longitude": settings.SEKTION_LONGITUDE,
+        "version": settings.KOMPASS_VERSION,
+        "build_sha": settings.KOMPASS_BUILD_SHA,
     }
 
 

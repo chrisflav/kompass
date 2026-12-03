@@ -111,6 +111,21 @@ jobs:
           flavor: |
             latest=false
 
+      # A tag build is that release: `v2.0.1` stamps `2.0.1`. Any other build
+      # leaves the version empty, so the image reads it from pyproject.toml and
+      # the commit tells it apart from the release.
+      - name: Determine version
+        id: version
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF" == refs/tags/v* ]]; then
+            echo "version=${REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build application image
         uses: docker/build-push-action@v6
         with:
@@ -126,6 +141,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=app-${{ github.ref_name }}
           build-args: |
             BUILDKIT_INLINE_CACHE=1
+            KOMPASS_VERSION=${{ steps.version.outputs.version }}
+            KOMPASS_BUILD_SHA=${{ inputs.ref }}
 
       - name: Comment docker image tags
         if: inputs.is_pr && inputs.publish

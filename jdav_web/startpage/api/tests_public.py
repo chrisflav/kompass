@@ -121,6 +121,13 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["latitude"], 48.8974)
         self.assertEqual(body["longitude"], 9.1916)
 
+    @override_settings(KOMPASS_VERSION="2.0.1", KOMPASS_BUILD_SHA="15cb2527")
+    def test_public_site_names_the_running_version(self):
+        """Which Kompass runs here, for the footer and for bug reports."""
+        body = self.client.get("/api/startpage/public/site").json()
+        self.assertEqual(body["version"], "2.0.1")
+        self.assertEqual(body["build_sha"], "15cb2527")
+
     @override_settings(SEKTION_LATITUDE=None, SEKTION_LONGITUDE=None)
     def test_public_site_omits_unconfigured_coordinates(self):
         """A deployment that set no position gets no coordinate readout."""

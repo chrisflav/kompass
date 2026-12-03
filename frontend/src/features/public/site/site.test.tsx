@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { mediaUrl } from "../../../api/client";
-import { formatCoordinates } from "../../../api/site";
+import { formatCoordinates, formatKompassVersion } from "../../../api/site";
 import { api, DEFAULT_SITE, http, HttpResponse, server, useSite } from "../../../test/server";
 import { renderRoute, renderWithApp } from "../../../test/utils";
 import { PublicFaq } from "./Faq";
@@ -430,6 +430,14 @@ describe("section identity", () => {
     );
     expect(formatCoordinates({ ...DEFAULT_SITE, latitude: null })).toBe("");
     expect(formatCoordinates({ ...DEFAULT_SITE, longitude: undefined })).toBe("");
+  });
+
+  it("names the version only once there is one, and the commit only if recorded", () => {
+    expect(formatKompassVersion({ ...DEFAULT_SITE, version: "" })).toBe("Kompass");
+    expect(formatKompassVersion(DEFAULT_SITE)).toBe("Kompass 2.0.1");
+    expect(formatKompassVersion({ ...DEFAULT_SITE, build_sha: "15cb2527a3c1" })).toBe(
+      "Kompass 2.0.1 (15cb252)",
+    );
   });
 });
 

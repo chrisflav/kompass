@@ -1,7 +1,7 @@
 import { Outlet, Navigate, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
-import { useSite } from "../api/site";
+import { formatKompassVersion, useSite } from "../api/site";
 import { useAuth } from "../auth";
 import { SiteHeader } from "./SiteHeader";
 
@@ -29,22 +29,35 @@ export function AppLayout() {
       <main className="site-main">
         <Outlet />
       </main>
+      <SiteFooter />
     </div>
   );
 }
 
 /** Public-facing website — same shell as the Kompass workspace. */
 export function PublicLayout() {
-  const site = useSite();
   return (
     <div className="site">
       <SiteHeader variant="public" />
       <main className="site-main">
         <Outlet />
       </main>
-      <footer className="public-footer">
-        <span className="muted">{site.display_name} · Kompass</span>
-      </footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+/**
+ * The section and the Kompass version serving it, in one muted line at the
+ * bottom of every page — what a bug report has to name.
+ */
+function SiteFooter() {
+  const site = useSite();
+  return (
+    <footer className="public-footer">
+      <span className="muted">
+        {site.display_name} · {formatKompassVersion(site)}
+      </span>
+    </footer>
   );
 }
