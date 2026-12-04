@@ -388,6 +388,25 @@ class WaitersQueryCountTestCase(QueryCountMixin, TestCase):
             "{}: {}".format(invitations[0].group.name, invitations[0].status()),
         )
 
+    def test_waiters_carry_the_invitation_status(self):
+        waiter = self.make_waiter()
+        self.invite(waiter)
+        confirmed = self.invite(waiter)
+        confirmed.confirm()
+        body = self.client.get("/api/members/waiters", **self.auth(self.admin_user)).json()
+        self.assertEqual(
+            {w["id"]: w["latest_group_invitation_status"] for w in body}, {waiter.pk: "confirmed"}
+        )
+        body = self.client.get(
+            "/api/members/waiters/{}".format(waiter.pk), **self.auth(self.admin_user)
+        ).json()
+        self.assertEqual(body["latest_group_invitation_status"], "confirmed")
+        self.assertEqual(
+            [i["status_code"] for i in body["invitations"]], ["confirmed", "undecided"]
+        )
+        self.assertIsNotNone(body["invitations"][0]["confirmed_at"])
+        self.assertIsNone(body["invitations"][1]["confirmed_at"])
+
 
 class ScopedMembersApiQueryCountTestCase(QueryCountMixin, TestCase):
     """The member-scoped lists of a youth leader without global permissions.

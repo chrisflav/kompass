@@ -1,6 +1,8 @@
 from http import HTTPStatus
 
+from django.core import mail
 from django.test import Client
+from django.test import override_settings
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -109,6 +111,81 @@ class ConfirmInvitationViewTestCase(TestCase):
         self.assertContains(response, _("Invitation confirmed"))
         self.assertContains(response, self.group.name)
 
-        # Verify invitation was not marked as rejected (confirm() sets rejected=False)
         self.invitation.refresh_from_db()
         self.assertFalse(self.invitation.rejected)
+        self.assertTrue(self.invitation.is_confirmed())
+
+    def test_confirm_invitation_post_twice_sends_mails_once(self):
+        url = reverse("members:confirm_invitation")
+        self.client.post(url, {"key": self.invitation.key})
+        sent = len(mail.outbox)
+        self.assertGreater(sent, 0)
+        response = self.client.post(url, {"key": self.invitation.key})
+        self.assertContains(response, _("Invitation confirmed"))
+        self.assertEqual(len(mail.outbox), sent)
+
+    def test_confirm_invitation_get_confirmed_invitation(self):
+        """Opening the link again shows the confirmation instead of asking again."""
+        self.invitation.confirm()
+        url = reverse("members:confirm_invitation")
+        response = self.client.get(url, {"key": self.invitation.key})
+        self.assertContains(response, _("Invitation confirmed"))
+
+    def test_confirm_invitation_post_rejected_or_expired_invitation(self):
+        url = reverse("members:confirm_invitation")
+        self.invitation.rejected = True
+        self.invitation.save()
+        response = self.client.post(url, {"key": self.invitation.key})
+        self.assertContains(response, _("This invitation is invalid or expired."))
+
+        self.invitation.rejected = False
+        self.invitation.date = timezone.now().date() - timezone.timedelta(days=31)
+        self.invitation.save()
+        response = self.client.post(url, {"key": self.invitation.key})
+        self.assertContains(response, _("This invitation is invalid or expired."))
+
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.confirmed_at)
+        self.assertEqual(mail.outbox, [])
+
+
+class InvitationMailLinksTestCase(TestCase):
+    """The links in the invitation mail lead to the flows that answer it."""
+
+    def setUp(self):
+        self.group = Group.objects.create(name="Test Group")
+        self.group.contact_email = EmailAddress.objects.create(name="testmail")
+        self.group.save()
+        self.waiter = MemberWaitingList.objects.create(
+            prename="Waiter",
+            lastname="User",
+            birth_date=timezone.now().date(),
+            email="waiter@example.com",
+            gender=DIVERSE,
+        )
+
+    def invite(self):
+        self.waiter.invite_to_group(self.group)
+        invitation = InvitationToGroup.objects.get(waiter=self.waiter)
+        return invitation, mail.outbox[-1].body
+
+    @override_settings(FRONTEND_BASE_URL="https://kompass.example.org")
+    def test_links_point_at_the_spa_flows(self):
+        invitation, body = self.invite()
+        for path in ("einladung/annehmen", "einladung/ablehnen", "anmeldung"):
+            self.assertIn(
+                "https://kompass.example.org/{}?key={}".format(path, invitation.key), body
+            )
+
+    @override_settings(FRONTEND_BASE_URL="")
+    def test_legacy_confirm_link_confirms(self):
+        invitation, body = self.invite()
+        path = reverse("members:confirm_invitation").removeprefix("/de")
+        self.assertIn("{}?key={}".format(path, invitation.key), body)
+        # The mailed path has no language prefix; the locale redirect keeps the key.
+        response = self.client.get(path, {"key": invitation.key}, follow=True)
+        self.assertContains(response, _("Confirm trial group meeting invitation"))
+        response = self.client.post(response.redirect_chain[-1][0], {"key": invitation.key})
+        self.assertContains(response, _("Invitation confirmed"))
+        invitation.refresh_from_db()
+        self.assertTrue(invitation.is_confirmed())

@@ -9,10 +9,12 @@ Each flow is covered on its happy path and its invalid-key path.
 import datetime
 import shutil
 import uuid
+from unittest import mock
 from unittest import skipUnless
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
@@ -538,6 +540,24 @@ class PublicRejectInvitationApiTestCase(TestCase):
         r = self.client.get("{}/reject-invitation/{}".format(BASE, "rejkey123"))
         self.assertEqual(r.status_code, 422)
 
+    def test_a_confirmed_invitation_can_still_be_rejected(self):
+        self.invitation.confirm()
+        InvitationToGroup.objects.filter(pk=self.invitation.pk).update(
+            date=timezone.now().date() - datetime.timedelta(days=60)
+        )
+        r = self.client.get("{}/reject-invitation/{}".format(BASE, "rejkey123"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["confirmed"])
+        r = json_post(
+            self.client,
+            "{}/reject-invitation/{}".format(BASE, "rejkey123"),
+            {"action": "reject"},
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status_code(), InvitationToGroup.REJECTED)
+        self.assertIsNone(self.invitation.confirmed_at)
+
     def test_submit_reject(self):
         r = json_post(
             self.client,
@@ -600,14 +620,73 @@ class PublicConfirmInvitationApiTestCase(TestCase):
         r = self.client.get("{}/confirm-invitation/{}".format(BASE, "confkey123"))
         self.assertEqual(r.status_code, 422, r.content)
 
+    def test_verify_an_expired_invitation_is_no_longer_valid(self):
+        self.invitation.date = timezone.now().date() - datetime.timedelta(days=31)
+        self.invitation.save()
+        r = self.client.get("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 422, r.content)
+
+    def test_verify_reports_a_confirmed_invitation(self):
+        self.assertFalse(
+            self.client.get("{}/confirm-invitation/{}".format(BASE, "confkey123")).json()[
+                "confirmed"
+            ]
+        )
+        self.invitation.confirm()
+        # Confirmed invitations do not expire, so the link keeps working.
+        InvitationToGroup.objects.filter(pk=self.invitation.pk).update(
+            date=timezone.now().date() - datetime.timedelta(days=60)
+        )
+        r = self.client.get("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["confirmed"])
+
     def test_submit_confirms(self):
-        # Force it into a rejected state first to observe confirm() flipping it back.
+        r = self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"groupname": "Alpenfuechse", "already_confirmed": False})
+        self.invitation.refresh_from_db()
+        self.assertIsNotNone(self.invitation.confirmed_at)
+        self.assertEqual(self.invitation.status_code(), InvitationToGroup.CONFIRMED)
+        # The confirmation mail to the applicant.
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_submit_twice_sends_the_mails_once(self):
+        self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        sent = len(mail.outbox)
+        r = self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["already_confirmed"])
+        self.assertEqual(len(mail.outbox), sent)
+
+    def test_submit_a_rejected_invitation_is_refused(self):
         self.invitation.rejected = True
         self.invitation.save()
         r = self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 422, r.content)
         self.invitation.refresh_from_db()
-        self.assertFalse(self.invitation.rejected)
+        self.assertTrue(self.invitation.rejected)
+        self.assertIsNone(self.invitation.confirmed_at)
+        self.assertEqual(mail.outbox, [])
+
+    def test_submit_an_expired_invitation_is_refused(self):
+        self.invitation.date = timezone.now().date() - datetime.timedelta(days=31)
+        self.invitation.save()
+        r = self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 422, r.content)
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.confirmed_at)
+        self.assertEqual(mail.outbox, [])
+
+    def test_submit_rejected_meanwhile_is_refused(self):
+        def reject_first(invitation):
+            InvitationToGroup.objects.filter(pk=invitation.pk).update(rejected=True)
+            invitation.refresh_from_db()
+            return False
+
+        with mock.patch.object(InvitationToGroup, "confirm", reject_first):
+            r = self.client.post("{}/confirm-invitation/{}".format(BASE, "confkey123"))
+        self.assertEqual(r.status_code, 422, r.content)
 
     def test_submit_invalid_key(self):
         r = self.client.post("{}/confirm-invitation/nope".format(BASE))

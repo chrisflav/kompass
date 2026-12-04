@@ -10,7 +10,7 @@ import { renderRoute } from "../../test/utils";
 describe("legacy URL redirects", () => {
   const cases: [string, string][] = [
     ["/members/echo", "Daten aktualisieren"],
-    ["/members/registration", "Einladung annehmen"],
+    ["/members/registration", "Anmeldung zur Gruppe"],
     ["/members/register/upload", "Anmeldebogen hochladen"],
     ["/members/register/download", "Anmeldebogen hochladen"],
     ["/members/register", "Anmeldung"],

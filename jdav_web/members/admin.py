@@ -1130,8 +1130,8 @@ class WaiterInviteTextForm(forms.Form):
 
 class InvitationToGroupAdmin(CommonAdminInlineMixin, admin.TabularInline):
     model = InvitationToGroup
-    fields = ["group", "date", "status"]
-    readonly_fields = ["group", "date", "status"]
+    fields = ["group", "date", "status", "confirmed_at"]
+    readonly_fields = ["group", "date", "status", "confirmed_at"]
     extra = 0
     can_delete = False
 
@@ -1164,10 +1164,32 @@ class InvitedToGroupFilter(admin.SimpleListFilter):
         pk = self.value()
         if not pk:
             return queryset
+        # Confirmed invitations do not expire, see ``InvitationToGroup.is_expired``.
+        not_expired = Q(invitationtogroup__date__gte=InvitationToGroup.expiry_cutoff()) | Q(
+            invitationtogroup__confirmed_at__isnull=False
+        )
+        return queryset.filter(
+            not_expired,
+            invitationtogroup__group__pk=pk,
+            invitationtogroup__rejected=False,
+        ).distinct()
+
+
+class ConfirmedInvitationToGroupFilter(admin.SimpleListFilter):
+    title = _("Confirmed group invitation for group")
+    parameter_name = "confirmed_group_invitation"
+
+    def lookups(self, request, model_admin):
+        return [(g.pk, g.name) for g in Group.objects.all()]
+
+    def queryset(self, request, queryset):
+        pk = self.value()
+        if not pk:
+            return queryset
         return queryset.filter(
             invitationtogroup__group__pk=pk,
             invitationtogroup__rejected=False,
-            invitationtogroup__date__gt=(timezone.now() - timezone.timedelta(days=30)).date(),
+            invitationtogroup__confirmed_at__isnull=False,
         ).distinct()
 
 
@@ -1196,7 +1218,13 @@ class MemberWaitingListAdmin(ExtraButtonsMixin, CommonAdminMixin, admin.ModelAdm
         "sent_reminders",
     )
     search_fields = ("prename", "lastname", "email")
-    list_filter = ["confirmed_mail", InvitedToGroupFilter, AgeFilter, "gender"]
+    list_filter = [
+        "confirmed_mail",
+        InvitedToGroupFilter,
+        ConfirmedInvitationToGroupFilter,
+        AgeFilter,
+        "gender",
+    ]
     actions = [
         "ask_for_registration_action",
         "ask_for_wait_confirmation",

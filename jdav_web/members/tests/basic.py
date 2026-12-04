@@ -38,6 +38,7 @@ from finance.testing import answer
 from mailer.models import EmailAddress
 from mailer.models import Message
 from members.admin import AgeFilter
+from members.admin import ConfirmedInvitationToGroupFilter
 from members.admin import FilteredMemberFieldMixin
 from members.admin import FreizeitAdmin
 from members.admin import GroupAdmin
@@ -3283,8 +3284,37 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
         self.assertEqual(self.invitation.status(), _("Rejected"))
 
     def test_confirm(self):
-        self.invitation.confirm()
+        self.assertTrue(self.invitation.confirm())
         self.assertFalse(self.invitation.rejected)
+        self.assertEqual(self.invitation.status(), _("Confirmed"))
+        self.invitation.refresh_from_db()
+        self.assertIsNotNone(self.invitation.confirmed_at)
+        # A second confirmation changes nothing.
+        self.assertFalse(self.invitation.confirm())
+
+    def test_confirmed_invitation_does_not_expire(self):
+        self.invitation.confirm()
+        self.invitation.date = (timezone.now() - timezone.timedelta(days=100)).date()
+        self.assertFalse(self.invitation.is_expired())
+        self.assertEqual(self.invitation.status_code(), InvitationToGroup.CONFIRMED)
+
+    def test_confirm_refuses_rejected_and_expired(self):
+        self.invitation.reject()
+        self.assertFalse(self.invitation.confirm())
+        self.assertEqual(self.invitation.status_code(), InvitationToGroup.REJECTED)
+
+        self.invitation.rejected = False
+        self.invitation.date = (timezone.now() - timezone.timedelta(days=100)).date()
+        self.invitation.save()
+        self.assertFalse(self.invitation.confirm())
+        self.assertEqual(self.invitation.status_code(), InvitationToGroup.EXPIRED)
+
+    def test_reject_after_confirm(self):
+        self.invitation.confirm()
+        self.invitation.reject()
+        self.assertEqual(self.invitation.status(), _("Rejected"))
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.confirmed_at)
 
     def test_notify_left_waitinglist(self):
         self.invitation.notify_left_waitinglist()
@@ -4145,6 +4175,35 @@ class InvitedToGroupFilterTestCase(MemberWaitingListFilterTestCase):
         request.user = User.objects.get(username="superuser")
         qs = self.admin.get_queryset(request)
         self.assertQuerySetEqual(fil.queryset(request, qs).distinct(), [self.waiter], ordered=False)
+
+    def test_queryset_keeps_confirmed_invitations(self):
+        fil = InvitedToGroupFilter(
+            None, {"pending_group_invitation": [self.staff.pk]}, MemberWaitingList, self.admin
+        )
+        old = (timezone.now() - timezone.timedelta(days=100)).date()
+        InvitationToGroup.objects.filter(waiter=self.waiter).update(date=old)
+        qs = MemberWaitingList.objects.all()
+        self.assertQuerySetEqual(fil.queryset(None, qs), [], ordered=False)
+        # Confirmed before it would have expired.
+        InvitationToGroup.objects.filter(waiter=self.waiter).update(confirmed_at=timezone.now())
+        self.assertQuerySetEqual(fil.queryset(None, qs), [self.waiter], ordered=False)
+
+
+class ConfirmedInvitationToGroupFilterTestCase(MemberWaitingListFilterTestCase):
+    def test_queryset_no_value(self):
+        fil = ConfirmedInvitationToGroupFilter(None, {}, MemberWaitingList, self.admin)
+        qs = MemberWaitingList.objects.all()
+        self.assertQuerySetEqual(fil.queryset(None, qs), qs, ordered=False)
+
+    def test_queryset(self):
+        fil = ConfirmedInvitationToGroupFilter(
+            None, {"confirmed_group_invitation": [self.staff.pk]}, MemberWaitingList, self.admin
+        )
+        self.assertEqual([g for g, _name in fil.lookups(None, self.admin)].count(self.staff.pk), 1)
+        qs = MemberWaitingList.objects.all()
+        self.assertQuerySetEqual(fil.queryset(None, qs), [], ordered=False)
+        InvitationToGroup.objects.get(waiter=self.waiter).confirm()
+        self.assertQuerySetEqual(fil.queryset(None, qs), [self.waiter], ordered=False)
 
 
 class ParticipantFilterTestCase(AdminTestCase):

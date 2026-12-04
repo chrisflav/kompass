@@ -10,6 +10,7 @@ from datetime import date as Date
 from datetime import datetime
 from datetime import time
 from typing import Any
+from typing import Literal
 
 from django.db.models import Prefetch
 from members.models import ActivityCategory
@@ -971,20 +972,34 @@ class WaiterInviteIn(Schema):
     text: str | None = None
 
 
+# ``InvitationToGroup.status_code()``; ``status`` carries the translated label.
+InvitationStatus = Literal["undecided", "confirmed", "rejected", "expired"]
+
+
 class InvitationBrief(ModelSchema):
     """Read-only representation of a waiter's group invitation (admin inline)."""
 
     id: int
     group: GroupBrief
     status: str
+    status_code: InvitationStatus
 
     class Meta:
         model = InvitationToGroup
-        fields = ["date"]
+        fields = ["date", "confirmed_at"]
 
     @staticmethod
     def resolve_status(obj) -> str:
         return str(obj.status())
+
+    @staticmethod
+    def resolve_status_code(obj) -> str:
+        return obj.status_code()
+
+
+def latest_invitation_status(waiter) -> str | None:
+    invitation = waiter.latest_invitation()
+    return invitation.status_code() if invitation else None
 
 
 class WaiterBrief(ModelSchema):
@@ -992,6 +1007,7 @@ class WaiterBrief(ModelSchema):
     name: str
     age: int | None = None
     latest_group_invitation: str
+    latest_group_invitation_status: InvitationStatus | None = None
     waiting_confirmed: bool | None = None
 
     class Meta:
@@ -1018,6 +1034,10 @@ class WaiterBrief(ModelSchema):
         return obj.latest_group_invitation()
 
     @staticmethod
+    def resolve_latest_group_invitation_status(obj) -> str | None:
+        return latest_invitation_status(obj)
+
+    @staticmethod
     def resolve_waiting_confirmed(obj) -> bool | None:
         return obj.waiting_confirmed()
 
@@ -1029,6 +1049,7 @@ class WaiterOut(ModelSchema):
     gender_str: str
     waiting_confirmed: bool | None = None
     latest_group_invitation: str
+    latest_group_invitation_status: InvitationStatus | None = None
     invitations: list[InvitationBrief] = []
 
     class Meta:
@@ -1061,6 +1082,10 @@ class WaiterOut(ModelSchema):
     @staticmethod
     def resolve_latest_group_invitation(obj) -> str:
         return obj.latest_group_invitation()
+
+    @staticmethod
+    def resolve_latest_group_invitation_status(obj) -> str | None:
+        return latest_invitation_status(obj)
 
     @staticmethod
     def resolve_invitations(obj):

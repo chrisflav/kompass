@@ -393,6 +393,7 @@ def reject_invitation_verify(request, key: str):
     return {
         "groupname": group.name,
         "contact_email": str(group.contact_email) if group.contact_email else None,
+        "confirmed": invitation.is_confirmed(),
         "timeinfo": group.get_time_info(),
     }
 
@@ -431,19 +432,31 @@ def confirm_invitation_verify(request, key: str):
     return {
         "groupname": group.name,
         "contact_email": str(group.contact_email) if group.contact_email else None,
+        "confirmed": invitation.is_confirmed(),
         "timeinfo": group.get_time_info(),
     }
 
 
 @router.post("/confirm-invitation/{key}", auth=None, response=ConfirmInvitationOut)
 def confirm_invitation_submit(request, key: str):
-    """Confirm attendance for a group invitation."""
+    """Confirm attendance for a group invitation.
+
+    Refuses exactly what the verify GET refuses. Confirming again is answered
+    with success but sends no further mails.
+    """
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
         raise Http404("Invitation with given key does not exist.")
-    invitation.confirm()
-    return ConfirmInvitationOut(groupname=invitation.group.name)
+    if invitation.rejected or invitation.is_expired():
+        raise ValidationError(_("The invitation is no longer valid."))
+    newly_confirmed = invitation.confirm()
+    if not invitation.is_confirmed():
+        # Rejected or expired between the check above and the update.
+        raise ValidationError(_("The invitation is no longer valid."))
+    return ConfirmInvitationOut(
+        groupname=invitation.group.name, already_confirmed=not newly_confirmed
+    )
 
 
 # --- confirm mail ---------------------------------------------------------

@@ -4242,6 +4242,9 @@ export interface paths {
         /**
          * Confirm Invitation Submit
          * @description Confirm attendance for a group invitation.
+         *
+         *     Refuses exactly what the verify GET refuses. Confirming again is answered
+         *     with success but sends no further mails.
          */
         post: operations["members_api_public_confirm_invitation_submit"];
         delete?: never;
@@ -6004,6 +6007,8 @@ export interface components {
             age?: number | null;
             /** Latest Group Invitation */
             latest_group_invitation: string;
+            /** Latest Group Invitation Status */
+            latest_group_invitation_status?: ("undecided" | "confirmed" | "rejected" | "expired") | null;
             /** Waiting Confirmed */
             waiting_confirmed?: boolean | null;
             /** Prename */
@@ -6046,10 +6051,17 @@ export interface components {
             /** Status */
             status: string;
             /**
+             * Status Code
+             * @enum {string}
+             */
+            status_code: "undecided" | "confirmed" | "rejected" | "expired";
+            /**
              * Invitation date
              * Format: date
              */
             date?: string;
+            /** Invitation confirmed at */
+            confirmed_at?: string | null;
         };
         /** WaiterOut */
         WaiterOut: {
@@ -6065,6 +6077,8 @@ export interface components {
             waiting_confirmed?: boolean | null;
             /** Latest Group Invitation */
             latest_group_invitation: string;
+            /** Latest Group Invitation Status */
+            latest_group_invitation_status?: ("undecided" | "confirmed" | "rejected" | "expired") | null;
             /**
              * Invitations
              * @default []
@@ -6546,10 +6560,17 @@ export interface components {
             /** Status */
             status: string;
             /**
+             * Status Code
+             * @enum {string}
+             */
+            status_code: "undecided" | "confirmed" | "rejected" | "expired";
+            /**
              * Invitation date
              * Format: date
              */
             date?: string;
+            /** Invitation confirmed at */
+            confirmed_at?: string | null;
         };
         /**
          * ExcursionParticipantOut
@@ -9915,6 +9936,11 @@ export interface components {
             contact_email?: string | null;
             /** Timeinfo */
             timeinfo: string;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
         };
         /** RejectInvitationOut */
         RejectInvitationOut: {
@@ -9935,6 +9961,11 @@ export interface components {
         ConfirmInvitationOut: {
             /** Groupname */
             groupname: string;
+            /**
+             * Already Confirmed
+             * @default false
+             */
+            already_confirmed: boolean;
         };
         /** ConfirmMailOut */
         ConfirmMailOut: {

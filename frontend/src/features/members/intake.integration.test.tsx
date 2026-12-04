@@ -759,13 +759,74 @@ describe("Warteliste", () => {
 
   it("lists the invitation history and says so when it is empty", async () => {
     detailReturns({
+      latest_group_invitation: "Klettergruppe: Bestätigt",
+      latest_group_invitation_status: "confirmed",
       invitations: [
-        { id: 1, group: { id: 5, name: "Klettergruppe" }, status: "offen", date: "2026-02-01" },
+        {
+          id: 2,
+          group: { id: 5, name: "Klettergruppe" },
+          status: "Bestätigt",
+          status_code: "confirmed",
+          date: "2026-02-01",
+          confirmed_at: "2026-02-03T18:30:00+01:00",
+        },
+        {
+          id: 1,
+          group: { id: 6, name: "Boulderbande" },
+          status: "offen",
+          status_code: "undecided",
+          date: "2026-01-01",
+          confirmed_at: null,
+        },
       ],
     });
     renderRoute("/kompass/waiters/60");
-    expect(await screen.findByText("Klettergruppe")).toBeInTheDocument();
-    expect(screen.getByText("offen")).toBeInTheDocument();
+    expect(await screen.findByText("Boulderbande")).toBeInTheDocument();
+    expect(screen.getByText("offen")).toHaveClass("badge", "warning");
+    expect(screen.getByText("Bestätigt")).toHaveClass("badge", "success");
+    expect(screen.getByText("Klettergruppe: Bestätigt")).toHaveClass("badge", "success");
+    expect(
+      screen.getByText(
+        new Date("2026-02-03T18:30:00+01:00").toLocaleString("de-DE", {
+          dateStyle: "short",
+          timeStyle: "short",
+        }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("marks and filters the applicants by their latest invitation", async () => {
+    listReturns([
+      WAITER_BRIEF,
+      {
+        ...WAITER_BRIEF,
+        id: 61,
+        name: "Bea Bestätigt",
+        latest_group_invitation: "Klettergruppe: Bestätigt",
+        latest_group_invitation_status: "confirmed",
+      },
+      {
+        ...WAITER_BRIEF,
+        id: 62,
+        name: "Olaf Offen",
+        latest_group_invitation: "Klettergruppe: Ausstehend",
+        latest_group_invitation_status: "undecided",
+      },
+    ]);
+    const { user } = renderRoute("/kompass/waiters");
+    expect(await screen.findByText("Klettergruppe: Bestätigt")).toHaveClass("badge", "success");
+    expect(screen.getByText("Klettergruppe: Ausstehend")).toHaveClass("badge", "warning");
+
+    await user.click(screen.getByRole("button", { name: /Letzte Einladung:/ }));
+    await user.click(dropdown().getByRole("button", { name: "Bestätigt" }));
+    await waitFor(() => expect(screen.queryByText("Olaf Offen")).not.toBeInTheDocument());
+    expect(screen.queryByText("Wanda Wartend")).not.toBeInTheDocument();
+    expect(screen.getByText("Bea Bestätigt")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Letzte Einladung:/ }));
+    await user.click(dropdown().getByRole("button", { name: "Keine" }));
+    expect(await screen.findByText("Wanda Wartend")).toBeInTheDocument();
+    expect(screen.queryByText("Bea Bestätigt")).not.toBeInTheDocument();
   });
 
   it("reports a refused reminder mail", async () => {

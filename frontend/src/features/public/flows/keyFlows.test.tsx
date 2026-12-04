@@ -49,7 +49,7 @@ describe("a missing key", () => {
     ["Newsletter abbestellen", <UnsubscribeFlow key="f" />],
     ["Passwort setzen", <PasswordFlow key="g" />],
     ["Daten aktualisieren", <EchoFlow key="h" />],
-    ["Einladung annehmen", <InvitedRegistrationFlow key="i" />],
+    ["Anmeldung zur Gruppe", <InvitedRegistrationFlow key="i" />],
     ["Anmeldebogen hochladen", <UploadFormFlow key="j" />],
   ];
 
@@ -202,6 +202,17 @@ describe("accept an invitation", () => {
 
     await user.click(screen.getByRole("button", { name: "Einladung annehmen" }));
     expect(await screen.findByText(/Wir\s+freuen uns auf dich!/)).toBeInTheDocument();
+  });
+
+  it("says so when the invitation was accepted already", async () => {
+    server.use(
+      http.get(api(`/api/members/public/confirm-invitation/${KEY}`), () =>
+        HttpResponse.json({ ...DETAIL, confirmed: true }),
+      ),
+    );
+    renderFlow(<ConfirmInvitationFlow />);
+    expect(await screen.findByText(/bereits angenommen/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Einladung annehmen" })).not.toBeInTheDocument();
   });
 
   it("omits the contact row when the group publishes no address", async () => {

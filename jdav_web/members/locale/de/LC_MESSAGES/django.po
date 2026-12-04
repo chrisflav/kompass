@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 07:29+0100\n"
+"POT-Creation-Date: 2026-12-03 22:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -306,6 +306,9 @@ msgstr "Alter"
 
 msgid "Pending group invitation for group"
 msgstr "Ausstehende Gruppeneinladung für Gruppe"
+
+msgid "Confirmed group invitation for group"
+msgstr "Bestätigte Gruppeneinladung für Gruppe"
 
 msgid "age"
 msgstr "Alter"
@@ -816,6 +819,9 @@ msgstr "Einladungsdatum"
 msgid "Invitation rejected"
 msgstr "Einladung abgelehnt"
 
+msgid "Invitation confirmed at"
+msgstr "Einladung bestätigt am"
+
 msgid "Created by"
 msgstr "Erstellt von"
 
@@ -825,14 +831,17 @@ msgstr "Gruppeneinladung"
 msgid "Invitations to groups"
 msgstr "Gruppeneinladungen"
 
+msgid "Undecided"
+msgstr "Ausstehend"
+
+msgid "Confirmed"
+msgstr "Bestätigt"
+
 msgid "Rejected"
 msgstr "Abgelehnt"
 
 msgid "Expired"
 msgstr "Abgelaufen"
-
-msgid "Undecided"
-msgstr "Ausstehend"
 
 msgid "Status"
 msgstr "Status"
@@ -1041,9 +1050,6 @@ msgstr "Bild"
 
 msgid "Echoed"
 msgstr "Rückgemeldet"
-
-msgid "Confirmed"
-msgstr "Bestätigt"
 
 msgid "Login data"
 msgstr "Zugangsdaten"

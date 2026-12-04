@@ -62,6 +62,16 @@ function ConfirmStep({ flowKey, detail }: { flowKey: string; detail: InvitationD
     );
   }
 
+  // Opened the link again after accepting: say so instead of offering the button.
+  if (detail.confirmed) {
+    return (
+      <FlowResult tone="success">
+        Du hast die Einladung in die Gruppe <strong>{detail.groupname}</strong> bereits angenommen.
+        Die Gruppenleitung weiß Bescheid.
+      </FlowResult>
+    );
+  }
+
   const items: [string, string][] = [["Gruppe", detail.groupname], ["Termine", detail.timeinfo]];
   if (detail.contact_email) items.push(["Kontakt", detail.contact_email]);
 

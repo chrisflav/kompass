@@ -625,6 +625,8 @@ def confirm_invitation(request):
             invitation = InvitationToGroup.objects.get(key=key)
             if invitation.rejected or invitation.is_expired():
                 raise ValueError
+            if invitation.is_confirmed():
+                return render_confirm_success(request, invitation)
             return render_confirm_invitation(request, invitation)
         except (ValueError, InvitationToGroup.DoesNotExist):
             return render_confirm_invalid(request)
@@ -635,7 +637,11 @@ def confirm_invitation(request):
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
         return render_confirm_invalid(request)
+    # Confirming is a no-op for an invitation that is no longer undecided;
+    # only an invitation that ends up confirmed is reported as such.
     invitation.confirm()
+    if not invitation.is_confirmed():
+        return render_confirm_invalid(request)
     return render_confirm_success(request, invitation)
 
 
