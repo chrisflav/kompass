@@ -138,12 +138,17 @@ informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und W
 Gruppenstunde, wenn diese im Kompass hinterlegt sind. In der Mail ist außerdem ein Downloadlink zu
 unserem Anmeldeformular und ein Link zur :ref:`registration` enthalten.
 
-Passt die Zeit nicht, so kann die eingeladene Person den Platz direkt per Link aus der Mail heraus
-ablehnen.
+Möchte die eingeladene Person zur Schnupperstunde kommen, bestätigt sie die Teilnahme per Link aus
+der Mail. Die Gruppenleitung und die einladende Person erhalten darüber eine Benachrichtigung. Passt
+die Zeit nicht, so kann die eingeladene Person den Platz direkt per Link aus der Mail heraus
+ablehnen, auch nachdem sie die Teilnahme schon bestätigt hat.
 
 Eine Übersicht über alle Einladungen, die an die Person bereits verschickt wurden,
 siehst du in der Detailansicht im Tab *Gruppeneinladungen*. Dort siehst du auch, ob die Einladung
-noch aussteht oder abgelehnt wurde.
+noch aussteht, bestätigt (mit Zeitpunkt der Bestätigung), abgelehnt oder abgelaufen ist. Eine
+unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der Liste der Warteliste
+zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, und der Filter
+*Bestätigte Gruppeneinladung für Gruppe* zeigt alle, die eine Einladung in eine Gruppe bestätigt haben.
 
 Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
