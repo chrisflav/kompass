@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../test/server";
+import { api, djangoValidation, http, HttpResponse, server, useMe } from "../test/server";
 import { renderRoute, renderWithApp } from "../test/utils";
 import { SiteHeader } from "./SiteHeader";
 
@@ -115,6 +115,67 @@ describe("feedback button", () => {
 
     expect(await screen.findByText("Zu lang.")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Ein Hinweis.")).toBeInTheDocument();
+  });
+
+  it("counts down once the note nears the limit", async () => {
+    navReturns();
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByLabelText("Dein Feedback"));
+    await user.paste("a".repeat(4950));
+
+    expect(await dialog.findByText("Noch 50 Zeichen.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Absenden" })).toBeEnabled();
+  });
+
+  it("will not send a note over the limit, and says by how much", async () => {
+    navReturns();
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByLabelText("Dein Feedback"));
+    await user.paste("a".repeat(5010));
+
+    expect(await dialog.findByText("10 Zeichen zu viel.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Absenden" })).toBeDisabled();
+  });
+
+  it("shows the server's objection to the note on the field", async () => {
+    navReturns();
+    server.use(
+      http.post(api("/api/feedback"), () => djangoValidation({ message: ["Zu kurz."] })),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "x");
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+
+    expect(await dialog.findByText("Zu kurz.")).toBeInTheDocument();
+  });
+
+  it("closes without sending on Abbrechen", async () => {
+    navReturns();
+    let sent = false;
+    server.use(
+      http.post(api("/api/feedback"), () => {
+        sent = true;
+        return HttpResponse.json({ id: 1, message: "x", created: "2026-09-14T10:00:00Z" });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "verworfen");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toBe(false);
   });
 });
 
