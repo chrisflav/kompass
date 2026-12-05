@@ -8,6 +8,7 @@ resolves must be loaded in bulk, not once per row.
 import datetime
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
@@ -222,6 +223,8 @@ class MembersApiQueryCountTestCase(QueryCountMixin, TestCase):
                 )
 
         body = self.assertConstantQueries("/api/members/groups", self.admin_user, make_rows)
+        # The youth leader group the members migrations create is listed too.
+        body = [g for g in body if g["name"] != settings.YOUTH_LEADER_GROUP]
         self.assertEqual(len(body), 9)
         self.assertTrue(all(len(g["leiters"]) == 2 for g in body))
         self.assertTrue(all(g["has_registration_password"] for g in body))

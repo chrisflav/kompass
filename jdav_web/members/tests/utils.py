@@ -80,7 +80,10 @@ class BasicMemberTestCase(TestCase):
     """
 
     def setUp(self):
-        self.jl = Group.objects.create(name="Jugendleiter", year_from=0, year_to=0)
+        # The members migrations create the youth leader group.
+        self.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        self.jl.year_from = self.jl.year_to = 0
+        self.jl.save()
         self.alp = Group.objects.create(
             name="Alpenfuechse", year_from=1900, year_to=2000, show_website=True
         )

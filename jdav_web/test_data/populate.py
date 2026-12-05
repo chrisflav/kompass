@@ -66,7 +66,7 @@ def create_groups():
             "weekday": None,
         },
         {
-            "name": "Jugendleiter",
+            "name": settings.YOUTH_LEADER_GROUP,
             "description": "Ausgebildete Jugendleiter",
             "show_website": False,
             "year_from": 1990,
