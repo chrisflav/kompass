@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 06:22+0100\n"
+"POT-Creation-Date: 2026-12-06 00:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -70,6 +70,10 @@ msgstr "%(count)d Adressen reaktiviert."
 
 msgid "Can't verify this link. Try again!"
 msgstr "Ungültiger Link. Bitte nochmal versuchen!"
+
+#, python-format
+msgid "You may not select these members: %(ids)s"
+msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
 
 msgid "Either a group or at least one member is required as forward recipient."
 msgstr ""

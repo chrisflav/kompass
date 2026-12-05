@@ -10,6 +10,11 @@ Permission model:
   detail/change/delete via ``get_authorized(... "mailer.<verb>_obj_message")`` and
   create via ``authorize(... "mailer.add_global_message")``.
 
+Member recipients (``to_members``/``reply_to`` of a message, ``to_members`` of an
+alias) are limited to the members the caller may list, as the admin's
+``FilteredMemberFieldMixin`` limited the form choices; see
+:func:`_check_member_choices`.
+
 Attachment writes are authorized through their parent ``Message`` (matching the
 admin, where attachments are edited inline in the message change view), so the
 same ``change_obj_message`` predicate guards them.
@@ -30,6 +35,7 @@ from django.utils.translation import gettext_lazy as _
 from mailer.models import Attachment
 from mailer.models import EmailAddress
 from mailer.models import Message
+from members.models import Member
 from ninja import File
 from ninja import Router
 from ninja.files import UploadedFile
@@ -46,6 +52,35 @@ from .schemas import MessageIn
 from .schemas import MessageOut
 
 router = Router()
+
+
+def _check_member_choices(request, payload, instance, fields):
+    """Refuse member ids in ``fields`` that the caller may not choose.
+
+    Reproduces the admin's ``FilteredMemberFieldMixin`` (members/admin.py): a
+    member is a valid choice if the caller may list it (``scope_queryset``, so
+    ``members.list_global_member`` allows everyone). Members already set on the
+    saved ``instance`` stay valid, so editing a record that someone with a wider
+    scope prepared does not fail on recipients the caller did not add.
+    """
+    errors = {}
+    for field in fields:
+        requested = set(getattr(payload, field))
+        if instance.pk is not None:
+            requested -= set(getattr(instance, field).values_list("pk", flat=True))
+        if not requested:
+            continue
+        allowed = scope_queryset(
+            request.user, Member.objects.filter(pk__in=requested), model=Member
+        ).values_list("pk", flat=True)
+        refused = requested - set(allowed)
+        if refused:
+            errors[field] = [
+                _("You may not select these members: %(ids)s")
+                % {"ids": ", ".join(str(pk) for pk in sorted(refused))}
+            ]
+    if errors:
+        raise ValidationError(errors)
 
 
 # --- email addresses (plain model, default Django perms) ------------------
@@ -65,7 +100,8 @@ def retrieve_email_address(request, address_id: int):
     return get_object_or_404(email_address_detail(), pk=address_id)
 
 
-def _apply_email_address(address, payload):
+def _apply_email_address(request, address, payload):
+    _check_member_choices(request, payload, address, ["to_members"])
     if not payload.to_members and not payload.to_groups:
         raise ValidationError(
             _("Either a group or at least one member is required as forward recipient.")
@@ -84,7 +120,7 @@ def _apply_email_address(address, payload):
 def create_email_address(request, payload: EmailAddressIn):
     """Create a forwarding alias (``mailer.add_emailaddress``)."""
     authorize(request, "mailer.add_emailaddress")
-    return _apply_email_address(EmailAddress(), payload)
+    return _apply_email_address(request, EmailAddress(), payload)
 
 
 @router.put("/email-addresses/{address_id}", response=EmailAddressOut)
@@ -92,7 +128,7 @@ def update_email_address(request, address_id: int, payload: EmailAddressIn):
     """Update a forwarding alias (``mailer.change_emailaddress``)."""
     authorize(request, "mailer.change_emailaddress")
     address = get_object_or_404(EmailAddress, pk=address_id)
-    return _apply_email_address(address, payload)
+    return _apply_email_address(request, address, payload)
 
 
 @router.delete("/email-addresses/{address_id}", response={204: None})
@@ -130,7 +166,8 @@ def retrieve_message(request, message_id: int):
     )
 
 
-def _apply_message(message, payload):
+def _apply_message(request, message, payload):
+    _check_member_choices(request, payload, message, ["to_members", "reply_to"])
     if not payload.to_groups and not payload.to_members and payload.to_freizeit is None:
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")
@@ -151,7 +188,7 @@ def create_message(request, payload: MessageIn):
     """Compose a message; ``created_by`` is bound to the authenticated member."""
     authorize(request, "mailer.add_global_message")
     message = Message(created_by=get_member(request))
-    return _apply_message(message, payload)
+    return _apply_message(request, message, payload)
 
 
 @router.put("/messages/{message_id}", response=MessageOut)
@@ -160,7 +197,7 @@ def update_message(request, message_id: int, payload: MessageIn):
     message = get_authorized(request, Message, message_id, "mailer.change_obj_message")
     if message.sent:
         raise Forbidden(_("A sent message can no longer be edited."))
-    return _apply_message(message, payload)
+    return _apply_message(request, message, payload)
 
 
 @router.delete("/messages/{message_id}", response={204: None})
