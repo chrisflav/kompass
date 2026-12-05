@@ -30,6 +30,7 @@ from members.models import Group
 from members.models import Member
 from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
+from members.models import PermissionMember
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 
@@ -92,6 +93,12 @@ class MailerApiTestCase(TestCase):
             "change_emailaddress",
             "delete_emailaddress",
         )
+        # As in the admin, choosing arbitrary members as recipients needs the
+        # global member list permission.
+        self.admin_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="members", codename="list_global_member")
+        )
+        self.admin_user = User.objects.get(pk=self.admin_user.pk)
         self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     def auth(self, user):
@@ -722,3 +729,133 @@ class MailerApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 403, r.content)
         self.assertTrue(r.json()["displayable"])
+
+    # --- member recipients are limited to the members one may list ----------
+    # (the admin's ``FilteredMemberFieldMixin``, members/admin.py)
+
+    def make_youth_leader(self):
+        """``owner`` may list a group with one member; ``other`` is outside it."""
+        child = Member.objects.create(
+            prename="Kind",
+            lastname="Test",
+            birth_date=timezone.now().date(),
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+        )
+        child.group.add(self.group)
+        permissions, _created = PermissionMember.objects.get_or_create(member=self.owner)
+        permissions.list_groups.add(self.group)
+        return child
+
+    def post_message(self, user, **recipients):
+        return self.client.post(
+            "/api/mailer/messages",
+            data={"subject": "Hi", "content": "there", **recipients},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def test_create_message_to_listable_members(self):
+        child = self.make_youth_leader()
+        r = self.post_message(
+            self.owner_user, to_members=[child.pk, self.owner.pk], reply_to=[child.pk]
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(set(message.to_members.all()), {child, self.owner})
+        self.assertEqual(list(message.reply_to.all()), [child])
+
+    def test_create_message_to_unlistable_member_refused(self):
+        self.make_youth_leader()
+        r = self.post_message(self.owner_user, to_members=[self.owner.pk, self.other.pk])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(self.other.pk), r.json()["errors"]["to_members"][0])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_reply_to_unlistable_member_refused(self):
+        r = self.post_message(self.owner_user, to_members=[self.owner.pk], reply_to=[self.other.pk])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("reply_to", r.json()["errors"])
+        self.assertNotIn("to_members", r.json()["errors"])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_to_unknown_member_refused(self):
+        r = self.post_message(self.owner_user, to_members=[self.other.pk + 1000])
+        self.assertEqual(r.status_code, 422, r.content)
+
+    def test_create_message_to_any_member_with_global_list_permission(self):
+        self.owner_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="members", codename="list_global_member")
+        )
+        owner_user = User.objects.get(pk=self.owner_user.pk)
+        r = self.post_message(owner_user, to_members=[self.other.pk], reply_to=[self.other.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(list(message.to_members.all()), [self.other])
+        self.assertEqual(list(message.reply_to.all()), [self.other])
+
+    def test_update_message_to_unlistable_member_refused(self):
+        message = self.make_message(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Hi", "content": "x", "to_members": [self.other.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(list(message.to_members.all()), [self.owner])
+
+    def test_update_message_keeps_recipients_already_set(self):
+        # Someone with a wider scope addressed ``other``; the creator may still
+        # edit the message without dropping that recipient.
+        message = self.make_message(self.owner)
+        message.to_members.add(self.other)
+        message.reply_to.add(self.other)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={
+                "subject": "Changed",
+                "content": "x",
+                "to_members": [self.owner.pk, self.other.pk],
+                "reply_to": [self.other.pk],
+            },
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(set(message.to_members.all()), {self.owner, self.other})
+
+    def test_email_address_to_unlistable_member_refused(self):
+        self.other_user = grant(self.other_user, "add_emailaddress", "change_emailaddress")
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "geheim", "to_members": [self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.other_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_members", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="geheim").exists())
+
+        address = EmailAddress.objects.create(name="offen")
+        address.to_members.add(self.other)
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={"name": "offen", "to_members": [self.other.pk, self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.other_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(list(address.to_members.all()), [self.other])
+
+    def test_email_address_to_listable_member_allowed(self):
+        self.other_user = grant(self.other_user, "add_emailaddress")
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "selbst", "to_members": [self.other.pk]},
+            content_type="application/json",
+            **self.auth(self.other_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address = EmailAddress.objects.get(name="selbst")
+        self.assertEqual(list(address.to_members.all()), [self.other])
