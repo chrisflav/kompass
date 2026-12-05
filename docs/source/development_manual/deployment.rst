@@ -448,6 +448,25 @@ or texts used in automatically generated emails. Here we will explain how to con
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
 
+Youth leader group
+==================
+
+Kompass knows who the youth leaders are by membership in one group. Only its members are offered
+as leaders of a group, an excursion or a Klettertreff in the admin, and the mail commands use it
+to forward mail to youth leaders. The group is called ``Jugendleiter`` unless the
+``settings.toml`` names another one:
+
+.. code-block:: toml
+
+   [misc]
+   youth_leader_group = 'Jugendleiter'
+
+Kompass creates the group during ``migrate`` (which the ``master`` container runs when it starts),
+so it always exists. It can't be deleted or renamed, neither in the admin nor through the API.
+To use a different group, change ``youth_leader_group`` and restart. If no group of that name
+exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
+then an ordinary group that can be deleted.
+
 Forwarding addresses and usernames
 ==================================
 
