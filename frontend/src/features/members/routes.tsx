@@ -989,6 +989,9 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   // permission the row stays read-only and its options are never fetched (the
   // endpoint would refuse them anyway).
   const maySetAuthUser = can("members.may_set_auth_user");
+  // The admin hid the organisational fieldset without this permission, and the
+  // API sends its fields as null; the tab is left out and its fields never sent.
+  const mayChangeOrganizationals = can("members.may_change_organizationals");
   const authUsersQuery = useApiQuery(
     ["members", "auth-users"],
     () => unwrap(client.GET("/api/members/auth-users")),
@@ -1176,12 +1179,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     },
     { label: "Aktiv", value: boolBadge(member.active), edit: check("active"), field: "active" },
     { label: "Echo erhalten", value: boolBadge(member.echoed) },
-    {
-      label: "Nutzer*in",
-      value: member.user_display || "—",
-      edit: maySetAuthUser ? userEdit : undefined,
-      field: "user",
-    },
+    // Hidden without the field permission, as in the admin (the API sends null).
+    ...(maySetAuthUser
+      ? [{ label: "Nutzer*in", value: member.user_display || "—", edit: userEdit, field: "user" }]
+      : []),
     { label: "Newsletter", value: boolBadge(member.gets_newsletter) },
     { label: "Bestätigt", value: boolBadge(member.confirmed) },
   ];
@@ -1352,11 +1353,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           photos_may_be_taken: form.photos_may_be_taken,
           may_cancel_appointment_independently:
             form.may_cancel === "" ? null : form.may_cancel === "true",
-          good_conduct_certificate_presented_date:
-            form.good_conduct_certificate_presented_date || null,
-          has_key: form.has_key,
-          has_free_ticket_gym: form.has_free_ticket_gym,
         };
+        if (mayChangeOrganizationals) {
+          body.good_conduct_certificate_presented_date =
+            form.good_conduct_certificate_presented_date || null;
+          body.has_key = form.has_key;
+          body.has_free_ticket_gym = form.has_free_ticket_gym;
+        }
         // The login-account link is permission-gated server-side
         // (may_set_auth_user), so it only travels when it actually changed —
         // otherwise every save by a user without that permission would 403.
@@ -1466,17 +1469,21 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
               />
             ),
           },
-          {
-            id: "org",
-            label: "Organisatorisch",
-            content: (
-              <EditableDetail
-                rows={withHints(orgRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
+          ...(mayChangeOrganizationals
+            ? [
+                {
+                  id: "org",
+                  label: "Organisatorisch",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(orgRows, "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             id: "notfall",
             label: "Notfallkontakte",

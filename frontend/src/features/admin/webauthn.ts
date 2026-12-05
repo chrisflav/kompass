@@ -7,6 +7,47 @@
 
 type Json = Record<string, unknown>;
 
+const NO_ANSWER = "Der Sicherheitsschlüssel hat nicht geantwortet.";
+
+/** A security key that failed in the browser, with a message saying why. */
+export class WebAuthnError extends Error {}
+
+/**
+ * What a failed `navigator.credentials` call means, by the `DOMException` name
+ * the browser gave it. `rpId` is the domain the options asked for.
+ */
+export function describeWebAuthnError(err: unknown, rpId?: string): string {
+  const name = err instanceof Error || err instanceof DOMException ? err.name : "Error";
+  switch (name) {
+    case "NotAllowedError":
+      return "Die Abfrage des Sicherheitsschlüssels wurde abgebrochen oder ist abgelaufen.";
+    case "SecurityError":
+      return (
+        `Diese Adresse (${window.location.hostname}) darf keine Sicherheitsschlüssel für ${rpId ?? "?"} ` +
+        "verwenden. Bitte gib den Administrator*innen Bescheid."
+      );
+    case "InvalidStateError":
+      return "Dieser Sicherheitsschlüssel ist bereits registriert oder kann hier nicht verwendet werden.";
+    case "NotSupportedError":
+      return "Dieser Browser oder Sicherheitsschlüssel unterstützt nicht, was hier nötig ist.";
+    default:
+      return `Der Sicherheitsschlüssel konnte nicht verwendet werden (${name}).`;
+  }
+}
+
+/** Ask the browser, turning whatever goes wrong into a `WebAuthnError`. */
+async function ask(request: () => Promise<Credential | null>, rpId?: string): Promise<PublicKeyCredential> {
+  let credential: Credential | null;
+  try {
+    credential = await request();
+  } catch (err) {
+    console.error("WebAuthn failed:", err);
+    throw new WebAuthnError(describeWebAuthnError(err, rpId));
+  }
+  if (!credential) throw new WebAuthnError(NO_ANSWER);
+  return credential as PublicKeyCredential;
+}
+
 export function webauthnSupported(): boolean {
   return typeof window !== "undefined" && "PublicKeyCredential" in window && !!navigator.credentials;
 }
@@ -36,8 +77,8 @@ export async function createCredential(options: Json): Promise<Json> {
     user: { ...user, id: toBytes(user.id as string) },
     excludeCredentials: exclude.map((c) => ({ ...c, id: toBytes(c.id as string) })),
   } as unknown as PublicKeyCredentialCreationOptions;
-  const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
-  if (!credential) throw new Error("Der Sicherheitsschlüssel hat nicht geantwortet.");
+  const rp = options.rp as Json | undefined;
+  const credential = await ask(() => navigator.credentials.create({ publicKey }), rp?.id as string | undefined);
   const response = credential.response as AuthenticatorAttestationResponse;
   return {
     id: credential.id,
@@ -60,8 +101,7 @@ export async function getCredential(options: Json): Promise<Json> {
     challenge: toBytes(options.challenge as string),
     allowCredentials: allow.map((c) => ({ ...c, id: toBytes(c.id as string) })),
   } as unknown as PublicKeyCredentialRequestOptions;
-  const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
-  if (!credential) throw new Error("Der Sicherheitsschlüssel hat nicht geantwortet.");
+  const credential = await ask(() => navigator.credentials.get({ publicKey }), options.rpId as string | undefined);
   const response = credential.response as AuthenticatorAssertionResponse;
   return {
     id: credential.id,

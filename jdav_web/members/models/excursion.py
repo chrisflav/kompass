@@ -2,6 +2,7 @@ import math
 from datetime import datetime
 from datetime import UTC
 
+from contrib.media import discard_render
 from contrib.media import media_path
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -728,20 +729,23 @@ class Freizeit(CommonModel):
         start_date = timezone.localtime(self.date).strftime("%d.%m.%Y")
         end_date = timezone.localtime(self.end).strftime("%d.%m.%Y")
         # create email with attachment
-        status = send_mail(
-            _("Crisis intervention list for %(excursion)s from %(start)s to %(end)s")
-            % {"excursion": self.name, "start": start_date, "end": end_date},
-            settings.SEND_EXCURSION_CRISIS_LIST.format(
-                excursion=self.name,
-                leaders=leaders,
-                excursion_start=start_date,
-                excursion_end=end_date,
-            ),
-            sender=settings.DEFAULT_SENDING_MAIL,
-            recipients=[settings.SEKTION_CRISIS_INTERVENTION_MAIL],
-            cc=[settings.RESPONSIBLE_MAIL] + [yl.email for yl in self.jugendleiter.all()],
-            attachments=[media_path(filename)],
-        )
+        try:
+            status = send_mail(
+                _("Crisis intervention list for %(excursion)s from %(start)s to %(end)s")
+                % {"excursion": self.name, "start": start_date, "end": end_date},
+                settings.SEND_EXCURSION_CRISIS_LIST.format(
+                    excursion=self.name,
+                    leaders=leaders,
+                    excursion_start=start_date,
+                    excursion_end=end_date,
+                ),
+                sender=settings.DEFAULT_SENDING_MAIL,
+                recipients=[settings.SEKTION_CRISIS_INTERVENTION_MAIL],
+                cc=[settings.RESPONSIBLE_MAIL] + [yl.email for yl in self.jugendleiter.all()],
+                attachments=[media_path(filename)],
+            )
+        finally:
+            discard_render(filename)
         if status != SENT:
             raise RuntimeError(
                 f"Could not send the crisis intervention list for excursion {self.code}."

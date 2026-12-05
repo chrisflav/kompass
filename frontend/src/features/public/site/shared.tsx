@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { mediaUrl } from "../../../api/client";
 import { ChunkBoundary } from "../../../components/ChunkBoundary";
+import { ContourField, contourSeed } from "../../../components/Contour";
 import { useDocumentTitle } from "../../../components/ui";
 import type { components } from "../../../api/schema";
 
@@ -94,7 +95,12 @@ export function excerpt(text: string | null | undefined, max = 320): string {
 /** The first letters of a name: its first word and, where there is one, its
  *  last. Words are trimmed first, so a field holding nothing but spaces counts
  *  as absent rather than contributing a blank letter — and a field the payload
- *  left out entirely counts as absent too, whatever the schema promises. */
+ *  left out entirely counts as absent too. ``PublicMemberBrief`` declares
+ *  ``prename``/``lastname`` required and the resolver backing it always sends
+ *  them (see the schema-contract tests in `tests_public.py`, taxis #506) — but
+ *  this component is deliberately tolerant of a payload that names someone in
+ *  one piece (``name`` only), which the tests two call sites down exercise on
+ *  purpose, so the coercion stays. */
 function lettersOf(words: (string | null | undefined)[]): string {
   const real = words.map((word) => (word ?? "").trim()).filter(Boolean);
   const first = real[0] ?? "";
@@ -151,13 +157,25 @@ export function PortraitGrid({ people }: { people: MemberBrief[] }) {
 }
 
 /** A clickable post preview card (news / reports listings) linking to the post
- *  detail via its section + post urlname. */
+ *  detail via its section + post urlname.
+ *
+ *  Carries the same figure box as the lead story and report strip on the
+ *  index page: the photo, or — where none was uploaded — the hero's own
+ *  contour field, seeded from the post so the box keeps its geometry and its
+ *  hillside is stable across reloads either way. */
 export function PostTeaser({ post }: { post: PostBrief }) {
   return (
     <Link
       to={`/beitrag/${encodeURIComponent(post.section_urlname)}/${encodeURIComponent(post.urlname)}`}
       className="post-teaser"
     >
+      <span className="post-teaser-figure">
+        {post.image ? (
+          <img src={mediaUrl(post.image)} alt="" loading="lazy" />
+        ) : (
+          <ContourField className="figure-contour" seed={contourSeed(post.urlname || post.id)} />
+        )}
+      </span>
       <span className="post-teaser-title">{post.title}</span>
       {post.date && <time className="post-teaser-date">{formatDate(post.date)}</time>}
       <p className="post-teaser-excerpt">{excerpt(post.website_text)}</p>

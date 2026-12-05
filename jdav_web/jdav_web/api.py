@@ -6,11 +6,15 @@ The OpenAPI schema is served at ``/api/openapi.json`` and interactive docs at
 generated from.
 """
 
+import json
+
 from contrib.api.auth import OAuth2Bearer
 from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
+from django.utils import translation
 from ninja import NinjaAPI
 from ninja.throttling import AnonRateThrottle
 from ninja.throttling import AuthRateThrottle
@@ -133,3 +137,22 @@ def _register_routers():
 
 
 _register_routers()
+
+# Field titles are plain source-language strings by now (see
+# ``contrib.openapi.freeze_field_titles``), but descriptions from help_text,
+# and any explicitly lazy title, are still translation proxies. They only
+# become text when something finally stringifies them, which would otherwise
+# be ``Response``'s JSON encoder, under whichever language the request
+# happened to be in. Building the document and forcing them to plain strings
+# under ``override(None)``, the way ``contrib.openapi.render_schema`` does for
+# the exported copy, keeps a German request from being served German text.
+_get_openapi_schema = NinjaAPI.get_openapi_schema
+
+
+def _get_openapi_schema_in_source_language(self, *args, **kwargs):
+    with translation.override(None):
+        schema = _get_openapi_schema(self, *args, **kwargs)
+        return json.loads(json.dumps(schema, cls=DjangoJSONEncoder))
+
+
+api.get_openapi_schema = _get_openapi_schema_in_source_language.__get__(api, NinjaAPI)

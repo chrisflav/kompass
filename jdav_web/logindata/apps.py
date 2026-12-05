@@ -6,3 +6,6 @@ class LoginDataConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "logindata"
     verbose_name = _("Authentication")
+
+    def ready(self):
+        from . import checks  # noqa: F401

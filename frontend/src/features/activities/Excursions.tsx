@@ -1383,7 +1383,10 @@ function ExcursionDetailBody({
     );
   };
 
-  const approvalRows: DetailRow[] = [
+  // Approval status and comments are hidden without view_approval_excursion,
+  // as in the admin; the API sends them as null.
+  const mayViewApproval = can("members.view_approval_excursion");
+  const approvalStatusRows: DetailRow[] = [
     {
       label: "Genehmigt",
       field: "approved",
@@ -1413,6 +1416,9 @@ function ExcursionDetailBody({
         />
       ),
     },
+  ];
+  const approvalRows: DetailRow[] = [
+    ...(mayViewApproval ? approvalStatusRows : []),
     {
       label: "Zusätzliche Leiter*innen",
       field: "approved_extra_youth_leader_count",

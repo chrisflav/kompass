@@ -347,6 +347,7 @@ def confirm_options(request, key_id: int | None = None):
         keys = keys.filter(pk=key_id)
     if not keys:
         raise ValidationError(_("You have no security key."))
+    two_factor.check_relying_party(request)
     options, challenge = two_factor.authentication_options(
         keys, UserVerificationRequirement.PREFERRED
     )
@@ -419,6 +420,7 @@ def confirm_totp(request, payload: TOTPConfirmIn):
 def start_webauthn(request):
     """Start adding a security key: hand out the creation options."""
     _require_elevation(request)
+    two_factor.check_relying_party(request)
     options, challenge = two_factor.registration_options(request.user)
     return {"options": options, "state": _state(request, "webauthn", challenge)}
 

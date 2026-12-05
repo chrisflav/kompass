@@ -335,7 +335,10 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
     },
     { label: "DAV-Ausweisnummer", value: member.dav_badge_no || "—" },
     { label: "Echo erhalten", value: boolBadge(member.echoed) },
-    { label: "Nutzer*in", value: member.user_display || "—" },
+    // Hidden without the field permission, as in the admin (the API sends null).
+    ...(can("members.may_set_auth_user")
+      ? [{ label: "Nutzer*in", value: member.user_display || "—" }]
+      : []),
     { label: "Bestätigt", value: boolBadge(member.confirmed) },
     { label: "Erstellt", value: formatDate(member.created) },
   ];
@@ -449,7 +452,9 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
           { id: "kontakt", label: "Kontaktdaten", content: panel(contactRows) },
           { id: "skills", label: "Fähigkeiten", content: panel(skillsRows) },
           { id: "sonstiges", label: "Sonstiges", content: panel(othersRows) },
-          { id: "org", label: "Organisatorisch", content: panel(orgRows) },
+          ...(can("members.may_change_organizationals")
+            ? [{ id: "org", label: "Organisatorisch", content: panel(orgRows) }]
+            : []),
           {
             id: "notfall",
             label: "Notfallkontakte",

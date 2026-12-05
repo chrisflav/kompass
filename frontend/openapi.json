@@ -9923,7 +9923,18 @@
       "get": {
         "operationId": "startpage_api_router_list_links",
         "summary": "List Links",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_hidden",
+            "schema": {
+              "default": false,
+              "title": "Include Hidden",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -9940,6 +9951,7 @@
             }
           }
         },
+        "description": "List links, visible-only unless ``include_hidden`` is set.\n\nThe dashboard only ever shows visible links, so it takes the default. The\nCMS editor passes ``include_hidden=true`` since it manages hidden links\ntoo (e.g. to find one and flip it back to visible).",
         "tags": [
           "startpage"
         ],
@@ -13926,6 +13938,28 @@
             ],
             "title": "Stage Duration"
           },
+          "approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved"
+          },
+          "approval_comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Comments"
+          },
           "name": {
             "default": "",
             "maxLength": 50,
@@ -14003,30 +14037,6 @@
           "difficulty": {
             "title": "Difficulty",
             "type": "integer"
-          },
-          "approved": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Choose no in case of rejection or yes in case of approval. Leave empty, if not yet decided.",
-            "title": "Approved"
-          },
-          "approval_comments": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": "",
-            "title": "Approval comments"
           },
           "approved_extra_youth_leader_count": {
             "default": 0,
@@ -15308,10 +15318,6 @@
             "title": "Gender Display",
             "type": "string"
           },
-          "good_conduct_certificate_valid": {
-            "title": "Good Conduct Certificate Valid",
-            "type": "boolean"
-          },
           "activity_score": {
             "anyOf": [
               {
@@ -15366,6 +15372,51 @@
               }
             ],
             "title": "User Display"
+          },
+          "good_conduct_certificate_presented_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Good Conduct Certificate Presented Date"
+          },
+          "good_conduct_certificate_valid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Good Conduct Certificate Valid"
+          },
+          "has_key": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Key"
+          },
+          "has_free_ticket_gym": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Free Ticket Gym"
           },
           "skills": {
             "additionalProperties": {
@@ -15567,16 +15618,6 @@
             ],
             "title": "Left on"
           },
-          "has_key": {
-            "default": false,
-            "title": "Has key",
-            "type": "boolean"
-          },
-          "has_free_ticket_gym": {
-            "default": false,
-            "title": "Has a free ticket for the climbing gym",
-            "type": "boolean"
-          },
           "swimming_badge": {
             "default": false,
             "title": "Knows how to swim",
@@ -15655,18 +15696,6 @@
             ],
             "title": "May cancel a group appointment independently"
           },
-          "good_conduct_certificate_presented_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Good conduct certificate presented on"
-          },
           "legal_guardians": {
             "anyOf": [
               {
@@ -15742,7 +15771,6 @@
           "iban_valid",
           "groups",
           "gender_display",
-          "good_conduct_certificate_valid",
           "prename",
           "lastname",
           "gender"

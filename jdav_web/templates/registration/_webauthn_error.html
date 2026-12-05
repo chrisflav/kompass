@@ -1,0 +1,11 @@
+{% load i18n %}
+{# What the WebAuthn script shows when a security key fails; it picks the text that says why. #}
+<p class="errors" data-webauthn-error hidden
+   data-msg-options="{% translate 'The server could not start the security key check (HTTP {status}). Please reload the page and try again.' %}"
+   data-msg-not-allowed="{% translate 'The security key check was cancelled or timed out. Please try again.' %}"
+   data-msg-security="{% translate 'This address ({host}) may not use security keys for {rp_id}. The site is set up for another domain than the one it is served on; please tell the administrators.' %}"
+   data-msg-invalid-state="{% translate 'This security key is already registered, or it cannot be used here. Please try another key.' %}"
+   data-msg-not-supported="{% translate 'This browser or security key does not support what is needed here. Please try another browser or key.' %}"
+   data-msg-unsupported="{% translate 'This browser does not support security keys. Please use another browser or another method.' %}"
+   data-msg-fallback="{% translate 'The security key could not be used ({name}). Please try again.' %}"
+>{% translate "The security key did not respond. Please try again." %}</p>

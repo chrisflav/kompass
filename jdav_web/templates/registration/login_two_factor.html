@@ -5,7 +5,7 @@
     {% if error %}
       <p class="errors">{{ error }}</p>
     {% endif %}
-    <p class="errors" data-webauthn-error hidden>{% translate "The security key did not respond. Please try again." %}</p>
+    {% include "registration/_webauthn_error.html" %}
     {% translate "Use security key" as use_key %}
     {% if preferred == "webauthn" %}
       {% include "registration/_two_factor_key_form.html" with key=preferred_key autostart=autostart label=use_key secondary=False %}

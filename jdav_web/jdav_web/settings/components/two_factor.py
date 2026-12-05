@@ -8,6 +8,9 @@
 # or a subdomain of it. The default domain is the one Django is served on; the
 # default origins are every page the login form is served on: Django's own
 # host, the frontend, and the second frontend domain proxying `/accounts/`.
+# Browsers refuse keys on a page outside the relying party ID, so such a domain
+# needs `webauthn_rp_id` set to a domain it shares with the others; the system
+# check logindata.W001 names the origins that do not fit.
 WEBAUTHN_RP_ID = get_var("two_factor", "webauthn_rp_id", default=HOST.split(":")[0])
 WEBAUTHN_RP_NAME = get_var("two_factor", "webauthn_rp_name", default="Kompass")
 WEBAUTHN_ORIGINS = list(

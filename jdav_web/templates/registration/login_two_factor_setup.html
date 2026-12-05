@@ -5,7 +5,7 @@
     {% if error %}
       <p class="errors">{{ error }}</p>
     {% endif %}
-    <p class="errors" data-webauthn-error hidden>{% translate "The security key did not respond. Please try again." %}</p>
+    {% include "registration/_webauthn_error.html" %}
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="method" value="totp">

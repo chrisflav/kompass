@@ -40,6 +40,7 @@ from cryptography.fernet import InvalidToken
 from cryptography.fernet import MultiFernet
 from django.conf import settings
 from django.db import transaction
+from django.http.request import split_domain_port
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.translation import gettext_lazy as _
@@ -517,6 +518,75 @@ def credential_hash(credential_id):
 
 def _user_handle(user):
     return str(user.pk).encode()
+
+
+def page_origin(request):
+    """The origin of the page that asks for WebAuthn options.
+
+    The browser names it in the ``Origin`` header of the script's POST; without
+    one, the scheme and host this request reached Django under.
+    """
+    origin = request.headers.get("Origin")
+    if origin and origin != "null":
+        return origin.rstrip("/")
+    return "{}://{}".format(request.scheme, request.get_host())
+
+
+def outside_rp_id(origin):
+    """Whether a page at ``origin`` may not use ``WEBAUTHN_RP_ID``.
+
+    A browser lets a page use a relying party ID only where the page's host is
+    that domain or a subdomain of it; otherwise it refuses with a
+    ``SecurityError`` before any key is asked.
+    """
+    host, _port = split_domain_port(origin.split("://", 1)[-1])
+    rp_id = settings.WEBAUTHN_RP_ID.lower()
+    return not host or (host != rp_id and not host.endswith("." + rp_id))
+
+
+def relying_party_problems(origin):
+    """Why security keys cannot work on a page at ``origin``, as a list of reasons.
+
+    The browser refuses a page outside ``WEBAUTHN_RP_ID`` (see
+    :func:`outside_rp_id`), and this server accepts a key's answer only from the
+    origins in ``WEBAUTHN_ORIGINS``. ``WEBAUTHN_RP_ID`` defaults to the host of
+    ``[django] host``, so a login page served under another domain (one that
+    proxies ``/accounts/``, say) fails the first check unless
+    ``[two_factor] webauthn_rp_id`` names a domain both share.
+    """
+    problems = []
+    if outside_rp_id(origin):
+        problems.append(
+            "it is outside the relying party ID {!r} ([two_factor] webauthn_rp_id, "
+            "by default the host of [django] host), so browsers refuse security "
+            "keys there with a SecurityError".format(settings.WEBAUTHN_RP_ID)
+        )
+    if origin not in settings.WEBAUTHN_ORIGINS:
+        problems.append(
+            "it is not one of WEBAUTHN_ORIGINS {!r} ([two_factor] webauthn_origins), "
+            "so the keys' answers are rejected".format(settings.WEBAUTHN_ORIGINS)
+        )
+    return problems
+
+
+# The origins already warned about, so a misconfiguration is logged once per
+# process rather than at every login.
+_warned_origins = set()
+
+
+def check_relying_party(request):
+    """Log a warning where security keys cannot work for the page behind ``request``.
+
+    Only logs, once per origin: what the browser and
+    :func:`authenticate_credential` accept stays as configured.
+    """
+    origin = page_origin(request)
+    if origin in _warned_origins:
+        return
+    problems = relying_party_problems(origin)
+    if problems:
+        _warned_origins.add(origin)
+        logger.warning("WebAuthn cannot work on %s: %s.", origin, "; and ".join(problems))
 
 
 def registration_options(user):
