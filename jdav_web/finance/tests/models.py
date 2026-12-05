@@ -1,10 +1,14 @@
+import os
 from decimal import Decimal
 from unittest.mock import patch
 
+from contrib.media import media_path
+from contrib.media import new_render_dir
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
@@ -42,6 +46,7 @@ from members.models import Member
 from members.models import MemberUnconfirmedProxy
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import NewMemberOnList
+from utils import normalize_filename
 
 
 class NarrowedForm(HeidelbergRules):
@@ -506,6 +511,25 @@ class StatementTestCase(TestCase):
                 self.fritz,
                 "Transaction on confirmed statement is not confirmed by fritz.",
             )
+
+    def test_send_summary_attachment_name_and_cleanup(self):
+        """The summary is attached under its clean name and removed once sent."""
+        created = []
+
+        def record():
+            created.append(new_render_dir())
+            return created[-1]
+
+        mail.outbox = []
+        with patch("members.pdf.new_render_dir", side_effect=record):
+            self.st2.send_summary()
+
+        self.assertEqual(len(mail.outbox), 1)
+        (filename, content, _mimetype) = mail.outbox[0].attachments[0]
+        self.assertEqual(filename, normalize_filename("Abrechnungsbeleg") + ".pdf")
+        self.assertTrue(content.startswith(b"%PDF"))
+        self.assertEqual(len(created), 1)
+        self.assertFalse(os.path.exists(media_path(created[0])))
 
     def test_excursion_statement(self):
         self.assertEqual(

@@ -87,13 +87,16 @@ from members.models import PermissionMember
 from members.models import RegistrationPassword
 from members.models import TrainingCategory
 from members.models import WEEKDAYS
+from members.pdf import discard_render
 from members.pdf import fill_pdf_form
 from members.pdf import find_template
 from members.pdf import media_path
 from members.pdf import merge_pdfs
+from members.pdf import new_render_dir
 from members.pdf import pdf_add_attachments
 from members.pdf import render_docx
 from members.pdf import render_tex
+from members.pdf import render_tex_with_attachments
 from members.pdf import scale_pdf_page_to_a4
 from members.pdf import scale_pdf_to_a4
 from members.pdf import serve_pdf
@@ -114,6 +117,7 @@ from pypdf import PageObject
 from pypdf import PdfReader
 from pypdf import PdfWriter
 from utils import mondays_until_nth
+from utils import normalize_filename
 
 EMERGENCY_CONTACT_DATA = {
     "emergencycontact_set-TOTAL_FORMS": "1",
@@ -472,6 +476,17 @@ class MemberTestCase(BasicMemberTestCase):
         self.assertQuerySetEqual(filtered, [message], ordered=False)
 
 
+def spy_render_dirs():
+    """Patch ``new_render_dir`` to record the render directories it hands out."""
+    created = []
+
+    def record():
+        created.append(new_render_dir())
+        return created[-1]
+
+    return mock.patch("members.pdf.new_render_dir", side_effect=record), created
+
+
 class PDFTestCase(TestCase):
     def setUp(self):
         self.ex = Freizeit.objects.create(
@@ -706,6 +721,95 @@ class PDFTestCase(TestCase):
         response = merge_pdfs("Merged PDF", [fp1, fp2], save_only=False)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
+
+    def test_render_tex_same_day_distinct_paths(self):
+        """Two renders of the same document on the same day must not collide.
+
+        Both calls use the same name, template and (implicit) date, so a
+        filename built from only those would be identical for both: one
+        request could then serve the other's half-written file.
+        """
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        fp1 = render_tex("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+        fp2 = render_tex("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+
+        self.assertNotEqual(fp1, fp2)
+        self._assert_file_exists(fp1)
+        self._assert_file_exists(fp2)
+        # ... while the name the user gets to see is the same clean one
+        expected = normalize_filename("Foo Bar") + ".pdf"
+        self.assertEqual(os.path.basename(fp1), expected)
+        self.assertEqual(os.path.basename(fp2), expected)
+
+    def test_normalize_filename_has_no_random_suffix(self):
+        """normalize_filename is the user-facing name: stable for the same name and date."""
+        date = timezone.now()
+        self.assertEqual(
+            normalize_filename("Foo Bar", date=date), normalize_filename("Foo Bar", date=date)
+        )
+        self.assertEqual(
+            normalize_filename("Foo Bar", date=date), "Foo_Bar_" + date.strftime("%d_%m_%Y")
+        )
+
+    def test_render_tex_save_only_keeps_only_the_pdf(self):
+        """The .tex, .aux and .log hold personal data too and are removed after compiling."""
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        fp = render_tex("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+        self.assertEqual(os.listdir(media_path(os.path.dirname(fp))), [os.path.basename(fp)])
+
+        fp = render_docx("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+        self.assertEqual(os.listdir(media_path(os.path.dirname(fp))), [os.path.basename(fp)])
+
+        discard_render(fp)
+        self.assertFalse(os.path.exists(media_path(os.path.dirname(fp))))
+
+    def test_served_files_have_clean_names_and_are_removed(self):
+        """A served file is offered under its clean name and nothing of it stays on disk."""
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        name = normalize_filename("Foo Bar")
+        spy, created = spy_render_dirs()
+        with spy:
+            pdf = render_tex("Foo Bar", "members/seminar_report.tex", context)
+            docx = render_docx("Foo Bar", "members/seminar_report.tex", context)
+            form = fill_pdf_form(
+                "Foo Bar",
+                "members/V32-1_Themenorientierte_Bildungsmassnahmen.pdf",
+                self.ex.v32_fields(),
+            )
+            fp = render_tex("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+            merged = merge_pdfs("Foo Bar", [fp, fp])
+            with_attachments = render_tex_with_attachments(
+                "Foo Bar", "members/seminar_report.tex", context, []
+            )
+
+        self.assertEqual(pdf["Content-Disposition"], f"filename={name}.pdf")
+        self.assertEqual(docx["Content-Disposition"], f"attachment; filename={name}.docx")
+        for response in (form, merged, with_attachments):
+            self.assertEqual(response["Content-Disposition"], f"filename={name}.pdf")
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+        self.assertEqual(len(created), 6)
+        # all but the save_only render (whose caller owns it) are gone
+        save_only_dir = os.path.dirname(fp)
+        for directory in created:
+            self.assertEqual(os.path.exists(media_path(directory)), directory == save_only_dir)
+
+    def test_failed_render_is_removed(self):
+        """A render pdflatex gives up on leaves nothing behind either."""
+        context = dict(
+            groups=[],
+            settings=settings,
+            week_range=range(1),
+            member_range=range(1),
+            dates=mondays_until_nth(1),
+            weekdays=[entry[1] for entry in WEEKDAYS],
+            header_text="",
+        )
+        spy, created = spy_render_dirs()
+        with spy, self.assertRaises(TexRenderError), self.assertLogs("members.pdf", "ERROR"):
+            render_tex("Leere Checkliste", "members/group_checklist.tex", context)
+        self.assertEqual(len(created), 1)
+        self.assertFalse(os.path.exists(media_path(created[0])))
 
 
 class AdminTestCase(TestCase):
@@ -1703,9 +1807,14 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.ex2.add_members(Member.objects.filter(pk=self.lara.pk))
         mail.outbox = []
 
-        self.ex2.send_crisis_intervention_list()
+        spy, created = spy_render_dirs()
+        with spy:
+            self.ex2.send_crisis_intervention_list()
 
         self.assertTrue(self.ex2.crisis_intervention_list_sent)
+        # the list is attached and then removed from disk
+        self.assertEqual(len(created), 1)
+        self.assertFalse(os.path.exists(media_path(created[0])))
         self.assertEqual(len(mail.outbox), 1)
         message = mail.outbox[0]
         self.assertEqual(message.to, [settings.SEKTION_CRISIS_INTERVENTION_MAIL])
@@ -1713,6 +1822,8 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.assertEqual(len(message.attachments), 1)
         filename, content, _mimetype = message.attachments[0]
         self.assertTrue(filename.startswith(self.ex2.code))
+        # under its clean name, without anything that only keeps it unique on disk
+        self.assertRegex(filename, r"_Krisenliste_\d\d_\d\d_\d{4}\.pdf$")
         # the attached list has to contain the excursion and its participants,
         # an empty form is of no use in a crisis
         text = PdfReader(BytesIO(content)).pages[0].extract_text()
