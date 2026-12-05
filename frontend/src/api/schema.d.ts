@@ -75,6 +75,8 @@ export interface paths {
         /**
          * Delete Group
          * @description Delete a group (``members.delete_group``; matches ``GroupAdmin``).
+         *
+         *     The youth leader group (``settings.YOUTH_LEADER_GROUP``) is refused with 409.
          */
         delete: operations["members_api_router_delete_group"];
         options?: never;
@@ -5063,6 +5065,14 @@ export interface components {
             contact_email_id?: number | null;
             /** Leiter Ids */
             leiter_ids?: number[] | null;
+        };
+        /**
+         * ConflictOut
+         * @description A refusal written for the user, e.g. deleting the youth leader group.
+         */
+        ConflictOut: {
+            /** Detail */
+            detail: string;
         };
         /** ExcursionBrief */
         ExcursionBrief: {
@@ -10649,6 +10659,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictOut"];
+                };
             };
         };
     };

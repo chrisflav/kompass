@@ -17,4 +17,5 @@ from .rules import *
 from .tasks import *
 from .templatetags import *
 from .views import *
+from .youth_leader_group import *
 from .test_csv import *

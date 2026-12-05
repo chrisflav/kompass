@@ -1444,7 +1444,9 @@ class GroupAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "leiters" in self.fields:
-            self.fields["leiters"].queryset = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP)
+            self.fields["leiters"].queryset = Member.objects.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            )
 
 
 class GroupAdmin(admin.ModelAdmin):
@@ -1529,14 +1531,29 @@ class GroupAdmin(admin.ModelAdmin):
         }
         return render_tex("Gruppen-Checkliste", "members/group_checklist.tex", context)
 
+    def get_readonly_fields(self, request, obj=None):
+        # ``Group.clean`` refuses a rename too; this just doesn't offer one.
+        readonly = super().get_readonly_fields(request, obj)
+        if obj is not None and obj.is_youth_leader_group:
+            return [*readonly, "name"]
+        return readonly
+
     def has_delete_permission(self, request, obj=None):
-        if obj is not None and obj.name == settings.YOUTH_LEADER_GROUP:
+        if obj is not None and obj.is_youth_leader_group:
             return False
         return super().has_delete_permission(request, obj)
 
     def delete_queryset(self, request, queryset):
-        queryset = queryset.exclude(name=settings.YOUTH_LEADER_GROUP)
-        super().delete_queryset(request, queryset)
+        # ``GroupQuerySet.delete`` would refuse the whole bulk delete, so keep
+        # the youth leader group out of it and say so.
+        protected = queryset.filter(name=settings.YOUTH_LEADER_GROUP)
+        if protected.exists():
+            messages.warning(
+                request,
+                _("The youth leader group %(name)s cannot be deleted and was kept.")
+                % {"name": settings.YOUTH_LEADER_GROUP},
+            )
+        super().delete_queryset(request, queryset.exclude(name=settings.YOUTH_LEADER_GROUP))
 
 
 class ActivityCategoryAdmin(admin.ModelAdmin):
@@ -2306,7 +2323,9 @@ class KlettertreffAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["jugendleiter"].queryset = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP)
+        self.fields["jugendleiter"].queryset = Member.objects.filter(
+            group__name=settings.YOUTH_LEADER_GROUP
+        )
 
 
 class KlettertreffAttendeeInlineForm(forms.ModelForm):

@@ -124,6 +124,34 @@ class MembersCrudApiTestCase(TestCase):
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(Group.objects.filter(pk=self.group.pk).exists())
 
+    def test_delete_youth_leader_group_refused(self):
+        group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        r = self.client.delete(
+            "/api/members/groups/{}".format(group.pk), **self.as_admin("delete_group")
+        )
+        self.assertEqual(r.status_code, 409, r.content)
+        self.assertEqual(
+            r.json(),
+            {
+                "detail": "Die Jugendleitergruppe {} kann nicht gelöscht werden.".format(
+                    settings.YOUTH_LEADER_GROUP
+                )
+            },
+        )
+        self.assertTrue(Group.objects.filter(pk=group.pk).exists())
+
+    def test_rename_youth_leader_group_refused(self):
+        group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        r = self.patch(
+            "/api/members/groups/{}".format(group.pk),
+            {"name": "Leitende"},
+            **self.as_admin("change_group"),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("name", r.json()["errors"])
+        group.refresh_from_db()
+        self.assertEqual(group.name, settings.YOUTH_LEADER_GROUP)
+
     def test_delete_group_forbidden(self):
         r = self.client.delete(
             "/api/members/groups/{}".format(self.group.pk), **self.auth(self.plain_user)

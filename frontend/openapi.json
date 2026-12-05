@@ -190,9 +190,19 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictOut"
+                }
+              }
+            }
           }
         },
-        "description": "Delete a group (``members.delete_group``; matches ``GroupAdmin``).",
+        "description": "Delete a group (``members.delete_group``; matches ``GroupAdmin``).\n\nThe youth leader group (``settings.YOUTH_LEADER_GROUP``) is refused with 409.",
         "tags": [
           "members"
         ],
@@ -13212,6 +13222,20 @@
           }
         },
         "title": "GroupUpdate",
+        "type": "object"
+      },
+      "ConflictOut": {
+        "description": "A refusal written for the user, e.g. deleting the youth leader group.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ConflictOut",
         "type": "object"
       },
       "ExcursionBrief": {
