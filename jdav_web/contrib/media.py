@@ -1,4 +1,6 @@
 import os
+import shutil
+import tempfile
 from wsgiref.util import FileWrapper
 
 from django import template
@@ -26,20 +28,49 @@ def media_dir():
 def serve_media(filename, content_type):
     """
     Serve the media file with the given `filename` as an HTTP response.
+
+    `filename` is relative to the media directory and may lie in a render
+    directory (see ``new_render_dir``). Only its last component is offered to
+    the browser, so the directory name never shows up in the download.
     """
+    download_name = os.path.basename(filename)
     with open(media_path(filename), "rb") as f:
         response = HttpResponse(FileWrapper(f))
         response["Content-Type"] = content_type
         # download other files than pdf, show pdfs in the browser
         response["Content-Disposition"] = (
-            "filename=" + filename
+            "filename=" + download_name
             if content_type == "application/pdf"
-            else "attachment; filename=" + filename
+            else "attachment; filename=" + download_name
         )
 
     return response
 
 
 def ensure_media_dir():
-    if not os.path.exists(media_dir()):
-        os.makedirs(media_dir())
+    os.makedirs(media_dir(), exist_ok=True)
+
+
+def new_render_dir():
+    """Create a directory of its own for one render and return its media-relative name.
+
+    Generated files are named after the document and a date, so two requests for
+    the same document on the same day would otherwise share one path, and one
+    could serve or attach the other's half-written file. Giving every render its
+    own directory keeps that clean name for the user while the path on disk is
+    unique.
+    """
+    ensure_media_dir()
+    return os.path.basename(tempfile.mkdtemp(prefix="render-", dir=media_dir()))
+
+
+def discard_render(filename):
+    """Delete the render directory that `filename` (relative to the media directory) lives in.
+
+    The generated files carry members' personal data, so they are removed once
+    served or sent. A file directly in the media directory is left alone: that
+    is not a directory of its own to remove.
+    """
+    directory = os.path.dirname(filename)
+    if directory:
+        shutil.rmtree(media_path(directory), ignore_errors=True)

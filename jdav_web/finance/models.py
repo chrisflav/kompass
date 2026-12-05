@@ -3,6 +3,7 @@ from decimal import Decimal
 from itertools import groupby
 
 import rules
+from contrib.media import discard_render
 from contrib.media import media_path
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -1293,14 +1294,17 @@ class Statement(CommonModel):
         filename = render_tex_with_attachments(
             pdf_filename, "finance/statement_summary.tex", context, attachments, save_only=True
         )
-        send_mail(
-            _("Statement summary for %(title)s") % {"title": self.title},
-            settings.SEND_STATEMENT_SUMMARY.format(statement=self.title),
-            sender=settings.DEFAULT_SENDING_MAIL,
-            recipients=[settings.SEKTION_FINANCE_MAIL],
-            cc=cc,
-            attachments=[media_path(filename)],
-        )
+        try:
+            send_mail(
+                _("Statement summary for %(title)s") % {"title": self.title},
+                settings.SEND_STATEMENT_SUMMARY.format(statement=self.title),
+                sender=settings.DEFAULT_SENDING_MAIL,
+                recipients=[settings.SEKTION_FINANCE_MAIL],
+                cc=cc,
+                attachments=[media_path(filename)],
+            )
+        finally:
+            discard_render(filename)
 
 
 class StatementOnExcursionProxy(Statement):

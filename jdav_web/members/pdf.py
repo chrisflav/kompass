@@ -1,14 +1,13 @@
-import contextlib
 import logging
 import os
 import subprocess
 from datetime import datetime
 from io import BytesIO
 
-from contrib.media import ensure_media_dir
+from contrib.media import discard_render
 from contrib.media import find_template
-from contrib.media import media_dir
 from contrib.media import media_path
+from contrib.media import new_render_dir
 from contrib.media import serve_media
 from django.conf import settings
 from django.template.loader import get_template
@@ -32,9 +31,9 @@ class TexRenderError(RuntimeError):
     PDF it cannot open, so the render raises instead and the caller either
     refuses up front or the failure reaches the log.
 
-    Only what this run left behind is checked. Each render gets its own
-    unique filename (``normalize_filename`` in ``utils.py``), so this is
-    never left looking at a concurrent request's file instead of its own.
+    Only what this run left behind is checked. Each render works in a directory
+    of its own (``new_render_dir`` in ``contrib/media.py``), so this is never
+    left looking at a concurrent request's file instead of its own.
     """
 
 
@@ -52,14 +51,37 @@ def serve_pdf(filename_pdf):
     return serve_media(filename_pdf, "application/pdf")
 
 
+def serve_and_discard(filename, content_type):
+    """Serve a generated file, then delete its render directory.
+
+    The response holds the file's content by the time ``serve_media`` returns,
+    so nothing is left on disk afterwards.
+    """
+    try:
+        return serve_media(filename, content_type)
+    finally:
+        discard_render(filename)
+
+
+def render_path(name, date=None):
+    """Media-relative stem of a new file named after `name`, in a render directory of its own."""
+    return os.path.join(new_render_dir(), normalize_filename(name, date=date))
+
+
+def keep_only(filename):
+    """Delete everything in `filename`'s render directory except `filename` itself."""
+    directory = media_path(os.path.dirname(filename))
+    for entry in os.listdir(directory):
+        if entry != os.path.basename(filename):
+            os.remove(os.path.join(directory, entry))
+
+
 def generate_tex(name, template_path, context, date=None):
-    filename = normalize_filename(name, date=date)
+    filename = render_path(name, date=date)
     filename_tex = filename + ".tex"
 
     tmpl = get_template(template_path)
     res = tmpl.render(dict(context, creation_date=datetime.today().strftime("%d.%m.%Y")))
-
-    ensure_media_dir()
 
     with open(media_path(filename_tex), "w", encoding="utf-8") as f:
         f.write(res)
@@ -73,16 +95,17 @@ def render_docx(name, template_path, context, date=None, save_only=False):
     # ``cwd=`` rather than ``os.chdir``: the working directory belongs to the
     # whole process, and uwsgi runs several request threads in each one.
     result = subprocess.run(
-        ["pandoc", filename_tex, "-o", filename_docx],
+        ["pandoc", os.path.basename(filename_tex), "-o", os.path.basename(filename_docx)],
         capture_output=True,
         text=True,
-        cwd=media_dir(),
+        cwd=media_path(os.path.dirname(filename)),
     )
     logger.debug(f"Pandoc stdout: {result.stdout}")
     logger.debug(f"Pandoc stderr: {result.stderr}")
+    keep_only(filename_docx)
     if save_only:
         return filename_docx
-    return serve_media(filename_docx, "application/docx")
+    return serve_and_discard(filename_docx, "application/docx")
 
 
 def render_tex_with_attachments(name, template_path, context, attachments, save_only=False):
@@ -99,35 +122,28 @@ def render_tex_with_attachments(name, template_path, context, attachments, save_
 
     if save_only:
         return rendered_pdf
-    return serve_pdf(rendered_pdf)
+    return serve_and_discard(rendered_pdf, "application/pdf")
 
 
 def render_tex(name, template_path, context, date=None, save_only=False):
     filename = generate_tex(name, template_path, context, date=date)
     filename_tex = filename + ".tex"
     filename_pdf = filename + ".pdf"
-    # compile using pdflatex, in the media directory without changing into it
+    # compile using pdflatex, in the render directory without changing into it
     # (see ``render_docx``)
     result = subprocess.run(
-        ["pdflatex", "-halt-on-error", filename_tex],
+        ["pdflatex", "-halt-on-error", os.path.basename(filename_tex)],
         capture_output=True,
         text=True,
-        cwd=media_dir(),
+        cwd=media_path(os.path.dirname(filename)),
     )
     logger.debug(f"pdflatex stdout: {result.stdout}")
     logger.debug(f"pdflatex stderr: {result.stderr}")
 
-    # do some cleanup: only this run's own auxiliary files, since other renders
-    # may be compiling in the same directory at the same time
-    for ext in (".log", ".aux"):
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(media_path(filename + ext))
-    # os.remove(filename_tex)
-    # os.remove(filename_table)
-
     pdf_path = media_path(filename_pdf)
     if result.returncode != 0 or not os.path.exists(pdf_path) or os.path.getsize(pdf_path) == 0:
-        # The .log is gone by now (cleaned up above), so keep pdflatex's own
+        discard_render(filename)
+        # The .log is gone by now (discarded with the render directory), so keep pdflatex's own
         # output. Only the tail of it: the ~90 lines before that are the .sty
         # files it loaded, while the error and the "No pages of output" are at
         # the very end.
@@ -140,9 +156,11 @@ def render_tex(name, template_path, context, date=None, save_only=False):
         )
         raise TexRenderError(f"pdflatex produced no PDF for {template_path}")
 
+    # the .tex, .aux and .log hold the same personal data as the PDF
+    keep_only(filename_pdf)
     if save_only:
         return filename_pdf
-    return serve_pdf(filename_pdf)
+    return serve_and_discard(filename_pdf, "application/pdf")
 
 
 def pdf_add_attachments(pdf_writer, attachments):
@@ -192,12 +210,9 @@ def scale_pdf_to_a4(pdf):
 
 
 def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_only=False):
-    filename = normalize_filename(name, date=date)
-    filename_pdf = filename + ".pdf"
-
     path = find_template(template_path)
 
-    ensure_media_dir()
+    filename_pdf = render_path(name, date=date) + ".pdf"
 
     reader = PdfReader(path)
     writer = PdfWriter()
@@ -213,7 +228,7 @@ def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_o
 
     if save_only:
         return filename_pdf
-    return serve_pdf(filename_pdf)
+    return serve_and_discard(filename_pdf, "application/pdf")
 
 
 def merge_pdfs(name, filenames, date=None, save_only=False):
@@ -222,14 +237,13 @@ def merge_pdfs(name, filenames, date=None, save_only=False):
     for pdf in filenames:
         merger.append(media_path(pdf))
 
-    filename = normalize_filename(name, date=date)
-    filename_pdf = filename + ".pdf"
+    filename_pdf = render_path(name, date=date) + ".pdf"
     merger.write(media_path(filename_pdf))
     merger.close()
 
     if save_only:
         return filename_pdf
-    return serve_pdf(filename_pdf)
+    return serve_and_discard(filename_pdf, "application/pdf")
 
 
 def generate_crisis_intervention_list_pdf(
@@ -267,7 +281,8 @@ def generate_crisis_intervention_list_pdf(
         filename_base: Base name of the generated file. Defaults to the activity
             name, or its description if the name is too long for a file name.
         save_only: Return the file name of the generated PDF instead of an
-            HttpResponse serving it.
+            HttpResponse serving it. The caller then owns the file and removes
+            it with ``contrib.media.discard_render`` once done with it.
 
     Returns:
         HttpResponse with the generated PDF, or its file name if `save_only`
