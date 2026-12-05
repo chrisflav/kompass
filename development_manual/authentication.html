@@ -254,6 +254,25 @@ frontend runs on a subdomain of <code class="docutils literal notranslate"><span
 unrelated domain, set <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the frontend’s domain: keys then
 only work there, and the old interface’s login falls back to the other factors.</p>
 <p>Changing <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> later invalidates every registered security key.</p>
+<p>A browser only uses security keys on a page whose host is the relying party ID
+or a subdomain of it. Elsewhere it refuses with a <code class="docutils literal notranslate"><span class="pre">SecurityError</span></code> before any
+key is asked. The relying party ID defaults to <code class="docutils literal notranslate"><span class="pre">[django]</span> <span class="pre">host</span></code>, but the
+default origins also contain <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> and
+<code class="docutils literal notranslate"><span class="pre">csrf_trusted_origins</span></code>. So a login page on a domain that proxies
+<code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> and is no subdomain of <code class="docutils literal notranslate"><span class="pre">host</span></code> is listed as an origin, yet every
+key fails there. <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about such origins
+(<code class="docutils literal notranslate"><span class="pre">logindata.W001</span></code>). Each request for WebAuthn options also checks the page it
+comes from, by its <code class="docutils literal notranslate"><span class="pre">Origin</span></code> header. Once per process and origin,
+<code class="docutils literal notranslate"><span class="pre">logindata.two_factor</span></code> logs a warning when that page lies outside the relying
+party ID or is missing from <code class="docutils literal notranslate"><span class="pre">webauthn_origins</span></code>. Neither check changes what is
+accepted.</p>
+<p>When a key fails, the login pages say why: the options request failed (with
+its HTTP status), the browser cancelled or timed out (<code class="docutils literal notranslate"><span class="pre">NotAllowedError</span></code>), the
+page lies outside the relying party ID (<code class="docutils literal notranslate"><span class="pre">SecurityError</span></code>, with the page’s host
+and the relying party ID), the key is already registered
+(<code class="docutils literal notranslate"><span class="pre">InvalidStateError</span></code>), the browser or key lacks a feature
+(<code class="docutils literal notranslate"><span class="pre">NotSupportedError</span></code>), or the browser has no WebAuthn at all. Any other error
+is shown by its name. The browser console logs the full error.</p>
 </section>
 </section>
 <section id="using-kompass-as-an-oauth2-provider">
