@@ -233,6 +233,84 @@ class MembersCrudApiTestCase(TestCase):
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(Freizeit.objects.filter(pk=excursion.pk).exists())
 
+    def test_duplicate_excursion(self):
+        source = self._excursion()
+        source.jugendleiter.add(self.member, self.plain)
+        source.groups.add(self.group)
+        category = ActivityCategory.objects.create(name="Skitour", ljp_category="Winter")
+        source.activity.add(category)
+        for name, value in {
+            "subtitle": "Mit Gipfelschnaps",
+            "prerequisites": "Kondition",
+            "place": "Zillertal",
+            "postcode": "6290",
+            "destination": "Olperer",
+            "prices": "50 Euro",
+            "meeting_point": "Bahnhof",
+            "travel_notes": "Zug",
+            "public_transport": True,
+            "pre_meeting": "Montag",
+            "date_text": "Frühjahr",
+            "approved": True,
+            "approval_comments": "Passt",
+            "crisis_intervention_list_sent": True,
+        }.items():
+            setattr(source, name, value)
+        source.save()
+
+        r = self.post(
+            "/api/members/excursions/{}/duplicate".format(source.pk),
+            {},
+            **self.as_admin("add_global_freizeit"),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        copy = Freizeit.objects.get(pk=r.json()["id"])
+        self.assertNotEqual(copy.pk, source.pk)
+        # The description travels along...
+        self.assertEqual((copy.name, copy.subtitle), ("Hochtour", "Mit Gipfelschnaps"))
+        self.assertEqual(copy.prerequisites, "Kondition")
+        self.assertEqual(list(copy.groups.all()), [self.group])
+        self.assertEqual(list(copy.activity.all()), [category])
+        # ...place, prices, meeting and approval do not...
+        for name in (
+            "place",
+            "postcode",
+            "destination",
+            "prices",
+            "meeting_point",
+            "travel_notes",
+            "pre_meeting",
+            "date_text",
+            "approval_comments",
+        ):
+            self.assertEqual(getattr(copy, name), "", name)
+        self.assertIsNone(copy.public_transport)
+        self.assertIsNone(copy.approved)
+        self.assertFalse(copy.crisis_intervention_list_sent)
+        self.assertFalse(copy.with_time)
+        # ...and only the one who duplicated leads it.
+        self.assertEqual(list(copy.jugendleiter.all()), [self.member])
+
+    def test_duplicate_excursion_needs_add_permission(self):
+        source = self._excursion()
+        source.jugendleiter.add(self.plain)
+        r = self.post(
+            "/api/members/excursions/{}/duplicate".format(source.pk),
+            {},
+            **self.auth(self.plain_user),
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_duplicate_excursion_needs_to_see_the_source(self):
+        source = self._excursion()
+        r = self.post(
+            "/api/members/excursions/{}/duplicate".format(source.pk),
+            {},
+            **self.as_admin("add_global_freizeit"),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Freizeit.objects.count(), 1)
+
     # --- trainings --------------------------------------------------------
 
     def _category(self, permission_needed=False):

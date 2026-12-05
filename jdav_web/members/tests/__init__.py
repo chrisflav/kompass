@@ -4,6 +4,7 @@ from .account_takeover import *
 from .api import *
 from .api_crud import *
 from .api_documents import *
+from .api_excursion_options import *
 from .api_field_view import *
 from .api_gaps import *
 from .api_inlines_excursion import *

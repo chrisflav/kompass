@@ -28,6 +28,12 @@ import {
   type ActivityEnums,
 } from "../../api/activityEnums";
 import type { components } from "../../api/schema";
+import {
+  ExcursionOptionLists,
+  isExcursionOptionKind,
+  useExcursionOptions,
+} from "./ExcursionOptions";
+import { ExcursionTextBlockLists } from "./ExcursionTextBlocks";
 
 type ActivityCategoryOut = components["schemas"]["ActivityCategoryOut"];
 type ActivityCategoryUpdate = components["schemas"]["ActivityCategoryUpdate"];
@@ -35,7 +41,8 @@ type TrainingCategoryOut = components["schemas"]["TrainingCategoryOut"];
 type TrainingCategoryUpdate = components["schemas"]["TrainingCategoryUpdate"];
 
 /**
- * Activity and training categories share one screen.
+ * Activity and training categories share one screen, and so do the selection
+ * lists an excursion is described with (Kursstufen, Technik, …), one tab each.
  *
  * Both are small reference tables that are edited rarely, and each list used to
  * carry a "jump to the other one" button — the split cost a nav entry and a
@@ -45,12 +52,15 @@ type TrainingCategoryUpdate = components["schemas"]["TrainingCategoryUpdate"];
  * The open tab lives in `?type=`, so a bookmark, the back button and the
  * breadcrumb out of a detail page all return to the tab you were on.
  */
-type CategoryKind = "activity" | "training";
+type CategoryKind = "activity" | "training" | "website";
 
 const DEFAULT_KIND: CategoryKind = "activity";
 
 function kindFromParam(value: string | null): CategoryKind {
-  return value === "training" ? "training" : DEFAULT_KIND;
+  if (value === "training" || value === "website") return value;
+  // A link to one of the website lists, from when each had its own tab.
+  if (isExcursionOptionKind(value)) return "website";
+  return DEFAULT_KIND;
 }
 
 /** The list URL for a kind — also where a detail page's breadcrumb returns to. */
@@ -76,15 +86,28 @@ export function CategoriesPage() {
   // modal, which waits on it regardless rather than showing a select with
   // nothing in it.
   const enumsQuery = useActivityEnums();
+  // The excursion lists only appear for whoever may see them.
+  const mayViewOptions = can("members.view_excursionoption");
+  const optionsQuery = useExcursionOptions(mayViewOptions);
+  const website = kind === "website" && mayViewOptions;
 
   const [creating, setCreating] = useState(false);
 
-  const count = kind === "activity" ? activityQuery.data?.length : trainingQuery.data?.length;
-  const mayAdd = can(
-    kind === "activity" ? "members.add_activitycategory" : "members.add_trainingcategory",
-  );
-  // Name the kind: a bare "3 Kategorien" above two tabs reads as a total.
-  const noun = kind === "activity" ? "Aktivitätskategorien" : "Ausbildungskategorien";
+  const count = website
+    ? optionsQuery.data?.length
+    : kind === "training"
+      ? trainingQuery.data?.length
+      : activityQuery.data?.length;
+  // The website lists each carry their own add button.
+  const mayAdd =
+    !website &&
+    can(kind === "training" ? "members.add_trainingcategory" : "members.add_activitycategory");
+  // Name the kind: a bare "3 Kategorien" above the tabs reads as a total.
+  const noun = website
+    ? "Einträge in den Webseiten-Listen"
+    : kind === "training"
+      ? "Ausbildungskategorien"
+      : "Aktivitätskategorien";
 
   return (
     <div>
@@ -128,6 +151,20 @@ export function CategoriesPage() {
             label: "Ausbildungen",
             content: <TrainingCategoryTable query={trainingQuery} />,
           },
+          ...(mayViewOptions
+            ? [
+                {
+                  id: "website",
+                  label: "Webseite",
+                  content: (
+                    <>
+                      <ExcursionOptionLists query={optionsQuery} />
+                      <ExcursionTextBlockLists />
+                    </>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
     </div>

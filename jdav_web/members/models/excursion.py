@@ -30,15 +30,32 @@ from .constants import FUEHRUNGS_TOUR
 from .constants import GEMEINSCHAFTS_TOUR
 from .constants import MUSKELKRAFT_ANREISE
 from .constants import OEFFENTLICHE_ANREISE
+from .excursion_option import ExcursionOption
 from .group import Group
 from .member_on_list import NewMemberOnList
+
+
+def _option_field(kind, verbose_name):
+    """An optional choice from one of the excursion selection lists.
+
+    An entry still in use cannot be deleted; deactivating it keeps it here.
+    """
+    return models.ForeignKey(
+        ExcursionOption,
+        verbose_name=verbose_name,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        limit_choices_to={"kind": kind},
+        related_name="+",
+    )
 
 
 class Freizeit(CommonModel):
     """Lets the user create a 'Freizeit' and generate a members overview in pdf format."""
 
     name = models.CharField(verbose_name=_("Activity"), default="", max_length=50)
-    place = models.CharField(verbose_name=_("Place"), default="", max_length=50)
+    place = models.CharField(verbose_name=_("Place"), default="", max_length=50, blank=True)
     postcode = models.CharField(
         verbose_name=_("Postcode"),
         default="",
@@ -113,6 +130,79 @@ class Freizeit(CommonModel):
     # automatic sending of crisis intervention list
     crisis_intervention_list_sent = models.BooleanField(default=False)
     notification_crisis_intervention_list_sent = models.BooleanField(default=False)
+
+    # --- the announcement, following the DAV website ------------------------
+    # Leaders describe an excursion the way the DAV website lists it: as a
+    # Kurs, a Tour or a Veranstaltung. All of it is optional here; which
+    # fields an excursion of a kind needs is up to the form that asks for them.
+    KIND_COURSE = "course"
+    KIND_TOUR = "tour"
+    KIND_EVENT = "event"
+    kind_choices = [
+        (KIND_COURSE, _("Course")),
+        (KIND_TOUR, _("Tour")),
+        (KIND_EVENT, _("Event")),
+    ]
+    kind = models.CharField(
+        verbose_name=_("Kind"), max_length=10, choices=kind_choices, blank=True, default=""
+    )
+    subtitle = models.CharField(verbose_name=_("Subtitle"), max_length=150, blank=True, default="")
+    course_level = _option_field(ExcursionOption.COURSE_LEVEL, _("Course level"))
+    technique = _option_field(ExcursionOption.TECHNIQUE, _("Technique"))
+    fitness = _option_field(ExcursionOption.FITNESS, _("Fitness"))
+    # Without a time, ``date`` and ``end`` stand for whole days.
+    with_time = models.BooleanField(verbose_name=_("With time of day"), default=True)
+    date_text = models.CharField(
+        verbose_name=_("Alternative date text"),
+        max_length=200,
+        blank=True,
+        default="",
+        help_text=_("Shown on the website above the dates, e.g. for the school holidays."),
+    )
+    # A sport that is not one of the activity categories; then the LJP
+    # category is suggested as Sonstiges.
+    sport_text = models.CharField(
+        verbose_name=_("Other sport"), max_length=50, blank=True, default=""
+    )
+    ljp_category = models.CharField(
+        verbose_name=_("LJP category"),
+        choices=ActivityCategory.LJP_CATEGORIES,
+        max_length=20,
+        blank=True,
+        default="",
+        help_text=_("For the LJP application. Suggested from the sport, can be changed."),
+    )
+    venue = _option_field(ExcursionOption.VENUE, _("Venue"))
+    season = _option_field(ExcursionOption.SEASON, _("Season / programme"))
+    event_type = _option_field(ExcursionOption.EVENT_TYPE, _("Event type"))
+    # Per stage; empty means not given, which is not the same as zero.
+    elevation_gain = models.PositiveIntegerField(
+        verbose_name=_("Elevation gain (m)"), null=True, blank=True
+    )
+    distance = models.DecimalField(
+        verbose_name=_("Distance (km)"), max_digits=6, decimal_places=1, null=True, blank=True
+    )
+    stage_duration = models.DecimalField(
+        verbose_name=_("Duration per stage (h)"),
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+    course_goal = models.TextField(verbose_name=_("Course goal"), blank=True, default="")
+    course_content = models.TextField(verbose_name=_("Course contents"), blank=True, default="")
+    prerequisites = models.TextField(verbose_name=_("Prerequisites"), blank=True, default="")
+    equipment = models.TextField(verbose_name=_("Equipment"), blank=True, default="")
+    max_participants = models.PositiveIntegerField(
+        verbose_name=_("Maximum number of participants"), null=True, blank=True
+    )
+    prices = models.TextField(verbose_name=_("Prices"), blank=True, default="")
+    pre_meeting = models.TextField(verbose_name=_("Preliminary meeting"), blank=True, default="")
+    meeting_point = models.TextField(verbose_name=_("Meeting point"), blank=True, default="")
+    public_transport = models.BooleanField(
+        verbose_name=_("Reachable by public transport"), null=True, blank=True, default=None
+    )
+    travel_notes = models.TextField(verbose_name=_("Travel notes"), blank=True, default="")
 
     def __str__(self):
         """String represenation"""
@@ -261,6 +351,26 @@ class Freizeit(CommonModel):
     @property
     def participant_count(self):
         return len(self.participants)
+
+    BOOKING_FREE = "free"
+    BOOKING_FEW = "few"
+    BOOKING_FULL = "full"
+
+    @property
+    def booking_status(self):
+        """
+        How full the excursion is, as the DAV website shows it: free, few places
+        left (at most a fifth of them) or full. Empty without a maximum. The
+        waiting list comes with the online registration.
+        """
+        if self.max_participants is None:
+            return ""
+        free = self.max_participants - self.participant_count
+        if free <= 0:
+            return self.BOOKING_FULL
+        if free <= self.max_participants / 5:
+            return self.BOOKING_FEW
+        return self.BOOKING_FREE
 
     @property
     def participants(self):
@@ -556,10 +666,16 @@ class Freizeit(CommonModel):
 
     def get_ljp_activity_category(self):
         """
-        The official LJP activity category associated with this excursion. This is deduced
-        from the `activity` field.
+        The official LJP activity category associated with this excursion: the one
+        chosen for it, otherwise deduced from the `activity` field, or Sonstiges
+        for a sport given as free text.
         """
-        return ", ".join([a.ljp_category for a in self.activity.all()])
+        if self.ljp_category:
+            return self.ljp_category
+        categories = [a.ljp_category for a in self.activity.all()]
+        if not categories and self.sport_text:
+            return "Sonstiges"
+        return ", ".join(categories)
 
     @staticmethod
     def filter_queryset_by_permissions(member, queryset=None):
