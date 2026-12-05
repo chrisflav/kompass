@@ -44,11 +44,13 @@ import {
 import type { components } from "../../api/schema";
 import Markdown from "../public/site/Markdown";
 import { useExcursionOptions, venuePlace, type ExcursionOption } from "./ExcursionOptions";
+import { useExcursionTextBlocks } from "./ExcursionTextBlocks";
 import {
   announcementDone,
   BOOKING_STATUS,
   changesWebsite,
   fieldLabel,
+  holdsBlock,
   LJP_OTHER,
   missingIn,
   offer,
@@ -213,7 +215,11 @@ export function ExcursionsList() {
         <Modal title="Neue Ausfahrt" onClose={() => setCreating(false)} size="lg">
           <QueryBoundary query={enumsQuery}>
             {(enums: ActivityEnums) => (
-              <ExcursionKindPicker enums={enums} onDone={() => setCreating(false)} />
+              <ExcursionKindPicker
+                enums={enums}
+                excursions={rows}
+                onDone={() => setCreating(false)}
+              />
             )}
           </QueryBoundary>
         </Modal>
@@ -248,7 +254,15 @@ export function ExcursionsList() {
  * The excursion is created right away, with the creator leading it, and opens
  * in edit mode on its Ausschreibung, where the rest is filled in step by step.
  */
-function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: () => void }) {
+function ExcursionKindPicker({
+  enums,
+  excursions,
+  onDone,
+}: {
+  enums: ActivityEnums;
+  excursions: ExcursionBrief[];
+  onDone: () => void;
+}) {
   const toast = useToast();
   const navigate = useNavigate();
   const me = useMe();
@@ -281,9 +295,12 @@ function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: 
     },
   );
 
-  // An Ausbildung is a Kurs or a tour, so choosing it asks once more.
-  const [training, setTraining] = useState(false);
-  const busy = mutation.isPending || me.isLoading;
+  // An Ausbildung is a Kurs or a tour, so choosing it asks once more; a copy
+  // asks which excursion to start from.
+  const [step, setStep] = useState<"kind" | "training" | "copy">("kind");
+  const [source, setSource] = useState("");
+  const duplicate = useDuplicateExcursion(onDone);
+  const busy = mutation.isPending || duplicate.isPending || me.isLoading;
   const card = (key: string, label: string, text: string, onClick: () => void) => (
     <button key={key} type="button" className="choice-card" disabled={busy} onClick={onClick}>
       <span className="choice-title">{label}</span>
@@ -291,6 +308,46 @@ function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: 
     </button>
   );
 
+  if (step === "copy") {
+    const newestFirst = [...excursions].sort((a, b) => b.date.localeCompare(a.date));
+    return (
+      <div className="stack">
+        <p className="muted">
+          Die Kopie übernimmt die Beschreibung. Termin, Ort, Zielort, Preise, Treffpunkt und Anreise
+          trägst du neu ein; leiten wirst erst einmal nur du.
+        </p>
+        <Field label="Ausfahrt">
+          <Select
+            value={source}
+            onChange={setSource}
+            placeholder="Ausfahrt suchen…"
+            options={newestFirst.map((e) => ({
+              value: e.id,
+              label: `${e.name || e.code} (${formatDate(e.date)})`,
+            }))}
+          />
+        </Field>
+        <div className="row-actions">
+          <Button
+            type="button"
+            busy={duplicate.isPending}
+            disabled={!source}
+            onClick={() => duplicate.mutate(Number(source))}
+          >
+            Duplizieren
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setStep("kind")}>
+            Zurück
+          </Button>
+          <Button type="button" variant="ghost" onClick={onDone}>
+            Abbrechen
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const training = step === "training";
   return (
     <div className="stack">
       <p className="muted">
@@ -306,15 +363,23 @@ function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: 
                 mutation.mutate(o),
               );
             })
-          : OFFER_CARDS.map((c) =>
-              card(c.label, c.label, c.text, () =>
-                c.offers.length > 1 ? setTraining(true) : mutation.mutate(offer(c.offers[0])!),
+          : [
+              ...OFFER_CARDS.map((c) =>
+                card(c.label, c.label, c.text, () =>
+                  c.offers.length > 1 ? setStep("training") : mutation.mutate(offer(c.offers[0])!),
+                ),
               ),
-            )}
+              card(
+                "copy",
+                "Bestehende duplizieren",
+                "Eine frühere Ausfahrt als Vorlage nehmen, etwa für die Wiederholung im nächsten Jahr.",
+                () => setStep("copy"),
+              ),
+            ]}
       </div>
       <div className="row-actions">
         {training && (
-          <Button type="button" variant="ghost" onClick={() => setTraining(false)}>
+          <Button type="button" variant="ghost" onClick={() => setStep("kind")}>
             Zurück
           </Button>
         )}
@@ -323,6 +388,33 @@ function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: 
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Copy an excursion on the server and open the copy in edit mode, where
+ * cancelling discards it again like a new one.
+ */
+function useDuplicateExcursion(onDone?: () => void) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  return useApiMutation(
+    (excursionId: number) =>
+      unwrap(
+        client.POST("/api/members/excursions/{excursion_id}/duplicate", {
+          params: { path: { excursion_id: excursionId } },
+        }),
+      ),
+    {
+      invalidate: [["excursions"]],
+      markStale: [queryKeys.members()],
+      onSuccess: (created: ExcursionOut) => {
+        toast.success("Ausfahrt dupliziert.");
+        onDone?.();
+        navigate(`/kompass/excursions/${created.id}`, { state: { startEditing: true } });
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
   );
 }
 
@@ -356,7 +448,10 @@ export function ExcursionDetailPage() {
         error: query.error ?? enumsQuery.error,
       }}
     >
-      {({ excursion, enums }) => <ExcursionDetailBody excursion={excursion} enums={enums} />}
+      {({ excursion, enums }) => (
+        // Keyed, so a copy opened from here starts afresh (and in edit mode).
+        <ExcursionDetailBody key={excursion.id} excursion={excursion} enums={enums} />
+      )}
     </QueryBoundary>
   );
 }
@@ -479,6 +574,7 @@ function ExcursionDetailBody({
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { can } = usePermissions();
+  const duplicateMutation = useDuplicateExcursion();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -512,11 +608,46 @@ function ExcursionDetailBody({
     const note = sectionHelp(section);
     return note ? <p className="fieldset-help">{note}</p> : null;
   };
-  // A freshly created excursion opens ready to be filled in.
+  // A freshly created excursion opens ready to be filled in. Until it is
+  // first saved, cancelling discards it again rather than leaving an empty
+  // excursion behind.
   const location = useLocation();
   const [editing, setEditing] = useState(
     () => (location.state as { startEditing?: boolean } | null)?.startEditing === true,
   );
+  const [fresh, setFresh] = useState(editing);
+  const discardMutation = useApiMutation(
+    () =>
+      unwrap(
+        client.DELETE("/api/members/excursions/{excursion_id}", {
+          params: { path: { excursion_id: excursion.id } },
+        }),
+      ),
+    {
+      invalidate: [["excursions"]],
+      markStale: [queryKeys.members()],
+      onSuccess: () => {
+        toast.success("Neue Ausfahrt verworfen.");
+        navigate("/kompass/excursions", { replace: true });
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+  async function cancel() {
+    if (!fresh) {
+      setEditing(false);
+      return;
+    }
+    const ok = await confirm({
+      message:
+        "Wirklich abbrechen? Die neue Ausfahrt wird dann nicht angelegt, " +
+        "was du bisher eingetragen hast, geht verloren.",
+      danger: true,
+      confirmLabel: "Abbrechen und verwerfen",
+      cancelLabel: "Weiter bearbeiten",
+    });
+    if (ok) discardMutation.mutate(undefined);
+  }
   const [form, setForm] = useState(() => makeForm(excursion, enums));
   // "Andere Sportart" chosen before its text is typed.
   const [sportOther, setSportOther] = useState(false);
@@ -534,6 +665,9 @@ function ExcursionDetailBody({
   // The selection lists (Kursstufe, Technik, …): their names are shown in view
   // mode too, so they load with the page.
   const optionsQuery = useExcursionOptions(true);
+  // Ready-made texts for Voraussetzungen, Ausrüstung, Preise, Anreisehinweise.
+  const blocksQuery = useExcursionTextBlocks(true);
+  const textBlocks = useMemo(() => blocksQuery.data ?? [], [blocksQuery.data]);
   const allOptions: ExcursionOption[] = optionsQuery.data ?? [];
   const optionName = (id: number | null | undefined) =>
     id === null || id === undefined ? "—" : (allOptions.find((o) => o.id === id)?.name ?? "—");
@@ -666,6 +800,38 @@ function ExcursionDetailBody({
     <textarea value={form[key]} onChange={(e) => set(key)(e.target.value)} />
   );
   // Without the spin arrows: the numbers are typed, not clicked to.
+  // A long text field with its text blocks below: each one not yet in the
+  // text is a button that appends it; a required one says so.
+  const areaWithBlocks = (key: TextKey) => {
+    const offered = textBlocks.filter(
+      (b) => b.field === key && b.active && !holdsBlock(form[key], b),
+    );
+    return (
+      <>
+        {area(key)}
+        {offered.length > 0 && (
+          <div className="text-blocks">
+            <span className="suggestion-label">Textbausteine:</span>
+            {offered.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                className="suggestion-chip"
+                aria-label={`Textbaustein einfügen: ${b.title}`}
+                onClick={() => {
+                  const before = form[key].trimEnd();
+                  set(key)(before ? `${before}\n\n${b.text}` : b.text);
+                }}
+              >
+                <span aria-hidden="true">+</span> {b.title}
+                {b.required && <span className="text-block-required">Pflicht</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  };
   const decimal = (key: TextKey) =>
     input(key, { type: "number", min: 0, step: 0.1, className: "no-spin" });
   // Whole numbers only: anything but digits is dropped while typing.
@@ -1009,14 +1175,14 @@ function ExcursionDetailBody({
       label: label("prerequisites"),
       field: "prerequisites",
       value: markdownValue(excursion.prerequisites),
-      edit: area("prerequisites"),
+      edit: areaWithBlocks("prerequisites"),
       hint: MARKDOWN_HINT,
     },
     {
       label: label("equipment"),
       field: "equipment",
       value: markdownValue(excursion.equipment),
-      edit: area("equipment"),
+      edit: areaWithBlocks("equipment"),
       hint: MARKDOWN_HINT,
     },
   ]);
@@ -1052,7 +1218,7 @@ function ExcursionDetailBody({
       label: label("prices"),
       field: "prices",
       value: markdownValue(excursion.prices),
-      edit: area("prices"),
+      edit: areaWithBlocks("prices"),
       hint: MARKDOWN_HINT,
     },
     {
@@ -1060,12 +1226,16 @@ function ExcursionDetailBody({
       field: "pre_meeting",
       value: excursion.pre_meeting || "—",
       edit: area("pre_meeting"),
+      hint: "Wann und wo ihr euch vorher trefft, falls es eine gibt, z. B. Di, 3.3., 19 Uhr, Jugendraum.",
     },
     {
       label: label("meeting_point"),
       field: "meeting_point",
       value: excursion.meeting_point || "—",
       edit: area("meeting_point"),
+      hint:
+        "Wo und wann es losgeht, z. B. 7:30 Uhr am Hauptbahnhof, 9 Uhr am Wanderparkplatz " +
+        "Hammersbach oder 17 Uhr an der Meilerhütte.",
     },
     {
       label: label("public_transport"),
@@ -1092,20 +1262,24 @@ function ExcursionDetailBody({
       label: label("travel_notes"),
       field: "travel_notes",
       value: markdownValue(excursion.travel_notes),
-      edit: area("travel_notes"),
-      hint: MARKDOWN_HINT,
+      edit: areaWithBlocks("travel_notes"),
+      hint:
+        "Wie man hinkommt, z. B. Zugverbindung, Parken oder Fahrgemeinschaften. " + MARKDOWN_HINT,
     },
   ]);
 
   // Which steps are open follows what is filled in: the saved excursion, or
   // while editing, the form, so the next tab appears as the last field fills.
   const stepValues = editing ? form : makeForm(excursion, enums);
-  const steps = openSteps(kindNow, stepValues);
+  // Required text blocks count while editing: an excursion offered before a
+  // block was made required keeps its tabs.
+  const stepBlocks = editing ? textBlocks : [];
+  const steps = openSteps(kindNow, stepValues, stepBlocks);
   // Genehmigung, Teilnehmer*innen and the LJP-Antrag follow the announcement
   // once it has been saved complete ("Anbieten"); until then it is a draft.
   const savedForm = makeForm(excursion, enums);
   const followUpOpen = announcementDone(excursion.kind ?? "", savedForm);
-  const readyToOffer = !followUpOpen && announcementDone(kindNow, form);
+  const readyToOffer = !followUpOpen && announcementDone(kindNow, form, textBlocks);
   // Once offered, a change to what the website shows says so on the button.
   const updatesWebsite =
     followUpOpen && (excursion.kind ?? "") !== "" && changesWebsite(savedForm, form);
@@ -1117,7 +1291,7 @@ function ExcursionDetailBody({
         ? "Anbieten"
         : "Entwurf speichern";
   const stillMissing = (step: StepId) => {
-    const missing = missingIn(step, kindNow, stepValues);
+    const missing = missingIn(step, kindNow, stepValues, stepBlocks);
     if (missing.length === 0) return null;
     const next =
       kindNow === ""
@@ -1363,6 +1537,7 @@ function ExcursionDetailBody({
               ? "Angeboten."
               : "Entwurf gespeichert.",
       );
+      setFresh(false);
       setEditing(false);
     } catch (e) {
       if (e instanceof ApiError) {
@@ -1389,7 +1564,12 @@ function ExcursionDetailBody({
         actions={
           editing ? (
             <Fragment key="edit">
-              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                busy={discardMutation.isPending}
+                onClick={cancel}
+              >
                 Abbrechen
               </Button>
               <Button
@@ -1480,6 +1660,16 @@ function ExcursionDetailBody({
                   SJR-Antrag
                 </DownloadButton>
               </Menu>
+              {can("members.add_global_freizeit") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  busy={duplicateMutation.isPending}
+                  onClick={() => duplicateMutation.mutate(excursion.id)}
+                >
+                  Duplizieren
+                </Button>
+              )}
               {can("members.delete_global_freizeit") && (
                 <Button
                   type="button"

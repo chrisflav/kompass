@@ -116,6 +116,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/excursions/{excursion_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Excursion
+         * @description Start a new excursion from an existing one (``members.add_global_freizeit``).
+         *
+         *     The copy keeps the description, groups and sports, gets a fresh date like a
+         *     new excursion and leaves place, destination, prices, meeting point and
+         *     travel out. Only the person duplicating leads it.
+         */
+        post: operations["members_api_router_duplicate_excursion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/excursions/{excursion_id}": {
         parameters: {
             query?: never;
@@ -937,9 +961,83 @@ export interface paths {
         head?: never;
         /**
          * Update Excursion Option
-         * @description Rename an entry, change a venue's place, or switch it on or off (``members.change_excursionoption``).
+         * @description Rename an entry, change a venue's place, or switch it on or off.
+         *
+         *     Needs ``members.change_excursionoption``.
          */
         patch: operations["members_api_router_update_excursion_option"];
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Excursion Text Blocks
+         * @description All blocks in their order; open to everyone signed in, like the lists.
+         */
+        get: operations["members_api_router_list_excursion_text_blocks"];
+        put?: never;
+        /**
+         * Create Excursion Text Block
+         * @description Add a block at the end of its field's (``members.add_excursionoption``).
+         */
+        post: operations["members_api_router_create_excursion_text_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order Excursion Text Blocks
+         * @description Put the blocks of one field into the given order (``members.change_excursionoption``).
+         *
+         *     As with the lists, the ids have to be exactly that field's blocks.
+         */
+        post: operations["members_api_router_order_excursion_text_blocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Excursion Text Block
+         * @description Delete a block (``members.delete_excursionoption``).
+         *
+         *     Excursions keep the text they took over; it was copied, not linked.
+         */
+        delete: operations["members_api_router_delete_excursion_text_block"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Excursion Text Block
+         * @description Change a block (``members.change_excursionoption``).
+         */
+        patch: operations["members_api_router_update_excursion_text_block"];
         trace?: never;
     };
     "/api/members/enums": {
@@ -6559,6 +6657,84 @@ export interface components {
             active?: boolean | null;
         };
         /**
+         * ExcursionTextBlockOut
+         * @description A ready-made text for one of an excursion's long text fields.
+         */
+        ExcursionTextBlockOut: {
+            /** Id */
+            id: number;
+            /** Field */
+            field: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Required
+             * @description Has to stand in the field, unchanged, before the excursion is offered.
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Position
+             * @description Blocks are offered in this order.
+             * @default 0
+             */
+            position: number;
+            /**
+             * Active
+             * @description Inactive blocks are no longer offered.
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionTextBlockCreate
+         * @description A new block; it goes to the end of its field's blocks.
+         */
+        ExcursionTextBlockCreate: {
+            /** Field */
+            field: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionTextBlockOrder
+         * @description The blocks of one field, in their new order.
+         */
+        ExcursionTextBlockOrder: {
+            /** Field */
+            field: string;
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * ExcursionTextBlockUpdate
+         * @description Patch payload; the field a block belongs to does not change.
+         */
+        ExcursionTextBlockUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Text */
+            text?: string | null;
+            /** Required */
+            required?: boolean | null;
+            /** Active */
+            active?: boolean | null;
+        };
+        /**
          * EnumChoice
          * @description A single option of a members-app choice field (Member/Group/Freizeit/
          *     ActivityCategory/LJPProposal).
@@ -11060,6 +11236,28 @@ export interface operations {
             };
         };
     };
+    members_api_router_duplicate_excursion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOut"];
+                };
+            };
+        };
+    };
     members_api_router_retrieve_excursion: {
         parameters: {
             query?: never;
@@ -12290,6 +12488,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExcursionOptionOut"];
+                };
+            };
+        };
+    };
+    members_api_router_list_excursion_text_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_create_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"];
+                };
+            };
+        };
+    };
+    members_api_router_order_excursion_text_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_delete_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    members_api_router_update_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"];
                 };
             };
         };

@@ -27,6 +27,7 @@ from .constants import WEEKDAYS
 from .emergency_contact import EmergencyContact
 from .excursion import Freizeit
 from .excursion_option import ExcursionOption
+from .excursion_text_block import ExcursionTextBlock
 from .group import Group
 from .invitation import InvitationToGroup
 from .klettertreff import Klettertreff
@@ -50,6 +51,7 @@ from .waiting_list import MemberWaitingList
 __all__ = [
     "ActivityCategory",
     "ExcursionOption",
+    "ExcursionTextBlock",
     "Group",
     "Member",
     "MemberManager",

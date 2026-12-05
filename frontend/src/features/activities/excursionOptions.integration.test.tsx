@@ -35,6 +35,7 @@ function listsReturn(options: unknown[] = OPTIONS) {
     http.get(api("/api/members/activity-categories"), () => HttpResponse.json([])),
     http.get(api("/api/members/training-categories"), () => HttpResponse.json([])),
     http.get(api("/api/members/excursion-options"), () => HttpResponse.json(options)),
+    http.get(api("/api/members/excursion-text-blocks"), () => HttpResponse.json([])),
   );
 }
 
@@ -47,12 +48,13 @@ describe("activities — Auswahllisten für Ausfahrten", () => {
     expect(screen.queryByRole("tab", { name: "Webseite" })).not.toBeInTheDocument();
   });
 
-  it("gathers all six lists on the Webseite tab", async () => {
+  it("gathers all six lists and the text blocks on the Webseite tab", async () => {
     useMe({ permissions: ALL });
     listsReturn();
     const { user } = renderRoute("/kompass/categories");
     await user.click(await screen.findByRole("tab", { name: "Webseite" }));
     expect(currentSearch()).toBe("?type=website");
+    await screen.findByRole("region", { name: "Anreisehinweise" });
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(headings).toEqual([
       "Kursstufen",
@@ -61,6 +63,10 @@ describe("activities — Auswahllisten für Ausfahrten", () => {
       "Saison/Programm",
       "Eventarten",
       "Orte",
+      "Voraussetzungen",
+      "Ausrüstung",
+      "Preise",
+      "Anreisehinweise",
     ]);
     expect(screen.getByText("4 Einträge in den Webseiten-Listen")).toBeInTheDocument();
     // Each list has its own add button instead of one in the page header.
@@ -279,5 +285,218 @@ describe("activities — Auswahllisten für Ausfahrten", () => {
     await user.click(await panel.findByRole("button", { name: "Bearbeiten" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("lists the text blocks per field and adds a required one", async () => {
+    useMe({ permissions: ALL });
+    listsReturn();
+    server.use(
+      http.get(api("/api/members/excursion-text-blocks"), () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            field: "prices",
+            title: "Mitgliedspreise",
+            text: "Mitglieder 10 €",
+            required: true,
+            position: 0,
+            active: true,
+          },
+        ]),
+      ),
+    );
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/excursion-text-blocks"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ id: 9, position: 0, ...(body as object) }, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/categories?type=website");
+
+    await listOf("Orte");
+    const prices = within(await screen.findByRole("region", { name: "Preise" }));
+    const row = (await prices.findByText("Mitgliedspreise")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Pflicht")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ausrüstung: Textbaustein hinzufügen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: /Ausrüstung/ }));
+    await user.type(dialog.getByLabelText(/^Titel/), "Klettersteig");
+    await user.type(dialog.getByLabelText(/^Text/), "Helm, Gurt, Klettersteigset");
+    await user.click(dialog.getByLabelText(/Pflicht/));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Textbaustein angelegt.")).toBeInTheDocument();
+    expect(body).toMatchObject({
+      field: "equipment",
+      title: "Klettersteig",
+      text: "Helm, Gurt, Klettersteigset",
+      required: true,
+    });
+  });
+
+  it("changes a venue's postcode and place", async () => {
+    useMe({ permissions: ALL });
+    const venue = {
+      id: 5,
+      kind: "venue",
+      name: "Kletterzentrum",
+      place: "Stuttgart",
+      postcode: "70376",
+      position: 0,
+      active: true,
+    };
+    listsReturn([venue]);
+    let body: unknown = null;
+    server.use(
+      http.patch(api("/api/members/excursion-options/5"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ...venue, ...(body as object) });
+      }),
+    );
+    const { user } = renderRoute("/kompass/categories?type=website");
+    const venues = await listOf("Orte");
+    const row = (await venues.findByText("Kletterzentrum")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.clear(dialog.getByLabelText("PLZ"));
+    await user.type(dialog.getByLabelText("PLZ"), "70372");
+    await user.clear(dialog.getByLabelText("Ort"));
+    await user.type(dialog.getByLabelText("Ort"), "Bad Cannstatt");
+    await user.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    expect(body).toEqual({
+      name: "Kletterzentrum",
+      active: true,
+      place: "Bad Cannstatt",
+      postcode: "70372",
+    });
+  });
+
+  describe("Textbausteine", () => {
+    const BLOCKS = [
+      {
+        id: 1,
+        field: "prices",
+        title: "Mitglieder",
+        text: "10 €",
+        required: false,
+        position: 0,
+        active: true,
+      },
+      {
+        id: 2,
+        field: "prices",
+        title: "Kinder",
+        text: "frei",
+        required: false,
+        position: 1,
+        active: false,
+      },
+    ];
+
+    /** The Preise section, once the Webseite tab and its blocks have loaded. */
+    async function pricesOf() {
+      await listOf("Orte");
+      return within(await screen.findByRole("region", { name: "Preise" }));
+    }
+
+    function blocksReturn() {
+      useMe({ permissions: ALL });
+      listsReturn();
+      server.use(
+        http.get(api("/api/members/excursion-text-blocks"), () => HttpResponse.json(BLOCKS)),
+      );
+    }
+
+    it("moves a block by sending its field's new order, and reports a refusal", async () => {
+      blocksReturn();
+      const bodies: unknown[] = [];
+      server.use(
+        http.post(api("/api/members/excursion-text-blocks/order"), async ({ request }) => {
+          bodies.push(await request.json());
+          if (bodies.length === 1) return HttpResponse.json(BLOCKS);
+          return djangoValidation({ ids: ["Die Liste hat sich geändert."] });
+        }),
+      );
+      const { user } = renderRoute("/kompass/categories?type=website");
+      const prices = await pricesOf();
+      expect(await prices.findByText("inaktiv")).toBeInTheDocument();
+      expect(prices.getByRole("button", { name: "Mitglieder nach oben" })).toBeDisabled();
+      await user.click(prices.getByRole("button", { name: "Mitglieder nach unten" }));
+      await waitFor(() => expect(bodies[0]).toEqual({ field: "prices", ids: [2, 1] }));
+      await user.click(prices.getByRole("button", { name: "Kinder nach oben" }));
+      expect(await screen.findByText(/Die Liste hat sich geändert/)).toBeInTheDocument();
+    });
+
+    it("changes a block: title, text, required and active", async () => {
+      blocksReturn();
+      let body: unknown = null;
+      server.use(
+        http.patch(api("/api/members/excursion-text-blocks/1"), async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({ ...BLOCKS[0], ...(body as object) });
+        }),
+      );
+      const { user } = renderRoute("/kompass/categories?type=website");
+      const prices = await pricesOf();
+      const row = (await prices.findByText("Mitglieder")).closest("tr") as HTMLElement;
+      await user.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+      const dialog = within(await screen.findByRole("dialog", { name: "Textbaustein bearbeiten" }));
+      await user.clear(dialog.getByLabelText(/^Titel/));
+      await user.type(dialog.getByLabelText(/^Titel/), "Mitgliedspreise");
+      await user.type(dialog.getByLabelText(/^Text/), " pro Tag");
+      await user.click(dialog.getByLabelText(/Pflicht/));
+      await user.click(dialog.getByLabelText("Aktiv"));
+      await user.click(dialog.getByRole("button", { name: "Speichern" }));
+      expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+      expect(body).toEqual({
+        title: "Mitgliedspreise",
+        text: "10 € pro Tag",
+        required: true,
+        active: false,
+      });
+    });
+
+    it("deletes a block once confirmed, and shows a refused one", async () => {
+      blocksReturn();
+      let deletes = 0;
+      server.use(
+        http.delete(api("/api/members/excursion-text-blocks/1"), () => {
+          deletes += 1;
+          return deletes === 1
+            ? djangoValidation({ __all__: ["Geht gerade nicht."] })
+            : new HttpResponse(null, { status: 204 });
+        }),
+        http.post(api("/api/members/excursion-text-blocks"), () =>
+          djangoValidation({ __all__: ["Diesen Titel gibt es schon."] }),
+        ),
+      );
+      const { user } = renderRoute("/kompass/categories?type=website");
+      const prices = await pricesOf();
+
+      // A refused new block keeps its dialog open with the reason.
+      await user.click(screen.getByRole("button", { name: "Preise: Textbaustein hinzufügen" }));
+      let dialog = within(await screen.findByRole("dialog", { name: /Neuer Textbaustein/ }));
+      await user.type(dialog.getByLabelText(/^Titel/), "Mitglieder");
+      await user.type(dialog.getByLabelText(/^Text/), "10 €");
+      await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+      expect(await dialog.findByText("Diesen Titel gibt es schon.")).toBeInTheDocument();
+      await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+
+      const row = (await prices.findByText("Mitglieder")).closest("tr") as HTMLElement;
+      await user.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+      dialog = within(await screen.findByRole("dialog", { name: "Textbaustein bearbeiten" }));
+      for (const attempt of [1, 2]) {
+        await user.click(dialog.getByRole("button", { name: "Löschen" }));
+        const dialogs = await screen.findAllByRole("dialog");
+        const confirmation = within(dialogs[dialogs.length - 1]);
+        await user.click(confirmation.getByRole("button", { name: "Löschen" }));
+        if (attempt === 1) {
+          expect(await screen.findByText("Geht gerade nicht.")).toBeInTheDocument();
+        }
+      }
+      expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
+      expect(deletes).toBe(2);
+    });
   });
 });

@@ -57,6 +57,7 @@ from .models import ActivityCategory
 from .models import annotate_activity_score
 from .models import EmergencyContact
 from .models import ExcursionOption
+from .models import ExcursionTextBlock
 from .models import Freizeit
 from .models import Group
 from .models import Intervention
@@ -1541,6 +1542,19 @@ class ExcursionOptionAdmin(admin.ModelAdmin):
     list_filter = ["kind", "active"]
 
 
+class ExcursionTextBlockAdmin(admin.ModelAdmin):
+    fields = [
+        "field",
+        "title",
+        "text",
+        "required",
+        "position",
+        "active",
+    ]
+    list_display = ["title", "field", "required", "position", "active"]
+    list_filter = ["field", "required", "active"]
+
+
 class FreizeitAdminForm(forms.ModelForm):
     difficulty = TypedChoiceField(
         choices=Freizeit.difficulty_choices, coerce=int, label=_("Difficulty")
@@ -2392,5 +2406,6 @@ admin.site.register(MemberNoteList, MemberNoteListAdmin)
 admin.site.register(Klettertreff, KlettertreffAdmin)
 admin.site.register(ActivityCategory, ActivityCategoryAdmin)
 admin.site.register(ExcursionOption, ExcursionOptionAdmin)
+admin.site.register(ExcursionTextBlock, ExcursionTextBlockAdmin)
 admin.site.register(TrainingCategory, TrainingCategoryAdmin)
 admin.site.register(MemberTraining, MemberTrainingAdmin)

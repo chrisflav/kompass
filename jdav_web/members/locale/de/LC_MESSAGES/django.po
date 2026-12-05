@@ -618,6 +618,30 @@ msgstr "Theorie"
 msgid "others"
 msgstr "Sonstiges"
 
+msgid "Field"
+msgstr "Feld"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Required"
+msgstr "Pflicht"
+
+msgid "Text block"
+msgstr "Textbaustein"
+
+msgid "Text blocks"
+msgstr "Textbausteine"
+
+msgid "Blocks are offered in this order."
+msgstr "Die Bausteine werden in dieser Reihenfolge angeboten."
+
+msgid "Inactive blocks are no longer offered."
+msgstr "Inaktive Bausteine werden nicht mehr angeboten."
+
+msgid "Has to stand in the field, unchanged, before the excursion is offered."
+msgstr "Muss unverändert im Feld stehen, bevor die Ausfahrt angeboten wird."
+
 msgid "Other sport"
 msgstr "Andere Sportart"
 

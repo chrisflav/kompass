@@ -271,6 +271,44 @@
         ]
       }
     },
+    "/api/members/excursions/{excursion_id}/duplicate": {
+      "post": {
+        "operationId": "members_api_router_duplicate_excursion",
+        "summary": "Duplicate Excursion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Start a new excursion from an existing one (``members.add_global_freizeit``).\n\nThe copy keeps the description, groups and sports, gets a fresh date like a\nnew excursion and leaves place, destination, prices, meeting point and\ntravel out. Only the person duplicating leads it.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/excursions/{excursion_id}": {
       "get": {
         "operationId": "members_api_router_retrieve_excursion",
@@ -2287,7 +2325,7 @@
             }
           }
         },
-        "description": "Rename an entry, change a venue's place, or switch it on or off (``members.change_excursionoption``).",
+        "description": "Rename an entry, change a venue's place, or switch it on or off.\n\nNeeds ``members.change_excursionoption``.",
         "tags": [
           "members"
         ],
@@ -2327,6 +2365,193 @@
           }
         },
         "description": "Delete an entry (``members.delete_excursionoption``).\n\nAn entry excursions still use stays: it can be deactivated instead.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-text-blocks": {
+      "get": {
+        "operationId": "members_api_router_list_excursion_text_blocks",
+        "summary": "List Excursion Text Blocks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExcursionTextBlockOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "All blocks in their order; open to everyone signed in, like the lists.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "members_api_router_create_excursion_text_block",
+        "summary": "Create Excursion Text Block",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionTextBlockOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Add a block at the end of its field's (``members.add_excursionoption``).",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcursionTextBlockCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-text-blocks/order": {
+      "post": {
+        "operationId": "members_api_router_order_excursion_text_blocks",
+        "summary": "Order Excursion Text Blocks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExcursionTextBlockOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Put the blocks of one field into the given order (``members.change_excursionoption``).\n\nAs with the lists, the ids have to be exactly that field's blocks.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcursionTextBlockOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-text-blocks/{block_id}": {
+      "patch": {
+        "operationId": "members_api_router_update_excursion_text_block",
+        "summary": "Update Excursion Text Block",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "block_id",
+            "schema": {
+              "title": "Block Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionTextBlockOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Change a block (``members.change_excursionoption``).",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcursionTextBlockUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "members_api_router_delete_excursion_text_block",
+        "summary": "Delete Excursion Text Block",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "block_id",
+            "schema": {
+              "title": "Block Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete a block (``members.delete_excursionoption``).\n\nExcursions keep the text they took over; it was copied, not linked.",
         "tags": [
           "members"
         ],
@@ -17587,6 +17812,162 @@
           }
         },
         "title": "ExcursionOptionUpdate",
+        "type": "object"
+      },
+      "ExcursionTextBlockOut": {
+        "description": "A ready-made text for one of an excursion's long text fields.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "field": {
+            "maxLength": 20,
+            "title": "Field",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "title": "Title",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "description": "Has to stand in the field, unchanged, before the excursion is offered.",
+            "title": "Required",
+            "type": "boolean"
+          },
+          "position": {
+            "default": 0,
+            "description": "Blocks are offered in this order.",
+            "title": "Position",
+            "type": "integer"
+          },
+          "active": {
+            "default": true,
+            "description": "Inactive blocks are no longer offered.",
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "field",
+          "title",
+          "text"
+        ],
+        "title": "ExcursionTextBlockOut",
+        "type": "object"
+      },
+      "ExcursionTextBlockCreate": {
+        "description": "A new block; it goes to the end of its field's blocks.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "title",
+          "text"
+        ],
+        "title": "ExcursionTextBlockCreate",
+        "type": "object"
+      },
+      "ExcursionTextBlockOrder": {
+        "description": "The blocks of one field, in their new order.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "ids"
+        ],
+        "title": "ExcursionTextBlockOrder",
+        "type": "object"
+      },
+      "ExcursionTextBlockUpdate": {
+        "description": "Patch payload; the field a block belongs to does not change.",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          }
+        },
+        "title": "ExcursionTextBlockUpdate",
         "type": "object"
       },
       "EnumChoice": {

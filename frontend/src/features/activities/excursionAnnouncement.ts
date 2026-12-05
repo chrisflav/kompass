@@ -238,14 +238,62 @@ function filled(value: unknown): boolean {
   return typeof value === "string" && value.trim() !== "";
 }
 
-/** The labels of the fields `step` still needs, in the order they are asked. */
-export function missingIn(step: StepId, kind: string, values: Record<string, unknown>): string[] {
-  return Object.entries(ANNOUNCEMENT_FIELDS)
-    .filter(([field, rule]) => rule.step === step && isRequired(field, kind))
+/** A ready-made text for a long text field; only what the checks need. */
+export interface TextBlock {
+  field: string;
+  title: string;
+  text: string;
+  required: boolean;
+  active: boolean;
+}
+
+/** Text compared without regard to line breaks and runs of spaces. */
+function squeezed(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Whether `field`'s text holds `block` as it was given. */
+export function holdsBlock(value: unknown, block: TextBlock): boolean {
+  return typeof value === "string" && squeezed(value).includes(squeezed(block.text));
+}
+
+/**
+ * The required blocks of `field` that its text does not hold (unchanged) yet,
+ * for an excursion of `kind`.
+ */
+export function missingBlocks(
+  field: string,
+  kind: string,
+  value: unknown,
+  blocks: TextBlock[],
+): TextBlock[] {
+  return blocks.filter(
+    (b) =>
+      b.field === field && b.active && b.required && shows(field, kind) && !holdsBlock(value, b),
+  );
+}
+
+/**
+ * What `step` still needs, in the order it is asked: the labels of empty
+ * required fields, then the required text blocks a field lacks.
+ */
+export function missingIn(
+  step: StepId,
+  kind: string,
+  values: Record<string, unknown>,
+  blocks: TextBlock[] = [],
+): string[] {
+  const fields = Object.entries(ANNOUNCEMENT_FIELDS).filter(([, rule]) => rule.step === step);
+  const empty = fields
+    .filter(([field]) => isRequired(field, kind))
     .filter(
       ([field, rule]) => !filled(values[field]) && !(rule.orField && filled(values[rule.orField])),
     )
     .map(([, rule]) => rule.label);
+  const lacking = fields.flatMap(([field, rule]) =>
+    missingBlocks(field, kind, values[field], blocks).map((b) => `${rule.label}: „${b.title}“`),
+  );
+  return [...empty, ...lacking];
 }
 
 /**
@@ -253,13 +301,17 @@ export function missingIn(step: StepId, kind: string, values: Record<string, unk
  * Tour only) once the Ausschreibung is complete; Organisation & Anmeldung
  * once everything before it is.
  */
-export function openSteps(kind: string, values: Record<string, unknown>): StepId[] {
+export function openSteps(
+  kind: string,
+  values: Record<string, unknown>,
+  blocks: TextBlock[] = [],
+): StepId[] {
   const steps: StepId[] = ["announcement"];
   const k = asKind(kind);
-  if (k === null || missingIn("announcement", k, values).length > 0) return steps;
+  if (k === null || missingIn("announcement", k, values, blocks).length > 0) return steps;
   if (TRIPS.includes(k)) {
     steps.push("details");
-    if (missingIn("details", k, values).length > 0) return steps;
+    if (missingIn("details", k, values, blocks).length > 0) return steps;
   }
   steps.push("organisation");
   return steps;
@@ -328,11 +380,15 @@ export const BOOKING_STATUS: Record<string, string> = {
  * only then do Genehmigung, Teilnehmer*innen and the LJP-Antrag open. An
  * excursion from before the kinds keeps them open as before.
  */
-export function announcementDone(kind: string, values: Record<string, unknown>): boolean {
+export function announcementDone(
+  kind: string,
+  values: Record<string, unknown>,
+  blocks: TextBlock[] = [],
+): boolean {
   if (asKind(kind) === null) return true;
   return (
-    openSteps(kind, values).includes("organisation") &&
-    missingIn("organisation", kind, values).length === 0
+    openSteps(kind, values, blocks).includes("organisation") &&
+    missingIn("organisation", kind, values, blocks).length === 0
   );
 }
 

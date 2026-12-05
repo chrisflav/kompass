@@ -33,6 +33,7 @@ import {
   isExcursionOptionKind,
   useExcursionOptions,
 } from "./ExcursionOptions";
+import { ExcursionTextBlockLists } from "./ExcursionTextBlocks";
 
 type ActivityCategoryOut = components["schemas"]["ActivityCategoryOut"];
 type ActivityCategoryUpdate = components["schemas"]["ActivityCategoryUpdate"];
@@ -155,7 +156,12 @@ export function CategoriesPage() {
                 {
                   id: "website",
                   label: "Webseite",
-                  content: <ExcursionOptionLists query={optionsQuery} />,
+                  content: (
+                    <>
+                      <ExcursionOptionLists query={optionsQuery} />
+                      <ExcursionTextBlockLists />
+                    </>
+                  ),
                 },
               ]
             : []),

@@ -28,6 +28,13 @@ Zuerst wählst du, um welches Angebot es sich handelt:
 - *Führungstour*: Die Leitung trägt die volle Verantwortung.
 - *Veranstaltung*: alles ohne Tour, etwa ein Vortrag oder ein Treffen.
 
+Wiederholst du eine frühere Ausfahrt, wählst du stattdessen *Bestehende duplizieren* und suchst sie
+heraus; auf der Seite einer Ausfahrt geht das auch mit *Duplizieren*. Die Kopie übernimmt die
+Beschreibung, Gruppen, Sportart und Details. Termin, Veranstaltungsort oder Stützpunkt, Zielort,
+Preise, Treffpunkt, Anreise und Vorbesprechung trägst du neu ein, und leiten wirst zunächst nur du.
+Teilnehmer\*innen, Genehmigung, LJP-Antrag und Abrechnung werden nicht kopiert. Brichst du die
+Kopie ab, bevor du sie speicherst, wird sie wieder verworfen.
+
 Danach beschreibst du die Ausfahrt so, wie sie auf der Webseite erscheinen soll, in drei Schritten:
 *Ausschreibung*, *Details* (nur bei Kursen und Touren) und *Organisation & Anmeldung*. Mit \* markierte
 Felder sind Pflicht; der nächste Schritt öffnet sich, sobald der vorige vollständig ist. Für Saison und
@@ -52,6 +59,11 @@ hinterlegen.
 
 In der Ausschreibung wählst du entweder einen dieser Veranstaltungsorte, dann übernimmt der Kompass
 PLZ und Ort von dort, oder du trägst einen eigenen Stützpunkt ein.
+
+Für Voraussetzungen, Ausrüstung, Preise und Anreisehinweise kann deine Sektion dort außerdem
+*Textbausteine* anlegen. Unter dem Feld erscheint für jeden Baustein ein Knopf, der den Text ans
+Feld anhängt; danach kannst du ihn anpassen. Ist ein Baustein als *Pflicht* markiert, muss er
+unverändert im Feld stehen, bevor du die Ausfahrt anbieten kannst.
 
 .. _crisis-intervention-list:
 

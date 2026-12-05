@@ -4207,6 +4207,25 @@ a.tab {
   color: var(--on-accent);
 }
 
+/* The text blocks below a long text field, each a button that appends it. */
+.text-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.text-block-required {
+  margin-left: 0.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--nord);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

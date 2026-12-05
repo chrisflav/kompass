@@ -16,6 +16,7 @@ from django.db.models import Prefetch
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import ExcursionOption
+from members.models import ExcursionTextBlock
 from members.models import Freizeit
 from members.models import Group
 from members.models import InvitationToGroup
@@ -1291,6 +1292,49 @@ class ExcursionOptionOrder(Schema):
     """The entries of one list, in their new order."""
 
     kind: str
+    ids: list[int]
+
+
+class ExcursionTextBlockOut(ModelSchema):
+    """A ready-made text for one of an excursion's long text fields."""
+
+    id: int
+
+    class Meta:
+        model = ExcursionTextBlock
+        fields = [
+            "field",
+            "title",
+            "text",
+            "required",
+            "position",
+            "active",
+        ]
+
+
+class ExcursionTextBlockCreate(Schema):
+    """A new block; it goes to the end of its field's blocks."""
+
+    field: str
+    title: str
+    text: str
+    required: bool = False
+    active: bool = True
+
+
+class ExcursionTextBlockUpdate(Schema):
+    """Patch payload; the field a block belongs to does not change."""
+
+    title: str | None = None
+    text: str | None = None
+    required: bool | None = None
+    active: bool | None = None
+
+
+class ExcursionTextBlockOrder(Schema):
+    """The blocks of one field, in their new order."""
+
+    field: str
     ids: list[int]
 
 

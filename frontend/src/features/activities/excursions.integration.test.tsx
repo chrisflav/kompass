@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
 import {
   currentSearch,
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -128,6 +129,9 @@ const OPTIONS = [
   { id: 17, kind: "technique", name: "alt", position: 1, active: false },
 ];
 
+/** No text blocks unless a test brings its own. */
+const TEXT_BLOCKS: unknown[] = [];
+
 function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
     http.get(api("/api/members/excursions"), () => HttpResponse.json(rows)),
@@ -153,6 +157,7 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
       HttpResponse.json(ACTIVITY_CATEGORIES),
     ),
     http.get(api("/api/members/excursion-options"), () => HttpResponse.json(OPTIONS)),
+    http.get(api("/api/members/excursion-text-blocks"), () => HttpResponse.json(TEXT_BLOCKS)),
   );
 }
 
@@ -326,7 +331,13 @@ describe("activities — Ausfahrten list", () => {
     // The four offers, in the order the DAV explains them, each saying what it is.
     expect(
       [...document.querySelectorAll(".choice-card .choice-title")].map((t) => t.textContent),
-    ).toEqual(["Gemeinschaftstour", "Ausbildung", "Führungstour", "Veranstaltung"]);
+    ).toEqual([
+      "Gemeinschaftstour",
+      "Ausbildung",
+      "Führungstour",
+      "Veranstaltung",
+      "Bestehende duplizieren",
+    ]);
     expect(dialog.getByRole("button", { name: /^Veranstaltung.*Vortrag/ })).toBeInTheDocument();
     // An Ausbildung is a Kurs or a tour; that is asked next.
     await user.click(dialog.getByRole("button", { name: /^Ausbildung/ }));
@@ -386,6 +397,121 @@ describe("activities — Ausfahrten list", () => {
     await user.click(dialog.getByRole("button", { name: /^Ausbildung/ }));
     await user.click(dialog.getByRole("button", { name: "Zurück" }));
     expect(dialog.getByRole("button", { name: /^Führungstour/ })).toBeInTheDocument();
+  });
+
+  it("asks before cancelling a new excursion and then discards it", async () => {
+    listReturns();
+    server.use(
+      http.post(api("/api/members/excursions"), () =>
+        HttpResponse.json({ ...EXCURSION, kind: "event" }, { status: 201 }),
+      ),
+    );
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/excursions/3"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    detailReturns({ kind: "event" });
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const picker = within(await screen.findByRole("dialog"));
+    await user.click(picker.getByRole("button", { name: /^Veranstaltung/ }));
+    await screen.findByRole("button", { name: "Entwurf speichern" });
+
+    // Asked first; going on keeps the excursion and the form.
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    let dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Wirklich abbrechen\?/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Weiter bearbeiten" }));
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Entwurf speichern" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen und verwerfen" }));
+    expect(await screen.findByText("Neue Ausfahrt verworfen.")).toBeInTheDocument();
+    expect(deleted).toBe(true);
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/excursions"));
+  });
+
+  it("cancels the editing of a saved excursion without asking", async () => {
+    listReturns();
+    let patched = false;
+    server.use(
+      http.post(api("/api/members/excursions"), () =>
+        HttpResponse.json({ ...EXCURSION, kind: "event" }, { status: 201 }),
+      ),
+      http.patch(api("/api/members/excursions/3"), () => {
+        patched = true;
+        return HttpResponse.json({ ...EXCURSION, kind: "event" });
+      }),
+    );
+    detailReturns({ kind: "event" });
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const picker = within(await screen.findByRole("dialog"));
+    await user.click(picker.getByRole("button", { name: /^Veranstaltung/ }));
+    await user.click(await screen.findByRole("button", { name: "Entwurf speichern" }));
+    await waitFor(() => expect(patched).toBe(true));
+    // Saved once, it is no longer new: Abbrechen only leaves the editing.
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
+  });
+
+  it("duplicates an excursion found by its name and opens the copy for editing", async () => {
+    listReturns([
+      BRIEF,
+      { ...BRIEF, id: 4, code: "F25-07", name: "", date: "2025-07-01T08:00:00Z" },
+      { ...BRIEF, id: 5, name: "Sommerfahrt", date: "2025-08-01T08:00:00Z" },
+    ]);
+    let duplicated = 0;
+    server.use(
+      http.post(api("/api/members/excursions/:id/duplicate"), ({ params }) => {
+        duplicated = Number(params.id);
+        return HttpResponse.json(EXCURSION, { status: 201 });
+      }),
+    );
+    detailReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    let dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: /^Bestehende duplizieren/ }));
+    // Back to the offers, and in again.
+    await user.click(dialog.getByRole("button", { name: "Zurück" }));
+    await user.click(dialog.getByRole("button", { name: /^Bestehende duplizieren/ }));
+    expect(dialog.getByText(/Die Kopie übernimmt die Beschreibung/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Duplizieren" })).toBeDisabled();
+
+    expect(dialog.getByText("Ausfahrt suchen…")).toBeInTheDocument();
+    await user.click(document.querySelector(".modal .ss-trigger") as HTMLElement);
+    // Newest first; one without a name goes by its code.
+    expect(
+      [...document.querySelectorAll(".ms-options .ms-opt")].map((o) => o.textContent),
+    ).toEqual(["Skifreizeit (14.2.2026)", "Sommerfahrt (1.8.2025)", "F25-07 (1.7.2025)"]);
+    await user.type(document.querySelector(".ms-search") as HTMLElement, "sommer");
+    await user.click(screen.getByRole("button", { name: "Sommerfahrt (1.8.2025)" }));
+    await user.click(dialog.getByRole("button", { name: "Duplizieren" }));
+
+    await waitFor(() => expect(duplicated).toBe(5));
+    expect(await screen.findByText("Ausfahrt dupliziert.")).toBeInTheDocument();
+    // The copy opens like a new excursion: cancelling asks and discards it.
+    await user.click(await screen.findByRole("button", { name: "Abbrechen" }));
+    dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Wirklich abbrechen\?/)).toBeInTheDocument();
+  });
+
+  it("closes the duplicate step on Abbrechen", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: /^Bestehende duplizieren/ }));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("creates an excursion without a leader for an account without a member", async () => {
@@ -801,6 +927,39 @@ describe("activities — Ausfahrt detail", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Ausfahrt gelöscht.")).toBeInTheDocument();
+  });
+
+  it("duplicates the open excursion and opens the copy", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/excursions/3/duplicate"), () =>
+        HttpResponse.json({ ...EXCURSION, id: 9 }, { status: 201 }),
+      ),
+      http.get(api("/api/members/excursions/9"), () => HttpResponse.json({ ...EXCURSION, id: 9 })),
+      http.get(api("/api/members/excursions/9/participants"), () => HttpResponse.json([])),
+      http.get(api("/api/members/excursions/9/ljp-proposal"), () =>
+        HttpResponse.json({ detail: "Kein LJP-Antrag" }, { status: 404 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Duplizieren" }));
+    expect(await screen.findByText("Ausfahrt dupliziert.")).toBeInTheDocument();
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/excursions/9"));
+    // In edit mode, as a new excursion.
+    expect(await screen.findByRole("button", { name: "Abbrechen" })).toBeInTheDocument();
+  });
+
+  it("shows a refused duplicate", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/excursions/3/duplicate"), () =>
+        HttpResponse.json({ detail: "Keine Berechtigung." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Duplizieren" }));
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+    expect(currentUrl()).toBe("/kompass/excursions/3");
   });
 
   it("hides the delete button without the permission", async () => {
@@ -2121,6 +2280,67 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     expect(openPanel().getByText("Max. Teilnehmerzahl *")).toBeInTheDocument();
   });
 
+  it("inserts text blocks and offers only with the required ones unchanged", async () => {
+    const block = (over: Record<string, unknown>) => ({
+      field: "prices",
+      text: "",
+      required: false,
+      position: 0,
+      active: true,
+      ...over,
+    });
+    detailReturns({ kind: "event", max_participants: 12, prices: "", meeting_point: "Halle" });
+    server.use(
+      http.get(api("/api/members/excursion-text-blocks"), () =>
+        HttpResponse.json([
+          block({ id: 1, title: "Mitgliedspreise", text: "Mitglieder 10 €", required: true }),
+          block({ id: 2, field: "travel_notes", title: "Bahn", text: "Mit der S-Bahn." }),
+          block({ id: 4, field: "travel_notes", title: "Alt", active: false }),
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Organisation & Anmeldung" }));
+    const area = (label: string) =>
+      openPanel().getByText(label).closest(".detail-row")!.querySelector("textarea")!;
+    expect(
+      openPanel().getByText(/fehlt noch: Preise, Preise: „Mitgliedspreise“\./),
+    ).toBeInTheDocument();
+    // Only the active blocks are offered.
+    expect(
+      openPanel().getByRole("button", { name: "Textbaustein einfügen: Bahn" }),
+    ).toBeInTheDocument();
+    expect(openPanel().queryByRole("button", { name: /Alt/ })).not.toBeInTheDocument();
+
+    await user.click(
+      openPanel().getByRole("button", { name: "Textbaustein einfügen: Mitgliedspreise" }),
+    );
+    expect(area("Preise *")).toHaveValue("Mitglieder 10 €");
+    expect(
+      openPanel().queryByRole("button", { name: /Mitgliedspreise/ }),
+    ).not.toBeInTheDocument();
+    expect(openPanel().queryByText(/fehlt noch/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anbieten" })).toBeInTheDocument();
+
+    // A block that is not required may be changed once it is in.
+    await user.type(area("Anreisehinweise"), "Treffpunkt Gleis 1.");
+    await user.click(openPanel().getByRole("button", { name: "Textbaustein einfügen: Bahn" }));
+    expect(area("Anreisehinweise")).toHaveValue("Treffpunkt Gleis 1.\n\nMit der S-Bahn.");
+    await user.type(area("Anreisehinweise"), " Ab 8 Uhr.");
+    expect(screen.getByRole("button", { name: "Anbieten" })).toBeInTheDocument();
+
+    // A required one has to stay as it is; added text around it is fine.
+    await user.type(area("Preise *"), " Kinder frei.");
+    expect(screen.getByRole("button", { name: "Anbieten" })).toBeInTheDocument();
+    await user.clear(area("Preise *"));
+    await user.type(area("Preise *"), "Mitglieder 12 €");
+    expect(
+      openPanel().getByText(/fehlt noch: Preise: „Mitgliedspreise“\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entwurf speichern" })).toBeInTheDocument();
+  });
+
   it("goes straight from the Ausschreibung to the organisation for a Veranstaltung", async () => {
     detailReturns({ kind: "event", activity: [] });
     renderRoute("/kompass/excursions/3");
@@ -2218,6 +2438,12 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     expect(
       openPanel().getByText("PLZ / Ort aus dem Veranstaltungsort: 70376 Stuttgart"),
     ).toBeInTheDocument();
+    // Back to an own Stützpunkt, the place stays there to be changed.
+    await user.click(choice());
+    await user.click(dropdown().getByRole("button", { name: "Eigener Stützpunkt …" }));
+    expect(openPanel().getByLabelText("Ort")).toHaveValue("Stuttgart");
+    await user.click(choice());
+    await user.click(dropdown().getByRole("button", { name: "Kletterhalle" }));
     await user.click(screen.getByRole("button", { name: /speichern|Webseite aktualisieren/i }));
 
     await waitFor(() => expect(sent.body).not.toBeNull());

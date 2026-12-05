@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from members.models import ActivityCategory
 from members.models import ExcursionOption
+from members.models import ExcursionTextBlock
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import NewMemberOnList
@@ -279,7 +280,9 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
         self.assertEqual(r.status_code, 422, r.content)
 
     def test_a_sport_may_be_free_text(self):
-        excursion = Freizeit.objects.create(name="Slack", difficulty=1, tour_type=GEMEINSCHAFTS_TOUR)
+        excursion = Freizeit.objects.create(
+            name="Slack", difficulty=1, tour_type=GEMEINSCHAFTS_TOUR
+        )
         url = "{}/{}".format(self.URL, excursion.pk)
         headers = self.auth("change_global_freizeit", "view_global_freizeit")
         r = self.patch(url, {"activity_ids": [], "sport_text": "Slackline"}, **headers)
@@ -385,6 +388,95 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
         )
         self.assertEqual(r.json()["detail"][0], message)
         self.assertTrue(ExcursionOption.objects.filter(pk=venue.pk).exists())
+
+
+class ExcursionTextBlocksApiTestCase(TestCase):
+    """The text blocks for Voraussetzungen, Ausrüstung, Preise, Anreisehinweise."""
+
+    BLOCKS = "/api/members/excursion-text-blocks"
+    PRICES = ExcursionTextBlock.PRICES
+
+    setUp = ExcursionOptionsApiTestCase.setUp
+    auth = ExcursionOptionsApiTestCase.auth
+    post = ExcursionOptionsApiTestCase.post
+    patch = ExcursionOptionsApiTestCase.patch
+
+    def block(self, title, **fields):
+        fields.setdefault("field", self.PRICES)
+        return ExcursionTextBlock.objects.create(title=title, text=title + " text", **fields)
+
+    def test_list_is_open_to_everyone_signed_in(self):
+        self.block("Kinder", position=1)
+        self.block("Mitglieder", position=0)
+        r = self.client.get(self.BLOCKS, **self.auth())
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([b["title"] for b in r.json()], ["Mitglieder", "Kinder"])
+        self.assertEqual(str(ExcursionTextBlock(title="Mitglieder")), "Mitglieder")
+
+    def test_create_goes_to_the_end_of_its_field(self):
+        headers = self.auth("add_excursionoption")
+        payload = {
+            "field": self.PRICES,
+            "title": " Mitglieder ",
+            "text": " 10 € ",
+            "required": True,
+        }
+        r = self.post(self.BLOCKS, payload, **headers)
+        self.assertEqual(r.status_code, 201, r.content)
+        body = r.json()
+        self.assertEqual((body["title"], body["text"], body["position"]), ("Mitglieder", "10 €", 0))
+        self.assertEqual((body["required"], body["active"]), (True, True))
+        r = self.post(
+            self.BLOCKS, {"field": self.PRICES, "title": "Kinder", "text": "frei"}, **headers
+        )
+        self.assertEqual(r.json()["position"], 1)
+        # The same title twice in one field, an unknown field and an empty text are refused.
+        for refused in (
+            {"field": self.PRICES, "title": "Kinder", "text": "x"},
+            {"field": "colour", "title": "Rot", "text": "x"},
+            {"field": self.PRICES, "title": "Leer", "text": "  "},
+        ):
+            self.assertEqual(self.post(self.BLOCKS, refused, **headers).status_code, 422)
+
+    def test_change_order_and_delete(self):
+        first = self.block("Mitglieder", position=0)
+        second = self.block("Kinder", position=1)
+        headers = self.auth("change_excursionoption", "delete_excursionoption")
+
+        r = self.patch(
+            "{}/{}".format(self.BLOCKS, first.pk),
+            {"title": " Mitgliedspreise ", "text": "12 € ", "active": False},
+            **headers,
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        first.refresh_from_db()
+        self.assertEqual(
+            (first.title, first.text, first.active), ("Mitgliedspreise", "12 €", False)
+        )
+        r = self.patch("{}/{}".format(self.BLOCKS, first.pk), {"required": True}, **headers)
+        self.assertTrue(r.json()["required"])
+
+        order = "{}/order".format(self.BLOCKS)
+        r = self.post(order, {"field": self.PRICES, "ids": [second.pk, first.pk]}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([b["title"] for b in r.json()], ["Kinder", "Mitgliedspreise"])
+        r = self.post(order, {"field": self.PRICES, "ids": [second.pk]}, **headers)
+        self.assertEqual(r.status_code, 422, r.content)
+
+        r = self.client.delete("{}/{}".format(self.BLOCKS, first.pk), **headers)
+        self.assertEqual(r.status_code, 204, r.content)
+        self.assertFalse(ExcursionTextBlock.objects.filter(pk=first.pk).exists())
+
+    def test_changes_need_the_list_permissions(self):
+        block = self.block("Mitglieder")
+        headers = self.auth("view_excursionoption")
+        url = "{}/{}".format(self.BLOCKS, block.pk)
+        payload = {"field": self.PRICES, "title": "Neu", "text": "x"}
+        self.assertEqual(self.post(self.BLOCKS, payload, **headers).status_code, 403)
+        self.assertEqual(self.patch(url, {"title": "x"}, **headers).status_code, 403)
+        order = {"field": self.PRICES, "ids": [block.pk]}
+        self.assertEqual(self.post(self.BLOCKS + "/order", order, **headers).status_code, 403)
+        self.assertEqual(self.client.delete(url, **headers).status_code, 403)
 
 
 class DavValuesTestCase(TestCase):
