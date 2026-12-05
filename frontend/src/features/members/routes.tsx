@@ -1892,6 +1892,10 @@ function TrainingsInline({
   );
   const categories = useTrainingCategories();
   const [adding, setAdding] = useState<TrainingData | null>(null);
+  // Participated / passed are read-only without this permission, as in the
+  // admin inline (field_change_permissions); the API refuses them.
+  const { can } = usePermissions();
+  const mayManageSuccess = can("members.manage_success_trainings");
 
   const serverRows = (query.data ?? []).map((t) => ({
     id: t.id,
@@ -1916,8 +1920,7 @@ function TrainingsInline({
         body: {
           title: d.title,
           date: d.date || null,
-          participated: d.participated,
-          passed: d.passed,
+          ...(mayManageSuccess && { participated: d.participated, passed: d.passed }),
         },
       }),
     remove: (id) => removeM.mutateAsync(id),
@@ -1980,7 +1983,7 @@ function TrainingsInline({
           {
             header: "Teilgenommen",
             cell: (row) =>
-              editing ? (
+              editing && mayManageSuccess ? (
                 <input
                   type="checkbox"
                   checked={row.data.participated}
@@ -1993,7 +1996,7 @@ function TrainingsInline({
           {
             header: "Bestanden",
             cell: (row) =>
-              editing ? (
+              editing && mayManageSuccess ? (
                 <input
                   type="checkbox"
                   checked={row.data.passed}

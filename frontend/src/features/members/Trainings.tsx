@@ -326,6 +326,9 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
   );
 
   const toast = useToast();
+  // The success status is read-only without this permission (admin parity:
+  // TrainingOnMemberInline.field_change_permissions); the API refuses it.
+  const mayManageSuccess = can("members.manage_success_trainings");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => makeDraft(training));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -419,25 +422,25 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
       label: "Teilgenommen",
       value: boolBadge(training.participated),
       field: "participated",
-      edit: (
+      edit: mayManageSuccess ? (
         <input
           type="checkbox"
           checked={form.participated}
           onChange={(e) => setForm({ ...form, participated: e.target.checked })}
         />
-      ),
+      ) : undefined,
     },
     {
       label: "Bestanden",
       value: boolBadge(training.passed),
       field: "passed",
-      edit: (
+      edit: mayManageSuccess ? (
         <input
           type="checkbox"
           checked={form.passed}
           onChange={(e) => setForm({ ...form, passed: e.target.checked })}
         />
-      ),
+      ) : undefined,
     },
     {
       label: "Kommentar",
@@ -470,8 +473,7 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
         mutation.mutate({
           title: form.title,
           comments: form.comments,
-          participated: form.participated,
-          passed: form.passed,
+          ...(mayManageSuccess && { participated: form.participated, passed: form.passed }),
           date: form.date || null,
           category_id: form.category_id ? Number(form.category_id) : null,
           activity_ids: form.activity_ids,

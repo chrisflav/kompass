@@ -289,6 +289,9 @@ export interface paths {
         /**
          * Create Training
          * @description Create a training record (``members.add_global_membertraining``).
+         *
+         *     Setting ``participated``/``passed`` additionally needs
+         *     ``members.manage_success_trainings``.
          */
         post: operations["members_api_router_create_training"];
         delete?: never;
@@ -332,7 +335,9 @@ export interface paths {
          *
          *     Like :func:`retrieve_training`, ``MemberTraining``'s rules_permissions are
          *     evaluated against the owning ``Member``, so authorize ``change`` against
-         *     ``training.member``.
+         *     ``training.member`` — and, when ``member_id`` moves the training to someone
+         *     else, against that member too. ``participated``/``passed`` additionally need
+         *     ``members.manage_success_trainings``.
          */
         patch: operations["members_api_router_update_training"];
         trace?: never;

@@ -463,11 +463,28 @@ def list_trainings(request, member: int | None = None):
     return scope_queryset(request.user, queryset, model=MemberTraining)
 
 
+# The success status of a training. The admin's ``TrainingOnMemberInline`` made
+# these read-only without ``members.manage_success_trainings``
+# (``field_change_permissions``), so a member cannot mark their own training as
+# attended or passed; supplying them without that permission is refused.
+TRAINING_SUCCESS_FIELDS = ("participated", "passed")
+
+
+def _authorize_training_success(request, data):
+    if any(field in data for field in TRAINING_SUCCESS_FIELDS):
+        authorize(request, "members.manage_success_trainings")
+
+
 @router.post("/trainings", response={201: TrainingOut})
 def create_training(request, payload: MemberTrainingCreate):
-    """Create a training record (``members.add_global_membertraining``)."""
+    """Create a training record (``members.add_global_membertraining``).
+
+    Setting ``participated``/``passed`` additionally needs
+    ``members.manage_success_trainings``.
+    """
     authorize(request, "members.add_global_membertraining")
     data = payload.dict(exclude_unset=True)
+    _authorize_training_success(request, data)
     member_id = data.pop("member_id")
     category_id = data.pop("category_id")
     activity_ids = data.pop("activity_ids", [])
@@ -500,11 +517,19 @@ def update_training(request, training_id: int, payload: MemberTrainingUpdate):
 
     Like :func:`retrieve_training`, ``MemberTraining``'s rules_permissions are
     evaluated against the owning ``Member``, so authorize ``change`` against
-    ``training.member``.
+    ``training.member`` — and, when ``member_id`` moves the training to someone
+    else, against that member too. ``participated``/``passed`` additionally need
+    ``members.manage_success_trainings``.
     """
     training = get_object_or_404(MemberTraining, pk=training_id)
     authorize(request, "members.change_obj_membertraining", training.member)
     data = payload.dict(exclude_unset=True)
+    _authorize_training_success(request, data)
+    if data.get("member_id") not in (None, training.member_id):
+        # An unknown id is left to ``partial_clean`` below (422).
+        target = Member.all_objects.filter(pk=data["member_id"]).first()
+        if target is not None:
+            authorize(request, "members.change_obj_membertraining", target)
     changed = set_scalar_fields(
         training, data, ("title", "comments", "participated", "passed", "date")
     )

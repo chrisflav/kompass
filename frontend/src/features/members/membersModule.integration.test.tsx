@@ -927,6 +927,7 @@ describe("member detail — uploads and actions", () => {
   });
 
   it("edits and removes an existing training on save", async () => {
+    useMe({ permissions: ["members.manage_success_trainings"] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     let deleted = false;
@@ -986,6 +987,49 @@ describe("member detail — uploads and actions", () => {
     await user.click(await screen.findByRole("button", { name: "Entfernen" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("keeps a training's success status read-only without manage_success_trainings", async () => {
+    useMe({ permissions: [] });
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/trainings"), () =>
+        HttpResponse.json([
+          {
+            id: 5,
+            member_id: 42,
+            title: "Trainer C",
+            date: "2026-03-01",
+            participated: false,
+            passed: false,
+            category_name: "Grundkurs",
+            category_id: 1,
+            certificate: null,
+          },
+        ]),
+      ),
+      http.patch(api("/api/members/42"), () => HttpResponse.json(MEMBER)),
+      http.patch(api("/api/members/trainings/5"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 5 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Ausbildungen" }));
+
+    const title = await screen.findByDisplayValue("Trainer C");
+    expect(
+      screen.queryAllByRole("checkbox").filter((c) => c.closest(".tab-panel:not([hidden])")),
+    ).toHaveLength(0);
+    await user.type(title, "+");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ title: "Trainer C+" });
+    expect(patched).not.toHaveProperty("participated");
+    expect(patched).not.toHaveProperty("passed");
   });
 
   it("uploads a training certificate and opens an existing one", async () => {
