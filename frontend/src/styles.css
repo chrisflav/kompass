@@ -2021,7 +2021,8 @@ a:focus-visible,
 .th-sort:focus-visible,
 .ss-trigger:focus-visible,
 .ms-toggle:focus-visible,
-.ms-opt:focus-visible {
+.ms-opt:focus-visible,
+.suggestion-chip:focus-visible {
   outline: 2px solid var(--fels);
   outline-offset: 2px;
   border-radius: 6px;
@@ -4159,11 +4160,51 @@ a.tab {
   cursor: pointer;
 }
 
-.link-button.suggestion {
-  display: block;
-  margin-top: 0.3rem;
+/* A field with a value the Kompass proposes: the field, and next to it the
+   proposal; below it when there is no room. */
+.with-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.with-suggestion > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.85rem;
-  text-align: left;
+}
+
+.suggestion-label {
+  color: var(--muted);
+}
+
+/* A button, not a link: framed, on the light accent, stronger on hover. */
+.suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-weak);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.suggestion-chip:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .mono {
@@ -4267,6 +4308,25 @@ a.tab {
   display: grid;
   grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
   gap: 0.5rem 0.75rem;
+}
+
+/* Veranstaltungsort or Stützpunkt: the choice, then where it is. */
+.place-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Numbers that are typed: no spin arrows. */
+input.no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input.no-spin::-webkit-outer-spin-button,
+input.no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .termin {

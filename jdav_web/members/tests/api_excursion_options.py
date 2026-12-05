@@ -14,6 +14,7 @@ from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from members.models import ActivityCategory
 from members.models import ExcursionOption
 from members.models import Freizeit
@@ -134,6 +135,26 @@ class ExcursionOptionsApiTestCase(TestCase):
         option.refresh_from_db()
         self.assertEqual((option.name, option.active, option.kind), ("einfach", False, TECHNIQUE))
 
+    def test_a_venue_keeps_its_postcode_and_place(self):
+        headers = self.auth("add_excursionoption", "change_excursionoption")
+        r = self.post(
+            URL,
+            {
+                "kind": ExcursionOption.VENUE,
+                "name": "Kletterzentrum",
+                "place": " Stuttgart ",
+                "postcode": "70376",
+            },
+            **headers,
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual((r.json()["place"], r.json()["postcode"]), ("Stuttgart", "70376"))
+
+        r = self.patch("{}/{}".format(URL, r.json()["id"]), {"place": "Bad Cannstatt"}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        option = ExcursionOption.objects.get(name="Kletterzentrum")
+        self.assertEqual((option.place, option.postcode), ("Bad Cannstatt", "70376"))
+
     def test_update_needs_permission(self):
         option = ExcursionOption.objects.create(kind=TECHNIQUE, name="leicht")
         headers = self.auth("view_excursionoption")
@@ -207,7 +228,7 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
                 "season_id": season.pk,
                 "course_goal": "**Sicher** vorsteigen",
                 "max_participants": 8,
-                "elevation_gain": 350.5,
+                "elevation_gain": 350,
                 "public_transport": True,
             },
             **headers,
@@ -218,7 +239,7 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
         self.assertEqual(body["course_level_id"], level.pk)
         self.assertEqual(body["season_id"], season.pk)
         self.assertIsNone(body["technique_id"])
-        self.assertEqual(body["elevation_gain"], 350.5)
+        self.assertEqual(body["elevation_gain"], 350)
         self.assertIsNone(body["distance"])
         self.assertEqual(body["with_time"], False)
         self.assertEqual(body["public_transport"], True)
@@ -256,6 +277,19 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
         self.assertEqual(excursion.get_ljp_activity_category(), "Theorie")
         r = self.patch(url, {"ljp_category": "Radfahren"}, **headers)
         self.assertEqual(r.status_code, 422, r.content)
+
+    def test_a_sport_may_be_free_text(self):
+        excursion = Freizeit.objects.create(name="Slack", difficulty=1, tour_type=GEMEINSCHAFTS_TOUR)
+        url = "{}/{}".format(self.URL, excursion.pk)
+        headers = self.auth("change_global_freizeit", "view_global_freizeit")
+        r = self.patch(url, {"activity_ids": [], "sport_text": "Slackline"}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["sport_text"], "Slackline")
+        excursion.refresh_from_db()
+        # Without a category of its own, a free-text sport counts as Sonstiges.
+        self.assertEqual(excursion.get_ljp_activity_category(), "Sonstiges")
+        excursion.ljp_category = "Theorie"
+        self.assertEqual(excursion.get_ljp_activity_category(), "Theorie")
 
     def test_a_draft_may_leave_the_place_open(self):
         excursion = Freizeit.objects.create(
@@ -345,7 +379,11 @@ class ExcursionAnnouncementApiTestCase(ExcursionOptionsApiTestCase):
             **self.auth("delete_excursionoption"),
         )
         self.assertEqual(r.status_code, 422, r.content)
-        self.assertIn("Deactivate it instead", r.json()["detail"][0])
+        # In whatever language the API answers in.
+        message = _(
+            "Excursions still use this entry. Deactivate it instead, so it is no longer offered."
+        )
+        self.assertEqual(r.json()["detail"][0], message)
         self.assertTrue(ExcursionOption.objects.filter(pk=venue.pk).exists())
 
 

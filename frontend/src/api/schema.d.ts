@@ -937,7 +937,7 @@ export interface paths {
         head?: never;
         /**
          * Update Excursion Option
-         * @description Rename an entry or switch it on or off (``members.change_excursionoption``).
+         * @description Rename an entry, change a venue's place, or switch it on or off (``members.change_excursionoption``).
          */
         patch: operations["members_api_router_update_excursion_option"];
         trace?: never;
@@ -5317,6 +5317,11 @@ export interface components {
              */
             date_text: string | null;
             /**
+             * Other sport
+             * @default
+             */
+            sport_text: string | null;
+            /**
              * LJP category
              * @description For the LJP application. Suggested from the sport, can be changed.
              * @default
@@ -5470,6 +5475,8 @@ export interface components {
             with_time?: boolean | null;
             /** Date Text */
             date_text?: string | null;
+            /** Sport Text */
+            sport_text?: string | null;
             /** Ljp Category */
             ljp_category?: string | null;
             /** Elevation Gain */
@@ -5558,6 +5565,8 @@ export interface components {
             with_time?: boolean | null;
             /** Date Text */
             date_text?: string | null;
+            /** Sport Text */
+            sport_text?: string | null;
             /** Ljp Category */
             ljp_category?: string | null;
             /** Elevation Gain */
@@ -6478,6 +6487,16 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Place
+             * @default
+             */
+            place: string | null;
+            /**
+             * Postcode
+             * @default
+             */
+            postcode: string | null;
+            /**
              * Position
              * @description Entries are offered in this order.
              * @default 0
@@ -6499,6 +6518,16 @@ export interface components {
             kind: string;
             /** Name */
             name: string;
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            /**
+             * Postcode
+             * @default
+             */
+            postcode: string;
             /**
              * Active
              * @default true
@@ -6522,6 +6551,10 @@ export interface components {
         ExcursionOptionUpdate: {
             /** Name */
             name?: string | null;
+            /** Place */
+            place?: string | null;
+            /** Postcode */
+            postcode?: string | null;
             /** Active */
             active?: boolean | null;
         };

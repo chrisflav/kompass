@@ -618,6 +618,9 @@ msgstr "Theorie"
 msgid "others"
 msgstr "Sonstiges"
 
+msgid "Other sport"
+msgstr "Andere Sportart"
+
 msgid "LJP category"
 msgstr "LJP Spielart"
 

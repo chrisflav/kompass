@@ -32,6 +32,10 @@ class ExcursionOption(models.Model):
     position = models.PositiveIntegerField(
         _("Position"), default=0, help_text=_("Entries are offered in this order.")
     )
+    # Only for the Orte: chosen as an excursion's venue, they fill in its
+    # place and postcode.
+    place = models.CharField(_("Place"), max_length=50, blank=True, default="")
+    postcode = models.CharField(_("Postcode"), max_length=30, blank=True, default="")
     active = models.BooleanField(
         _("Active"),
         default=True,

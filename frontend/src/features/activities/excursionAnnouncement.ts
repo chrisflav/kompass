@@ -121,6 +121,10 @@ interface FieldRule {
   kinds: ExcursionKind[];
   /** The kinds for which it has to be filled before the next step opens. */
   required: ExcursionKind[];
+  /** Another form field that fills it as well, e.g. a free text instead of a choice. */
+  orField?: string;
+  /** Asked for an excursion from before the kinds, which has no Details step. */
+  withoutKind?: boolean;
 }
 
 /** Keyed by the form's field names. */
@@ -129,24 +133,37 @@ export const ANNOUNCEMENT_FIELDS: Record<string, FieldRule> = {
   kind: { label: "Art", step: "announcement", kinds: ALL, required: ALL },
   name: { label: "Titel", step: "announcement", kinds: ALL, required: ALL },
   subtitle: { label: "Untertitel", step: "announcement", kinds: ALL, required: [] },
-  activity_ids: { label: "Sportart", step: "announcement", kinds: ALL, required: TRIPS },
   course_level_id: {
     label: "Kursstufe",
     step: "announcement",
     kinds: ["course"],
     required: ["course"],
   },
-  technique_id: { label: "Technik", step: "announcement", kinds: ["tour"], required: [] },
-  fitness_id: { label: "Kondition", step: "announcement", kinds: ["tour"], required: [] },
   date: { label: "Termin", step: "announcement", kinds: ALL, required: ALL },
   date_text: { label: "Alternativer Termintext", step: "announcement", kinds: ALL, required: [] },
   venue_id: { label: "Veranstaltungsort", step: "announcement", kinds: ALL, required: [] },
-  place: { label: "Stützpunkt / Ort", step: "announcement", kinds: ALL, required: ALL },
+  place: {
+    label: "Veranstaltungsort oder Stützpunkt",
+    step: "announcement",
+    kinds: ALL,
+    required: ALL,
+  },
   destination: { label: "Zielort(e)", step: "announcement", kinds: ALL, required: [] },
   group_ids: { label: "Gruppen", step: "announcement", kinds: ALL, required: ALL },
   jugendleiter_ids: { label: "Leitung", step: "announcement", kinds: ALL, required: ALL },
   description: { label: "Beschreibung", step: "announcement", kinds: ALL, required: ALL },
-  // Details
+  // Details. A Veranstaltung has no sport; the sport is either one of the
+  // activity categories or a free text.
+  activity_ids: {
+    label: "Sportart",
+    step: "details",
+    kinds: TRIPS,
+    required: TRIPS,
+    orField: "sport_text",
+    withoutKind: true,
+  },
+  technique_id: { label: "Technik", step: "details", kinds: ["tour"], required: [] },
+  fitness_id: { label: "Kondition", step: "details", kinds: ["tour"], required: [] },
   season_id: { label: "Saison/Programm", step: "details", kinds: TRIPS, required: TRIPS },
   event_type_id: { label: "Eventart", step: "details", kinds: TRIPS, required: [] },
   elevation_gain: {
@@ -198,7 +215,8 @@ export function shows(field: string, kind: string): boolean {
   // A field outside the announcement (Code, Stützpunkt, …) shows for every kind.
   if (!rule) return true;
   const k = asKind(kind);
-  return k === null ? rule.kinds.length === ALL.length : rule.kinds.includes(k);
+  if (k === null) return rule.kinds.length === ALL.length || rule.withoutKind === true;
+  return rule.kinds.includes(k);
 }
 
 /** Whether `field` has to be filled for an excursion of `kind`. */
@@ -224,7 +242,9 @@ function filled(value: unknown): boolean {
 export function missingIn(step: StepId, kind: string, values: Record<string, unknown>): string[] {
   return Object.entries(ANNOUNCEMENT_FIELDS)
     .filter(([field, rule]) => rule.step === step && isRequired(field, kind))
-    .filter(([field]) => !filled(values[field]))
+    .filter(
+      ([field, rule]) => !filled(values[field]) && !(rule.orField && filled(values[rule.orField])),
+    )
     .map(([, rule]) => rule.label);
 }
 
@@ -246,6 +266,9 @@ export function openSteps(kind: string, values: Record<string, unknown>): StepId
 }
 
 /* --- suggestions ---------------------------------------------------------- */
+
+/** The LJP category a sport given as free text suggests. */
+export const LJP_OTHER = "Sonstiges";
 
 /** The DAV's names for the entries a suggestion picks. */
 export const SEASON_SUMMER = "Sommer";
@@ -319,6 +342,7 @@ export function announcementDone(kind: string, values: Record<string, unknown>):
  */
 export const WEBSITE_FIELDS: string[] = [
   ...Object.keys(ANNOUNCEMENT_FIELDS),
+  "sport_text",
   "date_time",
   "end",
   "end_time",

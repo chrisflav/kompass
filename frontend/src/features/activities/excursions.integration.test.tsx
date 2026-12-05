@@ -115,7 +115,16 @@ const OPTIONS = [
   { id: 13, kind: "fitness", name: "gut", position: 0, active: true },
   { id: 14, kind: "season", name: "Sommer", position: 0, active: true },
   { id: 15, kind: "event_type", name: "Mehrtagestour", position: 0, active: true },
-  { id: 16, kind: "venue", name: "Kletterhalle", position: 0, active: true },
+  {
+    id: 16,
+    kind: "venue",
+    name: "Kletterhalle",
+    place: "Stuttgart",
+    postcode: "70376",
+    position: 0,
+    active: true,
+  },
+  { id: 18, kind: "venue", name: "Wiese", position: 1, active: true },
   { id: 17, kind: "technique", name: "alt", position: 1, active: false },
 ];
 
@@ -1768,8 +1777,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       "Sportart",
       "Termin",
       "Alternativer Termintext",
-      "Veranstaltungsort",
-      "Stützpunkt / Ort",
+      "Veranstaltungsort oder Stützpunkt",
       "Zielort(e)",
       "Gruppen",
       "Leitung",
@@ -1820,9 +1828,13 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Details" }));
     // 14. to 16. February: winter, and more than a weekend.
+    expect(openPanel().getAllByText("Vorschlag:")).toHaveLength(2);
+    expect(openPanel().getByText(/Winter übernehmen/)).toBeInTheDocument();
     await user.click(openPanel().getByRole("button", { name: "Vorschlag übernehmen: Winter" }));
     expect(selectOf("Saison/Programm *")).toHaveTextContent("Winter");
-    expect(openPanel().queryByText("Vorschlag übernehmen: Winter")).not.toBeInTheDocument();
+    expect(
+      openPanel().queryByRole("button", { name: "Vorschlag übernehmen: Winter" }),
+    ).not.toBeInTheDocument();
     await user.click(
       openPanel().getByRole("button", { name: "Vorschlag übernehmen: Mehrtagesevent" }),
     );
@@ -1834,7 +1846,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Details" }));
-    expect(openPanel().queryByText(/Vorschlag übernehmen/)).not.toBeInTheDocument();
+    expect(openPanel().queryByText("Vorschlag:")).not.toBeInTheDocument();
   });
 
   it("suggests the LJP category from the sport and lets it be changed", async () => {
@@ -1866,6 +1878,34 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     expect(patched).toMatchObject({ activity_ids: [2], ljp_category: "Theorie" });
   });
 
+  it("takes a sport as free text and suggests Sonstiges for the LJP", async () => {
+    detailReturns({ kind: "tour" });
+    const sent = patchCaptured();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    // The sport is asked in the Details, with Technik and Kondition.
+    expect(openPanel().queryByText(/Sportart/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    await user.click(selectOf("Sportart *"));
+    await user.click(dropdown().getByRole("button", { name: "Andere Sportart …" }));
+    await user.type(openPanel().getByPlaceholderText("Sportart"), "Slackline");
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    expect(sent.body).toMatchObject({
+      activity_ids: [],
+      sport_text: "Slackline",
+      ljp_category: "Sonstiges",
+    });
+  });
+
+  it("shows a sport given as free text", async () => {
+    detailReturns({ kind: "tour", activity: [], sport_text: "Slackline" });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Details" }));
+    expect(openPanel().getByText("Slackline")).toBeInTheDocument();
+  });
+
   it("asks the LJP-Sportart under the title and offers the excursion's title", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/excursions/3");
@@ -1880,7 +1920,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       openPanel().getByRole("button", { name: "Vorschlag übernehmen: Skifreizeit" }),
     );
     expect(openPanel().getByDisplayValue("Skifreizeit")).toBeInTheDocument();
-    expect(openPanel().queryByText(/Vorschlag übernehmen/)).not.toBeInTheDocument();
+    expect(openPanel().queryByText("Vorschlag:")).not.toBeInTheDocument();
   });
 
   it("shows the excursion's own LJP category", async () => {
@@ -2021,8 +2061,10 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     detailReturns({ kind: "event", place: "" });
     renderRoute("/kompass/excursions/3");
     await screen.findByRole("tab", { name: "Ausschreibung" });
-    expect(await openPanel().findByText("Stützpunkt / Ort *")).toBeInTheDocument();
-    expect(openPanel().getByText(/fehlt noch: Stützpunkt \/ Ort\./)).toBeInTheDocument();
+    expect(await openPanel().findByText("Veranstaltungsort oder Stützpunkt *")).toBeInTheDocument();
+    expect(
+      openPanel().getByText(/fehlt noch: Veranstaltungsort oder Stützpunkt\./),
+    ).toBeInTheDocument();
   });
 
   it("shows the booking status and a placeholder registration link", async () => {
@@ -2084,8 +2126,8 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     renderRoute("/kompass/excursions/3");
     await screen.findByRole("tab", { name: "Organisation & Anmeldung" });
     expect(screen.queryByRole("tab", { name: "Details" })).not.toBeInTheDocument();
-    // A Veranstaltung needs no sport.
-    expect(openPanel().getByText("Sportart")).toBeInTheDocument();
+    // A Veranstaltung has no sport.
+    expect(openPanel().queryByText(/Sportart/)).not.toBeInTheDocument();
   });
 
   it("opens the next step while editing, as the last missing field is filled", async () => {
@@ -2107,7 +2149,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
   it("offers a list's active entries and keeps an inactive one already chosen", async () => {
     detailReturns({ kind: "tour", technique_id: 17 });
     const { user } = renderRoute("/kompass/excursions/3");
-    await screen.findByRole("tab", { name: "Ausschreibung" });
+    await user.click(await screen.findByRole("tab", { name: "Details" }));
     expect(await openPanel().findByText("alt")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
@@ -2125,11 +2167,20 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
+    await user.click(screen.getByRole("tab", { name: "Details" }));
     await user.click(selectOf("Technik"));
     await user.click(dropdown().getByRole("button", { name: "mittel" }));
-    await user.click(screen.getByRole("tab", { name: "Details" }));
-    const [elevation, distance, duration] = openPanel().getAllByRole("spinbutton");
+    const [distance, duration] = openPanel().getAllByRole("spinbutton");
+    // Höhenmeter are whole metres: anything but digits is dropped.
+    const elevation = openPanel()
+      .getByText("Höhenmeter pro Etappe")
+      .closest(".detail-row")!
+      .querySelector("input") as HTMLInputElement;
+    expect(distance).toHaveClass("no-spin");
     await user.type(elevation, "1200.5");
+    expect(elevation).toHaveValue("12005");
+    await user.clear(elevation);
+    await user.type(elevation, "1200");
     await user.clear(distance);
     await user.type(duration, "4");
     await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
@@ -2139,13 +2190,38 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       kind: "tour",
       technique_id: 12,
       fitness_id: null,
-      elevation_gain: 1200.5,
+      elevation_gain: 1200,
       distance: null,
       stage_duration: 4,
       max_participants: null,
       public_transport: null,
       with_time: true,
     });
+  });
+
+  it("takes over the venue's postcode and place", async () => {
+    detailReturns({ kind: "event", place: "Tirol", postcode: "6020" });
+    const sent = patchCaptured();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    // Without a venue, the Stützpunkt is typed in.
+    const choice = () => selectOf("Veranstaltungsort oder Stützpunkt *");
+    expect(choice()).toHaveTextContent("Eigener Stützpunkt …");
+    // A venue without a place leaves the Stützpunkt as it is, to be typed.
+    await user.click(choice());
+    await user.click(dropdown().getByRole("button", { name: "Wiese" }));
+    expect(openPanel().getByLabelText("Ort")).toHaveValue("Tirol");
+    // A venue with a place brings it along instead.
+    await user.click(choice());
+    await user.click(dropdown().getByRole("button", { name: "Kletterhalle" }));
+    expect(openPanel().queryByLabelText("Ort")).not.toBeInTheDocument();
+    expect(
+      openPanel().getByText("PLZ / Ort aus dem Veranstaltungsort: 70376 Stuttgart"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /speichern|Webseite aktualisieren/i }));
+
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    expect(sent.body).toMatchObject({ venue_id: 16, place: "Stuttgart", postcode: "70376" });
   });
 
   it("stores a date without a time of day as the whole day", async () => {

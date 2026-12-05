@@ -410,7 +410,7 @@ class ExcursionOut(ModelSchema):
     venue_id: int | None = None
     season_id: int | None = None
     event_type_id: int | None = None
-    elevation_gain: float | None = None
+    elevation_gain: int | None = None
     distance: float | None = None
     stage_duration: float | None = None
 
@@ -433,6 +433,7 @@ class ExcursionOut(ModelSchema):
             "subtitle",
             "with_time",
             "date_text",
+            "sport_text",
             "ljp_category",
             "course_goal",
             "course_content",
@@ -510,8 +511,9 @@ class ExcursionUpdate(Schema):
     subtitle: str | None = None
     with_time: bool | None = None
     date_text: str | None = None
+    sport_text: str | None = None
     ljp_category: str | None = None
-    elevation_gain: float | None = None
+    elevation_gain: int | None = None
     distance: float | None = None
     stage_duration: float | None = None
     course_goal: str | None = None
@@ -552,6 +554,7 @@ EXCURSION_UPDATE_SCALAR_FIELDS = (
     "subtitle",
     "with_time",
     "date_text",
+    "sport_text",
     "ljp_category",
     "elevation_gain",
     "distance",
@@ -614,8 +617,9 @@ class ExcursionCreate(Schema):
     subtitle: str | None = None
     with_time: bool | None = None
     date_text: str | None = None
+    sport_text: str | None = None
     ljp_category: str | None = None
-    elevation_gain: float | None = None
+    elevation_gain: int | None = None
     distance: float | None = None
     stage_duration: float | None = None
     course_goal: str | None = None
@@ -1261,7 +1265,7 @@ class ExcursionOptionOut(ModelSchema):
 
     class Meta:
         model = ExcursionOption
-        fields = ["kind", "name", "position", "active"]
+        fields = ["kind", "name", "place", "postcode", "position", "active"]
 
 
 class ExcursionOptionCreate(Schema):
@@ -1269,6 +1273,8 @@ class ExcursionOptionCreate(Schema):
 
     kind: str
     name: str
+    place: str = ""
+    postcode: str = ""
     active: bool = True
 
 
@@ -1276,6 +1282,8 @@ class ExcursionOptionUpdate(Schema):
     """Patch payload; the list an entry belongs to does not change."""
 
     name: str | None = None
+    place: str | None = None
+    postcode: str | None = None
     active: bool | None = None
 
 

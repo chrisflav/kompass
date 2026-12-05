@@ -158,6 +158,11 @@ class Freizeit(CommonModel):
         default="",
         help_text=_("Shown on the website above the dates, e.g. for the school holidays."),
     )
+    # A sport that is not one of the activity categories; then the LJP
+    # category is suggested as Sonstiges.
+    sport_text = models.CharField(
+        verbose_name=_("Other sport"), max_length=50, blank=True, default=""
+    )
     ljp_category = models.CharField(
         verbose_name=_("LJP category"),
         choices=ActivityCategory.LJP_CATEGORIES,
@@ -170,8 +175,8 @@ class Freizeit(CommonModel):
     season = _option_field(ExcursionOption.SEASON, _("Season / programme"))
     event_type = _option_field(ExcursionOption.EVENT_TYPE, _("Event type"))
     # Per stage; empty means not given, which is not the same as zero.
-    elevation_gain = models.DecimalField(
-        verbose_name=_("Elevation gain (m)"), max_digits=6, decimal_places=1, null=True, blank=True
+    elevation_gain = models.PositiveIntegerField(
+        verbose_name=_("Elevation gain (m)"), null=True, blank=True
     )
     distance = models.DecimalField(
         verbose_name=_("Distance (km)"), max_digits=6, decimal_places=1, null=True, blank=True
@@ -661,11 +666,15 @@ class Freizeit(CommonModel):
     def get_ljp_activity_category(self):
         """
         The official LJP activity category associated with this excursion: the one
-        chosen for it, otherwise deduced from the `activity` field.
+        chosen for it, otherwise deduced from the `activity` field, or Sonstiges
+        for a sport given as free text.
         """
         if self.ljp_category:
             return self.ljp_category
-        return ", ".join([a.ljp_category for a in self.activity.all()])
+        categories = [a.ljp_category for a in self.activity.all()]
+        if not categories and self.sport_text:
+            return "Sonstiges"
+        return ", ".join(categories)
 
     @staticmethod
     def filter_queryset_by_permissions(member, queryset=None):

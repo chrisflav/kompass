@@ -33,6 +33,10 @@ Danach beschreibst du die Ausfahrt so, wie sie auf der Webseite erscheinen soll,
 Felder sind Pflicht; der nächste Schritt öffnet sich, sobald der vorige vollständig ist. Für Saison und
 Eventart macht der Kompass einen Vorschlag, den du mit einem Klick übernehmen kannst.
 
+Die Sportart wählst du in den *Details*, zusammen mit Technik und Kondition; eine Veranstaltung hat
+keine. Passt keine der Sportarten, wählst du *Andere Sportart …* und trägst sie als Freitext ein. Für
+den LJP-Antrag schlägt der Kompass dann die Kategorie *Sonstiges* vor.
+
 Solange noch etwas fehlt, speicherst du die Ausfahrt als *Entwurf*; dafür braucht es nur eine Leitung.
 Ist alles ausgefüllt, bietest du sie mit *Anbieten* an. Erst dann erscheinen die Tabs *Genehmigung*,
 *Teilnehmer\*innen* und *LJP-Antrag*. Änderst du danach etwas, das auf der Webseite steht, heißt der
@@ -43,7 +47,11 @@ Den Buchungsstatus (frei, wenige frei, ausgebucht) berechnet der Kompass aus der
 Teilnehmer\*innen und der maximalen Teilnehmerzahl.
 
 Die Auswahllisten für Kursstufe, Technik, Kondition, Saison, Eventart und Veranstaltungsort pflegt
-deine Sektion unter *Kategorien* im Tab *Webseite*.
+deine Sektion unter *Kategorien* im Tab *Webseite*. Bei einem Ort kann sie zusätzlich PLZ und Ort
+hinterlegen.
+
+In der Ausschreibung wählst du entweder einen dieser Veranstaltungsorte, dann übernimmt der Kompass
+PLZ und Ort von dort, oder du trägst einen eigenen Stützpunkt ein.
 
 .. _crisis-intervention-list:
 

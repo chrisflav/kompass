@@ -2287,7 +2287,7 @@
             }
           }
         },
-        "description": "Rename an entry or switch it on or off (``members.change_excursionoption``).",
+        "description": "Rename an entry, change a venue's place, or switch it on or off (``members.change_excursionoption``).",
         "tags": [
           "members"
         ],
@@ -13671,7 +13671,7 @@
           "elevation_gain": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -13853,6 +13853,19 @@
             "default": "",
             "description": "Shown on the website above the dates, e.g. for the school holidays.",
             "title": "Alternative date text"
+          },
+          "sport_text": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Other sport"
           },
           "ljp_category": {
             "anyOf": [
@@ -14303,6 +14316,17 @@
             ],
             "title": "Date Text"
           },
+          "sport_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sport Text"
+          },
           "ljp_category": {
             "anyOf": [
               {
@@ -14317,7 +14341,7 @@
           "elevation_gain": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -14743,6 +14767,17 @@
             ],
             "title": "Date Text"
           },
+          "sport_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sport Text"
+          },
           "ljp_category": {
             "anyOf": [
               {
@@ -14757,7 +14792,7 @@
           "elevation_gain": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -17400,6 +17435,32 @@
             "title": "Name",
             "type": "string"
           },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Place"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Postcode"
+          },
           "position": {
             "default": 0,
             "description": "Entries are offered in this order.",
@@ -17430,6 +17491,16 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "place": {
+            "default": "",
+            "title": "Place",
+            "type": "string"
+          },
+          "postcode": {
+            "default": "",
+            "title": "Postcode",
             "type": "string"
           },
           "active": {
@@ -17480,6 +17551,28 @@
               }
             ],
             "title": "Name"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "postcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postcode"
           },
           "active": {
             "anyOf": [

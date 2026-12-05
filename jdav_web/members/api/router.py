@@ -1064,6 +1064,8 @@ def create_excursion_option(request, payload: ExcursionOptionCreate):
     option = ExcursionOption(
         kind=payload.kind,
         name=payload.name.strip(),
+        place=payload.place.strip(),
+        postcode=payload.postcode.strip(),
         active=payload.active,
         position=0 if last["last"] is None else last["last"] + 1,
     )
@@ -1095,12 +1097,13 @@ def order_excursion_options(request, payload: ExcursionOptionOrder):
 
 @router.patch("/excursion-options/{option_id}", response=ExcursionOptionOut)
 def update_excursion_option(request, option_id: int, payload: ExcursionOptionUpdate):
-    """Rename an entry or switch it on or off (``members.change_excursionoption``)."""
+    """Rename an entry, change a venue's place, or switch it on or off (``members.change_excursionoption``)."""
     authorize(request, "members.change_excursionoption")
     option = get_object_or_404(ExcursionOption, pk=option_id)
     data = payload.dict(exclude_unset=True)
-    if data.get("name") is not None:
-        data["name"] = data["name"].strip()
+    for field in ("name", "place", "postcode"):
+        if data.get(field) is not None:
+            data[field] = data[field].strip()
     set_scalar_fields(option, data, list(data.keys()))
     option.full_clean()
     option.save()

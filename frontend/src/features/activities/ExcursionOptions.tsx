@@ -43,6 +43,35 @@ export function excursionOptionList(kind: ExcursionOptionKind) {
 
 const KEY = ["excursion-options"];
 
+/** How a venue's place reads: postcode and place, as on the excursion. */
+export function venuePlace(o: { place?: string | null; postcode?: string | null }) {
+  return [o.postcode, o.place].filter(Boolean).join(" ");
+}
+
+/** PLZ and Ort of a venue; an excursion held there takes them over. */
+function PlaceFields({
+  place,
+  postcode,
+  onPlace,
+  onPostcode,
+}: {
+  place: string;
+  postcode: string;
+  onPlace: (v: string) => void;
+  onPostcode: (v: string) => void;
+}) {
+  return (
+    <div className="plz-ort">
+      <Field label="PLZ">
+        <input value={postcode} onChange={(e) => onPostcode(e.target.value)} maxLength={30} />
+      </Field>
+      <Field label="Ort">
+        <input value={place} onChange={(e) => onPlace(e.target.value)} maxLength={50} />
+      </Field>
+    </div>
+  );
+}
+
 /** All six lists in one request; each tab shows its own slice. */
 export function useExcursionOptions(enabled: boolean) {
   return useApiQuery(KEY, () => unwrap(client.GET("/api/members/excursion-options")), {
@@ -85,6 +114,9 @@ export function ExcursionOptionTable({
               empty="Noch keine Einträge."
               columns={[
                 { header: "Name", cell: (o) => o.name },
+                ...(kind === "venue"
+                  ? [{ header: "PLZ / Ort", cell: (o: ExcursionOption) => venuePlace(o) || "—" }]
+                  : []),
                 {
                   header: "Status",
                   cell: (o) =>
@@ -182,11 +214,22 @@ export function NewExcursionOptionModal({
 }) {
   const toast = useToast();
   const [name, setName] = useState("");
+  const [place, setPlace] = useState("");
+  const [postcode, setPostcode] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const create = useApiMutation(
     () =>
       unwrap(
-        client.POST("/api/members/excursion-options", { body: { kind, name, active: true } }),
+        client.POST("/api/members/excursion-options", {
+          // Only a venue has a place.
+          body: {
+            kind,
+            name,
+            active: true,
+            place: kind === "venue" ? place : "",
+            postcode: kind === "venue" ? postcode : "",
+          },
+        }),
       ),
     {
       invalidate: [KEY],
@@ -220,6 +263,14 @@ export function NewExcursionOptionModal({
             maxLength={100}
           />
         </Field>
+        {kind === "venue" && (
+          <PlaceFields
+            place={place}
+            postcode={postcode}
+            onPlace={setPlace}
+            onPostcode={setPostcode}
+          />
+        )}
         <FieldErrors errors={fieldErrors} />
         <div className="row-actions">
           <Button type="submit" busy={create.isPending} disabled={!name.trim()}>
@@ -239,6 +290,8 @@ function EditOptionModal({ option, onClose }: { option: ExcursionOption; onClose
   const confirm = useConfirmDialog();
   const { can } = usePermissions();
   const [name, setName] = useState(option.name);
+  const [place, setPlace] = useState(option.place ?? "");
+  const [postcode, setPostcode] = useState(option.postcode ?? "");
   const [active, setActive] = useState(option.active);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const path = { params: { path: { option_id: option.id } } };
@@ -248,7 +301,7 @@ function EditOptionModal({ option, onClose }: { option: ExcursionOption; onClose
       unwrap(
         client.PATCH("/api/members/excursion-options/{option_id}", {
           ...path,
-          body: { name, active },
+          body: { name, active, ...(option.kind === "venue" ? { place, postcode } : {}) },
         }),
       ),
     {
@@ -289,6 +342,14 @@ function EditOptionModal({ option, onClose }: { option: ExcursionOption; onClose
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
         </Field>
+        {option.kind === "venue" && (
+          <PlaceFields
+            place={place}
+            postcode={postcode}
+            onPlace={setPlace}
+            onPostcode={setPostcode}
+          />
+        )}
         <label
           className="field"
           style={{ flexDirection: "row", alignItems: "center", gap: "0.5rem" }}

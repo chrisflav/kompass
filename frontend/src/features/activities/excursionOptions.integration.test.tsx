@@ -130,8 +130,54 @@ describe("activities — Auswahllisten für Ausfahrten", () => {
     await user.type(dialog.getByLabelText("Name"), "sehr gut");
     await user.click(dialog.getByRole("button", { name: "Anlegen" }));
     expect(await screen.findByText("Eintrag angelegt.")).toBeInTheDocument();
-    expect(bodies[1]).toEqual({ kind: "fitness", name: "sehr gut", active: true });
+    expect(bodies[1]).toEqual({
+      kind: "fitness",
+      name: "sehr gut",
+      active: true,
+      place: "",
+      postcode: "",
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("adds a venue with its postcode and place, and shows them", async () => {
+    useMe({ permissions: ALL });
+    listsReturn([
+      {
+        id: 5,
+        kind: "venue",
+        name: "DAV-Kletterzentrum",
+        place: "Stuttgart",
+        postcode: "70376",
+        position: 0,
+        active: true,
+      },
+    ]);
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/excursion-options"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ id: 9, position: 1, ...(body as object) }, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/categories?type=website");
+
+    const venues = await listOf("Orte");
+    expect(await venues.findByText("70376 Stuttgart")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Orte: Eintrag hinzufügen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: /Orte/ }));
+    await user.type(dialog.getByLabelText("Name"), "Boulderhalle");
+    await user.type(dialog.getByLabelText("PLZ"), "72074");
+    await user.type(dialog.getByLabelText("Ort"), "Tübingen");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Eintrag angelegt.")).toBeInTheDocument();
+    expect(body).toEqual({
+      kind: "venue",
+      name: "Boulderhalle",
+      active: true,
+      place: "Tübingen",
+      postcode: "72074",
+    });
   });
 
   it("moves an entry by sending the list's new order", async () => {
