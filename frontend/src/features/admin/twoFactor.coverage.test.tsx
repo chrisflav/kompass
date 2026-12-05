@@ -70,6 +70,77 @@ describe("two-factor authentication — edge cases", () => {
     expect(screen.queryByLabelText(/Code aus deiner Authenticator-App/)).toBeNull();
   });
 
+  it("says the key check was cancelled or timed out when the browser reports NotAllowedError", async () => {
+    const get = vi.fn().mockRejectedValue(new DOMException("timed out", "NotAllowedError"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    Object.defineProperty(navigator, "credentials", { value: { get }, configurable: true });
+    statusReturns([PASSKEY], false);
+    server.use(
+      http.post(api(`${BASE}/confirm/options`), () =>
+        HttpResponse.json({ options: { challenge: "Y2hhbGxlbmdl" }, state: "s" }),
+      ),
+    );
+    renderRoute("/kompass/security");
+    expect(
+      await screen.findByText("Die Abfrage des Sicherheitsschlüssels wurde abgebrochen oder ist abgelaufen."),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to a general message for a failure before the key is asked", async () => {
+    const get = vi.fn();
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    Object.defineProperty(navigator, "credentials", { value: { get }, configurable: true });
+    statusReturns([PASSKEY], false);
+    server.use(
+      http.post(api(`${BASE}/confirm/options`), () =>
+        // Not base64url: decoding the challenge throws before the browser is asked.
+        HttpResponse.json({ options: { challenge: "%%%" }, state: "s" }),
+      ),
+    );
+    renderRoute("/kompass/security");
+    expect(await screen.findByText("Der Sicherheitsschlüssel konnte nicht verwendet werden.")).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("explains a refused registration in the dialog", async () => {
+    statusReturns([], true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    const create = vi.fn().mockRejectedValue(new DOMException("known", "InvalidStateError"));
+    Object.defineProperty(navigator, "credentials", { value: { create }, configurable: true });
+    server.use(
+      http.post(api(`${BASE}/webauthn/setup`), () =>
+        HttpResponse.json({ options: { user: { id: "Mg" }, challenge: "Y2hhbGxlbmdl" }, state: "s" }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/security");
+    await user.click(await screen.findByRole("button", { name: "Faktor hinzufügen" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sicherheitsschlüssel" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Hinzufügen" }));
+    expect(
+      await screen.findByText(
+        "Dieser Sicherheitsschlüssel ist bereits registriert oder kann hier nicht verwendet werden.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to a general message when registration fails before the key is asked", async () => {
+    statusReturns([], true);
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    Object.defineProperty(navigator, "credentials", { value: { create: vi.fn() }, configurable: true });
+    server.use(
+      http.post(api(`${BASE}/webauthn/setup`), () =>
+        HttpResponse.json({ options: { user: { id: "Mg" }, challenge: "%%%" }, state: "s" }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/security");
+    await user.click(await screen.findByRole("button", { name: "Faktor hinzufügen" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sicherheitsschlüssel" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Hinzufügen" }));
+    expect(await screen.findByText("Der Sicherheitsschlüssel konnte nicht verwendet werden.")).toBeInTheDocument();
+  });
+
   it("asks to mark the recovery codes by hand when the browser refuses to copy them", async () => {
     statusReturns([APP], true);
     server.use(http.post(api(`${BASE}/recovery-codes`), () => HttpResponse.json({ codes: CODES })));

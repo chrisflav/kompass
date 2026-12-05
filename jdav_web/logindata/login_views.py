@@ -100,6 +100,7 @@ def _credential(request):
 
 
 def _options_response(request, purpose, credentials, user_verification):
+    two_factor.check_relying_party(request)
     options, challenge = two_factor.authentication_options(credentials, user_verification)
     two_factor.store_challenge(request.session, purpose, challenge)
     return JsonResponse({"publicKey": options})
@@ -280,6 +281,7 @@ def login_two_factor_setup_options(request):
     user, _pending_note = _pending(request)
     if user is None:
         raise Http404("No login in progress.")
+    two_factor.check_relying_party(request)
     options, challenge = two_factor.registration_options(user)
     two_factor.store_challenge(request.session, "setup", challenge)
     return JsonResponse({"publicKey": options})
