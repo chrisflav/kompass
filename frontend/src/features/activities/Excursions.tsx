@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { useMe, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
@@ -33,7 +33,6 @@ import {
   ParticipantsInline,
   fromDatetimeLocal,
   toDatetimeLocal,
-  useNewLeaders,
   type Option,
 } from "./_controls";
 import {
@@ -43,6 +42,25 @@ import {
   type ActivityEnums,
 } from "../../api/activityEnums";
 import type { components } from "../../api/schema";
+import Markdown from "../public/site/Markdown";
+import { useExcursionOptions, type ExcursionOption } from "./ExcursionOptions";
+import {
+  announcementDone,
+  BOOKING_STATUS,
+  changesWebsite,
+  fieldLabel,
+  missingIn,
+  offer,
+  offerOf,
+  OFFER_CARDS,
+  OFFERS,
+  openSteps,
+  shows,
+  suggestEventType,
+  suggestSeason,
+  type Offer,
+  type StepId,
+} from "./excursionAnnouncement";
 
 type ExcursionBrief = components["schemas"]["ExcursionBrief"];
 type ExcursionOut = components["schemas"]["ExcursionOut"];
@@ -174,7 +192,7 @@ export function ExcursionsList() {
         <Modal title="Neue Ausfahrt" onClose={() => setCreating(false)} size="lg">
           <QueryBoundary query={enumsQuery}>
             {(enums: ActivityEnums) => (
-              <ExcursionCreateForm enums={enums} onDone={() => setCreating(false)} />
+              <ExcursionKindPicker enums={enums} onDone={() => setCreating(false)} />
             )}
           </QueryBoundary>
         </Modal>
@@ -204,49 +222,28 @@ export function ExcursionsList() {
 
 /* --- create -------------------------------------------------------------- */
 
-function ExcursionCreateForm({
-  enums,
-  onDone,
-}: {
-  enums: ActivityEnums;
-  onDone: () => void;
-}) {
+/**
+ * "Neue Ausfahrt" asks one thing: is it a Kurs, a Tour or a Veranstaltung?
+ * The excursion is created right away, with the creator leading it, and opens
+ * in edit mode on its Ausschreibung, where the rest is filled in step by step.
+ */
+function ExcursionKindPicker({ enums, onDone }: { enums: ActivityEnums; onDone: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    name: "",
-    place: "",
-    date: "",
-    end: "",
-    difficulty: String(defaultChoice(enums, "difficulty")),
-    tour_type: String(defaultChoice(enums, "tour_type")),
-    group_ids: [] as number[],
-  });
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-
-  const groupsQuery = useGroups();
-  const membersQuery = useMembers();
-  const groupOptions: Option[] = useMemo(
-    () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
-    [groupsQuery.data],
-  );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
-  const leaders = useNewLeaders(memberOptions);
+  const me = useMe();
+  const ownId = me.data?.member_id ?? null;
 
   const mutation = useApiMutation(
-    () => {
+    (chosen: Offer) => {
       const body: ExcursionCreate = {
-        name: form.name,
-        place: form.place || null,
-        date: fromDatetimeLocal(form.date),
-        end: fromDatetimeLocal(form.end),
-        difficulty: Number(form.difficulty),
-        tour_type: Number(form.tour_type),
-        group_ids: form.group_ids,
-        jugendleiter_ids: leaders.ids,
+        kind: chosen.kind,
+        // Starts as today, the whole day: the times of day stay empty until given.
+        with_time: false,
+        // The model has no defaults for these; both are edited under Verwaltung.
+        difficulty: Number(defaultChoice(enums, "difficulty")),
+        tour_type: chosen.tourType ?? Number(defaultChoice(enums, "tour_type")),
+        group_ids: [],
+        jugendleiter_ids: ownId === null ? [] : [ownId],
         activity_ids: [],
       };
       return unwrap(client.POST("/api/members/excursions", { body }));
@@ -257,85 +254,54 @@ function ExcursionCreateForm({
       onSuccess: (created: ExcursionOut) => {
         toast.success("Ausfahrt angelegt.");
         onDone();
-        navigate(`/kompass/excursions/${created.id}`);
+        navigate(`/kompass/excursions/${created.id}`, { state: { startEditing: true } });
       },
-      onError: (e: Error) => {
-        if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
-        toast.error(e.message);
-      },
+      onError: (e: Error) => toast.error(e.message),
     },
   );
 
+  // An Ausbildung is a Kurs or a tour, so choosing it asks once more.
+  const [training, setTraining] = useState(false);
+  const busy = mutation.isPending || me.isLoading;
+  const card = (key: string, label: string, text: string, onClick: () => void) => (
+    <button key={key} type="button" className="choice-card" disabled={busy} onClick={onClick}>
+      <span className="choice-title">{label}</span>
+      <span className="choice-hint">{text}</span>
+    </button>
+  );
+
   return (
-    <form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setFieldErrors({});
-        mutation.mutate(undefined);
-      }}
-    >
-      <Field label="Aktivität">
-        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
-      </Field>
-      <Field label="Stützpunkt / Ort">
-        <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
-      </Field>
-      <Field label="Von">
-        <input
-          type="datetime-local"
-          value={form.date}
-          onChange={(e) => setForm({ ...form, date: e.target.value })}
-        />
-      </Field>
-      <Field label="Bis">
-        <input
-          type="datetime-local"
-          value={form.end}
-          onChange={(e) => setForm({ ...form, end: e.target.value })}
-        />
-      </Field>
-      <Field label="Schwierigkeit">
-        <ChoiceSelect
-          value={form.difficulty}
-          onChange={(v) => setForm({ ...form, difficulty: v })}
-          options={selectOptions<number>(enums, "difficulty")}
-        />
-      </Field>
-      <Field label="Tourtyp">
-        <ChoiceSelect
-          value={form.tour_type}
-          onChange={(v) => setForm({ ...form, tour_type: v })}
-          options={selectOptions<number>(enums, "tour_type")}
-        />
-      </Field>
-      <Field group label="Gruppen">
-        <MultiSelect
-          options={groupOptions}
-          selected={form.group_ids}
-          onChange={(ids) => setForm({ ...form, group_ids: ids })}
-          placeholder="Gruppe hinzufügen…"
-        />
-      </Field>
-      <Field group label="Leiter*innen">
-        <MultiSelect
-          options={leaders.options}
-          selected={leaders.ids}
-          onChange={leaders.setIds}
-          placeholder="Leiter*in hinzufügen…"
-          searchable
-        />
-      </Field>
+    <div className="stack">
+      <p className="muted">
+        {training
+          ? "Ist die Ausbildung ein Kurs oder eine Tour?"
+          : "Um welche Art von Angebot handelt es sich?"}
+      </p>
+      <div className="choice-cards">
+        {training
+          ? (["course", "training_tour"] as const).map((id) => {
+              const o = offer(id)!;
+              return card(id, id === "course" ? "Kurs" : "Ausbildungstour", o.text, () =>
+                mutation.mutate(o),
+              );
+            })
+          : OFFER_CARDS.map((c) =>
+              card(c.label, c.label, c.text, () =>
+                c.offers.length > 1 ? setTraining(true) : mutation.mutate(offer(c.offers[0])!),
+              ),
+            )}
+      </div>
       <div className="row-actions">
-        <Button type="submit" busy={mutation.isPending}>
-          Anlegen
-        </Button>
+        {training && (
+          <Button type="button" variant="ghost" onClick={() => setTraining(false)}>
+            Zurück
+          </Button>
+        )}
         <Button type="button" variant="ghost" onClick={onDone}>
           Abbrechen
         </Button>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -374,15 +340,85 @@ export function ExcursionDetailPage() {
   );
 }
 
+function idString(id: number | null | undefined): string {
+  return id === null || id === undefined ? "" : String(id);
+}
+
+function numberString(n: number | null | undefined): string {
+  return n === null || n === undefined ? "" : String(n);
+}
+
+/** An optional number input → the API value: empty stays empty, not zero. */
+function optionalNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  return Number(value.replace(",", "."));
+}
+
+/**
+ * A day and an optional time of day → ISO. Without a time the day counts
+ * whole: from 0:00 at the start, until 23:59 at the end.
+ */
+function termin(day: string, time: string, edge: "start" | "end"): string | null {
+  if (!day) return null;
+  return fromDatetimeLocal(`${day}T${time || (edge === "start" ? "00:00" : "23:59")}`);
+}
+
+function formatTermin(e: ExcursionOut): string {
+  const show = (v: string) => {
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) return v;
+    return e.with_time
+      ? d.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })
+      : d.toLocaleDateString("de-DE");
+  };
+  const start = show(e.date);
+  const end = show(e.end);
+  return start === end ? start : `${start} – ${end}`;
+}
+
+/** Long texts the website shows formatted. */
+function markdownValue(text: string | null | undefined) {
+  return text ? <Markdown text={text} /> : "—";
+}
+
+const MARKDOWN_HINT = "Mit Markdown formatierbar, z. B. **fett** oder eine Liste mit „- “.";
+
 function makeForm(e: ExcursionOut, enums: ActivityEnums) {
   return {
     name: e.name ?? "",
     place: e.place ?? "",
     postcode: e.postcode ?? "",
     destination: e.destination ?? "",
-    date: toDatetimeLocal(e.date),
-    end: toDatetimeLocal(e.end),
+    // Day and time of day apart; without a time the whole day counts.
+    date: toDatetimeLocal(e.date).slice(0, 10),
+    date_time: e.with_time ? toDatetimeLocal(e.date).slice(11, 16) : "",
+    end: toDatetimeLocal(e.end).slice(0, 10),
+    end_time: e.with_time ? toDatetimeLocal(e.end).slice(11, 16) : "",
     description: e.description ?? "",
+    // The announcement following the DAV website.
+    kind: e.kind ?? "",
+    subtitle: e.subtitle ?? "",
+    date_text: e.date_text ?? "",
+    course_level_id: idString(e.course_level_id),
+    technique_id: idString(e.technique_id),
+    fitness_id: idString(e.fitness_id),
+    venue_id: idString(e.venue_id),
+    season_id: idString(e.season_id),
+    event_type_id: idString(e.event_type_id),
+    elevation_gain: numberString(e.elevation_gain),
+    distance: numberString(e.distance),
+    stage_duration: numberString(e.stage_duration),
+    course_goal: e.course_goal ?? "",
+    course_content: e.course_content ?? "",
+    prerequisites: e.prerequisites ?? "",
+    equipment: e.equipment ?? "",
+    max_participants: numberString(e.max_participants),
+    prices: e.prices ?? "",
+    pre_meeting: e.pre_meeting ?? "",
+    meeting_point: e.meeting_point ?? "",
+    public_transport:
+      e.public_transport === true ? "true" : e.public_transport === false ? "false" : "",
+    travel_notes: e.travel_notes ?? "",
     difficulty: String(e.difficulty),
     tour_type: String(e.tour_type),
     tour_approach: String(e.tour_approach),
@@ -390,6 +426,9 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     group_ids: e.groups.map((g) => g.id),
     jugendleiter_ids: e.jugendleiter.map((j) => j.id),
     activity_ids: e.activity.map((a) => a.id),
+    // The excursion's own LJP category ("" = as its sport's); not the LJP
+    // proposal's category below.
+    sport_ljp_category: e.ljp_category ?? "",
     approved: e.approved === true ? "true" : e.approved === false ? "false" : "",
     approval_comments: e.approval_comments ?? "",
     approved_extra_youth_leader_count: String(e.approved_extra_youth_leader_count),
@@ -450,7 +489,11 @@ function ExcursionDetailBody({
     const note = sectionHelp(section);
     return note ? <p className="fieldset-help">{note}</p> : null;
   };
-  const [editing, setEditing] = useState(false);
+  // A freshly created excursion opens ready to be filled in.
+  const location = useLocation();
+  const [editing, setEditing] = useState(
+    () => (location.state as { startEditing?: boolean } | null)?.startEditing === true,
+  );
   const [form, setForm] = useState(() => makeForm(excursion, enums));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [showFinance, setShowFinance] = useState(false);
@@ -463,6 +506,32 @@ function ExcursionDetailBody({
     () => unwrap(client.GET("/api/members/activity-categories")),
     { enabled: editing },
   );
+  // The selection lists (Kursstufe, Technik, …): their names are shown in view
+  // mode too, so they load with the page.
+  const optionsQuery = useExcursionOptions(true);
+  const allOptions: ExcursionOption[] = optionsQuery.data ?? [];
+  const optionName = (id: number | null | undefined) =>
+    id === null || id === undefined ? "—" : (allOptions.find((o) => o.id === id)?.name ?? "—");
+  // Offered: the list's active entries, plus the one chosen even if inactive.
+  const optionChoices = (kind: string, chosen: string) =>
+    allOptions
+      .filter((o) => o.kind === kind && (o.active || String(o.id) === chosen))
+      .map((o) => ({ value: o.id, label: o.name }));
+  // A suggestion for an empty list field, if its list still offers the entry.
+  const suggested = (key: TextKey, kind: string, name: string | null) => {
+    if (!name || form[key]) return null;
+    const entry = allOptions.find((o) => o.kind === kind && o.active && o.name === name);
+    if (!entry) return null;
+    return (
+      <button
+        type="button"
+        className="link-button suggestion"
+        onClick={() => setForm({ ...form, [key]: String(entry.id) })}
+      >
+        Vorschlag übernehmen: {name}
+      </button>
+    );
+  };
   const groupOptions: Option[] = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
@@ -556,83 +625,191 @@ function ExcursionDetailBody({
     setEditing(true);
   }
 
-  const generalRows: DetailRow[] = [
-    { label: "Code", value: excursion.code },
+  // --- the announcement (Ausschreibung, Details, Organisation & Anmeldung) and
+  // the admin fields (Verwaltung). Which fields show depends on the kind; while
+  // editing, on the kind being chosen. ---
+  const kindNow = editing ? form.kind : (excursion.kind ?? "");
+  const label = (field: string) => fieldLabel(field, kindNow);
+  type Form = typeof form;
+  type TextKey = { [K in keyof Form]: Form[K] extends string ? K : never }[keyof Form];
+  const set = (key: TextKey) => (value: string) => setForm({ ...form, [key]: value });
+  const input = (key: TextKey, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <input {...props} value={form[key]} onChange={(e) => set(key)(e.target.value)} />
+  );
+  const area = (key: TextKey) => (
+    <textarea value={form[key]} onChange={(e) => set(key)(e.target.value)} />
+  );
+  const decimal = (key: TextKey) => input(key, { type: "number", min: 0, step: 0.1 });
+  const optionSelect = (key: TextKey, list: string) => (
+    <Select
+      value={form[key]}
+      onChange={set(key)}
+      options={optionChoices(list, form[key])}
+      allowEmpty
+    />
+  );
+  /** Only the rows the kind asks for. */
+  const forKind = (rows: (DetailRow & { field: string; key?: string })[]) =>
+    rows.filter((r) => shows(r.key ?? r.field, kindNow)).map(({ key: _key, ...r }) => r);
+
+  // Schwierigkeit, Verkehrsmittel and Fahrstrecke are no longer asked here:
+  // the difficulty is to follow from the announcement, travel gets its own
+  // place later. Their stored values stay and still reach the statement.
+  const announcementRows = forKind([
+    { label: "Code", field: "code", value: excursion.code },
     {
-      label: "Aktivität",
+      label: label("kind"),
+      field: "kind",
+      // One choice sets both the website's kind and the tour type.
+      value: offer(offerOf(excursion.kind ?? "", excursion.tour_type))?.label ?? "—",
+      edit: (
+        <>
+          <Select
+            value={offerOf(form.kind, form.tour_type)}
+            onChange={(id) => {
+              const o = offer(id);
+              if (!o) return;
+              setForm({
+                ...form,
+                kind: o.kind,
+                tour_type: o.tourType === null ? form.tour_type : String(o.tourType),
+              });
+            }}
+            options={OFFERS.map((o) => ({ value: o.value, label: o.label }))}
+          />
+          <ul className="field-hint tour-type-help">
+            {OFFER_CARDS.map((c) => (
+              <li key={c.label}>
+                <strong>{c.label}:</strong> {c.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      ),
+    },
+    {
+      label: label("name"),
       field: "name",
       value: excursion.name || "—",
-      edit: (
-        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-      ),
+      edit: input("name", { maxLength: 50 }),
     },
     {
-      label: "Stützpunkt / Ort",
-      field: "place",
-      value: excursion.place || "—",
-      edit: (
-        <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
-      ),
+      label: label("subtitle"),
+      field: "subtitle",
+      value: excursion.subtitle || "—",
+      edit: input("subtitle", { maxLength: 150 }),
     },
     {
-      label: "PLZ",
-      field: "postcode",
-      value: excursion.postcode || "—",
+      label: label("activity_ids"),
+      key: "activity_ids",
+      field: "activity",
+      value: excursion.activity.length ? excursion.activity.map((a) => a.name).join(", ") : "—",
+      // One sport per excursion; choosing replaces what was there and
+      // suggests its LJP category.
       edit: (
-        <input
-          value={form.postcode}
-          onChange={(e) => setForm({ ...form, postcode: e.target.value })}
+        <Select
+          value={form.activity_ids.length ? String(form.activity_ids[0]) : ""}
+          onChange={(v) => {
+            const sport = categoriesQuery.data?.find((c) => String(c.id) === v);
+            setForm({
+              ...form,
+              activity_ids: v ? [Number(v)] : [],
+              sport_ljp_category: sport?.ljp_category ?? form.sport_ljp_category,
+            });
+          }}
+          options={categoryOptions}
+          allowEmpty
         />
       ),
     },
     {
-      label: "Ziel",
+      label: label("course_level_id"),
+      key: "course_level_id",
+      field: "course_level",
+      value: optionName(excursion.course_level_id),
+      edit: optionSelect("course_level_id", "course_level"),
+    },
+    {
+      label: label("technique_id"),
+      key: "technique_id",
+      field: "technique",
+      value: optionName(excursion.technique_id),
+      edit: optionSelect("technique_id", "technique"),
+    },
+    {
+      label: label("fitness_id"),
+      key: "fitness_id",
+      field: "fitness",
+      value: optionName(excursion.fitness_id),
+      edit: optionSelect("fitness_id", "fitness"),
+    },
+    {
+      label: label("date"),
+      field: "date",
+      value: formatTermin(excursion),
+      edit: (
+        <div className="termin">
+          <label>
+            Von
+            {input("date", { type: "date" })}
+          </label>
+          <label>
+            Uhrzeit
+            {input("date_time", { type: "time" })}
+          </label>
+          <label>
+            Bis
+            {input("end", { type: "date" })}
+          </label>
+          <label>
+            Uhrzeit
+            {input("end_time", { type: "time" })}
+          </label>
+        </div>
+      ),
+      hint: "Ohne Uhrzeit zählt der ganze Tag.",
+    },
+    {
+      label: label("date_text"),
+      field: "date_text",
+      value: excursion.date_text || "—",
+      edit: input("date_text", { maxLength: 200 }),
+      hint: "Wird auf der Webseite über dem Termin angezeigt, z. B. „In den Pfingstferien“.",
+    },
+    {
+      label: label("venue_id"),
+      key: "venue_id",
+      field: "venue",
+      value: optionName(excursion.venue_id),
+      edit: optionSelect("venue_id", "venue"),
+    },
+    {
+      label: label("place"),
+      field: "place",
+      value: [excursion.postcode, excursion.place].filter(Boolean).join(" ") || "—",
+      edit: (
+        <div className="plz-ort">
+          <label>
+            PLZ
+            {input("postcode", { maxLength: 30 })}
+          </label>
+          <label>
+            Ort
+            {input("place")}
+          </label>
+        </div>
+      ),
+    },
+    {
+      label: label("destination"),
       field: "destination",
       value: excursion.destination || "—",
-      edit: (
-        <input
-          value={form.destination}
-          onChange={(e) => setForm({ ...form, destination: e.target.value })}
-        />
-      ),
+      edit: input("destination", { maxLength: 50 }),
+      hint: "Ein oder mehrere Ziele, durch Komma getrennt, z. B. Zugspitze, Alpspitze.",
     },
     {
-      label: "Von",
-      field: "date",
-      value: formatDate(excursion.date),
-      edit: (
-        <input
-          type="datetime-local"
-          value={form.date}
-          onChange={(e) => setForm({ ...form, date: e.target.value })}
-        />
-      ),
-    },
-    {
-      label: "Bis",
-      field: "end",
-      value: formatDate(excursion.end),
-      edit: (
-        <input
-          type="datetime-local"
-          value={form.end}
-          onChange={(e) => setForm({ ...form, end: e.target.value })}
-        />
-      ),
-    },
-    {
-      label: "Beschreibung",
-      field: "description",
-      value: excursion.description || "—",
-      edit: (
-        <textarea
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-      ),
-    },
-    {
-      label: "Gruppen",
+      label: label("group_ids"),
+      key: "group_ids",
       field: "groups",
       value: excursion.groups.length ? excursion.groups.map((g) => g.name).join(", ") : "—",
       edit: (
@@ -645,7 +822,8 @@ function ExcursionDetailBody({
       ),
     },
     {
-      label: "Leiter*innen",
+      label: label("jugendleiter_ids"),
+      key: "jugendleiter_ids",
       field: "jugendleiter",
       value: excursion.jugendleiter.length
         ? excursion.jugendleiter.map((j) => j.name).join(", ")
@@ -661,66 +839,207 @@ function ExcursionDetailBody({
       ),
     },
     {
-      label: "Kategorien",
-      field: "activity",
-      value: excursion.activity.length ? excursion.activity.map((a) => a.name).join(", ") : "—",
+      label: label("description"),
+      field: "description",
+      value: markdownValue(excursion.description),
+      edit: area("description"),
+      hint: MARKDOWN_HINT,
+    },
+  ]);
+
+  const detailsRows = forKind([
+    {
+      label: label("season_id"),
+      key: "season_id",
+      field: "season",
+      value: optionName(excursion.season_id),
       edit: (
-        <MultiSelect
-          options={categoryOptions}
-          selected={form.activity_ids}
-          onChange={(ids) => setForm({ ...form, activity_ids: ids })}
+        <>
+          {optionSelect("season_id", "season")}
+          {suggested(
+            "season_id",
+            "season",
+            suggestSeason(
+              form.date,
+              form.sport_ljp_category ||
+                categoriesQuery.data?.find((c) => c.id === form.activity_ids[0])?.ljp_category,
+            ),
+          )}
+        </>
+      ),
+    },
+    {
+      label: label("event_type_id"),
+      key: "event_type_id",
+      field: "event_type",
+      value: optionName(excursion.event_type_id),
+      edit: (
+        <>
+          {optionSelect("event_type_id", "event_type")}
+          {suggested("event_type_id", "event_type", suggestEventType(form))}
+        </>
+      ),
+    },
+    {
+      label: label("elevation_gain"),
+      field: "elevation_gain",
+      value: excursion.elevation_gain ?? "—",
+      edit: decimal("elevation_gain"),
+    },
+    {
+      label: label("distance"),
+      field: "distance",
+      value: excursion.distance ?? "—",
+      edit: decimal("distance"),
+    },
+    {
+      label: label("stage_duration"),
+      field: "stage_duration",
+      value: excursion.stage_duration ?? "—",
+      edit: decimal("stage_duration"),
+    },
+    {
+      label: label("course_goal"),
+      field: "course_goal",
+      value: markdownValue(excursion.course_goal),
+      edit: area("course_goal"),
+      hint: MARKDOWN_HINT,
+    },
+    {
+      label: label("course_content"),
+      field: "course_content",
+      value: markdownValue(excursion.course_content),
+      edit: area("course_content"),
+      hint: MARKDOWN_HINT,
+    },
+    {
+      label: label("prerequisites"),
+      field: "prerequisites",
+      value: markdownValue(excursion.prerequisites),
+      edit: area("prerequisites"),
+      hint: MARKDOWN_HINT,
+    },
+    {
+      label: label("equipment"),
+      field: "equipment",
+      value: markdownValue(excursion.equipment),
+      edit: area("equipment"),
+      hint: MARKDOWN_HINT,
+    },
+  ]);
+
+  const organisationRows = forKind([
+    {
+      label: label("max_participants"),
+      field: "max_participants",
+      value: excursion.max_participants ?? "—",
+      edit: input("max_participants", { type: "number", min: 0, step: 1 }),
+    },
+    {
+      // Follows from the participants and the maximum; nothing to enter.
+      label: "Buchungsstatus",
+      field: "booking_status",
+      value: excursion.booking_status
+        ? `${BOOKING_STATUS[excursion.booking_status] ?? excursion.booking_status} ` +
+          `(${excursion.participant_count} von ${excursion.max_participants} Plätzen belegt)`
+        : "—",
+    },
+    {
+      // A stand-in until the online registration exists.
+      label: "Anmeldelink",
+      field: "registration_link",
+      value: (
+        <span>
+          <span className="mono">{`${window.location.origin}/anmeldung/${excursion.code}`}</span>
+          <span className="field-hint"> Platzhalter, die Online-Anmeldung kommt später.</span>
+        </span>
+      ),
+    },
+    {
+      label: label("prices"),
+      field: "prices",
+      value: markdownValue(excursion.prices),
+      edit: area("prices"),
+      hint: MARKDOWN_HINT,
+    },
+    {
+      label: label("pre_meeting"),
+      field: "pre_meeting",
+      value: excursion.pre_meeting || "—",
+      edit: area("pre_meeting"),
+    },
+    {
+      label: label("meeting_point"),
+      field: "meeting_point",
+      value: excursion.meeting_point || "—",
+      edit: area("meeting_point"),
+    },
+    {
+      label: label("public_transport"),
+      field: "public_transport",
+      value:
+        excursion.public_transport === true
+          ? "Ja"
+          : excursion.public_transport === false
+            ? "Nein"
+            : "—",
+      edit: (
+        <Select
+          value={form.public_transport}
+          onChange={set("public_transport")}
+          options={[
+            { value: "true", label: "Ja" },
+            { value: "false", label: "Nein" },
+          ]}
+          allowEmpty
         />
       ),
     },
     {
-      label: "Schwierigkeit",
-      field: "difficulty",
-      value: excursion.difficulty_str || "—",
-      edit: (
-        <ChoiceSelect
-          value={form.difficulty}
-          onChange={(v) => setForm({ ...form, difficulty: v })}
-          options={selectOptions<number>(enums, "difficulty")}
-        />
-      ),
+      label: label("travel_notes"),
+      field: "travel_notes",
+      value: markdownValue(excursion.travel_notes),
+      edit: area("travel_notes"),
+      hint: MARKDOWN_HINT,
     },
-    {
-      label: "Tourtyp",
-      field: "tour_type",
-      value: excursion.tour_type_str || "—",
-      edit: (
-        <ChoiceSelect
-          value={form.tour_type}
-          onChange={(v) => setForm({ ...form, tour_type: v })}
-          options={selectOptions<number>(enums, "tour_type")}
-        />
-      ),
-    },
-    {
-      label: "Verkehrsmittel",
-      field: "tour_approach",
-      value: excursion.tour_approach_str || "—",
-      edit: (
-        <ChoiceSelect
-          value={form.tour_approach}
-          onChange={(v) => setForm({ ...form, tour_approach: v })}
-          options={selectOptions<number>(enums, "tour_approach")}
-        />
-      ),
-    },
-    {
-      label: "Fahrstrecke (km)",
-      field: "kilometers_traveled",
-      value: excursion.kilometers_traveled,
-      edit: (
-        <input
-          type="number"
-          value={form.kilometers_traveled}
-          onChange={(e) => setForm({ ...form, kilometers_traveled: e.target.value })}
-        />
-      ),
-    },
-  ];
+  ]);
+
+  // Which steps are open follows what is filled in: the saved excursion, or
+  // while editing, the form, so the next tab appears as the last field fills.
+  const stepValues = editing ? form : makeForm(excursion, enums);
+  const steps = openSteps(kindNow, stepValues);
+  // Genehmigung, Teilnehmer*innen and the LJP-Antrag follow the announcement
+  // once it has been saved complete ("Anbieten"); until then it is a draft.
+  const savedForm = makeForm(excursion, enums);
+  const followUpOpen = announcementDone(excursion.kind ?? "", savedForm);
+  const readyToOffer = !followUpOpen && announcementDone(kindNow, form);
+  // Once offered, a change to what the website shows says so on the button.
+  const updatesWebsite =
+    followUpOpen && (excursion.kind ?? "") !== "" && changesWebsite(savedForm, form);
+  const saveLabel = updatesWebsite
+    ? "Webseite aktualisieren"
+    : followUpOpen
+      ? "Speichern"
+      : readyToOffer
+        ? "Anbieten"
+        : "Entwurf speichern";
+  const stillMissing = (step: StepId) => {
+    const missing = missingIn(step, kindNow, stepValues);
+    if (missing.length === 0) return null;
+    const next =
+      kindNow === ""
+        ? "den nächsten Schritt"
+        : step === "organisation"
+          ? "„Genehmigung“, „Teilnehmer*innen“ und den „LJP-Antrag“"
+          : step === "announcement" && kindNow !== "event"
+            ? "„Details“"
+            : "„Organisation & Anmeldung“";
+    return (
+      <p className="fieldset-help">
+        Für {next} fehlt noch: {missing.join(", ")}.
+      </p>
+    );
+  };
 
   const approvalRows: DetailRow[] = [
     {
@@ -772,11 +1091,46 @@ function ExcursionDetailBody({
       field: "title",
       value: ljp?.title || "—",
       edit: (
-        <input
-          value={form.ljp_title}
-          onChange={(e) => setForm({ ...form, ljp_title: e.target.value })}
+        <>
+          <input
+            value={form.ljp_title}
+            maxLength={100}
+            onChange={(e) => setForm({ ...form, ljp_title: e.target.value })}
+          />
+          {/* The excursion's title, offered while the application has none. */}
+          {!form.ljp_title.trim() && form.name.trim() && (
+            <button
+              type="button"
+              className="link-button suggestion"
+              onClick={() => setForm({ ...form, ljp_title: form.name.trim() })}
+            >
+              Vorschlag übernehmen: {form.name.trim()}
+            </button>
+          )}
+        </>
+      ),
+    },
+    {
+      // The excursion's activity category for the application, which the
+      // sport suggests; not the proposal's own category below.
+      label: "LJP-Sportart",
+      field: "ljp_category",
+      value: excursion.ljp_category
+        ? (selectOptions<string>(enums, "ljp_category").find(
+            (o) => o.value === excursion.ljp_category,
+          )?.label ?? excursion.ljp_category)
+        : excursion.activity.length
+          ? "wie die Sportart"
+          : "—",
+      edit: (
+        <Select
+          value={form.sport_ljp_category}
+          onChange={(v) => setForm({ ...form, sport_ljp_category: v })}
+          options={selectOptions<string>(enums, "ljp_category")}
+          allowEmpty
         />
       ),
+      hint: "Wird aus der Sportart vorgeschlagen und kann geändert werden.",
     },
     {
       label: "Kategorie",
@@ -830,14 +1184,43 @@ function ExcursionDetailBody({
 
   async function submit() {
     setFieldErrors({});
+    // Even a draft needs someone leading it; the rest can wait until it is offered.
+    if (kindNow !== "" && form.jugendleiter_ids.length === 0) {
+      setFieldErrors({ jugendleiter: ["Bitte mindestens eine Leitung eintragen."] });
+      toast.error("Ohne Leitung lässt sich die Ausfahrt nicht speichern.");
+      return;
+    }
     const body: ExcursionUpdate = {
       name: form.name,
       place: form.place,
       postcode: form.postcode || null,
       destination: form.destination || null,
-      date: fromDatetimeLocal(form.date),
-      end: fromDatetimeLocal(form.end),
+      date: termin(form.date, form.date_time, "start"),
+      end: termin(form.end, form.end_time, "end"),
       description: form.description || null,
+      kind: form.kind,
+      subtitle: form.subtitle,
+      with_time: form.date_time !== "" || form.end_time !== "",
+      date_text: form.date_text,
+      course_level_id: optionalNumber(form.course_level_id),
+      technique_id: optionalNumber(form.technique_id),
+      fitness_id: optionalNumber(form.fitness_id),
+      venue_id: optionalNumber(form.venue_id),
+      season_id: optionalNumber(form.season_id),
+      event_type_id: optionalNumber(form.event_type_id),
+      elevation_gain: optionalNumber(form.elevation_gain),
+      distance: optionalNumber(form.distance),
+      stage_duration: optionalNumber(form.stage_duration),
+      course_goal: form.course_goal,
+      course_content: form.course_content,
+      prerequisites: form.prerequisites,
+      equipment: form.equipment,
+      max_participants: optionalNumber(form.max_participants),
+      prices: form.prices,
+      pre_meeting: form.pre_meeting,
+      meeting_point: form.meeting_point,
+      public_transport: form.public_transport === "" ? null : form.public_transport === "true",
+      travel_notes: form.travel_notes,
       difficulty: Number(form.difficulty),
       tour_type: Number(form.tour_type),
       tour_approach: Number(form.tour_approach),
@@ -845,6 +1228,7 @@ function ExcursionDetailBody({
       group_ids: form.group_ids,
       jugendleiter_ids: form.jugendleiter_ids,
       activity_ids: form.activity_ids,
+      ljp_category: form.sport_ljp_category,
     };
     // Approval fields are permission-gated server-side (manage_approval_excursion).
     // Only send them when the user actually changed one, so a non-approver editing
@@ -879,10 +1263,22 @@ function ExcursionDetailBody({
         await ljpCreate.mutateAsync(ljpBody);
       }
       await runFlushes();
-      toast.success("Gespeichert.");
+      toast.success(
+        updatesWebsite
+          ? "Webseitendaten aktualisiert."
+          : followUpOpen
+            ? "Gespeichert."
+            : readyToOffer
+              ? "Angeboten."
+              : "Entwurf gespeichert.",
+      );
       setEditing(false);
     } catch (e) {
-      if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
+      if (e instanceof ApiError) {
+        // PLZ and Ort share a row, so a PLZ error shows under it.
+        const { postcode, ...rest } = e.fieldErrors;
+        setFieldErrors(postcode ? { ...rest, place: [...(rest.place ?? []), ...postcode] } : rest);
+      }
       toast.error(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
     }
   }
@@ -909,7 +1305,7 @@ function ExcursionDetailBody({
                 type="submit"
                 busy={mutation.isPending || ljpCreate.isPending || ljpUpdate.isPending}
               >
-                Speichern
+                {saveLabel}
               </Button>
             </Fragment>
           ) : (
@@ -1023,89 +1419,135 @@ function ExcursionDetailBody({
       <Tabs
         tabs={[
           {
-            id: "allgemein",
-            label: "Allgemein",
+            id: "ausschreibung",
+            label: "Ausschreibung",
             content: (
               <>
-                {fsetNote("name")}
+                {stillMissing("announcement")}
                 <EditableDetail
-                  rows={withHints(generalRows, "freizeit")}
+                  rows={withHints(announcementRows, "freizeit")}
                   editing={editing}
                   errors={fieldErrors}
                 />
               </>
             ),
           },
-          {
-            id: "genehmigung",
-            label: "Genehmigung",
-            content: (
-              <>
-                {fsetNote("approved")}
-                <EditableDetail
-                  rows={withHints(approvalRows, "freizeit")}
-                  editing={editing}
-                  errors={fieldErrors}
-                />
-              </>
-            ),
-          },
-          {
-            id: "teilnehmer",
-            label: "Teilnehmer*innen",
-            content: (
-              <>
-                {sectionNote("participants")}
-                <ParticipantsInline
-                  title="Teilnehmer*innen"
-                  ageLabel="Alter zu Beginn der Ausfahrt"
-                  editing={editing}
-                  queryKey={["excursions", excursion.id, "participants"]}
-                  listFn={() =>
-                    unwrap(
-                      client.GET("/api/members/excursions/{excursion_id}/participants", {
-                        params: { path: { excursion_id: excursion.id } },
-                      }),
-                    )
-                  }
-                  createFn={(body) =>
-                    unwrap(
-                      client.POST("/api/members/excursions/{excursion_id}/participants", {
-                        params: { path: { excursion_id: excursion.id } },
-                        body,
-                      }),
-                    )
-                  }
-                  invalidate={[
-                    ["excursions", excursion.id, "participants"],
-                    ["excursions", excursion.id],
-                  ]}
-                  registerFlush={getRegistrar("participants")}
-                />
-              </>
-            ),
-          },
-          {
-            id: "ljp",
-            label: "LJP-Antrag",
-            content: (
-              <>
-                {sectionNote("ljp")}
-                <EditableDetail
-                  rows={withHints(ljpRows, "ljpproposal")}
-                  editing={editing}
-                  errors={fieldErrors}
-                />
-                <InterventionsInline
-                  proposalId={ljp?.id ?? null}
-                  interventions={ljp?.interventions ?? []}
-                  editing={editing}
-                  invalidate={[ljpKey]}
-                  registerFlush={getRegistrar("interventions")}
-                />
-              </>
-            ),
-          },
+          ...(steps.includes("details")
+            ? [
+                {
+                  id: "details",
+                  label: "Details",
+                  content: (
+                    <>
+                      {stillMissing("details")}
+                      <EditableDetail
+                        rows={withHints(detailsRows, "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          ...(steps.includes("organisation")
+            ? [
+                {
+                  id: "organisation",
+                  label: "Organisation & Anmeldung",
+                  content: (
+                    <>
+                      {stillMissing("organisation")}
+                      {editing && readyToOffer && (
+                        <p className="fieldset-help">
+                          Alles ausgefüllt. Nach „Anbieten“ folgen „Genehmigung“,
+                          „Teilnehmer*innen“ und der „LJP-Antrag“.
+                        </p>
+                      )}
+                      <EditableDetail
+                        rows={withHints(organisationRows, "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          ...(followUpOpen
+            ? [
+                {
+                  id: "genehmigung",
+                  label: "Genehmigung",
+                  content: (
+                    <>
+                      {fsetNote("approved")}
+                      <EditableDetail
+                        rows={withHints(approvalRows, "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  id: "teilnehmer",
+                  label: "Teilnehmer*innen",
+                  content: (
+                    <>
+                      {sectionNote("participants")}
+                      <ParticipantsInline
+                        title="Teilnehmer*innen"
+                        ageLabel="Alter zu Beginn der Ausfahrt"
+                        editing={editing}
+                        queryKey={["excursions", excursion.id, "participants"]}
+                        listFn={() =>
+                          unwrap(
+                            client.GET("/api/members/excursions/{excursion_id}/participants", {
+                              params: { path: { excursion_id: excursion.id } },
+                            }),
+                          )
+                        }
+                        createFn={(body) =>
+                          unwrap(
+                            client.POST("/api/members/excursions/{excursion_id}/participants", {
+                              params: { path: { excursion_id: excursion.id } },
+                              body,
+                            }),
+                          )
+                        }
+                        invalidate={[
+                          ["excursions", excursion.id, "participants"],
+                          ["excursions", excursion.id],
+                        ]}
+                        registerFlush={getRegistrar("participants")}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  id: "ljp",
+                  label: "LJP-Antrag",
+                  content: (
+                    <>
+                      {sectionNote("ljp")}
+                      <EditableDetail
+                        rows={withHints(ljpRows, "ljpproposal")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                      <InterventionsInline
+                        proposalId={ljp?.id ?? null}
+                        interventions={ljp?.interventions ?? []}
+                        editing={editing}
+                        invalidate={[ljpKey]}
+                        registerFlush={getRegistrar("interventions")}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
 

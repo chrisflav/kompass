@@ -35,7 +35,10 @@ const MEMBERS = [
   { id: 42, name: "Anna Ärmel" },
   { id: 43, name: "Mila Nowak" },
 ];
-const ACTIVITY_CATEGORIES = [{ id: 1, name: "Klettern" }];
+const ACTIVITY_CATEGORIES = [
+  { id: 1, name: "Klettern", ljp_category: "Klettern" },
+  { id: 2, name: "Skitour", ljp_category: "Skibergsteigen" },
+];
 
 const BRIEF = {
   id: 3,
@@ -77,7 +80,44 @@ const EXCURSION = {
   approved: true,
   approval_comments: "",
   approved_extra_youth_leader_count: 0,
+  // The announcement following the DAV website: an excursion from before it.
+  kind: "",
+  subtitle: "",
+  with_time: true,
+  date_text: "",
+  course_level_id: null,
+  technique_id: null,
+  fitness_id: null,
+  venue_id: null,
+  season_id: null,
+  event_type_id: null,
+  elevation_gain: null,
+  distance: null,
+  stage_duration: null,
+  course_goal: "",
+  course_content: "",
+  prerequisites: "",
+  equipment: "",
+  max_participants: null,
+  booking_status: "",
+  ljp_category: "",
+  prices: "",
+  pre_meeting: "",
+  meeting_point: "",
+  public_transport: null,
+  travel_notes: "",
 };
+
+/** One entry per selection list, as the categories page maintains them. */
+const OPTIONS = [
+  { id: 11, kind: "course_level", name: "Einsteiger", position: 0, active: true },
+  { id: 12, kind: "technique", name: "mittel", position: 0, active: true },
+  { id: 13, kind: "fitness", name: "gut", position: 0, active: true },
+  { id: 14, kind: "season", name: "Sommer", position: 0, active: true },
+  { id: 15, kind: "event_type", name: "Mehrtagestour", position: 0, active: true },
+  { id: 16, kind: "venue", name: "Kletterhalle", position: 0, active: true },
+  { id: 17, kind: "technique", name: "alt", position: 1, active: false },
+];
 
 function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
@@ -103,6 +143,7 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json(ACTIVITY_CATEGORIES),
     ),
+    http.get(api("/api/members/excursion-options"), () => HttpResponse.json(OPTIONS)),
   );
 }
 
@@ -257,147 +298,120 @@ describe("activities — Ausfahrten list", () => {
     expect(screen.queryByRole("button", { name: "Neue Ausfahrt" })).not.toBeInTheDocument();
   });
 
-  it("creates an excursion, sending choices as numbers and dates as ISO", async () => {
+  it("asks for the kind, then creates the excursion and opens it for editing", async () => {
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
       http.post(api("/api/members/excursions"), async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(EXCURSION);
+        return HttpResponse.json({ ...EXCURSION, kind: "course" }, { status: 201 });
       }),
     );
-    detailReturns();
+    detailReturns({ kind: "course" });
     const { user } = renderRoute("/kompass/excursions");
     await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
 
     const dialog = within(await screen.findByRole("dialog"));
-    await user.type(dialog.getByLabelText("Aktivität"), "Skifreizeit");
-    await user.type(dialog.getByLabelText(/Stützpunkt/), "Südtirol");
-    await user.type(dialog.getByLabelText("Von"), "2026-02-14T08:00");
-    await user.click(dialog.getByRole("button", { name: "Schwierigkeit" }));
-    await user.click(dropdown().getByRole("button", { name: "schwer" }));
-    await user.click(dialog.getByRole("button", { name: "Tourtyp" }));
-    await user.click(dropdown().getByRole("button", { name: "Ausbildung" }));
-    await user.click(dialog.getByRole("button", { name: "+ Gruppe hinzufügen…" }));
-    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
-    // Whoever creates the excursion leads it, until the field says otherwise.
-    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
-    expect(leaders.getByRole("button", { name: "Hannah Beckers entfernen" })).toBeInTheDocument();
-    await user.click(dialog.getByRole("button", { name: "+ Leiter*in hinzufügen…" }));
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
-    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(dialog.getByText("Um welche Art von Angebot handelt es sich?")).toBeInTheDocument();
+    // Each kind says what it is for.
+    // The four offers, in the order the DAV explains them, each saying what it is.
+    expect(
+      [...document.querySelectorAll(".choice-card .choice-title")].map((t) => t.textContent),
+    ).toEqual(["Gemeinschaftstour", "Ausbildung", "Führungstour", "Veranstaltung"]);
+    expect(dialog.getByRole("button", { name: /^Veranstaltung.*Vortrag/ })).toBeInTheDocument();
+    // An Ausbildung is a Kurs or a tour; that is asked next.
+    await user.click(dialog.getByRole("button", { name: /^Ausbildung/ }));
+    expect(dialog.getByText("Ist die Ausbildung ein Kurs oder eine Tour?")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: /^Kurs/ }));
 
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({
-      name: "Skifreizeit",
-      place: "Südtirol",
-      difficulty: 3,
+    // Whoever creates the excursion leads it; the rest is filled in afterwards.
+    expect(body).toEqual({
+      kind: "course",
+      with_time: false,
+      difficulty: 1,
+      // A Kurs is an Ausbildung.
       tour_type: 2,
-      group_ids: [5],
-      jugendleiter_ids: [7, 42],
+      group_ids: [],
+      jugendleiter_ids: [7],
       activity_ids: [],
-      // An empty "Bis" is null, and "Von" becomes a full ISO timestamp.
-      end: null,
     });
-    expect(String(body!.date)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Entwurf speichern" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Ausschreibung" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
-  it("keeps the picked groups and leaders when their field is clicked", async () => {
-    // Feedback #13: the pickers sat inside the field's <label>, so a click on
-    // its caption or on a picked name "activated" the first badge's remove ×.
+  it.each([
+    ["Gemeinschaftstour", [], { kind: "tour", tour_type: 0 }],
+    ["Führungstour", [], { kind: "tour", tour_type: 1 }],
+    ["Ausbildung", ["Ausbildungstour"], { kind: "tour", tour_type: 2 }],
+  ])("creates a %s as the website's kind and tour type", async (card, then, expected) => {
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
       http.post(api("/api/members/excursions"), async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(EXCURSION);
+        return HttpResponse.json(EXCURSION, { status: 201 });
       }),
     );
     detailReturns();
     const { user } = renderRoute("/kompass/excursions");
     await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
-
     const dialog = within(await screen.findByRole("dialog"));
-    await user.type(dialog.getByLabelText("Aktivität"), "Skifreizeit");
-    await user.click(dialog.getByRole("button", { name: "+ Gruppe hinzufügen…" }));
-    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
-    await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
-    await user.click(dialog.getByRole("button", { name: "+ Leiter*in hinzufügen…" }));
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
-    await user.click(dialog.getByLabelText("Aktivität"));
-
-    const groups = within(dialog.getByRole("group", { name: "Gruppen" }));
-    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
-    // Clicks on the field's caption and on a picked name leave the picks alone.
-    await user.click(dialog.getByText("Gruppen"));
-    await user.click(groups.getByText("Klettergruppe"));
-    await user.click(dialog.getByText("Leiter*innen"));
-    await user.click(leaders.getByText("Anna Ärmel"));
-    expect(groups.getByRole("button", { name: "Klettergruppe entfernen" })).toBeInTheDocument();
-    expect(groups.getByRole("button", { name: "Bouldergruppe entfernen" })).toBeInTheDocument();
-    expect(leaders.getByRole("button", { name: "Anna Ärmel entfernen" })).toBeInTheDocument();
-
-    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    await user.click(dialog.getByRole("button", { name: new RegExp(`^${card}`) }));
+    for (const next of then) {
+      await user.click(dialog.getByRole("button", { name: new RegExp(`^${next}`) }));
+    }
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ group_ids: [5, 6], jugendleiter_ids: [7, 42] });
+    expect(body).toMatchObject(expected);
   });
 
-  it("creates an excursion without its creator as leader once removed", async () => {
+  it("goes back from the Ausbildung question to the four offers", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: /^Ausbildung/ }));
+    await user.click(dialog.getByRole("button", { name: "Zurück" }));
+    expect(dialog.getByRole("button", { name: /^Führungstour/ })).toBeInTheDocument();
+  });
+
+  it("creates an excursion without a leader for an account without a member", async () => {
+    useMe({ member_id: null as unknown as number });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
       http.post(api("/api/members/excursions"), async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(EXCURSION);
+        return HttpResponse.json(EXCURSION, { status: 201 });
       }),
     );
     detailReturns();
     const { user } = renderRoute("/kompass/excursions");
     await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.type(dialog.getByLabelText("Aktivität"), "Skifreizeit");
-    await user.click(await dialog.findByRole("button", { name: "Hannah Beckers entfernen" }));
-    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
-    await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ jugendleiter_ids: [] });
-  });
-
-  it("sends a null place when it is left blank", async () => {
-    listReturns();
-    let body: Record<string, unknown> | null = null;
-    server.use(
-      http.post(api("/api/members/excursions"), async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(EXCURSION);
-      }),
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: /^Veranstaltung/ }),
     );
-    detailReturns();
-    const { user } = renderRoute("/kompass/excursions");
-    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
-
-    const dialog = within(await screen.findByRole("dialog"));
-    await user.type(dialog.getByLabelText("Aktivität"), "Ohne Ort");
-    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
-
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ place: null, date: null, end: null });
+    expect(body).toMatchObject({ kind: "event", jugendleiter_ids: [] });
   });
 
   it("shows a rejected create and closes on Abbrechen", async () => {
     listReturns();
     server.use(
       http.post(api("/api/members/excursions"), () =>
-        djangoValidation({ name: ["Der Name fehlt."] }),
+        djangoValidation({ tour_type: ["Kein gültiger Tourtyp."] }),
       ),
     );
     const { user } = renderRoute("/kompass/excursions");
     await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
 
     const dialog = within(screen.getByRole("dialog"));
-    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
-    expect(await screen.findAllByText("Der Name fehlt.")).not.toHaveLength(0);
+    await user.click(dialog.getByRole("button", { name: /^Gemeinschaftstour/ }));
+    expect(await screen.findAllByText(/Kein gültiger Tourtyp/)).not.toHaveLength(0);
 
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -411,7 +425,7 @@ describe("activities — Ausfahrt detail", () => {
 
     // The code shows in the breadcrumb and in the Code row.
     expect(await screen.findAllByText("F26-01")).not.toHaveLength(0);
-    expect(screen.getByText("Südtirol")).toBeInTheDocument();
+    expect(screen.getByText("39030 Südtirol")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Genehmigung" }));
     expect(screen.getAllByText("Genehmigt").length).toBeGreaterThan(0);
@@ -784,7 +798,7 @@ describe("activities — Ausfahrt detail", () => {
     useMe({ permissions: [] });
     detailReturns();
     renderRoute("/kompass/excursions/3");
-    await screen.findByText("Südtirol");
+    await screen.findByText("39030 Südtirol");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
@@ -1193,10 +1207,11 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
       http.get(api("/api/members/activity-categories"), () =>
         HttpResponse.json(ACTIVITY_CATEGORIES),
       ),
+      http.get(api("/api/members/excursion-options"), () => HttpResponse.json(OPTIONS)),
     );
     renderRoute("/kompass/excursions/3");
     // The page still renders; only the LJP section is missing its data.
-    expect(await screen.findByText("Südtirol")).toBeInTheDocument();
+    expect(await screen.findByText("39030 Südtirol")).toBeInTheDocument();
   });
 });
 
@@ -1439,7 +1454,7 @@ describe("activities — Finanzübersicht", () => {
   it("offers no finance overview without a statement", async () => {
     detailReturns();
     renderRoute("/kompass/excursions/3");
-    await screen.findByText("Südtirol");
+    await screen.findByText("39030 Südtirol");
     expect(screen.queryByRole("button", { name: "Finanzübersicht" })).not.toBeInTheDocument();
   });
 });
@@ -1452,7 +1467,6 @@ describe("activities — Ausfahrt: remaining paths", () => {
 
     await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Bis"), "2026-02-16T18:00");
     await user.click(within(dialog).getByRole("button", { name: "Schließen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -1650,7 +1664,9 @@ describe("activities — Ausfahrt: every field", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
-    for (const tab of ["Allgemein", "Genehmigung", "LJP-Antrag"]) {
+    // The Ausschreibung last: choosing an Art there makes the follow-up tabs
+    // wait for a complete announcement; what was entered in them stays.
+    for (const tab of ["Genehmigung", "LJP-Antrag", "Ausschreibung"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
       await fillEveryField(user, panel);
@@ -1665,7 +1681,6 @@ describe("activities — Ausfahrt: every field", () => {
       postcode: "Text",
       destination: "Text",
       description: "Text",
-      kilometers_traveled: 3,
       approval_comments: "Text",
       approved_extra_youth_leader_count: 3,
     });
@@ -1692,10 +1707,563 @@ describe("activities — Ausfahrt: every field", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await screen.findByRole("button", { name: "Bearbeiten" });
 
-    for (const tab of ["Allgemein", "Genehmigung"]) {
+    for (const tab of ["Ausschreibung", "Genehmigung"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
       expect(panel.textContent).toContain("—");
     }
+  });
+});
+
+describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
+  const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
+  const openPanel = () =>
+    within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+  /** The select of the row labelled `label` in the open tab. */
+  const selectOf = (label: string) =>
+    openPanel()
+      .getByText(label)
+      .closest(".detail-row")!
+      .querySelector(".ss-trigger") as HTMLElement;
+
+  /** Everything a Kurs needs for its Ausschreibung, and nothing after it. */
+  const COURSE = { kind: "course", course_level_id: 11 };
+
+  function patchCaptured() {
+    const sent: { body: Record<string, unknown> | null } = { body: null };
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        sent.body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    return sent;
+  }
+
+  it("shows an excursion from before the kinds with what all kinds share", async () => {
+    detailReturns();
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Ausschreibung" });
+    expect(await openPanel().findByText("Gipfel")).toBeInTheDocument();
+    expect(tabNames()).toEqual([
+      "Ausschreibung",
+      "Genehmigung",
+      "Teilnehmer*innen",
+      "LJP-Antrag",
+    ]);
+    expect(
+      openPanel().getByText("Für den nächsten Schritt fehlt noch: Art."),
+    ).toBeInTheDocument();
+    expect(openPanel().queryByText("Kursstufe")).not.toBeInTheDocument();
+    expect(openPanel().queryByText("Technik")).not.toBeInTheDocument();
+    // The section's own fields sit in the Ausschreibung, in a sensible order.
+    const labels = [...document.querySelectorAll(".tab-panel:not([hidden]) dt")].map(
+      (dt) => dt.textContent,
+    );
+    expect(labels).toEqual([
+      "Code",
+      "Art *",
+      "Titel",
+      "Untertitel",
+      "Sportart",
+      "Termin",
+      "Alternativer Termintext",
+      "Veranstaltungsort",
+      "Stützpunkt / Ort",
+      "Zielort(e)",
+      "Gruppen",
+      "Leitung",
+      "Beschreibung",
+    ]);
+    // Difficulty and travel are not asked here any more.
+    expect(openPanel().queryByText("Schwierigkeit")).not.toBeInTheDocument();
+    expect(openPanel().queryByText("Fahrgemeinschaften")).not.toBeInTheDocument();
+  });
+
+  it("asks PLZ and Ort in one row and shows a PLZ error under it", async () => {
+    detailReturns({ postcode: "39030" });
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () =>
+        djangoValidation({ postcode: ["Die PLZ ist zu lang."] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    expect(await screen.findByText("39030 Südtirol")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(openPanel().queryByText("PLZ", { selector: "dt" })).not.toBeInTheDocument();
+    expect(openPanel().getByLabelText("PLZ")).toHaveValue("39030");
+    expect(openPanel().getByLabelText("Ort")).toHaveValue("Südtirol");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await openPanel().findByText("Die PLZ ist zu lang.")).toBeInTheDocument();
+  });
+
+  it("names the destination so that several fit", async () => {
+    detailReturns();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(openPanel().getByText("Zielort(e)")).toBeInTheDocument();
+    expect(openPanel().getByText(/durch Komma getrennt/)).toBeInTheDocument();
+  });
+
+  it("suggests Saison and Eventart from the termin and takes them on a click", async () => {
+    detailReturns(COURSE);
+    server.use(
+      http.get(api("/api/members/excursion-options"), () =>
+        HttpResponse.json([
+          ...OPTIONS,
+          { id: 18, kind: "season", name: "Winter", position: 1, active: true },
+          { id: 19, kind: "event_type", name: "Mehrtagesevent", position: 1, active: true },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    // 14. to 16. February: winter, and more than a weekend.
+    await user.click(openPanel().getByRole("button", { name: "Vorschlag übernehmen: Winter" }));
+    expect(selectOf("Saison/Programm *")).toHaveTextContent("Winter");
+    expect(openPanel().queryByText("Vorschlag übernehmen: Winter")).not.toBeInTheDocument();
+    await user.click(
+      openPanel().getByRole("button", { name: "Vorschlag übernehmen: Mehrtagesevent" }),
+    );
+    expect(selectOf("Eventart")).toHaveTextContent("Mehrtagesevent");
+  });
+
+  it("suggests nothing its list does not offer", async () => {
+    detailReturns(COURSE);
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    expect(openPanel().queryByText(/Vorschlag übernehmen/)).not.toBeInTheDocument();
+  });
+
+  it("suggests the LJP category from the sport and lets it be changed", async () => {
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    // It sits with the LJP-Antrag; without its own, the excursion counts as its sport's.
+    await user.click(await screen.findByRole("tab", { name: "LJP-Antrag" }));
+    expect(await openPanel().findByText("wie die Sportart")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(openPanel().getByText(/Wird aus der Sportart vorgeschlagen/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Ausschreibung" }));
+    expect(openPanel().queryByText("LJP-Sportart")).not.toBeInTheDocument();
+    await user.click(selectOf("Sportart"));
+    await user.click(dropdown().getByRole("button", { name: "Skitour" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    expect(selectOf("LJP-Sportart")).toHaveTextContent("Skibergsteigen");
+    await user.click(selectOf("LJP-Sportart"));
+    await user.click(dropdown().getByRole("button", { name: "Theorie" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ activity_ids: [2], ljp_category: "Theorie" });
+  });
+
+  it("asks the LJP-Sportart under the title and offers the excursion's title", async () => {
+    detailReturns();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    const labels = [...document.querySelectorAll(".tab-panel:not([hidden]) dt")].map(
+      (dt) => dt.textContent,
+    );
+    expect(labels.slice(0, 3)).toEqual(["Titel", "LJP-Sportart", "Kategorie"]);
+
+    await user.click(
+      openPanel().getByRole("button", { name: "Vorschlag übernehmen: Skifreizeit" }),
+    );
+    expect(openPanel().getByDisplayValue("Skifreizeit")).toBeInTheDocument();
+    expect(openPanel().queryByText(/Vorschlag übernehmen/)).not.toBeInTheDocument();
+  });
+
+  it("shows the excursion's own LJP category", async () => {
+    detailReturns({ ljp_category: "Theorie" });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "LJP-Antrag" }));
+    expect(await openPanel().findByText("Theorie")).toBeInTheDocument();
+  });
+
+  it("opens the follow-up tabs once a complete announcement is offered", async () => {
+    detailReturns({ kind: "event" });
+    let current: Record<string, unknown> = { ...EXCURSION, kind: "event" };
+    server.use(
+      http.get(api("/api/members/excursions/3"), () => HttpResponse.json(current)),
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        current = { ...current, ...((await request.json()) as Record<string, unknown>) };
+        return HttpResponse.json(current);
+      }),
+    );
+    const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Organisation & Anmeldung" }));
+    expect(tabs()).toEqual(["Ausschreibung", "Organisation & Anmeldung"]);
+    expect(
+      openPanel().getByText(
+        "Für „Genehmigung“, „Teilnehmer*innen“ und den „LJP-Antrag“ fehlt noch: " +
+          "Max. Teilnehmerzahl, Preise, Treffpunkt.",
+      ),
+    ).toBeInTheDocument();
+
+    // Incomplete, it is saved as a draft.
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("button", { name: "Entwurf speichern" })).toBeInTheDocument();
+    await user.type(openPanel().getByRole("spinbutton"), "12");
+    const [prices, , meetingPoint] = openPanel().getAllByRole("textbox");
+    await user.type(prices, "20 €");
+    await user.type(meetingPoint, "Bahnhof");
+    // Complete, it can be offered; the follow-up tabs wait for that.
+    expect(openPanel().getByText(/Nach „Anbieten“ folgen/)).toBeInTheDocument();
+    expect(tabs()).toEqual(["Ausschreibung", "Organisation & Anmeldung"]);
+    await user.click(screen.getByRole("button", { name: "Anbieten" }));
+    expect(await screen.findByText("Angeboten.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(tabs()).toEqual([
+        "Ausschreibung",
+        "Organisation & Anmeldung",
+        "Genehmigung",
+        "Teilnehmer*innen",
+        "LJP-Antrag",
+      ]),
+    );
+    // Once offered, a change is simply saved.
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("names the button after the website once an offered excursion changes there", async () => {
+    const OFFERED = {
+      kind: "event",
+      max_participants: 12,
+      prices: "20 €",
+      meeting_point: "Bahnhof",
+    };
+    detailReturns(OFFERED);
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () =>
+        HttpResponse.json({ ...EXCURSION, ...OFFERED }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+    // Only the approval changes: a plain save.
+    await user.click(screen.getByRole("tab", { name: "Genehmigung" }));
+    await user.type(openPanel().getAllByRole("textbox")[0], "ok");
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+    // The price is on the website.
+    await user.click(screen.getByRole("tab", { name: "Organisation & Anmeldung" }));
+    await user.type(openPanel().getAllByRole("textbox")[0], " pro Person");
+    await user.click(screen.getByRole("button", { name: "Webseite aktualisieren" }));
+    expect(await screen.findByText("Webseitendaten aktualisiert.")).toBeInTheDocument();
+  });
+
+  it("saves a draft without a place", async () => {
+    detailReturns({ kind: "event", place: "", postcode: "" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+    expect(await screen.findByText("Entwurf gespeichert.")).toBeInTheDocument();
+    expect(patched).toMatchObject({ place: "" });
+  });
+
+  it("saves no draft without a leader", async () => {
+    detailReturns({ kind: "event", place: "", postcode: "" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const leaders = openPanel()
+      .getAllByRole("button")
+      .filter((b) => /entfernen/i.test(b.getAttribute("aria-label") ?? ""));
+    for (const remove of leaders) await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+    expect(await screen.findByText("Bitte mindestens eine Leitung eintragen.")).toBeInTheDocument();
+    expect(patched).toBeNull();
+  });
+
+  it.each([
+    [true, "Ja"],
+    [false, "Nein"],
+  ])("shows whether it is reachable by public transport (%s)", async (value, shown) => {
+    detailReturns({
+      kind: "event",
+      max_participants: 12,
+      prices: "20 €",
+      meeting_point: "Bahnhof",
+      public_transport: value,
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Organisation & Anmeldung" }));
+    const row = openPanel().getByText("Öffentliche Anreise").closest("div") as HTMLElement;
+    expect(within(row).getByText(shown)).toBeInTheDocument();
+  });
+
+  it("asks for the Stützpunkt", async () => {
+    detailReturns({ kind: "event", place: "" });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Ausschreibung" });
+    expect(await openPanel().findByText("Stützpunkt / Ort *")).toBeInTheDocument();
+    expect(openPanel().getByText(/fehlt noch: Stützpunkt \/ Ort\./)).toBeInTheDocument();
+  });
+
+  it("shows the booking status and a placeholder registration link", async () => {
+    detailReturns({
+      kind: "event",
+      max_participants: 10,
+      participant_count: 8,
+      booking_status: "few",
+      prices: "frei",
+      meeting_point: "Halle",
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Organisation & Anmeldung" }));
+    expect(openPanel().getByText("wenige frei (8 von 10 Plätzen belegt)")).toBeInTheDocument();
+    expect(openPanel().getByText(/\/anmeldung\/F26-01$/)).toBeInTheDocument();
+    expect(openPanel().getByText(/Platzhalter/)).toBeInTheDocument();
+  });
+
+  it("opens the Details of a Kurs once its Ausschreibung is complete", async () => {
+    detailReturns(COURSE);
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Details" });
+    expect(screen.queryByRole("tab", { name: "Organisation & Anmeldung" })).not.toBeInTheDocument();
+    expect(openPanel().getByText("Kursstufe *")).toBeInTheDocument();
+    expect(openPanel().getByText("Einsteiger")).toBeInTheDocument();
+    expect(openPanel().queryByText("Technik")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    expect(
+      openPanel().getByText(
+        "Für „Organisation & Anmeldung“ fehlt noch: Saison/Programm, Kursziel, Inhalte, " +
+          "Voraussetzungen, Ausrüstung.",
+      ),
+    ).toBeInTheDocument();
+    expect(openPanel().queryByText(/Höhenmeter/)).not.toBeInTheDocument();
+  });
+
+  it("opens Organisation & Anmeldung once the Details are complete", async () => {
+    detailReturns({
+      ...COURSE,
+      season_id: 14,
+      course_goal: "**Sicher** vorsteigen",
+      course_content: "Seiltechnik",
+      prerequisites: "Toprope",
+      equipment: "Gurt",
+      max_participants: 8,
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Details" }));
+    // Long texts are shown formatted.
+    expect(openPanel().getByText("Sicher").tagName).toBe("STRONG");
+    await user.click(screen.getByRole("tab", { name: "Organisation & Anmeldung" }));
+    expect(openPanel().getByText("8")).toBeInTheDocument();
+    expect(openPanel().getByText("Max. Teilnehmerzahl *")).toBeInTheDocument();
+  });
+
+  it("goes straight from the Ausschreibung to the organisation for a Veranstaltung", async () => {
+    detailReturns({ kind: "event", activity: [] });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Organisation & Anmeldung" });
+    expect(screen.queryByRole("tab", { name: "Details" })).not.toBeInTheDocument();
+    // A Veranstaltung needs no sport.
+    expect(openPanel().getByText("Sportart")).toBeInTheDocument();
+  });
+
+  it("opens the next step while editing, as the last missing field is filled", async () => {
+    detailReturns({ kind: "tour", description: "" });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByRole("tab", { name: "Details" })).not.toBeInTheDocument();
+    expect(
+      openPanel().getByText("Für „Details“ fehlt noch: Beschreibung."),
+    ).toBeInTheDocument();
+
+    const description = openPanel()
+      .getAllByRole("textbox")
+      .find((el) => el.tagName === "TEXTAREA") as HTMLElement;
+    await user.type(description, "Zwei Tage am Fels");
+    expect(await screen.findByRole("tab", { name: "Details" })).toBeInTheDocument();
+  });
+
+  it("offers a list's active entries and keeps an inactive one already chosen", async () => {
+    detailReturns({ kind: "tour", technique_id: 17 });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Ausschreibung" });
+    expect(await openPanel().findByText("alt")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.click(selectOf("Technik"));
+    const offered = [...document.querySelectorAll(".ms-dropdown .ms-opt")].map((o) =>
+      o.textContent?.replace("✓", ""),
+    );
+    expect(offered).toEqual(["—", "mittel", "alt"]);
+    expect(offered).not.toContain("Einsteiger");
+  });
+
+  it("saves the announcement with ids, numbers and empty values", async () => {
+    detailReturns({ kind: "tour", distance: 12 });
+    const sent = patchCaptured();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    await user.click(selectOf("Technik"));
+    await user.click(dropdown().getByRole("button", { name: "mittel" }));
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    const [elevation, distance, duration] = openPanel().getAllByRole("spinbutton");
+    await user.type(elevation, "1200.5");
+    await user.clear(distance);
+    await user.type(duration, "4");
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    expect(sent.body).toMatchObject({
+      kind: "tour",
+      technique_id: 12,
+      fitness_id: null,
+      elevation_gain: 1200.5,
+      distance: null,
+      stage_duration: 4,
+      max_participants: null,
+      public_transport: null,
+      with_time: true,
+    });
+  });
+
+  it("stores a date without a time of day as the whole day", async () => {
+    detailReturns({ kind: "event" });
+    const sent = patchCaptured();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const [startTime, endTime] = openPanel().getAllByLabelText("Uhrzeit");
+    expect(openPanel().getByLabelText("Von")).toHaveAttribute("type", "date");
+    await user.clear(startTime);
+    await user.clear(endTime);
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    const start = new Date(String(sent.body!.date));
+    const end = new Date(String(sent.body!.end));
+    expect(sent.body!.with_time).toBe(false);
+    expect([start.getHours(), start.getMinutes()]).toEqual([0, 0]);
+    expect([end.getHours(), end.getMinutes()]).toEqual([23, 59]);
+  });
+
+  it("keeps the times of day that are given", async () => {
+    detailReturns({ kind: "event", with_time: false });
+    const sent = patchCaptured();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const [startTime] = openPanel().getAllByLabelText("Uhrzeit");
+    expect(startTime).toHaveValue("");
+    await user.type(startTime, "09:30");
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+
+    await waitFor(() => expect(sent.body).not.toBeNull());
+    const start = new Date(String(sent.body!.date));
+    const end = new Date(String(sent.body!.end));
+    expect(sent.body!.with_time).toBe(true);
+    expect([start.getHours(), start.getMinutes()]).toEqual([9, 30]);
+    // An end without its own time still runs to the end of its day.
+    expect([end.getHours(), end.getMinutes()]).toEqual([23, 59]);
+  });
+
+  it("shows a whole-day excursion without times", async () => {
+    detailReturns({ with_time: false, date: "2026-02-14T00:00:00", end: "2026-02-14T23:59:00" });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Ausschreibung" });
+    expect(await openPanel().findByText("14.2.2026")).toBeInTheDocument();
+  });
+
+  it("shows the offer from the kind and the tour type", async () => {
+    detailReturns({ kind: "tour", tour_type: 1, tour_type_str: "Führungstour" });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("tab", { name: "Ausschreibung" });
+    expect(await openPanel().findByText("Führungstour")).toBeInTheDocument();
+  });
+
+  it("sets the kind and the tour type with one choice", async () => {
+    detailReturns({ kind: "tour" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(selectOf("Art *")).toHaveTextContent("Gemeinschaftstour");
+    expect(screen.queryByText("Tourtyp")).not.toBeInTheDocument();
+
+    await user.click(selectOf("Art *"));
+    const offered = [...document.querySelectorAll(".ms-dropdown .ms-opt")].map((o) =>
+      o.textContent?.replace("✓", ""),
+    );
+    expect(offered).toEqual([
+      "Gemeinschaftstour",
+      "Ausbildung: Kurs",
+      "Ausbildung: Tour",
+      "Führungstour",
+      "Veranstaltung",
+    ]);
+    await user.click(dropdown().getByRole("button", { name: "Ausbildung: Kurs" }));
+    // A Kurs asks for its Kursstufe, which a tour does not.
+    expect(openPanel().getByText("Kursstufe *")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ kind: "course", tour_type: 2 });
+  });
+
+  it("keeps the tour type when an excursion becomes a Veranstaltung", async () => {
+    detailReturns({ kind: "tour", tour_type: 1, tour_type_str: "Führungstour" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(selectOf("Art *"));
+    await user.click(dropdown().getByRole("button", { name: "Veranstaltung" }));
+    await user.click(screen.getByRole("button", { name: "Entwurf speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ kind: "event", tour_type: 1 });
+  });
+
+  it("explains the tour types in the DAV's order", async () => {
+    detailReturns();
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const items = [...document.querySelectorAll(".tour-type-help li strong")].map(
+      (s) => s.textContent,
+    );
+    expect(items).toEqual([
+      "Gemeinschaftstour:",
+      "Ausbildung:",
+      "Führungstour:",
+      "Veranstaltung:",
+    ]);
+    expect(openPanel().getByText(/auf eigene Verantwortung/)).toBeInTheDocument();
   });
 });

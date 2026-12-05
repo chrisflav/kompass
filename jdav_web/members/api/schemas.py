@@ -15,6 +15,7 @@ from typing import Literal
 from django.db.models import Prefetch
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
+from members.models import ExcursionOption
 from members.models import Freizeit
 from members.models import Group
 from members.models import InvitationToGroup
@@ -392,6 +393,8 @@ class ExcursionOut(ModelSchema):
     staff_count: int
     participant_count: int
     head_count: int
+    # "free", "few" or "full" from the participants and the maximum; "" without one.
+    booking_status: str
     # The id of the associated statement (Statement.excursion is a OneToOne), or
     # null when the excursion has no statement yet. Lets the SPA statement tab
     # detect / reach the excursion's abrechnung.
@@ -399,6 +402,17 @@ class ExcursionOut(ModelSchema):
     groups: list[GroupBrief]
     jugendleiter: list[MemberBrief]
     activity: list[ActivityCategoryBrief]
+    # The announcement following the DAV website. Choices from the selection
+    # lists come as ids; the numbers as plain numbers, empty when not given.
+    course_level_id: int | None = None
+    technique_id: int | None = None
+    fitness_id: int | None = None
+    venue_id: int | None = None
+    season_id: int | None = None
+    event_type_id: int | None = None
+    elevation_gain: float | None = None
+    distance: float | None = None
+    stage_duration: float | None = None
 
     class Meta:
         model = Freizeit
@@ -415,6 +429,21 @@ class ExcursionOut(ModelSchema):
             "approved",
             "approval_comments",
             "approved_extra_youth_leader_count",
+            "kind",
+            "subtitle",
+            "with_time",
+            "date_text",
+            "ljp_category",
+            "course_goal",
+            "course_content",
+            "prerequisites",
+            "equipment",
+            "max_participants",
+            "prices",
+            "pre_meeting",
+            "meeting_point",
+            "public_transport",
+            "travel_notes",
         ]
 
     @staticmethod
@@ -476,6 +505,31 @@ class ExcursionUpdate(Schema):
     group_ids: list[int] | None = None
     jugendleiter_ids: list[int] | None = None
     activity_ids: list[int] | None = None
+    # The announcement following the DAV website.
+    kind: str | None = None
+    subtitle: str | None = None
+    with_time: bool | None = None
+    date_text: str | None = None
+    ljp_category: str | None = None
+    elevation_gain: float | None = None
+    distance: float | None = None
+    stage_duration: float | None = None
+    course_goal: str | None = None
+    course_content: str | None = None
+    prerequisites: str | None = None
+    equipment: str | None = None
+    max_participants: int | None = None
+    prices: str | None = None
+    pre_meeting: str | None = None
+    meeting_point: str | None = None
+    public_transport: bool | None = None
+    travel_notes: str | None = None
+    course_level_id: int | None = None
+    technique_id: int | None = None
+    fitness_id: int | None = None
+    venue_id: int | None = None
+    season_id: int | None = None
+    event_type_id: int | None = None
     # Gated on members.manage_approval_excursion.
     approved: bool | None = None
     approval_comments: str | None = None
@@ -494,6 +548,34 @@ EXCURSION_UPDATE_SCALAR_FIELDS = (
     "tour_type",
     "tour_approach",
     "kilometers_traveled",
+    "kind",
+    "subtitle",
+    "with_time",
+    "date_text",
+    "ljp_category",
+    "elevation_gain",
+    "distance",
+    "stage_duration",
+    "course_goal",
+    "course_content",
+    "prerequisites",
+    "equipment",
+    "max_participants",
+    "prices",
+    "pre_meeting",
+    "meeting_point",
+    "public_transport",
+    "travel_notes",
+)
+
+# Choices from the excursion selection lists, sent as ``<field>_id``.
+EXCURSION_OPTION_FIELDS = (
+    "course_level",
+    "technique",
+    "fitness",
+    "venue",
+    "season",
+    "event_type",
 )
 
 EXCURSION_APPROVAL_FIELDS = (
@@ -527,6 +609,31 @@ class ExcursionCreate(Schema):
     group_ids: list[int] = []
     jugendleiter_ids: list[int] = []
     activity_ids: list[int] = []
+    # The announcement following the DAV website.
+    kind: str | None = None
+    subtitle: str | None = None
+    with_time: bool | None = None
+    date_text: str | None = None
+    ljp_category: str | None = None
+    elevation_gain: float | None = None
+    distance: float | None = None
+    stage_duration: float | None = None
+    course_goal: str | None = None
+    course_content: str | None = None
+    prerequisites: str | None = None
+    equipment: str | None = None
+    max_participants: int | None = None
+    prices: str | None = None
+    pre_meeting: str | None = None
+    meeting_point: str | None = None
+    public_transport: bool | None = None
+    travel_notes: str | None = None
+    course_level_id: int | None = None
+    technique_id: int | None = None
+    fitness_id: int | None = None
+    venue_id: int | None = None
+    season_id: int | None = None
+    event_type_id: int | None = None
 
 
 class MemberUpdate(Schema):
@@ -1145,6 +1252,38 @@ class TrainingCategoryUpdate(Schema):
 
     name: str | None = None
     permission_needed: bool | None = None
+
+
+class ExcursionOptionOut(ModelSchema):
+    """One entry of an excursion selection list (Kursstufe, Technik, …)."""
+
+    id: int
+
+    class Meta:
+        model = ExcursionOption
+        fields = ["kind", "name", "position", "active"]
+
+
+class ExcursionOptionCreate(Schema):
+    """A new entry; it goes to the end of its list."""
+
+    kind: str
+    name: str
+    active: bool = True
+
+
+class ExcursionOptionUpdate(Schema):
+    """Patch payload; the list an entry belongs to does not change."""
+
+    name: str | None = None
+    active: bool | None = None
+
+
+class ExcursionOptionOrder(Schema):
+    """The entries of one list, in their new order."""
+
+    kind: str
+    ids: list[int]
 
 
 class EnumChoice(Schema):

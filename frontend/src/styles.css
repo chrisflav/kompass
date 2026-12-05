@@ -4159,6 +4159,13 @@ a.tab {
   cursor: pointer;
 }
 
+.link-button.suggestion {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -4245,4 +4252,34 @@ a.tab {
   .material-detail-photo {
     max-width: 20rem;
   }
+}
+
+/* --- excursion: day and optional time of day side by side ---------------- */
+
+.tour-type-help {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.plz-ort {
+  display: grid;
+  grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+}
+
+.termin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 8rem);
+  gap: 0.5rem 0.75rem;
+}
+
+.termin label,
+.plz-ort label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
 }

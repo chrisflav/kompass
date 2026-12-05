@@ -56,6 +56,7 @@ from .excel import generate_ljp_vbk
 from .models import ActivityCategory
 from .models import annotate_activity_score
 from .models import EmergencyContact
+from .models import ExcursionOption
 from .models import Freizeit
 from .models import Group
 from .models import Intervention
@@ -1534,6 +1535,12 @@ class ActivityCategoryAdmin(admin.ModelAdmin):
     fields = ["name", "ljp_category", "description"]
 
 
+class ExcursionOptionAdmin(admin.ModelAdmin):
+    fields = ["kind", "name", "position", "active"]
+    list_display = ["name", "kind", "position", "active"]
+    list_filter = ["kind", "active"]
+
+
 class FreizeitAdminForm(forms.ModelForm):
     difficulty = TypedChoiceField(
         choices=Freizeit.difficulty_choices, coerce=int, label=_("Difficulty")
@@ -2384,5 +2391,6 @@ admin.site.register(Freizeit, FreizeitAdmin)
 admin.site.register(MemberNoteList, MemberNoteListAdmin)
 admin.site.register(Klettertreff, KlettertreffAdmin)
 admin.site.register(ActivityCategory, ActivityCategoryAdmin)
+admin.site.register(ExcursionOption, ExcursionOptionAdmin)
 admin.site.register(TrainingCategory, TrainingCategoryAdmin)
 admin.site.register(MemberTraining, MemberTrainingAdmin)

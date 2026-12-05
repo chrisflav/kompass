@@ -21,10 +21,29 @@ Stammdaten
 ----------
 
 Sobald du mit deinen Co-Jugendleiter\*innen eine Ausfahrt angedacht hast, kannst du diese im Kompass `anlegen`_.
-Die bekannten Informationen trägst du schon ein, die noch unbekannten lässt du leer oder trägst
-vorläufige Daten ein.
+Zuerst wählst du, um welches Angebot es sich handelt:
+
+- *Gemeinschaftstour*: Alle gehen auf eigene Verantwortung, die Leitung organisiert nur.
+- *Ausbildung*: ein Kurs oder eine Ausbildungstour, bei der die Teilnehmenden lernen.
+- *Führungstour*: Die Leitung trägt die volle Verantwortung.
+- *Veranstaltung*: alles ohne Tour, etwa ein Vortrag oder ein Treffen.
+
+Danach beschreibst du die Ausfahrt so, wie sie auf der Webseite erscheinen soll, in drei Schritten:
+*Ausschreibung*, *Details* (nur bei Kursen und Touren) und *Organisation & Anmeldung*. Mit \* markierte
+Felder sind Pflicht; der nächste Schritt öffnet sich, sobald der vorige vollständig ist. Für Saison und
+Eventart macht der Kompass einen Vorschlag, den du mit einem Klick übernehmen kannst.
+
+Solange noch etwas fehlt, speicherst du die Ausfahrt als *Entwurf*; dafür braucht es nur eine Leitung.
+Ist alles ausgefüllt, bietest du sie mit *Anbieten* an. Erst dann erscheinen die Tabs *Genehmigung*,
+*Teilnehmer\*innen* und *LJP-Antrag*. Änderst du danach etwas, das auf der Webseite steht, heißt der
+Knopf *Webseite aktualisieren*.
 
 Wenn du weißt wer mitkommt, trägst du im Tab *Teilnehmer\*innen* alle ein, die zur Ausfahrt kommen.
+Den Buchungsstatus (frei, wenige frei, ausgebucht) berechnet der Kompass aus der Zahl der
+Teilnehmer\*innen und der maximalen Teilnehmerzahl.
+
+Die Auswahllisten für Kursstufe, Technik, Kondition, Saison, Eventart und Veranstaltungsort pflegt
+deine Sektion unter *Kategorien* im Tab *Webseite*.
 
 .. _crisis-intervention-list:
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 22:44+0100\n"
+"POT-Creation-Date: 2026-12-05 00:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -587,6 +587,16 @@ msgid "Member has unconfirmed email addresses."
 msgstr ""
 "Bestätigung nicht möglich: Diese Person hat unbestätigte E-Mail-Adressen."
 
+msgid "The list has changed in the meantime. Please reload the page."
+msgstr "Die Liste wurde inzwischen geändert. Bitte lade die Seite neu."
+
+msgid ""
+"Excursions still use this entry. Deactivate it instead, so it is no longer "
+"offered."
+msgstr ""
+"Dieser Eintrag wird noch von Ausfahrten verwendet. Deaktiviere ihn "
+"stattdessen, dann wird er nicht mehr angeboten."
+
 msgid "member administration"
 msgstr "Teilnehmer*innenverwaltung"
 
@@ -741,6 +751,94 @@ msgstr ""
 msgid "Approval comments"
 msgstr "Kommentare oder Auflagen zur Genehmigung"
 
+msgid "Course"
+msgstr "Kurs"
+
+msgid "Tour"
+msgstr "Tour"
+
+msgid "Event"
+msgstr "Veranstaltung"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "Subtitle"
+msgstr "Untertitel"
+
+msgid "Course level"
+msgstr "Kursstufe"
+
+msgid "Technique"
+msgstr "Technik"
+
+msgid "Fitness"
+msgstr "Kondition"
+
+msgid "With time of day"
+msgstr "Mit Uhrzeit"
+
+msgid "Alternative date text"
+msgstr "Alternativer Termintext"
+
+msgid "Shown on the website above the dates, e.g. for the school holidays."
+msgstr ""
+"Wird auf der Webseite über dem Termin angezeigt, z. B. „In den "
+"Pfingstferien“."
+
+msgid "For the LJP application. Suggested from the sport, can be changed."
+msgstr ""
+"Für den LJP-Antrag. Wird aus der Sportart vorgeschlagen und kann geändert "
+"werden."
+
+msgid "Venue"
+msgstr "Ort"
+
+msgid "Season / programme"
+msgstr "Saison / Programm"
+
+msgid "Event type"
+msgstr "Eventart"
+
+msgid "Elevation gain (m)"
+msgstr "Höhenmeter (m)"
+
+msgid "Distance (km)"
+msgstr "Strecke (km)"
+
+msgid "Duration per stage (h)"
+msgstr "Dauer pro Etappe (h)"
+
+msgid "Course goal"
+msgstr "Kursziel"
+
+msgid "Course contents"
+msgstr "Inhalte"
+
+msgid "Prerequisites"
+msgstr "Voraussetzungen"
+
+msgid "Equipment"
+msgstr "Ausrüstung"
+
+msgid "Maximum number of participants"
+msgstr "Max. Teilnehmerzahl"
+
+msgid "Prices"
+msgstr "Preise"
+
+msgid "Preliminary meeting"
+msgstr "Vorbesprechung"
+
+msgid "Meeting point"
+msgstr "Treffpunkt"
+
+msgid "Reachable by public transport"
+msgstr "Öffentliche Anreise möglich"
+
+msgid "Travel notes"
+msgstr "Anreisehinweise"
+
 msgid "Excursion"
 msgstr "Ausfahrt"
 
@@ -754,6 +852,30 @@ msgstr "Kriseninterventionsliste für %(excursion)s vom %(start)s bis %(end)s"
 #, python-format
 msgid "Participant list for %(excursion)s from %(start)s to %(end)s"
 msgstr "Teilnehmendenliste für %(excursion)s vom %(start)s bis %(end)s"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Entries are offered in this order."
+msgstr "In dieser Reihenfolge werden die Einträge angeboten."
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid ""
+"Inactive entries are no longer offered, but stay on excursions using them."
+msgstr ""
+"Inaktive Einträge werden nicht mehr angeboten, bleiben aber bei Ausfahrten "
+"erhalten, die sie verwenden."
+
+msgid "Excursion option"
+msgstr "Auswahl für Ausfahrten"
+
+msgid "Excursion options"
+msgstr "Auswahllisten für Ausfahrten"
 
 msgid "description"
 msgstr "Beschreibung"
@@ -1038,9 +1160,6 @@ msgstr "Erhält den Newsletter"
 
 msgid "created"
 msgstr "erstellt"
-
-msgid "Active"
-msgstr "Aktiv"
 
 msgid "registration form"
 msgstr "Anmeldeformular"

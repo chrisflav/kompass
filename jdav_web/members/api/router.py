@@ -8,13 +8,17 @@ from contrib.api.perms import set_scalar_fields
 from contrib.permissions import scope_queryset
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Max
 from django.db.models import Prefetch
+from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_refusal
 from logindata.rights import member_change_refusal
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
+from members.models import ExcursionOption
 from members.models import Freizeit
 from members.models import Group
 from members.models import Klettertreff
@@ -33,10 +37,15 @@ from .schemas import ActivityCategoryUpdate
 from .schemas import AuthUserBrief
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
+from .schemas import EXCURSION_OPTION_FIELDS
 from .schemas import excursion_detail
 from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
 from .schemas import ExcursionBrief
 from .schemas import ExcursionCreate
+from .schemas import ExcursionOptionCreate
+from .schemas import ExcursionOptionOrder
+from .schemas import ExcursionOptionOut
+from .schemas import ExcursionOptionUpdate
 from .schemas import ExcursionOut
 from .schemas import ExcursionUpdate
 from .schemas import GROUP_UPDATE_SCALAR_FIELDS
@@ -260,9 +269,21 @@ def create_excursion(request, payload: ExcursionCreate):
     excursion = _create_instance(
         Freizeit,
         data,
+        fk_ids=_pop_option_ids(data),
         m2m={"groups": group_ids, "jugendleiter": jugendleiter_ids, "activity": activity_ids},
     )
     return 201, excursion
+
+
+def _pop_option_ids(data):
+    """Take the selection-list choices (``<field>_id``) out of an excursion payload.
+
+    They are set by id, and validated under the field's own name, which also
+    checks that each id belongs to the right list.
+    """
+    return {
+        name: data.pop(f"{name}_id") for name in EXCURSION_OPTION_FIELDS if f"{name}_id" in data
+    }
 
 
 @router.get("/excursions/{excursion_id}", response=ExcursionOut)
@@ -294,6 +315,9 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     changed = set_scalar_fields(
         excursion, data, EXCURSION_UPDATE_SCALAR_FIELDS + EXCURSION_APPROVAL_FIELDS
     )
+    for name, option_id in _pop_option_ids(data).items():
+        setattr(excursion, f"{name}_id", option_id)
+        changed.append(name)
     partial_clean(excursion, changed)
     excursion.save()
     if data.get("group_ids") is not None:
@@ -1009,6 +1033,94 @@ def delete_training_category(request, category_id: int):
     """Delete a training category (``members.delete_trainingcategory``)."""
     authorize(request, "members.delete_trainingcategory")
     get_object_or_404(TrainingCategory, pk=category_id).delete()
+    return 204, None
+
+
+# --- excursion selection lists ---------------------------------------------
+#
+# The lists an excursion is described with (Kursstufe, Technik, Kondition,
+# Saison/Programm, Eventart, Orte). One table holds them all, told apart by
+# ``kind``; they are maintained on the categories page.
+
+
+@router.get("/excursion-options", response=list[ExcursionOptionOut])
+def list_excursion_options(request, kind: str | None = None):
+    """All entries, or those of one list, in their order.
+
+    Open to everyone signed in: whoever describes an excursion chooses from
+    these lists. Changing them needs the permissions below.
+    """
+    options = ExcursionOption.objects.all()
+    if kind is not None:
+        options = options.filter(kind=kind)
+    return options
+
+
+@router.post("/excursion-options", response={201: ExcursionOptionOut})
+def create_excursion_option(request, payload: ExcursionOptionCreate):
+    """Add an entry at the end of its list (``members.add_excursionoption``)."""
+    authorize(request, "members.add_excursionoption")
+    last = ExcursionOption.objects.filter(kind=payload.kind).aggregate(last=Max("position"))
+    option = ExcursionOption(
+        kind=payload.kind,
+        name=payload.name.strip(),
+        active=payload.active,
+        position=0 if last["last"] is None else last["last"] + 1,
+    )
+    option.full_clean()
+    option.save()
+    return 201, option
+
+
+@router.post("/excursion-options/order", response=list[ExcursionOptionOut])
+def order_excursion_options(request, payload: ExcursionOptionOrder):
+    """Put the entries of one list into the given order (``members.change_excursionoption``).
+
+    The ids have to be exactly the entries of that list, so an order sent from
+    a stale page cannot drop or swallow an entry someone else just added.
+    """
+    authorize(request, "members.change_excursionoption")
+    with transaction.atomic():
+        locked = ExcursionOption.objects.select_for_update().filter(kind=payload.kind)
+        options = {o.pk: o for o in locked}
+        if len(payload.ids) != len(set(payload.ids)) or set(payload.ids) != set(options):
+            raise ValidationError(
+                {"ids": [_("The list has changed in the meantime. Please reload the page.")]}
+            )
+        for position, pk in enumerate(payload.ids):
+            options[pk].position = position
+        ExcursionOption.objects.bulk_update(options.values(), ["position"])
+    return ExcursionOption.objects.filter(kind=payload.kind)
+
+
+@router.patch("/excursion-options/{option_id}", response=ExcursionOptionOut)
+def update_excursion_option(request, option_id: int, payload: ExcursionOptionUpdate):
+    """Rename an entry or switch it on or off (``members.change_excursionoption``)."""
+    authorize(request, "members.change_excursionoption")
+    option = get_object_or_404(ExcursionOption, pk=option_id)
+    data = payload.dict(exclude_unset=True)
+    if data.get("name") is not None:
+        data["name"] = data["name"].strip()
+    set_scalar_fields(option, data, list(data.keys()))
+    option.full_clean()
+    option.save()
+    return option
+
+
+@router.delete("/excursion-options/{option_id}", response={204: None})
+def delete_excursion_option(request, option_id: int):
+    """Delete an entry (``members.delete_excursionoption``).
+
+    An entry excursions still use stays: it can be deactivated instead.
+    """
+    authorize(request, "members.delete_excursionoption")
+    option = get_object_or_404(ExcursionOption, pk=option_id)
+    try:
+        option.delete()
+    except ProtectedError:
+        raise ValidationError(
+            _("Excursions still use this entry. Deactivate it instead, so it is no longer offered.")
+        ) from None
     return 204, None
 
 
