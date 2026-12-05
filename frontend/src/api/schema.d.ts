@@ -5148,6 +5148,10 @@ export interface components {
             jugendleiter: components["schemas"]["MemberBrief"][];
             /** Activity */
             activity: components["schemas"]["ActivityCategoryBrief"][];
+            /** Approved */
+            approved?: boolean | null;
+            /** Approval Comments */
+            approval_comments?: string | null;
             /**
              * Activity
              * @default
@@ -5190,16 +5194,6 @@ export interface components {
             kilometers_traveled: number;
             /** Difficulty */
             difficulty: number;
-            /**
-             * Approved
-             * @description Choose no in case of rejection or yes in case of approval. Leave empty, if not yet decided.
-             */
-            approved?: boolean | null;
-            /**
-             * Approval comments
-             * @default
-             */
-            approval_comments: string | null;
             /**
              * Number of additional approved youth leaders
              * @description The number of approved youth leaders per excursion is determined by the number of participants. In special circumstances, e.g. in case of a technically demanding excursion, more youth leaders may be approved.
@@ -5369,8 +5363,6 @@ export interface components {
             groups: components["schemas"]["GroupBrief"][];
             /** Gender Display */
             gender_display: string;
-            /** Good Conduct Certificate Valid */
-            good_conduct_certificate_valid: boolean;
             /** Activity Score */
             activity_score?: number | null;
             /** Registration Form */
@@ -5381,6 +5373,14 @@ export interface components {
             user_id?: number | null;
             /** User Display */
             user_display?: string | null;
+            /** Good Conduct Certificate Presented Date */
+            good_conduct_certificate_presented_date?: string | null;
+            /** Good Conduct Certificate Valid */
+            good_conduct_certificate_valid?: boolean | null;
+            /** Has Key */
+            has_key?: boolean | null;
+            /** Has Free Ticket Gym */
+            has_free_ticket_gym?: boolean | null;
             /**
              * Skills
              * @default {}
@@ -5455,16 +5455,6 @@ export interface components {
             /** Left on */
             leave_date?: string | null;
             /**
-             * Has key
-             * @default false
-             */
-            has_key: boolean;
-            /**
-             * Has a free ticket for the climbing gym
-             * @default false
-             */
-            has_free_ticket_gym: boolean;
-            /**
              * Knows how to swim
              * @default false
              */
@@ -5496,8 +5486,6 @@ export interface components {
             tetanus_vaccination: string | null;
             /** May cancel a group appointment independently */
             may_cancel_appointment_independently?: boolean | null;
-            /** Good conduct certificate presented on */
-            good_conduct_certificate_presented_date?: string | null;
             /**
              * Legal guardians
              * @default
