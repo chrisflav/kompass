@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  djangoValidation,
+  http,
+  HttpResponse,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   currentSearch,
   fillEveryField,
@@ -406,6 +414,7 @@ describe("activities — Ausfahrten list", () => {
 
 describe("activities — Ausfahrt detail", () => {
   it("shows the excursion across its tabs", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns();
     const { user } = renderRoute("/kompass/excursions/3");
 
@@ -422,6 +431,30 @@ describe("activities — Ausfahrt detail", () => {
     ).toBeInTheDocument();
   });
 
+  it("hides the approval status and comments without view_approval_excursion", async () => {
+    // Like the admin's field_view_permissions, the API sends both as null.
+    detailReturns({ approved: null, approval_comments: null });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Genehmigung" }));
+
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    expect(panel.queryByText("Genehmigt")).not.toBeInTheDocument();
+    expect(panel.queryByText("Genehmigungskommentar")).not.toBeInTheDocument();
+    // Never hidden in the admin either.
+    expect(panel.getByText("Zusätzliche Leiter*innen")).toBeInTheDocument();
+  });
+
+  it("shows the approval status and comments with view_approval_excursion", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    detailReturns({ approval_comments: "Passt so." });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "Genehmigung" }));
+
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    expect(panel.getByText("Genehmigungskommentar")).toBeInTheDocument();
+    expect(panel.getByText("Passt so.")).toBeInTheDocument();
+  });
+
   it("shows an em dash for an excursion with no leaders", async () => {
     detailReturns({ jugendleiter: [] });
     renderRoute("/kompass/excursions/3");
@@ -430,6 +463,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("sends the approval fields only when they actually changed", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -469,6 +503,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("clears the approval back to unknown", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1490,6 +1525,7 @@ describe("activities — Ausfahrt: remaining paths", () => {
   });
 
   it("sends null for the optional text fields cleared during an edit", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns({ postcode: "39030", description: "Drei Tage im Schnee." });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1634,6 +1670,7 @@ describe("activities — Ausfahrt: every field", () => {
   };
 
   it("carries every edited field into the PATCH", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns({}, LJP_FULL);
     let patched: Record<string, unknown> | null = null;
     let ljpPatched: Record<string, unknown> | null = null;
@@ -1674,6 +1711,7 @@ describe("activities — Ausfahrt: every field", () => {
   });
 
   it("shows an em dash for every optional field left empty", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
     detailReturns({
       name: "",
       place: "",

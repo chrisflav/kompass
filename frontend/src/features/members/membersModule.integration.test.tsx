@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   api,
+  DEFAULT_ME,
   djangoValidation,
   http,
   HttpResponse,
@@ -1354,6 +1355,7 @@ describe("member detail — every field", () => {
   }
 
   it("carries every edited field into the PATCH", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
     returns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1832,6 +1834,7 @@ describe("member detail — every field", () => {
   });
 
   it("shows an em dash for every optional field left empty", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
     returns({
       email: "",
       alternative_email: null,

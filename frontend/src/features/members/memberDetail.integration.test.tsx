@@ -355,20 +355,70 @@ describe("member detail — Nutzer*in (login account)", () => {
     expect(seen.body).toMatchObject({ user_id: null });
   });
 
-  it("stays read-only without the permission and leaves the field out of the PATCH", async () => {
-    detailReturns({ user_id: 9, user_display: "anna.aermel" });
+  it("is hidden without the permission and leaves the field out of the PATCH", async () => {
+    // Like the admin's field_view_permissions, the API sends the link as null.
+    detailReturns({ user_id: null, user_display: null });
     const seen = patchCaptures();
     const { user } = renderRoute("/kompass/members/42");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
-    // No control — and no request for the options either, which the API would
-    // refuse anyway (msw has no handler for it in this test).
+    // No row, no control — and no request for the options either, which the
+    // API would refuse anyway (msw has no handler for it in this test).
+    expect(screen.queryByText("Nutzer*in")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Nutzerkonto wählen/ })).not.toBeInTheDocument();
-    expect(screen.getByText("anna.aermel")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(seen.body).not.toBeNull());
     expect(seen.body).not.toHaveProperty("user_id");
+  });
+});
+
+/* The "Organisatorisch" fieldset mirrors the admin's field_view_permissions:
+ * without members.may_change_organizationals the API sends its fields as null,
+ * so the tab is left out and a save does not carry them. */
+describe("member detail — Organisatorisch", () => {
+  function patchCaptures() {
+    const seen: { body: Record<string, unknown> | null } = { body: null };
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        seen.body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    return seen;
+  }
+
+  it("is hidden without the permission and left out of the PATCH", async () => {
+    detailReturns({
+      good_conduct_certificate_presented_date: null,
+      good_conduct_certificate_valid: null,
+      has_key: null,
+      has_free_ticket_gym: null,
+    });
+    const seen = patchCaptures();
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(seen.body).not.toBeNull());
+    expect(seen.body).not.toHaveProperty("good_conduct_certificate_presented_date");
+    expect(seen.body).not.toHaveProperty("has_key");
+    expect(seen.body).not.toHaveProperty("has_free_ticket_gym");
+  });
+
+  it("shows and saves the fields with the permission", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
+    detailReturns({ has_key: true });
+    const seen = patchCaptures();
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    await user.click(screen.getByRole("tab", { name: "Organisatorisch" }));
+    expect(screen.getByText("Schlüssel")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(seen.body).not.toBeNull());
+    expect(seen.body).toMatchObject({ has_key: true, has_free_ticket_gym: false });
   });
 });
 

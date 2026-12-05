@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  djangoValidation,
+  http,
+  HttpResponse,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   fillEveryField,
   pickEverySelect,
@@ -1228,7 +1236,9 @@ describe("Registrierung — every field", () => {
   }
 
   it("carries every edited field into the PATCH", async () => {
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({
+      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+    });
     returns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1250,6 +1260,33 @@ describe("Registrierung — every field", () => {
 
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toMatchObject({ prename: "Text", lastname: "Text" });
+  });
+
+  it("hides the field-permission rows without the permissions", async () => {
+    // Like the admin's field_view_permissions, the API sends them as null.
+    returns({ user_id: null, user_display: null, has_key: null, has_free_ticket_gym: null });
+    renderRoute("/kompass/registrations/50");
+    await screen.findAllByText("Nils Neu");
+
+    expect(screen.queryByText("Nutzer*in")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+  });
+
+  it("shows the field-permission rows with the permissions", async () => {
+    useMe({
+      permissions: [
+        ...DEFAULT_ME.permissions,
+        "members.may_set_auth_user",
+        "members.may_change_organizationals",
+      ],
+    });
+    returns({ user_id: 9, user_display: "nils.neu", has_key: true });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await screen.findAllByText("Nils Neu");
+
+    expect(screen.getByText("nils.neu")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Organisatorisch" }));
+    expect(screen.getByText("Schlüssel")).toBeInTheDocument();
   });
 
   it("shows an em dash for every optional field left empty", async () => {
@@ -1282,6 +1319,7 @@ describe("Registrierung — every field", () => {
       good_conduct_certificate_presented_date: null,
       created: null,
     });
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
     const { user } = renderRoute("/kompass/registrations/50");
     await screen.findAllByText("Nils Neu");
 

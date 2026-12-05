@@ -52,6 +52,17 @@ class MeOut(Schema):
     permissions: list[str] = []
 
 
+def may_view_field(context, perm) -> bool:
+    """Whether the requesting user may see a field the admin hid without ``perm``.
+
+    ``context`` is what django-ninja hands a resolver that asks for it: the
+    response's validation context, carrying the request. Serialising without
+    one (no request, no user) shows nothing.
+    """
+    request = (context or {}).get("request")
+    return request is not None and request.user.has_perm(perm)
+
+
 class GroupBrief(Schema):
     id: int
     name: str
@@ -144,12 +155,21 @@ class MemberOut(ModelSchema):
     # Choice display / computed / relational values covering the remaining admin
     # change-view fields (Skills / Others / Organizational fieldsets).
     gender_display: str
-    good_conduct_certificate_valid: bool
     activity_score: int | None = None
     registration_form: str | None = None
     image: str | None = None
+    # The admin's ``field_view_permissions`` (MemberAdmin and
+    # MemberUnconfirmedAdmin): without the permission these are null, the way
+    # the admin left them out of the change form.
+    # members.may_set_auth_user:
     user_id: int | None = None
     user_display: str | None = None
+    # members.may_change_organizationals (the validity shares the certificate
+    # date's fieldset row, which the admin hid as a whole):
+    good_conduct_certificate_presented_date: Date | None = None
+    good_conduct_certificate_valid: bool | None = None
+    has_key: bool | None = None
+    has_free_ticket_gym: bool | None = None
     skills: dict[str, int] = {}
     activities: list["ExcursionBrief"] = []
 
@@ -173,8 +193,6 @@ class MemberOut(ModelSchema):
             "iban",
             "join_date",
             "leave_date",
-            "has_key",
-            "has_free_ticket_gym",
             "swimming_badge",
             "climbing_badge",
             "alpine_experience",
@@ -182,7 +200,6 @@ class MemberOut(ModelSchema):
             "medication",
             "tetanus_vaccination",
             "may_cancel_appointment_independently",
-            "good_conduct_certificate_presented_date",
             "legal_guardians",
             "comments",
             "echoed",
@@ -208,8 +225,28 @@ class MemberOut(ModelSchema):
         return obj.get_gender_display()
 
     @staticmethod
-    def resolve_good_conduct_certificate_valid(obj) -> bool:
+    def resolve_good_conduct_certificate_presented_date(obj, context) -> Date | None:
+        if not may_view_field(context, "members.may_change_organizationals"):
+            return None
+        return obj.good_conduct_certificate_presented_date
+
+    @staticmethod
+    def resolve_good_conduct_certificate_valid(obj, context) -> bool | None:
+        if not may_view_field(context, "members.may_change_organizationals"):
+            return None
         return obj.good_conduct_certificate_valid()
+
+    @staticmethod
+    def resolve_has_key(obj, context) -> bool | None:
+        if not may_view_field(context, "members.may_change_organizationals"):
+            return None
+        return obj.has_key
+
+    @staticmethod
+    def resolve_has_free_ticket_gym(obj, context) -> bool | None:
+        if not may_view_field(context, "members.may_change_organizationals"):
+            return None
+        return obj.has_free_ticket_gym
 
     @staticmethod
     def resolve_activity_score(obj) -> int | None:
@@ -228,7 +265,15 @@ class MemberOut(ModelSchema):
         return obj.image.url if obj.image else None
 
     @staticmethod
-    def resolve_user_display(obj) -> str | None:
+    def resolve_user_id(obj, context) -> int | None:
+        if not may_view_field(context, "members.may_set_auth_user"):
+            return None
+        return obj.user_id
+
+    @staticmethod
+    def resolve_user_display(obj, context) -> str | None:
+        if not may_view_field(context, "members.may_set_auth_user"):
+            return None
         return obj.user.get_username() if obj.user_id else None
 
     @staticmethod
@@ -399,6 +444,11 @@ class ExcursionOut(ModelSchema):
     groups: list[GroupBrief]
     jugendleiter: list[MemberBrief]
     activity: list[ActivityCategoryBrief]
+    # The admin's ``field_view_permissions`` (FreizeitAdmin): null without
+    # members.view_approval_excursion. ``approved_extra_youth_leader_count``
+    # shares the fieldset but was never hidden.
+    approved: bool | None = None
+    approval_comments: str | None = None
 
     class Meta:
         model = Freizeit
@@ -412,14 +462,24 @@ class ExcursionOut(ModelSchema):
             "tour_approach",
             "kilometers_traveled",
             "difficulty",
-            "approved",
-            "approval_comments",
             "approved_extra_youth_leader_count",
         ]
 
     @staticmethod
     def resolve_code(obj) -> str:
         return obj.code
+
+    @staticmethod
+    def resolve_approved(obj, context) -> bool | None:
+        if not may_view_field(context, "members.view_approval_excursion"):
+            return None
+        return obj.approved
+
+    @staticmethod
+    def resolve_approval_comments(obj, context) -> str | None:
+        if not may_view_field(context, "members.view_approval_excursion"):
+            return None
+        return obj.approval_comments
 
     @staticmethod
     def resolve_statement_id(obj) -> int | None:
