@@ -26,7 +26,9 @@ from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
+from members.models import Group
 from members.models import Member
+from ninja import ModelSchema
 from rules.contrib.models import RulesModelBase
 from rules.contrib.models import RulesModelMixin
 from utils import file_size_validator
@@ -356,6 +358,52 @@ class ExportOpenapiTest(TestCase):
             current,
             "frontend/openapi.json is stale, re-export it with export_openapi.py\n" + moved,
         )
+
+    def test_the_served_schema_matches_the_committed_contract_under_german(self):
+        """``/api/openapi.json`` must not drift just because a request is German.
+
+        ``PublicPostBrief.detailed`` is the representative case: its
+        ``verbose_name`` is the lowercase ``"detailed"``, which django-ninja
+        title-cases eagerly into ``"Detailed"`` when the schema class is
+        defined; under German that used to bake in ``"Detailliert"`` for good.
+        Descriptions stay lazy translation proxies instead, resolving to
+        whatever language the request happens to be in. Both must come out in
+        the source language, like the committed export.
+        """
+        committed = json.loads(
+            (Path(settings.BASE_DIR).parent / "frontend" / "openapi.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        with translation.override("de"):
+            response = self.client.get("/api/openapi.json")
+        served = response.json()
+        self.assertEqual(served, committed)
+        self.assertEqual(
+            served["components"]["schemas"]["PublicPostBrief"]["properties"]["detailed"]["title"],
+            "Detailed",
+        )
+
+    def test_a_schema_defined_under_german_gets_source_language_titles(self):
+        """Which language defines a ``ModelSchema`` must not change its titles.
+
+        A test module or command can import a schema module before
+        ``jdav_web.api`` does, under the default German. ``Group.name``'s
+        verbose_name ``_("name")`` then read "Name", escaped django-ninja's
+        title-casing as "not lowercase" and stayed lazy, so the served schema
+        said ``name`` where the export says ``Name``.
+        """
+        with translation.override("de"):
+
+            class GroupNameUnderGerman(ModelSchema):
+                class Meta:
+                    model = Group
+                    fields = ["name", "description"]
+
+        properties = GroupNameUnderGerman.json_schema()["properties"]
+        self.assertEqual(properties["name"]["title"], "Name")
+        self.assertIs(type(properties["name"]["title"]), str)
+        self.assertEqual(properties["description"]["title"], "Description")
 
     def test_the_script_writes_the_document(self):
         active = translation.get_language()
