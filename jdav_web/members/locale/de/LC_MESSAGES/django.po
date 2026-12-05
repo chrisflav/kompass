@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 00:18+0100\n"
+"POT-Creation-Date: 2026-12-06 00:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -618,33 +618,6 @@ msgstr "Theorie"
 msgid "others"
 msgstr "Sonstiges"
 
-msgid "Field"
-msgstr "Feld"
-
-msgid "Text"
-msgstr "Text"
-
-msgid "Required"
-msgstr "Pflicht"
-
-msgid "Text block"
-msgstr "Textbaustein"
-
-msgid "Text blocks"
-msgstr "Textbausteine"
-
-msgid "Blocks are offered in this order."
-msgstr "Die Bausteine werden in dieser Reihenfolge angeboten."
-
-msgid "Inactive blocks are no longer offered."
-msgstr "Inaktive Bausteine werden nicht mehr angeboten."
-
-msgid "Has to stand in the field, unchanged, before the excursion is offered."
-msgstr "Muss unverändert im Feld stehen, bevor die Ausfahrt angeboten wird."
-
-msgid "Other sport"
-msgstr "Andere Sportart"
-
 msgid "LJP category"
 msgstr "LJP Spielart"
 
@@ -813,6 +786,9 @@ msgstr ""
 "Wird auf der Webseite über dem Termin angezeigt, z. B. „In den "
 "Pfingstferien“."
 
+msgid "Other sport"
+msgstr "Andere Sportart"
+
 msgid "For the LJP application. Suggested from the sport, can be changed."
 msgstr ""
 "Für den LJP-Antrag. Wird aus der Sportart vorgeschlagen und kann geändert "
@@ -903,6 +879,33 @@ msgstr "Auswahl für Ausfahrten"
 
 msgid "Excursion options"
 msgstr "Auswahllisten für Ausfahrten"
+
+msgid "Field"
+msgstr "Feld"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Required"
+msgstr "Pflicht"
+
+msgid "Has to stand in the field, unchanged, before the excursion is offered."
+msgstr "Muss unverändert im Feld stehen, bevor die Ausfahrt angeboten wird."
+
+msgid "Blocks are offered in this order."
+msgstr "Die Bausteine werden in dieser Reihenfolge angeboten."
+
+msgid "Inactive blocks are no longer offered."
+msgstr "Inaktive Bausteine werden nicht mehr angeboten."
+
+msgid "Text block"
+msgstr "Textbaustein"
+
+msgid "Text blocks"
+msgstr "Textbausteine"
 
 msgid "description"
 msgstr "Beschreibung"
@@ -1027,9 +1030,6 @@ msgstr "Klettertreffs"
 
 msgid "Members"
 msgstr "Teilnehmer*innen"
-
-msgid "Title"
-msgstr "Titel"
 
 msgid ""
 "Official title of your seminar, this can differ from the informal title. Use "

@@ -17,8 +17,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="excursionoption",
             name="postcode",
-            field=models.CharField(
-                blank=True, default="", max_length=30, verbose_name="Postcode"
-            ),
+            field=models.CharField(blank=True, default="", max_length=30, verbose_name="Postcode"),
         ),
     ]

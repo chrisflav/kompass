@@ -38,8 +38,8 @@ from .schemas import ActivityCategoryUpdate
 from .schemas import AuthUserBrief
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
-from .schemas import EXCURSION_OPTION_FIELDS
 from .schemas import excursion_detail
+from .schemas import EXCURSION_OPTION_FIELDS
 from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
 from .schemas import ExcursionBrief
 from .schemas import ExcursionCreate
@@ -47,11 +47,11 @@ from .schemas import ExcursionOptionCreate
 from .schemas import ExcursionOptionOrder
 from .schemas import ExcursionOptionOut
 from .schemas import ExcursionOptionUpdate
+from .schemas import ExcursionOut
 from .schemas import ExcursionTextBlockCreate
 from .schemas import ExcursionTextBlockOrder
 from .schemas import ExcursionTextBlockOut
 from .schemas import ExcursionTextBlockUpdate
-from .schemas import ExcursionOut
 from .schemas import ExcursionUpdate
 from .schemas import GROUP_UPDATE_SCALAR_FIELDS
 from .schemas import GroupCreate

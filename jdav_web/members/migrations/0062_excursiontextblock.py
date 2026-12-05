@@ -38,8 +38,7 @@ class Migration(migrations.Migration):
                     models.BooleanField(
                         default=False,
                         help_text=(
-                            "Has to stand in the field, unchanged, before the excursion is "
-                            "offered."
+                            "Has to stand in the field, unchanged, before the excursion is offered."
                         ),
                         verbose_name="Required",
                     ),
