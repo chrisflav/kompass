@@ -20,7 +20,7 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { sourceLabel } from "./twoFactorPolicy";
-import { createCredential, getCredential, webauthnSupported } from "./webauthn";
+import { createCredential, getCredential, WebAuthnError, webauthnSupported } from "./webauthn";
 
 type TwoFactorStatus = components["schemas"]["TwoFactorStatus"];
 type FactorOut = components["schemas"]["FactorOut"];
@@ -209,7 +209,11 @@ function ConfirmStep({ status }: { status: TwoFactorStatus }) {
       onError: (e: Error) => {
         setKeyFailed(true);
         setOthersOpen(true);
-        toast.error(e instanceof ApiError ? e.message : "Der Sicherheitsschlüssel hat nicht geantwortet.");
+        toast.error(
+          e instanceof ApiError || e instanceof WebAuthnError
+            ? e.message
+            : "Der Sicherheitsschlüssel konnte nicht verwendet werden.",
+        );
       },
     },
   );
@@ -642,8 +646,12 @@ function AddKeyModal({ onClose, onAdded }: { onClose: () => void; onAdded: (r: F
         onAdded(r);
       },
       onError: (e: Error) =>
-        // The browser's own errors (cancelled, timed out) are not for reading.
-        fail(e instanceof ApiError ? e : new Error("Der Sicherheitsschlüssel hat nicht geantwortet.")),
+        // The browser's own errors are not for reading; `WebAuthnError` says what they mean.
+        fail(
+          e instanceof ApiError || e instanceof WebAuthnError
+            ? e
+            : new Error("Der Sicherheitsschlüssel konnte nicht verwendet werden."),
+        ),
     },
   );
 

@@ -145,6 +145,27 @@ only work there, and the old interface's login falls back to the other factors.
 
 Changing ``webauthn_rp_id`` later invalidates every registered security key.
 
+A browser only uses security keys on a page whose host is the relying party ID
+or a subdomain of it. Elsewhere it refuses with a ``SecurityError`` before any
+key is asked. The relying party ID defaults to ``[django] host``, but the
+default origins also contain ``frontend_base_url`` and
+``csrf_trusted_origins``. So a login page on a domain that proxies
+``/accounts/`` and is no subdomain of ``host`` is listed as an origin, yet every
+key fails there. ``manage.py check`` warns about such origins
+(``logindata.W001``). Each request for WebAuthn options also checks the page it
+comes from, by its ``Origin`` header. Once per process and origin,
+``logindata.two_factor`` logs a warning when that page lies outside the relying
+party ID or is missing from ``webauthn_origins``. Neither check changes what is
+accepted.
+
+When a key fails, the login pages say why: the options request failed (with
+its HTTP status), the browser cancelled or timed out (``NotAllowedError``), the
+page lies outside the relying party ID (``SecurityError``, with the page's host
+and the relying party ID), the key is already registered
+(``InvalidStateError``), the browser or key lacks a feature
+(``NotSupportedError``), or the browser has no WebAuthn at all. Any other error
+is shown by its name. The browser console logs the full error.
+
 Using Kompass as an OAuth2 Provider
 -----------------------------------
 
