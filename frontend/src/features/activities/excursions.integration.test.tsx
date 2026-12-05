@@ -1919,6 +1919,12 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       "Teilnehmer*innen",
       "LJP-Antrag",
     ]);
+    // Offered, the Ausschreibung carries a lock; the follow-up tabs do not.
+    const locked = screen
+      .getAllByRole("tab")
+      .filter((t) => t.querySelector(".tab-lock"))
+      .map((t) => t.textContent);
+    expect(locked).toEqual(["Ausschreibung"]);
     expect(
       openPanel().getByText("Für den nächsten Schritt fehlt noch: Art."),
     ).toBeInTheDocument();
@@ -2106,7 +2112,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     expect(
       openPanel().getByText(
         "Für „Genehmigung“, „Teilnehmer*innen“ und den „LJP-Antrag“ fehlt noch: " +
-          "Max. Teilnehmerzahl, Preise, Treffpunkt.",
+          "Max. Teilnehmerzahl, Treffpunkt.",
       ),
     ).toBeInTheDocument();
 
@@ -2120,6 +2126,8 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     // Complete, it can be offered; the follow-up tabs wait for that.
     expect(openPanel().getByText(/Nach „Anbieten“ folgen/)).toBeInTheDocument();
     expect(tabs()).toEqual(["Ausschreibung", "Organisation & Anmeldung"]);
+    // Not offered yet: no lock.
+    expect(document.querySelector(".tab-lock")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Anbieten" }));
     expect(await screen.findByText("Angeboten.")).toBeInTheDocument();
     await waitFor(() =>
@@ -2131,6 +2139,12 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
         "LJP-Antrag",
       ]),
     );
+    // The new tabs are marked until they are opened.
+    const marked = () =>
+      [...document.querySelectorAll(".tab.is-new")].map((t) => t.textContent);
+    expect(marked()).toEqual(["Genehmigung", "Teilnehmer*innen", "LJP-Antrag"]);
+    await user.click(screen.getByRole("tab", { name: "Genehmigung" }));
+    expect(marked()).toEqual(["Teilnehmer*innen", "LJP-Antrag"]);
     // Once offered, a change is simply saved.
     await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
@@ -2278,6 +2292,16 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     await user.click(screen.getByRole("tab", { name: "Organisation & Anmeldung" }));
     expect(openPanel().getByText("8")).toBeInTheDocument();
     expect(openPanel().getByText("Max. Teilnehmerzahl *")).toBeInTheDocument();
+
+    // While editing, the finished Details point on to the organisation.
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    expect(openPanel().getByText(/„Details“ ist vollständig, weiter mit/)).toBeInTheDocument();
+    await user.click(openPanel().getByRole("button", { name: "Organisation & Anmeldung" }));
+    expect(screen.getByRole("tab", { name: "Organisation & Anmeldung" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("inserts text blocks and offers only with the required ones unchanged", async () => {
@@ -2289,7 +2313,8 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       active: true,
       ...over,
     });
-    detailReturns({ kind: "event", max_participants: 12, prices: "", meeting_point: "Halle" });
+    // Not offered yet: the Teilnehmerzahl is still open (Preise are optional).
+    detailReturns({ kind: "event", max_participants: null, prices: "", meeting_point: "Halle" });
     server.use(
       http.get(api("/api/members/excursion-text-blocks"), () =>
         HttpResponse.json([
@@ -2304,8 +2329,9 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     await user.click(screen.getByRole("tab", { name: "Organisation & Anmeldung" }));
     const area = (label: string) =>
       openPanel().getByText(label).closest(".detail-row")!.querySelector("textarea")!;
+    await user.type(openPanel().getByRole("spinbutton"), "12");
     expect(
-      openPanel().getByText(/fehlt noch: Preise, Preise: „Mitgliedspreise“\./),
+      openPanel().getByText(/fehlt noch: Preise: „Mitgliedspreise“\./),
     ).toBeInTheDocument();
     // Only the active blocks are offered.
     expect(
@@ -2316,7 +2342,7 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     await user.click(
       openPanel().getByRole("button", { name: "Textbaustein einfügen: Mitgliedspreise" }),
     );
-    expect(area("Preise *")).toHaveValue("Mitglieder 10 €");
+    expect(area("Preise")).toHaveValue("Mitglieder 10 €");
     expect(
       openPanel().queryByRole("button", { name: /Mitgliedspreise/ }),
     ).not.toBeInTheDocument();
@@ -2331,10 +2357,10 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
     expect(screen.getByRole("button", { name: "Anbieten" })).toBeInTheDocument();
 
     // A required one has to stay as it is; added text around it is fine.
-    await user.type(area("Preise *"), " Kinder frei.");
+    await user.type(area("Preise"), " Kinder frei.");
     expect(screen.getByRole("button", { name: "Anbieten" })).toBeInTheDocument();
-    await user.clear(area("Preise *"));
-    await user.type(area("Preise *"), "Mitglieder 12 €");
+    await user.clear(area("Preise"));
+    await user.type(area("Preise"), "Mitglieder 12 €");
     expect(
       openPanel().getByText(/fehlt noch: Preise: „Mitgliedspreise“\./),
     ).toBeInTheDocument();
@@ -2363,7 +2389,13 @@ describe("activities — Ausfahrt: Ausschreibung in Schritten", () => {
       .getAllByRole("textbox")
       .find((el) => el.tagName === "TEXTAREA") as HTMLElement;
     await user.type(description, "Zwei Tage am Fels");
-    expect(await screen.findByRole("tab", { name: "Details" })).toBeInTheDocument();
+    const details = await screen.findByRole("tab", { name: "Details" });
+    // The new tab is marked, and the finished step points to it.
+    expect(details).toHaveClass("is-new");
+    expect(openPanel().getByText(/„Ausschreibung“ ist vollständig, weiter mit/)).toBeInTheDocument();
+    await user.click(openPanel().getByRole("button", { name: "Details" }));
+    expect(details).toHaveAttribute("aria-selected", "true");
+    expect(details).not.toHaveClass("is-new");
   });
 
   it("offers a list's active entries and keeps an inactive one already chosen", async () => {

@@ -190,7 +190,7 @@ export const ANNOUNCEMENT_FIELDS: Record<string, FieldRule> = {
     kinds: ALL,
     required: ALL,
   },
-  prices: { label: "Preise", step: "organisation", kinds: ALL, required: ALL },
+  prices: { label: "Preise", step: "organisation", kinds: ALL, required: [] },
   pre_meeting: { label: "Vorbesprechung", step: "organisation", kinds: ALL, required: [] },
   meeting_point: { label: "Treffpunkt", step: "organisation", kinds: ALL, required: ALL },
   public_transport: {

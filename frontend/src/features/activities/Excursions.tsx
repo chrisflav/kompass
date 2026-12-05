@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { useMe, usePermissions } from "../../api/me";
@@ -453,6 +453,17 @@ export function ExcursionDetailPage() {
         <ExcursionDetailBody key={excursion.id} excursion={excursion} enums={enums} />
       )}
     </QueryBoundary>
+  );
+}
+
+function LockIcon() {
+  return (
+    <span className="tab-lock" title="Angeboten: steht so auf der Webseite" aria-hidden="true">
+      <svg viewBox="0 0 16 16" focusable="false">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+      </svg>
+    </span>
   );
 }
 
@@ -1279,7 +1290,54 @@ function ExcursionDetailBody({
   // once it has been saved complete ("Anbieten"); until then it is a draft.
   const savedForm = makeForm(excursion, enums);
   const followUpOpen = announcementDone(excursion.kind ?? "", savedForm);
+  // Once offered, the steps of the Ausschreibung are what the website shows:
+  // a small lock says so. They stay editable, and a change updates the website.
+  const lockedOnceOffered = (label: string) =>
+    followUpOpen ? (
+      <>
+        {label}
+        <LockIcon />
+      </>
+    ) : (
+      label
+    );
   const readyToOffer = !followUpOpen && announcementDone(kindNow, form, textBlocks);
+
+  // Tabs that appear while the page is open (the next step, or the follow-up
+  // tabs after "Anbieten") are marked as new until they are opened.
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get("tab") ?? "ausschreibung";
+  const openTab = (id: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", id);
+        return next;
+      },
+      { replace: true },
+    );
+  const tabIds = [
+    "ausschreibung",
+    ...steps.filter((s) => s !== "announcement"),
+    ...(followUpOpen ? ["genehmigung", "teilnehmer", "ljp"] : []),
+  ];
+  const tabKey = tabIds.join(",");
+  const seenTabs = useRef<Set<string> | null>(null);
+  const [newTabs, setNewTabs] = useState<string[]>([]);
+  useEffect(() => {
+    const ids = tabKey.split(",");
+    if (seenTabs.current === null) {
+      seenTabs.current = new Set(ids);
+      return;
+    }
+    const seen = seenTabs.current;
+    const added = ids.filter((id) => !seen.has(id));
+    added.forEach((id) => seen.add(id));
+    if (added.length > 0) setNewTabs((prev) => [...prev, ...added]);
+  }, [tabKey]);
+  useEffect(() => {
+    if (newTabs.includes(activeTab)) setNewTabs((prev) => prev.filter((id) => id !== activeTab));
+  }, [activeTab, newTabs]);
   // Once offered, a change to what the website shows says so on the button.
   const updatesWebsite =
     followUpOpen && (excursion.kind ?? "") !== "" && changesWebsite(savedForm, form);
@@ -1292,7 +1350,24 @@ function ExcursionDetailBody({
         : "Entwurf speichern";
   const stillMissing = (step: StepId) => {
     const missing = missingIn(step, kindNow, stepValues, stepBlocks);
-    if (missing.length === 0) return null;
+    if (missing.length === 0) {
+      // Complete: point to the step that has just opened.
+      const nextStep = steps[steps.indexOf(step) + 1];
+      if (!editing || followUpOpen || nextStep === undefined) return null;
+      const [nextId, nextLabel] =
+        nextStep === "details"
+          ? ["details", "Details"]
+          : ["organisation", "Organisation & Anmeldung"];
+      return (
+        <p className="fieldset-help">
+          {step === "announcement" ? "„Ausschreibung“" : "„Details“"} ist vollständig, weiter mit{" "}
+          <button type="button" className="link-button" onClick={() => openTab(nextId)}>
+            {nextLabel}
+          </button>
+          .
+        </p>
+      );
+    }
     const next =
       kindNow === ""
         ? "den nächsten Schritt"
@@ -1698,10 +1773,11 @@ function ExcursionDetailBody({
       />
 
       <Tabs
+        newTabs={newTabs}
         tabs={[
           {
             id: "ausschreibung",
-            label: "Ausschreibung",
+            label: lockedOnceOffered("Ausschreibung"),
             content: (
               <>
                 {stillMissing("announcement")}
@@ -1717,7 +1793,7 @@ function ExcursionDetailBody({
             ? [
                 {
                   id: "details",
-                  label: "Details",
+                  label: lockedOnceOffered("Details"),
                   content: (
                     <>
                       {stillMissing("details")}
@@ -1735,7 +1811,7 @@ function ExcursionDetailBody({
             ? [
                 {
                   id: "organisation",
-                  label: "Organisation & Anmeldung",
+                  label: lockedOnceOffered("Organisation & Anmeldung"),
                   content: (
                     <>
                       {stillMissing("organisation")}

@@ -664,6 +664,33 @@ a.btn {
   background: var(--danger);
 }
 
+/* A tab that has just appeared carries an accent dot until it is opened. */
+.tab.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.4rem;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: var(--accent);
+}
+
+/* The steps of an offered Ausschreibung carry a small lock. */
+.tab-lock {
+  margin-left: 0.35rem;
+}
+
+.tab-lock svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  vertical-align: -0.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .tab.has-error.active {
   border-bottom-color: var(--danger);
 }

@@ -37,8 +37,10 @@ Kopie ab, bevor du sie speicherst, wird sie wieder verworfen.
 
 Danach beschreibst du die Ausfahrt so, wie sie auf der Webseite erscheinen soll, in drei Schritten:
 *Ausschreibung*, *Details* (nur bei Kursen und Touren) und *Organisation & Anmeldung*. Mit \* markierte
-Felder sind Pflicht; der nächste Schritt öffnet sich, sobald der vorige vollständig ist. Für Saison und
-Eventart macht der Kompass einen Vorschlag, den du mit einem Klick übernehmen kannst.
+Felder sind Pflicht; der nächste Schritt öffnet sich, sobald der vorige vollständig ist. Ein neu
+erschienener Reiter trägt einen Punkt, bis du ihn öffnest, und unter dem fertigen Schritt führt dich
+ein Link direkt weiter. Für Saison und Eventart macht der Kompass einen Vorschlag, den du mit einem
+Klick übernehmen kannst.
 
 Die Sportart wählst du in den *Details*, zusammen mit Technik und Kondition; eine Veranstaltung hat
 keine. Passt keine der Sportarten, wählst du *Andere Sportart …* und trägst sie als Freitext ein. Für
@@ -46,7 +48,8 @@ den LJP-Antrag schlägt der Kompass dann die Kategorie *Sonstiges* vor.
 
 Solange noch etwas fehlt, speicherst du die Ausfahrt als *Entwurf*; dafür braucht es nur eine Leitung.
 Ist alles ausgefüllt, bietest du sie mit *Anbieten* an. Erst dann erscheinen die Tabs *Genehmigung*,
-*Teilnehmer\*innen* und *LJP-Antrag*. Änderst du danach etwas, das auf der Webseite steht, heißt der
+*Teilnehmer\*innen* und *LJP-Antrag*, und die Reiter der Ausschreibung zeigen ein kleines Schloss: Was
+dort steht, ist jetzt auf der Webseite. Änderst du danach etwas, das auf der Webseite steht, heißt der
 Knopf *Webseite aktualisieren*.
 
 Wenn du weißt wer mitkommt, trägst du im Tab *Teilnehmer\*innen* alle ein, die zur Ausfahrt kommen.
