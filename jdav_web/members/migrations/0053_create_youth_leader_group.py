@@ -10,7 +10,7 @@ def create_youth_leader_group(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("members", "0047_alter_excursion_field_options"),
+        ("members", "0052_invitationtogroup_confirmed_at"),
     ]
 
     operations = [
