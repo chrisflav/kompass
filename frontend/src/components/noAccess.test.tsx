@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Route, Routes } from "react-router-dom";
+import type { JsonBodyType } from "msw";
 
 import { NO_ACCESS_TEXT, NoAccessError, useMe } from "../api/me";
 import { api, http, HttpResponse, server } from "../test/server";
@@ -18,7 +19,7 @@ afterEach(restoreNavigations);
 const REFUSAL = "Your account has no access to Kompass.";
 
 /** `/api/members/me` answering 403 with `body` (raw text when a string). */
-function meRefuses(body: unknown) {
+function meRefuses(body: JsonBodyType) {
   server.use(
     http.get(api("/api/members/me"), () =>
       typeof body === "string"
