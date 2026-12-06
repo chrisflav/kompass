@@ -57,7 +57,7 @@ export function PermissionGroupsList() {
         breadcrumbs={[{ label: "Rechtegruppen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("auth.add_group") && <Button onClick={() => setCreating(true)}>Neue Rechtegruppe</Button>
+          can("logindata.add_authgroup") && <Button onClick={() => setCreating(true)}>Neue Rechtegruppe</Button>
         }
       />
       {creating && (
@@ -318,7 +318,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("auth.delete_group") && (
+              {can("logindata.delete_authgroup") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -337,7 +337,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
                   Löschen
                 </Button>
               )}
-              {can("auth.change_group") && (
+              {can("logindata.change_authgroup") && (
                 <Button
                   type="button"
                   onClick={() => {

@@ -41,10 +41,10 @@ export const DEFAULT_ME = {
     "members.add_global_freizeit",
     "members.change_global_memberwaitinglist",
     "finance.add_global_statement",
-    "auth.view_user",
-    "auth.add_user",
-    "auth.change_user",
-    "auth.delete_user",
+    "logindata.view_logindatum",
+    "logindata.add_logindatum",
+    "logindata.change_logindatum",
+    "logindata.delete_logindatum",
   ],
 };
 

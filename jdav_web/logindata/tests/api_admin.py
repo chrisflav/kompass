@@ -3,8 +3,9 @@
 These cover the three model admins the SPA replaced: login accounts, permission
 groups and the shared registration password. Each resource is walked through
 its full list/create/read/update/delete cycle, and each is checked to refuse a
-caller without the matching ``auth.*`` / ``logindata.*`` permission — those are
-the same permissions ``UserAdmin`` and ``AuthGroupAdmin`` check.
+caller without the matching ``logindata.*`` permission — those are the same
+permissions ``LoginDatumAdmin`` and ``AuthGroupAdmin`` check on their proxy
+models.
 
 The two places with behaviour rather than plumbing get their own cases: user
 creation and password changes go through Django's own auth forms, so their
@@ -87,7 +88,7 @@ class LogindataAdminApiTestCase(TestCase):
     # --- users ------------------------------------------------------------
 
     def test_list_users(self):
-        r = self.client.get("/api/logindata/users", **self.as_admin("auth.view_user"))
+        r = self.client.get("/api/logindata/users", **self.as_admin("logindata.view_logindatum"))
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("subject", {row["username"] for row in r.json()})
 
@@ -104,7 +105,7 @@ class LogindataAdminApiTestCase(TestCase):
         member.user = self.subject
         member.save()
 
-        r = self.client.get("/api/logindata/users", **self.as_admin("auth.view_user"))
+        r = self.client.get("/api/logindata/users", **self.as_admin("logindata.view_logindatum"))
         self.assertEqual(r.status_code, 200, r.content)
         row = next(row for row in r.json() if row["username"] == "subject")
         self.assertEqual(row["member_name"], member.name)
@@ -117,7 +118,7 @@ class LogindataAdminApiTestCase(TestCase):
                 "password1": "ein-langes-passwort-42",
                 "password2": "ein-langes-passwort-42",
             },
-            **self.as_admin("auth.add_user"),
+            **self.as_admin("logindata.add_logindatum"),
         )
         self.assertEqual(r.status_code, 201, r.content)
         self.assertTrue(User.objects.filter(username="neuling").exists())
@@ -128,7 +129,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/users",
             {"username": "neuling", "password1": "abc", "password2": "xyz"},
-            **self.as_admin("auth.add_user"),
+            **self.as_admin("logindata.add_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("password2", r.json()["errors"])
@@ -144,7 +145,7 @@ class LogindataAdminApiTestCase(TestCase):
                 "password1": "ein-langes-passwort-42",
                 "password2": "ein-langes-passwort-42",
             },
-            **self.as_admin("auth.add_user"),
+            **self.as_admin("logindata.add_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("username", r.json()["errors"])
@@ -160,7 +161,8 @@ class LogindataAdminApiTestCase(TestCase):
 
     def test_retrieve_user(self):
         r = self.client.get(
-            "/api/logindata/users/{}".format(self.subject.pk), **self.as_admin("auth.view_user")
+            "/api/logindata/users/{}".format(self.subject.pk),
+            **self.as_admin("logindata.view_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["username"], "subject")
@@ -169,7 +171,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/users/{}".format(self.subject.pk),
             {"is_staff": True, "username": "umbenannt", "group_ids": [self.group.pk]},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.subject.refresh_from_db()
@@ -181,7 +183,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/users/{}".format(self.subject.pk),
             {"username": self.plain_user.username},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.subject.refresh_from_db()
@@ -192,7 +194,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/users/{}".format(self.subject.pk),
             {"username": "vorstand"},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("username", r.json()["errors"])
@@ -205,7 +207,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/users/{}".format(self.subject.pk),
             {"username": "Subject", "is_active": False},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.subject.refresh_from_db()
@@ -226,7 +228,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/users/{}/set-password".format(self.subject.pk),
             {"new_password1": "noch-ein-langes-pw-7", "new_password2": "noch-ein-langes-pw-7"},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.subject.refresh_from_db()
@@ -236,7 +238,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/users/{}/set-password".format(self.subject.pk),
             {"new_password1": "123", "new_password2": "123"},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("new_password2", r.json()["errors"])
@@ -246,14 +248,14 @@ class LogindataAdminApiTestCase(TestCase):
     def test_delete_user(self):
         r = self.client.delete(
             "/api/logindata/users/{}".format(self.subject.pk),
-            **self.as_admin("auth.delete_user"),
+            **self.as_admin("logindata.delete_logindatum"),
         )
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(User.objects.filter(pk=self.subject.pk).exists())
 
     def test_delete_own_account_refused(self):
         # Locking yourself out is not an operation the API should offer.
-        headers = self.as_admin("auth.delete_user")
+        headers = self.as_admin("logindata.delete_logindatum")
         r = self.client.delete("/api/logindata/users/{}".format(self.admin_user.pk), **headers)
         self.assertEqual(r.status_code, 422, r.content)
         self.assertTrue(User.objects.filter(pk=self.admin_user.pk).exists())
@@ -271,7 +273,9 @@ class LogindataAdminApiTestCase(TestCase):
         return Permission.objects.filter(content_type__app_label="members").first()
 
     def test_list_permission_groups(self):
-        r = self.client.get("/api/logindata/permission-groups", **self.as_admin("auth.view_group"))
+        r = self.client.get(
+            "/api/logindata/permission-groups", **self.as_admin("logindata.view_authgroup")
+        )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("Jugendleiter", {row["name"] for row in r.json()})
 
@@ -281,7 +285,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/permission-groups",
             {"name": "Kassenwart", "permission_ids": [perm.pk]},
-            **self.as_admin("auth.add_group"),
+            **self.as_admin("logindata.add_authgroup"),
         )
         self.assertEqual(r.status_code, 201, r.content)
         created = AuthGroup.objects.get(name="Kassenwart")
@@ -291,7 +295,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/permission-groups",
             {"name": "Jugendleiter"},
-            **self.as_admin("auth.add_group"),
+            **self.as_admin("logindata.add_authgroup"),
         )
         self.assertEqual(r.status_code, 422, r.content)
 
@@ -300,7 +304,7 @@ class LogindataAdminApiTestCase(TestCase):
         self.group.permissions.add(perm)
         r = self.client.get(
             "/api/logindata/permission-groups/{}".format(self.group.pk),
-            **self.as_admin("auth.view_group"),
+            **self.as_admin("logindata.view_authgroup"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn(perm.pk, {p["id"] for p in r.json()["permissions"]})
@@ -311,7 +315,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/permission-groups/{}".format(self.group.pk),
             {"name": "Betreuer", "permission_ids": [perm.pk]},
-            **self.as_admin("auth.change_group"),
+            **self.as_admin("logindata.change_authgroup"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.group.refresh_from_db()
@@ -321,7 +325,7 @@ class LogindataAdminApiTestCase(TestCase):
     def test_delete_permission_group(self):
         r = self.client.delete(
             "/api/logindata/permission-groups/{}".format(self.group.pk),
-            **self.as_admin("auth.delete_group"),
+            **self.as_admin("logindata.delete_authgroup"),
         )
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(AuthGroup.objects.filter(pk=self.group.pk).exists())
@@ -343,7 +347,9 @@ class LogindataAdminApiTestCase(TestCase):
         )
 
     def test_list_permissions_for_the_picker(self):
-        r = self.client.get("/api/logindata/permissions", **self.as_admin("auth.view_group"))
+        r = self.client.get(
+            "/api/logindata/permissions", **self.as_admin("logindata.view_authgroup")
+        )
         self.assertEqual(r.status_code, 200, r.content)
         codenames = {row["codename"] for row in r.json()}
         self.assertIn("members.view_group", codenames)
@@ -429,7 +435,7 @@ class LogindataAdminApiTestCase(TestCase):
         return "/api/logindata/users/{}{}".format(user.pk, suffix)
 
     def test_promoting_anyone_to_superuser_is_refused(self):
-        headers = self.as_admin("auth.change_user")
+        headers = self.as_admin("logindata.change_logindatum")
         for user in (self.admin_user, self.subject):
             with self.subTest(user=user.username):
                 r = self.patch(self.user_url(user), {"is_superuser": True}, **headers)
@@ -442,7 +448,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             self.user_url(self.subject),
             {"username": "umbenannt", "is_superuser": False},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
 
@@ -455,7 +461,7 @@ class LogindataAdminApiTestCase(TestCase):
         self.assertTrue(self.subject.is_superuser)
 
     def test_a_superuser_account_is_left_to_superusers(self):
-        headers = self.as_admin("auth.change_user", "auth.delete_user")
+        headers = self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum")
         message = _("Only a superuser may change a superuser account.")
         for payload in ({"is_superuser": False}, {"is_active": False}, {"username": "x"}):
             with self.subTest(payload=payload):
@@ -512,14 +518,16 @@ class LogindataAdminApiTestCase(TestCase):
     def test_an_account_with_a_permission_the_caller_lacks_is_refused(self):
         self.subject.user_permissions.add(self._some_permission())
         self.assertAccountRefused(
-            self.subject, self.as_admin("auth.change_user", "auth.delete_user")
+            self.subject,
+            self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum"),
         )
 
     def test_an_account_with_a_group_permission_the_caller_lacks_is_refused(self):
         self.group.permissions.add(self._some_permission())
         self.subject.groups.add(self.group)
         self.assertAccountRefused(
-            self.subject, self.as_admin("auth.change_user", "auth.delete_user")
+            self.subject,
+            self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum"),
         )
 
     def test_an_inactive_account_still_counts_its_permissions(self):
@@ -528,7 +536,8 @@ class LogindataAdminApiTestCase(TestCase):
         self.subject.is_active = False
         self.subject.save()
         self.assertAccountRefused(
-            self.subject, self.as_admin("auth.change_user", "auth.delete_user")
+            self.subject,
+            self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum"),
         )
 
     def test_a_staff_account_is_refused_to_a_caller_without_kompass_access(self):
@@ -537,7 +546,8 @@ class LogindataAdminApiTestCase(TestCase):
         self.subject.is_staff = True
         self.subject.save()
         self.assertAccountRefused(
-            self.subject, self.as_admin("auth.change_user", "auth.delete_user")
+            self.subject,
+            self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum"),
         )
 
     def lead_a_group(self, user):
@@ -558,7 +568,7 @@ class LogindataAdminApiTestCase(TestCase):
     def test_the_password_of_an_account_with_member_rights_is_left_to_superusers(self):
         # Changing such an account is fine; setting its password hands it over.
         self.lead_a_group(self.subject)
-        headers = self.as_admin("auth.change_user")
+        headers = self.as_admin("logindata.change_logindatum")
         self.assertRefused(
             self.set_password(self.subject, headers),
             MEMBER_RIGHTS,
@@ -572,7 +582,7 @@ class LogindataAdminApiTestCase(TestCase):
 
     def test_ones_own_password_may_be_set_despite_member_rights(self):
         self.lead_a_group(self.admin_user)
-        r = self.set_password(self.admin_user, self.as_admin("auth.change_user"))
+        r = self.set_password(self.admin_user, self.as_admin("logindata.change_logindatum"))
         self.assertEqual(r.status_code, 200, r.content)
 
     def test_an_account_whose_permissions_the_caller_holds_may_be_changed(self):
@@ -581,7 +591,7 @@ class LogindataAdminApiTestCase(TestCase):
         self.subject.is_staff = True
         self.subject.save()
         self.admin_user.user_permissions.add(perm)
-        headers = self.as_admin("auth.change_user", "auth.delete_user")
+        headers = self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum")
         r = self.patch(self.user_url(self.subject), {"username": "umbenannt"}, **headers)
         self.assertEqual(r.status_code, 200, r.content)
         r = self.client.delete(self.user_url(self.subject), **headers)
@@ -598,7 +608,9 @@ class LogindataAdminApiTestCase(TestCase):
         self.admin_user.is_staff = False
         self.admin_user.save()
         r = self.patch(
-            self.user_url(self.subject), {"is_staff": True}, **self.as_admin("auth.change_user")
+            self.user_url(self.subject),
+            {"is_staff": True},
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertRefused(r, _("You cannot grant Kompass access without having it yourself."))
         self.subject.refresh_from_db()
@@ -610,7 +622,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             self.user_url(self.admin_user),
             {"group_ids": [self.group.pk]},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertRefused(r, self.missing_permission(perm))
         self.assertFalse(self.admin_user.groups.exists())
@@ -622,7 +634,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             self.user_url(self.subject),
             {"group_ids": [self.group.pk]},
-            **self.as_admin("auth.change_user"),
+            **self.as_admin("logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(list(self.subject.groups.all()), [self.group])
@@ -637,7 +649,7 @@ class LogindataAdminApiTestCase(TestCase):
 
     def test_a_group_cannot_be_given_permissions_the_caller_lacks(self):
         perm = self._some_permission()
-        headers = self.as_admin("auth.add_group", "auth.change_group")
+        headers = self.as_admin("logindata.add_authgroup", "logindata.change_authgroup")
         message = self.missing_permission(perm)
         r = self.post(
             "/api/logindata/permission-groups",
@@ -661,7 +673,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.patch(
             "/api/logindata/permission-groups/{}".format(self.group.pk),
             {"name": "Betreuer", "permission_ids": [perm.pk]},
-            **self.as_admin("auth.change_group"),
+            **self.as_admin("logindata.change_authgroup"),
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.group.refresh_from_db()

@@ -933,7 +933,7 @@ export interface paths {
          *
          *     Gated on ``members.may_set_auth_user`` — the same permission
          *     :func:`update_member` enforces for ``user_id`` — rather than on
-         *     ``auth.view_user``, which it does not imply: in the admin the select is
+         *     ``logindata.view_logindatum``, which it does not imply: in the admin the select is
          *     rendered for exactly the users who may change the field.
          *
          *     That permission covers *writing* the link and nothing else, so no member is
@@ -942,7 +942,7 @@ export interface paths {
          *     with it both :func:`list_members` and :func:`retrieve_member`, refuses this
          *     caller; the admin's select shows usernames only for the same reason. See
          *     ``GET /api/logindata/users`` for the account administration surface proper,
-         *     which does carry ``member_name`` — behind ``auth.view_user``.
+         *     which does carry ``member_name`` — behind ``logindata.view_logindatum``.
          */
         get: operations["members_api_router_list_auth_users"];
         put?: never;

@@ -81,7 +81,7 @@ export function UsersList() {
       <PageHeader
         breadcrumbs={[{ label: "Benutzer*innen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("auth.add_user") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
+        actions={can("logindata.add_logindatum") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
       />
       {creating && (
         <Modal title="Neue*r Benutzer*in" onClose={() => setCreating(false)}>
@@ -357,7 +357,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
       value: user.two_factor_enabled ? (
         <span className="row-actions inline-actions">
           <Badge tone="success">eingerichtet</Badge>
-          {can("auth.change_user") && (
+          {can("logindata.change_logindatum") && (
             <Button
               type="button"
               variant="ghost"
@@ -436,12 +436,12 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {mayChange && can("auth.change_user") && (
+              {mayChange && can("logindata.change_logindatum") && (
                 <Button type="button" variant="ghost" onClick={() => setSettingPassword(true)}>
                   Passwort setzen
                 </Button>
               )}
-              {mayChange && can("auth.delete_user") && (
+              {mayChange && can("logindata.delete_logindatum") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -460,7 +460,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
                   Löschen
                 </Button>
               )}
-              {mayChange && can("auth.change_user") && (
+              {mayChange && can("logindata.change_logindatum") && (
                 <Button
                   type="button"
                   onClick={() => {
