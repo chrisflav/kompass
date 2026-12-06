@@ -1048,7 +1048,7 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertIsNone(self.get("dirk", "/desk").json()["due"][0]["borrower"])
         with patch("equipment.api.router.render_tex", return_value=HttpResponse("pdf")) as render:
             self.assertEqual(self.get("dirk", "/loans/{}/receipt".format(loan.pk)).status_code, 200)
-        tex = render_to_string("equipment/loan_receipt.tex", render.call_args.args[2])
+        tex = render_to_string("equipment/loan_receipt.tex", render.call_args.args[2], using="tex")
         self.assertIn(site_text("a deleted member"), tex)
 
 

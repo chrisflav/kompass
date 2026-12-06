@@ -11,12 +11,12 @@
 % DESCRIPTION TABLE
 \begin{table}[H]
     \begin{tabular}{ll}
-        Aktivität: & {{ excursion.name|esc_all }} \\
-        Ordnungsnummer & {{ excursion.code|esc_all }} \\
-        Ort / Stützpunkt: & {{ excursion.place|esc_all }} \\
-        Zeitraum: & {{ excursion.duration|esc_all}} Tage ({{ excursion.time_period_str|esc_all }}) \\
-        Teilnehmer*innen: & {{ excursion.participant_count }} der Gruppe(n) {{ excursion.groups_str|esc_all }} \\
-        Betreuer*innen: & {{excursion.staff_count|esc_all }} ({{ excursion.staff_str|esc_all }}) \\
+        Aktivität: & {{ excursion.name }} \\
+        Ordnungsnummer & {{ excursion.code }} \\
+        Ort / Stützpunkt: & {{ excursion.place }} \\
+        Zeitraum: & {{ excursion.duration }} Tage ({{ excursion.time_period_str }}) \\
+        Teilnehmer*innen: & {{ excursion.participant_count }} der Gruppe(n) {{ excursion.groups_str }} \\
+        Betreuer*innen: & {{ excursion.staff_count }} ({{ excursion.staff_str }}) \\
         Art der Tour: & {% checked_if_true 'Gemeinschaftstour' excursion.get_tour_type %}
             {% checked_if_true 'Führungstour' excursion.get_tour_type %}
             {% checked_if_true 'Ausbildung' excursion.get_tour_type %} \\
@@ -38,7 +38,7 @@
         \textbf{Posten} & \textbf{Einzelsatz} & \textbf{Anzahl} & \textbf{Gesamtbetrag pro JL} \\
         \midrule
         Zuschuss Übernachtung & {{ statement.price_per_night }} € / Nacht  & {{ statement.nights }} Nächte & {{ statement.nights_per_yl }} € \\
-        Zuschuss Anreise & {{statement.euro_per_km}} € / km ({{ statement.means_of_transport }}) & {{ statement.kilometers_traveled }} km & {{ statement.transportation_per_yl }} € \\
+        Zuschuss Anreise & {{ statement.euro_per_km}} € / km ({{ statement.means_of_transport }}) & {{ statement.kilometers_traveled }} km & {{ statement.transportation_per_yl }} € \\
         Aufwandsentschädigung & {{ statement.allowance_per_day }},00 € / Tag  & {{ statement.duration }} Tage & {{ statement.allowance_per_yl }} € \\
         \midrule
         \textbf{Summe}& & & \textbf{ {{ statement.total_per_yl }} }€\\
@@ -55,7 +55,7 @@ Zuschüsse und Aufwandsentschädigung werden wie folgt abgerufen:
 % Nothing in this document knows what an allowance or an LJP contribution is.
 \begin{itemize}
     {% for line in statement.payout %}
-    \item {% if line.negative %}abzüglich {% endif %}{{ line.label|esc_all }} in Höhe von {{ line.amount_abs }} €{% if line.recipient %} {% if line.negative %}von{% else %}an{% endif %} {{ line.recipient|esc_all }}{% endif %}{% if line.explanation %} ({{ line.explanation|esc_all }}){% endif %}
+    \item {% if line.negative %}abzüglich {% endif %}{{ line.label }} in Höhe von {{ line.amount_abs }} €{% if line.recipient %} {% if line.negative %}von{% else %}an{% endif %} {{ line.recipient }}{% endif %}{% if line.explanation %} ({{ line.explanation }}){% endif %}
     {% empty %}
     \item Es werden keine Zuschüsse und keine Aufwandsentschädigung in Anspruch genommen.
     {% endfor %}
@@ -83,7 +83,7 @@ Zuschüsse und Aufwandsentschädigung werden wie folgt abgerufen:
 
 {% if statement.bills_covered %}
     {% for bill in statement.bills_covered %}
-        {{ forloop.counter }}. {{ bill.short_description}} & {{ bill.explanation}} & {{ bill.paid_by.name|esc_all }} &  {{ bill.amount }} € \\
+        {{ forloop.counter }}. {{ bill.short_description}} & {{ bill.explanation}} & {{ bill.paid_by.name }} &  {{ bill.amount }} € \\
         {% endfor %}
         \midrule
         \multicolumn{3}{l}{\textbf{Summe übernommene Ausgaben}} & \textbf{ {{ statement.total_bills }} }€\\
@@ -93,7 +93,7 @@ Zuschüsse und Aufwandsentschädigung werden wie folgt abgerufen:
         % Every line the section's rules resolved, in the order they resolved
         % it. Nothing here knows what an allowance or an LJP contribution is.
         {% for line in statement.payout %}
-        \multicolumn{2}{l}{ {{ line.label|esc_all }}{% if line.explanation %} ({{ line.explanation|esc_all }}){% endif %} } & {{ line.recipient|esc_all }} & {{ line.amount }} €\\
+        \multicolumn{2}{l}{ {{ line.label }}{% if line.explanation %} ({{ line.explanation }}){% endif %} } & {{ line.recipient }} & {{ line.amount }} €\\
         {% endfor %}
         \midrule
         \multicolumn{3}{l}{\textbf{Summe Zuschüsse und Entschädigungen}} & \textbf{ {{ statement.payout_total }} }€\\

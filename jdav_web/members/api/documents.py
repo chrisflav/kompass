@@ -25,6 +25,7 @@ from datetime import date
 from contrib.api.perms import authorize
 from contrib.media import ensure_media_dir
 from contrib.media import serve_media
+from contrib.tex import TexSafe
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
@@ -139,7 +140,8 @@ def group_checklist(request):
         "member_range": range(n_members),
         "dates": mondays_until_nth(n_weeks),
         "weekdays": [long for i, long in WEEKDAYS],
-        "header_text": settings.GROUP_CHECKLIST_TEXT,
+        # LaTeX on purpose, from the configuration rather than a user
+        "header_text": TexSafe(settings.GROUP_CHECKLIST_TEXT),
     }
     return render_tex("Gruppen-Checkliste", "members/group_checklist.tex", context)
 
