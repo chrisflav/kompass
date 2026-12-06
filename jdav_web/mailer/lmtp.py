@@ -83,7 +83,7 @@ def _check_recipient(address, envelope_from):
     if isinstance(target, tuple):
         return "250 2.1.5 Ok"
 
-    allowed, reason = routing.sender_allowed(target, envelope_from)
+    allowed, reason = routing.envelope_allowed(target, envelope_from)
     if not allowed:
         logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
         return "550 5.7.1 {}".format(reason.capitalize())
@@ -103,6 +103,13 @@ def _deliver(address, envelope_from, content):
         _, token = target
         bounce.handle(token, message)
         return "250 2.0.0 Bounce recorded"
+
+    # The RCPT check only saw the claimed envelope sender. Whether it is
+    # genuine can only be told from the headers our MTA added.
+    allowed, reason = routing.sender_allowed(target, envelope_from, message)
+    if not allowed:
+        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
+        return "550 5.7.1 {}".format(reason.capitalize())
 
     looping, why = munging.is_loop(
         message, target.address, max_received=settings.MAIL_MAX_RECEIVED_HEADERS

@@ -1,6 +1,9 @@
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import override_settings
+from mailer.munge import parse
+from mailer.routing import envelope_allowed
+from mailer.routing import is_restricted
 from mailer.routing import LIST
 from mailer.routing import PERSONAL
 from mailer.routing import resolve
@@ -86,17 +89,21 @@ class ResolveTestCase(BasicMailerTestCase):
         self.assertIsNone(resolve("foobar"))
 
 
-class SenderAllowedTestCase(BasicMailerTestCase):
+class EnvelopeAllowedTestCase(BasicMailerTestCase):
     def test_personal_route_is_unrestricted(self):
         user = User.objects.create(username="fritz.wulter")
         self.fritz.user = user
         self.fritz.save()
 
-        allowed, _reason = sender_allowed(resolve("fritz.wulter"), "stranger@elsewhere.com")
+        allowed, _reason = envelope_allowed(resolve("fritz.wulter"), "stranger@elsewhere.com")
         self.assertTrue(allowed)
 
     def test_unrestricted_list_accepts_anyone(self):
-        allowed, _reason = sender_allowed(resolve("foobar"), "stranger@elsewhere.com")
+        allowed, _reason = envelope_allowed(resolve("foobar"), "stranger@elsewhere.com")
+        self.assertTrue(allowed)
+
+    def test_unrestricted_list_accepts_the_null_sender(self):
+        allowed, _reason = envelope_allowed(resolve("foobar"), "")
         self.assertTrue(allowed)
 
     @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])
@@ -104,7 +111,7 @@ class SenderAllowedTestCase(BasicMailerTestCase):
         self.em.internal_only = True
         self.em.save()
 
-        allowed, reason = sender_allowed(resolve("foobar"), "stranger@elsewhere.com")
+        allowed, reason = envelope_allowed(resolve("foobar"), "stranger@elsewhere.com")
         self.assertFalse(allowed)
         self.assertIn("internal", reason)
 
@@ -113,20 +120,41 @@ class SenderAllowedTestCase(BasicMailerTestCase):
         self.em.internal_only = True
         self.em.save()
 
-        allowed, _reason = sender_allowed(resolve("foobar"), "someone@inside.org")
+        allowed, _reason = envelope_allowed(resolve("foobar"), "someone@inside.org")
         self.assertTrue(allowed)
+
+    @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["*"])
+    def test_internal_only_rejects_the_null_sender(self):
+        self.em.internal_only = True
+        self.em.save()
+
+        allowed, reason = envelope_allowed(resolve("foobar"), "")
+        self.assertFalse(allowed)
+        self.assertIn("null sender", reason)
 
     def test_allowed_senders_restricts_to_group_members(self):
         senders = Group.objects.create(name="Board")
         self.em.allowed_senders.add(senders)
 
-        allowed, reason = sender_allowed(resolve("foobar"), "paul@foo.com")
+        allowed, reason = envelope_allowed(resolve("foobar"), "paul@foo.com")
         self.assertFalse(allowed)
         self.assertIn("group", reason)
 
         self.paul.group.add(senders)
-        allowed, _reason = sender_allowed(resolve("foobar"), "paul@foo.com")
+        allowed, _reason = envelope_allowed(resolve("foobar"), "paul@foo.com")
         self.assertTrue(allowed)
+
+    def test_null_sender_does_not_match_members_without_address(self):
+        """email defaults to empty, so MAIL FROM:<> used to match such members."""
+        senders = Group.objects.create(name="Board")
+        self.em.allowed_senders.add(senders)
+        self.paul.email = ""
+        self.paul.save()
+        self.paul.group.add(senders)
+
+        allowed, reason = envelope_allowed(resolve("foobar"), "")
+        self.assertFalse(allowed)
+        self.assertIn("null sender", reason)
 
 
 class AllowedSendersAddressTestCase(BasicMailerTestCase):
@@ -138,7 +166,7 @@ class AllowedSendersAddressTestCase(BasicMailerTestCase):
         self.paul.alternative_email = "paul.private@elsewhere.com"
         self.paul.save()
 
-        allowed, _reason = sender_allowed(resolve("foobar"), "paul.private@elsewhere.com")
+        allowed, _reason = envelope_allowed(resolve("foobar"), "paul.private@elsewhere.com")
         self.assertTrue(allowed)
 
     def test_unrelated_address_is_still_refused(self):
@@ -146,5 +174,64 @@ class AllowedSendersAddressTestCase(BasicMailerTestCase):
         self.em.allowed_senders.add(senders)
         self.paul.group.add(senders)
 
-        allowed, _reason = sender_allowed(resolve("foobar"), "stranger@elsewhere.com")
+        allowed, _reason = envelope_allowed(resolve("foobar"), "stranger@elsewhere.com")
         self.assertFalse(allowed)
+
+
+def message(sender, results=""):
+    """A message from ``sender`` with an Authentication-Results value ``results``."""
+    headers = "From: Paul <{}>\nSubject: Hallo\n".format(sender)
+    if results:
+        headers = "Authentication-Results: {}\n".format(results) + headers
+    return parse((headers + "\nInhalt\n").encode())
+
+
+@override_settings(MAIL_AUTHSERV_ID="mx.club.example")
+class SenderAllowedTestCase(BasicMailerTestCase):
+    def setUp(self):
+        super().setUp()
+        senders = Group.objects.create(name="Board")
+        self.em.allowed_senders.add(senders)
+        self.paul.group.add(senders)
+
+    def test_is_restricted(self):
+        self.assertTrue(is_restricted(resolve("foobar")))
+        self.em.allowed_senders.clear()
+        self.assertFalse(is_restricted(resolve("foobar")))
+
+    def test_personal_route_is_not_restricted(self):
+        user = User.objects.create(username="fritz.wulter")
+        self.fritz.user = user
+        self.fritz.save()
+
+        route = resolve("fritz.wulter")
+        self.assertFalse(is_restricted(route))
+        allowed, _reason = sender_allowed(route, "stranger@elsewhere.com", message("x@y.example"))
+        self.assertTrue(allowed)
+
+    def test_unrestricted_list_needs_no_authentication(self):
+        self.em.allowed_senders.clear()
+        allowed, _reason = sender_allowed(
+            resolve("foobar"), "stranger@elsewhere.com", message("stranger@elsewhere.com")
+        )
+        self.assertTrue(allowed)
+
+    def test_authenticated_member_is_allowed(self):
+        mail = message("paul@foo.com", "mx.club.example; spf=pass smtp.mailfrom=paul@foo.com")
+        allowed, reason = sender_allowed(resolve("foobar"), "paul@foo.com", mail)
+        self.assertTrue(allowed, reason)
+
+    def test_spoofed_member_is_refused(self):
+        """H3: MAIL FROM naming a member is not enough on its own."""
+        allowed, reason = sender_allowed(resolve("foobar"), "paul@foo.com", message("paul@foo.com"))
+        self.assertFalse(allowed)
+        self.assertIn("authenticated", reason)
+
+    def test_envelope_restrictions_still_apply(self):
+        mail = message(
+            "stranger@elsewhere.com",
+            "mx.club.example; spf=pass smtp.mailfrom=stranger@elsewhere.com",
+        )
+        allowed, reason = sender_allowed(resolve("foobar"), "stranger@elsewhere.com", mail)
+        self.assertFalse(allowed)
+        self.assertIn("group", reason)

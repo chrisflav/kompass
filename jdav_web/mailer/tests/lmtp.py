@@ -11,6 +11,7 @@ from mailer.lmtp import _with_connection
 from mailer.lmtp import RouterHandler
 from mailer.models import DeliveryAttempt
 from mailer.models import MailDeliveryState
+from members.models import Group
 
 from .utils import BasicMailerTestCase
 
@@ -207,6 +208,87 @@ Status: 5.1.1
         self.assertEqual(send_raw.call_args.args[1], "fritz@foo.com")
         payload = send_raw.call_args.args[2].decode()
         self.assertIn("fritz.wulter@{}".format(settings.DOMAIN), payload)
+
+
+SPOOFED = b"""From: "Vorsitz" <vorsitz@foo.com>
+To: foobar@club.example
+Subject: Dringend
+Message-ID: <spoof-1@evil.example>
+
+Bitte sofort ueberweisen.
+"""
+
+AUTHENTICATED = (
+    b"Authentication-Results: mx.club.example; spf=pass smtp.mailfrom=vorsitz@foo.com\n" + SPOOFED
+)
+
+
+@override_settings(DOMAIN="club.example", MAIL_AUTHSERV_ID="mx.club.example")
+class RestrictedListTestCase(BasicMailerTestCase):
+    """H3: a restricted list must not trust the claimed envelope sender."""
+
+    def setUp(self):
+        super().setUp()
+        self.board = Group.objects.create(name="Board")
+        self.em.allowed_senders.add(self.board)
+        self.paul.alternative_email = "vorsitz@foo.com"
+        self.paul.save()
+        self.paul.group.add(self.board)
+
+    def deliver(self, raw, sender="vorsitz@foo.com"):
+        with mock.patch("mailer.delivery.send_raw") as send_raw:
+            reply = _deliver("foobar@club.example", sender, raw)
+        return reply, send_raw
+
+    def test_spoofed_envelope_passes_rcpt_but_is_refused_at_data(self):
+        self.assertTrue(
+            _check_recipient("foobar@club.example", "vorsitz@foo.com").startswith("250")
+        )
+        reply, send_raw = self.deliver(SPOOFED)
+        self.assertTrue(reply.startswith("550 5.7.1"), reply)
+        self.assertEqual(send_raw.call_count, 0)
+        self.assertFalse(DeliveryAttempt.objects.exists())
+
+    def test_forged_authentication_results_are_ignored(self):
+        raw = b"Authentication-Results: evil.example; spf=pass smtp.mailfrom=vorsitz@foo.com\n"
+        reply, send_raw = self.deliver(raw + SPOOFED)
+        self.assertTrue(reply.startswith("550"), reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_authenticated_member_is_forwarded(self):
+        reply, send_raw = self.deliver(AUTHENTICATED)
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_header_from_differing_from_envelope_is_refused(self):
+        raw = AUTHENTICATED.replace(b"<vorsitz@foo.com>", b"<praesident@foo.com>")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("550"), reply)
+        self.assertIn("match", reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_null_sender_is_refused_at_rcpt(self):
+        """The model default for email is empty, which MAIL FROM:<> used to match."""
+        self.fritz.email = ""
+        self.fritz.save()
+        self.fritz.group.add(self.board)
+        reply = _check_recipient("foobar@club.example", "")
+        self.assertTrue(reply.startswith("550"), reply)
+
+    def test_null_sender_is_refused_at_data(self):
+        reply, send_raw = self.deliver(SPOOFED, sender="")
+        self.assertTrue(reply.startswith("550"), reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_handler_refuses_the_spoofed_message(self):
+        handler = RouterHandler()
+        envelope = Envelope(mail_from="vorsitz@foo.com", content=SPOOFED)
+        with mock.patch("mailer.lmtp.close_old_connections"):
+            async_to_sync(handler.handle_RCPT)(None, None, envelope, "foobar@club.example", [])
+            with mock.patch("mailer.delivery.send_raw") as send_raw:
+                reply = async_to_sync(handler.handle_DATA)(None, None, envelope)
+        self.assertTrue(reply.startswith("550"), reply)
+        self.assertEqual(send_raw.call_count, 0)
 
 
 class WithConnectionTestCase(SimpleTestCase):

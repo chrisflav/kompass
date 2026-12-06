@@ -93,17 +93,30 @@ def resolve(address):
     return None
 
 
-def sender_allowed(route, envelope_from):
-    """Check the sender restrictions configured on a list route.
+def envelope_allowed(route, envelope_from):
+    """Check the sender restrictions of a list route against the envelope alone.
 
-    Personal routes are unrestricted. Returns ``(allowed, reason)`` where
-    ``reason`` is a human readable explanation for the rejection.
+    This is what can be decided at ``RCPT`` time, before the message is known.
+    The envelope sender is only a claim, so passing here is not enough to
+    deliver: :func:`sender_allowed` repeats it once the message has arrived and
+    additionally requires the sender to be authenticated. Personal routes and
+    unrestricted lists are open to everyone. Returns ``(allowed, reason)``
+    where ``reason`` is a human readable explanation for the rejection.
     """
     from members.models import Member
 
     email_address = route.email_address
     if email_address is None:
         return True, ""
+
+    allowed_groups = email_address.allowed_senders.all()
+    if not email_address.internal_only and not allowed_groups:
+        return True, ""
+
+    if not envelope_from:
+        # A null sender is what bounces and auto replies use. It belongs to
+        # nobody, and would otherwise match every member without an address.
+        return False, "address does not accept mail from the null sender"
 
     _, domain = split_address(envelope_from)
 
@@ -112,7 +125,6 @@ def sender_allowed(route, envelope_from):
         if "*" not in allowed_domains and domain not in allowed_domains:
             return False, "address accepts internal senders only"
 
-    allowed_groups = email_address.allowed_senders.all()
     if allowed_groups:
         # Both addresses count: a member writing from the alternative address
         # they registered is still that member, and rejecting them here is
@@ -125,3 +137,27 @@ def sender_allowed(route, envelope_from):
             return False, "sender is not a member of an allowed group"
 
     return True, ""
+
+
+def is_restricted(route):
+    """Whether only some senders may write to ``route``."""
+    email_address = route.email_address
+    if email_address is None:
+        return False
+    return email_address.internal_only or email_address.allowed_senders.exists()
+
+
+def sender_allowed(route, envelope_from, message):
+    """Check the sender restrictions of a route for a received ``message``.
+
+    On a restricted list the envelope sender must pass :func:`envelope_allowed`
+    and be authenticated: our MTA has to have verified it, and the ``From:``
+    the recipients will see has to name the same address. Returns
+    ``(allowed, reason)``.
+    """
+    from .authentication import verify_sender
+
+    allowed, reason = envelope_allowed(route, envelope_from)
+    if not allowed or not is_restricted(route):
+        return allowed, reason
+    return verify_sender(message, envelope_from)

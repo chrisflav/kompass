@@ -3,6 +3,7 @@
 from .addresses import *
 from .admin import *
 from .api_public import *
+from .authentication import *
 from .bounce import *
 from .delivery import *
 from .lmtp import *
