@@ -66,7 +66,7 @@ def create_groups():
             "weekday": None,
         },
         {
-            "name": "Jugendleiter",
+            "name": settings.YOUTH_LEADER_GROUP,
             "description": "Ausgebildete Jugendleiter",
             "show_website": False,
             "year_from": 1990,
@@ -76,7 +76,8 @@ def create_groups():
     ]
 
     for group_data in groups_data:
-        Group.objects.get_or_create(name=group_data["name"], defaults=group_data)
+        if not Group.objects.filter(name=group_data["name"]).exists():
+            Group.objects.create(**group_data)
 
 
 def create_members_and_contacts():

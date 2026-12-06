@@ -1444,7 +1444,11 @@ class GroupAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "leiters" in self.fields:
-            self.fields["leiters"].queryset = Member.objects.filter(group__name="Jugendleiter")
+            # ``distinct``: ``Group.name`` isn't unique, and a member in two
+            # groups of that name would otherwise be listed twice.
+            self.fields["leiters"].queryset = Member.objects.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            ).distinct()
 
 
 class GroupAdmin(admin.ModelAdmin):
@@ -1529,6 +1533,33 @@ class GroupAdmin(admin.ModelAdmin):
         }
         return render_tex("Gruppen-Checkliste", "members/group_checklist.tex", context)
 
+    def get_readonly_fields(self, request, obj=None):
+        # ``Group.clean`` refuses a rename too; this just doesn't offer one.
+        readonly = super().get_readonly_fields(request, obj)
+        if obj is not None and obj.is_youth_leader_group:
+            return [*readonly, "name"]
+        return readonly
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_youth_leader_group:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        # Not reached from the "delete selected" action when the youth leader
+        # group is selected: that action checks ``has_delete_permission`` per
+        # object, shows "no permission" and deletes nothing. This only guards
+        # direct callers, for which ``GroupQuerySet.delete`` would otherwise
+        # refuse the whole bulk delete: keep the group out of it and say so.
+        protected = queryset.filter(name=settings.YOUTH_LEADER_GROUP)
+        if protected.exists():
+            messages.warning(
+                request,
+                _("The youth leader group %(name)s cannot be deleted and was kept.")
+                % {"name": settings.YOUTH_LEADER_GROUP},
+            )
+        super().delete_queryset(request, queryset.exclude(name=settings.YOUTH_LEADER_GROUP))
+
 
 class ActivityCategoryAdmin(admin.ModelAdmin):
     fields = ["name", "ljp_category", "description"]
@@ -1553,7 +1584,9 @@ class FreizeitAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if "jugendleiter" in self.fields:
             q = self.fields["jugendleiter"].queryset
-            self.fields["jugendleiter"].queryset = q.filter(group__name="Jugendleiter")
+            self.fields["jugendleiter"].queryset = q.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            ).distinct()
 
 
 class BillOnExcursionInline(CommonAdminInlineMixin, admin.TabularInline):
@@ -2297,7 +2330,9 @@ class KlettertreffAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["jugendleiter"].queryset = Member.objects.filter(group__name="Jugendleiter")
+        self.fields["jugendleiter"].queryset = Member.objects.filter(
+            group__name=settings.YOUTH_LEADER_GROUP
+        ).distinct()
 
 
 class KlettertreffAttendeeInlineForm(forms.ModelForm):
@@ -2341,7 +2376,9 @@ class KlettertreffAdmin(admin.ModelAdmin):
             "klettertreffs": queryset,
             "members": members,
             "attendees": KlettertreffAttendee.objects.all(),
-            "jugendleiters": Member.objects.filter(group__name="Jugendleiter"),
+            "jugendleiters": Member.objects.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            ).distinct(),
         }
 
         return render(request, "admin/klettertreff_overview.html", context)

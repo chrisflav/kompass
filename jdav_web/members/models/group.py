@@ -1,11 +1,37 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import ProtectedError
 from django.urls import NoReverseMatch
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import prepend_base_url
 
 from .constants import WEEKDAYS
+
+
+class YouthLeaderGroupProtected(ProtectedError):
+    """Raised when something tries to delete the youth leader group.
+
+    The group named by ``settings.YOUTH_LEADER_GROUP`` decides who may lead
+    groups and excursions and who gets the forwarded mail, so it must not go
+    away. Raised by ``Group.delete()`` and ``GroupQuerySet.delete()`` before
+    anything is deleted, so an enclosing transaction stays usable.
+    """
+
+    def __init__(self, group):
+        super().__init__(
+            _("The youth leader group %(name)s cannot be deleted.") % {"name": group.name},
+            [group],
+        )
+
+
+class GroupQuerySet(models.QuerySet):
+    def delete(self):
+        protected = self.filter(name=settings.YOUTH_LEADER_GROUP).first()
+        if protected is not None:
+            raise YouthLeaderGroupProtected(protected)
+        return super().delete()
 
 
 class Group(models.Model):
@@ -48,13 +74,51 @@ class Group(models.Model):
         verbose_name=_("show registration link on website"), default=False
     )
 
+    objects = GroupQuerySet.as_manager()
+
     def __str__(self):
         """String representation"""
         return self.name
 
+    def delete(self, *args, **kwargs):
+        if self.is_youth_leader_group:
+            raise YouthLeaderGroupProtected(self)
+        return super().delete(*args, **kwargs)
+
     class Meta:
         verbose_name = _("group")
         verbose_name_plural = _("groups")
+
+    @property
+    def is_youth_leader_group(self):
+        """Whether this is the group named by ``settings.YOUTH_LEADER_GROUP``."""
+        return self.name == settings.YOUTH_LEADER_GROUP
+
+    def clean(self):
+        super().clean()
+        # Renaming the youth leader group would silently empty every leader
+        # picker and drop its protection, so its name is fixed. Use the
+        # ``youth_leader_group`` setting to pick a different group instead.
+        stored = None
+        if self.pk is not None:
+            stored = Group.objects.filter(pk=self.pk).values_list("name", flat=True).first()
+        if stored == settings.YOUTH_LEADER_GROUP and self.name != stored:
+            raise ValidationError(
+                {"name": _("The youth leader group %(name)s cannot be renamed.") % {"name": stored}}
+            )
+        # ``Group.name`` isn't unique, so nothing else stops a second group
+        # from taking the protected name and becoming youth leaders too.
+        if (
+            self.name == settings.YOUTH_LEADER_GROUP
+            and stored != self.name
+            and Group.objects.filter(name=self.name).exclude(pk=self.pk).exists()
+        ):
+            raise ValidationError(
+                {
+                    "name": _("The name %(name)s is reserved for the youth leader group.")
+                    % {"name": self.name}
+                }
+            )
 
     @property
     def sorted_members(self):

@@ -828,7 +828,10 @@ class AdminTestCase(TestCase):
         paul = standard.member
 
         self.em = EmailAddress.objects.create(name="foobar")
-        self.staff = Group.objects.create(name="Jugendleiter", contact_email=self.em)
+        # The members migrations create the youth leader group.
+        self.staff = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        self.staff.contact_email = self.em
+        self.staff.save()
         cool_kids = Group.objects.create(name="cool kids", show_website=True)
         super_kids = Group.objects.create(name="super kids")
 
@@ -3926,6 +3929,65 @@ class GroupAdminTestCase(AdminTestCase):
         response = c.post(url, data={"group_checklist": ""}, follow=True)
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertEqual(response.redirect_chain[-1][0], reverse("admin:members_group_changelist"))
+
+    def test_has_delete_permission_blocks_youth_leader_group(self):
+        request = self.factory.get("/")
+        request.user = User.objects.get(username="superuser")
+        youth_leader_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        other_group = Group.objects.get(name="cool kids")
+        self.assertFalse(self.admin.has_delete_permission(request, obj=youth_leader_group))
+        self.assertTrue(self.admin.has_delete_permission(request, obj=other_group))
+
+    def test_delete_selected_action_with_youth_leader_group_deletes_nothing(self):
+        """The admin's own action checks the permission per object and refuses."""
+        url = reverse("admin:members_group_changelist")
+        c = self._login("superuser")
+        youth_leader_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        other_group = Group.objects.get(name="cool kids")
+        data = {
+            "action": "delete_selected",
+            "_selected_action": [youth_leader_group.pk, other_group.pk],
+        }
+        response = c.post(url, data=data)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertTrue(response.context["perms_lacking"])
+        response = c.post(url, data={**data, "post": "yes"})
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertTrue(Group.objects.filter(pk=youth_leader_group.pk).exists())
+        self.assertTrue(Group.objects.filter(pk=other_group.pk).exists())
+
+    def test_delete_queryset_excludes_youth_leader_group(self):
+        request = self._add_session_to_request(self.factory.delete("/"))
+        request.user = User.objects.get(username="superuser")
+        other_group = Group.objects.get(name="cool kids")
+        all_groups = Group.objects.all()
+        self.admin.delete_queryset(request, all_groups)
+        self.assertTrue(Group.objects.filter(name=settings.YOUTH_LEADER_GROUP).exists())
+        self.assertFalse(Group.objects.filter(pk=other_group.pk).exists())
+        self.assertEqual(
+            [str(m) for m in get_messages(request)],
+            [
+                "Die Jugendleitergruppe {} kann nicht gelöscht werden und wurde behalten.".format(
+                    settings.YOUTH_LEADER_GROUP
+                )
+            ],
+        )
+
+    def test_delete_queryset_without_youth_leader_group(self):
+        request = self._add_session_to_request(self.factory.delete("/"))
+        request.user = User.objects.get(username="superuser")
+        self.admin.delete_queryset(request, Group.objects.filter(name="cool kids"))
+        self.assertFalse(Group.objects.filter(name="cool kids").exists())
+        self.assertEqual(list(get_messages(request)), [])
+
+    def test_youth_leader_group_name_is_readonly(self):
+        request = self.factory.get("/")
+        request.user = User.objects.get(username="superuser")
+        youth_leader_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        other_group = Group.objects.get(name="cool kids")
+        self.assertIn("name", self.admin.get_readonly_fields(request, youth_leader_group))
+        self.assertNotIn("name", self.admin.get_readonly_fields(request, other_group))
+        self.assertNotIn("name", self.admin.get_readonly_fields(request))
 
 
 class FilteredMemberFieldMixinTestCase(AdminTestCase):

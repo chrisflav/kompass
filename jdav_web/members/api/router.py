@@ -25,6 +25,7 @@ from members.models import MemberTraining
 from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
+from members.models.group import YouthLeaderGroupProtected
 from ninja import Router
 
 from .choices import activity_choice_options
@@ -32,6 +33,7 @@ from .choices import member_choice_options
 from .schemas import ActivityCategoryOut
 from .schemas import ActivityCategoryUpdate
 from .schemas import AuthUserBrief
+from .schemas import ConflictOut
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
 from .schemas import EXCURSION_APPROVAL_VIEW_GATED_FIELDS
@@ -223,11 +225,18 @@ def update_group(request, group_id: int, payload: GroupUpdate):
     return group
 
 
-@router.delete("/groups/{group_id}", response={204: None})
+@router.delete("/groups/{group_id}", response={204: None, 409: ConflictOut})
 def delete_group(request, group_id: int):
-    """Delete a group (``members.delete_group``; matches ``GroupAdmin``)."""
+    """Delete a group (``members.delete_group``; matches ``GroupAdmin``).
+
+    The youth leader group (``settings.YOUTH_LEADER_GROUP``) is refused with 409.
+    """
     authorize(request, "members.delete_group")
-    get_object_or_404(Group, pk=group_id).delete()
+    group = get_object_or_404(Group, pk=group_id)
+    try:
+        group.delete()
+    except YouthLeaderGroupProtected as exc:
+        return 409, {"detail": str(exc.args[0])}
     return 204, None
 
 

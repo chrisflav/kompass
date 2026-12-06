@@ -64,6 +64,12 @@ class CSVRoundtripTestCase(TestCase):
 
                 original_value = original_row[field].strip()
                 exported_value = exported_row[field].strip()
+                if field == "groups":
+                    # A member's groups are a set and come out in creation
+                    # order, and the youth leader group exists before the
+                    # import (the members migrations create it).
+                    original_value = ",".join(sorted(original_value.split(",")))
+                    exported_value = ",".join(sorted(exported_value.split(",")))
 
                 self.assertEqual(
                     original_value,

@@ -85,7 +85,7 @@ class StatementTestCase(TestCase):
         settings.LJP_CONTRIBUTION_PER_DAY = 20
         import_from_directory(reference_directory())
 
-        cls.jl = Group.objects.create(name="Jugendleiter")
+        cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
         cls.fritz = Member.objects.create(
             prename="Fritz",
             lastname="Wulter",

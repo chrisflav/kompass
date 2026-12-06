@@ -30,6 +30,12 @@ from ninja import ModelSchema
 from ninja import Schema
 
 
+class ConflictOut(Schema):
+    """A refusal written for the user, e.g. deleting the youth leader group."""
+
+    detail: str
+
+
 class MeOut(Schema):
     """The authenticated user's own identity.
 

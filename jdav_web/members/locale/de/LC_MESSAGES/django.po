@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 22:44+0100\n"
+"POT-Creation-Date: 2026-12-05 21:38+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -379,6 +379,12 @@ msgstr ""
 msgid "You are not allowed to create a group checklist."
 msgstr ""
 "Du hast nicht die notwendigen Rechte um eine Gruppencheckliste zu erstellen."
+
+#, python-format
+msgid "The youth leader group %(name)s cannot be deleted and was kept."
+msgstr ""
+"Die Jugendleitergruppe %(name)s kann nicht gelöscht werden und wurde "
+"behalten."
 
 msgid "Difficulty"
 msgstr "Schwierigkeit"
@@ -755,6 +761,10 @@ msgstr "Kriseninterventionsliste für %(excursion)s vom %(start)s bis %(end)s"
 msgid "Participant list for %(excursion)s from %(start)s to %(end)s"
 msgstr "Teilnehmendenliste für %(excursion)s vom %(start)s bis %(end)s"
 
+#, python-format
+msgid "The youth leader group %(name)s cannot be deleted."
+msgstr "Die Jugendleitergruppe %(name)s kann nicht gelöscht werden."
+
 msgid "description"
 msgstr "Beschreibung"
 
@@ -802,6 +812,14 @@ msgstr "Gruppe"
 
 msgid "groups"
 msgstr "Gruppen"
+
+#, python-format
+msgid "The youth leader group %(name)s cannot be renamed."
+msgstr "Die Jugendleitergruppe %(name)s kann nicht umbenannt werden."
+
+#, python-format
+msgid "The name %(name)s is reserved for the youth leader group."
+msgstr "Der Name %(name)s ist der Jugendleitergruppe vorbehalten."
 
 #, python-format
 msgid "years %(from)s to %(to)s"
