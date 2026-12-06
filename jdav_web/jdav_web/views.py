@@ -3,6 +3,7 @@ from functools import wraps
 from urllib.parse import quote
 
 from contrib.api.auth import has_kompass_access
+from contrib.uploads import accept_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import logout
@@ -17,6 +18,8 @@ from django.urls import reverse
 from django.views.static import serve
 from logindata import two_factor
 from logindata.login_views import begin_second_step
+from markdownx.forms import ImageForm
+from markdownx.views import ImageUploadView
 from startpage.models import Link
 
 
@@ -104,16 +107,44 @@ def frontend_needs_kompass_access(view):
     return wrapped
 
 
+# Uploaded files a browser may show in place: the raster images and PDFs that
+# ``contrib.uploads`` accepts. Anything else is offered as a download, so that a
+# file which slipped through (or predates those checks) never renders as a page
+# on this origin.
+INLINE_MEDIA = re.compile(r"\.(jpe?g|png|gif|webp|pdf)$", re.IGNORECASE)
+# Uploaded files get no script, no plugins, no requests and a unique origin of
+# their own. PDFs are exempt: browsers refuse to show a sandboxed PDF, and a
+# file served as ``application/pdf`` is shown by the PDF viewer, not as a page.
+# The nginx ``/protected`` locations in ``docker/production`` send the same.
+MEDIA_CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+)
+
+
+def media_headers(response, path):
+    """Set the headers that keep an uploaded file from running as active content.
+
+    ``Content-Disposition`` is kept by nginx across ``X-Accel-Redirect``; the
+    others are dropped there and sent by nginx itself.
+    """
+    response["X-Content-Type-Options"] = "nosniff"
+    if not path.lower().endswith(".pdf"):
+        response["Content-Security-Policy"] = MEDIA_CONTENT_SECURITY_POLICY
+    if not INLINE_MEDIA.search(path):
+        response["Content-Disposition"] = "attachment"
+    return response
+
+
 def media_unprotected(request, path):
     if settings.DEBUG:
         # if DEBUG is enabled, directly serve file
-        return serve(request, path, document_root=settings.MEDIA_ROOT)
+        return media_headers(serve(request, path, document_root=settings.MEDIA_ROOT), path)
     # otherwise create a redirect to the internal nginx endpoint at /protected
     response = HttpResponse()
     # Content-type will be detected by nginx
     del response["Content-Type"]
     response["X-Accel-Redirect"] = "/protected/" + quote(path, safe="/")
-    return response
+    return media_headers(response, path)
 
 
 def media_protected(request, path):
@@ -133,6 +164,23 @@ def media_access(request, path):
         return media_unprotected(request, path)
     else:
         return media_protected(request, path)
+
+
+class MarkdownxImageForm(ImageForm):
+    """markdownx's image upload, with the type decided by the file's content.
+
+    markdownx trusts the content type the browser sends and keeps the uploaded
+    file's extension. Here the content has to be of the type claimed, and the
+    file is renamed to that type's extension.
+    """
+
+    def clean(self):
+        upload = super().clean()
+        return accept_upload(upload, [upload.content_type])
+
+
+class MarkdownxImageUploadView(ImageUploadView):
+    form_class = MarkdownxImageForm
 
 
 _APP_DOCUMENTATION_URLS = {

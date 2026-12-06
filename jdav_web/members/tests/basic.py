@@ -9,6 +9,8 @@ from io import BytesIO
 from unittest import mock
 from unittest import skip
 
+from contrib.testing import jpeg_upload
+from contrib.testing import pdf_upload
 from dateutil.relativedelta import relativedelta
 from django import template
 from django.conf import settings
@@ -20,7 +22,6 @@ from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.http import HttpResponseRedirect
 from django.template import engines
@@ -168,8 +169,8 @@ class MemberTestCase(BasicMemberTestCase):
             gender=FEMALE,
             good_conduct_certificate_presented_date=timezone.now().date(),
         )
-        img = SimpleUploadedFile("image.jpg", b"file_content", content_type="image/jpeg")
-        pdf = SimpleUploadedFile("form.pdf", b"very sensitive!", content_type="application/pdf")
+        img = jpeg_upload("image.jpg")
+        pdf = pdf_upload("form.pdf")
         self.lisa = Member.objects.create(
             prename="Lisa",
             lastname="Keks",
@@ -2069,7 +2070,7 @@ class FreizeitAdminTestCase(AdminTestCase, PDFActionMixin):
             gender=MALE,
         )
         self.st = Statement.objects.create(inputs={"night_cost": "11", "subsidy_to": fr.pk})
-        file = SimpleUploadedFile("proof.pdf", b"file_content", content_type="application/pdf")
+        file = pdf_upload("proof.pdf")
         self.bill = Bill.objects.create(
             statement=self.st,
             short_description="bla",
@@ -2909,7 +2910,7 @@ class MailConfirmationTestCase(BasicMemberTestCase):
         self.father.save()
         self.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA, confirmed=False)
         self.reg.group.add(self.alp)
-        file = SimpleUploadedFile("form.pdf", b"file_content", content_type="application/pdf")
+        file = pdf_upload("form.pdf")
         self.reg.registration_form = file
         self.reg.save()
 
@@ -3183,7 +3184,7 @@ class UploadRegistrationFormViewTestCase(BasicMemberTestCase):
 
     def test_upload_registration_form_post(self):
         url = reverse("members:upload_registration_form")
-        file = SimpleUploadedFile("form.pdf", b"file_content", content_type="application/pdf")
+        file = pdf_upload("form.pdf")
         response = self.client.post(
             url,
             data={
@@ -3197,7 +3198,7 @@ class UploadRegistrationFormViewTestCase(BasicMemberTestCase):
     def test_upload_registration_form_validation_error(self):
         # Test ValueError exception handling during form validation
         url = reverse("members:upload_registration_form")
-        file = SimpleUploadedFile("form.pdf", b"file_content", content_type="application/pdf")
+        file = pdf_upload("form.pdf")
         with mock.patch.object(Member, "validate_registration_form") as mock_validate:
             mock_validate.side_effect = ValueError("Test validation error")
             response = self.client.post(
@@ -3572,7 +3573,7 @@ class EchoViewTestCase(BasicMemberTestCase):
     def setUp(self):
         super().setUp()
         self.key = self.fritz.generate_echo_key()
-        file = SimpleUploadedFile("form.pdf", b"file_content", content_type="application/pdf")
+        file = pdf_upload("form.pdf")
         self.fritz.registration_form = file
         self.fritz.save()
 

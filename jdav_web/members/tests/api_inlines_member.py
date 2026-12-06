@@ -9,6 +9,12 @@ validation 422).
 import datetime
 import uuid
 
+from contrib.testing import html_upload
+from contrib.testing import image_bytes
+from contrib.testing import PDF_BYTES
+from contrib.testing import pdf_upload
+from contrib.testing import png_upload
+from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -140,7 +146,7 @@ class MemberInlineApiTestCase(TestCase):
     # --- member documents ------------------------------------------------
 
     def test_create_member_document_self(self):
-        upload = SimpleUploadedFile("form.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        upload = pdf_upload("form.pdf")
         r = self.client.post(
             "/api/members/{}/documents".format(self.owner.pk),
             data={"f": upload},
@@ -150,7 +156,7 @@ class MemberInlineApiTestCase(TestCase):
         self.assertTrue(MemberDocument.objects.filter(member=self.owner).exists())
 
     def test_create_member_document_other_forbidden(self):
-        upload = SimpleUploadedFile("form.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        upload = pdf_upload("form.pdf")
         r = self.client.post(
             "/api/members/{}/documents".format(self.other.pk),
             data={"f": upload},
@@ -330,7 +336,7 @@ class MemberInlineApiTestCase(TestCase):
 
     def test_upload_and_clear_training_certificate(self):
         training = self._training()
-        pdf = SimpleUploadedFile("urkunde.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("urkunde.pdf")
         r = self.client.post(
             "/api/members/trainings/{}/certificate".format(training.pk),
             data={"f": pdf},
@@ -363,7 +369,7 @@ class MemberInlineApiTestCase(TestCase):
 
     def test_upload_training_certificate_for_another_member_forbidden(self):
         training = self._training(member=self.other)
-        pdf = SimpleUploadedFile("urkunde.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("urkunde.pdf")
         r = self.client.post(
             "/api/members/trainings/{}/certificate".format(training.pk),
             data={"f": pdf},
@@ -372,7 +378,7 @@ class MemberInlineApiTestCase(TestCase):
         self.assertEqual(r.status_code, 403)
 
     def test_upload_and_clear_registration_form(self):
-        pdf = SimpleUploadedFile("anmeldung.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("anmeldung.pdf")
         r = self.client.post(
             "/api/members/{}/registration-form".format(self.owner.pk),
             data={"f": pdf},
@@ -404,7 +410,9 @@ class MemberInlineApiTestCase(TestCase):
 
     def test_upload_registration_form_rejects_oversized_file(self):
         oversized = SimpleUploadedFile(
-            "anmeldung.pdf", b"x" * (5 * 1024 * 1024 + 1), content_type="application/pdf"
+            "anmeldung.pdf",
+            PDF_BYTES + b"x" * (5 * 1024 * 1024),
+            content_type="application/pdf",
         )
         r = self.client.post(
             "/api/members/{}/registration-form".format(self.owner.pk),
@@ -415,7 +423,7 @@ class MemberInlineApiTestCase(TestCase):
         self.assertIn("MiB", str(r.json()["detail"]))
 
     def test_upload_and_clear_member_image(self):
-        png = SimpleUploadedFile("portrait.png", b"fakeimage", content_type="image/png")
+        png = png_upload("portrait.png")
         r = self.client.post(
             "/api/members/{}/image".format(self.owner.pk),
             data={"f": png},
@@ -433,10 +441,33 @@ class MemberInlineApiTestCase(TestCase):
         self.owner.refresh_from_db()
         self.assertFalse(self.owner.image)
 
+    def test_own_photo_cannot_be_an_html_or_svg_page(self):
+        # Photos are served to anyone (`media_access`): a page uploaded as one
+        # would run script on this origin with every visitor's session.
+        for bad in (html_upload("x.html"), svg_upload("x.svg")):
+            r = self.client.post(
+                "/api/members/{}/image".format(self.owner.pk),
+                data={"f": bad},
+                **self.auth(self.owner_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.image)
+
+    def test_own_photo_is_stored_under_a_random_name_of_its_type(self):
+        # A real image named like a page is accepted, but never stored as one.
+        r = self.client.post(
+            "/api/members/{}/image".format(self.owner.pk),
+            data={"f": png_upload("x.html", "text/html")},
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertRegex(r.json()["image"], r"^/media/people/[0-9a-f]{32}\.png$")
+
     def test_upload_member_image_rejects_a_pdf(self):
         # A portrait is an image; the registration form is the field that takes
         # a PDF. Mixing the two up is the mistake worth catching here.
-        bad = SimpleUploadedFile("portrait.pdf", b"fakepdf", content_type="application/pdf")
+        bad = pdf_upload("portrait.pdf")
         r = self.client.post(
             "/api/members/{}/image".format(self.owner.pk),
             data={"f": bad},
@@ -451,7 +482,7 @@ class MemberInlineApiTestCase(TestCase):
     def test_list_and_delete_member_document(self):
         document = MemberDocument.objects.create(
             member=self.owner,
-            f=SimpleUploadedFile("attest.pdf", b"fakepdf", content_type="application/pdf"),
+            f=pdf_upload("attest.pdf"),
         )
         listed = self.client.get(
             "/api/members/{}/documents".format(self.owner.pk), **self.auth(self.owner_user)
@@ -468,7 +499,7 @@ class MemberInlineApiTestCase(TestCase):
     def test_delete_another_members_document_forbidden(self):
         document = MemberDocument.objects.create(
             member=self.other,
-            f=SimpleUploadedFile("attest.pdf", b"fakepdf", content_type="application/pdf"),
+            f=pdf_upload("attest.pdf"),
         )
         r = self.client.delete(
             "/api/members/member-documents/{}".format(document.pk), **self.auth(self.owner_user)
@@ -478,7 +509,7 @@ class MemberInlineApiTestCase(TestCase):
 
     def test_upload_document_rejects_oversized_file(self):
         oversized = SimpleUploadedFile(
-            "attest.pdf", b"x" * (10 * 1024 * 1024 + 1), content_type="application/pdf"
+            "attest.pdf", PDF_BYTES + b"x" * (10 * 1024 * 1024), content_type="application/pdf"
         )
         r = self.client.post(
             "/api/members/{}/documents".format(self.owner.pk),
@@ -532,7 +563,7 @@ class MemberInlineApiTestCase(TestCase):
 
     def test_upload_member_image_rejects_an_oversized_file(self):
         oversized = SimpleUploadedFile(
-            "portrait.png", b"x" * (5 * 1024 * 1024 + 1), content_type="image/png"
+            "portrait.png", image_bytes("PNG") + b"x" * (5 * 1024 * 1024), content_type="image/png"
         )
         r = self.client.post(
             "/api/members/{}/image".format(self.owner.pk),
@@ -540,13 +571,14 @@ class MemberInlineApiTestCase(TestCase):
             **self.auth(self.owner_user),
         )
         self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("MiB", str(r.json()["detail"]))
         self.owner.refresh_from_db()
         self.assertFalse(self.owner.image)
 
     def test_upload_training_certificate_rejects_an_oversized_file(self):
         training = self._training()
         oversized = SimpleUploadedFile(
-            "urkunde.pdf", b"x" * (5 * 1024 * 1024 + 1), content_type="application/pdf"
+            "urkunde.pdf", PDF_BYTES + b"x" * (5 * 1024 * 1024), content_type="application/pdf"
         )
         r = self.client.post(
             "/api/members/trainings/{}/certificate".format(training.pk),
@@ -554,6 +586,7 @@ class MemberInlineApiTestCase(TestCase):
             **self.auth(self.owner_user),
         )
         self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("MiB", str(r.json()["detail"]))
         training.refresh_from_db()
         self.assertFalse(training.certificate)
 

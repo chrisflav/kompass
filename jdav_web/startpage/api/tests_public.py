@@ -9,10 +9,10 @@ which the root API maps to HTTP 422.
 import datetime
 import uuid
 
+from contrib.testing import jpeg_upload
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
@@ -209,12 +209,12 @@ class StartpagePublicReadApiTestCase(TestCase):
         whole public site rendered text-only."""
         Image.objects.create(
             post=self.recent_post,
-            f=SimpleUploadedFile("berg.jpg", b"\xff\xd8\xff", content_type="image/jpeg"),
+            f=jpeg_upload("berg.jpg"),
         )
         r = self.client.get("/api/startpage/public/index")
         self.assertEqual(r.status_code, 200)
         post = next(p for p in r.json()["recent_posts"] if p["id"] == self.recent_post.pk)
-        self.assertIn("berg", post["image"])
+        self.assertRegex(post["image"], r"^/media/images/[0-9a-f]{32}\.jpg$")
 
     def test_public_post_without_an_image_reports_none(self):
         r = self.client.get("/api/startpage/public/index")

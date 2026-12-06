@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from decimal import ROUND_HALF_DOWN
 
+from contrib.uploads import safe_name
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
@@ -32,6 +33,12 @@ def file_size_validator(max_upload_size):
 
 
 class RestrictedFileField(models.FileField):
+    """A file field limited in size and, given ``content_types``, in type.
+
+    The type of a new file is checked by its content (see ``contrib.uploads``),
+    and the file is stored under a random name with the extension of that type.
+    """
+
     def __init__(self, *args, **kwargs):
         if "max_upload_size" in kwargs:
             self.max_upload_size = kwargs.pop("max_upload_size")
@@ -47,11 +54,11 @@ class RestrictedFileField(models.FileField):
 
     def clean(self, *args, **kwargs):
         data = super().clean(*args, **kwargs)
+        if self.content_types is not None and not data._committed:
+            # Raises a ``ValidationError`` for the form; ``pre_save`` renames.
+            safe_name(data.file, self.content_types)
         f = data.file
         try:
-            content_type = f.content_type
-            if self.content_types is not None and content_type not in self.content_types:
-                raise ValidationError(_("Filetype not supported."))
             if self.max_upload_size is not None and f._size > self.max_upload_size:
                 raise ValidationError(
                     _("Please keep filesize under {}. Current filesize: {}").format(
@@ -61,6 +68,13 @@ class RestrictedFileField(models.FileField):
         except AttributeError as e:
             logger.warning(e)
         return data
+
+    def pre_save(self, model_instance, add):
+        # Paths that skip ``full_clean`` must not store an unchecked file either.
+        f = getattr(model_instance, self.attname)
+        if self.content_types is not None and f and not f._committed:
+            f.name = safe_name(f.file, self.content_types)
+        return super().pre_save(model_instance, add)
 
 
 def cvt_to_decimal(f):

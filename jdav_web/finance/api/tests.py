@@ -12,6 +12,9 @@ import datetime
 import uuid
 from decimal import Decimal
 
+from contrib.testing import html_upload
+from contrib.testing import PDF_BYTES
+from contrib.testing import pdf_upload
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
@@ -332,7 +335,7 @@ class FinanceApiTestCase(TestCase):
 
     def test_create_bill_on_own_statement(self):
         stmt = self.make_statement(self.owner)
-        proof = SimpleUploadedFile("proof.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        proof = pdf_upload("proof.pdf")
         r = self.client.post(
             "/api/finance/bills",
             data={
@@ -720,7 +723,7 @@ class FinanceApiTestCase(TestCase):
         stmt = self.make_statement(self.owner)
         bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
         stmt.submit(self.owner)
-        pdf = SimpleUploadedFile("beleg.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("beleg.pdf")
         r = self.client.post(
             "/api/finance/bills/{}/proof".format(bill.pk),
             data={"proof": pdf},
@@ -733,7 +736,7 @@ class FinanceApiTestCase(TestCase):
     def test_global_changer_uploads_a_proof_on_a_draft(self):
         stmt = self.make_statement(self.owner)
         bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
-        pdf = SimpleUploadedFile("beleg.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("beleg.pdf")
         r = self.client.post(
             "/api/finance/bills/{}/proof".format(bill.pk),
             data={"proof": pdf},
@@ -912,7 +915,7 @@ class FinanceApiTestCase(TestCase):
             statement=stmt,
             short_description="Scanned",
             amount=Decimal("10"),
-            proof=SimpleUploadedFile("p.pdf", b"%PDF-1.4", content_type="application/pdf"),
+            proof=pdf_upload("p.pdf"),
         )
         Bill.objects.create(statement=stmt, short_description="Bare", amount=Decimal("5"))
 
@@ -1123,7 +1126,7 @@ class FinanceApiTestCase(TestCase):
         bill = Bill.objects.create(
             statement=statement, short_description="Hütte", amount=10, paid_by=self.owner
         )
-        pdf = SimpleUploadedFile("beleg.pdf", b"fakepdf", content_type="application/pdf")
+        pdf = pdf_upload("beleg.pdf")
         r = self.client.post(
             "/api/finance/bills/{}/proof".format(bill.pk),
             data={"proof": pdf},
@@ -1132,6 +1135,20 @@ class FinanceApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         bill.refresh_from_db()
         self.assertTrue(bill.proof)
+
+    def test_upload_a_bill_proof_rejects_a_page_posing_as_a_pdf(self):
+        statement = self.make_statement(self.owner)
+        bill = Bill.objects.create(
+            statement=statement, short_description="Hütte", amount=10, paid_by=self.owner
+        )
+        r = self.client.post(
+            "/api/finance/bills/{}/proof".format(bill.pk),
+            data={"proof": html_upload("beleg.pdf", "application/pdf")},
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.proof)
 
     def test_upload_a_bill_proof_rejects_wrong_content_type(self):
         statement = self.make_statement(self.owner)
@@ -1184,7 +1201,7 @@ class FinanceApiTestCase(TestCase):
             statement=statement, short_description="Hütte", amount=10, paid_by=self.owner
         )
         oversized = SimpleUploadedFile(
-            "beleg.pdf", b"x" * (5 * 1024 * 1024 + 1), content_type="application/pdf"
+            "beleg.pdf", PDF_BYTES + b"x" * (5 * 1024 * 1024), content_type="application/pdf"
         )
         r = self.client.post(
             "/api/finance/bills/{}/proof".format(bill.pk),
@@ -1192,6 +1209,7 @@ class FinanceApiTestCase(TestCase):
             **self.auth(self.owner_user),
         )
         self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("MiB", str(r.json()["detail"]))
         bill.refresh_from_db()
         self.assertFalse(bill.proof)
 

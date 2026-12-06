@@ -23,6 +23,7 @@ from contrib.api.perms import get_member
 from contrib.api.perms import partial_clean
 from contrib.api.perms import set_scalar_fields
 from contrib.permissions import scope_queryset
+from contrib.uploads import accept_upload
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
@@ -75,9 +76,8 @@ PROOF_MAX_UPLOAD_SIZE_MB = 5
 
 
 def validate_proof(upload):
-    """Enforce the ``Bill.proof`` upload constraints (content type + size)."""
-    if upload.content_type not in PROOF_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    """Enforce the ``Bill.proof`` upload constraints (type by content + size)."""
+    accept_upload(upload, PROOF_CONTENT_TYPES)
     limit = PROOF_MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if upload.size > limit:
         raise ValidationError(

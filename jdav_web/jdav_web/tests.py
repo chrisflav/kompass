@@ -2,14 +2,19 @@ import base64
 import hashlib
 import tempfile
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
 
+from contrib.testing import html_upload
+from contrib.testing import png_upload
+from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
@@ -26,6 +31,7 @@ from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
+from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
 from jdav_web.views import media_protected
 from jdav_web.views import media_unprotected
 
@@ -112,9 +118,11 @@ class ViewsTestCase(TestCase):
     def test_media_unprotected_debug_true(self):
         request = self.factory.get("/media/test.jpg")
         with patch("jdav_web.views.serve") as mock_serve:
-            mock_serve.return_value = Mock()
-            media_unprotected(request, "test.jpg")
+            mock_serve.return_value = HttpResponse()
+            response = media_unprotected(request, "test.jpg")
             mock_serve.assert_called_once()
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("sandbox", response["Content-Security-Policy"])
 
     @override_settings(DEBUG=False)
     def test_media_unprotected_debug_false(self):
@@ -165,6 +173,91 @@ class ViewsTestCase(TestCase):
             response = custom_admin_view(request)
             self.assertEqual(response.status_code, 200)
             mock_get_app_list.assert_called_once_with(request)
+
+
+class MediaHeadersTestCase(TestCase):
+    """Uploaded files never run as active content on this origin."""
+
+    def setUp(self):
+        self.factory = RequestFactory()
+
+    def _headers(self, path):
+        with override_settings(DEBUG=False):
+            return media_unprotected(self.factory.get("/media/" + path), path)
+
+    def test_pages_are_downloaded_in_a_sandbox(self):
+        for path in ("people/x.html", "images/x.svg", "attachments/x.HTM", "people/x"):
+            with self.subTest(path=path):
+                response = self._headers(path)
+                self.assertEqual(response["Content-Disposition"], "attachment")
+                self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+                self.assertEqual(response["Content-Security-Policy"], MEDIA_CONTENT_SECURITY_POLICY)
+
+    def test_images_are_shown_in_a_sandbox(self):
+        for path in ("people/a.jpg", "images/b.JPEG", "c.png", "d.gif", "e.webp"):
+            with self.subTest(path=path):
+                response = self._headers(path)
+                self.assertNotIn("Content-Disposition", response)
+                self.assertIn("sandbox", response["Content-Security-Policy"])
+
+    def test_pdfs_are_shown_by_the_pdf_viewer(self):
+        response = self._headers("bill_images/a.pdf")
+        self.assertNotIn("Content-Disposition", response)
+        self.assertNotIn("Content-Security-Policy", response)
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+
+    def test_nginx_sends_the_same_policy(self):
+        # nginx drops these headers across X-Accel-Redirect and sends its own.
+        root = Path(settings.BASE_DIR).parent / "docker" / "production"
+        for conf in ("nginx/kompass.nginx.conf", "spa/spa.nginx.conf"):
+            with self.subTest(conf=conf):
+                text = (root / conf).read_text()
+                self.assertIn('default "{}";'.format(MEDIA_CONTENT_SECURITY_POLICY), text)
+                self.assertIn("add_header X-Content-Type-Options nosniff always;", text)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class MarkdownxTestCase(TestCase):
+    """markdownx's upload and preview were open to anyone, and took SVGs."""
+
+    XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+
+    def setUp(self):
+        self.staff = User.objects.create_user("staff", "staff@example.com", "pw", is_staff=True)
+
+    def _upload(self, upload):
+        return self.client.post("/markdownx/upload/", {"image": upload}, **self.XHR)
+
+    def test_anonymous_cannot_upload_or_preview(self):
+        response = self._upload(png_upload())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(settings.LOGIN_URL, response["Location"])
+        response = self.client.post("/markdownx/markdownify/", {"content": "# hi"})
+        self.assertEqual(response.status_code, 302)
+
+    def test_non_staff_cannot_upload(self):
+        User.objects.create_user("member", "member@example.com", "pw")
+        self.client.login(username="member", password="pw")
+        self.assertEqual(self._upload(png_upload()).status_code, 302)
+
+    def test_staff_uploads_an_image_under_a_name_of_its_type(self):
+        self.client.force_login(self.staff)
+        response = self._upload(png_upload("x.html"))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertRegex(
+            response.json()["image_code"], r"^!\[\]\(/media/markdownx/[0-9a-f-]+\.png\)$"
+        )
+
+    def test_staff_cannot_upload_a_page_or_an_svg(self):
+        self.client.force_login(self.staff)
+        for upload in (html_upload("x.png"), svg_upload("x.svg", "image/svg+xml")):
+            with self.subTest(name=upload.name):
+                self.assertEqual(self._upload(upload).status_code, 400)
+
+    def test_staff_previews(self):
+        self.client.force_login(self.staff)
+        response = self.client.post("/markdownx/markdownify/", {"content": "# hi"})
+        self.assertEqual(response.status_code, 200)
 
 
 class MediaProtectedTestCase(TestCase):

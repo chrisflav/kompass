@@ -6,11 +6,14 @@ default Django permission set, so access is gated with standard
 (no member/row-level ``scope_queryset`` applies to this content).
 
 File-carrying fields (``Image.f`` and ``Link.icon``) use ``RestrictedFileField``;
-their upload endpoints reproduce that field's size and content-type constraints.
+their upload endpoints reproduce that field's size and type constraints, the
+type being decided by the file's content (see ``contrib.uploads``).
 """
 
 from contrib.api.perms import authorize
 from contrib.api.perms import set_scalar_fields
+from contrib.uploads import accept_upload
+from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -55,13 +58,12 @@ from .schemas import SectionPostsOut
 router = Router()
 
 
-def _validate_upload(upload, max_upload_size, content_types=None):
+def _validate_upload(upload, max_upload_size, content_types):
     """Reproduce ``RestrictedFileField`` validation for an uploaded file.
 
     ``max_upload_size`` is the limit in MiB (as declared on the model field).
     """
-    if content_types is not None and upload.content_type not in content_types:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(upload, content_types)
     limit = max_upload_size * 1024 * 1024
     if upload.size > limit:
         raise ValidationError(
@@ -280,7 +282,7 @@ def create_image(request, post_id: int = Form(...), f: UploadedFile = File(...))
     """Attach an image file to a post, honoring the field's 10 MiB limit."""
     authorize(request, "startpage.add_image")
     post = get_object_or_404(Post, pk=post_id)
-    _validate_upload(f, 10)
+    _validate_upload(f, 10, IMAGE_TYPES)
     return Image.objects.create(post=post, f=f)
 
 
@@ -299,7 +301,7 @@ def replace_image_file(request, image_id: int, f: UploadedFile = File(...)):
     """
     authorize(request, "startpage.change_image")
     image = get_object_or_404(Image, pk=image_id)
-    _validate_upload(f, 10)
+    _validate_upload(f, 10, IMAGE_TYPES)
     image.f = f
     image.save()
     return image

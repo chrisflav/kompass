@@ -192,6 +192,10 @@ PASSWORD_HASHERS = [
 if sys.argv[1:2] == ["test"]:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
+# Raster images only, which markdownx always re-encodes: it stores SVG and GIF
+# as uploaded, and its check of SVGs for script is easily bypassed.
+MARKDOWNX_UPLOAD_CONTENT_TYPES = ["image/jpeg", "image/png"]
+
 MARKDOWNIFY = {
     "default": {
         "WHITELIST_TAGS": [

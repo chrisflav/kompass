@@ -3,8 +3,8 @@ from importlib import reload
 from unittest import mock
 from unittest.mock import Mock
 
+from contrib.testing import jpeg_upload
 from django.conf import settings
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template import Context
 from django.template import TemplateSyntaxError
 from django.test import Client
@@ -51,12 +51,12 @@ class BasicTestCase(TestCase):
         Post.objects.create(
             title="Last trip", urlname="last-trip", website_text="A fun trip.", section=reports
         )
-        file = SimpleUploadedFile("post_image.jpg", b"file_content", content_type="image/jpeg")
+        file = jpeg_upload("post_image.jpg")
         staff_post = Post.objects.create(
             title="Staff", urlname="staff", website_text="This is our staff: Peter.", section=orga
         )
         self.image_with_file = Image.objects.create(post=staff_post, f=file)
-        file = SimpleUploadedFile("member_image.jpg", b"file_content", content_type="image/jpeg")
+        file = jpeg_upload("member_image.jpg")
         m = Member.objects.create(
             prename="crazy",
             lastname="cool",
