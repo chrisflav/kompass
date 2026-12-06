@@ -203,19 +203,70 @@ back later, and the remaining targets still go out.</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[mail]</span>
 </span><span id="line-2"><span class="n">lmtp_host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"0.0.0.0"</span>
 </span><span id="line-3"><span class="n">lmtp_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8024</span>
-</span><span id="line-4"><span class="n">bounce_local_part</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"bounce"</span>
-</span><span id="line-5"><span class="n">munge_display_suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"via Kompass"</span>
-</span><span id="line-6"><span class="n">hard_bounce_limit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
-</span><span id="line-7"><span class="n">duplicate_window_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
+</span><span id="line-4"><span class="n">authserv_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"mx.your-domain.example"</span>
+</span><span id="line-5"><span class="n">bounce_local_part</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"bounce"</span>
+</span><span id="line-6"><span class="n">munge_display_suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"via Kompass"</span>
+</span><span id="line-7"><span class="n">hard_bounce_limit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+</span><span id="line-8"><span class="n">duplicate_window_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
 </span></code></pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">munge_display_suffix</span></code> is what recipients see: a message forwarded through
 <code class="docutils literal notranslate"><span class="pre">info@</span></code> arrives as <code class="docutils literal notranslate"><span class="pre">Max</span> <span class="pre">Mustermann</span> <span class="pre">via</span> <span class="pre">Kompass</span> <span class="pre">&lt;info@…&gt;</span></code>, so set it to
 something that names the association.</p>
+<p><code class="docutils literal notranslate"><span class="pre">authserv_id</span></code> is mandatory as soon as any address restricts its senders; see
+<a class="reference internal" href="#sender-authentication">Sender authentication</a>. Without it every message to such an address is
+refused.</p>
 <p>The router only accepts recipients in <code class="docutils literal notranslate"><span class="pre">settings.DOMAIN</span></code>; anything else is
 refused with <code class="docutils literal notranslate"><span class="pre">550</span></code>, so the endpoint cannot be used as an open relay by
 something else that can reach it. Keep the MTA’s accepted domains in step with
 that setting.</p>
+</section>
+<section id="sender-authentication">
+<h2>Sender authentication<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#sender-authentication" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#sender-authentication'">¶</a></h2>
+<p>An address can be limited to internal senders (<code class="docutils literal notranslate"><span class="pre">internal_only</span></code>) or to the
+members of some groups (<code class="docutils literal notranslate"><span class="pre">allowed_senders</span></code>). The envelope sender
+(<code class="docutils literal notranslate"><span class="pre">MAIL</span> <span class="pre">FROM</span></code>) such a check would compare is only what the connecting client
+claims, and anybody can claim to be the chair. The forwarded copy then leaves
+under our own <code class="docutils literal notranslate"><span class="pre">From:</span></code>, signed and SPF aligned for our domain, which makes a
+spoofed message to a restricted list more convincing than the original forgery.</p>
+<p>The router therefore only lets a message through to a restricted address when
+all of the following hold:</p>
+<ul class="simple">
+<li><p>the envelope sender is not empty. <code class="docutils literal notranslate"><span class="pre">MAIL</span> <span class="pre">FROM:&lt;&gt;</span></code> is refused already at
+<code class="docutils literal notranslate"><span class="pre">RCPT</span></code> with <code class="docutils literal notranslate"><span class="pre">550</span></code>;</p></li>
+<li><p>the envelope sender passes the configured restriction, also checked at
+<code class="docutils literal notranslate"><span class="pre">RCPT</span></code>;</p></li>
+<li><p>the message has exactly one <code class="docutils literal notranslate"><span class="pre">From:</span></code> address, and it is the envelope sender;</p></li>
+<li><p>an <code class="docutils literal notranslate"><span class="pre">Authentication-Results</span></code> header (<span class="target" id="index-1"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc8601.html"><strong>RFC 8601</strong></a>) whose authserv-id is the
+configured <code class="docutils literal notranslate"><span class="pre">authserv_id</span></code> reports, for the sender’s domain, a <code class="docutils literal notranslate"><span class="pre">dmarc=pass</span></code>
+(<code class="docutils literal notranslate"><span class="pre">header.from</span></code>), an <code class="docutils literal notranslate"><span class="pre">spf=pass</span></code> (<code class="docutils literal notranslate"><span class="pre">smtp.mailfrom</span></code>) or a <code class="docutils literal notranslate"><span class="pre">dkim=pass</span></code>
+(<code class="docutils literal notranslate"><span class="pre">header.d</span></code>). The domains must match exactly.</p></li>
+</ul>
+<p>Otherwise the router answers <code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> after <code class="docutils literal notranslate"><span class="pre">DATA</span></code>. Personal addresses
+and addresses without sender restrictions are not affected.</p>
+<p>This makes two requirements of the MTA <strong>mandatory</strong>:</p>
+<ol class="arabic simple">
+<li><p>It must verify SPF, DKIM and DMARC of incoming mail, for example with
+OpenDKIM, OpenDMARC and an SPF policy service, and record the results in
+<code class="docutils literal notranslate"><span class="pre">Authentication-Results</span></code> headers with one fixed authserv-id. Configure
+the same value as <code class="docutils literal notranslate"><span class="pre">authserv_id</span></code> in kompass (OpenDKIM and OpenDMARC both
+call the setting <code class="docutils literal notranslate"><span class="pre">AuthservID</span></code>).</p></li>
+<li><p>It must remove every <code class="docutils literal notranslate"><span class="pre">Authentication-Results</span></code> header carrying that
+authserv-id from incoming mail before adding its own. Otherwise a sender
+simply writes the verdict themselves.</p></li>
+</ol>
+<p>Verify the second point after every change of the MTA configuration: send a
+message from outside that already carries
+<code class="docutils literal notranslate"><span class="pre">Authentication-Results:</span> <span class="pre">&lt;authserv_id&gt;;</span> <span class="pre">dmarc=pass</span> <span class="pre">header.from=&lt;some</span> <span class="pre">domain&gt;</span></code>
+and check, with <code class="docutils literal notranslate"><span class="pre">postcat</span></code> or in a mailbox it reaches, that the header is
+gone and only the MTA’s own result remains.</p>
+<p>Members who write from a domain without SPF, DKIM or DMARC, or through a
+forwarder that rewrites the envelope sender, cannot write to restricted
+addresses. That is the price of not accepting forgeries.</p>
+<p>Rejecting forgeries already at SMTP time, before the message is accepted,
+is better still: a policy service or milter in the MTA that refuses failed
+DMARC on mail to restricted addresses saves the bounce the router would
+otherwise cause. It complements the router’s check, it does not replace it.</p>
 </section>
 <section id="mail-server-setup">
 <h2>Mail server setup<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-server-setup" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mail-server-setup'">¶</a></h2>
@@ -352,7 +403,9 @@ copies that already went out are not repeated.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">550</span></code></p></td>
 <td><p>The address does not exist, is not in our domain, or the sender is not
-allowed to write to it. Permanent, and the sender is told.</p></td>
+allowed to write to it. After <code class="docutils literal notranslate"><span class="pre">DATA</span></code>, <code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> means the sender
+could not be authenticated (see <a class="reference internal" href="#sender-authentication">Sender authentication</a>). Permanent,
+and the sender is told.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">554</span></code></p></td>
 <td><p>A loop was detected and the message was dropped deliberately.</p></td>
@@ -391,6 +444,7 @@ service log for the underlying error rather than waiting for the bounce.</p>
 <li><a :data-current="activeSection === '#bounces'" class="reference internal" href="#bounces">Bounces</a></li>
 <li><a :data-current="activeSection === '#retries-and-duplicates'" class="reference internal" href="#retries-and-duplicates">Retries and duplicates</a></li>
 <li><a :data-current="activeSection === '#configuration'" class="reference internal" href="#configuration">Configuration</a></li>
+<li><a :data-current="activeSection === '#sender-authentication'" class="reference internal" href="#sender-authentication">Sender authentication</a></li>
 <li><a :data-current="activeSection === '#mail-server-setup'" class="reference internal" href="#mail-server-setup">Mail server setup</a><ul>
 <li><a :data-current="activeSection === '#what-has-to-be-true'" class="reference internal" href="#what-has-to-be-true">What has to be true</a></li>
 <li><a :data-current="activeSection === '#reaching-the-router'" class="reference internal" href="#reaching-the-router">Reaching the router</a></li>
