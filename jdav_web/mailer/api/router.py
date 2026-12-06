@@ -95,7 +95,7 @@ def list_email_addresses(request):
 
 @router.get("/email-addresses/{address_id}", response=EmailAddressOut)
 def retrieve_email_address(request, address_id: int):
-    """Full alias detail with computed ``email`` and ``forwards``."""
+    """Full alias detail with the computed ``email``."""
     authorize(request, "mailer.view_emailaddress")
     return get_object_or_404(email_address_detail(), pk=address_id)
 

@@ -520,10 +520,43 @@ class MembersApiTestCase(TestCase):
         r = self.client.post(
             "/api/members/{}/invite-as-user".format(member.pk), **self.auth(inviter)
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
+        self.assertEqual(r.content, b"")
         member.refresh_from_db()
         self.assertTrue(member.invite_as_user_key)
         self.assertTrue(len(mail.outbox) >= 1)
+
+    def test_invite_and_reset_need_to_view_the_member(self):
+        # The admin only offers these on members the caller can open; the
+        # global ``may_invite_as_user`` alone does not reach any member.
+        from django.core import mail
+
+        domain = settings.ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER[0]
+        invitee = Member.objects.create(
+            prename="Invitee",
+            lastname="Test",
+            birth_date=timezone.now().date(),
+            email="invitee@{}".format(domain),
+            gender=DIVERSE,
+        )
+        account = User.objects.create_user("linked", password="secret")
+        linked = Member.objects.create(
+            prename="Linked",
+            lastname="Test",
+            birth_date=timezone.now().date(),
+            email="linked@{}".format(domain),
+            gender=DIVERSE,
+            user=account,
+        )
+        inviter = grant(self.owner_user, "may_invite_as_user")
+        mail.outbox = []
+        for member, path in ((invitee, "invite-as-user"), (linked, "request-password-reset")):
+            r = self.client.post("/api/members/{}/{}".format(member.pk, path), **self.auth(inviter))
+            self.assertEqual(r.status_code, 403, r.content)
+            self.assertNotIn(member.email, r.content.decode())
+            member.refresh_from_db()
+            self.assertEqual(member.invite_as_user_key, "")
+        self.assertEqual(mail.outbox, [])
 
     def test_invite_as_user_rejected_for_external_email(self):
         inviter = grant(self.admin_user, "may_invite_as_user")

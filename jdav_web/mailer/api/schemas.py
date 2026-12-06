@@ -48,9 +48,12 @@ def email_address_detail():
 
 
 class EmailAddressOut(ModelSchema):
+    """Alias detail. Recipients are named via ``to_members``/``to_groups``; the
+    resolved forward list (members' private addresses) is deliberately not
+    served, as the admin never showed it either."""
+
     id: int
     email: str
-    forwards: list[str]
     to_members: list[MemberRef]
     to_groups: list[GroupBrief]
     allowed_senders: list[GroupBrief]
@@ -62,10 +65,6 @@ class EmailAddressOut(ModelSchema):
     @staticmethod
     def resolve_email(obj) -> str:
         return obj.email
-
-    @staticmethod
-    def resolve_forwards(obj) -> list[str]:
-        return sorted(obj.forwards)
 
     @staticmethod
     def resolve_to_members(obj):

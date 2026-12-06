@@ -1528,18 +1528,11 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberOut"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           }
         },
-        "description": "Invite the member to create Kompass login data.\n\nGated on the global ``may_invite_as_user`` permission (the admin action's\n``allowed_permissions``). Fails if the member has no internal email address\nor already has a linked account.",
+        "description": "Invite the member to create Kompass login data.\n\nGated on the global ``may_invite_as_user`` permission (the admin action's\n``allowed_permissions``) and on viewing the member, as the admin only offers\nthe action on members the caller can open. Fails if the member has no\ninternal email address or already has a linked account. Answers 204: the\ncaller refetches the member through the detail route.",
         "tags": [
           "members"
         ],
@@ -1566,18 +1559,11 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberOut"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           }
         },
-        "description": "Send a password-reset mail to a member who already has login data.",
+        "description": "Send a password-reset mail to a member who already has login data.\n\nAuthorized like :func:`invite_as_user`; answers 204.",
         "tags": [
           "members"
         ],
@@ -6007,7 +5993,7 @@
             }
           }
         },
-        "description": "Full alias detail with computed ``email`` and ``forwards``.",
+        "description": "Full alias detail with the computed ``email``.",
         "tags": [
           "mailer"
         ],
@@ -19621,6 +19607,7 @@
         "type": "object"
       },
       "EmailAddressOut": {
+        "description": "Alias detail. Recipients are named via ``to_members``/``to_groups``; the\nresolved forward list (members' private addresses) is deliberately not\nserved, as the admin never showed it either.",
         "properties": {
           "id": {
             "title": "Id",
@@ -19629,13 +19616,6 @@
           "email": {
             "title": "Email",
             "type": "string"
-          },
-          "forwards": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Forwards",
-            "type": "array"
           },
           "to_members": {
             "items": {
@@ -19673,7 +19653,6 @@
         "required": [
           "id",
           "email",
-          "forwards",
           "to_members",
           "to_groups",
           "allowed_senders",

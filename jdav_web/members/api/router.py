@@ -860,29 +860,34 @@ def request_echo(request, member_id: int):
     return member
 
 
-@router.post("/{member_id}/invite-as-user", response=MemberOut)
+@router.post("/{member_id}/invite-as-user", response={204: None})
 def invite_as_user(request, member_id: int):
     """Invite the member to create Kompass login data.
 
     Gated on the global ``may_invite_as_user`` permission (the admin action's
-    ``allowed_permissions``). Fails if the member has no internal email address
-    or already has a linked account.
+    ``allowed_permissions``) and on viewing the member, as the admin only offers
+    the action on members the caller can open. Fails if the member has no
+    internal email address or already has a linked account. Answers 204: the
+    caller refetches the member through the detail route.
     """
     authorize(request, "members.may_invite_as_user")
-    member = get_object_or_404(Member, pk=member_id)
+    member = get_authorized(request, Member, member_id, "members.view_obj_member")
     refusal = login_refusal(request.user, member)
     if refusal:
         raise Forbidden(refusal)
     if not member.invite_as_user(request.user):
         raise ValidationError(_("Member has no internal email address or is already registered."))
-    return member
+    return 204, None
 
 
-@router.post("/{member_id}/request-password-reset", response=MemberOut)
+@router.post("/{member_id}/request-password-reset", response={204: None})
 def request_password_reset(request, member_id: int):
-    """Send a password-reset mail to a member who already has login data."""
+    """Send a password-reset mail to a member who already has login data.
+
+    Authorized like :func:`invite_as_user`; answers 204.
+    """
     authorize(request, "members.may_invite_as_user")
-    member = get_object_or_404(Member, pk=member_id)
+    member = get_authorized(request, Member, member_id, "members.view_obj_member")
     # The mail goes to the account's owner, but whoever controls the member's
     # addresses could have redirected it, so this is a takeover check.
     refusal = member.user and login_refusal(request.user, member)
@@ -890,7 +895,7 @@ def request_password_reset(request, member_id: int):
         raise Forbidden(refusal)
     if not member.request_password_reset(request.user):
         raise ValidationError(_("Member has no linked account or no internal email address."))
-    return member
+    return 204, None
 
 
 @router.post("/{member_id}/unconfirm", response=MemberOut)

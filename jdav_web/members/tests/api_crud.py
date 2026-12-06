@@ -773,7 +773,7 @@ class MembersCrudApiTestCase(TestCase):
         r = self.post(
             "/api/members/{}/request-password-reset".format(member.pk),
             {},
-            **self.as_admin("may_invite_as_user"),
+            **self.as_admin("may_invite_as_user", "view_global_member"),
         )
         self.assertEqual(r.status_code, 422, r.content)
 
@@ -822,9 +822,9 @@ class MembersCrudApiTestCase(TestCase):
         r = self.post(
             "/api/members/{}/request-password-reset".format(member.pk),
             {},
-            **self.as_admin("may_invite_as_user"),
+            **self.as_admin("may_invite_as_user", "view_global_member"),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
         self.assertEqual(len(mail.outbox), 1)
 
     def test_a_member_with_no_address_at_all_is_not_mailed(self):

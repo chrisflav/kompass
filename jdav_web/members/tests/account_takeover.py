@@ -208,14 +208,14 @@ class AccountTakeoverApiTestCase(TestCase):
     def test_the_reset_link_goes_to_the_primary_address_only(self):
         mail.outbox = []
         r = self.reset(self.plain_member, self.actor)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["plain@{}".format(DOMAIN)])
 
     def test_a_superuser_may_reset_any_account(self):
         mail.outbox = []
         r = self.reset(self.chef_member, self.superuser)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
         self.assertEqual(mail.outbox[0].to, ["chef@{}".format(DOMAIN)])
 
     def test_the_invitation_goes_to_the_primary_address_only(self):
@@ -225,7 +225,7 @@ class AccountTakeoverApiTestCase(TestCase):
         r = self.client.post(
             "/api/members/{}/invite-as-user".format(self.target.pk), **self.auth(self.actor)
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
         self.assertEqual(mail.outbox[0].to, ["ohne@{}".format(DOMAIN)])
         self.target.refresh_from_db()
         self.assertEqual(self.target.invite_as_user_key_issuer, self.actor)
@@ -238,7 +238,7 @@ class AccountTakeoverApiTestCase(TestCase):
         self.assertEqual(mail.outbox, [])
 
     def test_a_reset_records_who_asked(self):
-        self.assertEqual(self.reset(self.plain_member, self.actor).status_code, 200)
+        self.assertEqual(self.reset(self.plain_member, self.actor).status_code, 204)
         self.plain_member.refresh_from_db()
         self.assertEqual(self.plain_member.invite_as_user_key_issuer, self.actor)
 
@@ -436,7 +436,7 @@ class AccountTakeoverApiTestCase(TestCase):
         self.lead(self.target)
         mail.outbox = []
         r = self.invite(self.target, self.superuser)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 204, r.content)
         self.assertEqual(len(mail.outbox), 1)
 
 

@@ -234,7 +234,6 @@ function EmailAddressDetailBody({
         />
       ),
     },
-    { label: "Weiterleitungen", value: address.forwards.join(", ") || "—" },
     {
       label: "Teilnehmende",
       field: "to_members",
