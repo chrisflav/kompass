@@ -518,6 +518,25 @@ deploys without a ruleset settles its statements under Heidelberg’s rules.</p>
 </li>
 </ul>
 </section>
+<section id="youth-leader-group">
+<h2>Youth leader group<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#youth-leader-group" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#youth-leader-group'">¶</a></h2>
+<p>Kompass knows who the youth leaders are by membership in one group. Only its members are offered
+as leaders of a group, an excursion or a Klettertreff in the admin, and the mail commands use it
+to forward mail to youth leaders. The group is called <code class="docutils literal notranslate"><span class="pre">Jugendleiter</span></code> unless the
+<code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> names another one:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[misc]</span>
+</span><span id="line-2"><span class="n">youth_leader_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Jugendleiter'</span>
+</span></code></pre></div>
+</div>
+<p>Kompass creates the group during <code class="docutils literal notranslate"><span class="pre">migrate</span></code> (which the <code class="docutils literal notranslate"><span class="pre">master</span></code> container runs when it starts),
+so it always exists. It can’t be deleted or renamed, neither in the admin nor through the API,
+and no other group can be created with or renamed to its name. If the group is among the groups
+selected for the admin’s „delete selected“ action, the admin reports missing permission and deletes
+none of them; deselect it to delete the others.
+To use a different group, change <code class="docutils literal notranslate"><span class="pre">youth_leader_group</span></code> and restart. If no group of that name
+exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
+then an ordinary group that can be deleted.</p>
+</section>
 <section id="forwarding-addresses-and-usernames">
 <h2>Forwarding addresses and usernames<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#forwarding-addresses-and-usernames" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#forwarding-addresses-and-usernames'">¶</a></h2>
 <p>Mail to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;@&lt;domain&gt;</span></code> reaches either a forwarding address or the login with that
@@ -559,6 +578,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#initial-installation'" class="reference internal" href="#initial-installation">Initial installation</a></li>
 <li><a :data-current="activeSection === '#trying-the-new-frontend-on-a-second-domain'" class="reference internal" href="#trying-the-new-frontend-on-a-second-domain">Trying the new frontend on a second domain</a></li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
+<li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 </ul>
 </div>
