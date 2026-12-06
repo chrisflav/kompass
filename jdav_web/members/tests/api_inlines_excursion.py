@@ -141,6 +141,9 @@ class ExcursionInlineApiTestCase(TestCase):
             prename="Una", lastname="Dated", email=settings.TEST_MAIL, gender=DIVERSE
         )
         self.excursion.add_members([self.participant, undated])
+        PermissionMember.objects.create(member=self.leader).view_members.add(
+            self.participant, undated
+        )
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
             **self.auth(self.leader_user),
@@ -148,6 +151,45 @@ class ExcursionInlineApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         ages = {row["member"]["id"]: row["age_at_excursion"] for row in r.json()}
         self.assertEqual(ages, {self.participant.pk: 13, undated.pk: None})
+
+    def test_a_participant_the_viewer_may_not_open_is_named_only(self):
+        # Leading the excursion shows who takes part, as the admin inline's
+        # member select did, but not the participant's contact data, comments
+        # or birth date: those are behind the member's own record.
+        self.participant.phone_number = "+49 123 456"
+        self.participant.comments = "private note"
+        self.participant.save()
+        self.excursion.add_members([self.participant])
+        r = self.client.get(
+            "/api/members/excursions/{}/participants".format(self.excursion.pk),
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        (row,) = r.json()
+        self.assertFalse(row["may_view_member"])
+        self.assertEqual(row["member"], {"id": self.participant.pk, "name": self.participant.name})
+        self.assertIsNone(row["birth_date"])
+        self.assertIsNone(row["age"])
+        self.assertIsNone(row["age_at_excursion"])
+
+    def test_a_participant_the_viewer_may_open_carries_their_birth_date_and_age(self):
+        self.participant.birth_date = datetime.date(2006, 8, 12)
+        self.participant.save()
+        self.excursion.date = timezone.make_aware(datetime.datetime(2020, 8, 10, 9, 0))
+        self.excursion.save()
+        self.excursion.add_members([self.participant])
+        PermissionMember.objects.create(member=self.leader).view_members.add(self.participant)
+        r = self.client.get(
+            "/api/members/excursions/{}/participants".format(self.excursion.pk),
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        (row,) = r.json()
+        self.assertTrue(row["may_view_member"])
+        self.assertEqual(row["member"], {"id": self.participant.pk, "name": self.participant.name})
+        self.assertEqual(row["birth_date"], "2006-08-12")
+        self.assertEqual(row["age"], self.participant.age())
+        self.assertEqual(row["age_at_excursion"], 13)
 
     def test_a_participant_row_says_whether_the_viewer_may_open_the_member(self):
         # Leading the excursion shows its list, but a participant's record is
@@ -541,8 +583,59 @@ class ExcursionInlineApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual({row["member"]["id"] for row in r.json()}, {self.participant.pk})
+        # The note list permission does not open the participant's record.
+        (row,) = r.json()
+        self.assertEqual(row["member"], {"id": self.participant.pk, "name": self.participant.name})
+        self.assertIsNone(row["birth_date"])
+        self.assertIsNone(row["age"])
+
+    def test_notelist_participants_the_viewer_may_open_carry_their_age(self):
+        self.notelist.add_members(Member.objects.filter(pk=self.participant.pk))
+        reader = grant(self.leader_user, "view_membernotelist", "view_global_member")
+        r = self.client.get(
+            "/api/members/note-lists/{}/participants".format(self.notelist.pk),
+            **self.auth(reader),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        (row,) = r.json()
+        self.assertEqual(row["birth_date"], self.participant.birth_date.isoformat())
+        self.assertEqual(row["age"], self.participant.age())
         # A note list has no excursion date to take an age on.
-        self.assertIsNone(r.json()[0]["age_at_excursion"])
+        self.assertIsNone(row["age_at_excursion"])
+
+    def test_a_note_list_names_its_members_only(self):
+        # The note list detail embeds its members; the global note list
+        # permission does not open their records, so only names are shipped.
+        self.notelist.add_members(Member.objects.filter(pk=self.participant.pk))
+        reader = grant(self.leader_user, "view_membernotelist")
+        r = self.client.get(
+            "/api/members/note-lists/{}".format(self.notelist.pk), **self.auth(reader)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json()["members"], [{"id": self.participant.pk, "name": self.participant.name}]
+        )
+
+    def test_a_note_list_is_refused_without_the_view_permission(self):
+        self.notelist.add_members(Member.objects.filter(pk=self.participant.pk))
+        r = self.client.get(
+            "/api/members/note-lists/{}".format(self.notelist.pk), **self.auth(self.leader_user)
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+
+    def test_an_excursion_names_its_youth_leaders_only(self):
+        # Viewing the excursion does not open the youth leaders' records.
+        r = self.client.get(
+            "/api/members/excursions/{}".format(self.excursion.pk), **self.auth(self.other_user)
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        r = self.client.get(
+            "/api/members/excursions/{}".format(self.excursion.pk), **self.auth(self.leader_user)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json()["jugendleiter"], [{"id": self.leader.pk, "name": self.leader.name}]
+        )
 
     def test_an_orphaned_proposal_falls_back_to_the_global_permission(self):
         # `excursion` is SET_NULL, so a proposal can outlive its excursion. With

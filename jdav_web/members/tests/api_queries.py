@@ -270,7 +270,6 @@ class ExcursionDetailQueryCountTestCase(QueryCountMixin, TestCase):
         def make_rows(n):
             for _ in range(n):
                 leader = self.make_member("leader")
-                leader.group.set([self.make_group(), self.make_group()])
                 leaders.append(leader)
                 excursion.jugendleiter.add(leader)
                 excursion.groups.add(self.make_group())
@@ -298,8 +297,8 @@ class ExcursionDetailQueryCountTestCase(QueryCountMixin, TestCase):
         self.assertEqual(len(body["activity"]), 9)
         self.assertIsNone(body["statement_id"])
         self.assertEqual(
-            {leader["id"]: len(leader["groups"]) for leader in body["jugendleiter"]},
-            {leader.pk: 2 for leader in leaders},
+            {leader["id"]: leader["name"] for leader in body["jugendleiter"]},
+            {leader.pk: leader.name for leader in leaders},
         )
 
 

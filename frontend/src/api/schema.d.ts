@@ -5151,7 +5151,7 @@ export interface components {
             /** Groups */
             groups: components["schemas"]["GroupBrief"][];
             /** Jugendleiter */
-            jugendleiter: components["schemas"]["MemberBrief"][];
+            jugendleiter: components["schemas"]["MemberRef"][];
             /** Activity */
             activity: components["schemas"]["ActivityCategoryBrief"][];
             /** Approved */
@@ -5206,53 +5206,6 @@ export interface components {
              * @default 0
              */
             approved_extra_youth_leader_count: number;
-        };
-        /** MemberBrief */
-        MemberBrief: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Age */
-            age?: number | null;
-            /**
-             * Groups
-             * @default []
-             */
-            groups: string[];
-            /** Activity Score */
-            activity_score?: number | null;
-            /** Prename */
-            prename: string;
-            /** Last Name */
-            lastname: string;
-            /**
-             * Confirmed
-             * @default true
-             */
-            confirmed: boolean;
-            /** Birth Date */
-            birth_date?: string | null;
-            /**
-             * Email
-             * @default
-             */
-            email: string;
-            /**
-             * Phone Number
-             * @default
-             */
-            phone_number: string | null;
-            /**
-             * Echoed
-             * @default true
-             */
-            echoed: boolean;
-            /**
-             * Comments
-             * @default
-             */
-            comments: string | null;
         };
         /**
          * ExcursionCreate
@@ -5348,6 +5301,53 @@ export interface components {
             approval_comments?: string | null;
             /** Approved Extra Youth Leader Count */
             approved_extra_youth_leader_count?: number | null;
+        };
+        /** MemberBrief */
+        MemberBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Age */
+            age?: number | null;
+            /**
+             * Groups
+             * @default []
+             */
+            groups: string[];
+            /** Activity Score */
+            activity_score?: number | null;
+            /** Prename */
+            prename: string;
+            /** Last Name */
+            lastname: string;
+            /**
+             * Confirmed
+             * @default true
+             */
+            confirmed: boolean;
+            /** Birth Date */
+            birth_date?: string | null;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /**
+             * Phone Number
+             * @default
+             */
+            phone_number: string | null;
+            /**
+             * Echoed
+             * @default true
+             */
+            echoed: boolean;
+            /**
+             * Comments
+             * @default
+             */
+            comments: string | null;
         };
         /** MemberOut */
         MemberOut: {
@@ -5962,12 +5962,18 @@ export interface components {
             /** Date */
             date?: string | null;
         };
-        /** MemberNoteListOut */
+        /**
+         * MemberNoteListOut
+         * @description A note list with the members on it, named by :class:`MemberRef` only.
+         *
+         *     The global ``view_membernotelist`` does not imply seeing the members'
+         *     records; the admin's inline rendered just their names.
+         */
         MemberNoteListOut: {
             /** Id */
             id: number;
             /** Members */
-            members: components["schemas"]["MemberBrief"][];
+            members: components["schemas"]["MemberRef"][];
             /**
              * Title
              * @default
@@ -6577,15 +6583,24 @@ export interface components {
          * ExcursionParticipantOut
          * @description A member-on-list row (participant / note-list entry) with its member.
          *
-         *     ``age_at_excursion`` is the member's age on the excursion's first day (null
-         *     for note-list entries and members without a birth date). ``may_view_member``
-         *     says whether the requesting user may open the member's own record, which
-         *     seeing the list does not imply: see :func:`_with_viewer_context`.
+         *     The member is named by :class:`MemberRef` only, like the admin inline's
+         *     member select. ``may_view_member`` says whether the requesting user may
+         *     open the member's own record, which seeing the list does not imply: see
+         *     :func:`_with_viewer_context`. The member's personal data is filled in only
+         *     when it is true, and null otherwise:
+         *
+         *     * ``birth_date`` and ``age``, the member's age today;
+         *     * ``age_at_excursion``, the age on the excursion's first day (also null for
+         *       note-list entries and members without a birth date).
          */
         ExcursionParticipantOut: {
             /** Id */
             id: number;
-            member: components["schemas"]["MemberBrief"];
+            member: components["schemas"]["MemberRef"];
+            /** Birth Date */
+            birth_date?: string | null;
+            /** Age */
+            age?: number | null;
             /** Age At Excursion */
             age_at_excursion?: number | null;
             /**

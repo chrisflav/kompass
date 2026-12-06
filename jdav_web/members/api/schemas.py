@@ -367,13 +367,13 @@ def excursion_detail():
     """Excursions with the relations :class:`ExcursionOut` resolves loaded in bulk.
 
     The counts read the youth leaders and the member list from these
-    prefetches, and every youth leader is a :class:`MemberBrief` with groups.
-    The leaders of its groups are what ``is_leader`` asks about.
+    prefetches; the youth leaders are named by :class:`MemberRef` only. The
+    leaders of its groups are what ``is_leader`` asks about.
     """
     return Freizeit.objects.prefetch_related(
         "groups__leiters",
         "activity",
-        Prefetch("jugendleiter", queryset=Member.objects.prefetch_related("group")),
+        "jugendleiter",
         Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member")),
     )
 
@@ -442,7 +442,9 @@ class ExcursionOut(ModelSchema):
     # detect / reach the excursion's abrechnung.
     statement_id: int | None = None
     groups: list[GroupBrief]
-    jugendleiter: list[MemberBrief]
+    # Names only, as in the admin's select: seeing an excursion does not imply
+    # seeing its youth leaders' records.
+    jugendleiter: list[MemberRef]
     activity: list[ActivityCategoryBrief]
     # The admin's ``field_view_permissions`` (FreizeitAdmin): null without
     # members.view_approval_excursion. ``approved_extra_youth_leader_count``
@@ -974,8 +976,14 @@ class MemberNoteListBrief(ModelSchema):
 
 
 class MemberNoteListOut(ModelSchema):
+    """A note list with the members on it, named by :class:`MemberRef` only.
+
+    The global ``view_membernotelist`` does not imply seeing the members'
+    records; the admin's inline rendered just their names.
+    """
+
     id: int
-    members: list[MemberBrief]
+    members: list[MemberRef]
 
     class Meta:
         model = MemberNoteList

@@ -13387,7 +13387,7 @@
           },
           "jugendleiter": {
             "items": {
-              "$ref": "#/components/schemas/MemberBrief"
+              "$ref": "#/components/schemas/MemberRef"
             },
             "title": "Jugendleiter",
             "type": "array"
@@ -13519,119 +13519,6 @@
           "difficulty"
         ],
         "title": "ExcursionOut",
-        "type": "object"
-      },
-      "MemberBrief": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "age": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age"
-          },
-          "groups": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Groups",
-            "type": "array"
-          },
-          "activity_score": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activity Score"
-          },
-          "prename": {
-            "maxLength": 20,
-            "title": "Prename",
-            "type": "string"
-          },
-          "lastname": {
-            "maxLength": 20,
-            "title": "Last Name",
-            "type": "string"
-          },
-          "confirmed": {
-            "default": true,
-            "title": "Confirmed",
-            "type": "boolean"
-          },
-          "birth_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Birth Date"
-          },
-          "email": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Email",
-            "type": "string"
-          },
-          "phone_number": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": "",
-            "title": "Phone Number"
-          },
-          "echoed": {
-            "default": true,
-            "title": "Echoed",
-            "type": "boolean"
-          },
-          "comments": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": "",
-            "title": "Comments"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "prename",
-          "lastname"
-        ],
-        "title": "MemberBrief",
         "type": "object"
       },
       "ExcursionCreate": {
@@ -13981,6 +13868,119 @@
           }
         },
         "title": "ExcursionUpdate",
+        "type": "object"
+      },
+      "MemberBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "activity_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Score"
+          },
+          "prename": {
+            "maxLength": 20,
+            "title": "Prename",
+            "type": "string"
+          },
+          "lastname": {
+            "maxLength": 20,
+            "title": "Last Name",
+            "type": "string"
+          },
+          "confirmed": {
+            "default": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "email": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Email",
+            "type": "string"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Phone Number"
+          },
+          "echoed": {
+            "default": true,
+            "title": "Echoed",
+            "type": "boolean"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Comments"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prename",
+          "lastname"
+        ],
+        "title": "MemberBrief",
         "type": "object"
       },
       "MemberOut": {
@@ -15735,6 +15735,7 @@
         "type": "object"
       },
       "MemberNoteListOut": {
+        "description": "A note list with the members on it, named by :class:`MemberRef` only.\n\nThe global ``view_membernotelist`` does not imply seeing the members'\nrecords; the admin's inline rendered just their names.",
         "properties": {
           "id": {
             "title": "Id",
@@ -15742,7 +15743,7 @@
           },
           "members": {
             "items": {
-              "$ref": "#/components/schemas/MemberBrief"
+              "$ref": "#/components/schemas/MemberRef"
             },
             "title": "Members",
             "type": "array"
@@ -17258,14 +17259,37 @@
         "type": "object"
       },
       "ExcursionParticipantOut": {
-        "description": "A member-on-list row (participant / note-list entry) with its member.\n\n``age_at_excursion`` is the member's age on the excursion's first day (null\nfor note-list entries and members without a birth date). ``may_view_member``\nsays whether the requesting user may open the member's own record, which\nseeing the list does not imply: see :func:`_with_viewer_context`.",
+        "description": "A member-on-list row (participant / note-list entry) with its member.\n\nThe member is named by :class:`MemberRef` only, like the admin inline's\nmember select. ``may_view_member`` says whether the requesting user may\nopen the member's own record, which seeing the list does not imply: see\n:func:`_with_viewer_context`. The member's personal data is filled in only\nwhen it is true, and null otherwise:\n\n* ``birth_date`` and ``age``, the member's age today;\n* ``age_at_excursion``, the age on the excursion's first day (also null for\n  note-list entries and members without a birth date).",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "member": {
-            "$ref": "#/components/schemas/MemberBrief"
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
           },
           "age_at_excursion": {
             "anyOf": [
