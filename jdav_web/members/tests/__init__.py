@@ -16,3 +16,4 @@ from .tasks import *
 from .templatetags import *
 from .views import *
 from .test_csv import *
+from .tex_injection import *

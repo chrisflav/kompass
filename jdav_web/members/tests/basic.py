@@ -24,7 +24,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.http import HttpResponseRedirect
-from django.template.loader import get_template
+from django.template import engines
 from django.test import Client
 from django.test import override_settings
 from django.test import RequestFactory
@@ -569,7 +569,7 @@ class PDFTestCase(TestCase):
             weekdays=[entry[1] for entry in WEEKDAYS],
             header_text="",
         )
-        source = get_template("members/group_checklist.tex").render(context)
+        source = engines["tex"].get_template("members/group_checklist.tex").render(context)
         table = source[source.index("\\begin{tabularx}") : source.index("\\end{tabularx}")]
         self.assertEqual([line for line in table.splitlines() if not line.strip()], [])
         self.assertIn("\\barcode", table)

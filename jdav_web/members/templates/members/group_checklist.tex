@@ -12,16 +12,15 @@
 {% endblock %}
 
 {% block content %}
-{% settings_value 'DEFAULT_STATIC_PATH' as static_root %}
 
 {% for group in groups %}
 \picpos{2.5cm}{16cm}{-0.4cm}{%
-{{ static_root }}/general/img/dav_logo_sektion.png%
+general/img/dav_logo_sektion.png%
 }
 % HEADLINE
 
 {\noindent\Large{Gruppenliste {{ group.name }} }}\\[1mm]
-{% if group.has_time_info %} \noindent {{ weekdays|index:group.weekday|esc_all }}, {{ group.start_time }} - {{ group.end_time }} Uhr\\ {% endif %}
+{% if group.has_time_info %} \noindent {{ weekdays|index:group.weekday }}, {{ group.start_time }} - {{ group.end_time }} Uhr\\ {% endif %}
 \noindent {{ header_text }}
 \begin{table}[H]
   \centering
@@ -44,7 +43,7 @@
       X=\dimexpr 3.5mm / \numexpr {{ codelength }} \relax \relax
     ]{{ m.ticket_tag }}\\[-0.5ex]{% endif %}%
     {\small {{ j|plus:1 }} {% if m in group.leiters.all %}\textbf{JL}{% endif %}
-    {{ m.name|esc_all }}{% if codelength > 2 %} - {{ m.ticket_tag }}{% endif %}}%
+    {{ m.name }}{% if codelength > 2 %} - {{ m.ticket_tag }}{% endif %}}%
   }{% for i in week_range %} &{% endfor %} \\
 {% endwith %}{% endwith %}{% endfor %}%
   \bottomrule

@@ -6,6 +6,8 @@ from datetime import timedelta
 import rules
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
+from contrib.tex import tex_escape
+from contrib.tex import TexSafe
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
@@ -209,8 +211,11 @@ class Member(Person):
 
     @property
     def ticket_tag(self):
-        """Returning the ticket number stripped of strings and spaces"""
-        return "{" + "".join(re.findall(r"\d", self.ticket_no)) + "}"
+        """Returning the ticket number stripped of strings and spaces, as a LaTeX group
+
+        Only digits are left of the ticket number, so this is safe as LaTeX.
+        """
+        return TexSafe("{" + "".join(re.findall(r"\d", self.ticket_no)) + "}")
 
     @property
     def iban_valid(self):
@@ -228,7 +233,9 @@ class Member(Person):
         """Returning the whole address with a linebreak between street and town"""
         if not self.street and not self.town and not self.plz:
             return "---"
-        return "{},\\linebreak[1] {}".format(self.street, self.place)
+        return TexSafe(
+            "{},\\linebreak[1] {}".format(tex_escape(self.street), tex_escape(self.place))
+        )
 
     def good_conduct_certificate_valid(self):
         """Returns if a good conduct certificate is still valid, depending on the last presentation."""
