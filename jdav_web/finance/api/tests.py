@@ -13,6 +13,7 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
+from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
@@ -423,7 +424,7 @@ class FinanceApiTestCase(TestCase):
         stmt.save()
         also(stmt, "allowance_to", self.owner)
 
-        new_trip = self.make_excursion("New", self.other)
+        new_trip = self.make_excursion("New", self.owner, self.other)
         r = self.client.patch(
             "/api/finance/statements/{}".format(stmt.pk),
             data={"excursion_id": new_trip.pk},
@@ -440,13 +441,13 @@ class FinanceApiTestCase(TestCase):
         """A combined change must not check the recipients against the outgoing
         trip, which would admit someone who doesn't lead the new one."""
         stmt = self.make_statement(self.owner)
-        stmt.excursion = self.make_excursion("Old", self.owner)
+        stmt.excursion = self.make_excursion("Old", self.owner, self.manager)
         stmt.save()
-        new_trip = self.make_excursion("New", self.other)
+        new_trip = self.make_excursion("New", self.owner, self.other)
 
         r = self.client.patch(
             "/api/finance/statements/{}".format(stmt.pk),
-            data={"excursion_id": new_trip.pk, "inputs": {"subsidy_to": self.owner.pk}},
+            data={"excursion_id": new_trip.pk, "inputs": {"subsidy_to": self.manager.pk}},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
@@ -458,7 +459,7 @@ class FinanceApiTestCase(TestCase):
         stmt = self.make_statement(self.owner)
         stmt.excursion = self.make_excursion("Old", self.owner)
         stmt.save()
-        new_trip = self.make_excursion("New", self.other)
+        new_trip = self.make_excursion("New", self.owner, self.other)
 
         r = self.client.patch(
             "/api/finance/statements/{}".format(stmt.pk),
@@ -471,18 +472,284 @@ class FinanceApiTestCase(TestCase):
         self.assertEqual(stmt.excursion, new_trip)
         self.assertEqual(stmt.subsidy_to, self.other)
 
+    # --- which excursion a statement may be tied to ------------------------
+
+    def test_create_refuses_an_excursion_the_caller_does_not_lead(self):
+        """The admin never lets ``excursion`` be picked on a statement: an
+        excursion's statement is created on the excursion, by its leaders
+        (``StatementOnExcursionProxy.add_obj``). Attaching one to somebody
+        else's trip would hand out that trip's finance overview."""
+        excursion = self.make_excursion("Fremde Tour", self.other)
+        r = self.client.post(
+            "/api/finance/statements",
+            data={"short_description": "Fremd", "explanation": "", "excursion_id": excursion.pk},
+            content_type="application/json",
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("excursion", r.json()["errors"])
+        self.assertFalse(Statement.objects.filter(excursion=excursion).exists())
+
+    def test_create_ties_a_statement_to_an_excursion_the_caller_leads(self):
+        excursion = self.make_excursion("Eigene Tour", self.manager)
+        r = self.client.post(
+            "/api/finance/statements",
+            data={"short_description": "Eigen", "explanation": "", "excursion_id": excursion.pk},
+            content_type="application/json",
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Statement.objects.get(pk=r.json()["id"]).excursion, excursion)
+
+    def test_update_refuses_an_excursion_the_caller_does_not_lead(self):
+        stmt = self.make_statement(self.owner)
+        excursion = self.make_excursion("Fremde Tour", self.other)
+        r = self.client.patch(
+            "/api/finance/statements/{}".format(stmt.pk),
+            data={"excursion_id": excursion.pk},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("excursion", r.json()["errors"])
+        stmt.refresh_from_db()
+        self.assertIsNone(stmt.excursion)
+        # Without the binding there is no overview to read.
+        r = self.client.get(
+            "/api/finance/statements/{}/overview".format(stmt.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.status_code, 404)
+
+    def test_update_refuses_an_excursion_that_already_has_a_statement(self):
+        # Without the check the unique constraint surfaced as a 500.
+        excursion = self.make_excursion("Hochtour", self.owner)
+        Statement.objects.create(short_description="Erste", excursion=excursion)
+        stmt = self.make_statement(self.owner)
+        r = self.client.patch(
+            "/api/finance/statements/{}".format(stmt.pk),
+            data={"excursion_id": excursion.pk},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("excursion", r.json()["errors"])
+        stmt.refresh_from_db()
+        self.assertIsNone(stmt.excursion)
+
+    def test_update_keeps_the_excursion_a_non_leader_sends_back_unchanged(self):
+        """A finance officer editing a draft sends its excursion back as it is;
+        only a *change* of the excursion asks for leadership."""
+        excursion = self.make_excursion("Hochtour", self.owner)
+        stmt = self.make_statement(self.owner)
+        stmt.excursion = excursion
+        stmt.save()
+        r = self.client.patch(
+            "/api/finance/statements/{}".format(stmt.pk),
+            data={"excursion_id": excursion.pk, "explanation": "geprüft"},
+            content_type="application/json",
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        stmt.refresh_from_db()
+        self.assertEqual(stmt.excursion, excursion)
+        self.assertEqual(stmt.explanation, "geprüft")
+
+    def test_update_detaches_the_excursion_of_a_draft(self):
+        stmt = self.make_statement(self.owner)
+        stmt.excursion = self.make_excursion("Hochtour", self.owner)
+        stmt.save()
+        r = self.client.patch(
+            "/api/finance/statements/{}".format(stmt.pk),
+            data={"excursion_id": None},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        stmt.refresh_from_db()
+        self.assertIsNone(stmt.excursion)
+
+    def test_only_a_leader_of_its_excursion_moves_a_statement_off_it(self):
+        """The admin never changes a statement's excursion; the excursion's own
+        inline is the leaders' (``StatementOnExcursionProxy.change_obj``). The
+        office user who created a trip, and with it its statement, must not
+        leave the trip without one, neither by detaching nor by rebinding."""
+        trip = self.make_excursion("Hochtour", self.other)
+        stmt = self.make_statement(self.owner)
+        stmt.excursion = trip
+        stmt.save()
+        own_trip = self.make_excursion("Eigene Tour", self.owner)
+
+        for excursion_id in (None, own_trip.pk):
+            r = self.client.patch(
+                "/api/finance/statements/{}".format(stmt.pk),
+                data={"excursion_id": excursion_id},
+                content_type="application/json",
+                **self.auth(self.owner_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("excursion", r.json()["errors"])
+        stmt.refresh_from_db()
+        self.assertEqual(stmt.excursion, trip)
+
+    def test_global_changer_may_not_detach_a_statement_from_its_excursion(self):
+        trip = self.make_excursion("Hochtour", self.owner)
+        stmt = self.make_statement(self.owner)
+        stmt.excursion = trip
+        stmt.save()
+        r = self.client.patch(
+            "/api/finance/statements/{}".format(stmt.pk),
+            data={"excursion_id": None},
+            content_type="application/json",
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        stmt.refresh_from_db()
+        self.assertEqual(stmt.excursion, trip)
+
+    # --- what may change once a statement is submitted ---------------------
+
+    def make_officer(self):
+        """A member of the default Finance group (``members/migrations/0045``)."""
+        officer_user, _officer = make_member_user("officer")
+        officer_user.groups.add(Group.objects.get(name="Finance"))
+        return User.objects.get(pk=officer_user.pk)
+
+    def test_finance_officer_may_not_change_a_submitted_bill_s_amount(self):
+        """``BillOnSubmittedStatementInline`` shows everything but
+        ``costs_covered`` read-only: the figures the author submitted stay."""
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(
+            statement=stmt, short_description="Rope", amount=Decimal("10"), paid_by=self.owner
+        )
+        stmt.submit(self.owner)
+
+        for field, value in [
+            ("amount", "99"),
+            ("short_description", "Seil"),
+            ("explanation", "teuer"),
+            ("paid_by_id", self.other.pk),
+            ("refunded", True),
+        ]:
+            r = self.client.patch(
+                "/api/finance/bills/{}".format(bill.pk),
+                data={field: value, "costs_covered": True},
+                content_type="application/json",
+                **self.auth(officer_user),
+            )
+            self.assertEqual(r.status_code, 422, (field, r.content))
+            self.assertEqual(list(r.json()["errors"]), [field.removesuffix("_id")])
+        bill.refresh_from_db()
+        self.assertEqual(
+            (bill.amount, bill.short_description, bill.explanation, bill.paid_by, bill.refunded),
+            (Decimal("10"), "Rope", "", self.owner, False),
+        )
+        self.assertFalse(bill.costs_covered)
+
+    def test_finance_officer_covers_a_bill_sending_its_unchanged_fields_back(self):
+        # The SPA's bill form sends every field; the unchanged ones are no edit.
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(
+            statement=stmt, short_description="Rope", amount=Decimal("10"), paid_by=self.owner
+        )
+        stmt.submit(self.owner)
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={
+                "short_description": "Rope",
+                "explanation": "",
+                "amount": 10,
+                "paid_by_id": self.owner.pk,
+                "refunded": False,
+                "costs_covered": True,
+            },
+            content_type="application/json",
+            **self.auth(officer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertTrue(bill.costs_covered)
+
+    def test_no_bill_of_a_confirmed_statement_may_change(self):
+        """A confirmed statement has been paid out; the admin offers no change
+        at all (``StatementAdmin.has_change_permission``)."""
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+        stmt.status = Statement.CONFIRMED
+        stmt.save()
+
+        for user in (officer_user, self.manager_user):
+            r = self.client.patch(
+                "/api/finance/bills/{}".format(bill.pk),
+                data={"costs_covered": True},
+                content_type="application/json",
+                **self.auth(user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.costs_covered)
+
+    def test_no_bill_may_be_added_to_a_submitted_statement(self):
+        # ``change_global_statement`` grants ``change_obj`` in every stage; the
+        # admin still only added bills through the draft inline.
+        stmt = self.make_statement(self.owner)
+        stmt.submit(self.owner)
+        r = self.client.post(
+            "/api/finance/bills",
+            data={"statement_id": stmt.pk, "short_description": "Nachtrag", "amount": "5"},
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(stmt.bill_set.exists())
+
+    def test_global_changer_adds_a_bill_to_a_draft(self):
+        stmt = self.make_statement(self.owner)
+        r = self.client.post(
+            "/api/finance/bills",
+            data={"statement_id": stmt.pk, "short_description": "Seil", "amount": "5"},
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(stmt.bill_set.get().short_description, "Seil")
+
+    def test_no_proof_may_be_replaced_on_a_submitted_statement(self):
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+        pdf = SimpleUploadedFile("beleg.pdf", b"fakepdf", content_type="application/pdf")
+        r = self.client.post(
+            "/api/finance/bills/{}/proof".format(bill.pk),
+            data={"proof": pdf},
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.proof)
+
+    def test_global_changer_uploads_a_proof_on_a_draft(self):
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        pdf = SimpleUploadedFile("beleg.pdf", b"fakepdf", content_type="application/pdf")
+        r = self.client.post(
+            "/api/finance/bills/{}/proof".format(bill.pk),
+            data={"proof": pdf},
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertTrue(bill.proof)
+
     # --- who may decide that a bill is covered -----------------------------
 
     def test_finance_officer_covers_a_bill_on_a_submitted_statement(self):
         """``costs_covered`` exists for the finance officer, who sets it during
         review — after the statement has been submitted and frozen for its
-        author. The statement's own change rule would deny that."""
-        officer_user, _officer = make_member_user("officer")
-        officer_user = grant(
-            officer_user,
-            "change_global_billonstatementproxy",
-            "process_statementsubmitted",
-        )
+        author. The default Finance group holds what that takes."""
+        officer_user = self.make_officer()
         stmt = self.make_statement(self.owner)
         bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
         stmt.submit(self.owner)
@@ -496,6 +763,121 @@ class FinanceApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         bill.refresh_from_db()
         self.assertTrue(bill.costs_covered)
+
+    def test_covering_a_submitted_bill_needs_both_halves_of_the_admin_rule(self):
+        """The admin asked for the statement's change rule (on a submitted one,
+        ``change_global_statement``) *and* the bill inline's
+        ``process_statementsubmitted``; either alone is not enough."""
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+        reviewer_user, _reviewer = make_member_user("reviewer")
+        reviewer_user = grant(
+            reviewer_user, "change_global_billonstatementproxy", "process_statementsubmitted"
+        )
+        changer_user, _changer = make_member_user("changer")
+        changer_user = grant(changer_user, "change_global_statement")
+
+        for user in (reviewer_user, changer_user):
+            r = self.client.patch(
+                "/api/finance/bills/{}".format(bill.pk),
+                data={"costs_covered": True},
+                content_type="application/json",
+                **self.auth(user),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.costs_covered)
+
+    def test_finance_officer_covers_a_bill_sending_a_null_explanation(self):
+        # ``null`` is stored as ``""``, so it is no change of the explanation.
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"explanation": None, "refunded": None, "costs_covered": True},
+            content_type="application/json",
+            **self.auth(officer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertTrue(bill.costs_covered)
+        self.assertEqual(bill.explanation, "")
+        self.assertFalse(bill.refunded)
+
+    def test_author_may_not_cover_a_draft_bill(self):
+        """The admin's draft bill inline has no ``costs_covered``: whoever files
+        a statement does not decide which of its costs are covered."""
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"costs_covered": True},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(list(r.json()["errors"]), ["costs_covered"])
+        bill.refresh_from_db()
+        self.assertFalse(bill.costs_covered)
+
+        r = self.client.post(
+            "/api/finance/bills",
+            data={
+                "statement_id": stmt.pk,
+                "short_description": "Seil",
+                "amount": "5",
+                "costs_covered": True,
+            },
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(stmt.bill_set.count(), 1)
+
+    def test_author_edits_a_draft_bill_sending_costs_covered_unchanged(self):
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"amount": "12", "costs_covered": False},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertEqual(bill.amount, Decimal("12"))
+
+    def test_finance_officer_covers_a_draft_bill(self):
+        stmt = self.make_statement(self.manager)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"costs_covered": True},
+            content_type="application/json",
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertTrue(bill.costs_covered)
+
+        r = self.client.post(
+            "/api/finance/bills",
+            data={
+                "statement_id": stmt.pk,
+                "short_description": "Seil",
+                "amount": "5",
+                "costs_covered": True,
+            },
+            **self.auth(self.manager_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(Bill.objects.get(pk=r.json()["id"]).costs_covered)
 
     def test_author_may_not_edit_a_bill_once_submitted(self):
         stmt = self.make_statement(self.owner)

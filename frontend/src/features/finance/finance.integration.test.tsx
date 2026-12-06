@@ -608,8 +608,28 @@ describe("finance — Belege", () => {
     expect(screen.queryByRole("button", { name: "Neuer Beleg" })).not.toBeInTheDocument();
   });
 
-  it("creates a bill as multipart, with its scan", async () => {
+  it("offers only draft statements for a new bill", async () => {
     useMe({ permissions: ["finance.view_statement"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([
+          ...STATEMENT_BRIEFS,
+          { ...STATEMENT_BRIEFS[0], id: 2, title: "F26-02 Eingereicht", submitted: true },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abrechnung" }));
+    expect(dropdown().getByRole("button", { name: "F26-01 Skifreizeit" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "F26-02 Eingereicht" })).not.toBeInTheDocument();
+  });
+
+  it("creates a bill as multipart, with its scan", async () => {
+    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
     listReturns();
     let fields: Record<string, string> = {};
     let files: string[] = [];
@@ -909,6 +929,93 @@ describe("finance — Belege", () => {
     expect(screen.getAllByDisplayValue("").length).toBeGreaterThan(0);
   });
 
+  it("does not offer costs_covered to whoever files the bill", async () => {
+    useMe({ permissions: ["finance.view_statement"] });
+    listReturns();
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/bills/12"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(BILL);
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByLabelText("Übernommen")).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+
+    await user.click(screen.getByText("Verpflegung"));
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).not.toHaveProperty("costs_covered");
+    expect(patched).toMatchObject({ amount: 40, refunded: false });
+  });
+
+  it("offers nothing to change on a submitted statement's bill but to its reviewer", async () => {
+    useMe({ permissions: ["finance.view_statement"] });
+    server.use(
+      http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
+      http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([{ ...STATEMENT_BRIEFS[0], submitted: true }]),
+      ),
+    );
+    renderRoute("/kompass/finance/bills/12");
+    await screen.findByRole("link", { name: "#1" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
+  });
+
+  it("lets the reviewer of a submitted statement change only costs_covered", async () => {
+    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
+      http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([{ ...STATEMENT_BRIEFS[0], submitted: true }]),
+      ),
+      http.patch(api("/api/finance/bills/12"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(BILL);
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/bills/12");
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument(),
+    );
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByDisplayValue("40")).not.toBeInTheDocument();
+    const boxes = document.querySelectorAll('input[type="checkbox"]');
+    expect(boxes).toHaveLength(1);
+    await user.click(boxes[0] as HTMLInputElement);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).toEqual({ costs_covered: false }));
+  });
+
+  it("offers nothing to change on a confirmed statement's bill", async () => {
+    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    server.use(
+      http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
+      http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([{ ...STATEMENT_BRIEFS[0], submitted: true, confirmed: true }]),
+      ),
+    );
+    renderRoute("/kompass/finance/bills/12");
+    await waitFor(() =>
+      expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/finance/bills/12");
@@ -921,6 +1028,7 @@ describe("finance — Belege", () => {
 
 describe("finance — every field", () => {
   it("Beleg: carries every edited field into the PATCH", async () => {
+    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
     server.use(
       http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
       http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
@@ -952,7 +1060,7 @@ describe("finance — every field", () => {
   });
 
   it("Beleg: fills every field of the create form", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
     server.use(
       http.get(api("/api/finance/bills"), () => HttpResponse.json([])),
       http.get(api("/api/finance/statements"), () => HttpResponse.json(STATEMENT_BRIEFS)),

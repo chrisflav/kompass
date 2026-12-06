@@ -90,22 +90,145 @@ _UNSET = object()
 
 
 def _authorize_bill_change(request, bill):
-    """Authorize editing ``bill``, honouring the finance officer's review right.
+    """Authorize editing ``bill`` the way the admin's bill inline did.
 
-    A statement freezes on submit, so ``change_obj_statement`` alone would lock
-    the finance officer out of the one field that exists for them:
-    ``costs_covered`` ("bills that are marked for reimbursement by the finance
-    officer"). ``BillOnStatementProxy`` already encodes the admin's rule —
-    editable while a draft, or at any time with ``process_statementsubmitted``.
-    Its predicates are written against the *statement* (that is what the admin
-    inline passes them), hence ``bill.statement`` as the object.
-
-    The check is a union so it only ever widens: every caller the statement rule
-    already allowed keeps working.
+    The admin required both the statement's change rule (the parent form) and
+    ``BillOnStatementProxy.change_obj`` (the inline). On a draft the first one
+    already covers whoever files the statement. Once it is submitted the
+    statement rule leaves only ``change_global_statement``, and the inline adds
+    ``process_statementsubmitted``: the finance officer reviewing it, who is
+    the one person ``costs_covered`` is for. The inline's third condition,
+    ``creator | leader | change_global_billonstatementproxy``, is not repeated:
+    the default Finance group (``members/migrations/0045``) holds none of
+    them, so in the admin it could not mark a bill covered at all.
     """
-    if request.user.has_perm("finance.change_obj_statement", bill.statement):
+    statement = bill.statement
+    authorize(request, "finance.change_obj_statement", statement)
+    if statement.submitted:
+        authorize(request, "finance.process_statementsubmitted")
+
+
+# The one bill field the admin leaves editable on a submitted statement
+# (``BillOnSubmittedStatementInline.get_readonly_fields``).
+SUBMITTED_BILL_FIELDS = {"costs_covered"}
+
+# Bill fields stored as text; ``null`` for one of them is stored as ``""``
+# (``set_scalar_fields``), so that is what it is compared as.
+BILL_TEXT_FIELDS = {"short_description", "explanation"}
+
+
+def _normalized_bill_data(data):
+    """``data`` as it would be stored, so unchanged values compare equal.
+
+    ``null`` for a text field becomes ``""``, and ``null`` for one of the
+    non-nullable other fields means "leave it as it is" (storing it would
+    violate the column).
+    """
+    return {
+        field: "" if value is None and field in BILL_TEXT_FIELDS else value
+        for field, value in data.items()
+        if value is not None or field in BILL_TEXT_FIELDS or field == "paid_by"
+    }
+
+
+def _guard_costs_covered(request, covered, current=False):
+    """Refuse deciding ``costs_covered`` without ``process_statementsubmitted``.
+
+    The admin's draft bill inline has no ``costs_covered`` field: whoever files
+    a statement never sets it. Only the finance officer does, reviewing the
+    submitted statement. ``submit()`` freezes the covered bills into the
+    obligations, so a covered draft bill would decide its own reimbursement.
+    """
+    if covered != current and not request.user.has_perm("finance.process_statementsubmitted"):
+        raise ValidationError(
+            {"costs_covered": _("Only the finance department decides which costs are covered.")}
+        )
+
+
+def _guard_bill_fields(request, bill, data):
+    """Refuse bill changes the statement's stage no longer allows.
+
+    Reproduces the admin: a confirmed statement is not editable at all
+    (``StatementAdmin.has_change_permission``), and a submitted one shows its
+    bills with everything but ``costs_covered`` read-only. Only *changes* are
+    refused, so a client sending a bill's unchanged values back is not.
+    """
+    statement = bill.statement
+    if not statement.submitted:
+        if "costs_covered" in data:
+            _guard_costs_covered(request, data["costs_covered"], bill.costs_covered)
         return
-    authorize(request, "finance.change_obj_billonstatementproxy", bill.statement)
+    if statement.confirmed:
+        raise ValidationError(_("Bills of a confirmed statement can no longer be edited."))
+    current = {
+        "short_description": bill.short_description,
+        "explanation": bill.explanation,
+        "amount": bill.amount,
+        "paid_by": bill.paid_by_id,
+        "refunded": bill.refunded,
+    }
+    errors = {
+        field: _("This field can no longer be changed once the statement is submitted.")
+        for field, value in data.items()
+        if field not in SUBMITTED_BILL_FIELDS and value != current[field]
+    }
+    if errors:
+        raise ValidationError(errors)
+
+
+def _guard_statement_draft(statement):
+    """Refuse adding bills or proofs to a submitted statement.
+
+    The admin adds bills only through the draft inline (``add_obj`` on
+    ``BillOnStatementProxy`` requires ``not_submitted``) and shows ``proof``
+    read-only once submitted. ``change_obj_statement`` alone does not encode
+    this: ``change_global_statement`` grants it in every stage.
+    """
+    if statement.submitted:
+        raise ValidationError(_("Submitted statements can no longer be edited."))
+
+
+def _bindable_excursion(request, excursion_id, statement=None):
+    """The excursion ``excursion_id`` names, if the caller may tie a statement to it.
+
+    The admin never lets a statement's ``excursion`` be picked: it is read-only
+    on the statement, and an excursion's statement is created on the excursion
+    itself, by its youth leaders (``StatementOnExcursionProxy.add_obj``). The
+    same rule is checked here, so nobody attaches a draft to somebody else's
+    trip and reads its finance overview through it. ``Statement.excursion`` is
+    unique, so a trip that already has another statement is refused too.
+    """
+    excursion = get_object_or_404(Freizeit, pk=excursion_id)
+    if not request.user.has_perm("finance.add_obj_statementonexcursionproxy", excursion):
+        raise ValidationError(
+            {"excursion": _("You can only file statements for excursions you lead.")}
+        )
+    others = Statement.objects.filter(excursion=excursion)
+    if statement is not None:
+        others = others.exclude(pk=statement.pk)
+    if others.exists():
+        raise ValidationError({"excursion": _("This excursion already has a statement.")})
+    return excursion
+
+
+def _guard_excursion_release(request, statement):
+    """Refuse moving a statement off its excursion unless the caller leads it.
+
+    In the admin a statement's ``excursion`` never changes: it is read-only on
+    the statement, and an excursion's statement lives in the excursion's
+    inline, which only its youth leaders may change
+    (``StatementOnExcursionProxy.change_obj``). The SPA's first step lets a
+    draft's trip be corrected, so that is the rule asked here, of the trip being
+    left: anybody else, such as the office user who created the trip and with it
+    its statement, would leave its finance overview and LJP export without one.
+    """
+    old = statement.excursion
+    if old is None:
+        return
+    if not request.user.has_perm("finance.change_obj_statementonexcursionproxy", old):
+        raise ValidationError(
+            {"excursion": _("Only the youth leaders of its excursion can move this statement.")}
+        )
 
 
 # --- enums / choices ------------------------------------------------------
@@ -183,11 +306,7 @@ def create_statement(request, payload: StatementCreate):
     authorize(request, "finance.add_global_statement")
     excursion = None
     if payload.excursion_id is not None:
-        excursion = get_object_or_404(Freizeit, pk=payload.excursion_id)
-        # ``Statement.excursion`` is unique: without this guard a second create
-        # for the same excursion surfaces as a raw IntegrityError (500).
-        if Statement.objects.filter(excursion=excursion).exists():
-            raise ValidationError(_("This excursion already has a statement."))
+        excursion = _bindable_excursion(request, payload.excursion_id)
     statement = Statement.objects.create(
         short_description=payload.short_description,
         explanation=payload.explanation,
@@ -301,9 +420,12 @@ def update_statement(request, statement_id: int, payload: StatementUpdate):
     # incoming one.
     excursion_changed = False
     if excursion_id is not _UNSET:
-        excursion = get_object_or_404(Freizeit, pk=excursion_id) if excursion_id else None
-        excursion_changed = excursion != statement.excursion
-        statement.excursion = excursion
+        excursion_changed = (excursion_id or None) != statement.excursion_id
+        if excursion_changed:
+            _guard_excursion_release(request, statement)
+            statement.excursion = (
+                _bindable_excursion(request, excursion_id, statement) if excursion_id else None
+            )
     # Validate everything BEFORE writing anything, and wrap the writes in a
     # transaction, so a rejected answer never leaves a partial update behind
     # (mirrors the admin form validating in ``clean``).
@@ -450,6 +572,8 @@ def create_bill(
     """Create a bill on a statement the user may change."""
     statement = get_object_or_404(Statement, pk=payload.statement_id)
     authorize(request, "finance.change_obj_statement", statement)
+    _guard_statement_draft(statement)
+    _guard_costs_covered(request, payload.costs_covered)
     if proof is not None:
         validate_proof(proof)
     paid_by = None
@@ -489,7 +613,11 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
     _authorize_bill_change(request, bill)
     data = payload.dict(exclude_unset=True)
     if "paid_by_id" in data:
-        paid_by_id = data.pop("paid_by_id")
+        data["paid_by"] = data.pop("paid_by_id")
+    data = _normalized_bill_data(data)
+    _guard_bill_fields(request, bill, data)
+    if "paid_by" in data:
+        paid_by_id = data.pop("paid_by")
         bill.paid_by = get_object_or_404(Member, pk=paid_by_id) if paid_by_id is not None else None
     set_scalar_fields(bill, data, list(data.keys()))
     bill.save()
@@ -501,6 +629,7 @@ def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
     """Attach/replace a bill's proof file on a statement the user may change."""
     bill = get_object_or_404(Bill, pk=bill_id)
     authorize(request, "finance.change_obj_statement", bill.statement)
+    _guard_statement_draft(bill.statement)
     validate_proof(proof)
     bill.proof = proof
     bill.save()
