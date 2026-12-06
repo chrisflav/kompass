@@ -38,6 +38,22 @@ const MEMBER_BRIEF = {
 };
 
 /** Stub every request the member list makes. */
+const TRAINING_ROW = {
+  id: 5,
+  member_id: 42,
+  title: "Trainer C",
+  date: "2026-03-01",
+  participated: false,
+  passed: false,
+  category_name: "Grundkurs",
+  category_id: 1,
+  certificate: null,
+};
+
+/** The checkboxes of the open tab (inactive tab panels stay mounted). */
+const visibleCheckboxes = () =>
+  screen.queryAllByRole("checkbox").filter((c) => c.closest(".tab-panel:not([hidden])"));
+
 function membersListReturns(rows: unknown[] = [MEMBER_BRIEF]) {
   server.use(
     http.get(api("/api/members/"), () => HttpResponse.json(rows)),
@@ -989,7 +1005,7 @@ describe("member detail — uploads and actions", () => {
     await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it("keeps a training's success status read-only without manage_success_trainings", async () => {
+  it("keeps a training's success status read-only without a success-granting permission", async () => {
     useMe({ permissions: [] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
@@ -1030,6 +1046,69 @@ describe("member detail — uploads and actions", () => {
     expect(patched).toMatchObject({ title: "Trainer C+" });
     expect(patched).not.toHaveProperty("participated");
     expect(patched).not.toHaveProperty("passed");
+  });
+
+  it("lets a global training officer set the success status of an existing training", async () => {
+    // Admin parity: the standalone training admin has no field restrictions,
+    // so change_global_membertraining covers participated / passed.
+    useMe({ permissions: ["members.change_global_membertraining"] });
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/trainings"), () => HttpResponse.json([TRAINING_ROW])),
+      http.patch(api("/api/members/42"), () => HttpResponse.json(MEMBER)),
+      http.patch(api("/api/members/trainings/5"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 5 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Ausbildungen" }));
+    await screen.findByDisplayValue("Trainer C");
+
+    const [participated, passed] = visibleCheckboxes();
+    await user.click(participated);
+    await user.click(passed);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ participated: true, passed: true });
+  });
+
+  it("lets add_global_membertraining set the success status of a new training only", async () => {
+    useMe({ permissions: ["members.add_global_membertraining"] });
+    detailReturns();
+    let created: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/trainings"), () => HttpResponse.json([TRAINING_ROW])),
+      http.patch(api("/api/members/42"), () => HttpResponse.json(MEMBER)),
+      http.post(api("/api/members/trainings"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 7 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Ausbildungen" }));
+    await screen.findByDisplayValue("Trainer C");
+    // The existing training stays read-only: changing it needs the change permission.
+    expect(visibleCheckboxes()).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "+ Ausbildung" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: /Kategorie/ }));
+    await user.click(dropdown().getByRole("button", { name: /Grundkurs/ }));
+    await user.type(dialog.getByLabelText(/Titel/), "Trainer B");
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+
+    const [, passed] = visibleCheckboxes();
+    expect(visibleCheckboxes()).toHaveLength(2);
+    await user.click(passed);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ title: "Trainer B", participated: false, passed: true });
   });
 
   it("uploads a training certificate and opens an existing one", async () => {

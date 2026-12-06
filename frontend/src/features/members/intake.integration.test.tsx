@@ -1106,7 +1106,29 @@ describe("Ausbildungen", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
-  it("keeps the success status read-only without manage_success_trainings", async () => {
+  it("lets change_global_membertraining set the success status", async () => {
+    // Admin parity: the standalone training admin has no field restrictions.
+    useMe({ permissions: ["members.change_global_membertraining"] });
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/trainings/70"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(TRAINING);
+      }),
+    );
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const [participated, passed] = screen.getAllByRole("checkbox");
+    await user.click(participated);
+    await user.click(passed);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ participated: false, passed: true });
+  });
+
+  it("keeps the success status read-only without manage_success_trainings or change_global_membertraining", async () => {
     useMe({ permissions: [] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;

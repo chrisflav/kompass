@@ -689,7 +689,7 @@
             }
           }
         },
-        "description": "Create a training record (``members.add_global_membertraining``).\n\nSetting ``participated``/``passed`` additionally needs\n``members.manage_success_trainings``.",
+        "description": "Create a training record (``members.add_global_membertraining``).\n\nThat permission also covers ``participated``/``passed``, as in the\nstandalone training admin.",
         "tags": [
           "members"
         ],
@@ -773,7 +773,7 @@
             }
           }
         },
-        "description": "Update the editable subset of a training, authorized per owning member.\n\nLike :func:`retrieve_training`, ``MemberTraining``'s rules_permissions are\nevaluated against the owning ``Member``, so authorize ``change`` against\n``training.member`` — and, when ``member_id`` moves the training to someone\nelse, against that member too. ``participated``/``passed`` additionally need\n``members.manage_success_trainings``.",
+        "description": "Update the editable subset of a training, authorized per owning member.\n\nLike :func:`retrieve_training`, ``MemberTraining``'s rules_permissions are\nevaluated against the owning ``Member``, so authorize ``change`` against\n``training.member`` — and, when ``member_id`` moves the training to someone\nelse, against that member too. ``participated``/``passed`` additionally need\n``members.manage_success_trainings`` or ``members.change_global_membertraining``\n(the standalone training admin has no field restrictions).",
         "tags": [
           "members"
         ],

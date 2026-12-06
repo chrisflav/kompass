@@ -1856,6 +1856,16 @@ function TrainingsInline({
   const query = useApiQuery<TrainingBrief[]>(queryKeys.memberTrainings(memberId), () =>
     fetchMemberTrainings(memberId),
   );
+  // Participated / passed need manage_success_trainings (the admin inline's
+  // field_change_permissions) or the global add/change permission (the
+  // standalone training admin has no field restrictions); the API refuses them
+  // otherwise.
+  const { can } = usePermissions();
+  const mayManage = can("members.manage_success_trainings");
+  const maySetSuccessOnCreate = mayManage || can("members.add_global_membertraining");
+  const maySetSuccessOnUpdate = mayManage || can("members.change_global_membertraining");
+  const maySetSuccess = (row: { id: number | null }) =>
+    row.id === null ? maySetSuccessOnCreate : maySetSuccessOnUpdate;
   const updateM = useApiMutation<TrainingOut, { id: number; body: MemberTrainingUpdate }>(
     ({ id, body }) =>
       unwrap(
@@ -1876,6 +1886,7 @@ function TrainingsInline({
             title: d.title,
             date: d.date || null,
             activity_ids: [],
+            ...(maySetSuccessOnCreate && { participated: d.participated, passed: d.passed }),
           },
         }),
       ),
@@ -1892,10 +1903,6 @@ function TrainingsInline({
   );
   const categories = useTrainingCategories();
   const [adding, setAdding] = useState<TrainingData | null>(null);
-  // Participated / passed are read-only without this permission, as in the
-  // admin inline (field_change_permissions); the API refuses them.
-  const { can } = usePermissions();
-  const mayManageSuccess = can("members.manage_success_trainings");
 
   const serverRows = (query.data ?? []).map((t) => ({
     id: t.id,
@@ -1920,7 +1927,7 @@ function TrainingsInline({
         body: {
           title: d.title,
           date: d.date || null,
-          ...(mayManageSuccess && { participated: d.participated, passed: d.passed }),
+          ...(maySetSuccessOnUpdate && { participated: d.participated, passed: d.passed }),
         },
       }),
     remove: (id) => removeM.mutateAsync(id),
@@ -1983,7 +1990,7 @@ function TrainingsInline({
           {
             header: "Teilgenommen",
             cell: (row) =>
-              editing && mayManageSuccess ? (
+              editing && maySetSuccess(row) ? (
                 <input
                   type="checkbox"
                   checked={row.data.participated}
@@ -1996,7 +2003,7 @@ function TrainingsInline({
           {
             header: "Bestanden",
             cell: (row) =>
-              editing && mayManageSuccess ? (
+              editing && maySetSuccess(row) ? (
                 <input
                   type="checkbox"
                   checked={row.data.passed}

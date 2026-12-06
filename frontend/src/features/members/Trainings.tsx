@@ -326,9 +326,11 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
   );
 
   const toast = useToast();
-  // The success status is read-only without this permission (admin parity:
-  // TrainingOnMemberInline.field_change_permissions); the API refuses it.
-  const mayManageSuccess = can("members.manage_success_trainings");
+  // The success status needs manage_success_trainings (the admin inline's
+  // field_change_permissions) or the global change permission (the standalone
+  // training admin has no field restrictions); the API refuses it otherwise.
+  const mayManageSuccess =
+    can("members.manage_success_trainings") || can("members.change_global_membertraining");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => makeDraft(training));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
