@@ -108,6 +108,75 @@ def _authorize_bill_change(request, bill):
     authorize(request, "finance.change_obj_billonstatementproxy", bill.statement)
 
 
+# The one bill field the admin leaves editable on a submitted statement
+# (``BillOnSubmittedStatementInline.get_readonly_fields``).
+SUBMITTED_BILL_FIELDS = {"costs_covered"}
+
+
+def _guard_bill_fields(bill, data):
+    """Refuse bill changes the statement's stage no longer allows.
+
+    Reproduces the admin: a confirmed statement is not editable at all
+    (``StatementAdmin.has_change_permission``), and a submitted one shows its
+    bills with everything but ``costs_covered`` read-only. Only *changes* are
+    refused, so a client sending a bill's unchanged values back is not.
+    """
+    statement = bill.statement
+    if not statement.submitted:
+        return
+    if statement.confirmed:
+        raise ValidationError(_("Bills of a confirmed statement can no longer be edited."))
+    current = {
+        "short_description": bill.short_description,
+        "explanation": bill.explanation,
+        "amount": bill.amount,
+        "paid_by": bill.paid_by_id,
+        "refunded": bill.refunded,
+    }
+    errors = {
+        field: _("This field can no longer be changed once the statement is submitted.")
+        for field, value in data.items()
+        if field not in SUBMITTED_BILL_FIELDS and value != current[field]
+    }
+    if errors:
+        raise ValidationError(errors)
+
+
+def _guard_statement_draft(statement):
+    """Refuse adding bills or proofs to a submitted statement.
+
+    The admin adds bills only through the draft inline (``add_obj`` on
+    ``BillOnStatementProxy`` requires ``not_submitted``) and shows ``proof``
+    read-only once submitted. ``change_obj_statement`` alone does not encode
+    this: ``change_global_statement`` grants it in every stage.
+    """
+    if statement.submitted:
+        raise ValidationError(_("Submitted statements can no longer be edited."))
+
+
+def _bindable_excursion(request, excursion_id, statement=None):
+    """The excursion ``excursion_id`` names, if the caller may tie a statement to it.
+
+    The admin never lets a statement's ``excursion`` be picked: it is read-only
+    on the statement, and an excursion's statement is created on the excursion
+    itself, by its youth leaders (``StatementOnExcursionProxy.add_obj``). The
+    same rule is checked here, so nobody attaches a draft to somebody else's
+    trip and reads its finance overview through it. ``Statement.excursion`` is
+    unique, so a trip that already has another statement is refused too.
+    """
+    excursion = get_object_or_404(Freizeit, pk=excursion_id)
+    if not request.user.has_perm("finance.add_obj_statementonexcursionproxy", excursion):
+        raise ValidationError(
+            {"excursion": _("You can only file statements for excursions you lead.")}
+        )
+    others = Statement.objects.filter(excursion=excursion)
+    if statement is not None:
+        others = others.exclude(pk=statement.pk)
+    if others.exists():
+        raise ValidationError({"excursion": _("This excursion already has a statement.")})
+    return excursion
+
+
 # --- enums / choices ------------------------------------------------------
 
 
@@ -183,11 +252,7 @@ def create_statement(request, payload: StatementCreate):
     authorize(request, "finance.add_global_statement")
     excursion = None
     if payload.excursion_id is not None:
-        excursion = get_object_or_404(Freizeit, pk=payload.excursion_id)
-        # ``Statement.excursion`` is unique: without this guard a second create
-        # for the same excursion surfaces as a raw IntegrityError (500).
-        if Statement.objects.filter(excursion=excursion).exists():
-            raise ValidationError(_("This excursion already has a statement."))
+        excursion = _bindable_excursion(request, payload.excursion_id)
     statement = Statement.objects.create(
         short_description=payload.short_description,
         explanation=payload.explanation,
@@ -301,9 +366,11 @@ def update_statement(request, statement_id: int, payload: StatementUpdate):
     # incoming one.
     excursion_changed = False
     if excursion_id is not _UNSET:
-        excursion = get_object_or_404(Freizeit, pk=excursion_id) if excursion_id else None
-        excursion_changed = excursion != statement.excursion
-        statement.excursion = excursion
+        excursion_changed = (excursion_id or None) != statement.excursion_id
+        if excursion_changed:
+            statement.excursion = (
+                _bindable_excursion(request, excursion_id, statement) if excursion_id else None
+            )
     # Validate everything BEFORE writing anything, and wrap the writes in a
     # transaction, so a rejected answer never leaves a partial update behind
     # (mirrors the admin form validating in ``clean``).
@@ -450,6 +517,7 @@ def create_bill(
     """Create a bill on a statement the user may change."""
     statement = get_object_or_404(Statement, pk=payload.statement_id)
     authorize(request, "finance.change_obj_statement", statement)
+    _guard_statement_draft(statement)
     if proof is not None:
         validate_proof(proof)
     paid_by = None
@@ -489,7 +557,10 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
     _authorize_bill_change(request, bill)
     data = payload.dict(exclude_unset=True)
     if "paid_by_id" in data:
-        paid_by_id = data.pop("paid_by_id")
+        data["paid_by"] = data.pop("paid_by_id")
+    _guard_bill_fields(bill, data)
+    if "paid_by" in data:
+        paid_by_id = data.pop("paid_by")
         bill.paid_by = get_object_or_404(Member, pk=paid_by_id) if paid_by_id is not None else None
     set_scalar_fields(bill, data, list(data.keys()))
     bill.save()
@@ -501,6 +572,7 @@ def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
     """Attach/replace a bill's proof file on a statement the user may change."""
     bill = get_object_or_404(Bill, pk=bill_id)
     authorize(request, "finance.change_obj_statement", bill.statement)
+    _guard_statement_draft(bill.statement)
     validate_proof(proof)
     bill.proof = proof
     bill.save()

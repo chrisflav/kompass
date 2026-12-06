@@ -608,6 +608,26 @@ describe("finance — Belege", () => {
     expect(screen.queryByRole("button", { name: "Neuer Beleg" })).not.toBeInTheDocument();
   });
 
+  it("offers only draft statements for a new bill", async () => {
+    useMe({ permissions: ["finance.view_statement"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([
+          ...STATEMENT_BRIEFS,
+          { ...STATEMENT_BRIEFS[0], id: 2, title: "F26-02 Eingereicht", submitted: true },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abrechnung" }));
+    expect(dropdown().getByRole("button", { name: "F26-01 Skifreizeit" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "F26-02 Eingereicht" })).not.toBeInTheDocument();
+  });
+
   it("creates a bill as multipart, with its scan", async () => {
     useMe({ permissions: ["finance.view_statement"] });
     listReturns();

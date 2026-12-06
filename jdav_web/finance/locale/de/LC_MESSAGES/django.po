@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-18 18:22+0200\n"
+"POT-Creation-Date: 2026-12-06 00:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -217,14 +217,26 @@ msgstr "Dieser Dateityp wird nicht unterstützt."
 msgid "Please keep filesize under %(mb)s MiB."
 msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
 
+msgid "Bills of a confirmed statement can no longer be edited."
+msgstr ""
+"Belege einer abgewickelten Abrechnung können nicht mehr bearbeitet werden."
+
+msgid "This field can no longer be changed once the statement is submitted."
+msgstr ""
+"Dieses Feld kann nach dem Einreichen der Abrechnung nicht mehr geändert "
+"werden."
+
+msgid "Submitted statements can no longer be edited."
+msgstr "Eingereichte Abrechnungen können nicht mehr bearbeitet werden."
+
+msgid "You can only file statements for excursions you lead."
+msgstr "Du kannst nur für Ausfahrten abrechnen, die du leitest."
+
 msgid "This excursion already has a statement."
 msgstr "Diese Ausfahrt hat bereits eine Abrechnung."
 
 msgid "This statement is not tied to an excursion."
 msgstr "Diese Abrechnung gehört zu keiner Ausfahrt."
-
-msgid "Submitted statements can no longer be edited."
-msgstr "Eingereichte Abrechnungen können nicht mehr bearbeitet werden."
 
 msgid "Statement is already submitted."
 msgstr "Diese Abrechnung wurde bereits eingereicht."

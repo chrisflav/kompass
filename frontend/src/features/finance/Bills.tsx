@@ -245,10 +245,13 @@ function BillCreateForm({ onDone }: { onDone: () => void }) {
         <Select
           value={form.statement_id}
           onChange={(v) => setForm({ ...form, statement_id: v })}
-          options={(statements.data ?? []).map((s: StatementBrief) => ({
-            value: s.id,
-            label: s.title,
-          }))}
+          // A submitted statement takes no more bills (the API refuses them).
+          options={(statements.data ?? [])
+            .filter((s: StatementBrief) => !s.submitted)
+            .map((s: StatementBrief) => ({
+              value: s.id,
+              label: s.title,
+            }))}
           placeholder="— wählen —"
         />
         {fieldErrors.statement && (
