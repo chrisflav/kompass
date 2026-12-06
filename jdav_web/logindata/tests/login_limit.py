@@ -7,6 +7,7 @@ so the counts in the cache are not shared with other tests.
 from unittest.mock import patch
 
 from contrib.tests_ratelimit import as_client
+from contrib.tests_ratelimit import neighbour
 from contrib.tests_ratelimit import new_address
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -56,6 +57,21 @@ class LoginLimitTestCase(TestCase):
         # X-Forwarded-For entry is no way around it.
         self.assertLocked(self.login(attacker, password=PASSWORD))
         self.assertLocked(self.login(attacker, username="ANMELDER", password=PASSWORD))
+
+    def test_a_new_address_in_the_same_64_is_still_locked(self):
+        attacker = new_address()
+        for _attempt in range(3):
+            self.login(attacker)
+        self.assertLocked(self.login(neighbour(attacker), password=PASSWORD, spoof=False))
+
+    def test_every_failure_extends_the_lockout(self):
+        attacker = new_address()
+        request = RequestFactory().post("/", **as_client(attacker))
+        keys = [key for key, _limit in login_limit_keys(request, "anmelder")]
+        for _attempt in range(3):
+            with patch.object(cache, "touch", wraps=cache.touch) as touch:
+                self.login(attacker)
+            self.assertEqual([c.args for c in touch.call_args_list], [(key, 600) for key in keys])
 
     def test_the_owner_elsewhere_still_signs_in(self):
         attacker = new_address()

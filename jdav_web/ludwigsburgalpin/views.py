@@ -1,3 +1,5 @@
+from contrib.api.throttling import PUBLIC_FORM_THROTTLE
+from contrib.api.throttling import throttle_posts
 from contrib.forms import RequiredFieldsMixin
 from django import forms
 from django.core.validators import MinValueValidator
@@ -52,6 +54,7 @@ class TerminForm(RequiredFieldsMixin, forms.Form):
 
 
 # Create your views here.
+@throttle_posts(PUBLIC_FORM_THROTTLE)
 def index(request, *args):
     if request.method == "POST":
         form = TerminForm(request.POST)

@@ -297,8 +297,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       If your TLS proxy connects from a public address, add it to the ``set_real_ip_from`` lines
       of the nginx configuration; otherwise all visitors share its address, and with it the
-      limits. Do not make port ``3000`` reachable from the internet either, e.g. bind it to
-      ``127.0.0.1:3000:80`` when the TLS proxy runs on the same host. The limits themselves are
+      limits. The shipped compose files publish port ``3000`` (and ``3001``) on ``127.0.0.1``
+      only, which is where the TLS proxy on the same host connects. Keep it that way: nginx
+      trusts ``X-Forwarded-For`` from every private address, and a client reaching the port
+      directly can arrive from one, e.g. over IPv6 through Docker's port forwarding, which
+      hands the connection on from the docker network's gateway. If the TLS proxy runs on
+      another host, publish the port only on an interface that host alone can reach.
+
+      An IPv6 client is counted by the ``/64`` network its address is in, as a single host
+      may use any address of it. The limits themselves are
       set in the ``[api]`` section and by ``login_failure_limit``, ``login_failure_ip_limit`` and
       ``login_lockout_seconds`` in ``[django]``; ``deploy/config/settings.toml`` lists them with
       their defaults.

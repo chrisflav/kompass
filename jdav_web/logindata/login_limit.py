@@ -1,8 +1,9 @@
 """A limit on wrong passwords at the sign-in form.
 
-Failures are counted per username and address, and separately per address for
-any usernames: the first stops guessing one account's password, the second
-trying a few common passwords on many accounts. Either count reaching its limit
+Failures are counted per username and address (an IPv6 address by its /64, see
+``contrib.ratelimit.rate_key``), and separately per address for any usernames:
+the first stops guessing one account's password, the second trying a few common
+passwords on many accounts. Either count reaching its limit
 refuses every further attempt it covers, without checking the password, until
 ``LOGIN_LOCKOUT_SECONDS`` have passed since the last failure. A correct password
 clears its username's count, not the address's, so signing in to one's own
@@ -18,7 +19,7 @@ signing in keeps working.
 
 import hashlib
 
-from contrib.ratelimit import client_ip
+from contrib.ratelimit import rate_key
 from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
@@ -28,7 +29,7 @@ from .login_views import LOCKED
 
 
 def _keys(request, username):
-    address = client_ip(request)
+    address = rate_key(request)
     by_username = hashlib.sha256(f"{username.casefold()}\0{address}".encode()).hexdigest()
     by_address = hashlib.sha256(address.encode()).hexdigest()
     return (
