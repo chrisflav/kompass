@@ -1,4 +1,5 @@
 from contrib.api.throttling import PASSWORD_THROTTLE
+from contrib.api.throttling import PUBLIC_FORM_THROTTLE
 from contrib.api.throttling import throttle_posts
 from contrib.forms import RequiredFieldsMixin
 from django.conf import settings
@@ -201,7 +202,9 @@ def render_echo_success(request, name):
     return render(request, "members/echo_success.html", {"name": name})
 
 
-@throttle_posts(PASSWORD_THROTTLE)
+# Only failed guesses count here: the steps of a correct echo or registration,
+# and sending the form again after a mistake in it, guess nothing.
+@throttle_posts(PASSWORD_THROTTLE, count=False)
 def echo(request):
     if request.method == "GET" and "key" not in request.GET:
         # invalid
@@ -227,12 +230,14 @@ def echo(request):
     try:
         member = Member.objects.get(echo_key=key)
     except Member.DoesNotExist:
+        PASSWORD_THROTTLE.record(request)
         return render_echo_failed(request, _("invalid"))
     # check if echo key is not expired
     if not member.may_echo(key):
         return render_echo_failed(request, _("expired"))
     # check password
     if password != member.echo_password:
+        PASSWORD_THROTTLE.record(request)
         return render_echo_wrong_password(request, key)
     if "save" in request.POST:
         form = MemberForm(request.POST, instance=member)
@@ -321,7 +326,7 @@ def render_register_failed(request, reason=""):
     return render(request, "members/register_failed.html", context)
 
 
-@throttle_posts(PASSWORD_THROTTLE)
+@throttle_posts(PASSWORD_THROTTLE, count=False)
 def register(request):
     if request.method == "GET" or (
         "password" not in request.POST and "waiter_key" not in request.POST
@@ -340,6 +345,7 @@ def register(request):
             pwd = RegistrationPassword.objects.get(password=request.POST["password"])
             group = pwd.group
         except RegistrationPassword.DoesNotExist:
+            PASSWORD_THROTTLE.record(request)
             return render_register_wrong_password(request)
     elif waiter_key:
         try:
@@ -347,6 +353,7 @@ def register(request):
             waiter = invitation.waiter
             group = invitation.group
         except InvitationToGroup.DoesNotExist:
+            PASSWORD_THROTTLE.record(request)
             return render_register_failed(request)
 
     # group must not be None
@@ -495,6 +502,7 @@ def render_register_waiting_list_success(request, membername):
     return render(request, "members/register_waiting_list_success.html", {"membername": membername})
 
 
+@throttle_posts(PUBLIC_FORM_THROTTLE)
 def register_waiting_list(request):
     if request.method == "GET":
         # ask to fill in form

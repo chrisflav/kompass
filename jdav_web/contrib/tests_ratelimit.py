@@ -9,22 +9,33 @@ with any other test, even across parallel processes on one memcached.
 
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import SimpleTestCase
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.translation import gettext
 from members.models import Group
 from members.models import RegistrationPassword
 
+from .api.throttling import ScopedThrottle
 from .ratelimit import client_ip
+from .ratelimit import rate_key
 
 
 def new_address():
     """An address no other test uses."""
     h = uuid.uuid4().hex
     return f"2001:db8:{h[0:4]}:{h[4:8]}:{h[8:12]}::1"
+
+
+def neighbour(address):
+    """Another address in the /64 of ``address``, as its host may use any of them."""
+    return address.replace("::1", "::ab:cd")
 
 
 def spoofed():
@@ -73,6 +84,73 @@ class ClientIpTestCase(SimpleTestCase):
         self.assertEqual(client_ip(self.request("")), "10.26.42.1")
 
 
+class RateKeyTestCase(SimpleTestCase):
+    def key(self, address):
+        return rate_key(RequestFactory().get("/", REMOTE_ADDR=address))
+
+    @override_settings(NUM_PROXIES=0)
+    def test_ipv4_is_counted_by_address(self):
+        self.assertEqual(self.key("203.0.113.9"), "203.0.113.9")
+        self.assertNotEqual(self.key("203.0.113.9"), self.key("203.0.113.10"))
+
+    @override_settings(NUM_PROXIES=0)
+    def test_ipv6_is_counted_by_its_64(self):
+        self.assertEqual(self.key("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::/64")
+        self.assertEqual(self.key("2001:db8:1:2:ffff::1"), "2001:db8:1:2::/64")
+        self.assertNotEqual(self.key("2001:db8:1:3::1"), "2001:db8:1:2::/64")
+
+    @override_settings(NUM_PROXIES=0)
+    def test_ipv4_mapped_ipv6_is_the_ipv4_address(self):
+        self.assertEqual(self.key("::ffff:203.0.113.9"), "203.0.113.9")
+
+    @override_settings(NUM_PROXIES=0)
+    def test_anything_else_is_counted_as_it_is(self):
+        self.assertEqual(self.key("unix-socket"), "unix-socket")
+        self.assertEqual(self.key(""), "")
+
+
+@override_settings(NUM_PROXIES=0)
+class FixedWindowTestCase(SimpleTestCase):
+    def request(self, address):
+        return RequestFactory().get("/", REMOTE_ADDR=address)
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="5/h")
+    def test_concurrent_requests_each_count(self):
+        throttle = ScopedThrottle("concurrency", "API_PASSWORD_THROTTLE_RATE")
+        address = new_address()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            allowed = list(
+                pool.map(lambda _: throttle.allow_request(self.request(address)), range(20))
+            )
+        self.assertEqual(allowed.count(True), 5)
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="2/m")
+    def test_the_next_window_starts_afresh(self):
+        throttle = ScopedThrottle("window", "API_PASSWORD_THROTTLE_RATE")
+        address = new_address()
+        with patch.object(throttle, "timer", return_value=600.0):
+            self.assertEqual(
+                [throttle.allow_request(self.request(address)) for _ in range(3)],
+                [True, True, False],
+            )
+        with patch.object(throttle, "timer", return_value=660.0):
+            self.assertTrue(throttle.allow_request(self.request(address)))
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="1/h")
+    def test_an_unavailable_cache_counts_nothing(self):
+        throttle = ScopedThrottle("unavailable", "API_PASSWORD_THROTTLE_RATE")
+        address = new_address()
+        with (
+            patch.object(cache, "add", return_value=False),
+            patch.object(cache, "incr", side_effect=ValueError),
+            patch.object(cache, "set"),
+            patch.object(cache, "get", return_value=None),
+        ):
+            for _ in range(3):
+                self.assertTrue(throttle.allow_request(self.request(address)))
+            self.assertFalse(throttle.exceeded(self.request(address)))
+
+
 def json_post(client, url, payload, **headers):
     return client.post(url, json.dumps(payload), content_type="application/json", **headers)
 
@@ -99,6 +177,14 @@ class ApiThrottleTestCase(TestCase):
         # A new made-up entry with every request used to be a new count.
         self.assertEqual(self.verify(attacker).status_code, 429)
         self.assertEqual(self.verify(attacker, password="letmein").status_code, 429)
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="3/h")
+    def test_a_new_address_in_the_same_64_does_not_reset_the_limit(self):
+        attacker = new_address()
+        for _ in range(3):
+            self.assertEqual(self.verify(attacker).status_code, 422)
+        r = self.verify(neighbour(attacker), password="letmein", spoof=False)
+        self.assertEqual(r.status_code, 429)
 
     @override_settings(API_PASSWORD_THROTTLE_RATE="3/h")
     def test_other_clients_keep_their_own_limit(self):
@@ -168,8 +254,10 @@ class PasswordPageThrottleTestCase(TestCase):
             r = self.client.post(url, {"password": "nope"}, **as_client(attacker))
             self.assertEqual(r.status_code, 200)
         r = self.client.post(url, {"password": "letmein"}, **as_client(attacker))
-        self.assertEqual(r.status_code, 429)
-        self.assertEqual(r["Content-Type"], "text/plain; charset=utf-8")
+        self.assertContains(
+            r, gettext("Too many attempts. Please wait a while and try again."), status_code=429
+        )
+        self.assertTemplateUsed(r, "general/too_many_requests.html")
         # Only a POST tries a password; the page itself still shows.
         self.assertEqual(self.client.get(url, **as_client(attacker)).status_code, 200)
         # And someone else still gets through.
@@ -184,3 +272,56 @@ class PasswordPageThrottleTestCase(TestCase):
             self.client.post(url, {"key": "guess", "password": "x"}, **as_client(attacker))
             r = self.client.post(url, {"key": "guess", "password": "x"}, **as_client(attacker))
             self.assertEqual(r.status_code, 429, name)
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="2/h")
+    def test_only_wrong_passwords_count_on_the_register_page(self):
+        address = new_address()
+        url = reverse("members:register")
+        # Every step of a registration, and every form sent again after a
+        # mistake in it, carries the right password: none of them count.
+        for _ in range(5):
+            r = self.client.post(url, {"password": "letmein"}, **as_client(address))
+            self.assertEqual(r.status_code, 200)
+            r = self.client.post(url, {"password": "letmein", "save": ""}, **as_client(address))
+            self.assertEqual(r.status_code, 200)
+        for _ in range(2):
+            self.client.post(url, {"password": "nope"}, **as_client(address))
+        r = self.client.post(url, {"password": "letmein"}, **as_client(address))
+        self.assertEqual(r.status_code, 429)
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="1/h")
+    def test_an_unknown_invitation_counts_on_the_register_page(self):
+        attacker = new_address()
+        url = reverse("members:register")
+        self.client.post(url, {"waiter_key": "guess"}, **as_client(attacker))
+        r = self.client.post(url, {"waiter_key": "guess"}, **as_client(attacker))
+        self.assertEqual(r.status_code, 429)
+
+
+@override_settings(NUM_PROXIES=1, API_PUBLIC_FORM_THROTTLE_RATE="1/h")
+class PublicFormPageThrottleTestCase(TestCase):
+    """The Django twins of the public forms share the API's count."""
+
+    def test_the_public_form_pages_are_limited(self):
+        pages = {
+            "members:register_waiting_list": {"save": ""},
+            "ludwigsburgalpin:index": {},
+            "mailer:unsubscribe": {"post": "1", "email": "nobody@example.org"},
+        }
+        for name, data in pages.items():
+            attacker = new_address()
+            url = reverse(name)
+            r = self.client.post(url, data, **as_client(attacker))
+            self.assertEqual(r.status_code, 200, name)
+            r = self.client.post(url, data, **as_client(attacker))
+            self.assertEqual(r.status_code, 429, name)
+            # Only a POST counts; the page itself still shows.
+            self.assertEqual(self.client.get(url, **as_client(attacker)).status_code, 200, name)
+
+    def test_the_api_and_the_page_share_the_count(self):
+        attacker = new_address()
+        json_post(self.client, "/api/members/public/waiting-list", {}, **as_client(attacker))
+        r = self.client.post(
+            reverse("members:register_waiting_list"), {"save": ""}, **as_client(attacker)
+        )
+        self.assertEqual(r.status_code, 429)
