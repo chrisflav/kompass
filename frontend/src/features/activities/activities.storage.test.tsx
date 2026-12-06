@@ -51,7 +51,9 @@ function excursionReturns() {
         {
           id: 1,
           comments: "",
-          member: { id: 42, name: "Anna Ärmel", birth_date: "2012-02-20", age: 14 },
+          member: { id: 42, name: "Anna Ärmel" },
+          birth_date: "2012-02-20",
+          age: 14,
           age_at_excursion: 13,
           may_view_member: true,
         },

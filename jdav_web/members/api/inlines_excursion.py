@@ -19,6 +19,7 @@ All routes are mounted under ``/api/members`` (a second router on that prefix).
 Static path segments precede single-segment ``/{id}`` routes to avoid shadowing.
 """
 
+from datetime import date
 from datetime import datetime
 from decimal import Decimal
 
@@ -40,7 +41,7 @@ from ninja import ModelSchema
 from ninja import Router
 from ninja import Schema
 
-from .schemas import MemberBrief
+from .schemas import MemberRef
 
 router = Router()
 
@@ -51,14 +52,21 @@ router = Router()
 class ExcursionParticipantOut(ModelSchema):
     """A member-on-list row (participant / note-list entry) with its member.
 
-    ``age_at_excursion`` is the member's age on the excursion's first day (null
-    for note-list entries and members without a birth date). ``may_view_member``
-    says whether the requesting user may open the member's own record, which
-    seeing the list does not imply: see :func:`_with_viewer_context`.
+    The member is named by :class:`MemberRef` only, like the admin inline's
+    member select. ``may_view_member`` says whether the requesting user may
+    open the member's own record, which seeing the list does not imply: see
+    :func:`_with_viewer_context`. The member's personal data is filled in only
+    when it is true, and null otherwise:
+
+    * ``birth_date`` and ``age``, the member's age today;
+    * ``age_at_excursion``, the age on the excursion's first day (also null for
+      note-list entries and members without a birth date).
     """
 
     id: int
-    member: MemberBrief
+    member: MemberRef
+    birth_date: date | None = None
+    age: int | None = None
     age_at_excursion: int | None = None
     may_view_member: bool = False
 
@@ -191,7 +199,9 @@ def _with_viewer_context(request, parent, participants):
     gated on the member ACL, so a youth leader may well list a participant from
     another group whose record they cannot open. The record is looked up the way
     the member detail route does (``Member.objects``, confirmed members only), so
-    a link is offered exactly when it resolves. One query covers the whole list.
+    a link is offered exactly when it resolves, and the member's birth date and
+    age are shown exactly when the record could be opened to read them. One
+    query covers the whole list.
     """
     participants = list(participants)
     viewable = Member.objects.filter(pk__in={p.member_id for p in participants})
@@ -202,15 +212,19 @@ def _with_viewer_context(request, parent, participants):
     start = timezone.localtime(parent.date) if isinstance(parent, Freizeit) else None
     for participant in participants:
         member = participant.member
-        if start and member.birth_date:
-            participant.age_at_excursion = member.age_at(start)
         participant.may_view_member = participant.member_id in viewable_ids
+        if not participant.may_view_member or not member.birth_date:
+            continue
+        participant.birth_date = member.birth_date
+        participant.age = member.age()
+        if start:
+            participant.age_at_excursion = member.age_at(start)
     return participants
 
 
 def _participant_rows(request, parent):
-    """A parent's participant rows, with their members and groups prefetched."""
-    rows = parent.membersonlist.select_related("member").prefetch_related("member__group")
+    """A parent's participant rows, with their members joined."""
+    rows = parent.membersonlist.select_related("member")
     return _with_viewer_context(request, parent, rows)
 
 

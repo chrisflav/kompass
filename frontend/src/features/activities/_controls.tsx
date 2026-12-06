@@ -225,8 +225,8 @@ export function ParticipantsInline({
       member_id: r.member.id,
       member_name: r.member.name,
       comments: r.comments ?? "",
-      age: r.age_at_excursion ?? r.member.age,
-      birth_date: r.member.birth_date,
+      age: r.age_at_excursion ?? r.age,
+      birth_date: r.birth_date,
       may_view_member: r.may_view_member,
     } as ParticipantData,
   }));
