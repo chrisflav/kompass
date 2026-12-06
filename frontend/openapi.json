@@ -1729,7 +1729,7 @@
             }
           }
         },
-        "description": "Ask a member to (re-)upload their signed registration form.\n\nMirrors ``MemberUnconfirmedAdmin.request_registration_form_view``: generates\nthe upload key and mails the person the link to the upload page.",
+        "description": "Ask a member to (re-)upload their signed registration form.\n\nMirrors ``MemberUnconfirmedAdmin.request_registration_form_view``: generates\nthe upload key and mails the person the link to the upload page. Works on\nan unconfirmed registration, authorized like the admin's button, and on a\nconfirmed member, authorized like any change to that member.",
         "tags": [
           "members"
         ],

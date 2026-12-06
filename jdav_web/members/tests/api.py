@@ -569,6 +569,43 @@ class MembersApiTestCase(TestCase):
         r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(self.owner_user))
         self.assertEqual(r.status_code, 403)
 
+    def test_request_registration_form_for_registration(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_unconfirmed("Uploader")
+        r = self.client.post(
+            "/api/members/{}/request-registration-form".format(reg.pk), **self.auth(manager)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        reg.refresh_from_db()
+        self.assertTrue(reg.upload_registration_form_key)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_request_registration_form_for_registration_forbidden_without_permission(self):
+        reg = self.make_unconfirmed("Guarded")
+        r = self.client.post(
+            "/api/members/{}/request-registration-form".format(reg.pk),
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 403)
+        reg.refresh_from_db()
+        self.assertFalse(reg.upload_registration_form_key)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_request_registration_form_for_member_needs_member_permission(self):
+        # Managing registrations does not reach confirmed members.
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        r = self.client.post(
+            "/api/members/{}/request-registration-form".format(self.other.pk),
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_request_registration_form_unknown_member(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        r = self.client.post("/api/members/999999/request-registration-form", **self.auth(manager))
+        self.assertEqual(r.status_code, 404)
+
     def test_demote_to_waiter_success(self):
         from members.models import MemberWaitingList
 
