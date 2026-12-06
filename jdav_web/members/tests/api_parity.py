@@ -197,11 +197,39 @@ class MembersApiParityTestCase(TestCase):
             approved=True,
         )
         self.assertEqual(r.status_code, 403)
-        approver = grant(self.owner_user, "manage_approval_excursion")
+        approver = grant(self.owner_user, "manage_approval_excursion", "view_approval_excursion")
         r = self.patch("/api/members/excursions/{}".format(excursion.pk), approver, approved=True)
         self.assertEqual(r.status_code, 200, r.content)
         excursion.refresh_from_db()
         self.assertTrue(excursion.approved)
+
+    def test_excursion_approval_write_requires_view_permission(self):
+        # The admin hid approved/approval_comments without view_approval_excursion,
+        # so a manager who cannot view them must not change them either.
+        excursion = self.make_excursion(leader=self.owner)
+        manager = grant(self.owner_user, "manage_approval_excursion")
+        url = "/api/members/excursions/{}".format(excursion.pk)
+        for field, value in (("approved", True), ("approval_comments", "ok")):
+            r = self.patch(url, manager, **{field: value})
+            self.assertEqual(r.status_code, 403, field)
+        excursion.refresh_from_db()
+        self.assertIsNone(excursion.approved)
+        self.assertEqual(excursion.approval_comments, "")
+        # The extra youth leader count has no view permission in the admin.
+        r = self.patch(url, manager, approved_extra_youth_leader_count=2)
+        self.assertEqual(r.status_code, 200, r.content)
+        excursion.refresh_from_db()
+        self.assertEqual(excursion.approved_extra_youth_leader_count, 2)
+
+    def test_excursion_approval_write_requires_manage_permission(self):
+        excursion = self.make_excursion(leader=self.owner)
+        viewer = grant(self.owner_user, "view_approval_excursion")
+        url = "/api/members/excursions/{}".format(excursion.pk)
+        for field, value in (("approved", True), ("approval_comments", "ok")):
+            r = self.patch(url, viewer, **{field: value})
+            self.assertEqual(r.status_code, 403, field)
+        excursion.refresh_from_db()
+        self.assertIsNone(excursion.approved)
 
     # --- note-list PATCH --------------------------------------------------
 
