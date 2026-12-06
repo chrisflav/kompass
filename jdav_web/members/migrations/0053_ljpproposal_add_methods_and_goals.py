@@ -36,7 +36,7 @@ class Migration(migrations.Migration):
             field=models.TextField(
                 blank=True,
                 default="",
-                help_text="Which mountain sports skills and knowledge should the participants gain, e.g. belaying, rope work, tour planning or dealing with risks, and at what level?",
+                help_text="Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?",
                 verbose_name="Alpine sports goals",
             ),
         ),

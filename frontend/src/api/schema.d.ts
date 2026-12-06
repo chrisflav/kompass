@@ -6709,7 +6709,7 @@ export interface components {
             pedagogical_goals: string | null;
             /**
              * Alpine sports goals
-             * @description Which mountain sports skills and knowledge should the participants gain, e.g. belaying, rope work, tour planning or dealing with risks, and at what level?
+             * @description Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?
              * @default
              */
             alpine_goals: string | null;
