@@ -151,6 +151,12 @@ Der Aufbau des Profils ist im Detail in <a class="reference internal" href="memb
 </ul>
 <p>Diese und allen weiteren Informationen in deinem Profil solltest du immer aktuell halten.</p>
 </section>
+<section id="kein-zugang-zu-kompass">
+<h2>Kein Zugang zu Kompass<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kein-zugang-zu-kompass" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#kein-zugang-zu-kompass'">¶</a></h2>
+<p>Anmelden dürfen sich im Kompass nur Konten mit <em>Kompass-Zugang</em>. Hat dein Konto keinen, zeigt
+Kompass nach der Anmeldung „Kein Zugang zu Kompass“ und meldet dich wieder ab. Wende dich dann an
+die Administration deiner Sektion: sie kann den Kompass-Zugang in der Benutzerverwaltung vergeben.</p>
+</section>
 <section id="zwei-faktor-authentifizierung">
 <span id="user-manual-two-factor"></span><h2>Zwei-Faktor-Authentifizierung<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#zwei-faktor-authentifizierung" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#zwei-faktor-authentifizierung'">¶</a></h2>
 <p>Mit einem zweiten Faktor ist dein Konto auch dann geschützt, wenn jemand dein Passwort kennt:
@@ -243,6 +249,7 @@ die Zwei-Faktor-Authentifizierung, nicht Kompass.</p>
 <ul>
 <li><a :data-current="activeSection === '#aufbau-des-profils'" class="reference internal" href="#aufbau-des-profils">Aufbau des Profils</a></li>
 <li><a :data-current="activeSection === '#mein-profil-bearbeiten'" class="reference internal" href="#mein-profil-bearbeiten">Mein Profil bearbeiten</a></li>
+<li><a :data-current="activeSection === '#kein-zugang-zu-kompass'" class="reference internal" href="#kein-zugang-zu-kompass">Kein Zugang zu Kompass</a></li>
 <li><a :data-current="activeSection === '#zwei-faktor-authentifizierung'" class="reference internal" href="#zwei-faktor-authentifizierung">Zwei-Faktor-Authentifizierung</a></li>
 </ul>
 </div>
