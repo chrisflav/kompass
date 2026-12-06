@@ -4,6 +4,8 @@ from datetime import datetime
 from contrib.media import media_path
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
+from contrib.tex import tex_escape
+from contrib.tex import TexSafe
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
@@ -410,10 +412,14 @@ class Freizeit(CommonModel):
                 if activity not in activities:
                     continue
                 skills[activity].append(value)
-                qualities.append("\\textit{{{}:}} {}".format(activity, value))
+                qualities.append(
+                    "\\textit{{{}:}} {}".format(tex_escape(activity), tex_escape(value))
+                )
             people.append(
                 dict(
-                    name=m.name, qualities=", ".join(qualities), comments=memberonlist.comments_tex
+                    name=m.name,
+                    qualities=TexSafe(", ".join(qualities)),
+                    comments=memberonlist.comments_tex,
                 )
             )
 

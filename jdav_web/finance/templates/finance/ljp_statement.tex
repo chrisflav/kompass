@@ -10,10 +10,10 @@
 % DESCRIPTION TABLE
 \begin{table}[H]
     \begin{tabular}{ll}
-        Aktivität: & {{ excursion.name|esc_all }} \\
-        Ordnungsnummer & {{ excursion.code|esc_all }} \\
-        Ort / Stützpunkt: & {{ excursion.place|esc_all }} \\
-        Zeitraum: & {{ excursion.time_period_str|esc_all }} \\
+        Aktivität: & {{ excursion.name }} \\
+        Ordnungsnummer & {{ excursion.code }} \\
+        Ort / Stützpunkt: & {{ excursion.place }} \\
+        Zeitraum: & {{ excursion.time_period_str }} \\
     \end{tabular}
 \end{table}
 
@@ -37,9 +37,9 @@
     {% if all_bills %}
         {% for bill in all_bills %}
         {% if total_allowance > 0 %}
-        {{ forloop.counter|plus:1 }}. & {{ bill.short_description|esc_all }} & {{ bill.explanation|esc_all }} & {{ bill.amount }} € \\
+        {{ forloop.counter|plus:1 }}. & {{ bill.short_description }} & {{ bill.explanation }} & {{ bill.amount }} € \\
         {% else %}
-        {{ forloop.counter }}. & {{ bill.short_description|esc_all }} & {{ bill.explanation|esc_all }} & {{ bill.amount }} € \\
+        {{ forloop.counter }}. & {{ bill.short_description }} & {{ bill.explanation }} & {{ bill.amount }} € \\
         {% endif %}
         {% endfor %}
     {% endif %}
@@ -70,9 +70,9 @@
 % DESCRIPTION TABLE
 \begin{table}[H]
     \begin{tabular}{ll}
-        Aktivität: & {{ excursion.name|esc_all }} \\
-        Ordnungsnummer & {{ excursion.code|esc_all }} \\
-        Zeitraum: & {{ excursion.time_period_str|esc_all }} \\
+        Aktivität: & {{ excursion.name }} \\
+        Ordnungsnummer & {{ excursion.code }} \\
+        Zeitraum: & {{ excursion.time_period_str }} \\
     \end{tabular}
 \end{table}
 
@@ -89,7 +89,7 @@
         \textbf{Nr.} & \textbf{Name} & \textbf{Betrag pro Person} & \textbf{Gesamtbetrag} \\
         \midrule
         {% for allowance_member in allowance_to %}
-        {{ forloop.counter }}. & {{ allowance_member.name|esc_all }} & {{ allowance_per_yl }} € & {{ allowance_per_yl }} € \\
+        {{ forloop.counter }}. & {{ allowance_member.name }} & {{ allowance_per_yl }} € & {{ allowance_per_yl }} € \\
         {% endfor %}
         \midrule
         \multicolumn{3}{l}{\textbf{Gesamtsumme Aufwandsentschädigungen}} & \textbf{ {{ total_allowance }} }€\\

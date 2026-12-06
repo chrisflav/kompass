@@ -1,7 +1,7 @@
 {% extends "members/tex_base.tex" %}
 {% load static common tex_extras %}
 
-{% block title %}{{ memberlist.title|esc_all }}{% endblock %}
+{% block title %}{{ memberlist.title }}{% endblock %}
 {% block contact %}{% endblock %}
 
 {% block content %}
@@ -11,7 +11,7 @@
     \textbf{Name} & \textbf{Kommentare} \\
     \midrule
     {% for m in memberlist.membersonlist.all %}
-        {{ m.member.name|esc_all }} & {{ m.comments_tex|esc_all }}  \\
+        {{ m.member.name }} & {{ m.comments_tex }}  \\
     {% endfor %}
     \bottomrule
 \end{tabularx}

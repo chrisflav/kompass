@@ -10,6 +10,7 @@ from contrib.admin import extra_button
 from contrib.admin import ExtraButtonsMixin
 from contrib.media import ensure_media_dir
 from contrib.media import serve_media
+from contrib.tex import TexSafe
 from django import forms
 from django.conf import settings
 from django.contrib import admin
@@ -1506,7 +1507,8 @@ class GroupAdmin(admin.ModelAdmin):
             "member_range": range(n_members),
             "dates": mondays_until_nth(n_weeks),
             "weekdays": [long for i, long in WEEKDAYS],
-            "header_text": settings.GROUP_CHECKLIST_TEXT,
+            # LaTeX on purpose, from the configuration rather than a user
+            "header_text": TexSafe(settings.GROUP_CHECKLIST_TEXT),
         }
         return render_tex("Gruppen-Checkliste", "members/group_checklist.tex", context)
 
