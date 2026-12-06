@@ -464,6 +464,21 @@ describe("finance — Buchungen", () => {
     // The reference doubles as the page's breadcrumb title.
     expect(await screen.findAllByText("Fahrtkosten")).toHaveLength(2);
     expect(screen.getByText("Mila Nowak")).toBeInTheDocument();
+    expect(screen.getByText("EPC-QR (Code)")).toBeInTheDocument();
+    expect(screen.getByText("T-20")).toBeInTheDocument();
+  });
+
+  it("leaves out the EPC payload when the bank details are withheld", async () => {
+    // Without ``process_statementsubmitted`` the API returns no IBAN and no
+    // code: the admin showed bank details only on the payout view.
+    server.use(
+      http.get(api("/api/finance/transactions/20"), () =>
+        HttpResponse.json({ ...TRANSACTION, code: null, iban: null }),
+      ),
+    );
+    renderRoute("/kompass/finance/transactions/20");
+    expect(await screen.findByText("Mila Nowak")).toBeInTheDocument();
+    expect(screen.queryByText("EPC-QR (Code)")).not.toBeInTheDocument();
   });
 });
 

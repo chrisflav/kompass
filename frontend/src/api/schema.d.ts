@@ -5768,7 +5768,7 @@ export interface components {
         TrainingOut: {
             /** Id */
             id: number;
-            member: components["schemas"]["MemberBrief"];
+            member: components["schemas"]["MemberRef"];
             /** Category */
             category: string;
             /** Category Id */
@@ -6798,7 +6798,7 @@ export interface components {
             confirmed: boolean;
             /** Excursion Id */
             excursion_id?: number | null;
-            created_by?: components["schemas"]["MemberBrief"] | null;
+            created_by?: components["schemas"]["MemberRef"] | null;
             /** Total */
             total: number;
             /** Total Pretty */
@@ -6827,7 +6827,7 @@ export interface components {
             refunded: boolean;
             /** Statement Id */
             statement_id: number;
-            paid_by?: components["schemas"]["MemberBrief"] | null;
+            paid_by?: components["schemas"]["MemberRef"] | null;
             /** Proof Url */
             proof_url?: string | null;
             /** Has Proof */
@@ -6861,16 +6861,16 @@ export interface components {
              */
             transaction_issues: components["schemas"]["TransactionIssueOut"][];
             excursion?: components["schemas"]["ExcursionBrief"] | null;
-            created_by?: components["schemas"]["MemberBrief"] | null;
-            submitted_by?: components["schemas"]["MemberBrief"] | null;
-            confirmed_by?: components["schemas"]["MemberBrief"] | null;
-            subsidy_to?: components["schemas"]["MemberBrief"] | null;
-            ljp_to?: components["schemas"]["MemberBrief"] | null;
+            created_by?: components["schemas"]["MemberRef"] | null;
+            submitted_by?: components["schemas"]["MemberRef"] | null;
+            confirmed_by?: components["schemas"]["MemberRef"] | null;
+            subsidy_to?: components["schemas"]["MemberRef"] | null;
+            ljp_to?: components["schemas"]["MemberRef"] | null;
             /**
              * Allowance To
              * @default []
              */
-            allowance_to: components["schemas"]["MemberBrief"][];
+            allowance_to: components["schemas"]["MemberRef"][];
             /** Night Cost */
             night_cost: number;
             /**
@@ -6955,7 +6955,7 @@ export interface components {
          *     review screen.
          */
         TransactionIssueOut: {
-            member: components["schemas"]["MemberBrief"];
+            member: components["schemas"]["MemberRef"];
             /** Current */
             current: number;
             /** Target */
@@ -7011,7 +7011,7 @@ export interface components {
         TransferPartyOut: {
             /** Kind */
             kind: string;
-            member?: components["schemas"]["MemberBrief"] | null;
+            member?: components["schemas"]["MemberRef"] | null;
         };
         /**
          * StatementCreate
@@ -7188,7 +7188,7 @@ export interface components {
             amount: number;
             /** Statement Id */
             statement_id: number;
-            paid_by?: components["schemas"]["MemberBrief"] | null;
+            paid_by?: components["schemas"]["MemberRef"] | null;
             /** Proof Url */
             proof_url?: string | null;
             /** Has Proof */
@@ -7266,9 +7266,9 @@ export interface components {
             confirmed_date?: string | null;
             /** Statement Id */
             statement_id: number;
-            member: components["schemas"]["MemberBrief"];
+            member: components["schemas"]["MemberRef"];
             ledger?: components["schemas"]["LedgerBrief"] | null;
-            confirmed_by?: components["schemas"]["MemberBrief"] | null;
+            confirmed_by?: components["schemas"]["MemberRef"] | null;
             /** Reference */
             reference: string;
         };
@@ -7284,16 +7284,13 @@ export interface components {
             confirmed_date?: string | null;
             /** Statement Id */
             statement_id: number;
-            member: components["schemas"]["MemberBrief"];
+            member: components["schemas"]["MemberRef"];
             ledger?: components["schemas"]["LedgerBrief"] | null;
-            confirmed_by?: components["schemas"]["MemberBrief"] | null;
+            confirmed_by?: components["schemas"]["MemberRef"] | null;
             /** Code */
-            code: string;
-            /**
-             * Iban
-             * @default
-             */
-            iban: string;
+            code?: string | null;
+            /** Iban */
+            iban?: string | null;
             /**
              * Iban Valid
              * @default false
@@ -7458,18 +7455,18 @@ export interface components {
              * Eligible
              * @default []
              */
-            eligible: components["schemas"]["MemberBrief"][];
+            eligible: components["schemas"]["MemberRef"][];
             /**
              * Signed By
              * @default []
              */
-            signed_by: components["schemas"]["MemberBrief"][];
+            signed_by: components["schemas"]["MemberRef"][];
             /**
              * Excluded
              * @default []
              */
             excluded: components["schemas"]["ExclusionOut"][];
-            overridden_by?: components["schemas"]["MemberBrief"] | null;
+            overridden_by?: components["schemas"]["MemberRef"] | null;
             /**
              * Override Reason
              * @default
@@ -7481,7 +7478,7 @@ export interface components {
          * @description One person a forbid (or the permission check) removed from a constraint.
          */
         ExclusionOut: {
-            member?: components["schemas"]["MemberBrief"] | null;
+            member?: components["schemas"]["MemberRef"] | null;
             /** Forbid */
             forbid: string;
         };
@@ -7490,7 +7487,7 @@ export interface components {
          * @description One signature on a statement.
          */
         SignatureOut: {
-            member?: components["schemas"]["MemberBrief"] | null;
+            member?: components["schemas"]["MemberRef"] | null;
             /**
              * At
              * Format: date-time
@@ -7600,7 +7597,7 @@ export interface components {
             /** Forwards */
             forwards: string[];
             /** To Members */
-            to_members: components["schemas"]["MemberBrief"][];
+            to_members: components["schemas"]["MemberRef"][];
             /** To Groups */
             to_groups: components["schemas"]["GroupBrief"][];
             /** Allowed Senders */
@@ -7678,14 +7675,14 @@ export interface components {
             id: number;
             /** Recipients */
             recipients: string;
-            created_by?: components["schemas"]["MemberBrief"] | null;
+            created_by?: components["schemas"]["MemberRef"] | null;
             to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
             /** To Groups */
             to_groups: components["schemas"]["GroupBrief"][];
             /** To Members */
-            to_members: components["schemas"]["MemberBrief"][];
+            to_members: components["schemas"]["MemberRef"][];
             /** Reply To */
-            reply_to: components["schemas"]["MemberBrief"][];
+            reply_to: components["schemas"]["MemberRef"][];
             /** Reply To Email Address */
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
@@ -9214,7 +9211,7 @@ export interface components {
             /** Post Id */
             post_id: number;
             /** Members */
-            members: components["schemas"]["MemberBrief"][];
+            members: components["schemas"]["MemberRef"][];
             /**
              * Description
              * @default
@@ -9502,12 +9499,12 @@ export interface components {
              * Format: date-time
              */
             created: string;
-            submitted_by?: components["schemas"]["MemberBrief"] | null;
+            submitted_by?: components["schemas"]["MemberRef"] | null;
             /** Has Context */
             has_context: boolean;
             /** Resolved At */
             resolved_at?: string | null;
-            resolved_by?: components["schemas"]["MemberBrief"] | null;
+            resolved_by?: components["schemas"]["MemberRef"] | null;
             /** Responses */
             responses: components["schemas"]["FeedbackResponseOut"][];
             /** Can Respond */
@@ -9568,7 +9565,7 @@ export interface components {
              * Format: date-time
              */
             created: string;
-            submitted_by?: components["schemas"]["MemberBrief"] | null;
+            submitted_by?: components["schemas"]["MemberRef"] | null;
             /** Has Context */
             has_context: boolean;
             /** Resolved At */

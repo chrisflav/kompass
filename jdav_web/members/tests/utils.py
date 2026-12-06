@@ -225,3 +225,23 @@ def cleanup_excursion(excursion):
     """
     excursion.membersonlist.all().delete()
     excursion.jugendleiter.all().delete()
+
+
+def embedded_member_fields(body, *members):
+    """Every key besides ``id``/``name`` on an object in ``body`` naming one of ``members``.
+
+    Walks a JSON response; an object names a member when its ``id`` and
+    ``name`` are that member's — the ``MemberRef`` shape. An empty result means
+    the response names those members and says nothing else about them.
+    """
+    names = {member.pk: member.name for member in members}
+    found = set()
+    if isinstance(body, dict):
+        if "id" in body and names.get(body["id"], object()) == body.get("name"):
+            found |= set(body) - {"id", "name"}
+        for value in body.values():
+            found |= embedded_member_fields(value, *members)
+    elif isinstance(body, list):
+        for value in body:
+            found |= embedded_member_fields(value, *members)
+    return found

@@ -558,6 +558,12 @@ class StartpageApiTestCase(TestCase):
         )
         self.assertEqual(fetched.status_code, 200, fetched.content)
         self.assertEqual(fetched.json()["tag"], "gipfel")
+        # The admin's inline is a select of names; ``view_post`` gives no
+        # access to the contact data of the people credited.
+        self.assertEqual(
+            fetched.json()["members"],
+            [{"id": self.plain_member.pk, "name": self.plain_member.name}],
+        )
 
     def test_update_member_on_post_replaces_members(self):
         mop = self._member_on_post()

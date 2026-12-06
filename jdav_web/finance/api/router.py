@@ -262,7 +262,6 @@ def list_statements(request):
             "bill_set",
             # A submitted statement's total is read off its frozen rows.
             "obligation_set",
-            "created_by__group",
             "excursion__jugendleiter",
             "excursion__membersonlist__member",
             "excursion__ljpproposal__intervention_set",
@@ -280,7 +279,7 @@ def _statement_detail():
     """Statements with what :class:`StatementOut` resolves loaded in bulk.
 
     The figures read the bills, transactions and excursion over and over, and
-    every bill and transaction names its members as :class:`MemberBrief` s.
+    every bill and transaction names its members.
     """
     return Statement.objects.select_related(
         "created_by", "submitted_by", "confirmed_by", "excursion", "excursion__ljpproposal"
@@ -288,9 +287,6 @@ def _statement_detail():
         Prefetch("bill_set", queryset=bills()),
         Prefetch("transaction_set", queryset=transactions()),
         "obligation_set",
-        "created_by__group",
-        "submitted_by__group",
-        "confirmed_by__group",
         "excursion__groups__leiters",
         Prefetch("excursion__jugendleiter", queryset=Member.objects.prefetch_related("group")),
         Prefetch(

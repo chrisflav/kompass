@@ -14,12 +14,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import prefetch_related_objects
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from members.api.schemas import ExcursionBrief
-from members.api.schemas import MemberBrief
+from members.api.schemas import may_view_field
+from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema
 
@@ -38,7 +38,7 @@ class TransactionIssueOut(Schema):
     review screen.
     """
 
-    member: MemberBrief
+    member: MemberRef
     current: float
     target: float
     difference: float
@@ -53,7 +53,7 @@ class TransferPartyOut(Schema):
     """
 
     kind: str
-    member: MemberBrief | None = None
+    member: MemberRef | None = None
 
 
 class TransferOut(Schema):
@@ -79,18 +79,16 @@ class TransferOut(Schema):
 
 
 def bills():
-    """Bills with their payer and the payer's groups for :class:`MemberBrief`."""
-    return Bill.objects.select_related("paid_by").prefetch_related("paid_by__group")
+    """Bills with their payer, named by :class:`MemberRef`."""
+    return Bill.objects.select_related("paid_by")
 
 
 def transactions():
     """Transactions with what :class:`TransactionOut` resolves loaded in bulk.
 
-    Recipient and confirmer are :class:`MemberBrief` s, each with its groups.
+    Recipient and confirmer are named by :class:`MemberRef`.
     """
-    return Transaction.objects.select_related("member", "ledger", "confirmed_by").prefetch_related(
-        "member__group", "confirmed_by__group"
-    )
+    return Transaction.objects.select_related("member", "ledger", "confirmed_by")
 
 
 class BillBrief(ModelSchema):
@@ -99,7 +97,7 @@ class BillBrief(ModelSchema):
     costs_covered: bool
     refunded: bool
     statement_id: int
-    paid_by: MemberBrief | None = None
+    paid_by: MemberRef | None = None
     # Proof info is carried on the brief (not just ``BillOut``) so the statement
     # flow can flag bills without a receipt and the review screen can show the
     # evidence without fetching every bill individually.
@@ -125,7 +123,7 @@ class BillOut(ModelSchema):
     id: int
     amount: float
     statement_id: int
-    paid_by: MemberBrief | None = None
+    paid_by: MemberRef | None = None
     proof_url: str | None = None
     has_proof: bool
 
@@ -153,7 +151,7 @@ class StatementBrief(ModelSchema):
     submitted: bool
     confirmed: bool
     excursion_id: int | None = None
-    created_by: MemberBrief | None = None
+    created_by: MemberRef | None = None
     total: float
     total_pretty: str
 
@@ -185,17 +183,17 @@ class StatementOut(ModelSchema):
     validity_display: str
     transaction_issues: list[TransactionIssueOut] = []
     excursion: ExcursionBrief | None = None
-    created_by: MemberBrief | None = None
-    submitted_by: MemberBrief | None = None
-    confirmed_by: MemberBrief | None = None
+    created_by: MemberRef | None = None
+    submitted_by: MemberRef | None = None
+    confirmed_by: MemberRef | None = None
     # The three party-valued answers, resolved to people. They are a *reading*
     # of ``inputs``, not fields: the record view and the excursion's finance
     # overview narrate the Heidelberg payout and name its recipients, and the
     # answers they name are the ones the section's rules asked for. Writing one
     # is ``PATCH`` with ``inputs``, which checks it against its declaration.
-    subsidy_to: MemberBrief | None = None
-    ljp_to: MemberBrief | None = None
-    allowance_to: list[MemberBrief] = []
+    subsidy_to: MemberRef | None = None
+    ljp_to: MemberRef | None = None
+    allowance_to: list[MemberRef] = []
     night_cost: float
     bills: list[BillBrief] = []
     # The payout, as the rules resolved it. Every money figure below is a
@@ -252,10 +250,7 @@ class StatementOut(ModelSchema):
 
     @staticmethod
     def resolve_transaction_issues(obj):
-        issues = obj.transaction_issues
-        # Each issue names its member as a MemberBrief, with groups.
-        prefetch_related_objects([issue.member for issue in issues], "group")
-        return issues
+        return obj.transaction_issues
 
     @staticmethod
     def resolve_allowance_to(obj):
@@ -271,15 +266,7 @@ class StatementOut(ModelSchema):
 
     @staticmethod
     def resolve_transfers(obj):
-        transfers = obj.transfer_payload()
-        members = [
-            party["member"]
-            for transfer in transfers
-            for party in (transfer["source"], transfer["destination"])
-            if party["member"] is not None
-        ]
-        prefetch_related_objects(members, "group")
-        return transfers
+        return obj.transfer_payload()
 
 
 class TransactionBrief(ModelSchema):
@@ -288,9 +275,9 @@ class TransactionBrief(ModelSchema):
     confirmed: bool
     confirmed_date: datetime | None = None
     statement_id: int
-    member: MemberBrief
+    member: MemberRef
     ledger: LedgerBrief | None = None
-    confirmed_by: MemberBrief | None = None
+    confirmed_by: MemberRef | None = None
 
     class Meta:
         model = Transaction
@@ -303,15 +290,18 @@ class TransactionOut(ModelSchema):
     confirmed: bool
     confirmed_date: datetime | None = None
     statement_id: int
-    member: MemberBrief
+    member: MemberRef
     ledger: LedgerBrief | None = None
-    confirmed_by: MemberBrief | None = None
-    code: str
+    confirmed_by: MemberRef | None = None
     # The payout screen lists the account each transfer goes to and renders
-    # ``code`` as an EPC-QR, mirroring the admin's confirm view. The IBAN rides
-    # on the transaction rather than on ``MemberBrief`` (which is embedded all
-    # over the API) so bank details stay scoped to this screen's payload.
-    iban: str = ""
+    # ``code`` (the EPC-QR payload, which carries the IBAN) as a QR code,
+    # mirroring the admin's confirm view. That view is the only place the admin
+    # shows bank details, and it is gated on ``process_statementsubmitted``
+    # (``StatementAdmin.overview_view``, ``admin/confirmed_statement.html``), so
+    # both are null for anyone else. ``iban_valid`` is a flag the admin shows to
+    # every statement viewer (``submit_statement.html``), so it stays.
+    code: str | None = None
+    iban: str | None = None
     iban_valid: bool = False
 
     class Meta:
@@ -319,11 +309,15 @@ class TransactionOut(ModelSchema):
         fields = ["reference"]
 
     @staticmethod
-    def resolve_code(obj) -> str:
+    def resolve_code(obj, context) -> str | None:
+        if not may_view_field(context, "finance.process_statementsubmitted"):
+            return None
         return obj.code()
 
     @staticmethod
-    def resolve_iban(obj) -> str:
+    def resolve_iban(obj, context) -> str | None:
+        if not may_view_field(context, "finance.process_statementsubmitted"):
+            return None
         return obj.member.iban or ""
 
     @staticmethod
@@ -547,7 +541,7 @@ class PreflightOut(Schema):
 class ExclusionOut(Schema):
     """One person a forbid (or the permission check) removed from a constraint."""
 
-    member: MemberBrief | None = None
+    member: MemberRef | None = None
     forbid: str
 
 
@@ -568,17 +562,17 @@ class ApprovalConstraintOut(Schema):
     open: bool
     missing: int
     state_display: str
-    eligible: list[MemberBrief] = []
-    signed_by: list[MemberBrief] = []
+    eligible: list[MemberRef] = []
+    signed_by: list[MemberRef] = []
     excluded: list[ExclusionOut] = []
-    overridden_by: MemberBrief | None = None
+    overridden_by: MemberRef | None = None
     override_reason: str = ""
 
 
 class SignatureOut(Schema):
     """One signature on a statement."""
 
-    member: MemberBrief | None = None
+    member: MemberRef | None = None
     at: datetime
     note: str = ""
 

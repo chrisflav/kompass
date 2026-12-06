@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
@@ -190,7 +190,16 @@ export function TransactionDetailPage() {
                 "Abrechnung",
                 <Link to={`/kompass/finance/statements/${tx.statement_id}`}>#{tx.statement_id}</Link>,
               ],
-              ["EPC-QR (Code)", <code style={{ wordBreak: "break-all" }}>{tx.code}</code>],
+              // Bank details come back only with ``process_statementsubmitted``,
+              // as in the admin, where only the payout view showed them.
+              ...(tx.code === null
+                ? []
+                : [
+                    [
+                      "EPC-QR (Code)",
+                      <code style={{ wordBreak: "break-all" }}>{tx.code}</code>,
+                    ] as [string, ReactNode],
+                  ]),
             ]}
           />
         )}
