@@ -32,6 +32,12 @@ DEFAULT_SENDING_NAME = get_var("mail", "default_sending_name", default="Kompass"
 LMTP_HOST = get_var("mail", "lmtp_host", default="0.0.0.0")
 LMTP_PORT = get_var("mail", "lmtp_port", default=8024)
 
+# The authserv-id our MTA writes into the Authentication-Results headers it
+# adds. Sender restrictions on lists only trust results carrying this id, so
+# the MTA must strip any such header from incoming mail. Unset, every sender
+# to a restricted list is refused. See docs mail_routing.rst.
+MAIL_AUTHSERV_ID = get_var("mail", "authserv_id", default="")
+
 # Envelope senders of forwarded copies are <local_part>+<token>@DOMAIN, which
 # postfix splits on its recipient_delimiter and routes back to us.
 MAIL_BOUNCE_LOCAL_PART = get_var("mail", "bounce_local_part", default="bounce")

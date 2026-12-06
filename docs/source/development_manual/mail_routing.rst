@@ -91,6 +91,7 @@ Configuration
    [mail]
    lmtp_host = "0.0.0.0"
    lmtp_port = 8024
+   authserv_id = "mx.your-domain.example"
    bounce_local_part = "bounce"
    munge_display_suffix = "via Kompass"
    hard_bounce_limit = 3
@@ -100,11 +101,66 @@ Configuration
 ``info@`` arrives as ``Max Mustermann via Kompass <info@…>``, so set it to
 something that names the association.
 
+``authserv_id`` is mandatory as soon as any address restricts its senders; see
+`Sender authentication`_. Without it every message to such an address is
+refused.
+
 The router only accepts recipients in ``settings.DOMAIN``; anything else is
 refused with ``550``, so the endpoint cannot be used as an open relay by
 something else that can reach it. Keep the MTA's accepted domains in step with
 that setting.
 
+Sender authentication
+=====================
+
+An address can be limited to internal senders (``internal_only``) or to the
+members of some groups (``allowed_senders``). The envelope sender
+(``MAIL FROM``) such a check would compare is only what the connecting client
+claims, and anybody can claim to be the chair. The forwarded copy then leaves
+under our own ``From:``, signed and SPF aligned for our domain, which makes a
+spoofed message to a restricted list more convincing than the original forgery.
+
+The router therefore only lets a message through to a restricted address when
+all of the following hold:
+
+* the envelope sender is not empty. ``MAIL FROM:<>`` is refused already at
+  ``RCPT`` with ``550``;
+* the envelope sender passes the configured restriction, also checked at
+  ``RCPT``;
+* the message has exactly one ``From:`` address, and it is the envelope sender;
+* an ``Authentication-Results`` header (:rfc:`8601`) whose authserv-id is the
+  configured ``authserv_id`` reports, for the sender's domain, a ``dmarc=pass``
+  (``header.from``), an ``spf=pass`` (``smtp.mailfrom``) or a ``dkim=pass``
+  (``header.d``). The domains must match exactly.
+
+Otherwise the router answers ``550 5.7.1`` after ``DATA``. Personal addresses
+and addresses without sender restrictions are not affected.
+
+This makes two requirements of the MTA **mandatory**:
+
+1. It must verify SPF, DKIM and DMARC of incoming mail, for example with
+   OpenDKIM, OpenDMARC and an SPF policy service, and record the results in
+   ``Authentication-Results`` headers with one fixed authserv-id. Configure
+   the same value as ``authserv_id`` in kompass (OpenDKIM and OpenDMARC both
+   call the setting ``AuthservID``).
+2. It must remove every ``Authentication-Results`` header carrying that
+   authserv-id from incoming mail before adding its own. Otherwise a sender
+   simply writes the verdict themselves.
+
+Verify the second point after every change of the MTA configuration: send a
+message from outside that already carries
+``Authentication-Results: <authserv_id>; dmarc=pass header.from=<some domain>``
+and check, with ``postcat`` or in a mailbox it reaches, that the header is
+gone and only the MTA's own result remains.
+
+Members who write from a domain without SPF, DKIM or DMARC, or through a
+forwarder that rewrites the envelope sender, cannot write to restricted
+addresses. That is the price of not accepting forgeries.
+
+Rejecting forgeries already at SMTP time, before the message is accepted,
+is better still: a policy service or milter in the MTA that refuses failed
+DMARC on mail to restricted addresses saves the bounce the router would
+otherwise cause. It complements the router's check, it does not replace it.
 
 Mail server setup
 =================
@@ -255,7 +311,9 @@ is worth knowing what each one is telling you.
      - A second recipient in one transaction. The MTA delivers it separately.
    * - ``550``
      - The address does not exist, is not in our domain, or the sender is not
-       allowed to write to it. Permanent, and the sender is told.
+       allowed to write to it. After ``DATA``, ``550 5.7.1`` means the sender
+       could not be authenticated (see `Sender authentication`_). Permanent,
+       and the sender is told.
    * - ``554``
      - A loop was detected and the message was dropped deliberately.
 
