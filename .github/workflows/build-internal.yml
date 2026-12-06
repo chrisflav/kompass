@@ -1,4 +1,10 @@
-name: Build and Test (Internal)
+name: Build and Test
+
+# Builds and tests every push to main, every version tag and every pull
+# request. Internal PRs, main and tags publish their images; a fork PR runs
+# under `pull_request` with a read-only token and no secrets, builds and tests
+# the same way, and publishes nothing. A fork PR never runs under
+# `pull_request_target`: that would execute fork code with write access.
 
 on:
   push:
@@ -18,19 +24,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
+      is_fork: ${{ steps.check.outputs.is_fork }}
     steps:
       - name: Check if internal PR or push
         id: check
         run: |
           if [ "${{ github.event_name }}" == "push" ]; then
-            echo "should_run=true" >> $GITHUB_OUTPUT
-            echo "Push to main or a version tag - will run"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "is_fork=false" >> "$GITHUB_OUTPUT"
+            echo "Push to main or a version tag - will run and publish"
           elif [ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]; then
-            echo "should_run=true" >> $GITHUB_OUTPUT
-            echo "Internal PR - will run"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "is_fork=false" >> "$GITHUB_OUTPUT"
+            echo "Internal PR - will run and publish"
           else
-            echo "should_run=false" >> $GITHUB_OUTPUT
-            echo "Fork PR - will skip (handled by fork workflow)"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "is_fork=true" >> "$GITHUB_OUTPUT"
+            echo "Fork PR - will build and test without publishing"
           fi
 
   build:
@@ -48,3 +58,21 @@ jobs:
       head_ref: ${{ github.head_ref || github.ref_name }}
       is_pr: ${{ github.event_name == 'pull_request' }}
     secrets: inherit
+
+  # Fork PRs: no secrets, a read-only token, nothing published. The job is
+  # named `build` so its checks carry the same names as the internal job's
+  # (`build / build` when it runs, `build` when it is skipped), which are the
+  # names the main branch ruleset requires.
+  build-fork:
+    name: build
+    needs: check-source
+    if: needs.check-source.outputs.is_fork == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-test-shared.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      pr_number: ${{ github.event.pull_request.number }}
+      head_ref: ${{ github.head_ref }}
+      is_pr: true
+      publish: false
