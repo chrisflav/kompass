@@ -1894,8 +1894,10 @@ class FreizeitTestCase(BasicMemberTestCase):
 
         def report():
             self.ex2.refresh_from_db()
-            return get_template("members/seminar_report_docx.tex").render(
-                {"memberlist": self.ex2, "settings": settings}
+            return (
+                engines["tex"]
+                .get_template("members/seminar_report_docx.tex")
+                .render({"memberlist": self.ex2, "settings": settings})
             )
 
         empty = report()
