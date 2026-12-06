@@ -330,6 +330,26 @@ class ExcursionInlineApiTestCase(TestCase):
         proposal = LJPProposal.objects.get(excursion=self.excursion)
         self.assertEqual(proposal.title, "Climbing course")
 
+    def test_create_ljp_proposal_with_methods_and_goals(self):
+        r = self.client.post(
+            "/api/members/excursions/{}/ljp-proposal".format(self.excursion.pk),
+            data={
+                "category": LJPProposal.LJP_EDUCATIONAL,
+                "goal": LJPProposal.LJP_PARTICIPATION,
+                "methods": "Vormachen und Ueben",
+                "pedagogical_goals": "Verantwortung uebernehmen",
+                "alpine_goals": "Sicher sichern",
+            },
+            content_type="application/json",
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["methods"], "Vormachen und Ueben")
+        proposal = LJPProposal.objects.get(excursion=self.excursion)
+        self.assertEqual(proposal.methods, "Vormachen und Ueben")
+        self.assertEqual(proposal.pedagogical_goals, "Verantwortung uebernehmen")
+        self.assertEqual(proposal.alpine_goals, "Sicher sichern")
+
     def test_create_ljp_proposal_falls_back_to_model_defaults(self):
         # Supplying neither leaves the model defaults in place — Qualification
         # with Educational programme — which the combination rule rejects. The
@@ -478,6 +498,53 @@ class ExcursionInlineApiTestCase(TestCase):
         proposal.refresh_from_db()
         self.assertEqual(proposal.title, "Kletterkurs")
         self.assertEqual(proposal.goal_strategy, "Schrittweise")
+
+    def test_retrieve_ljp_proposal_includes_methods_and_goals(self):
+        proposal = self._proposal()
+        proposal.methods = "Kleingruppen"
+        proposal.pedagogical_goals = "Teamarbeit"
+        proposal.alpine_goals = "Tourenplanung"
+        proposal.save()
+        r = self.client.get(
+            "/api/members/excursions/{}/ljp-proposal".format(self.excursion.pk),
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["methods"], "Kleingruppen")
+        self.assertEqual(body["pedagogical_goals"], "Teamarbeit")
+        self.assertEqual(body["alpine_goals"], "Tourenplanung")
+
+    def test_update_ljp_proposal_methods_and_goals(self):
+        proposal = self._proposal()
+        proposal.alpine_goals = "Abseilen"
+        proposal.save()
+        r = self.client.patch(
+            "/api/members/ljp-proposals/{}".format(proposal.pk),
+            data={"methods": "Spiele", "pedagogical_goals": "Mitbestimmung"},
+            content_type="application/json",
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.methods, "Spiele")
+        self.assertEqual(proposal.pedagogical_goals, "Mitbestimmung")
+        # A field the patch leaves out stays as it was.
+        self.assertEqual(proposal.alpine_goals, "Abseilen")
+
+    def test_update_ljp_proposal_methods_and_goals_forbidden(self):
+        proposal = self._proposal()
+        r = self.client.patch(
+            "/api/members/ljp-proposals/{}".format(proposal.pk),
+            data={"methods": "Fremd", "pedagogical_goals": "Fremd", "alpine_goals": "Fremd"},
+            content_type="application/json",
+            **self.auth(self.other_user),
+        )
+        self.assertEqual(r.status_code, 403)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.methods, "")
+        self.assertEqual(proposal.pedagogical_goals, "")
+        self.assertEqual(proposal.alpine_goals, "")
 
     def test_update_ljp_proposal_rejects_an_invalid_combination(self):
         # The same rule the create path enforces: Qualification only pairs with

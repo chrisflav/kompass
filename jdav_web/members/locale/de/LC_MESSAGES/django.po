@@ -947,6 +947,42 @@ msgstr ""
 "Wie wolltet ihr das Bildungsziel erreichen? Ist das Ziel so erreicht worden? "
 "Wenn nicht, warum nicht? Wenn ja, was hat geholfen, das Ziel zu erreichen?"
 
+msgid "Methods"
+msgstr "Methoden"
+
+msgid ""
+"How did you teach the content? Name the methods, e.g. short input, "
+"demonstrating and practising, small groups, games or feedback rounds, and "
+"why they fit your group."
+msgstr ""
+"Wie habt ihr die Inhalte vermittelt? Nennt die Methoden, z. B. Kurzinput, "
+"Vormachen und Üben, Kleingruppen, Spiele oder Feedbackrunden, und warum sie "
+"zu eurer Gruppe passen."
+
+msgid "Pedagogical goals"
+msgstr "Pädagogische Ziele"
+
+msgid ""
+"What should the participants take away personally and as a group, e.g. self-"
+"confidence, responsibility, teamwork or having a say? How did you work "
+"towards it?"
+msgstr ""
+"Was sollen die Teilnehmer*innen persönlich und als Gruppe mitnehmen, z. B. "
+"Selbstvertrauen, Verantwortung, Teamarbeit oder Mitbestimmung? Wie habt ihr "
+"darauf hingearbeitet?"
+
+msgid "Alpine sports goals"
+msgstr "Alpinsportliche Ziele"
+
+msgid ""
+"Which mountain sports skills and knowledge should the participants gain, for "
+"example belaying, rope work, tour planning or dealing with risks, and at "
+"what level?"
+msgstr ""
+"Welche bergsportlichen Fähigkeiten und Kenntnisse sollen die "
+"Teilnehmer*innen erwerben, z. B. Sichern, Seiltechnik, Tourenplanung oder "
+"Umgang mit Risiken, und auf welchem Niveau?"
+
 msgid "Course content"
 msgstr "aufgrund der Lehrgangsinhalte"
 

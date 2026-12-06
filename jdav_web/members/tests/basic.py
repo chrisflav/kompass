@@ -1884,6 +1884,37 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.assertIn("& --", report)
         self.assertIn("Summe: 3,00 h", report)
 
+    def test_seminar_report_sections_for_methods_and_goals(self):
+        """The three sections appear when filled in and are left out when empty."""
+        proposal = LJPProposal.objects.create(excursion=self.ex2, title="Kurs")
+        headings = ["Methoden", "Pädagogische Ziele", "Alpinsportliche Ziele"]
+
+        def report():
+            self.ex2.refresh_from_db()
+            return get_template("members/seminar_report_docx.tex").render(
+                {"memberlist": self.ex2, "settings": settings}
+            )
+
+        empty = report()
+        for heading in headings:
+            self.assertNotIn("\\section{%s}" % heading, empty)
+
+        proposal.methods = "Vormachen & Üben\nKleingruppen"
+        proposal.pedagogical_goals = "Verantwortung_übernehmen"
+        proposal.alpine_goals = "100% sicher sichern"
+        proposal.save()
+        filled = report()
+        for heading in headings:
+            self.assertIn("\\section{%s}" % heading, filled)
+        self.assertIn("Vormachen \\& Üben\\par Kleingruppen", filled)
+        self.assertIn("Verantwortung\\_übernehmen", filled)
+        self.assertIn("100\\% sicher sichern", filled)
+        # The sections follow the goal strategy and precede the schedule.
+        self.assertLess(filled.index("Zielverfolgung"), filled.index("\\section{Methoden}"))
+        self.assertLess(
+            filled.index("\\section{Alpinsportliche Ziele}"), filled.index("Zeitlicher Ablauf")
+        )
+
     def test_relative_costs(self):
         # after deducting contributions, the total costs should still be non-negative
         self.assertGreaterEqual(self.ex2.total_relative_costs, 0)

@@ -53,6 +53,30 @@ class LJPProposal(CommonModel):
         blank=True,
         default="",
     )
+    methods = models.TextField(
+        verbose_name=_("Methods"),
+        help_text=_(
+            "How did you teach the content? Name the methods, e.g. short input, demonstrating and practising, small groups, games or feedback rounds, and why they fit your group."
+        ),
+        blank=True,
+        default="",
+    )
+    pedagogical_goals = models.TextField(
+        verbose_name=_("Pedagogical goals"),
+        help_text=_(
+            "What should the participants take away personally and as a group, e.g. self-confidence, responsibility, teamwork or having a say? How did you work towards it?"
+        ),
+        blank=True,
+        default="",
+    )
+    alpine_goals = models.TextField(
+        verbose_name=_("Alpine sports goals"),
+        help_text=_(
+            "Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?"
+        ),
+        blank=True,
+        default="",
+    )
 
     NOT_BW_CONTENT, NOT_BW_ROOMS, NOT_BW_CLOSE_BORDER, NOT_BW_ECONOMIC = 1, 2, 3, 4
     NOT_BW_REASONS = [

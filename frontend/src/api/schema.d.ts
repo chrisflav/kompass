@@ -6716,6 +6716,24 @@ export interface components {
              */
             goal_strategy: string | null;
             /**
+             * Methods
+             * @description How did you teach the content? Name the methods, e.g. short input, demonstrating and practising, small groups, games or feedback rounds, and why they fit your group.
+             * @default
+             */
+            methods: string | null;
+            /**
+             * Pedagogical goals
+             * @description What should the participants take away personally and as a group, e.g. self-confidence, responsibility, teamwork or having a say? How did you work towards it?
+             * @default
+             */
+            pedagogical_goals: string | null;
+            /**
+             * Alpine sports goals
+             * @description Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?
+             * @default
+             */
+            alpine_goals: string | null;
+            /**
              * Explanation if excursion not in Baden-Württemberg
              * @description If the excursion takes place outside of Baden-Württemberg, please explain. Otherwise, leave this empty.
              */
@@ -6744,6 +6762,21 @@ export interface components {
              * @default
              */
             goal_strategy: string;
+            /**
+             * Methods
+             * @default
+             */
+            methods: string;
+            /**
+             * Pedagogical Goals
+             * @default
+             */
+            pedagogical_goals: string;
+            /**
+             * Alpine Goals
+             * @default
+             */
+            alpine_goals: string;
             /** Not Bw Reason */
             not_bw_reason?: number | null;
         };
@@ -6760,6 +6793,12 @@ export interface components {
             goal?: number | null;
             /** Goal Strategy */
             goal_strategy?: string | null;
+            /** Methods */
+            methods?: string | null;
+            /** Pedagogical Goals */
+            pedagogical_goals?: string | null;
+            /** Alpine Goals */
+            alpine_goals?: string | null;
             /** Not Bw Reason */
             not_bw_reason?: number | null;
         };

@@ -55,6 +55,24 @@
 
 {{ memberlist.ljpproposal.goal_strategy|esc_all }}
 
+{% if memberlist.ljpproposal.methods %}
+\section{Methoden}
+
+{{ memberlist.ljpproposal.methods|esc_lines }}
+
+{% endif %}
+{% if memberlist.ljpproposal.pedagogical_goals %}
+\section{Pädagogische Ziele}
+
+{{ memberlist.ljpproposal.pedagogical_goals|esc_lines }}
+
+{% endif %}
+{% if memberlist.ljpproposal.alpine_goals %}
+\section{Alpinsportliche Ziele}
+
+{{ memberlist.ljpproposal.alpine_goals|esc_lines }}
+
+{% endif %}
 \section{Zeitlicher Ablauf}
 
 \begin{table}[H]

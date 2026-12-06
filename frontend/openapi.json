@@ -17513,6 +17513,45 @@
             "description": "How do you want to reach the learning goal? Has the goal been reached? If not, why not? If yes, what helped you to reach the goal?",
             "title": "Strategy"
           },
+          "methods": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "How did you teach the content? Name the methods, e.g. short input, demonstrating and practising, small groups, games or feedback rounds, and why they fit your group.",
+            "title": "Methods"
+          },
+          "pedagogical_goals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "What should the participants take away personally and as a group, e.g. self-confidence, responsibility, teamwork or having a say? How did you work towards it?",
+            "title": "Pedagogical goals"
+          },
+          "alpine_goals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?",
+            "title": "Alpine sports goals"
+          },
           "not_bw_reason": {
             "anyOf": [
               {
@@ -17567,6 +17606,21 @@
           "goal_strategy": {
             "default": "",
             "title": "Goal Strategy",
+            "type": "string"
+          },
+          "methods": {
+            "default": "",
+            "title": "Methods",
+            "type": "string"
+          },
+          "pedagogical_goals": {
+            "default": "",
+            "title": "Pedagogical Goals",
+            "type": "string"
+          },
+          "alpine_goals": {
+            "default": "",
+            "title": "Alpine Goals",
             "type": "string"
           },
           "not_bw_reason": {
@@ -17630,6 +17684,39 @@
               }
             ],
             "title": "Goal Strategy"
+          },
+          "methods": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Methods"
+          },
+          "pedagogical_goals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pedagogical Goals"
+          },
+          "alpine_goals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpine Goals"
           },
           "not_bw_reason": {
             "anyOf": [

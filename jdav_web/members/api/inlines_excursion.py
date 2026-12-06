@@ -122,7 +122,16 @@ class LJPProposalOut(ModelSchema):
 
     class Meta:
         model = LJPProposal
-        fields = ["title", "category", "goal", "goal_strategy", "not_bw_reason"]
+        fields = [
+            "title",
+            "category",
+            "goal",
+            "goal_strategy",
+            "methods",
+            "pedagogical_goals",
+            "alpine_goals",
+            "not_bw_reason",
+        ]
 
     @staticmethod
     def resolve_category_display(obj) -> str:
@@ -153,6 +162,9 @@ class LJPProposalCreate(Schema):
     category: int | None = None
     goal: int | None = None
     goal_strategy: str = ""
+    methods: str = ""
+    pedagogical_goals: str = ""
+    alpine_goals: str = ""
     not_bw_reason: int | None = None
 
 
@@ -163,10 +175,22 @@ class LJPProposalUpdate(Schema):
     category: int | None = None
     goal: int | None = None
     goal_strategy: str | None = None
+    methods: str | None = None
+    pedagogical_goals: str | None = None
+    alpine_goals: str | None = None
     not_bw_reason: int | None = None
 
 
-LJP_PROPOSAL_SCALAR_FIELDS = ("title", "category", "goal", "goal_strategy", "not_bw_reason")
+LJP_PROPOSAL_SCALAR_FIELDS = (
+    "title",
+    "category",
+    "goal",
+    "goal_strategy",
+    "methods",
+    "pedagogical_goals",
+    "alpine_goals",
+    "not_bw_reason",
+)
 INTERVENTION_SCALAR_FIELDS = ("date_start", "duration", "activity")
 
 
