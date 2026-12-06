@@ -177,7 +177,7 @@ authenticator app has to be set up again; Kompass logs an error for each app it
 can no longer decrypt, and does not count those logins against the user.
 Recovery codes are stored hashed. Personal access tokens are unaffected: they
 are created after signing in.</p>
-<p>An account’s factors can be removed by anyone with <code class="docutils literal notranslate"><span class="pre">auth.change_user</span></code> (a
+<p>An account’s factors can be removed by anyone with <code class="docutils literal notranslate"><span class="pre">logindata.change_logindatum</span></code> (a
 superuser’s only by a superuser) from the user’s page in the frontend. Each such
 reset is logged as a warning by <code class="docutils literal notranslate"><span class="pre">logindata.api.admin_router</span></code>. The user is
 mailed when a factor is added, removed or reset. The mails‘ texts can be
@@ -200,7 +200,8 @@ this order:</p>
 <li><p>otherwise <code class="docutils literal notranslate"><span class="pre">[two_factor]</span> <span class="pre">required</span></code> from <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>.</p></li>
 </ol>
 <p>Making a factor mandatory is open to anyone who may change the account
-(<code class="docutils literal notranslate"><span class="pre">auth.change_user</span></code>) or group (<code class="docutils literal notranslate"><span class="pre">auth.change_group</span></code>). Exempting one, by a
+(<code class="docutils literal notranslate"><span class="pre">logindata.change_logindatum</span></code>) or group (<code class="docutils literal notranslate"><span class="pre">logindata.change_authgroup</span></code>).
+Exempting one, by a
 weaker setting or by a change of groups that leaves an account exempt, follows
 the rule for resetting its factors: a non-superuser cannot exempt a superuser,
 an account with rights they lack (also through its member record), or their own

@@ -57,7 +57,7 @@ can no longer decrypt, and does not count those logins against the user.
 Recovery codes are stored hashed. Personal access tokens are unaffected: they
 are created after signing in.
 
-An account's factors can be removed by anyone with ``auth.change_user`` (a
+An account's factors can be removed by anyone with ``logindata.change_logindatum`` (a
 superuser's only by a superuser) from the user's page in the frontend. Each such
 reset is logged as a warning by ``logindata.api.admin_router``. The user is
 mailed when a factor is added, removed or reset. The mails' texts can be
@@ -84,7 +84,8 @@ this order:
 4. otherwise ``[two_factor] required`` from ``settings.toml``.
 
 Making a factor mandatory is open to anyone who may change the account
-(``auth.change_user``) or group (``auth.change_group``). Exempting one, by a
+(``logindata.change_logindatum``) or group (``logindata.change_authgroup``).
+Exempting one, by a
 weaker setting or by a change of groups that leaves an account exempt, follows
 the rule for resetting its factors: a non-superuser cannot exempt a superuser,
 an account with rights they lack (also through its member record), or their own
