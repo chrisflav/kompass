@@ -44,7 +44,9 @@ The check is made in two places:
   has no access to Kompass. …"}``), whatever the token's age. The frontend
   shows a "no access" screen with a sign-out button for that answer. The one
   route open to such a token is ``POST /api/logindata/logout``, so the screen
-  can sign out. Taking the flag away therefore ends access at once.
+  can sign out. Taking the flag away therefore ends access at once. This
+  answer comes before the one asking to set up a mandatory second factor,
+  which would not let such an account in anyway.
 * ``/o/authorize/`` does not authorize the frontend's own OAuth application
   (``FRONTEND_OAUTH_CLIENT_ID``) for such an account. It ends the browser's
   session at Kompass (not at an OIDC provider) and shows a page that says

@@ -5,6 +5,8 @@ import json
 import time
 import uuid
 
+from contrib.api.auth import NO_ACCESS
+from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
@@ -446,6 +448,16 @@ class TokenTestCase(TestCase):
             self.assertEqual(r.status_code, 204)
             add_totp(self.user)
             self.assertEqual(self.get(self.personal).status_code, 200)
+
+    def test_an_account_without_kompass_access_is_told_so_first(self):
+        # Setting up a factor would not let it in, so that is not what it is asked to do.
+        self.user.is_staff = False
+        self.user.save()
+        with mandatory:
+            r = self.get(self.oauth)
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(r.json()["code"], NO_ACCESS_CODE)
+            self.assertEqual(r.json()["detail"], str(NO_ACCESS))
 
     def test_a_group_requiring_it_refuses_them_too(self):
         group_with("Kasse", REQUIRED, self.user)

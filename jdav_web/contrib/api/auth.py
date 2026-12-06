@@ -50,12 +50,14 @@ def has_kompass_access(user):
     return user.is_active and user.is_staff
 
 
-def user_for_token(token, request=None, allow_setup_pending=False):
+def user_for_token(token, request=None, allow_setup_pending=False, require_access=False):
     """Resolve a bearer token to its user, or ``None`` if it is unusable.
 
-    A token of a deactivated account is unusable, whatever its expiry. One of
-    an account that must set up a second factor first is refused (403), unless
-    ``allow_setup_pending``. With ``request``, the token is recorded on it as
+    A token of a deactivated account is unusable, whatever its expiry. With
+    ``require_access``, one of an account without Kompass access is refused
+    (403) with :data:`NO_ACCESS`; this comes first, as such an account has no
+    use for a second factor in Kompass. One of an account that must set up a
+    second factor first is refused (403), unless ``allow_setup_pending``. With ``request``, the token is recorded on it as
     ``request.access_token`` (and a personal one as ``request.personal_token``),
     and a read-only personal token is refused (403) for any method that is not
     safe.
@@ -71,6 +73,8 @@ def user_for_token(token, request=None, allow_setup_pending=False):
     # A client-credentials token has no user to act as.
     if not access_token.is_valid() or user is None or not user.is_active:
         return None
+    if require_access and not has_kompass_access(user):
+        raise Forbidden(NO_ACCESS, code=NO_ACCESS_CODE)
     if not allow_setup_pending and two_factor.needs_setup(user):
         raise Forbidden(SETUP_REQUIRED)
     personal = getattr(access_token, "personal", None)
@@ -99,11 +103,14 @@ class OAuth2Bearer(HttpBearer):
         self.allow_without_access = allow_without_access
 
     def authenticate(self, request, token):
-        user = user_for_token(token, request, self.allow_setup_pending)
+        user = user_for_token(
+            token,
+            request,
+            allow_setup_pending=self.allow_setup_pending,
+            require_access=not self.allow_without_access,
+        )
         if user is None:
             return None
-        if not self.allow_without_access and not has_kompass_access(user):
-            raise Forbidden(NO_ACCESS, code=NO_ACCESS_CODE)
         # Bind the authenticated user so downstream permission checks
         # (user.has_perm, user.member) resolve against the token's user.
         request.user = user

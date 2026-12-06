@@ -65,7 +65,10 @@ class LogindataAdminApiTestCase(TestCase):
         )
         self.superuser = User.objects.create_superuser("logindatasuper", password="secret")
         self.target_superuser = User.objects.create_superuser("chef", password="secret")
-        self.plain_user = User.objects.create_user("logindataplain", password="secret")
+        # Has Kompass access but no rights, so the refusals below are the rights checks.
+        self.plain_user = User.objects.create_user(
+            "logindataplain", password="secret", is_staff=True
+        )
         self.subject = User.objects.create_user("subject", password="secret")
         self.group = AuthGroup.objects.create(name="Jugendleiter")
 
