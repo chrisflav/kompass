@@ -21,6 +21,8 @@ from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_member
 from contrib.api.perms import set_scalar_fields
+from contrib.uploads import accept_upload
+from contrib.uploads import PDF
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Exists
@@ -104,15 +106,13 @@ MAX_MANUAL_SIZE = 20 * 1024 * 1024
 
 
 def _validate_photo(photo):
-    if photo.content_type not in ALLOWED_PHOTO_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(photo, ALLOWED_PHOTO_TYPES)
     if photo.size > MAX_PHOTO_SIZE:
         raise ValidationError(_("File too large."))
 
 
 def _validate_manual(manual):
-    if manual.content_type != "application/pdf":
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(manual, [PDF])
     if manual.size > MAX_MANUAL_SIZE:
         raise ValidationError(_("File too large."))
 

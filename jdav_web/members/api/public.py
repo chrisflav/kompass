@@ -15,6 +15,7 @@ django ``ValidationError`` (rendered as ``422`` by the root API handler).
 """
 
 from contrib.media import ensure_media_dir
+from contrib.uploads import accept_upload
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -79,8 +80,7 @@ _ECHO_FIELDS = [
 
 def _validate_registration_form(upload):
     """Enforce the ``Member.registration_form`` upload constraints."""
-    if upload.content_type not in REGISTRATION_FORM_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(upload, REGISTRATION_FORM_CONTENT_TYPES)
     limit = REGISTRATION_FORM_MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if upload.size > limit:
         raise ValidationError(

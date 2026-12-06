@@ -12,6 +12,9 @@ import uuid
 from unittest import mock
 from unittest import skipUnless
 
+from contrib.testing import html_upload
+from contrib.testing import PDF_BYTES
+from contrib.testing import pdf_upload
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -174,9 +177,7 @@ class PublicEchoApiTestCase(TestCase):
     def test_submit_with_a_registration_form_already_on_file(self):
         # The other arm of the success response: nothing left to upload, so the
         # caller is not pointed at the upload flow.
-        self.member.registration_form = SimpleUploadedFile(
-            "anmeldung.pdf", b"fakepdf", content_type="application/pdf"
-        )
+        self.member.registration_form = pdf_upload("anmeldung.pdf")
         self.member.save()
         r = json_post(
             self.client,
@@ -384,7 +385,7 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
     def test_submit_valid_file(self):
-        upload = SimpleUploadedFile("form.pdf", b"%PDF-1.4 dummy", content_type="application/pdf")
+        upload = pdf_upload("form.pdf")
         r = self.client.post(
             "{}/upload-registration-form/{}".format(BASE, "uploadkey123"),
             {"registration_form": upload},
@@ -397,13 +398,14 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
 
     def test_submit_oversized_file(self):
         oversized = SimpleUploadedFile(
-            "anmeldung.pdf", b"x" * (5 * 1024 * 1024 + 1), content_type="application/pdf"
+            "anmeldung.pdf", PDF_BYTES + b"x" * (5 * 1024 * 1024), content_type="application/pdf"
         )
         r = self.client.post(
             "{}/upload-registration-form/{}".format(BASE, "uploadkey123"),
             data={"registration_form": oversized},
         )
         self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("MiB", str(r.json()["detail"]))
         self.member.refresh_from_db()
         self.assertFalse(self.member.registration_form)
 
@@ -415,8 +417,30 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 422)
 
+    def test_submit_a_page_posing_as_a_pdf(self):
+        # Anyone holding the link can upload here; staff open the result.
+        upload = html_upload("form.html", "application/pdf")
+        r = self.client.post(
+            "{}/upload-registration-form/{}".format(BASE, "uploadkey123"),
+            {"registration_form": upload},
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.member.refresh_from_db()
+        self.assertFalse(self.member.registration_form)
+
+    def test_submitted_file_is_stored_under_a_random_name_of_its_type(self):
+        r = self.client.post(
+            "{}/upload-registration-form/{}".format(BASE, "uploadkey123"),
+            {"registration_form": pdf_upload("x.html", "text/html")},
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.member.refresh_from_db()
+        self.assertRegex(
+            self.member.registration_form.name, r"^registration_forms/[0-9a-f]{32}\.pdf$"
+        )
+
     def test_submit_invalid_key(self):
-        upload = SimpleUploadedFile("form.pdf", b"%PDF", content_type="application/pdf")
+        upload = pdf_upload("form.pdf")
         r = self.client.post(
             "{}/upload-registration-form/nope".format(BASE),
             {"registration_form": upload},

@@ -11,7 +11,12 @@ class MemberDocument(CommonModel):
 
     member = models.ForeignKey("Member", on_delete=models.CASCADE)
     # file (not naming it file because of builtin)
-    f = RestrictedFileField(_("file"), upload_to="member_documents", max_upload_size=10)
+    f = RestrictedFileField(
+        _("file"),
+        upload_to="member_documents",
+        max_upload_size=10,
+        content_types=["application/pdf", "image/jpeg", "image/png"],
+    )
 
     def __str__(self):
         return os.path.basename(self.f.name) if self.f.name else str(_("Empty"))

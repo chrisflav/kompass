@@ -6,10 +6,12 @@ import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
+from contrib.testing import html_upload
+from contrib.testing import pdf_upload
+from contrib.testing import png_upload
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -132,8 +134,8 @@ class ApiMixin(MaterialFixture):
     def delete(self, name, path):
         return self.client.delete(BASE + path, **self.auth(name))
 
-    def image(self, name="a.png", content_type="image/png", size=10):
-        return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
+    def image(self, name="a.png", content_type="image/png"):
+        return png_upload(name, content_type)
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
@@ -244,7 +246,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual((r.json()["manufacturer"], r.json()["tags"]), ("Grivel", []))
         r = self.upload("ida", "/types/{}/photo".format(type_id), {"photo": self.image()})
         self.assertTrue(r.json()["photo"])
-        pdf = SimpleUploadedFile("m.pdf", b"%PDF", content_type="application/pdf")
+        pdf = pdf_upload("m.pdf")
         r = self.upload("ida", "/types/{}/manual".format(type_id), {"manual": pdf})
         self.assertTrue(r.json()["manual"])
         r = self.upload("ida", "/types/{}/manual".format(type_id), {"manual": self.image()})
@@ -322,12 +324,13 @@ class MaterialApiTestCase(ApiMixin, TestCase):
 
     def test_upload_limits(self):
         path = "/types/{}/photo".format(self.sling_type.pk)
-        r = self.upload("ida", path, {"photo": self.image(content_type="text/plain")})
+        # An HTML page sent as a PNG is no photo.
+        r = self.upload("ida", path, {"photo": html_upload("a.png")})
         self.assertEqual(r.status_code, 422)
         with patch("equipment.api.router.MAX_PHOTO_SIZE", 5):
             self.assertEqual(self.upload("ida", path, {"photo": self.image()}).status_code, 422)
         with patch("equipment.api.router.MAX_MANUAL_SIZE", 2):
-            pdf = SimpleUploadedFile("m.pdf", b"%PDF", content_type="application/pdf")
+            pdf = pdf_upload("m.pdf")
             r = self.upload("ida", "/types/{}/manual".format(self.sling_type.pk), {"manual": pdf})
             self.assertEqual(r.status_code, 422)
 

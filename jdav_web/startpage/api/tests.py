@@ -8,6 +8,12 @@ mirroring the structure of ``members/tests/api.py``.
 import datetime
 import uuid
 
+from contrib.testing import html_upload
+from contrib.testing import image_bytes
+from contrib.testing import jpeg_upload
+from contrib.testing import pdf_upload
+from contrib.testing import png_upload
+from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -271,7 +277,7 @@ class StartpageApiTestCase(TestCase):
         with_icon = Link.objects.create(
             title="DAV", description="Alpenverein", url="https://dav.de"
         )
-        with_icon.icon = SimpleUploadedFile("icon.png", b"fakeimage", content_type="image/png")
+        with_icon.icon = png_upload("icon.png")
         with_icon.save()
         Link.objects.create(title="JDAV", description="", url="https://jdav.de")
 
@@ -309,7 +315,7 @@ class StartpageApiTestCase(TestCase):
 
     def test_link_icon_upload_valid(self):
         link = Link.objects.create(title="DAV", url="https://dav.de")
-        icon = SimpleUploadedFile("icon.png", b"fakeimage", content_type="image/png")
+        icon = png_upload("icon.png")
         r = self.client.post(
             "/api/startpage/links/{}/icon".format(link.pk),
             data={"icon": icon},
@@ -321,7 +327,7 @@ class StartpageApiTestCase(TestCase):
 
     def test_link_icon_upload_rejects_wrong_content_type(self):
         link = Link.objects.create(title="DAV", url="https://dav.de")
-        bad = SimpleUploadedFile("icon.pdf", b"fakepdf", content_type="application/pdf")
+        bad = pdf_upload("icon.pdf")
         r = self.client.post(
             "/api/startpage/links/{}/icon".format(link.pk),
             data={"icon": bad},
@@ -335,7 +341,7 @@ class StartpageApiTestCase(TestCase):
 
     def test_image_create_and_delete(self):
         post = Post.objects.create(title="Tour", urlname="tour", section=self.section)
-        f = SimpleUploadedFile("pic.jpg", b"fakeimage", content_type="image/jpeg")
+        f = jpeg_upload("pic.jpg")
         r = self.client.post(
             "/api/startpage/images",
             data={"post_id": post.pk, "f": f},
@@ -353,9 +359,21 @@ class StartpageApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Image.objects.filter(pk=image_id).exists())
 
+    def test_image_create_refuses_a_page_posing_as_an_image(self):
+        # Post images are served to anyone (`media_access`).
+        post = Post.objects.create(title="Tour", urlname="tour", section=self.section)
+        for bad in (html_upload("x.html", "image/jpeg"), svg_upload("x.svg", "image/png")):
+            r = self.client.post(
+                "/api/startpage/images",
+                data={"post_id": post.pk, "f": bad},
+                **self.auth(self.editor_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(Image.objects.filter(post=post).exists())
+
     def test_image_create_forbidden_without_permission(self):
         post = Post.objects.create(title="Tour", urlname="tour", section=self.section)
-        f = SimpleUploadedFile("pic.jpg", b"fakeimage", content_type="image/jpeg")
+        f = jpeg_upload("pic.jpg")
         r = self.client.post(
             "/api/startpage/images",
             data={"post_id": post.pk, "f": f},
@@ -481,9 +499,7 @@ class StartpageApiTestCase(TestCase):
 
     def _image(self):
         post = Post.objects.create(title="Tour", urlname="tour", section=self.section)
-        return Image.objects.create(
-            post=post, f=SimpleUploadedFile("pic.jpg", b"fakeimage", content_type="image/jpeg")
-        )
+        return Image.objects.create(post=post, f=jpeg_upload("pic.jpg"))
 
     def test_list_and_retrieve_images(self):
         image = self._image()
@@ -499,7 +515,7 @@ class StartpageApiTestCase(TestCase):
     def test_replace_image_file(self):
         image = self._image()
         before = image.f.name
-        replacement = SimpleUploadedFile("neu.jpg", b"anotherimage", content_type="image/jpeg")
+        replacement = jpeg_upload("neu.jpg")
         r = self.client.post(
             "/api/startpage/images/{}/file".format(image.pk),
             data={"f": replacement},
@@ -509,27 +525,26 @@ class StartpageApiTestCase(TestCase):
         image.refresh_from_db()
         self.assertNotEqual(image.f.name, before)
 
-    def test_replace_image_file_accepts_any_content_type(self):
-        # Unlike a link icon, `Image.f` declares no `content_types`, only a size
-        # limit — so the route must not invent a restriction the model does not
-        # have. Pinned here because the two upload routes look alike.
+    def test_replace_image_file_refuses_anything_but_an_image(self):
+        # Post images are public (`media_access`), so they are images only.
         image = self._image()
         before = image.f.name
-        r = self.client.post(
-            "/api/startpage/images/{}/file".format(image.pk),
-            data={"f": SimpleUploadedFile("doc.pdf", b"fakepdf", content_type="application/pdf")},
-            **self.auth(self.editor_user),
-        )
-        self.assertEqual(r.status_code, 200, r.content)
+        for upload in (pdf_upload("doc.pdf"), html_upload("x.jpg", "image/jpeg")):
+            r = self.client.post(
+                "/api/startpage/images/{}/file".format(image.pk),
+                data={"f": upload},
+                **self.auth(self.editor_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
         image.refresh_from_db()
-        self.assertNotEqual(image.f.name, before)
+        self.assertEqual(image.f.name, before)
 
     def test_upload_over_the_size_limit_is_refused(self):
         # The link icon's limit is 5 MiB; one byte past it has to be refused
         # with the field's own message rather than saved.
         link = Link.objects.create(title="DAV", url="https://dav.de")
         oversized = SimpleUploadedFile(
-            "huge.png", b"x" * (5 * 1024 * 1024 + 1), content_type="image/png"
+            "huge.png", image_bytes("PNG") + b"x" * (5 * 1024 * 1024), content_type="image/png"
         )
         r = self.client.post(
             "/api/startpage/links/{}/icon".format(link.pk),

@@ -39,6 +39,7 @@ from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
+from contrib.uploads import accept_upload
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -76,9 +77,8 @@ PERMISSION_MEMBER_M2M = (
 
 
 def _validate_document(upload):
-    """Enforce the ``MemberDocument.f`` upload constraints (content type + size)."""
-    if upload.content_type not in DOCUMENT_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    """Enforce the ``MemberDocument.f`` upload constraints (type by content + size)."""
+    accept_upload(upload, DOCUMENT_CONTENT_TYPES)
     limit = DOCUMENT_MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if upload.size > limit:
         raise ValidationError(
@@ -328,8 +328,7 @@ class MemberRegistrationFormOut(Schema):
 def upload_registration_form(request, member_id: int, f: UploadedFile = File(...)):
     """Upload/replace a member's registration form (multipart; parent ``change`` gate)."""
     member = get_authorized(request, Member, member_id, "members.change_obj_member")
-    if f.content_type not in REGISTRATION_FORM_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(f, REGISTRATION_FORM_CONTENT_TYPES)
     if f.size > REGISTRATION_FORM_MAX_MB * 1024 * 1024:
         raise ValidationError(
             _("Please keep filesize under %(mb)s MiB.") % {"mb": REGISTRATION_FORM_MAX_MB}
@@ -432,8 +431,7 @@ def upload_member_image(request, member_id: int, f: UploadedFile = File(...)):
     admin enforced through the form widget.
     """
     member = get_authorized(request, Member, member_id, "members.change_obj_member")
-    if f.content_type not in MEMBER_IMAGE_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(f, MEMBER_IMAGE_CONTENT_TYPES)
     if f.size > MEMBER_IMAGE_MAX_MB * 1024 * 1024:
         raise ValidationError(
             _("Please keep filesize under %(mb)s MiB.") % {"mb": MEMBER_IMAGE_MAX_MB}
@@ -477,8 +475,7 @@ def upload_training_certificate(request, training_id: int, f: UploadedFile = Fil
     """
     training = get_object_or_404(MemberTraining, pk=training_id)
     authorize(request, "members.change_obj_membertraining", training.member)
-    if f.content_type not in CERTIFICATE_CONTENT_TYPES:
-        raise ValidationError(_("Filetype not supported."))
+    accept_upload(f, CERTIFICATE_CONTENT_TYPES)
     if f.size > CERTIFICATE_MAX_MB * 1024 * 1024:
         raise ValidationError(
             _("Please keep filesize under %(mb)s MiB.") % {"mb": CERTIFICATE_MAX_MB}

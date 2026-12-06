@@ -16,6 +16,7 @@ from contrib.admin import CommonAdminMixin
 from contrib.models import CommonModel
 from contrib.openapi import render_schema
 from contrib.rules import has_global_perm
+from contrib.testing import html_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -227,13 +228,13 @@ class UtilsTestCase(TestCase):
         self.assertIn(expected_message, str(cm.exception))
 
     def test_restricted_file_field_content_type_not_supported(self):
-        """Test RestrictedFileField when content type is not supported"""
+        """Test RestrictedFileField when the content is not of a supported type"""
         field = RestrictedFileField(content_types=["image/jpeg"])
 
-        # Create mock data with unsupported content type
+        # A new upload whose content is no JPEG, whatever the browser claimed
         mock_data = Mock()
-        mock_data.file = Mock()
-        mock_data.file.content_type = "text/plain"
+        mock_data._committed = False
+        mock_data.file = html_upload("x.jpg", "image/jpeg")
 
         # Mock the super().clean() to return our mock data
         with patch.object(models.FileField, "clean", return_value=mock_data):

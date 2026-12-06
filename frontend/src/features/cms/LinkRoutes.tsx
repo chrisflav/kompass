@@ -252,7 +252,7 @@ function LinkIconEdit({ link }: { link: LinkOut }) {
       )}
       <input
         type="file"
-        accept="image/jpeg,image/png,image/gif,image/svg+xml"
+        accept="image/jpeg,image/png,image/gif"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
       />
       <div className="row-actions">
