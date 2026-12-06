@@ -79,6 +79,30 @@ media_root = '/var/www/jdav_web/media'
 static_root = '/var/www/jdav_web/static'
 broker_url = 'redis://redis:6379/0'
 memcached_url = 'cache:11211'
+# How many proxies in front of Django append to X-Forwarded-For, i.e. how far
+# from its end the client's address is read for the rate limits. The shipped
+# nginx resolves the client itself (trusting the TLS proxy only from the docker
+# network and the host) and passes on just that address: keep 1. Use 0 only if
+# Django is reached without any proxy. A larger number than there really are
+# proxies lets anyone pick their own address, and so evade every limit.
+num_proxies = 1
+# The sign-in form stops checking passwords after this many wrong ones for a
+# username from one address, or for any usernames from one address, until
+# `login_lockout_seconds` have passed without another attempt.
+# login_failure_limit = 5
+# login_failure_ip_limit = 30
+# login_lockout_seconds = 900
+
+[api]
+# Rate limits of the REST API, per client address ("<num>/<period>", period
+# one of s, m, h, d). The public routes add a stricter limit on top: those
+# checking a password (registration password, echo birth date), those keyed by
+# a secret from a mail, and the forms anyone may submit.
+# anon_throttle_rate = '120/m'
+# auth_throttle_rate = '2000/m'
+# password_throttle_rate = '30/h'
+# secret_key_throttle_rate = '120/h'
+# public_form_throttle_rate = '20/h'
 
 [mail]
 host = 'host'

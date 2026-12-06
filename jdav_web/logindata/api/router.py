@@ -14,6 +14,8 @@ identical to the view; their errors surface as 422 via the root API's Django
 ``ValidationError`` handler.
 """
 
+from contrib.api.throttling import PASSWORD_THROTTLES
+from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -51,7 +53,7 @@ def _form_error_messages(form):
     return messages
 
 
-@router.get("/register", auth=None, response=RegisterInfo)
+@router.get("/register", auth=None, response=RegisterInfo, throttle=SECRET_KEY_THROTTLES)
 def verify_register_key(request, key: str):
     """Verify an invite key and report the member name and reset-mode flag."""
     member = _member_for_invite_key(key)
@@ -63,7 +65,7 @@ def verify_register_key(request, key: str):
     )
 
 
-@router.post("/register", auth=None, response=RegisterResult)
+@router.post("/register", auth=None, response=RegisterResult, throttle=PASSWORD_THROTTLES)
 def set_password(request, payload: RegisterIn):
     """Set the member's login password (reset an existing account or create one).
 

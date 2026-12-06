@@ -10,14 +10,12 @@ import json
 
 from contrib.api.auth import OAuth2Bearer
 from contrib.api.perms import Forbidden
-from django.conf import settings
+from contrib.api.throttling import DEFAULT_THROTTLES
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import translation
 from ninja import NinjaAPI
-from ninja.throttling import AnonRateThrottle
-from ninja.throttling import AuthRateThrottle
 
 api = NinjaAPI(
     title="Kompass API",
@@ -27,12 +25,10 @@ api = NinjaAPI(
     # apply. Session-based browser auth can be added later behind ninja's
     # django_auth (which auto-enables CSRF) for a same-origin browsable API.
     auth=OAuth2Bearer(),
-    # Coarse DoS backstop: per-IP for anonymous (public) requests, per-user for
-    # authenticated ones. Rates are configurable (see settings/components/api.py).
-    throttle=[
-        AnonRateThrottle(settings.API_ANON_THROTTLE_RATE),
-        AuthRateThrottle(settings.API_AUTH_THROTTLE_RATE),
-    ],
+    # Coarse DoS backstop: per address for anonymous (public) requests, per
+    # token for authenticated ones; the public routes add stricter scoped
+    # limits. Rates are configurable (see settings/components/api.py).
+    throttle=DEFAULT_THROTTLES,
 )
 
 

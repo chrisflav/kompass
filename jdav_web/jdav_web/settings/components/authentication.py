@@ -42,6 +42,14 @@ LOGIN_URL = (
     "/oidc/authenticate/" if get_var("oidc", "enabled", default=False) else "/accounts/login/"
 )
 
+# The sign-in form refuses to check a password after this many wrong ones for
+# the same username from the same address, or after the larger number from one
+# address for any usernames, until the lockout has passed without another
+# attempt (see logindata.login_limit). Addresses as for the API rate limits.
+LOGIN_FAILURE_LIMIT = get_var("django", "login_failure_limit", default=5)
+LOGIN_FAILURE_IP_LIMIT = get_var("django", "login_failure_ip_limit", default=30)
+LOGIN_LOCKOUT_SECONDS = get_var("django", "login_lockout_seconds", default=15 * 60)
+
 # Password validation
 # https://docs.djangoproject.com/en/1.10/ref/settings/#auth-password-validators
 

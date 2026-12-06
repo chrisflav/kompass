@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 03:14+0100\n"
+"POT-Creation-Date: 2026-12-06 16:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -48,6 +48,9 @@ msgstr "Dieses Zugangstoken darf nur lesen."
 
 msgid "No member is linked to this account."
 msgstr "Diesem Konto ist kein Mitglied zugeordnet."
+
+msgid "Too many attempts. Please wait a while and try again."
+msgstr "Zu viele Versuche. Bitte warte eine Weile und versuche es dann erneut."
 
 msgid "Please keep filesize under {} MiB. Current filesize: {:10.2f} MiB."
 msgstr "Maximale Dateigröße {} MiB. Aktuelle Dateigröße: {:10.2f} MiB."
