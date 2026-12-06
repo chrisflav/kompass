@@ -144,12 +144,13 @@ export interface paths {
          * @description Update the editable change-view fields of an excursion, authorized per object.
          *
          *     The base fields are gated on ``members.change_obj_freizeit`` (leader / global).
-         *     The Approval fieldset (``approved``, ``approval_comments``,
-         *     ``approved_extra_youth_leader_count``) is additionally gated on
-         *     ``members.manage_approval_excursion``; supplying any approval field without
-         *     that permission raises 403. ``approved`` and ``approval_comments`` also need
-         *     ``members.view_approval_excursion``, as the admin hid them (and so did not
-         *     let them be changed) without it. Scalars are validated with ``full_clean``.
+         *     ``approved`` and ``approval_comments`` are additionally gated on
+         *     ``members.manage_approval_excursion`` and ``members.view_approval_excursion``,
+         *     as the admin made them read-only without the first and hid them without the
+         *     second; supplying either without both raises 403.
+         *     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
+         *     admin, needs no permission beyond changing the excursion. Scalars are
+         *     validated with ``full_clean``.
          */
         patch: operations["members_api_router_update_excursion"];
         trace?: never;
@@ -178,6 +179,8 @@ export interface paths {
          *
          *     Collects the admin add form's required subset (name, gender, email, groups);
          *     the remaining fields default per the model and are edited afterwards.
+         *     Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
+         *     admin's add form shows the groups read-only without it.
          */
         post: operations["members_api_router_create_member"];
         delete?: never;
@@ -4371,6 +4374,9 @@ export interface paths {
         /**
          * Create User
          * @description Create a login account via Django's ``UserCreationForm`` (as the admin does).
+         *
+         *     Needs ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``
+         *     refuses its add view without the change permission.
          */
         post: operations["logindata_api_admin_router_create_user"];
         delete?: never;
@@ -5281,9 +5287,11 @@ export interface components {
          * @description Editable excursion fields (every editable change-view field).
          *
          *     All fields optional for PATCH semantics; only supplied fields are applied.
-         *     The Approval fieldset (``approved``, ``approval_comments``,
-         *     ``approved_extra_youth_leader_count``) is gated on
-         *     ``members.manage_approval_excursion`` in the route. Relations
+         *     ``approved`` and ``approval_comments`` are gated on
+         *     ``members.manage_approval_excursion`` in the route, as in the admin's
+         *     ``field_change_permissions``; ``approved_extra_youth_leader_count`` shares
+         *     their fieldset but, as in the admin, only needs the change permission on
+         *     the excursion. Relations
          *     (``groups``, ``jugendleiter``, ``activity``) are applied via ids.
          */
         ExcursionUpdate: {
@@ -5315,12 +5323,12 @@ export interface components {
             jugendleiter_ids?: number[] | null;
             /** Activity Ids */
             activity_ids?: number[] | null;
+            /** Approved Extra Youth Leader Count */
+            approved_extra_youth_leader_count?: number | null;
             /** Approved */
             approved?: boolean | null;
             /** Approval Comments */
             approval_comments?: string | null;
-            /** Approved Extra Youth Leader Count */
-            approved_extra_youth_leader_count?: number | null;
         };
         /** MemberBrief */
         MemberBrief: {

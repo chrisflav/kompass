@@ -118,7 +118,7 @@ class LogindataAdminApiTestCase(TestCase):
                 "password1": "ein-langes-passwort-42",
                 "password2": "ein-langes-passwort-42",
             },
-            **self.as_admin("logindata.add_logindatum"),
+            **self.as_admin("logindata.add_logindatum", "logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 201, r.content)
         self.assertTrue(User.objects.filter(username="neuling").exists())
@@ -129,7 +129,7 @@ class LogindataAdminApiTestCase(TestCase):
         r = self.post(
             "/api/logindata/users",
             {"username": "neuling", "password1": "abc", "password2": "xyz"},
-            **self.as_admin("logindata.add_logindatum"),
+            **self.as_admin("logindata.add_logindatum", "logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("password2", r.json()["errors"])
@@ -145,7 +145,7 @@ class LogindataAdminApiTestCase(TestCase):
                 "password1": "ein-langes-passwort-42",
                 "password2": "ein-langes-passwort-42",
             },
-            **self.as_admin("logindata.add_logindatum"),
+            **self.as_admin("logindata.add_logindatum", "logindata.change_logindatum"),
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("username", r.json()["errors"])

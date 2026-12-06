@@ -45,6 +45,16 @@ describe("users list", () => {
     expect(screen.getByRole("button", { name: "Neue*r Benutzer*in" })).toBeInTheDocument();
   });
 
+  it("offers creating an account only with the change permission too", async () => {
+    // Django's UserAdmin refuses its add view without it, and so does the API.
+    useMe({ permissions: ["logindata.view_logindatum", "logindata.add_logindatum"] });
+    server.use(http.get(api("/api/logindata/users"), () => HttpResponse.json(USERS)));
+    renderRoute("/kompass/users");
+
+    expect(await screen.findByText("jdav_admin")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Neue*r Benutzer*in" })).not.toBeInTheDocument();
+  });
+
   it("explains a 403 without leaking the permission codename", async () => {
     useMe({ permissions: [] });
     server.use(

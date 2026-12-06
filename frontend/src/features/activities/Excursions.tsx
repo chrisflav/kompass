@@ -723,14 +723,18 @@ function ExcursionDetailBody({
   ];
 
   // Approval status and comments are hidden without view_approval_excursion,
-  // as in the admin; the API sends them as null.
+  // as in the admin; the API sends them as null. They are read-only without
+  // manage_approval_excursion, which the API requires to change them. The extra
+  // youth leader count shares the fieldset but, as in the admin, is editable by
+  // anyone who may change the excursion.
   const mayViewApproval = can("members.view_approval_excursion");
+  const mayManageApproval = can("members.manage_approval_excursion");
   const approvalStatusRows: DetailRow[] = [
     {
       label: "Genehmigt",
       field: "approved",
       value: approvedBadge(excursion.approved),
-      edit: (
+      edit: mayManageApproval ? (
         <Select
           value={form.approved}
           onChange={(v) => setForm({ ...form, approved: v })}
@@ -742,18 +746,18 @@ function ExcursionDetailBody({
           allowEmpty
           emptyLabel="Unbekannt"
         />
-      ),
+      ) : undefined,
     },
     {
       label: "Genehmigungskommentar",
       field: "approval_comments",
       value: excursion.approval_comments || "—",
-      edit: (
+      edit: mayManageApproval ? (
         <textarea
           value={form.approval_comments}
           onChange={(e) => setForm({ ...form, approval_comments: e.target.value })}
         />
-      ),
+      ) : undefined,
     },
   ];
   const approvalRows: DetailRow[] = [
@@ -852,9 +856,10 @@ function ExcursionDetailBody({
       jugendleiter_ids: form.jugendleiter_ids,
       activity_ids: form.activity_ids,
     };
-    // Approval fields are permission-gated server-side (manage_approval_excursion).
-    // Only send them when the user actually changed one, so a non-approver editing
-    // the general fields is not rejected with 403.
+    // Approval status and comments are permission-gated server-side
+    // (manage_approval_excursion and view_approval_excursion). Only send them
+    // when the user actually changed one, so a non-approver editing the general
+    // fields is not rejected with 403.
     const origApproved =
       excursion.approved === true ? "true" : excursion.approved === false ? "false" : "";
     if (form.approved !== origApproved) {

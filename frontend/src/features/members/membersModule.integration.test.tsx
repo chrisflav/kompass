@@ -70,6 +70,9 @@ function membersListReturns(rows: unknown[] = [MEMBER_BRIEF]) {
   );
 }
 
+/** May create a member and set its groups (the admin's add form needs both). */
+const CREATOR = ["members.add_global_member", "members.may_change_member_group"];
+
 describe("Meine Gruppen", () => {
   it("lists only the groups the signed-in user leads", async () => {
     server.use(http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)));
@@ -225,8 +228,35 @@ describe("members list — extras", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
-  it("creates a member, sending the gender as a number and blanks as null", async () => {
+  it("leaves the groups out of the create form without may_change_member_group", async () => {
+    // The admin's add form shows the groups read-only without it, and the API
+    // refuses non-empty group_ids then.
     useMe({ permissions: ["members.add_global_member"] });
+    membersListReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return djangoValidation({ prename: ["Stop."] });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByRole("button", { name: "Neues Mitglied" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByRole("group", { name: "Gruppen" })).not.toBeInTheDocument();
+    await user.type(dialog.getByLabelText("Vorname"), "Neu");
+    await user.type(dialog.getByLabelText("Nachname"), "Person");
+    await user.click(dialog.getByRole("button", { name: "Geschlecht" }));
+    await user.click(dropdown().getByRole("button", { name: "Weiblich" }));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ group_ids: [] });
+  });
+
+  it("creates a member, sending the gender as a number and blanks as null", async () => {
+    useMe({ permissions: CREATOR });
     membersListReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -276,7 +306,7 @@ describe("members list — extras", () => {
   });
 
   it("shows every server field error on the create form", async () => {
-    useMe({ permissions: ["members.add_global_member"] });
+    useMe({ permissions: CREATOR });
     membersListReturns();
     server.use(
       http.post(api("/api/members/"), () =>
@@ -1330,7 +1360,7 @@ describe("members list — remaining paths", () => {
   });
 
   it("opens a member from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_global_member"] });
+    useMe({ permissions: CREATOR });
     membersListReturns();
     server.use(
       http.get(api("/api/members/42"), () =>
@@ -1554,7 +1584,7 @@ describe("member detail — every field", () => {
   });
 
   it("fills every field of the create form and of each inline dialog", async () => {
-    useMe({ permissions: ["members.add_global_member"] });
+    useMe({ permissions: CREATOR });
     server.use(
       http.get(api("/api/members/"), () => HttpResponse.json([MEMBER_BRIEF])),
       http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),

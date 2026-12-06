@@ -524,9 +524,11 @@ class ExcursionUpdate(Schema):
     """Editable excursion fields (every editable change-view field).
 
     All fields optional for PATCH semantics; only supplied fields are applied.
-    The Approval fieldset (``approved``, ``approval_comments``,
-    ``approved_extra_youth_leader_count``) is gated on
-    ``members.manage_approval_excursion`` in the route. Relations
+    ``approved`` and ``approval_comments`` are gated on
+    ``members.manage_approval_excursion`` in the route, as in the admin's
+    ``field_change_permissions``; ``approved_extra_youth_leader_count`` shares
+    their fieldset but, as in the admin, only needs the change permission on
+    the excursion. Relations
     (``groups``, ``jugendleiter``, ``activity``) are applied via ids.
     """
 
@@ -544,10 +546,10 @@ class ExcursionUpdate(Schema):
     group_ids: list[int] | None = None
     jugendleiter_ids: list[int] | None = None
     activity_ids: list[int] | None = None
+    approved_extra_youth_leader_count: int | None = None
     # Gated on members.manage_approval_excursion.
     approved: bool | None = None
     approval_comments: str | None = None
-    approved_extra_youth_leader_count: int | None = None
 
 
 EXCURSION_UPDATE_SCALAR_FIELDS = (
@@ -562,17 +564,14 @@ EXCURSION_UPDATE_SCALAR_FIELDS = (
     "tour_type",
     "tour_approach",
     "kilometers_traveled",
-)
-
-EXCURSION_APPROVAL_FIELDS = (
-    "approved",
-    "approval_comments",
     "approved_extra_youth_leader_count",
 )
 
-# Approval fields the old admin hid (and so made read-only) for users without
-# members.view_approval_excursion (FreizeitAdmin.field_view_permissions).
-EXCURSION_APPROVAL_VIEW_GATED_FIELDS = ("approved", "approval_comments")
+# The approval fields of FreizeitAdmin: read-only without
+# members.manage_approval_excursion (field_change_permissions) and hidden, so
+# also read-only, without members.view_approval_excursion
+# (field_view_permissions).
+EXCURSION_APPROVAL_FIELDS = ("approved", "approval_comments")
 
 
 class ExcursionCreate(Schema):

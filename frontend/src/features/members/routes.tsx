@@ -723,6 +723,10 @@ function CrisisInterventionListModal({
 function MemberCreateForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const { can } = usePermissions();
+  // Groups on create are gated server-side (may_change_member_group), as the
+  // admin's add form shows them read-only without it.
+  const mayChangeGroups = can("members.may_change_member_group");
   const [prename, setPrename] = useState("");
   const [lastname, setLastname] = useState("");
   const [gender, setGender] = useState("");
@@ -735,7 +739,7 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
   const enumsQuery = useApiQuery(["members", "enums"], () =>
     unwrap(client.GET("/api/members/enums")),
   );
-  const groupsQuery = useGroups();
+  const groupsQuery = useGroups({ enabled: mayChangeGroups });
   const genderChoices = enumsQuery.data?.gender ?? [];
   const groups: GroupOut[] = groupsQuery.data ?? [];
 
@@ -768,7 +772,7 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
           email: email || null,
           birth_date: birthDate || null,
           phone_number: phoneNumber || null,
-          group_ids: groupIds,
+          group_ids: mayChangeGroups ? groupIds : [],
         });
       }}
     >
@@ -810,17 +814,19 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
           <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
         )}
       </Field>
-      <Field group label="Gruppen">
-        <MultiSelect
-          options={groups.map((g) => ({ value: g.id, label: g.name }))}
-          selected={groupIds}
-          onChange={(ids) => setGroupIds(ids)}
-          placeholder="Gruppe hinzufügen"
-        />
-        {fieldErrors.group_ids && (
-          <div className="field-error">{fieldErrors.group_ids.join(" ")}</div>
-        )}
-      </Field>
+      {mayChangeGroups && (
+        <Field group label="Gruppen">
+          <MultiSelect
+            options={groups.map((g) => ({ value: g.id, label: g.name }))}
+            selected={groupIds}
+            onChange={(ids) => setGroupIds(ids)}
+            placeholder="Gruppe hinzufügen"
+          />
+          {fieldErrors.group_ids && (
+            <div className="field-error">{fieldErrors.group_ids.join(" ")}</div>
+          )}
+        </Field>
+      )}
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending} disabled={gender === ""}>
           Anlegen

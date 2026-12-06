@@ -215,9 +215,18 @@ class MembersApiParityTestCase(TestCase):
         excursion.refresh_from_db()
         self.assertIsNone(excursion.approved)
         self.assertEqual(excursion.approval_comments, "")
-        # The extra youth leader count has no view permission in the admin.
-        r = self.patch(url, manager, approved_extra_youth_leader_count=2)
+
+    def test_excursion_extra_youth_leaders_need_only_the_change_permission(self):
+        # FreizeitAdmin's field permissions leave approved_extra_youth_leader_count
+        # out: whoever may change the excursion may change it.
+        excursion = self.make_excursion(leader=self.owner)
+        url = "/api/members/excursions/{}".format(excursion.pk)
+        r = self.patch(url, self.owner_user, approved_extra_youth_leader_count=2)
         self.assertEqual(r.status_code, 200, r.content)
+        excursion.refresh_from_db()
+        self.assertEqual(excursion.approved_extra_youth_leader_count, 2)
+        r = self.patch(url, self.other_user, approved_extra_youth_leader_count=3)
+        self.assertEqual(r.status_code, 403, r.content)
         excursion.refresh_from_db()
         self.assertEqual(excursion.approved_extra_youth_leader_count, 2)
 

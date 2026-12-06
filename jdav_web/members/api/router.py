@@ -36,7 +36,6 @@ from .schemas import AuthUserBrief
 from .schemas import ConflictOut
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
-from .schemas import EXCURSION_APPROVAL_VIEW_GATED_FIELDS
 from .schemas import excursion_detail
 from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
 from .schemas import ExcursionBrief
@@ -293,18 +292,18 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     """Update the editable change-view fields of an excursion, authorized per object.
 
     The base fields are gated on ``members.change_obj_freizeit`` (leader / global).
-    The Approval fieldset (``approved``, ``approval_comments``,
-    ``approved_extra_youth_leader_count``) is additionally gated on
-    ``members.manage_approval_excursion``; supplying any approval field without
-    that permission raises 403. ``approved`` and ``approval_comments`` also need
-    ``members.view_approval_excursion``, as the admin hid them (and so did not
-    let them be changed) without it. Scalars are validated with ``full_clean``.
+    ``approved`` and ``approval_comments`` are additionally gated on
+    ``members.manage_approval_excursion`` and ``members.view_approval_excursion``,
+    as the admin made them read-only without the first and hid them without the
+    second; supplying either without both raises 403.
+    ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
+    admin, needs no permission beyond changing the excursion. Scalars are
+    validated with ``full_clean``.
     """
     excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
     data = payload.dict(exclude_unset=True)
     if any(field in data for field in EXCURSION_APPROVAL_FIELDS):
         authorize(request, "members.manage_approval_excursion")
-    if any(field in data for field in EXCURSION_APPROVAL_VIEW_GATED_FIELDS):
         authorize(request, "members.view_approval_excursion")
     changed = set_scalar_fields(
         excursion, data, EXCURSION_UPDATE_SCALAR_FIELDS + EXCURSION_APPROVAL_FIELDS
@@ -351,10 +350,14 @@ def create_member(request, payload: MemberCreate):
 
     Collects the admin add form's required subset (name, gender, email, groups);
     the remaining fields default per the model and are edited afterwards.
+    Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
+    admin's add form shows the groups read-only without it.
     """
     authorize(request, "members.add_global_member")
     data = payload.dict(exclude_unset=True)
     group_ids = data.pop("group_ids", [])
+    if group_ids:
+        authorize(request, "members.may_change_member_group")
     member = _create_instance(Member, data, m2m={"group": group_ids})
     return 201, member
 

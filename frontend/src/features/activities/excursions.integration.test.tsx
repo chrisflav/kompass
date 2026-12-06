@@ -412,6 +412,12 @@ describe("activities — Ausfahrten list", () => {
   });
 });
 
+const APPROVER = [
+  ...DEFAULT_ME.permissions,
+  "members.view_approval_excursion",
+  "members.manage_approval_excursion",
+];
+
 describe("activities — Ausfahrt detail", () => {
   it("shows the excursion across its tabs", async () => {
     useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
@@ -455,6 +461,37 @@ describe("activities — Ausfahrt detail", () => {
     expect(panel.getByText("Passt so.")).toBeInTheDocument();
   });
 
+  it("keeps the approval status and comments read-only without manage_approval_excursion", async () => {
+    // The API refuses to change them without it; the extra youth leader count
+    // only needs the change permission on the excursion, as in the admin.
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    detailReturns({ approval_comments: "Passt so." });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Genehmigung" }));
+
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    expect(panel.getByText("Passt so.")).toBeInTheDocument();
+    expect(panel.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: /Genehmigt/ })).not.toBeInTheDocument();
+    const extra = panel.getByRole("spinbutton");
+    await user.clear(extra);
+    await user.type(extra, "2");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ approved_extra_youth_leader_count: 2 });
+    expect(patched).not.toHaveProperty("approved");
+    expect(patched).not.toHaveProperty("approval_comments");
+  });
+
   it("shows an em dash for an excursion with no leaders", async () => {
     detailReturns({ jugendleiter: [] });
     renderRoute("/kompass/excursions/3");
@@ -463,7 +500,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("sends the approval fields only when they actually changed", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ permissions: APPROVER });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -503,7 +540,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("clears the approval back to unknown", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ permissions: APPROVER });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1533,7 +1570,7 @@ describe("activities — Ausfahrt: remaining paths", () => {
   });
 
   it("sends null for the optional text fields cleared during an edit", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ permissions: APPROVER });
     detailReturns({ postcode: "39030", description: "Drei Tage im Schnee." });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1678,7 +1715,7 @@ describe("activities — Ausfahrt: every field", () => {
   };
 
   it("carries every edited field into the PATCH", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ permissions: APPROVER });
     detailReturns({}, LJP_FULL);
     let patched: Record<string, unknown> | null = null;
     let ljpPatched: Record<string, unknown> | null = null;
