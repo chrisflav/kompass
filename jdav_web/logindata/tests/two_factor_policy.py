@@ -552,11 +552,11 @@ class EditRightsTestCase(TestCase):
     def setUp(self):
         self.manager = grant(
             User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True),
-            "auth.change_user",
-            "auth.view_user",
-            "auth.change_group",
-            "auth.add_group",
-            "auth.view_group",
+            "logindata.change_logindatum",
+            "logindata.view_logindatum",
+            "logindata.change_authgroup",
+            "logindata.add_authgroup",
+            "logindata.view_authgroup",
         )
         self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
         self.subject = User.objects.create_user("subject", password=PASSWORD)
@@ -884,7 +884,6 @@ class GroupDeletionTestCase(TestCase):
                 content_type__app_label="logindata",
                 codename__in=("view_authgroup", "delete_authgroup"),
             ),
-            Permission.objects.get(content_type__app_label="auth", codename="delete_group"),
         )
         add_totp(self.manager)
         self.superuser = User.objects.create_superuser("chef", password=PASSWORD)

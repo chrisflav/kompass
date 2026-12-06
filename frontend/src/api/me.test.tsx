@@ -41,7 +41,7 @@ describe("usePermissions", () => {
     const { captured } = renderHookWithApp(() => usePermissions());
     expect(captured.current?.loaded).toBe(false);
     expect(captured.current?.can("members.add_group")).toBe(false);
-    expect(captured.current?.canAny("members.add_group", "auth.view_user")).toBe(false);
+    expect(captured.current?.canAny("members.add_group", "logindata.view_logindatum")).toBe(false);
   });
 
   it("treats a backend without the permissions field as holding none", async () => {

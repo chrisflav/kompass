@@ -664,7 +664,7 @@ class MembersCrudApiTestCase(TestCase):
 
     def test_login_account_options_need_the_field_permission(self):
         # The options behind the member's "Nutzer" field are gated on the very
-        # permission that lets one change it, not on auth.view_user: the admin
+        # permission that lets one change it, not on logindata.view_logindatum: the admin
         # renders the select for exactly those users.
         free = User.objects.create_user("ohne-mitglied-3", password="secret")
         registration = self._registration()

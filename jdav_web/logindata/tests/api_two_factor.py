@@ -578,7 +578,9 @@ class ResetTwoFactorTestCase(ApiTestCase):
         two_factor.generate_recovery_codes(self.user)
         self.admin = User.objects.create_user("verwalter", password=PASSWORD)
         self.admin.user_permissions.add(
-            Permission.objects.get(content_type__app_label="auth", codename="change_user")
+            Permission.objects.get(
+                content_type__app_label="logindata", codename="change_logindatum"
+            )
         )
 
     def reset(self, target, user):

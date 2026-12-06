@@ -2,23 +2,28 @@
 
 Reproduces the three ``logindata`` model admins the SPA had no counterpart for:
 
-* ``LoginDatumAdmin`` — Django users (a ``User`` proxy). Gated on the standard
-  ``auth.*_user`` permissions, which is what ``UserAdmin`` checks.
+* ``LoginDatumAdmin`` — Django users (a ``User`` proxy). Gated on
+  ``logindata.*_logindatum``: Django gives a proxy model permissions of its
+  own, and those are what the admin registered on the proxy checks.
 * ``AuthGroupAdmin`` — permission groups (a ``Group`` proxy), gated on
-  ``auth.*_group``.
+  ``logindata.*_authgroup`` for the same reason.
 * ``RegistrationPassword`` — the shared secret behind the "set your password"
   invite flow, gated on ``logindata.*_registrationpassword``.
+
+The ``auth.*_user`` and ``auth.*_group`` permissions of the default admins,
+which ``logindata.admin`` unregisters, grant nothing here.
 
 Creating a user and changing a password go through Django's own
 ``UserCreationForm`` / ``SetPasswordForm``, so password validators, the
 confirmation check and hashing behave exactly as in the admin; their errors
 surface as 422 through the root API's ``ValidationError`` handler.
 
-``auth.change_user`` and ``auth.change_group`` must not be a way to gain more
-rights than the caller already holds (see ``logindata.rights``): only a
-superuser may make anyone one, an account holding rights the caller lacks is
-left alone, and a permission (directly on a group, or through a group a user
-is added to) can only be handed out by someone who holds it.
+``logindata.change_logindatum`` and ``logindata.change_authgroup`` must not be
+a way to gain more rights than the caller already holds (see
+``logindata.rights``): only a superuser may make anyone one, an account holding
+rights the caller lacks is left alone, and a permission (directly on a group,
+or through a group a user is added to) can only be handed out by someone who
+holds it.
 
 Whether a second factor is mandatory is set per account and per group. Making it
 mandatory is open to whoever may change the account or group; a change that may
@@ -137,7 +142,7 @@ def _guard_granted_permissions(request, permissions):
 @router.get("/users", response=list[LoginUserBrief])
 def list_users(request):
     """All login accounts (``LoginDatumAdmin.list_display`` plus their groups)."""
-    authorize(request, "auth.view_user")
+    authorize(request, "logindata.view_logindatum")
     users = LoginDatum.objects.all().prefetch_related("groups").order_by("username")
     out = []
     for user in users:
@@ -160,7 +165,7 @@ def list_users(request):
 @router.post("/users", response={201: LoginUserOut})
 def create_user(request, payload: LoginUserCreate):
     """Create a login account via Django's ``UserCreationForm`` (as the admin does)."""
-    authorize(request, "auth.add_user")
+    authorize(request, "logindata.add_logindatum")
     form = LoginDatumCreationForm(
         {
             "username": payload.username,
@@ -176,14 +181,14 @@ def create_user(request, payload: LoginUserCreate):
 
 @router.get("/users/{user_id}", response=LoginUserOut)
 def retrieve_user(request, user_id: int):
-    authorize(request, "auth.view_user")
+    authorize(request, "logindata.view_logindatum")
     return _user_payload(get_object_or_404(LoginDatum, pk=user_id))
 
 
 @router.patch("/users/{user_id}", response=LoginUserOut)
 def update_user(request, user_id: int, payload: LoginUserUpdate):
     """Update the admin's editable user fields (never the password)."""
-    authorize(request, "auth.change_user")
+    authorize(request, "logindata.change_logindatum")
     user = get_object_or_404(LoginDatum, pk=user_id)
     _guard_account(request, user)
     data = payload.dict(exclude_unset=True)
@@ -217,7 +222,7 @@ def update_user(request, user_id: int, payload: LoginUserUpdate):
 @router.post("/users/{user_id}/set-password", response=LoginUserOut)
 def set_user_password(request, user_id: int, payload: SetPasswordIn):
     """Set a user's password via ``SetPasswordForm`` (same validators as the admin)."""
-    authorize(request, "auth.change_user")
+    authorize(request, "logindata.change_logindatum")
     user = get_object_or_404(LoginDatum, pk=user_id)
     refusal = credential_refusal(request.user, user)
     if refusal:
@@ -240,7 +245,7 @@ def reset_two_factor(request, user_id: int):
     login of an account with rights they lack themselves, a superuser's or one
     with rights through its member record included.
     """
-    authorize(request, "auth.change_user")
+    authorize(request, "logindata.change_logindatum")
     user = get_object_or_404(LoginDatum, pk=user_id)
     refusal = credential_refusal(request.user, user)
     if refusal:
@@ -264,7 +269,7 @@ def reset_two_factor(request, user_id: int):
 @router.delete("/users/{user_id}", response={204: None})
 def delete_user(request, user_id: int):
     """Delete a login account, refusing to delete the caller's own."""
-    authorize(request, "auth.delete_user")
+    authorize(request, "logindata.delete_logindatum")
     user = get_object_or_404(LoginDatum, pk=user_id)
     _guard_account(request, user)
     if user.pk == request.user.pk:
@@ -278,13 +283,13 @@ def delete_user(request, user_id: int):
 
 @router.get("/permission-groups", response=list[AuthGroupBrief])
 def list_permission_groups(request):
-    authorize(request, "auth.view_group")
+    authorize(request, "logindata.view_authgroup")
     return [_group_brief(g) for g in AuthGroup.objects.all().order_by("name")]
 
 
 @router.post("/permission-groups", response={201: AuthGroupOut})
 def create_permission_group(request, payload: AuthGroupIn):
-    authorize(request, "auth.add_group")
+    authorize(request, "logindata.add_authgroup")
     if payload.permission_ids is not None:
         _guard_granted_permissions(
             request, Permission.objects.filter(pk__in=payload.permission_ids)
@@ -318,13 +323,13 @@ def _group_payload(group):
 
 @router.get("/permission-groups/{group_id}", response=AuthGroupOut)
 def retrieve_permission_group(request, group_id: int):
-    authorize(request, "auth.view_group")
+    authorize(request, "logindata.view_authgroup")
     return _group_payload(get_object_or_404(AuthGroup, pk=group_id))
 
 
 @router.patch("/permission-groups/{group_id}", response=AuthGroupOut)
 def update_permission_group(request, group_id: int, payload: AuthGroupIn):
-    authorize(request, "auth.change_group")
+    authorize(request, "logindata.change_authgroup")
     group = get_object_or_404(AuthGroup, pk=group_id)
     if payload.permission_ids is not None:
         _guard_granted_permissions(
@@ -346,7 +351,7 @@ def update_permission_group(request, group_id: int, payload: AuthGroupIn):
 
 @router.delete("/permission-groups/{group_id}", response={204: None})
 def delete_permission_group(request, group_id: int):
-    authorize(request, "auth.delete_group")
+    authorize(request, "logindata.delete_authgroup")
     group = get_object_or_404(AuthGroup, pk=group_id)
     refusal = group_deletion_refusal(request.user, group)
     if refusal:
@@ -358,7 +363,7 @@ def delete_permission_group(request, group_id: int):
 @router.get("/permissions", response=list[PermissionBrief])
 def list_permissions(request):
     """Every assignable Django permission, for the group editor's picker."""
-    authorize(request, "auth.view_group")
+    authorize(request, "logindata.view_authgroup")
     perms = Permission.objects.select_related("content_type").order_by(
         "content_type__app_label", "codename"
     )

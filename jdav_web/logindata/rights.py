@@ -1,9 +1,9 @@
 """Who may hand out or take over which Django rights.
 
 Shared by the logindata admin API and the classic admin, so that
-``auth.change_user`` and ``auth.change_group`` are never a way to more rights
-than the caller already holds: not by granting a permission, not by adding a
-rights group, and not by taking over an account that holds more.
+``logindata.change_logindatum`` and ``logindata.change_authgroup`` are never a
+way to more rights than the caller already holds: not by granting a permission,
+not by adding a rights group, and not by taking over an account that holds more.
 
 Taking over an account means deciding who can sign in as it: setting its
 password, linking it to a member record, or changing the address its password

@@ -49,13 +49,13 @@ describe("users list", () => {
     useMe({ permissions: [] });
     server.use(
       http.get(api("/api/logindata/users"), () =>
-        HttpResponse.json({ detail: "auth.view_user" }, { status: 403 }),
+        HttpResponse.json({ detail: "logindata.view_logindatum" }, { status: 403 }),
       ),
     );
     renderRoute("/kompass/users");
 
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
-    expect(screen.queryByText(/auth\.view_user/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/logindata\.view_logindatum/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Neue*r Benutzer*in" })).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,17 @@ describe("users list — search, filter and create", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: ["auth.view_user"] });
+    useMe({ permissions: ["logindata.view_logindatum"] });
+    listReturns();
+    renderRoute("/kompass/users");
+    await screen.findByText("jdav_admin");
+    expect(screen.queryByRole("button", { name: "Neue*r Benutzer*in" })).not.toBeInTheDocument();
+  });
+
+  it("offers no create to holders of the unused auth.*_user permissions", async () => {
+    // The API checks the admin's proxy permissions, logindata.*_logindatum;
+    // Django's own auth.*_user grant nothing there.
+    useMe({ permissions: ["auth.view_user", "auth.add_user"] });
     listReturns();
     renderRoute("/kompass/users");
     await screen.findByText("jdav_admin");
@@ -363,7 +373,7 @@ describe("user detail", () => {
   });
 
   it("offers no reset without the right to change accounts", async () => {
-    useMe({ permissions: ["auth.view_user"] });
+    useMe({ permissions: ["logindata.view_logindatum"] });
     server.use(
       http.get(api("/api/logindata/users/2"), () =>
         HttpResponse.json({ ...DETAIL, two_factor_enabled: true }),
@@ -494,10 +504,20 @@ describe("user detail", () => {
   });
 
   it("hides both edit actions from a read-only account", async () => {
-    useMe({ permissions: ["auth.view_user"] });
+    useMe({ permissions: ["logindata.view_logindatum"] });
     detailReturns();
     renderRoute("/kompass/users/2");
     // Breadcrumb plus the Benutzername row.
+    await screen.findAllByText("hannah.becker");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Passwort setzen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers no changes to holders of the unused auth.*_user permissions", async () => {
+    useMe({ permissions: ["auth.view_user", "auth.change_user", "auth.delete_user"] });
+    detailReturns();
+    renderRoute("/kompass/users/2");
     await screen.findAllByText("hannah.becker");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Passwort setzen" })).not.toBeInTheDocument();
@@ -542,7 +562,7 @@ describe("user detail", () => {
     detailReturns();
     server.use(
       http.delete(api("/api/logindata/users/2"), () =>
-        HttpResponse.json({ detail: "auth.delete_user" }, { status: 403 }),
+        HttpResponse.json({ detail: "logindata.delete_logindatum" }, { status: 403 }),
       ),
     );
     const { user } = renderRoute("/kompass/users/2");
@@ -595,7 +615,7 @@ describe("permission groups", () => {
       label: "Can add_global Statement",
       app_label: "finance",
     },
-    { id: 11, codename: "auth.view_user", label: "Can view user", app_label: "auth" },
+    { id: 11, codename: "logindata.view_logindatum", label: "Can view Login Datum", app_label: "logindata" },
   ];
 
   function listReturns(rows = GROUPS) {
@@ -607,7 +627,7 @@ describe("permission groups", () => {
 
   function detailReturns(overrides: Record<string, unknown> = {}) {
     // Editing and deleting a rights group are their own permissions.
-    useMe({ permissions: ["auth.change_group", "auth.delete_group"] });
+    useMe({ permissions: ["logindata.change_authgroup", "logindata.delete_authgroup"] });
     server.use(
       http.get(api("/api/logindata/permission-groups/1"), () =>
         HttpResponse.json({ ...DETAIL, ...overrides }),
@@ -649,7 +669,7 @@ describe("permission groups", () => {
   });
 
   it("closes the create modal with ×", async () => {
-    useMe({ permissions: ["auth.add_group"] });
+    useMe({ permissions: ["logindata.add_authgroup"] });
     listReturns();
     const { user } = renderRoute("/kompass/permission-groups");
     await user.click(await screen.findByRole("button", { name: "Neue Rechtegruppe" }));
@@ -673,8 +693,16 @@ describe("permission groups", () => {
     expect(screen.queryByRole("button", { name: "Neue Rechtegruppe" })).not.toBeInTheDocument();
   });
 
+  it("offers no create to holders of the unused auth.*_group permissions", async () => {
+    useMe({ permissions: ["auth.view_group", "auth.add_group"] });
+    listReturns();
+    renderRoute("/kompass/permission-groups");
+    await screen.findByText("Standard");
+    expect(screen.queryByRole("button", { name: "Neue Rechtegruppe" })).not.toBeInTheDocument();
+  });
+
   it("creates a group with the rights it should carry", async () => {
-    useMe({ permissions: ["auth.add_group"] });
+    useMe({ permissions: ["logindata.add_authgroup"] });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -685,7 +713,7 @@ describe("permission groups", () => {
     );
     detailReturns();
     // detailReturns narrows the permissions; restore the create right.
-    useMe({ permissions: ["auth.add_group", "auth.change_group"] });
+    useMe({ permissions: ["logindata.add_authgroup", "logindata.change_authgroup"] });
     const { user } = renderRoute("/kompass/permission-groups");
     await user.click(await screen.findByRole("button", { name: "Neue Rechtegruppe" }));
 
@@ -712,7 +740,7 @@ describe("permission groups", () => {
   });
 
   it("shows a rejected create and closes on Abbrechen", async () => {
-    useMe({ permissions: ["auth.add_group"] });
+    useMe({ permissions: ["logindata.add_authgroup"] });
     listReturns();
     server.use(
       http.post(api("/api/logindata/permission-groups"), () =>
@@ -764,7 +792,7 @@ describe("permission groups", () => {
     await user.click(screen.getByRole("button", { name: "+ Recht hinzufügen" }));
     await user.click(
       within(document.querySelector(".ms-dropdown") as HTMLElement).getByRole("button", {
-        name: /auth\.view_user/,
+        name: /logindata\.view_logindatum/,
       }),
     );
     await user.click(screen.getByRole("button", { name: "Speichern" }));
@@ -833,7 +861,7 @@ describe("permission groups", () => {
     detailReturns();
     server.use(
       http.delete(api("/api/logindata/permission-groups/1"), () =>
-        HttpResponse.json({ detail: "auth.delete_group" }, { status: 403 }),
+        HttpResponse.json({ detail: "logindata.delete_authgroup" }, { status: 403 }),
       ),
     );
     const { user } = renderRoute("/kompass/permission-groups/1");
@@ -847,6 +875,15 @@ describe("permission groups", () => {
   it("hides both edit actions from a read-only account", async () => {
     detailReturns();
     useMe({ permissions: [] });
+    renderRoute("/kompass/permission-groups/1");
+    await screen.findByText("finance.add_global_statement");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers no changes to holders of the unused auth.*_group permissions", async () => {
+    detailReturns();
+    useMe({ permissions: ["auth.view_group", "auth.change_group", "auth.delete_group"] });
     renderRoute("/kompass/permission-groups/1");
     await screen.findByText("finance.add_global_statement");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
@@ -952,12 +989,12 @@ describe("registration passwords", () => {
   });
 
   it("fills every field of the rights-group create form", async () => {
-    useMe({ permissions: ["auth.add_group"] });
+    useMe({ permissions: ["logindata.add_authgroup"] });
     server.use(
       http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json([])),
       http.get(api("/api/logindata/permissions"), () =>
         HttpResponse.json([
-          { id: 10, codename: "auth.view_user", label: "Can view user", app_label: "auth" },
+          { id: 10, codename: "logindata.view_logindatum", label: "Can view Login Datum", app_label: "logindata" },
         ]),
       ),
     );
