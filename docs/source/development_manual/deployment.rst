@@ -377,6 +377,10 @@ users until nginx starts answering with the downtime page.
 Two things stay deliberately unchanged while the pilot runs. Notification mails
 still link into the old interface, since that is where everyone is still
 working; ``frontend_base_url`` switches those links over when the time comes.
+The exception is the material management, which only exists in the new
+frontend: its mails link there once ``frontend_base_url`` is set, and to the
+start page of the main domain until then (``manage.py check`` warns about this
+as ``equipment.W001``).
 And the old interface remains the one users are sent to, so nothing depends on
 the pilot being up.
 

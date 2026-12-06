@@ -1031,12 +1031,17 @@ def _drop_retired(reservation, part):
 
 
 def material_link(path=""):
-    """An absolute link into the material pages of the SPA."""
+    """An absolute link into the material pages of the SPA.
+
+    The material pages exist only in the SPA, so the link needs
+    ``[django] frontend_base_url``. Without it, the link goes to the start page
+    of this host rather than to ``/kompass/material`` here, which is the old
+    admin and has no such pages; ``equipment.W001`` warns about the setting.
+    """
     frontend = getattr(settings, "FRONTEND_BASE_URL", "")
-    path = "/kompass/material{}".format(path)
     if frontend:
-        return frontend.rstrip("/") + path
-    return prepend_base_url(path)
+        return "{}/kompass/material{}".format(frontend.rstrip("/"), path)
+    return prepend_base_url("/")
 
 
 def _pieces_text(parts, sizes=()):

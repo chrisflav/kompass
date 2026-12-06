@@ -898,9 +898,20 @@ def request_registration_form(request, member_id: int):
     """Ask a member to (re-)upload their signed registration form.
 
     Mirrors ``MemberUnconfirmedAdmin.request_registration_form_view``: generates
-    the upload key and mails the person the link to the upload page.
+    the upload key and mails the person the link to the upload page. Works on
+    an unconfirmed registration, authorized like the admin's button, and on a
+    confirmed member, authorized like any change to that member.
     """
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    confirmed = Member.all_objects.filter(pk=member_id, confirmed=True).exists()
+    if confirmed:
+        member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    else:
+        member = get_authorized(
+            request,
+            MemberUnconfirmedProxy,
+            member_id,
+            "members.change_obj_memberunconfirmedproxy",
+        )
     member.request_registration_form()
     member.refresh_from_db()
     return member

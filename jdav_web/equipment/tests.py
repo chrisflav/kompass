@@ -13,6 +13,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from . import services
+from .checks import check_frontend_base_url
 from .models import Approval
 from .models import CustodyEvent
 from .models import Deficit
@@ -624,11 +625,22 @@ class NoticeTestCase(MaterialFixture, TestCase):
         self.setUpMaterial()
 
     def test_links(self):
-        self.assertEqual(
-            services.material_link("/mine"), "http://localhost:8000/kompass/material/mine"
-        )
         with self.settings(FRONTEND_BASE_URL="https://app.example.com/"):
             self.assertEqual(services.material_link(), "https://app.example.com/kompass/material")
+            self.assertEqual(
+                services.material_link("/mine"), "https://app.example.com/kompass/material/mine"
+            )
+            self.assertEqual(check_frontend_base_url(None), [])
+
+    def test_links_without_frontend(self):
+        # /kompass/material on this host is the old admin, so the link falls back
+        # to the start page, and the system check says why.
+        with self.settings(FRONTEND_BASE_URL=""):
+            self.assertEqual(services.material_link("/mine"), "http://localhost:8000/")
+            warnings = check_frontend_base_url(None)
+        self.assertEqual([w.id for w in warnings], ["equipment.W001"])
+        response = self.client.get("/", follow=True)
+        self.assertEqual(response.status_code, 200)
 
     def test_holder_notice_days(self):
         self.assertTrue(services.holder_notice_due(7, [7, 2]))
@@ -711,6 +723,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
     def remind(self, today=TODAY):
         return services.send_inspection_reminders(today)
 
+    @override_settings(FRONTEND_BASE_URL="https://app.example.com")
     def test_holder_is_asked_to_hand_in(self):
         self.assertEqual(self.remind(), 1)
         message = mail.outbox[0]
@@ -722,7 +735,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         # The material team is named, not its addresses: the material area reaches it.
         self.assertIn("- Carol Test\n", message.body)
         self.assertNotIn("carol@example.com", message.body)
-        self.assertIn("http://localhost:8000/kompass/material\n", message.body)
+        self.assertIn("https://app.example.com/kompass/material\n", message.body)
         self.assertNotIn("Alice", message.body)
         self.assertIn("- Griffwerk: Hauptstraße 1, Do 18-20 Uhr", message.body)
         self.assertIn("- Kletterhalle\n", message.body)

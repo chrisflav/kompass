@@ -734,7 +734,9 @@ export interface paths {
          * @description Ask a member to (re-)upload their signed registration form.
          *
          *     Mirrors ``MemberUnconfirmedAdmin.request_registration_form_view``: generates
-         *     the upload key and mails the person the link to the upload page.
+         *     the upload key and mails the person the link to the upload page. Works on
+         *     an unconfirmed registration, authorized like the admin's button, and on a
+         *     confirmed member, authorized like any change to that member.
          */
         post: operations["members_api_router_request_registration_form"];
         delete?: never;
