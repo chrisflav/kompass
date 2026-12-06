@@ -230,6 +230,10 @@ export interface paths {
         /**
          * Delete Registration
          * @description Delete an unconfirmed registration, authorized per object.
+         *
+         *     Like :func:`delete_member` this is a takeover check: an unconfirmed record
+         *     can still carry a linked account and member rights (a confirmed member can
+         *     be unconfirmed), and deleting it strips the account of what protects it.
          */
         delete: operations["members_api_router_delete_registration"];
         options?: never;
@@ -753,7 +757,9 @@ export interface paths {
          * @description Demote an unconfirmed registration back to a waiting-list applicant.
          *
          *     The member record is replaced by a ``MemberWaitingList`` entry carrying over
-         *     its data, so there is no member resource left to return.
+         *     its data, so there is no member resource left to return. Since that deletes
+         *     the record, it is refused under the same takeover check as
+         *     :func:`delete_registration`.
          */
         post: operations["members_api_router_demote_to_waiter"];
         delete?: never;
