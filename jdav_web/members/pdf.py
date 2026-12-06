@@ -1,5 +1,7 @@
+import json
 import logging
 import os
+import signal
 import subprocess
 from datetime import datetime
 from io import BytesIO
@@ -10,7 +12,7 @@ from contrib.media import media_path
 from contrib.media import new_render_dir
 from contrib.media import serve_media
 from django.conf import settings
-from django.template.loader import get_template
+from django.template import engines
 from django.utils.translation import gettext_lazy as _
 from PIL import Image
 from pypdf import PageObject
@@ -76,32 +78,146 @@ def keep_only(filename):
             os.remove(os.path.join(directory, entry))
 
 
-def generate_tex(name, template_path, context, date=None):
-    filename = render_path(name, date=date)
-    filename_tex = filename + ".tex"
+#: Seconds ``pdflatex`` or ``pandoc`` may take for one document before it is
+#: killed. The largest documents take a few seconds; a run past this is stuck,
+#: and would otherwise hold its worker for good.
+RENDER_TIMEOUT = 60
 
-    tmpl = get_template(template_path)
+#: ``kpathsea`` settings for ``pdflatex``, on top of ``-no-shell-escape``. The
+#: rendered LaTeX escapes every user-provided value (``contrib/tex.py``), so
+#: these only matter if that is ever circumvented: "paranoid" refuses to read or
+#: write any file named by an absolute path, outside of the working directory or
+#: starting with a dot. Files are found relative to the render directory and the
+#: static files (the section's logo) and in TeX's own tree, nowhere else.
+SANDBOX_ENV = {
+    "openin_any": "p",
+    "openout_any": "p",
+    "shell_escape": "f",
+}
+
+#: The name of the LaTeX source in its render directory, and so of what
+#: ``pdflatex`` and ``pandoc`` produce from it. Not the document's own name: that
+#: comes from user input (an excursion's name, say), and ``pdflatex`` runs a
+#: file name starting with a backslash as LaTeX.
+SOURCE = "document"
+
+
+def run_sandboxed(args, cwd, stdin=None):
+    """Run `args` in `cwd`, killing it and everything it started after ``RENDER_TIMEOUT``.
+
+    A process that timed out ends with a negative return code, like one that
+    failed, and the renderers treat it that way.
+    """
+    env = {
+        **os.environ,
+        **SANDBOX_ENV,
+        "TEXINPUTS": f".:{settings.DEFAULT_STATIC_PATH}:",
+    }
+    env.pop("TEXMFOUTPUT", None)
+    with subprocess.Popen(
+        args,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        # A process group of its own, so the kill below reaches its children too.
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(stdin, timeout=RENDER_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate()
+            stderr += f"\nKilled after {RENDER_TIMEOUT} s."
+    return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
+
+
+def take_output(filename, template_path, result):
+    """Move what `result` produced from ``SOURCE`` to `filename`.
+
+    Raises ``TexRenderError`` if it produced nothing or an empty file, after
+    deleting the render directory: the source holds the same personal data as
+    the document.
+    """
+    directory = media_path(os.path.dirname(filename))
+    extension = os.path.splitext(filename)[1]
+    output = os.path.join(directory, SOURCE + extension)
+    if result.returncode == 0 and os.path.exists(output) and os.path.getsize(output) > 0:
+        os.replace(output, media_path(filename))
+        return
+    discard_render(filename)
+    # The .log is gone by now (discarded with the render directory), so keep the program's own
+    # output. Only the tail of it: the ~90 lines before that are the .sty
+    # files pdflatex loaded, while the error and the "No pages of output" are at
+    # the very end.
+    logger.error(
+        "%s produced no %s for %s (exit %s):\n%s\n%s",
+        result.args[0],
+        extension,
+        template_path,
+        result.returncode,
+        "\n".join(result.stdout.splitlines()[-40:]),
+        result.stderr,
+    )
+    raise TexRenderError(f"{result.args[0]} produced no {extension} for {template_path}")
+
+
+def generate_tex(name, template_path, context, date=None):
+    """Render `template_path` to ``SOURCE.tex`` in a new render directory.
+
+    Returns the media-relative stem of the document, named after `name`, in
+    that directory.
+    """
+    filename = render_path(name, date=date)
+
+    # The engine that escapes every value for LaTeX, see ``contrib/tex.py``.
+    tmpl = engines["tex"].get_template(template_path)
     res = tmpl.render(dict(context, creation_date=datetime.today().strftime("%d.%m.%Y")))
 
-    with open(media_path(filename_tex), "w", encoding="utf-8") as f:
+    source = media_path(os.path.join(os.path.dirname(filename), SOURCE + ".tex"))
+    with open(source, "w", encoding="utf-8") as f:
         f.write(res)
     return filename
 
 
+def without_images(node):
+    """A pandoc JSON document (or part of one) with every image replaced by its description."""
+    if isinstance(node, list):
+        return [without_images(child) for child in node]
+    if isinstance(node, dict):
+        if node.get("t") == "Image":
+            attributes, description, _target = node["c"]
+            return {"t": "Span", "c": [attributes, without_images(description)]}
+        return {key: without_images(value) for key, value in node.items()}
+    return node
+
+
 def render_docx(name, template_path, context, date=None, save_only=False):
     filename = generate_tex(name, template_path, context, date=date)
-    filename_tex = filename + ".tex"
     filename_docx = filename + ".docx"
     # ``cwd=`` rather than ``os.chdir``: the working directory belongs to the
     # whole process, and uwsgi runs several request threads in each one.
-    result = subprocess.run(
-        ["pandoc", os.path.basename(filename_tex), "-o", os.path.basename(filename_docx)],
-        capture_output=True,
-        text=True,
-        cwd=media_path(os.path.dirname(filename)),
+    directory = media_path(os.path.dirname(filename))
+    # Read the LaTeX in pandoc's sandbox, so that ``\input`` and the like cannot
+    # reach any file or URL. The DOCX is written outside of it, because pandoc
+    # before 2.18 cannot write one in its sandbox (Debian bookworm has 2.17).
+    # Images are the one thing that writer fetches, so they are dropped first.
+    result = run_sandboxed(
+        ["pandoc", "--sandbox", "--from=latex", "--to=json", "--", SOURCE + ".tex"], directory
     )
+    if result.returncode == 0:
+        result = run_sandboxed(
+            ["pandoc", "--from=json", "--to=docx", f"--output={SOURCE}.docx"],
+            directory,
+            stdin=json.dumps(without_images(json.loads(result.stdout))),
+        )
     logger.debug(f"Pandoc stdout: {result.stdout}")
     logger.debug(f"Pandoc stderr: {result.stderr}")
+    take_output(filename_docx, template_path, result)
     keep_only(filename_docx)
     if save_only:
         return filename_docx
@@ -127,34 +243,23 @@ def render_tex_with_attachments(name, template_path, context, attachments, save_
 
 def render_tex(name, template_path, context, date=None, save_only=False):
     filename = generate_tex(name, template_path, context, date=date)
-    filename_tex = filename + ".tex"
     filename_pdf = filename + ".pdf"
     # compile using pdflatex, in the render directory without changing into it
     # (see ``render_docx``)
-    result = subprocess.run(
-        ["pdflatex", "-halt-on-error", os.path.basename(filename_tex)],
-        capture_output=True,
-        text=True,
-        cwd=media_path(os.path.dirname(filename)),
+    result = run_sandboxed(
+        [
+            "pdflatex",
+            "-no-shell-escape",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            "--",
+            SOURCE + ".tex",
+        ],
+        media_path(os.path.dirname(filename)),
     )
     logger.debug(f"pdflatex stdout: {result.stdout}")
     logger.debug(f"pdflatex stderr: {result.stderr}")
-
-    pdf_path = media_path(filename_pdf)
-    if result.returncode != 0 or not os.path.exists(pdf_path) or os.path.getsize(pdf_path) == 0:
-        discard_render(filename)
-        # The .log is gone by now (discarded with the render directory), so keep pdflatex's own
-        # output. Only the tail of it: the ~90 lines before that are the .sty
-        # files it loaded, while the error and the "No pages of output" are at
-        # the very end.
-        logger.error(
-            "pdflatex produced no PDF for %s (exit %s):\n%s\n%s",
-            template_path,
-            result.returncode,
-            "\n".join(result.stdout.splitlines()[-40:]),
-            result.stderr,
-        )
-        raise TexRenderError(f"pdflatex produced no PDF for {template_path}")
+    take_output(filename_pdf, template_path, result)
 
     # the .tex, .aux and .log hold the same personal data as the PDF
     keep_only(filename_pdf)

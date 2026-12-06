@@ -7,7 +7,7 @@
 
 \begin{table}[H]
     \begin{tabular}{ll}
-        \large Ausleihe: & {{ loan.borrower_name|esc_all }} \\
+        \large Ausleihe: & {{ loan.borrower_name }} \\
         \large Ausgegeben am: & {{ loan.out_at|date_short }} \\
         \large Rückgabe bis: & {{ loan.due|date_short }} \\
     \end{tabular}
@@ -22,7 +22,7 @@
     \endfoot
 
     {% for row in rows %}
-        {{ forloop.counter }} & {{ row.part|esc_all }} & {% if row.rate is not None %}{{ row.rate }} EUR{% endif %} & {% if row.amount is not None %}{{ row.amount }} EUR{% endif %} \\
+        {{ forloop.counter }} & {{ row.part }} & {% if row.rate is not None %}{{ row.rate }} EUR{% endif %} & {% if row.amount is not None %}{{ row.amount }} EUR{% endif %} \\
     {% endfor %}
     \midrule
     & \textbf{Summe} & & {{ total }} EUR \\

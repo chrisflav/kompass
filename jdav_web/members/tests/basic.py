@@ -23,7 +23,7 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.http import HttpResponseRedirect
-from django.template.loader import get_template
+from django.template import engines
 from django.test import Client
 from django.test import override_settings
 from django.test import RequestFactory
@@ -588,7 +588,7 @@ class PDFTestCase(TestCase):
             weekdays=[entry[1] for entry in WEEKDAYS],
             header_text="",
         )
-        source = get_template("members/group_checklist.tex").render(context)
+        source = engines["tex"].get_template("members/group_checklist.tex").render(context)
         table = source[source.index("\\begin{tabularx}") : source.index("\\end{tabularx}")]
         self.assertEqual([line for line in table.splitlines() if not line.strip()], [])
         self.assertIn("\\barcode", table)
@@ -1877,8 +1877,10 @@ class FreizeitTestCase(BasicMemberTestCase):
             self.ex2.seminar_time_per_day,
             [{"day": start.date(), "total_duration": 3, "sum_days": 0.5}],
         )
-        report = get_template("members/seminar_report_docx.tex").render(
-            {"memberlist": self.ex2, "settings": settings}
+        report = (
+            engines["tex"]
+            .get_template("members/seminar_report_docx.tex")
+            .render({"memberlist": self.ex2, "settings": settings})
         )
         self.assertIn("& 3,00 h", report)
         self.assertIn("& --", report)

@@ -8,13 +8,13 @@
 % DESCRIPTION TABLE
 \begin{table}[H]
     \begin{tabular}{lp{8cm}}
-        \large Aktivität: & {{ name|esc_all }}{% if tour_type %} \\
-        \large Ordnungsnummer & {{ code|esc_all }}{% endif %} \\
-        \large Gruppe: & {{ groups_str|esc_all }}  \\
-        \large Ort / Stützpunkt: & {{ place|esc_all }}{% if tour_type %} \\
-        \large ggf. Ziel: & {{ destination|esc_all }}{% endif %} \\
-        \large Zeitraum: & {{ time_period_str|esc_all }} \\
-        \large Betreuer:innen: & {{ staff_str|esc_all }} \\
+        \large Aktivität: & {{ name }}{% if tour_type %} \\
+        \large Ordnungsnummer & {{ code }}{% endif %} \\
+        \large Gruppe: & {{ groups_str }}  \\
+        \large Ort / Stützpunkt: & {{ place }}{% if tour_type %} \\
+        \large ggf. Ziel: & {{ destination }}{% endif %} \\
+        \large Zeitraum: & {{ time_period_str }} \\
+        \large Betreuer:innen: & {{ staff_str }} \\
         {% if tour_type %}
         \large Art der Tour: & {% checked_if_true 'Gemeinschaftstour' tour_type %}
             {% checked_if_true 'Führungstour' tour_type %}
@@ -26,7 +26,7 @@
             {% checked_if_true 'Fahrgemeinschaften' tour_approach %} \\
         {% endif %}
         {% if description %}
-        \large Beschreibung: & {{ description|esc_all }} \\
+        \large Beschreibung: & {{ description }} \\
         {% endif %}
     \end{tabular}
 \end{table}
@@ -41,12 +41,12 @@
 
     {% for member in members %}
         {{ forloop.counter }} &
-        {{ member.name|esc_all }} &
-        {{ member.address_multiline|esc_all }} &
-        {{ member.contact_phone_number|esc_all }} &
+        {{ member.name }} &
+        {{ member.address_multiline }} &
+        {{ member.contact_phone_number }} &
         {% for c in member.emergencycontact_set.all %}
-            {{ c.name|esc_all }} \newline
-            Tel.: {{ c.phone_number|esc_all }}
+            {{ c.name }} \newline
+            Tel.: {{ c.phone_number }}
         {% endfor %} \\
     {% endfor %}
 

@@ -1,5 +1,7 @@
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
+from contrib.tex import tex_escape
+from contrib.tex import TexSafe
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -47,5 +49,5 @@ class NewMemberOnList(CommonModel):
     def qualities_tex(self):
         qualities = []
         for activity, value in self.skills.items():
-            qualities.append("\\textit{{{}:}} {}".format(activity, value))
-        return ", ".join(qualities)
+            qualities.append("\\textit{{{}:}} {}".format(tex_escape(activity), tex_escape(value)))
+        return TexSafe(", ".join(qualities))

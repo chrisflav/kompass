@@ -8,13 +8,13 @@
 % DESCRIPTION TABLE
 \begin{table}[H]
     \begin{tabular}{ll}
-        \large Kursname: & {% if not memberlist.ljpproposal %}{{ memberlist.name|esc_all }}{% else %}{{ memberlist.ljpproposal.title|esc_all }} {% endif %} \\
-        \large Ordnungsnummer & {{ memberlist.code|esc_all }} \\
-        \large Gruppe: & {{ memberlist.groups_str|esc_all }} \\
-        \large Ort / Stützpunkt: & {{ memberlist.place|esc_all }} \\
-        \large ggf. Ziel: & {{ memberlist.destination|esc_all }} \\
-        \large Zeitraum: & {{ memberlist.time_period_str|esc_all }} \\
-        \large Betreuer:innen: & {{ memberlist.staff_str|esc_all }} \\
+        \large Kursname: & {% if not memberlist.ljpproposal %}{{ memberlist.name }}{% else %}{{ memberlist.ljpproposal.title }} {% endif %} \\
+        \large Ordnungsnummer & {{ memberlist.code }} \\
+        \large Gruppe: & {{ memberlist.groups_str }} \\
+        \large Ort / Stützpunkt: & {{ memberlist.place }} \\
+        \large ggf. Ziel: & {{ memberlist.destination }} \\
+        \large Zeitraum: & {{ memberlist.time_period_str }} \\
+        \large Betreuer:innen: & {{ memberlist.staff_str }} \\
     \end{tabular}
 \end{table}
 
@@ -28,7 +28,7 @@
     \bottomrule
     \endfoot
     {% for m in memberlist.membersonlist.all %}
-        {{ forloop.counter }} & {{ m.member.name|esc_all }} & {{ m.member.address|esc_all }} & {{ m.member.birth_date_str|esc_all }}
+        {{ forloop.counter }} & {{ m.member.name }} & {{ m.member.address }} & {{ m.member.birth_date_str }}
                                     & {% if m.member.gender == 0 %} x {% endif %}
                                     & {% if m.member.gender == 1 %} x {% endif %}
                                     & {% if m.member.gender == 2 %} x {% endif %} \\
@@ -47,7 +47,7 @@
     Aufwandsentschädigung & {{ memberlist.statement.total_allowance }} € \\
     {% endif %}
     {% for bill in memberlist.statement.grouped_bills %}
-        {{ bill.short_description|esc_all }} & {{ bill.amount }} € \\
+        {{ bill.short_description }} & {{ bill.amount }} € \\
     {% endfor %}
     \midrule
     Gesamt & {{ memberlist.statement.total_theoretic }} € \\

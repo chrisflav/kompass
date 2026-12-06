@@ -129,6 +129,15 @@ TEMPLATES = [
             ],
         },
     },
+    # The LaTeX documents (`members.pdf.generate_tex`): `{{ value }}` is escaped for LaTeX
+    # instead of HTML. See contrib/tex.py.
+    {
+        "NAME": "tex",
+        "BACKEND": "contrib.tex.TexTemplates",
+        "DIRS": [os.path.join(CONFIG_DIR_PATH, "templates"), os.path.join(BASE_DIR, "templates")],
+        "APP_DIRS": True,
+        "OPTIONS": {},
+    },
 ]
 
 WSGI_APPLICATION = "jdav_web.wsgi.application"

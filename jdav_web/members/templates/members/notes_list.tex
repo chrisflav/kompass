@@ -8,12 +8,12 @@
 % DESCRIPTION
 \begin{table}[H]
     \begin{tabular}{ll}
-        \large Aktivität: & {{ memberlist.name|esc_all }} \\
-        \large Ordnungsnummer & {{ memberlist.code|esc_all }} \\
-        \large Gruppe: & {{ memberlist.groups_str|esc_all }} \\
-        \large Ort / Stützpunkt: & {{ memberlist.place|esc_all }} \\
-        \large ggf. Ziel: & {{ memberlist.destination|esc_all }} \\
-        \large Zeitraum: & {{ memberlist.time_period_str|esc_all }} \\
+        \large Aktivität: & {{ memberlist.name }} \\
+        \large Ordnungsnummer & {{ memberlist.code }} \\
+        \large Gruppe: & {{ memberlist.groups_str }} \\
+        \large Ort / Stützpunkt: & {{ memberlist.place }} \\
+        \large ggf. Ziel: & {{ memberlist.destination }} \\
+        \large Zeitraum: & {{ memberlist.time_period_str }} \\
     \end{tabular}
 \end{table}
 
@@ -26,7 +26,7 @@
     \endfoot
 
     {% for p in people %}
-        {{ forloop.counter }} & {{ p.name|esc_all }} & {{ p.qualities|esc_all }} & {{ p.comments|esc_all }} \\
+        {{ forloop.counter }} & {{ p.name }} & {{ p.qualities }} & {{ p.comments }} \\
     {% endfor %}
 \end{tabularx}
 
@@ -36,7 +36,7 @@
     \textbf{Name} & \textbf{Durchschnitt} & \textbf{Minimum} & \textbf{Maximum} \\
 	\midrule
     {% for skill in skills %}
-        {{ skill.name|esc_all }} & {{ skill.skill_avg|esc_all }} & {{ skill.skill_min|esc_all }} & {{ skill.skill_max|esc_all }} \\
+        {{ skill.name }} & {{ skill.skill_avg }} & {{ skill.skill_min }} & {{ skill.skill_max }} \\
     {% endfor %}
 	\bottomrule
 \end{tabularx}
