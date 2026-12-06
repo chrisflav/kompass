@@ -340,25 +340,26 @@ function PruefenStage({
   // Covering a bill is a rapid, repeated judgement, so it must feel immediate:
   // write the decision into the cache on click and let the refetch confirm it.
   // Waiting for the round-trip made every click flash the whole list.
+  // Whether a bill has been refunded is recorded the same way, until the
+  // statement is paid out. Each click sends only the field it changes.
+  type Decision = { id: number; change: { costs_covered: boolean } | { refunded: boolean } };
   const decideM = useApiMutation(
-    (vars: { id: number; covered: boolean }) =>
+    (vars: Decision) =>
       unwrap(
         client.PATCH("/api/finance/bills/{bill_id}", {
           params: { path: { bill_id: vars.id } },
-          body: { costs_covered: vars.covered },
+          body: vars.change,
         }),
       ),
     {
       invalidate,
-      onMutate: async (vars: { id: number; covered: boolean }) => {
+      onMutate: async (vars: Decision) => {
         await qc.cancelQueries({ queryKey: statementKey });
         qc.setQueryData(statementKey, (old: StatementOut | undefined) =>
           old
             ? {
                 ...old,
-                bills: old.bills.map((b) =>
-                  b.id === vars.id ? { ...b, costs_covered: vars.covered } : b,
-                ),
+                bills: old.bills.map((b) => (b.id === vars.id ? { ...b, ...vars.change } : b)),
               }
             : old,
         );
@@ -409,17 +410,29 @@ function PruefenStage({
                 <Button
                   variant={b.costs_covered ? "primary" : "ghost"}
                   aria-pressed={b.costs_covered}
-                  onClick={() => decideM.mutate({ id: b.id, covered: true })}
+                  onClick={() => decideM.mutate({ id: b.id, change: { costs_covered: true } })}
                 >
                   Übernehmen
                 </Button>
                 <Button
                   variant={b.costs_covered ? "ghost" : "danger"}
                   aria-pressed={!b.costs_covered}
-                  onClick={() => decideM.mutate({ id: b.id, covered: false })}
+                  onClick={() => decideM.mutate({ id: b.id, change: { costs_covered: false } })}
                 >
                   Ablehnen
                 </Button>
+                {!statement.confirmed && (
+                  <label className="beleg-refunded">
+                    <input
+                      type="checkbox"
+                      checked={b.refunded}
+                      onChange={(e) =>
+                        decideM.mutate({ id: b.id, change: { refunded: e.target.checked } })
+                      }
+                    />
+                    Ausgezahlt
+                  </label>
+                )}
               </div>
             </li>
           ))}

@@ -616,7 +616,8 @@ class FinanceApiTestCase(TestCase):
 
     def test_finance_officer_may_not_change_a_submitted_bill_s_amount(self):
         """``BillOnSubmittedStatementInline`` shows everything but
-        ``costs_covered`` read-only: the figures the author submitted stay."""
+        ``costs_covered`` read-only: the figures the author submitted stay.
+        (``refunded`` stays editable too, see below.)"""
         officer_user = self.make_officer()
         stmt = self.make_statement(self.owner)
         bill = Bill.objects.create(
@@ -629,7 +630,6 @@ class FinanceApiTestCase(TestCase):
             ("short_description", "Seil"),
             ("explanation", "teuer"),
             ("paid_by_id", self.other.pk),
-            ("refunded", True),
         ]:
             r = self.client.patch(
                 "/api/finance/bills/{}".format(bill.pk),
@@ -641,8 +641,8 @@ class FinanceApiTestCase(TestCase):
             self.assertEqual(list(r.json()["errors"]), [field.removesuffix("_id")])
         bill.refresh_from_db()
         self.assertEqual(
-            (bill.amount, bill.short_description, bill.explanation, bill.paid_by, bill.refunded),
-            (Decimal("10"), "Rope", "", self.owner, False),
+            (bill.amount, bill.short_description, bill.explanation, bill.paid_by),
+            (Decimal("10"), "Rope", "", self.owner),
         )
         self.assertFalse(bill.costs_covered)
 
@@ -692,6 +692,62 @@ class FinanceApiTestCase(TestCase):
             self.assertEqual(r.status_code, 422, r.content)
         bill.refresh_from_db()
         self.assertFalse(bill.costs_covered)
+
+    def test_finance_officer_marks_a_submitted_bill_refunded(self):
+        """Whether a bill has been refunded is recorded by the finance
+        department after submission, until the statement is paid out."""
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"refunded": True},
+            content_type="application/json",
+            **self.auth(officer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        bill.refresh_from_db()
+        self.assertTrue(bill.refunded)
+
+    def test_no_bill_of_a_confirmed_statement_may_be_marked_refunded(self):
+        officer_user = self.make_officer()
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+        stmt.status = Statement.CONFIRMED
+        stmt.save()
+
+        r = self.client.patch(
+            "/api/finance/bills/{}".format(bill.pk),
+            data={"refunded": True},
+            content_type="application/json",
+            **self.auth(officer_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.refunded)
+
+    def test_only_the_finance_department_marks_a_submitted_bill_refunded(self):
+        # The author, or a global statement changer without
+        # ``process_statementsubmitted``, may not.
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        stmt.submit(self.owner)
+        changer_user, _changer = make_member_user("changer")
+        changer_user = grant(changer_user, "change_global_statement")
+
+        for user in (self.owner_user, changer_user):
+            r = self.client.patch(
+                "/api/finance/bills/{}".format(bill.pk),
+                data={"refunded": True},
+                content_type="application/json",
+                **self.auth(user),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        bill.refresh_from_db()
+        self.assertFalse(bill.refunded)
 
     def test_no_bill_may_be_added_to_a_submitted_statement(self):
         # ``change_global_statement`` grants ``change_obj`` in every stage; the

@@ -363,8 +363,9 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
   );
   const statement = statements.data?.find((s: StatementBrief) => s.id === bill.statement_id);
   // Once its statement is submitted a bill is frozen, but for whether its costs
-  // are covered, which the finance department decides while reviewing; once
-  // confirmed nothing changes at all. The API enforces the same.
+  // are covered and whether it has been refunded, which the finance department
+  // records while reviewing; once confirmed (paid out) nothing changes at all.
+  // The API enforces the same.
   const submitted = statement?.submitted ?? false;
   const confirmed = statement?.confirmed ?? false;
   const mayEdit = !confirmed && (!submitted || mayCover);
@@ -385,7 +386,12 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
         client.PATCH("/api/finance/bills/{bill_id}", {
           params: { path: { bill_id: bill.id } },
           body: submitted
-            ? { costs_covered: form.costs_covered }
+            ? {
+                ...(form.costs_covered !== bill.costs_covered
+                  ? { costs_covered: form.costs_covered }
+                  : {}),
+                ...(form.refunded !== bill.refunded ? { refunded: form.refunded } : {}),
+              }
             : {
                 short_description: form.short_description,
                 explanation: form.explanation,
@@ -517,9 +523,13 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
     },
   ];
   // Offer only what the caller may change in the statement's stage.
-  const rows = fields.map((row) =>
-    (row.field === "costs_covered" ? mayCover : !submitted) ? row : { ...row, edit: undefined },
-  );
+  const editable = (field?: string) =>
+    field === "costs_covered"
+      ? mayCover
+      : field === "refunded"
+        ? !submitted || mayCover
+        : !submitted;
+  const rows = fields.map((row) => (editable(row.field) ? row : { ...row, edit: undefined }));
 
   return (
     <form

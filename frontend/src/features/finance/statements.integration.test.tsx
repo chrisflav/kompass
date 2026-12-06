@@ -1520,6 +1520,33 @@ describe("review pipeline", () => {
     await waitFor(() => expect(patched).toEqual({ costs_covered: false }));
   });
 
+  it("marks an expense refunded, sending only that", async () => {
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/bills/12"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(bill({ refunded: true }));
+      }),
+    );
+    const { user } = openStage("expenses", { bills: [bill()] });
+
+    const box = await screen.findByRole("checkbox", { name: "Ausgezahlt" });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(patched).toEqual({ refunded: true }));
+  });
+
+  it("offers no refunded toggle once the statement is paid out", async () => {
+    openStage("expenses", {
+      confirmed: true,
+      status: 2,
+      status_display: "Abgeschlossen",
+      bills: [bill()],
+    });
+    await screen.findByRole("button", { name: "Übernehmen" });
+    expect(screen.queryByRole("checkbox", { name: "Ausgezahlt" })).not.toBeInTheDocument();
+  });
+
   it("reports a refused expense decision", async () => {
     server.use(
       http.patch(api("/api/finance/bills/12"), () =>

@@ -97,8 +97,9 @@ def _authorize_bill_change(request, bill):
     already covers whoever files the statement. Once it is submitted the
     statement rule leaves only ``change_global_statement``, and the inline adds
     ``process_statementsubmitted``: the finance officer reviewing it, who is
-    the one person ``costs_covered`` is for. The inline's third condition,
-    ``creator | leader | change_global_billonstatementproxy``, is not repeated:
+    the one person ``costs_covered`` and ``refunded`` are for. The inline's
+    third condition, ``creator | leader | change_global_billonstatementproxy``,
+    is not repeated:
     the default Finance group (``members/migrations/0045``) holds none of
     them, so in the admin it could not mark a bill covered at all.
     """
@@ -108,9 +109,11 @@ def _authorize_bill_change(request, bill):
         authorize(request, "finance.process_statementsubmitted")
 
 
-# The one bill field the admin leaves editable on a submitted statement
-# (``BillOnSubmittedStatementInline.get_readonly_fields``).
-SUBMITTED_BILL_FIELDS = {"costs_covered"}
+# The bill fields still editable on a submitted statement: ``costs_covered``,
+# the one the admin leaves editable (``BillOnSubmittedStatementInline``), and
+# ``refunded``, which the finance department records until the statement is
+# paid out (confirmed).
+SUBMITTED_BILL_FIELDS = {"costs_covered", "refunded"}
 
 # Bill fields stored as text; ``null`` for one of them is stored as ``""``
 # (``set_scalar_fields``), so that is what it is compared as.
@@ -150,8 +153,9 @@ def _guard_bill_fields(request, bill, data):
 
     Reproduces the admin: a confirmed statement is not editable at all
     (``StatementAdmin.has_change_permission``), and a submitted one shows its
-    bills with everything but ``costs_covered`` read-only. Only *changes* are
-    refused, so a client sending a bill's unchanged values back is not.
+    bills with everything but ``costs_covered`` read-only; ``refunded`` stays
+    editable too, until the statement is paid out. Only *changes* are refused,
+    so a client sending a bill's unchanged values back is not.
     """
     statement = bill.statement
     if not statement.submitted:
@@ -165,7 +169,6 @@ def _guard_bill_fields(request, bill, data):
         "explanation": bill.explanation,
         "amount": bill.amount,
         "paid_by": bill.paid_by_id,
-        "refunded": bill.refunded,
     }
     errors = {
         field: _("This field can no longer be changed once the statement is submitted.")
