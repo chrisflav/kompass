@@ -185,10 +185,17 @@ export function BillsList() {
   );
 }
 
+/** Who decides whether a bill's costs are covered: the finance department. */
+const COVER_PERMISSION = "finance.process_statementsubmitted";
+
 /* --- create -------------------------------------------------------------- */
 
 function BillCreateForm({ onDone }: { onDone: () => void }) {
   const toast = useToast();
+  const { can } = usePermissions();
+  // Whoever files a statement does not decide which of its costs are covered;
+  // the finance department does (the API refuses anybody else).
+  const mayCover = can(COVER_PERMISSION);
   const navigate = useNavigate();
   const [form, setForm] = useState({
     statement_id: "",
@@ -286,13 +293,15 @@ function BillCreateForm({ onDone }: { onDone: () => void }) {
         />
         {fieldErrors.amount && <div className="field-error">{fieldErrors.amount.join(" ")}</div>}
       </Field>
-      <Field label="Übernommen">
-        <input
-          type="checkbox"
-          checked={form.costs_covered}
-          onChange={(e) => setForm({ ...form, costs_covered: e.target.checked })}
-        />
-      </Field>
+      {mayCover && (
+        <Field label="Übernommen">
+          <input
+            type="checkbox"
+            checked={form.costs_covered}
+            onChange={(e) => setForm({ ...form, costs_covered: e.target.checked })}
+          />
+        </Field>
+      )}
       <Field label="Beleg-Scan (PDF/Bild, optional)">
         <input
           type="file"
@@ -347,6 +356,18 @@ export function BillDetailPage() {
 function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
   const toast = useToast();
   const members = useMembers();
+  const { can } = usePermissions();
+  const mayCover = can(COVER_PERMISSION);
+  const statements = useApiQuery(["finance", "statements"], () =>
+    unwrap(client.GET("/api/finance/statements")),
+  );
+  const statement = statements.data?.find((s: StatementBrief) => s.id === bill.statement_id);
+  // Once its statement is submitted a bill is frozen, but for whether its costs
+  // are covered, which the finance department decides while reviewing; once
+  // confirmed nothing changes at all. The API enforces the same.
+  const submitted = statement?.submitted ?? false;
+  const confirmed = statement?.confirmed ?? false;
+  const mayEdit = !confirmed && (!submitted || mayCover);
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState(() => ({
@@ -363,14 +384,16 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
       unwrap(
         client.PATCH("/api/finance/bills/{bill_id}", {
           params: { path: { bill_id: bill.id } },
-          body: {
-            short_description: form.short_description,
-            explanation: form.explanation,
-            amount: Number(form.amount) || 0,
-            costs_covered: form.costs_covered,
-            refunded: form.refunded,
-            paid_by_id: form.paid_by_id ? Number(form.paid_by_id) : null,
-          },
+          body: submitted
+            ? { costs_covered: form.costs_covered }
+            : {
+                short_description: form.short_description,
+                explanation: form.explanation,
+                amount: Number(form.amount) || 0,
+                ...(mayCover ? { costs_covered: form.costs_covered } : {}),
+                refunded: form.refunded,
+                paid_by_id: form.paid_by_id ? Number(form.paid_by_id) : null,
+              },
         }),
       ),
     {
@@ -402,7 +425,7 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
     setEditing(true);
   }
 
-  const rows: DetailRow[] = [
+  const fields: DetailRow[] = [
     {
       label: "Kurzbeschreibung",
       value: bill.short_description,
@@ -493,6 +516,10 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
         ),
     },
   ];
+  // Offer only what the caller may change in the statement's stage.
+  const rows = fields.map((row) =>
+    (row.field === "costs_covered" ? mayCover : !submitted) ? row : { ...row, edit: undefined },
+  );
 
   return (
     <form
@@ -519,10 +546,12 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <BillActions bill={bill} />
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {!submitted && <BillActions bill={bill} />}
+              {mayEdit && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -534,7 +563,16 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
             label: "Beleg",
             content: <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />,
           },
-          { id: "proof", label: "Beleg-Scan hochladen", content: <BillProofUpload bill={bill} /> },
+          // A submitted statement takes no new scans (the API refuses them).
+          ...(submitted
+            ? []
+            : [
+                {
+                  id: "proof",
+                  label: "Beleg-Scan hochladen",
+                  content: <BillProofUpload bill={bill} />,
+                },
+              ]),
         ]}
       />
     </form>
