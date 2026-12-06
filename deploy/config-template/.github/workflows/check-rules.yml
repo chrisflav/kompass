@@ -26,17 +26,15 @@ env:
   # that checked your rules this morning is not necessarily the image your
   # instance is running, and a green run here is then weaker than it looks.
   #
-  # Immutable, versioned release tags are not published yet (Kompass issues
-  # #535 and #538). When they are, replace this with the release your instance
-  # runs and bump it when you upgrade:
+  # Replace this with the release your instance runs and bump it when you
+  # upgrade. Every release is published under its version, `X.Y.Z`; `stable`
+  # and `X.Y` move like `latest` does:
   #
   #     KOMPASS_IMAGE: ghcr.io/chrisflav/kompass:2.1.0
   #
-  # Until then there is one thing you can pin today, and it is better than
-  # `latest`: a digest. `docker buildx imagetools inspect
-  # ghcr.io/chrisflav/kompass:latest` prints one, and
-  # `ghcr.io/chrisflav/kompass@sha256:<digest>` is immutable. Re-pin it
-  # deliberately, the way you would a release tag.
+  # A digest is immutable too: `docker buildx imagetools inspect
+  # ghcr.io/chrisflav/kompass:2.1.0` prints one, and
+  # `ghcr.io/chrisflav/kompass@sha256:<digest>` never moves.
   # ---------------------------------------------------------------------------
   KOMPASS_IMAGE: ghcr.io/chrisflav/kompass:latest
 

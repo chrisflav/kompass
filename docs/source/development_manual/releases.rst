@@ -24,21 +24,48 @@ Docker images of a release
 
 Pushing a ``v*`` tag runs the :ref:`build and test <development_manual/ci>` workflow for the
 tagged commit: it builds the images, runs the full test suite with the coverage check, and only
-then publishes them under the tag's name:
+then publishes them. The app, nginx and SPA images (``ghcr.io/chrisflav/kompass``,
+``ghcr.io/chrisflav/kompass-nginx`` and ``ghcr.io/chrisflav/kompass-spa``) always carry the same
+tags:
 
-- ``ghcr.io/chrisflav/kompass:vX.Y.Z``
-- ``ghcr.io/chrisflav/kompass-nginx:vX.Y.Z``
-- ``ghcr.io/chrisflav/kompass-spa:vX.Y.Z``
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
 
-``latest`` and the ``main-<sha>`` tags stay with ``main``; a release tag never moves them. To run
-a release, pull these images, or check out the tag and build from it.
+   * - Tag
+     - Points to
+   * - ``latest``
+     - The newest commit on ``main``, released or not. A release tag never moves it, and neither
+       do the ``main`` and ``main-<sha>`` tags.
+   * - ``stable``
+     - The highest released version (by semantic version, not by date). It moves with a final
+       release that is newer than every release before it, so a backport release such as
+       ``v2.0.4`` cut after ``v2.1.0`` leaves it on ``2.1.0``.
+   * - ``X.Y`` (``2.1``)
+     - The highest release of the ``X.Y`` line: it takes in the line's fixes, never a new
+       minor or major version. A rebuild of an older patch release leaves it alone.
+   * - ``X.Y.Z`` (``2.1.0``)
+     - Exactly that release. Also published as the tag's own name, ``vX.Y.Z``.
+   * - ``X.Y.Z-rc.N`` (``2.1.0-rc.1``)
+     - A release candidate, tagged ``vX.Y.Z-rc.N``. It moves neither ``X.Y`` nor ``stable``.
+
+A deployment that should take in releases on its own pulls ``stable``, one that should only take
+in fixes pulls ``X.Y``, and one that upgrades deliberately pins ``X.Y.Z``. The image reports the
+version it is (see below), whichever tag it was pulled by.
+
+Which tags a version tag gets is decided by ``.github/scripts/release_tags.py`` from the ``v*``
+tags in the repository at the start of the build; ``python3 -m unittest discover -s
+.github/scripts`` runs its tests, and so does every build. Two release tags pushed at the same
+time can race for ``stable`` and ``X.Y``: push them one after the other.
 
 .. important::
 
    GitHub runs the workflow **from the tagged commit**, not from ``main``. A release branch only
    publishes images for its tags if it already contains the workflow that does so (added in
    #355). A branch cut from an older commit needs that change backported before its first tag is
-   pushed; otherwise the tag push runs nothing.
+   pushed; otherwise the tag push runs nothing. Likewise, a tag only gets the ``X.Y.Z``, ``X.Y``
+   and ``stable`` tags if its branch contains ``.github/scripts/release_tags.py`` and the step
+   that runs it; without them it is published as ``vX.Y.Z`` only.
 
 Which version is running
 ------------------------
@@ -99,8 +126,9 @@ Cutting a release
       git tag -a v2.0.2 origin/release/2.0     # the editor opens for the tag message
       git push origin v2.0.2
 
-3. Watch the "Build and Test (Internal)" run for the tag. Once it succeeds, the three images
-   are on GHCR under the tag's name.
+3. Watch the "Build and Test (Internal)" run for the tag. Its "Select release tags" step prints
+   the tags it adds besides the tag's own name. Once it succeeds, the three images are on GHCR
+   under those tags.
 
 To start a new maintenance branch, push the commit on ``main`` it should start from:
 

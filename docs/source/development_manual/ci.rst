@@ -50,7 +50,9 @@ pushed version tag (``v*``). It builds the production Docker image and then:
 
 Only then are the app, nginx and SPA images published to GHCR, tagged after what was built:
 ``pr-<number>`` for a pull request, ``main``, ``main-<sha>`` and ``latest`` for ``main``, and the
-tag's name (for example ``v2.0.1``) for a version tag. For pull requests, a comment is posted
+tag's name (for example ``v2.0.1``) for a version tag, plus ``2.0.1`` and, if it is the newest
+release of its line or of all, ``2.0`` and ``stable``; see
+:ref:`development_manual/releases`. For pull requests, a comment is posted
 with the tags of the built Docker images. See :ref:`development_manual/releases` for how
 releases are tagged. Pull requests from forks are built and tested the same way, but publish
 nothing; see :ref:`development_manual/ci/forks`.

@@ -1,6 +1,10 @@
 x-kompass:
     &kompass
-    image: ghcr.io/chrisflav/kompass:latest
+    # `stable` is the newest Kompass release; `latest` would be the newest
+    # commit on main. Pin a version (`2.1.0`) to upgrade only when you change
+    # it, and keep the three kompass images on the same tag. See "Which image
+    # tag to run" in the deployment documentation.
+    image: ghcr.io/chrisflav/kompass:stable
     env_file: docker.env
     environment:
       - DJANGO_SETTINGS_MODULE=jdav_web.settings
@@ -22,7 +26,7 @@ services:
           - ./config:/app/config:ro
 
     nginx:
-        image: ghcr.io/chrisflav/kompass-nginx:latest
+        image: ghcr.io/chrisflav/kompass-nginx:stable
         restart: on-failure
         volumes:
           - uwsgi_data:/tmp/uwsgi/
@@ -51,7 +55,7 @@ services:
     # localhost: the TLS proxy is the only thing that should reach it, and the
     # port otherwise offers the API in cleartext to anything on the network.
     spa:
-        image: ghcr.io/chrisflav/kompass-spa:latest
+        image: ghcr.io/chrisflav/kompass-spa:stable
         restart: on-failure
         volumes:
           - uwsgi_spa_data:/tmp/uwsgi-spa/

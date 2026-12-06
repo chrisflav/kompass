@@ -56,7 +56,7 @@ read-only:
 # docker-compose.yaml
 services:
   master:
-    image: ghcr.io/chrisflav/kompass:latest
+    image: ghcr.io/chrisflav/kompass:2.1.0   # the release your instance runs
     environment:
       - KOMPASS_CONFIG_DIR_PATH=/app/config/
     volumes:
@@ -132,7 +132,7 @@ The workflow runs three commands in the image. You can run the same three:
 
 ```console
 docker run --rm -v "$PWD":/app/config:ro -e KOMPASS_CONFIG_DIR_PATH=/app/config \
-    ghcr.io/chrisflav/kompass:latest \
+    ghcr.io/chrisflav/kompass:2.1.0 \
     python jdav_web/manage.py checkruleset /app/config/rules --fuzz 200
 ```
 
@@ -162,12 +162,14 @@ and `latest` tracks Kompass's `main` branch. It is a moving target: the image
 that checked your rules this morning is not necessarily the one your instance
 runs.
 
-Immutable, versioned release tags are not published yet (Kompass issues #535
-and #538). Until they are, pin a **digest** — `docker buildx imagetools
-inspect ghcr.io/chrisflav/kompass:latest` prints one, and
-`ghcr.io/chrisflav/kompass@sha256:…` is immutable — and re-pin it deliberately,
-the way you would a release tag. The workflow says the same thing where you
-have to change it.
+Pin the release your instance runs instead, `ghcr.io/chrisflav/kompass:2.1.0`,
+and bump it when you upgrade. Every release is published under its version
+`X.Y.Z`; `stable` (the newest release) and `X.Y` (the newest of a line) move
+too, like `latest`, so they are no better a pin here. A **digest** is
+immutable as well — `docker buildx imagetools inspect
+ghcr.io/chrisflav/kompass:2.1.0` prints one, and
+`ghcr.io/chrisflav/kompass@sha256:…` never moves. The workflow says the same
+thing where you have to change it.
 
 ## Writing the rules
 
