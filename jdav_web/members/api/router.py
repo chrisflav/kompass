@@ -399,13 +399,21 @@ def update_registration(request, registration_id: int, payload: MemberUpdate):
 
 @router.delete("/registrations/{registration_id}", response={204: None})
 def delete_registration(request, registration_id: int):
-    """Delete an unconfirmed registration, authorized per object."""
+    """Delete an unconfirmed registration, authorized per object.
+
+    Like :func:`delete_member` this is a takeover check: an unconfirmed record
+    can still carry a linked account and member rights (a confirmed member can
+    be unconfirmed), and deleting it strips the account of what protects it.
+    """
     registration = get_authorized(
         request,
         MemberUnconfirmedProxy,
         registration_id,
         "members.delete_obj_memberunconfirmedproxy",
     )
+    refusal = login_refusal(request.user, registration)
+    if refusal:
+        raise Forbidden(refusal)
     registration.delete()
     return 204, None
 
@@ -903,7 +911,9 @@ def demote_to_waiter(request, member_id: int):
     """Demote an unconfirmed registration back to a waiting-list applicant.
 
     The member record is replaced by a ``MemberWaitingList`` entry carrying over
-    its data, so there is no member resource left to return.
+    its data, so there is no member resource left to return. Since that deletes
+    the record, it is refused under the same takeover check as
+    :func:`delete_registration`.
     """
     member = get_authorized(
         request,
@@ -911,6 +921,9 @@ def demote_to_waiter(request, member_id: int):
         member_id,
         "members.change_obj_memberunconfirmedproxy",
     )
+    refusal = login_refusal(request.user, member)
+    if refusal:
+        raise Forbidden(refusal)
     member.demote_to_waiter()
     return 204, None
 

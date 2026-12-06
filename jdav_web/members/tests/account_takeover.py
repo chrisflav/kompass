@@ -38,6 +38,7 @@ from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
 from members.models import Member
 from members.models import MemberUnconfirmedProxy
+from members.models import MemberWaitingList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionGroup
 from members.models import PermissionMember
@@ -302,6 +303,76 @@ class AccountTakeoverApiTestCase(TestCase):
     def test_a_record_without_rights_may_be_deleted(self):
         self.assertEqual(self.delete(self.plain_member).status_code, 204)
         self.assertFalse(Member.objects.filter(pk=self.plain_member.pk).exists())
+
+    # --- deleting or demoting an unconfirmed registration ---------------------
+
+    def unconfirmed(self, member):
+        member.unconfirm()
+        return grant(self.actor, "may_manage_all_registrations")
+
+    def delete_registration(self, member, user):
+        return self.client.delete(
+            "/api/members/registrations/{}".format(member.pk), **self.auth(user)
+        )
+
+    def demote(self, member, user):
+        return self.client.post(
+            "/api/members/{}/demote-to-waiter".format(member.pk), **self.auth(user)
+        )
+
+    def test_an_unconfirmed_record_with_rights_cannot_be_deleted(self):
+        # Unconfirming a member and deleting it as a registration is no way
+        # around the check on deleting the member.
+        self.lead(self.plain_member)
+        r = self.client.post(
+            "/api/members/{}/unconfirm".format(self.plain_member.pk), **self.auth(self.actor)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        actor = grant(self.actor, "may_manage_all_registrations")
+        self.assertRefused(self.delete_registration(self.plain_member, actor), MEMBER_RIGHTS)
+        self.assertTrue(Member.all_objects.filter(pk=self.plain_member.pk).exists())
+
+    def test_the_unconfirmed_record_of_a_stronger_account_cannot_be_deleted(self):
+        actor = self.unconfirmed(self.chef_member)
+        self.assertRefused(self.delete_registration(self.chef_member, actor), SUPERUSER_ACCOUNT)
+        self.assertTrue(Member.all_objects.filter(pk=self.chef_member.pk).exists())
+
+    def test_an_unconfirmed_record_without_rights_may_be_deleted(self):
+        actor = self.unconfirmed(self.plain_member)
+        self.assertEqual(self.delete_registration(self.plain_member, actor).status_code, 204)
+        self.assertFalse(Member.all_objects.filter(pk=self.plain_member.pk).exists())
+
+    def test_a_superuser_may_delete_an_unconfirmed_record_with_rights(self):
+        self.lead(self.plain_member)
+        self.unconfirmed(self.plain_member)
+        r = self.delete_registration(self.plain_member, self.superuser)
+        self.assertEqual(r.status_code, 204, r.content)
+        self.assertFalse(Member.all_objects.filter(pk=self.plain_member.pk).exists())
+
+    def test_an_unconfirmed_record_with_rights_cannot_be_demoted(self):
+        # Demoting replaces the record by a waiter, so it deletes it as well.
+        self.lead(self.target)
+        actor = self.unconfirmed(self.target)
+        self.assertRefused(self.demote(self.target, actor), MEMBER_RIGHTS)
+        self.assertTrue(Member.all_objects.filter(pk=self.target.pk).exists())
+        self.assertFalse(MemberWaitingList.objects.filter(email=self.target.email).exists())
+
+    def test_the_unconfirmed_record_of_a_stronger_account_cannot_be_demoted(self):
+        actor = self.unconfirmed(self.chef_member)
+        self.assertRefused(self.demote(self.chef_member, actor), SUPERUSER_ACCOUNT)
+        self.assertTrue(Member.all_objects.filter(pk=self.chef_member.pk).exists())
+
+    def test_an_unconfirmed_record_without_rights_may_be_demoted(self):
+        actor = self.unconfirmed(self.target)
+        self.assertEqual(self.demote(self.target, actor).status_code, 204)
+        self.assertFalse(Member.all_objects.filter(pk=self.target.pk).exists())
+        self.assertTrue(MemberWaitingList.objects.filter(email=self.target.email).exists())
+
+    def test_a_superuser_may_demote_an_unconfirmed_record_with_rights(self):
+        self.lead(self.target)
+        self.unconfirmed(self.target)
+        self.assertEqual(self.demote(self.target, self.superuser).status_code, 204)
+        self.assertFalse(Member.all_objects.filter(pk=self.target.pk).exists())
 
     # --- freeing a record with rights for an invitation ----------------------
 

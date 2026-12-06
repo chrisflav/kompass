@@ -586,7 +586,7 @@
             "description": "No Content"
           }
         },
-        "description": "Delete an unconfirmed registration, authorized per object.",
+        "description": "Delete an unconfirmed registration, authorized per object.\n\nLike :func:`delete_member` this is a takeover check: an unconfirmed record\ncan still carry a linked account and member rights (a confirmed member can\nbe unconfirmed), and deleting it strips the account of what protects it.",
         "tags": [
           "members"
         ],
@@ -1760,7 +1760,7 @@
             "description": "No Content"
           }
         },
-        "description": "Demote an unconfirmed registration back to a waiting-list applicant.\n\nThe member record is replaced by a ``MemberWaitingList`` entry carrying over\nits data, so there is no member resource left to return.",
+        "description": "Demote an unconfirmed registration back to a waiting-list applicant.\n\nThe member record is replaced by a ``MemberWaitingList`` entry carrying over\nits data, so there is no member resource left to return. Since that deletes\nthe record, it is refused under the same takeover check as\n:func:`delete_registration`.",
         "tags": [
           "members"
         ],
