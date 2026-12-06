@@ -14,6 +14,9 @@ resolve to ``404``; state guards that the views turn into an error page
 django ``ValidationError`` (rendered as ``422`` by the root API handler).
 """
 
+from contrib.api.throttling import PASSWORD_THROTTLES
+from contrib.api.throttling import PUBLIC_FORM_THROTTLES
+from contrib.api.throttling import SECRET_KEY_THROTTLES
 from contrib.media import ensure_media_dir
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -140,14 +143,14 @@ def _create_member_from_registration(payload, group, waiter):
 # --- echo -----------------------------------------------------------------
 
 
-@router.get("/echo/{key}", auth=None, response=EchoVerifyOut)
+@router.get("/echo/{key}", auth=None, response=EchoVerifyOut, throttle=SECRET_KEY_THROTTLES)
 def echo_verify(request, key: str):
     """Verify an echo key exists (the view's password-prompt step)."""
     get_object_or_404(Member, echo_key=key)
     return EchoVerifyOut(valid=True)
 
 
-@router.post("/echo/{key}/prefill", auth=None, response=EchoPrefillOut)
+@router.post("/echo/{key}/prefill", auth=None, response=EchoPrefillOut, throttle=PASSWORD_THROTTLES)
 def echo_prefill(request, key: str, payload: EchoPasswordIn):
     """Return the prefilled member edit form after the echo password check."""
     member = get_object_or_404(Member, echo_key=key)
@@ -161,7 +164,7 @@ def echo_prefill(request, key: str, payload: EchoPasswordIn):
     }
 
 
-@router.post("/echo/{key}", auth=None, response=EchoSuccessOut)
+@router.post("/echo/{key}", auth=None, response=EchoSuccessOut, throttle=PASSWORD_THROTTLES)
 def echo_submit(request, key: str, payload: EchoSubmitIn):
     """Persist the echoed member data and emergency contacts."""
     member = get_object_or_404(Member, echo_key=key)
@@ -190,7 +193,7 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
 # --- register (public self-registration) ----------------------------------
 
 
-@router.post("/register/verify", auth=None, response=RegisterVerifyOut)
+@router.post("/register/verify", auth=None, response=RegisterVerifyOut, throttle=PASSWORD_THROTTLES)
 def register_verify(request, payload: RegisterPasswordIn):
     """Verify a registration password and return the associated group."""
     try:
@@ -200,7 +203,7 @@ def register_verify(request, payload: RegisterPasswordIn):
     return {"group": pwd.group}
 
 
-@router.post("/register", auth=None, response=RegistrationSuccessOut)
+@router.post("/register", auth=None, response=RegistrationSuccessOut, throttle=PASSWORD_THROTTLES)
 def register_submit(request, payload: RegisterSubmitIn):
     """Create a member from a password-gated public self-registration."""
     try:
@@ -218,7 +221,12 @@ def register_submit(request, payload: RegisterSubmitIn):
 # --- invited registration -------------------------------------------------
 
 
-@router.get("/invited-registration/{key}", auth=None, response=InvitedRegisterPrefillOut)
+@router.get(
+    "/invited-registration/{key}",
+    auth=None,
+    response=InvitedRegisterPrefillOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def invited_registration_prefill(request, key: str):
     """Return the group and applicant-prefilled form for an invitation key."""
     try:
@@ -247,7 +255,12 @@ def invited_registration_prefill(request, key: str):
     }
 
 
-@router.post("/invited-registration/{key}", auth=None, response=RegistrationSuccessOut)
+@router.post(
+    "/invited-registration/{key}",
+    auth=None,
+    response=RegistrationSuccessOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def invited_registration_submit(request, key: str, payload: InvitedRegisterSubmitIn):
     """Register an invited applicant into the invitation's group."""
     try:
@@ -265,14 +278,19 @@ def invited_registration_submit(request, key: str, payload: InvitedRegisterSubmi
 # --- upload registration form ---------------------------------------------
 
 
-@router.get("/upload-registration-form/{key}", auth=None, response=UploadFormVerifyOut)
+@router.get(
+    "/upload-registration-form/{key}",
+    auth=None,
+    response=UploadFormVerifyOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def upload_registration_form_verify(request, key: str):
     """Verify an upload key and report whether a form is already present."""
     member = get_object_or_404(Member.all_objects, upload_registration_form_key=key)
     return {"name": member.prename, "has_registration_form": bool(member.registration_form)}
 
 
-@router.get("/registration-form/{key}", auth=None)
+@router.get("/registration-form/{key}", auth=None, throttle=SECRET_KEY_THROTTLES)
 def download_registration_form(request, key: str):
     """Serve the applicant's pre-filled registration form as a PDF.
 
@@ -292,7 +310,12 @@ def download_registration_form(request, key: str):
     )
 
 
-@router.post("/upload-registration-form/{key}", auth=None, response=UploadFormSuccessOut)
+@router.post(
+    "/upload-registration-form/{key}",
+    auth=None,
+    response=UploadFormSuccessOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def upload_registration_form_submit(request, key: str, registration_form: UploadedFile = File(...)):
     """Attach a registration form to the member identified by the upload key."""
     member = get_object_or_404(Member.all_objects, upload_registration_form_key=key)
@@ -320,7 +343,9 @@ def public_member_enums(request):
 # --- waiting list registration --------------------------------------------
 
 
-@router.post("/waiting-list", auth=None, response=WaitingListRegisterOut)
+@router.post(
+    "/waiting-list", auth=None, response=WaitingListRegisterOut, throttle=PUBLIC_FORM_THROTTLES
+)
 def register_waiting_list(request, payload: WaitingListRegisterIn):
     """Create a waiting-list applicant and request their mail confirmation."""
     waiter = MemberWaitingList(
@@ -339,7 +364,9 @@ def register_waiting_list(request, payload: WaitingListRegisterIn):
 # --- confirm waiting ------------------------------------------------------
 
 
-@router.post("/confirm-waiting/{key}", auth=None, response=ConfirmWaitingOut)
+@router.post(
+    "/confirm-waiting/{key}", auth=None, response=ConfirmWaitingOut, throttle=SECRET_KEY_THROTTLES
+)
 def confirm_waiting(request, key: str):
     """Confirm a waiting-list applicant's intent to keep waiting."""
     waiter = get_object_or_404(MemberWaitingList, wait_confirmation_key=key)
@@ -355,7 +382,9 @@ def confirm_waiting(request, key: str):
 # --- leave waiting list ---------------------------------------------------
 
 
-@router.get("/leave-waitinglist/{key}", auth=None, response=LeaveWaitingOut)
+@router.get(
+    "/leave-waitinglist/{key}", auth=None, response=LeaveWaitingOut, throttle=SECRET_KEY_THROTTLES
+)
 def leave_waitinglist_verify(request, key: str):
     """Verify a leave key and return the applicant to be removed."""
     try:
@@ -365,7 +394,9 @@ def leave_waitinglist_verify(request, key: str):
     return {"name": waiter.name}
 
 
-@router.post("/leave-waitinglist/{key}", auth=None, response=LeaveWaitingOut)
+@router.post(
+    "/leave-waitinglist/{key}", auth=None, response=LeaveWaitingOut, throttle=SECRET_KEY_THROTTLES
+)
 def leave_waitinglist_submit(request, key: str):
     """Remove the applicant identified by the leave key from the waiting list."""
     try:
@@ -380,7 +411,12 @@ def leave_waitinglist_submit(request, key: str):
 # --- invitation reject ----------------------------------------------------
 
 
-@router.get("/reject-invitation/{key}", auth=None, response=InvitationDetailOut)
+@router.get(
+    "/reject-invitation/{key}",
+    auth=None,
+    response=InvitationDetailOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def reject_invitation_verify(request, key: str):
     """Verify an invitation reject key and return its details."""
     try:
@@ -398,7 +434,12 @@ def reject_invitation_verify(request, key: str):
     }
 
 
-@router.post("/reject-invitation/{key}", auth=None, response=RejectInvitationOut)
+@router.post(
+    "/reject-invitation/{key}",
+    auth=None,
+    response=RejectInvitationOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def reject_invitation_submit(request, key: str, payload: RejectInvitationIn):
     """Reject a group invitation, optionally leaving the waiting list too."""
     try:
@@ -419,7 +460,12 @@ def reject_invitation_submit(request, key: str, payload: RejectInvitationIn):
 # --- invitation confirm ---------------------------------------------------
 
 
-@router.get("/confirm-invitation/{key}", auth=None, response=InvitationDetailOut)
+@router.get(
+    "/confirm-invitation/{key}",
+    auth=None,
+    response=InvitationDetailOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def confirm_invitation_verify(request, key: str):
     """Verify an invitation confirm key and return its details."""
     try:
@@ -437,7 +483,12 @@ def confirm_invitation_verify(request, key: str):
     }
 
 
-@router.post("/confirm-invitation/{key}", auth=None, response=ConfirmInvitationOut)
+@router.post(
+    "/confirm-invitation/{key}",
+    auth=None,
+    response=ConfirmInvitationOut,
+    throttle=SECRET_KEY_THROTTLES,
+)
 def confirm_invitation_submit(request, key: str):
     """Confirm attendance for a group invitation.
 
@@ -462,7 +513,9 @@ def confirm_invitation_submit(request, key: str):
 # --- confirm mail ---------------------------------------------------------
 
 
-@router.post("/confirm-mail/{key}", auth=None, response=ConfirmMailOut)
+@router.post(
+    "/confirm-mail/{key}", auth=None, response=ConfirmMailOut, throttle=SECRET_KEY_THROTTLES
+)
 def confirm_mail(request, key: str):
     """Confirm an email address via its confirmation key.
 

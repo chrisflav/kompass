@@ -8,6 +8,7 @@ from django.contrib import admin
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.http import HttpResponse
@@ -16,7 +17,9 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.static import serve
 from logindata import two_factor
+from logindata.login_limit import LimitedAuthenticationForm
 from logindata.login_views import begin_second_step
+from logindata.login_views import LOCKED
 from startpage.models import Link
 
 
@@ -38,10 +41,21 @@ class BuiltinLoginView(LoginView):
     leave behind by editing a route.
     """
 
+    form_class = LimitedAuthenticationForm
+
     def dispatch(self, request, *args, **kwargs):
         if settings.OIDC_ENABLED:
             raise Http404("No local login form where an identity provider is configured.")
         return super().dispatch(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        # Too many wrong passwords (see logindata.login_limit): say so, and
+        # answer 429 rather than the usual 200 with the form.
+        if form.has_error(NON_FIELD_ERRORS, "locked"):
+            return self.render_to_response(
+                self.get_context_data(form=form, locked=LOCKED), status=429
+            )
+        return super().form_invalid(form)
 
     def form_valid(self, form):
         # The password alone does not log in a user with a second factor: the

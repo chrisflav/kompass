@@ -1,3 +1,5 @@
+from contrib.api.throttling import PASSWORD_THROTTLE
+from contrib.api.throttling import throttle_posts
 from contrib.forms import RequiredFieldsMixin
 from django.conf import settings
 from django.forms import BaseInlineFormSet
@@ -199,6 +201,7 @@ def render_echo_success(request, name):
     return render(request, "members/echo_success.html", {"name": name})
 
 
+@throttle_posts(PASSWORD_THROTTLE)
 def echo(request):
     if request.method == "GET" and "key" not in request.GET:
         # invalid
@@ -318,6 +321,7 @@ def render_register_failed(request, reason=""):
     return render(request, "members/register_failed.html", context)
 
 
+@throttle_posts(PASSWORD_THROTTLE)
 def register(request):
     if request.method == "GET" or (
         "password" not in request.POST and "waiter_key" not in request.POST

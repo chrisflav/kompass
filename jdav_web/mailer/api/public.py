@@ -12,6 +12,7 @@ does (matching ``unsubscribe_key`` and honoring the ``unsubscribe_expire``
 deadline).
 """
 
+from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.http import Http404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -41,13 +42,13 @@ def _member_for_unsubscribe_key(key):
     return member
 
 
-@router.get("/unsubscribe", auth=None, response=UnsubscribeInfo)
+@router.get("/unsubscribe", auth=None, response=UnsubscribeInfo, throttle=SECRET_KEY_THROTTLES)
 def verify_unsubscribe_key(request, key: str):
     """Verify an unsubscribe key without consuming it (non-destructive)."""
     return _member_for_unsubscribe_key(key)
 
 
-@router.post("/unsubscribe", auth=None, response=UnsubscribeInfo)
+@router.post("/unsubscribe", auth=None, response=UnsubscribeInfo, throttle=SECRET_KEY_THROTTLES)
 def confirm_unsubscribe(request, payload: UnsubscribeIn):
     """Unsubscribe the member behind the key from the newsletter.
 
