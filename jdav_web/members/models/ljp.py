@@ -56,7 +56,7 @@ class LJPProposal(CommonModel):
     methods = models.TextField(
         verbose_name=_("Methods"),
         help_text=_(
-            "Describe the methods used in the seminar. Which didactic and methodical approaches were applied?"
+            "How did you teach the content? Name the methods, e.g. short input, demonstrating and practising, small groups, games or feedback rounds, and why they fit your group."
         ),
         blank=True,
         default="",
@@ -64,7 +64,7 @@ class LJPProposal(CommonModel):
     pedagogical_goals = models.TextField(
         verbose_name=_("Pedagogical goals"),
         help_text=_(
-            "Describe the pedagogical goals of the seminar. Which educational objectives were pursued and how were they implemented?"
+            "What should the participants take away personally and as a group, e.g. self-confidence, responsibility, teamwork or having a say? How did you work towards it?"
         ),
         blank=True,
         default="",
@@ -72,7 +72,7 @@ class LJPProposal(CommonModel):
     alpine_goals = models.TextField(
         verbose_name=_("Alpine sports goals"),
         help_text=_(
-            "Describe the alpine sports goals of the seminar. Which alpine sports content was taught and what skill level was aimed for?"
+            "Which mountain sports skills and knowledge should the participants gain, e.g. belaying, rope work, tour planning or dealing with risks, and at what level?"
         ),
         blank=True,
         default="",
