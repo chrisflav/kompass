@@ -1084,6 +1084,7 @@ describe("Ausbildungen", () => {
   });
 
   it("edits a training, sending ids and a null date when cleared", async () => {
+    useMe({ permissions: ["members.manage_success_trainings"] });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1111,6 +1112,49 @@ describe("Ausbildungen", () => {
       passed: true,
     });
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+  });
+
+  it("lets change_global_membertraining set the success status", async () => {
+    // Admin parity: the standalone training admin has no field restrictions.
+    useMe({ permissions: ["members.change_global_membertraining"] });
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/trainings/70"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(TRAINING);
+      }),
+    );
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const [participated, passed] = screen.getAllByRole("checkbox");
+    await user.click(participated);
+    await user.click(passed);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ participated: false, passed: true });
+  });
+
+  it("keeps the success status read-only without manage_success_trainings or change_global_membertraining", async () => {
+    useMe({ permissions: [] });
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/trainings/70"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(TRAINING);
+      }),
+    );
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ title: "Trainer C" });
+    expect(patched).not.toHaveProperty("participated");
+    expect(patched).not.toHaveProperty("passed");
   });
 
   it("shows an em dash for a training without activities or a certificate", async () => {
@@ -1390,6 +1434,7 @@ describe("Warteliste — every field", () => {
 
 describe("Ausbildung — every field", () => {
   it("carries every edited field into the PATCH", async () => {
+    useMe({ permissions: ["members.manage_success_trainings"] });
     server.use(
       http.get(api("/api/members/trainings/70"), () => HttpResponse.json(TRAINING)),
       http.get(api("/api/members/training-categories"), () =>

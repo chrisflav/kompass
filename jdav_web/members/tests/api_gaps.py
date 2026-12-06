@@ -84,15 +84,176 @@ class ApiGapsTestCase(TestCase):
         training = self._make_training(self.owner)
         r = self.client.patch(
             "/api/members/trainings/{}".format(training.pk),
-            data={"title": "Aufbaukurs", "passed": True, "comments": "gut"},
+            data={"title": "Aufbaukurs", "comments": "gut", "member_id": self.owner.pk},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
         self.assertEqual(r.status_code, 200, r.content)
         training.refresh_from_db()
         self.assertEqual(training.title, "Aufbaukurs")
-        self.assertTrue(training.passed)
         self.assertEqual(training.comments, "gut")
+        self.assertEqual(training.member, self.owner)
+
+    def test_update_training_success_status_needs_manage_success_trainings(self):
+        # Admin parity: TrainingOnMemberInline makes participated/passed read-only
+        # without members.manage_success_trainings, so the member cannot mark
+        # their own training as passed.
+        training = self._make_training(self.owner)
+        for field in ("participated", "passed"):
+            r = self.client.patch(
+                "/api/members/trainings/{}".format(training.pk),
+                data={"title": "Aufbaukurs", field: True},
+                content_type="application/json",
+                **self.auth(self.owner_user),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        training.refresh_from_db()
+        self.assertEqual(training.title, "Kletterkurs")
+        self.assertFalse(training.participated)
+        self.assertFalse(training.passed)
+
+    def test_update_training_success_status_with_manage_success_trainings(self):
+        # Without a global training permission, only an owner can reach the
+        # training at all (change_obj is is_oneself), so the owner is the one
+        # user for whom manage_success_trainings alone decides the outcome.
+        training = self._make_training(self.owner)
+        manager = grant(self.owner_user, "manage_success_trainings")
+        r = self.client.patch(
+            "/api/members/trainings/{}".format(training.pk),
+            data={"participated": True, "passed": True},
+            content_type="application/json",
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        training.refresh_from_db()
+        self.assertTrue(training.participated)
+        self.assertTrue(training.passed)
+
+    def test_manage_success_trainings_alone_does_not_reach_other_trainings(self):
+        training = self._make_training(self.owner)
+        manager = grant(self.admin_user, "manage_success_trainings")
+        r = self.client.patch(
+            "/api/members/trainings/{}".format(training.pk),
+            data={"participated": True, "passed": True},
+            content_type="application/json",
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        training.refresh_from_db()
+        self.assertFalse(training.participated)
+        self.assertFalse(training.passed)
+
+    def _training_officer(self):
+        # The global training permissions of the stock training group
+        # (migrations 0010/0043/0045), which never held manage_success_trainings.
+        return grant(
+            self.admin_user,
+            "add_global_membertraining",
+            "change_global_membertraining",
+            "list_global_membertraining",
+            "view_global_membertraining",
+        )
+
+    def test_update_training_success_status_with_change_global_membertraining(self):
+        # Admin parity: the standalone training admin has no field restrictions.
+        training = self._make_training(self.owner)
+        r = self.client.patch(
+            "/api/members/trainings/{}".format(training.pk),
+            data={"participated": True, "passed": True},
+            content_type="application/json",
+            **self.auth(self._training_officer()),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        training.refresh_from_db()
+        self.assertTrue(training.participated)
+        self.assertTrue(training.passed)
+
+    def test_create_training_success_status_with_add_global_membertraining(self):
+        category = TrainingCategory.objects.create(name="Grundkurs", permission_needed=False)
+        payload = {
+            "title": "Kletterschein",
+            "member_id": self.owner.pk,
+            "category_id": category.pk,
+            "participated": True,
+            "passed": True,
+        }
+        r = self.client.post(
+            "/api/members/trainings",
+            data=payload,
+            content_type="application/json",
+            **self.auth(self._training_officer()),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        training = MemberTraining.objects.get(title="Kletterschein")
+        self.assertTrue(training.participated)
+        self.assertTrue(training.passed)
+
+    def test_create_training_needs_add_global_membertraining(self):
+        # manage_success_trainings covers the success status, not creating.
+        category = TrainingCategory.objects.create(name="Grundkurs", permission_needed=False)
+        manager = grant(self.owner_user, "manage_success_trainings")
+        r = self.client.post(
+            "/api/members/trainings",
+            data={
+                "title": "Kletterschein",
+                "member_id": self.owner.pk,
+                "category_id": category.pk,
+                "passed": True,
+            },
+            content_type="application/json",
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertFalse(MemberTraining.objects.filter(title="Kletterschein").exists())
+
+    def test_update_training_reassign_to_other_member_forbidden(self):
+        # The owner may change their own training, but not hand it to someone
+        # they may not change trainings of — confirmed or not.
+        unconfirmed = Member.all_objects.create(
+            prename="Neu",
+            lastname="Ling",
+            birth_date=timezone.now().date(),
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+            confirmed=False,
+        )
+        training = self._make_training(self.owner)
+        for target in (self.other, unconfirmed):
+            r = self.client.patch(
+                "/api/members/trainings/{}".format(training.pk),
+                data={"member_id": target.pk},
+                content_type="application/json",
+                **self.auth(self.owner_user),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        training.refresh_from_db()
+        self.assertEqual(training.member, self.owner)
+
+    def test_update_training_reassign_with_change_permission(self):
+        training = self._make_training(self.owner)
+        admin = grant(self.admin_user, "change_global_membertraining")
+        r = self.client.patch(
+            "/api/members/trainings/{}".format(training.pk),
+            data={"member_id": self.other.pk},
+            content_type="application/json",
+            **self.auth(admin),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        training.refresh_from_db()
+        self.assertEqual(training.member, self.other)
+
+    def test_update_training_reassign_to_unknown_member_is_invalid(self):
+        training = self._make_training(self.owner)
+        admin = grant(self.admin_user, "change_global_membertraining")
+        r = self.client.patch(
+            "/api/members/trainings/{}".format(training.pk),
+            data={"member_id": 999999},
+            content_type="application/json",
+            **self.auth(admin),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        training.refresh_from_db()
+        self.assertEqual(training.member, self.owner)
 
     def test_update_training_other_forbidden(self):
         training = self._make_training(self.owner)

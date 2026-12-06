@@ -326,6 +326,11 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
   );
 
   const toast = useToast();
+  // The success status needs manage_success_trainings (the admin inline's
+  // field_change_permissions) or the global change permission (the standalone
+  // training admin has no field restrictions); the API refuses it otherwise.
+  const mayManageSuccess =
+    can("members.manage_success_trainings") || can("members.change_global_membertraining");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => makeDraft(training));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -419,25 +424,25 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
       label: "Teilgenommen",
       value: boolBadge(training.participated),
       field: "participated",
-      edit: (
+      edit: mayManageSuccess ? (
         <input
           type="checkbox"
           checked={form.participated}
           onChange={(e) => setForm({ ...form, participated: e.target.checked })}
         />
-      ),
+      ) : undefined,
     },
     {
       label: "Bestanden",
       value: boolBadge(training.passed),
       field: "passed",
-      edit: (
+      edit: mayManageSuccess ? (
         <input
           type="checkbox"
           checked={form.passed}
           onChange={(e) => setForm({ ...form, passed: e.target.checked })}
         />
-      ),
+      ) : undefined,
     },
     {
       label: "Kommentar",
@@ -470,8 +475,7 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
         mutation.mutate({
           title: form.title,
           comments: form.comments,
-          participated: form.participated,
-          passed: form.passed,
+          ...(mayManageSuccess && { participated: form.participated, passed: form.passed }),
           date: form.date || null,
           category_id: form.category_id ? Number(form.category_id) : null,
           activity_ids: form.activity_ids,
