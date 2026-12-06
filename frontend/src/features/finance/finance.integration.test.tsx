@@ -988,7 +988,7 @@ describe("finance — Belege", () => {
     expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
   });
 
-  it("lets the reviewer of a submitted statement change only costs_covered", async () => {
+  it("lets the reviewer of a submitted statement change only costs_covered and refunded", async () => {
     useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1008,11 +1008,19 @@ describe("finance — Belege", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     expect(screen.queryByDisplayValue("40")).not.toBeInTheDocument();
-    const boxes = document.querySelectorAll('input[type="checkbox"]');
-    expect(boxes).toHaveLength(1);
+    let boxes = document.querySelectorAll('input[type="checkbox"]');
+    expect(boxes).toHaveLength(2);
     await user.click(boxes[0] as HTMLInputElement);
     await user.click(screen.getByRole("button", { name: "Speichern" }));
+    // Only what changed is sent.
     await waitFor(() => expect(patched).toEqual({ costs_covered: false }));
+
+    patched = null;
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    boxes = document.querySelectorAll('input[type="checkbox"]');
+    await user.click(boxes[1] as HTMLInputElement);
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).toEqual({ refunded: true }));
   });
 
   it("offers nothing to change on a confirmed statement's bill", async () => {

@@ -2803,6 +2803,13 @@ button.etappe-body:hover {
   padding: 0 0.9rem 0.7rem;
 }
 
+.beleg-refunded {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
 @media (min-width: 640px) {
   .beleg.is-decidable .beleg-decide {
     padding: 0 0.9rem;
