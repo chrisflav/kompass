@@ -982,6 +982,96 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     });
   });
 
+  function ljpRow(label: string): HTMLElement {
+    const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
+    return [...panel.querySelectorAll(".detail-row")].find(
+      (r) => r.querySelector("dt")?.textContent?.startsWith(label),
+    ) as HTMLElement;
+  }
+
+  it("shows methods and goals of a stored proposal", async () => {
+    detailReturns({}, {
+      ...LJP,
+      methods: "Vormachen und Üben",
+      pedagogical_goals: "Verantwortung übernehmen",
+      alpine_goals: "Sicher sichern",
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "LJP-Antrag" }));
+    expect(await screen.findByText("Vormachen und Üben")).toBeInTheDocument();
+    expect(screen.getByText("Verantwortung übernehmen")).toBeInTheDocument();
+    expect(screen.getByText("Sicher sichern")).toBeInTheDocument();
+  });
+
+  it("explains and saves methods, pedagogical and alpine goals", async () => {
+    detailReturns({}, { ...LJP, methods: "Kurzinput" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.patch(api("/api/members/ljp-proposals/4"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(LJP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+
+    const methods = await screen.findByDisplayValue("Kurzinput");
+    expect(ljpRow("Methoden").querySelector(".field-hint")?.textContent).toMatch(
+      /Wie habt ihr die Inhalte vermittelt\?/,
+    );
+    expect(ljpRow("Pädagogische Ziele").querySelector(".field-hint")?.textContent).toMatch(
+      /persönlich und als Gruppe mitnehmen/,
+    );
+    expect(ljpRow("Alpinsportliche Ziele").querySelector(".field-hint")?.textContent).toMatch(
+      /bergsportlichen Fähigkeiten und Kenntnisse/,
+    );
+
+    await user.clear(methods);
+    await user.type(methods, "Kleingruppen");
+    await user.type(
+      ljpRow("Pädagogische Ziele").querySelector("textarea") as HTMLTextAreaElement,
+      "Mitbestimmung",
+    );
+    await user.type(
+      ljpRow("Alpinsportliche Ziele").querySelector("textarea") as HTMLTextAreaElement,
+      "Tourenplanung",
+    );
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({
+      methods: "Kleingruppen",
+      pedagogical_goals: "Mitbestimmung",
+      alpine_goals: "Tourenplanung",
+    });
+  });
+
+  it.each([
+    ["Methoden", "methods"],
+    ["Pädagogische Ziele", "pedagogical_goals"],
+    ["Alpinsportliche Ziele", "alpine_goals"],
+  ])("creates the proposal when only %s is filled in", async (label, field) => {
+    detailReturns();
+    let created: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.post(api("/api/members/excursions/3/ljp-proposal"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(LJP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    await user.type(ljpRow(label).querySelector("textarea") as HTMLTextAreaElement, "Text");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ [field]: "Text" });
+  });
+
   it("orders the schedule by time and warns about overlaps", async () => {
     detailReturns({}, {
       ...LJP,
@@ -1752,7 +1842,13 @@ describe("activities — Ausfahrt: every field", () => {
       approved_extra_youth_leader_count: 3,
     });
     await waitFor(() => expect(ljpPatched).not.toBeNull());
-    expect(ljpPatched).toMatchObject({ title: "Text", goal_strategy: "Text" });
+    expect(ljpPatched).toMatchObject({
+      title: "Text",
+      goal_strategy: "Text",
+      methods: "Text",
+      pedagogical_goals: "Text",
+      alpine_goals: "Text",
+    });
   });
 
   it("shows an em dash for every optional field left empty", async () => {

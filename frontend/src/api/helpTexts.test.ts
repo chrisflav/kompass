@@ -17,6 +17,15 @@ describe("useHelpTexts", () => {
   });
 });
 
+describe("LJP proposal help texts", () => {
+  it("explains methods, pedagogical and alpine goals", () => {
+    const { result } = renderHook(() => useHelpTexts());
+    expect(result.current("ljpproposal", "methods")).toMatch(/Methoden/);
+    expect(result.current("ljpproposal", "pedagogical_goals")).toMatch(/als Gruppe/);
+    expect(result.current("ljpproposal", "alpine_goals")).toMatch(/bergsportlichen/);
+  });
+});
+
 describe("useRowHints", () => {
   it("attaches a help text to the row whose field name matches", () => {
     const { result } = renderHook(() => useRowHints());

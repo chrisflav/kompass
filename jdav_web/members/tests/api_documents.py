@@ -13,6 +13,7 @@ Mirrors the OAuth2 bearer / ``grant`` fixtures of ``members/tests/api.py``.
 import datetime
 import shutil
 import uuid
+import zipfile
 from io import BytesIO
 from unittest import skipUnless
 
@@ -403,6 +404,27 @@ class MembersDocumentsApiTestCase(TestCase):
             **self.auth(self.viewer_user),
         )
         self.assertEqual(r.status_code, 200, r.content)
+
+    @skipUnless(shutil.which("pandoc") is not None, "pandoc not available")
+    def test_seminar_report_docx_methods_and_goals(self):
+        """Filled sections reach the Word document, empty ones are left out."""
+        excursion = self._seminar_excursion()
+        proposal = excursion.ljpproposal
+        proposal.methods = "Vormachen und Ueben"
+        proposal.alpine_goals = "Sicher sichern"
+        proposal.save()
+        r = self.client.post(
+            "/api/members/documents/excursions/{}/seminar-report-docx".format(excursion.pk),
+            **self.auth(self.viewer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        with zipfile.ZipFile(BytesIO(r.content)) as docx:
+            document = docx.read("word/document.xml").decode()
+        self.assertIn("Methoden", document)
+        self.assertIn("Vormachen und Ueben", document)
+        self.assertIn("Alpinsportliche Ziele", document)
+        self.assertIn("Sicher sichern", document)
+        self.assertNotIn("Pädagogische Ziele", document)
 
     @skipUnless(HAS_PDFLATEX, "pdflatex not available")
     def test_seminar_report_costs_allowed(self):

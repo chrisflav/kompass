@@ -400,6 +400,9 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     ljp_category: String(defaultChoice(enums, "category")),
     ljp_goal: String(defaultChoice(enums, "goal")),
     ljp_goal_strategy: "",
+    ljp_methods: "",
+    ljp_pedagogical_goals: "",
+    ljp_alpine_goals: "",
     // `not_bw_reason` is nullable with no real model default (`default=None`),
     // so nothing in its options is marked default either — stay unset rather
     // than falling back to `defaultChoice`'s first option.
@@ -515,6 +518,9 @@ function ExcursionDetailBody({
       ljp_category: target ? String(target.category) : String(defaultChoice(enums, "category")),
       ljp_goal: target ? String(target.goal) : String(defaultChoice(enums, "goal")),
       ljp_goal_strategy: target?.goal_strategy ?? "",
+      ljp_methods: target?.methods ?? "",
+      ljp_pedagogical_goals: target?.pedagogical_goals ?? "",
+      ljp_alpine_goals: target?.alpine_goals ?? "",
       ljp_not_bw_reason:
         target?.not_bw_reason === null || target?.not_bw_reason === undefined
           ? ""
@@ -824,6 +830,39 @@ function ExcursionDetailBody({
       ),
     },
     {
+      label: "Methoden",
+      field: "methods",
+      value: ljp?.methods || "—",
+      edit: (
+        <textarea
+          value={form.ljp_methods}
+          onChange={(e) => setForm({ ...form, ljp_methods: e.target.value })}
+        />
+      ),
+    },
+    {
+      label: "Pädagogische Ziele",
+      field: "pedagogical_goals",
+      value: ljp?.pedagogical_goals || "—",
+      edit: (
+        <textarea
+          value={form.ljp_pedagogical_goals}
+          onChange={(e) => setForm({ ...form, ljp_pedagogical_goals: e.target.value })}
+        />
+      ),
+    },
+    {
+      label: "Alpinsportliche Ziele",
+      field: "alpine_goals",
+      value: ljp?.alpine_goals || "—",
+      edit: (
+        <textarea
+          value={form.ljp_alpine_goals}
+          onChange={(e) => setForm({ ...form, ljp_alpine_goals: e.target.value })}
+        />
+      ),
+    },
+    {
       label: "Begründung außerhalb Baden-Württembergs",
       field: "not_bw_reason",
       value: ljp?.not_bw_reason_display || "—",
@@ -882,11 +921,20 @@ function ExcursionDetailBody({
         category: Number(form.ljp_category),
         goal: Number(form.ljp_goal),
         goal_strategy: form.ljp_goal_strategy,
+        methods: form.ljp_methods,
+        pedagogical_goals: form.ljp_pedagogical_goals,
+        alpine_goals: form.ljp_alpine_goals,
         not_bw_reason: form.ljp_not_bw_reason === "" ? null : Number(form.ljp_not_bw_reason),
       };
       if (ljp) {
         await ljpUpdate.mutateAsync({ id: ljp.id, payload: ljpBody });
-      } else if (form.ljp_title || form.ljp_goal_strategy) {
+      } else if (
+        form.ljp_title ||
+        form.ljp_goal_strategy ||
+        form.ljp_methods ||
+        form.ljp_pedagogical_goals ||
+        form.ljp_alpine_goals
+      ) {
         await ljpCreate.mutateAsync(ljpBody);
       }
       await runFlushes();
