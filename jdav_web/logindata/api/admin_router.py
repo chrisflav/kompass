@@ -196,8 +196,8 @@ def update_user(request, user_id: int, payload: LoginUserUpdate):
     if data.get("is_superuser") not in (None, user.is_superuser):
         if not request.user.is_superuser:
             raise Forbidden(_("Only a superuser may grant or revoke superuser status."))
-    if data.get("is_staff") and not user.is_staff and not request.user.is_staff:
-        raise Forbidden(_("You cannot grant Kompass access without having it yourself."))
+    # Granting Kompass access (``is_staff``) takes having it, which every caller
+    # here does: the API refuses anyone else (see ``contrib.api.auth``).
     groups = None
     if data.get("group_ids") is not None:
         groups = AuthGroup.objects.filter(pk__in=data["group_ids"])

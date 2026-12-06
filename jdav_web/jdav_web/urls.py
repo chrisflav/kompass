@@ -28,6 +28,7 @@ from oauth2_provider import views as oauth2_views
 
 from .api import api
 from .views import BuiltinLoginView
+from .views import frontend_needs_kompass_access
 from .views import media_access
 from .views import superuser_only
 
@@ -36,20 +37,24 @@ admin.site.site_header = "Kompass"
 
 urlpatterns = []
 
+
 # django-oauth-toolkit's urlconf, with its application management views
 # (`applications/...`) restricted to superusers: registering a client decides
 # which grants and redirect URIs this provider honours. The frontend's own
-# client is created by `manage.py ensure_frontend_oauth_app`. Everything else,
-# including `authorized_tokens/` (which only lists the caller's own tokens), is
-# kept as the toolkit ships it.
-oauth2_urlpatterns = [
-    (
-        path(str(p.pattern), superuser_only(p.callback), name=p.name)
-        if str(p.pattern).startswith("applications/")
-        else p
-    )
-    for p in oauth2_urls.urlpatterns
-]
+# client is created by `manage.py ensure_frontend_oauth_app`. The authorization
+# endpoint refuses to sign an account without Kompass access in to that client.
+# Everything else, including `authorized_tokens/` (which only lists the caller's
+# own tokens), is kept as the toolkit ships it.
+def _guarded(p):
+    pattern = str(p.pattern)
+    if pattern.startswith("applications/"):
+        return path(pattern, superuser_only(p.callback), name=p.name)
+    if pattern == "authorize/":
+        return path(pattern, frontend_needs_kompass_access(p.callback), name=p.name)
+    return p
+
+
+oauth2_urlpatterns = [_guarded(p) for p in oauth2_urls.urlpatterns]
 
 # The REST API is mounted outside i18n_patterns and before the startpage
 # catch-all, so it is shadowed by neither a language prefix (a locale redirect

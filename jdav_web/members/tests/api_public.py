@@ -736,7 +736,9 @@ class PublicEnumsApiTestCase(TestCase):
             authorization_grant_type=Application.GRANT_PASSWORD,
             client_secret="test-secret",
         )
-        user = User.objects.create_user(username="member-enum-viewer", password="secret")
+        user = User.objects.create_user(
+            username="member-enum-viewer", password="secret", is_staff=True
+        )
         token = AccessToken.objects.create(
             user=user,
             application=application,

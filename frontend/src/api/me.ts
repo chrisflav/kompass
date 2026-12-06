@@ -16,12 +16,41 @@ export interface Me {
   permissions: string[];
 }
 
+/** The fallback wording when the refusal carries no message of its own. */
+export const NO_ACCESS_TEXT =
+  "Dein Konto hat keinen Zugang zu Kompass. Falls es ihn haben sollte, wende dich bitte an die Administration.";
+
+/**
+ * The account is signed in but has no Kompass access (`is_staff`, "Kompass-
+ * Zugang"): the API refuses every request with a 403 whose `code` is
+ * `no_access`. Told apart from any other failure so the workspace can show a
+ * screen saying so instead of a page of errors.
+ */
+export class NoAccessError extends Error {}
+
+/** The no-access refusal in a 403 body, or null when the body is anything else. */
+async function noAccess(res: Response): Promise<NoAccessError | null> {
+  if (res.status !== 403) return null;
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return null;
+  }
+  if (!body || typeof body !== "object") return null;
+  const { code, detail } = body as { code?: unknown; detail?: unknown };
+  if (code !== "no_access") return null;
+  return new NoAccessError(typeof detail === "string" && detail.trim() ? detail : NO_ACCESS_TEXT);
+}
+
 async function fetchMe(): Promise<Me> {
   const token = getToken();
   const res = await fetch(`${API_BASE}/api/members/me`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (!res.ok) throw new Error("Konnte aktuelle Anmeldung nicht laden.");
+  if (!res.ok) {
+    throw (await noAccess(res)) ?? new Error("Konnte aktuelle Anmeldung nicht laden.");
+  }
   // The first answer that proves the token works ends the login's loop guard.
   markSignedIn();
   const me = (await res.json()) as Me;

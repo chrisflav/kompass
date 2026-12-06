@@ -36,7 +36,7 @@ AccessToken = get_access_token_model()
 
 
 def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret")
+    user = User.objects.create_user(username=username, password="secret", is_staff=True)
     member = Member.objects.create(
         prename=username.title(),
         lastname="Test",
@@ -232,7 +232,7 @@ class ExcursionInlineApiTestCase(TestCase):
 
     def test_a_viewer_without_a_member_opens_no_participant(self):
         self.excursion.add_members([self.participant])
-        reader = User.objects.create_user(username="reader", password="secret")
+        reader = User.objects.create_user(username="reader", password="secret", is_staff=True)
         reader = grant(reader, "view_global_freizeit")
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),

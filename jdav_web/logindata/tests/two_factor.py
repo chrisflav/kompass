@@ -643,7 +643,7 @@ class AuthorizeWithSecondFactorTestCase(TestCase):
     """The whole way of the frontend's sign-in, with an authenticator app."""
 
     def test_authorize_login_second_step_token(self):
-        user = User.objects.create_user("zweifach", password=PASSWORD)
+        user = User.objects.create_user("zweifach", password=PASSWORD, is_staff=True)
         secret = add_totp(user)
         client_id = settings.FRONTEND_OAUTH_CLIENT_ID
         redirect_uri = "http://localhost:5173/callback"

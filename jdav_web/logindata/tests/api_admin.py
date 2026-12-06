@@ -20,6 +20,7 @@ rights group) can only be handed out by someone who holds it.
 import datetime
 import uuid
 
+from contrib.api.auth import NO_ACCESS
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -27,7 +28,9 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from logindata.models import RegistrationPassword
+from logindata.rights import account_refusal
 from logindata.rights import MEMBER_RIGHTS
+from logindata.rights import STRONGER_ACCOUNT
 from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Group as MemberGroup
@@ -541,14 +544,14 @@ class LogindataAdminApiTestCase(TestCase):
         )
 
     def test_a_staff_account_is_refused_to_a_caller_without_kompass_access(self):
-        self.admin_user.is_staff = False
-        self.admin_user.save()
+        # Such a caller does not get through the API at all; the rule still
+        # holds for the Django admin and anything else that asks it.
         self.subject.is_staff = True
         self.subject.save()
-        self.assertAccountRefused(
-            self.subject,
-            self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum"),
-        )
+        actor = User.objects.create_user("ohne-zugang", password="secret")
+        self.assertEqual(account_refusal(actor, self.subject), STRONGER_ACCOUNT)
+        actor.is_staff = True
+        self.assertIsNone(account_refusal(actor, self.subject))
 
     def lead_a_group(self, user):
         member = Member.objects.create(
@@ -605,14 +608,11 @@ class LogindataAdminApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
 
     def test_kompass_access_is_granted_only_by_who_has_it(self):
+        headers = self.as_admin("logindata.change_logindatum")
         self.admin_user.is_staff = False
         self.admin_user.save()
-        r = self.patch(
-            self.user_url(self.subject),
-            {"is_staff": True},
-            **self.as_admin("logindata.change_logindatum"),
-        )
-        self.assertRefused(r, _("You cannot grant Kompass access without having it yourself."))
+        r = self.patch(self.user_url(self.subject), {"is_staff": True}, **headers)
+        self.assertRefused(r, NO_ACCESS)
         self.subject.refresh_from_db()
         self.assertFalse(self.subject.is_staff)
 

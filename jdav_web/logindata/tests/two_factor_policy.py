@@ -410,7 +410,7 @@ class TokenTestCase(TestCase):
     """No token of an account that still has to set up its mandatory factor is accepted."""
 
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         self.oauth = self.token()
         self.personal = self.token()
         PersonalAccessToken.objects.create(
@@ -459,7 +459,7 @@ class TokenTestCase(TestCase):
 @local_login
 class LastFactorTestCase(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -784,7 +784,7 @@ class FactorAddedMailTestCase(TestCase):
     """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
 
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         add_member(self.user)
 
     def pat(self, name):

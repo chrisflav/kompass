@@ -113,7 +113,7 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
 
     def test_enums_match_the_authenticated_endpoint(self):
         viewer = grant(
-            User.objects.create_user(username="lba-enum-viewer", password="secret"),
+            User.objects.create_user(username="lba-enum-viewer", password="secret", is_staff=True),
             "view_termin",
         )
         application = Application.objects.create(
@@ -145,7 +145,7 @@ class LudwigsburgalpinHardeningApiTestCase(TestCase):
             client_secret="test-secret",
         )
         self.editor = grant(
-            User.objects.create_user(username="lba-editor", password="secret"),
+            User.objects.create_user(username="lba-editor", password="secret", is_staff=True),
             "add_termin",
             "change_termin",
         )

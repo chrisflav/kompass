@@ -35,7 +35,7 @@ PDFLATEX_AVAILABLE = shutil.which("pdflatex") is not None
 
 
 def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret")
+    user = User.objects.create_user(username=username, password="secret", is_staff=True)
     member = Member.objects.create(
         prename=username.title(),
         lastname="Test",

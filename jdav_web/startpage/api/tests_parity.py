@@ -40,9 +40,11 @@ class StartpageParityTestCase(TestCase):
             authorization_grant_type=Application.GRANT_PASSWORD,
             client_secret="test-secret",
         )
-        self.plain_user = User.objects.create_user(username="plain", password="secret")
+        self.plain_user = User.objects.create_user(
+            username="plain", password="secret", is_staff=True
+        )
         self.editor_user = grant(
-            User.objects.create_user(username="editor", password="secret"),
+            User.objects.create_user(username="editor", password="secret", is_staff=True),
             "view_section",
             "add_section",
             "view_post",

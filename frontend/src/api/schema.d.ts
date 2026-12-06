@@ -4847,7 +4847,8 @@ export interface paths {
          *     access token is left alone: it belongs to a script, not to the browser
          *     signing out, and is ended from the token list instead. The token of an
          *     account that has to set up a mandatory second factor still signs out, which
-         *     is what it is asked to do. A confirmation for
+         *     is what it is asked to do, and so does that of an account without Kompass
+         *     access. A confirmation for
          *     the second-factor settings goes with the revoked token, which it cascades
          *     from.
          */

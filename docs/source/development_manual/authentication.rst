@@ -17,6 +17,44 @@ which is mounted outside the language prefixes so it stays reachable on whatever
 domain the frontend is served from. See
 :ref:`development_manual/deployment` for registering the application.
 
+.. _development_manual/kompass_access:
+
+Kompass access (``is_staff``)
+-----------------------------
+
+Only an account with *Kompass access* may use the frontend and the REST API,
+just as only such an account could enter the Django admin. Kompass access is
+Django's ``is_staff`` flag, shown as "Kompass-Zugang" in the frontend's user
+management; an inactive account has none. Without it, the account's rights do
+not matter, not even superuser status.
+
+* Accounts created through the registration with a registration password get
+  Kompass access, and so do superusers created with ``manage.py
+  createsuperuser``. An account created by hand in the user management needs
+  "Kompass-Zugang" set to sign in.
+* Where OIDC is configured, an account gets Kompass access when the ``groups``
+  claim contains ``group_staff`` (``OIDC_GROUP_STAFF``, see below). Leaving
+  that group does not take it away again: remove "Kompass-Zugang" by hand.
+* Bot accounts used with a personal access token need Kompass access as well.
+
+The check is made in two places:
+
+* The REST API refuses the token of an account without Kompass access on every
+  route that takes one (403, ``{"code": "no_access", "detail": "Your account
+  has no access to Kompass. …"}``), whatever the token's age. The frontend
+  shows a "no access" screen with a sign-out button for that answer. The one
+  route open to such a token is ``POST /api/logindata/logout``, so the screen
+  can sign out. Taking the flag away therefore ends access at once.
+* ``/o/authorize/`` does not authorize the frontend's own OAuth application
+  (``FRONTEND_OAUTH_CLIENT_ID``) for such an account. It ends the browser's
+  session at Kompass (not at an OIDC provider) and shows a page that says
+  why. Other OAuth applications registered with the provider are unaffected.
+
+Routes without authentication (registration, the waiting list, invitations,
+unsubscribing, the public website's content, sending feedback) stay open to
+everyone. The Django login views and the second factor are unaffected too:
+the check comes after signing in.
+
 Two-factor authentication
 -------------------------
 
@@ -238,7 +276,7 @@ Add the following section to your ``settings.toml`` file:
     # Group name in the ID token that grants superuser permissions
     group_superuser = 'kompass-admins'
 
-When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are granted based on group membership in the ``groups`` claim.
+When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are granted based on group membership in the ``groups`` claim. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
 
 OIDC Provider Setup
 ^^^^^^^^^^^^^^^^^^^

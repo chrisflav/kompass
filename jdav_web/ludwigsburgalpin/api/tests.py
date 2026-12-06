@@ -54,13 +54,15 @@ class LudwigsburgalpinApiTestCase(TestCase):
             # 72-byte limit configured via PASSWORD_HASHERS.
             client_secret="test-secret",
         )
-        self.plain_user = User.objects.create_user(username="plain", password="secret")
+        self.plain_user = User.objects.create_user(
+            username="plain", password="secret", is_staff=True
+        )
         self.viewer_user = grant(
-            User.objects.create_user(username="viewer", password="secret"),
+            User.objects.create_user(username="viewer", password="secret", is_staff=True),
             "view_termin",
         )
         self.editor_user = grant(
-            User.objects.create_user(username="editor", password="secret"),
+            User.objects.create_user(username="editor", password="secret", is_staff=True),
             "view_termin",
             "add_termin",
             "change_termin",

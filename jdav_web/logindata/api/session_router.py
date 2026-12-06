@@ -57,8 +57,12 @@ def _revoke(access_token):
         refresh_token.revoke()
 
 
+# Signing out is the one route open to a token whose account has no Kompass
+# access: the frontend's "no access" screen offers it, and it only ends access.
 @router.post(
-    "/logout", auth=[OAuth2Bearer(allow_setup_pending=True), django_auth], response={204: None}
+    "/logout",
+    auth=[OAuth2Bearer(allow_setup_pending=True, allow_without_access=True), django_auth],
+    response={204: None},
 )
 def logout(request):
     """Revoke the token the request names and end the browser's session.
@@ -68,7 +72,8 @@ def logout(request):
     access token is left alone: it belongs to a script, not to the browser
     signing out, and is ended from the token list instead. The token of an
     account that has to set up a mandatory second factor still signs out, which
-    is what it is asked to do. A confirmation for
+    is what it is asked to do, and so does that of an account without Kompass
+    access. A confirmation for
     the second-factor settings goes with the revoked token, which it cascades
     from.
     """

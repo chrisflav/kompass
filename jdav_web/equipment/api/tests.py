@@ -80,19 +80,23 @@ class ApiMixin(MaterialFixture):
         self.crampon_type.tags.add(self.tag)
         self.users = {}
         for member in (self.alice, self.bob, self.carol):
-            user = User.objects.create(username=member.prename.lower())
+            user = User.objects.create(username=member.prename.lower(), is_staff=True)
             member.user = user
             member.save()
             self.users[member.prename.lower()] = user
         self.inventory = self.make_member("Ida")
-        self.inventory.user = grant(User.objects.create(username="ida"), "manage_inventory")
+        self.inventory.user = grant(
+            User.objects.create(username="ida", is_staff=True), "manage_inventory"
+        )
         self.inventory.save()
         self.desk = self.make_member("Dirk")
-        self.desk.user = grant(User.objects.create(username="dirk"), "manage_lending")
+        self.desk.user = grant(
+            User.objects.create(username="dirk", is_staff=True), "manage_lending"
+        )
         self.desk.save()
         self.users["ida"] = self.inventory.user
         self.users["dirk"] = self.desk.user
-        self.users["nomember"] = User.objects.create(username="nomember")
+        self.users["nomember"] = User.objects.create(username="nomember", is_staff=True)
 
     def auth(self, name):
         token = AccessToken.objects.create(
