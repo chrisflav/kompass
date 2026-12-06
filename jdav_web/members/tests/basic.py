@@ -3938,6 +3938,24 @@ class GroupAdminTestCase(AdminTestCase):
         self.assertFalse(self.admin.has_delete_permission(request, obj=youth_leader_group))
         self.assertTrue(self.admin.has_delete_permission(request, obj=other_group))
 
+    def test_delete_selected_action_with_youth_leader_group_deletes_nothing(self):
+        """The admin's own action checks the permission per object and refuses."""
+        url = reverse("admin:members_group_changelist")
+        c = self._login("superuser")
+        youth_leader_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        other_group = Group.objects.get(name="cool kids")
+        data = {
+            "action": "delete_selected",
+            "_selected_action": [youth_leader_group.pk, other_group.pk],
+        }
+        response = c.post(url, data=data)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertTrue(response.context["perms_lacking"])
+        response = c.post(url, data={**data, "post": "yes"})
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertTrue(Group.objects.filter(pk=youth_leader_group.pk).exists())
+        self.assertTrue(Group.objects.filter(pk=other_group.pk).exists())
+
     def test_delete_queryset_excludes_youth_leader_group(self):
         request = self._add_session_to_request(self.factory.delete("/"))
         request.user = User.objects.get(username="superuser")

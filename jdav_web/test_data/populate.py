@@ -76,7 +76,8 @@ def create_groups():
     ]
 
     for group_data in groups_data:
-        Group.objects.get_or_create(name=group_data["name"], defaults=group_data)
+        if not Group.objects.filter(name=group_data["name"]).exists():
+            Group.objects.create(**group_data)
 
 
 def create_members_and_contacts():

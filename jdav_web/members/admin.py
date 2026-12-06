@@ -1444,9 +1444,11 @@ class GroupAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "leiters" in self.fields:
+            # ``distinct``: ``Group.name`` isn't unique, and a member in two
+            # groups of that name would otherwise be listed twice.
             self.fields["leiters"].queryset = Member.objects.filter(
                 group__name=settings.YOUTH_LEADER_GROUP
-            )
+            ).distinct()
 
 
 class GroupAdmin(admin.ModelAdmin):
@@ -1544,8 +1546,11 @@ class GroupAdmin(admin.ModelAdmin):
         return super().has_delete_permission(request, obj)
 
     def delete_queryset(self, request, queryset):
-        # ``GroupQuerySet.delete`` would refuse the whole bulk delete, so keep
-        # the youth leader group out of it and say so.
+        # Not reached from the "delete selected" action when the youth leader
+        # group is selected: that action checks ``has_delete_permission`` per
+        # object, shows "no permission" and deletes nothing. This only guards
+        # direct callers, for which ``GroupQuerySet.delete`` would otherwise
+        # refuse the whole bulk delete: keep the group out of it and say so.
         protected = queryset.filter(name=settings.YOUTH_LEADER_GROUP)
         if protected.exists():
             messages.warning(
@@ -1579,7 +1584,9 @@ class FreizeitAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if "jugendleiter" in self.fields:
             q = self.fields["jugendleiter"].queryset
-            self.fields["jugendleiter"].queryset = q.filter(group__name=settings.YOUTH_LEADER_GROUP)
+            self.fields["jugendleiter"].queryset = q.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            ).distinct()
 
 
 class BillOnExcursionInline(CommonAdminInlineMixin, admin.TabularInline):
@@ -2325,7 +2332,7 @@ class KlettertreffAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["jugendleiter"].queryset = Member.objects.filter(
             group__name=settings.YOUTH_LEADER_GROUP
-        )
+        ).distinct()
 
 
 class KlettertreffAttendeeInlineForm(forms.ModelForm):
@@ -2369,7 +2376,9 @@ class KlettertreffAdmin(admin.ModelAdmin):
             "klettertreffs": queryset,
             "members": members,
             "attendees": KlettertreffAttendee.objects.all(),
-            "jugendleiters": Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP),
+            "jugendleiters": Member.objects.filter(
+                group__name=settings.YOUTH_LEADER_GROUP
+            ).distinct(),
         }
 
         return render(request, "admin/klettertreff_overview.html", context)

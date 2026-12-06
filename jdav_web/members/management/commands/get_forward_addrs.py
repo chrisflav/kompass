@@ -26,7 +26,7 @@ class Command(BaseCommand):
             self.stdout.write(" ".join(forwards))
             return
         try:
-            jugendleiter = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP)
+            jugendleiter = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP).distinct()
             matching = [
                 jl.email
                 for jl in jugendleiter

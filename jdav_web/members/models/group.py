@@ -99,12 +99,25 @@ class Group(models.Model):
         # Renaming the youth leader group would silently empty every leader
         # picker and drop its protection, so its name is fixed. Use the
         # ``youth_leader_group`` setting to pick a different group instead.
-        if self.pk is None:
-            return
-        stored = Group.objects.filter(pk=self.pk).values_list("name", flat=True).first()
+        stored = None
+        if self.pk is not None:
+            stored = Group.objects.filter(pk=self.pk).values_list("name", flat=True).first()
         if stored == settings.YOUTH_LEADER_GROUP and self.name != stored:
             raise ValidationError(
                 {"name": _("The youth leader group %(name)s cannot be renamed.") % {"name": stored}}
+            )
+        # ``Group.name`` isn't unique, so nothing else stops a second group
+        # from taking the protected name and becoming youth leaders too.
+        if (
+            self.name == settings.YOUTH_LEADER_GROUP
+            and stored != self.name
+            and Group.objects.filter(name=self.name).exclude(pk=self.pk).exists()
+        ):
+            raise ValidationError(
+                {
+                    "name": _("The name %(name)s is reserved for the youth leader group.")
+                    % {"name": self.name}
+                }
             )
 
     @property

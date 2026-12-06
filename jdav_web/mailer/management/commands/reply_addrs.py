@@ -39,7 +39,7 @@ class Command(BaseCommand):
             # send mail to all jugendleiters
             replies = Member.objects.filter(
                 group__name=settings.YOUTH_LEADER_GROUP, gets_newsletter=True
-            )
+            ).distinct()
         forwards = [lst.email for lst in replies]
 
         self.stdout.write(" ".join(forwards))

@@ -22,4 +22,8 @@ def ensure_youth_leader_group(sender, using, apps=global_apps, **kwargs):
         historical_group = apps.get_model("members", "Group")
     except LookupError:
         return
-    historical_group.objects.using(using).get_or_create(name=settings.YOUTH_LEADER_GROUP)
+    # ``Group.name`` isn't unique; ``get_or_create`` would raise
+    # ``MultipleObjectsReturned`` on every start if two groups share the name.
+    groups = historical_group.objects.using(using)
+    if not groups.filter(name=settings.YOUTH_LEADER_GROUP).exists():
+        groups.create(name=settings.YOUTH_LEADER_GROUP)

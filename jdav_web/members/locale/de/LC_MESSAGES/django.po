@@ -818,6 +818,10 @@ msgid "The youth leader group %(name)s cannot be renamed."
 msgstr "Die Jugendleitergruppe %(name)s kann nicht umbenannt werden."
 
 #, python-format
+msgid "The name %(name)s is reserved for the youth leader group."
+msgstr "Der Name %(name)s ist der Jugendleitergruppe vorbehalten."
+
+#, python-format
 msgid "years %(from)s to %(to)s"
 msgstr "Jahrgang %(from)s bis %(to)s"
 

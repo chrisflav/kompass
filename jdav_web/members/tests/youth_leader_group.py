@@ -5,19 +5,27 @@ be deleted or renamed, and every lookup of "the youth leaders" follows the
 setting rather than a hardcoded name.
 """
 
+from importlib import import_module
+
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.forms import modelform_factory
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from members.admin import FreizeitAdminForm
+from members.admin import GroupAdminForm
 from members.admin import KlettertreffAdminForm
 from members.models import DIVERSE
 from members.models import Group
 from members.models import Member
 from members.models.group import YouthLeaderGroupProtected
 from members.signals import ensure_youth_leader_group
+
+create_youth_leader_group = import_module(
+    "members.migrations.0053_create_youth_leader_group"
+).create_youth_leader_group
 
 
 class YouthLeaderGroupTestCase(TestCase):
@@ -58,6 +66,41 @@ class YouthLeaderGroupTestCase(TestCase):
         other = Group.objects.create(name="J1")
         other.name = "J2"
         other.full_clean()
+
+    def test_new_group_cannot_take_the_name(self):
+        group = Group(name=settings.YOUTH_LEADER_GROUP)
+        with self.assertRaises(ValidationError) as ctx:
+            group.full_clean()
+        self.assertIn("name", ctx.exception.message_dict)
+
+    def test_other_group_cannot_be_renamed_to_the_name(self):
+        other = Group.objects.create(name="J1")
+        other.name = settings.YOUTH_LEADER_GROUP
+        with self.assertRaises(ValidationError) as ctx:
+            other.full_clean()
+        self.assertIn("name", ctx.exception.message_dict)
+
+    def test_first_group_may_take_the_name(self):
+        # E.g. after the setting changed and before ``migrate`` created it.
+        with override_settings(YOUTH_LEADER_GROUP="Leitende"):
+            Group(name="Leitende").full_clean()
+            other = Group.objects.create(name="J1")
+            other.name = "Leitende"
+            other.full_clean()
+
+    def test_migration_creates_missing_group(self):
+        with override_settings(YOUTH_LEADER_GROUP="Leitende"):
+            create_youth_leader_group(apps, None)
+            create_youth_leader_group(apps, None)
+            self.assertEqual(Group.objects.filter(name="Leitende").count(), 1)
+
+    def test_migration_and_post_migrate_with_duplicate_names(self):
+        # ``Group.name`` isn't unique; two groups of the name must not crash
+        # ``migrate`` (and with it every start of the master container).
+        Group.objects.create(name=settings.YOUTH_LEADER_GROUP)
+        create_youth_leader_group(apps, None)
+        ensure_youth_leader_group(sender=apps.get_app_config("members"), using="default")
+        self.assertEqual(Group.objects.filter(name=settings.YOUTH_LEADER_GROUP).count(), 2)
 
     def test_post_migrate_creates_missing_group(self):
         with override_settings(YOUTH_LEADER_GROUP="Leitende"):
@@ -112,3 +155,37 @@ class ConfiguredYouthLeaderGroupTestCase(TestCase):
         self.jugendleiter.delete()
         with self.assertRaises(YouthLeaderGroupProtected):
             self.leitende.delete()
+
+
+class DuplicateYouthLeaderGroupTestCase(TestCase):
+    """Two groups with the youth leader name: lookups neither crash nor repeat."""
+
+    def setUp(self):
+        self.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        self.jl2 = Group.objects.create(name=settings.YOUTH_LEADER_GROUP)
+        self.leader = Member.objects.create(
+            prename="Lena",
+            lastname="Leiterin",
+            birth_date=timezone.now().date(),
+            email="lena@example.org",
+            gender=DIVERSE,
+        )
+        self.leader.group.add(self.jl, self.jl2)
+
+    def test_admin_forms_list_leader_once(self):
+        group_form = modelform_factory(Group, form=GroupAdminForm, fields=["leiters"])()
+        for field in (
+            group_form.fields["leiters"],
+            FreizeitAdminForm().fields["jugendleiter"],
+            KlettertreffAdminForm().fields["jugendleiter"],
+        ):
+            self.assertQuerySetEqual(field.queryset, [self.leader])
+            # The submitted pk resolves to one member.
+            self.assertQuerySetEqual(field.clean([self.leader.pk]), [self.leader])
+
+    def test_both_groups_protected(self):
+        for group in (self.jl, self.jl2):
+            with self.assertRaises(YouthLeaderGroupProtected):
+                group.delete()
+        with self.assertRaises(YouthLeaderGroupProtected):
+            Group.objects.filter(pk=self.jl2.pk).delete()

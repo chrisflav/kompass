@@ -462,7 +462,10 @@ to forward mail to youth leaders. The group is called ``Jugendleiter`` unless th
    youth_leader_group = 'Jugendleiter'
 
 Kompass creates the group during ``migrate`` (which the ``master`` container runs when it starts),
-so it always exists. It can't be deleted or renamed, neither in the admin nor through the API.
+so it always exists. It can't be deleted or renamed, neither in the admin nor through the API,
+and no other group can be created with or renamed to its name. If the group is among the groups
+selected for the admin's "delete selected" action, the admin reports missing permission and deletes
+none of them; deselect it to delete the others.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
