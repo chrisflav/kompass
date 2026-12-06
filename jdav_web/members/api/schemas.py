@@ -564,6 +564,10 @@ EXCURSION_APPROVAL_FIELDS = (
     "approved_extra_youth_leader_count",
 )
 
+# Approval fields the old admin hid (and so made read-only) for users without
+# members.view_approval_excursion (FreizeitAdmin.field_view_permissions).
+EXCURSION_APPROVAL_VIEW_GATED_FIELDS = ("approved", "approval_comments")
+
 
 class ExcursionCreate(Schema):
     """Create payload for an excursion.

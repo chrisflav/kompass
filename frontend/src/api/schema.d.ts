@@ -145,7 +145,9 @@ export interface paths {
          *     The Approval fieldset (``approved``, ``approval_comments``,
          *     ``approved_extra_youth_leader_count``) is additionally gated on
          *     ``members.manage_approval_excursion``; supplying any approval field without
-         *     that permission raises 403. Scalars are validated with ``full_clean``.
+         *     that permission raises 403. ``approved`` and ``approval_comments`` also need
+         *     ``members.view_approval_excursion``, as the admin hid them (and so did not
+         *     let them be changed) without it. Scalars are validated with ``full_clean``.
          */
         patch: operations["members_api_router_update_excursion"];
         trace?: never;

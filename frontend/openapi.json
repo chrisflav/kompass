@@ -334,7 +334,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\nThe Approval fieldset (``approved``, ``approval_comments``,\n``approved_extra_youth_leader_count``) is additionally gated on\n``members.manage_approval_excursion``; supplying any approval field without\nthat permission raises 403. Scalars are validated with ``full_clean``.",
+        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\nThe Approval fieldset (``approved``, ``approval_comments``,\n``approved_extra_youth_leader_count``) is additionally gated on\n``members.manage_approval_excursion``; supplying any approval field without\nthat permission raises 403. ``approved`` and ``approval_comments`` also need\n``members.view_approval_excursion``, as the admin hid them (and so did not\nlet them be changed) without it. Scalars are validated with ``full_clean``.",
         "tags": [
           "members"
         ],

@@ -33,6 +33,7 @@ from .schemas import ActivityCategoryUpdate
 from .schemas import AuthUserBrief
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
+from .schemas import EXCURSION_APPROVAL_VIEW_GATED_FIELDS
 from .schemas import excursion_detail
 from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
 from .schemas import ExcursionBrief
@@ -285,12 +286,16 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     The Approval fieldset (``approved``, ``approval_comments``,
     ``approved_extra_youth_leader_count``) is additionally gated on
     ``members.manage_approval_excursion``; supplying any approval field without
-    that permission raises 403. Scalars are validated with ``full_clean``.
+    that permission raises 403. ``approved`` and ``approval_comments`` also need
+    ``members.view_approval_excursion``, as the admin hid them (and so did not
+    let them be changed) without it. Scalars are validated with ``full_clean``.
     """
     excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
     data = payload.dict(exclude_unset=True)
     if any(field in data for field in EXCURSION_APPROVAL_FIELDS):
         authorize(request, "members.manage_approval_excursion")
+    if any(field in data for field in EXCURSION_APPROVAL_VIEW_GATED_FIELDS):
+        authorize(request, "members.view_approval_excursion")
     changed = set_scalar_fields(
         excursion, data, EXCURSION_UPDATE_SCALAR_FIELDS + EXCURSION_APPROVAL_FIELDS
     )

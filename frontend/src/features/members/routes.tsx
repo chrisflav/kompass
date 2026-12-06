@@ -984,7 +984,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     () => unwrap(client.GET("/api/members/enums")),
     { enabled: editing },
   );
-  const groupsQuery = useGroups({ enabled: editing });
+  // Changing a member's groups is gated server-side (may_change_member_group);
+  // without it the row stays read-only and the group options are never fetched.
+  const mayChangeGroups = can("members.may_change_member_group");
+  const groupsQuery = useGroups({ enabled: editing && mayChangeGroups });
   // The "Nutzer*in" link is gated per field, exactly as in the admin; without the
   // permission the row stays read-only and its options are never fetched (the
   // endpoint would refuse them anyway).
@@ -1128,7 +1131,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     {
       label: "Gruppen",
       value: member.groups.length ? member.groups.map((g) => g.name).join(", ") : "—",
-      edit: groupEdit,
+      edit: mayChangeGroups ? groupEdit : undefined,
       field: "group",
     },
     {
@@ -1330,7 +1333,6 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           phone_number: form.phone_number,
           birth_date: form.birth_date || null,
           gender: form.gender === "" ? null : Number(form.gender),
-          group_ids: form.group_ids,
           join_date: form.join_date || null,
           leave_date: form.leave_date || null,
           comments: form.comments,
@@ -1363,6 +1365,12 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         // The login-account link is permission-gated server-side
         // (may_set_auth_user), so it only travels when it actually changed —
         // otherwise every save by a user without that permission would 403.
+        // The groups are gated the same way (may_change_member_group).
+        const groupsBefore = member.groups.map((g) => g.id).sort((a, b) => a - b);
+        const groupsAfter = [...form.group_ids].sort((a, b) => a - b);
+        if (groupsAfter.join(",") !== groupsBefore.join(",")) {
+          body.group_ids = form.group_ids;
+        }
         if (form.user_id !== String(member.user_id ?? "")) {
           body.user_id = form.user_id === "" ? null : Number(form.user_id);
         }

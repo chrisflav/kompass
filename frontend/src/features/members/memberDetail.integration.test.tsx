@@ -199,11 +199,12 @@ describe("member detail", () => {
       lastname: "Ärmel",
       // The select yields a string; the API wants the enum's number.
       gender: 1,
-      group_ids: [5],
       // Blank optional values go as null, not as "".
       alternative_email: null,
       iban: null,
     });
+    // The groups did not change, so they stay out of the PATCH.
+    expect(body).not.toHaveProperty("group_ids");
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
@@ -370,6 +371,78 @@ describe("member detail — Nutzer*in (login account)", () => {
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(seen.body).not.toBeNull());
     expect(seen.body).not.toHaveProperty("user_id");
+  });
+});
+
+/* Changing the groups needs members.may_change_member_group server-side, so
+ * group_ids only travels when the groups changed, and without the permission
+ * the row stays read-only. */
+describe("member detail — Gruppen", () => {
+  function patchCaptures() {
+    const seen: { body: Record<string, unknown> | null } = { body: null };
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        seen.body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    return seen;
+  }
+
+  function groupRow() {
+    return screen.getByText("Gruppen", { selector: "dt" }).nextElementSibling as HTMLElement;
+  }
+
+  it("leaves unchanged groups out of the PATCH", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_member_group"] });
+    detailReturns({
+      groups: [
+        { id: 6, name: "Jugend" },
+        { id: 5, name: "Klettergruppe" },
+      ],
+    });
+    const seen = patchCaptures();
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(seen.body).not.toBeNull());
+    expect(seen.body).not.toHaveProperty("group_ids");
+  });
+
+  it("sends the groups once they changed", async () => {
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_member_group"] });
+    detailReturns();
+    const seen = patchCaptures();
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    await user.click(
+      await within(groupRow()).findByRole("button", { name: "Klettergruppe entfernen" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(seen.body).not.toBeNull());
+    expect(seen.body).toMatchObject({ group_ids: [] });
+  });
+
+  it("is read-only without the permission, and other fields still save", async () => {
+    detailReturns();
+    const seen = patchCaptures();
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    expect(within(groupRow()).getByText("Klettergruppe")).toBeInTheDocument();
+    expect(
+      within(groupRow()).queryByRole("button", { name: "Klettergruppe entfernen" }),
+    ).not.toBeInTheDocument();
+    const prename = screen.getByDisplayValue("Anna");
+    await user.clear(prename);
+    await user.type(prename, "Anne");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(seen.body).not.toBeNull());
+    expect(seen.body).toMatchObject({ prename: "Anne" });
+    expect(seen.body).not.toHaveProperty("group_ids");
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 });
 
