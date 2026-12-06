@@ -72,7 +72,7 @@ class LJPProposal(CommonModel):
     alpine_goals = models.TextField(
         verbose_name=_("Alpine sports goals"),
         help_text=_(
-            "Which mountain sports skills and knowledge should the participants gain, e.g. belaying, rope work, tour planning or dealing with risks, and at what level?"
+            "Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?"
         ),
         blank=True,
         default="",

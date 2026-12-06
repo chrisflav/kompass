@@ -17535,7 +17535,7 @@
               }
             ],
             "default": "",
-            "description": "Which mountain sports skills and knowledge should the participants gain, e.g. belaying, rope work, tour planning or dealing with risks, and at what level?",
+            "description": "Which mountain sports skills and knowledge should the participants gain, for example belaying, rope work, tour planning or dealing with risks, and at what level?",
             "title": "Alpine sports goals"
           },
           "not_bw_reason": {
