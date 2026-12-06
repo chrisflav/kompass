@@ -106,6 +106,20 @@ class ApiGapsTestCase(TestCase):
         training.refresh_from_db()
         self.assertEqual(training.title, "Kletterkurs")
 
+    def test_training_names_its_member(self):
+        """``view_global_membertraining`` shows the training, not the member's
+        record: the admin's training list named the member and nothing more."""
+        self.other.phone_number = "+49 123"
+        self.other.save()
+        training = self._make_training(self.other)
+        viewer_user = grant(self.admin_user, "view_global_membertraining")
+        self.assertFalse(viewer_user.has_perm("members.view_obj_member", self.other))
+        r = self.client.get(
+            "/api/members/trainings/{}".format(training.pk), **self.auth(viewer_user)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["member"], {"id": self.other.pk, "name": self.other.name})
+
     # --- waiting-list group invite ----------------------------------------
 
     def _make_waiter(self, prename="Applicant"):

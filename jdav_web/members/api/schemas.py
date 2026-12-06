@@ -749,7 +749,7 @@ class TrainingBrief(ModelSchema):
 
 class TrainingOut(ModelSchema):
     id: int
-    member: MemberBrief
+    member: MemberRef
     category: str
     category_id: int
     activities: list[str]

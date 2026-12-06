@@ -356,8 +356,12 @@ class MailerApiTestCase(TestCase):
         )
         self.assertEqual(len(body["to_members"]), 1 + 6)
         self.assertEqual(len(body["reply_to"]), 6)
-        self.assertTrue(all(len(m["groups"]) == 1 for m in body["reply_to"]))
-        self.assertEqual(body["created_by"]["id"], self.owner.pk)
+        # Named, not described: the admin showed recipients and the author by
+        # name, and reading a message gives no access to their contact data.
+        self.assertTrue(
+            all(set(m) == {"id", "name"} for m in body["reply_to"] + body["to_members"])
+        )
+        self.assertEqual(body["created_by"], {"id": self.owner.pk, "name": self.owner.name})
         self.assertEqual(body["to_freizeit"]["name"], "Hüttentour")
         self.assertEqual(len(body["reply_to_email_address"]), 1)
         self.assertEqual(body["recipients"], message.get_recipients())
@@ -372,7 +376,7 @@ class MailerApiTestCase(TestCase):
             lambda n: self.add_members_with_groups(address.to_members, n),
         )
         self.assertEqual(len(body["to_members"]), 6)
-        self.assertTrue(all(len(m["groups"]) == 1 for m in body["to_members"]))
+        self.assertTrue(all(set(m) == {"id", "name"} for m in body["to_members"]))
         self.assertEqual([g["id"] for g in body["to_groups"]], [self.group.pk])
         self.assertEqual([g["id"] for g in body["allowed_senders"]], [self.group.pk])
 

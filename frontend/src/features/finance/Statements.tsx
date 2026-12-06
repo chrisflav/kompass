@@ -26,7 +26,7 @@ import type { components } from "../../api/schema";
 
 type StatementBrief = components["schemas"]["StatementBrief"];
 type StatementOut = components["schemas"]["StatementOut"];
-type MemberBrief = components["schemas"]["MemberBrief"];
+type MemberRef = components["schemas"]["MemberRef"];
 
 /** Colour the status label the same way the admin does. */
 function StatusBadge({ statement }: { statement: { confirmed: boolean; submitted: boolean; status_display: string } }) {
@@ -264,11 +264,11 @@ function StatementBills({ statement }: { statement: StatementOut }) {
   );
 }
 
-function memberName(member: MemberBrief | null | undefined): string {
+function memberName(member: MemberRef | null | undefined): string {
   return member ? member.name : "—";
 }
 
-function joinMembers(members: MemberBrief[] | null | undefined): string {
+function joinMembers(members: MemberRef[] | null | undefined): string {
   return members && members.length ? members.map((m) => m.name).join(", ") : "—";
 }
 

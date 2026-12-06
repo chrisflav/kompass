@@ -10,7 +10,7 @@ one.
 import datetime
 
 from members.api.schemas import GroupBrief
-from members.api.schemas import MemberBrief
+from members.api.schemas import MemberRef
 from members.models import Group
 from members.models import Member
 from ninja import ModelSchema
@@ -227,7 +227,7 @@ class MemberOnPostBrief(ModelSchema):
 class MemberOnPostOut(ModelSchema):
     id: int
     post_id: int
-    members: list[MemberBrief]
+    members: list[MemberRef]
 
     class Meta:
         model = MemberOnPost

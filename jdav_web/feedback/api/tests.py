@@ -167,7 +167,8 @@ class FeedbackApiTestCase(TestCase):
         body, many = count_queries()
         self.assertEqual(many, few)
         self.assertEqual(len(body), 6)
-        self.assertTrue(all(len(row["submitted_by"]["groups"]) == 1 for row in body))
+        # The sender is named; the feedback reader may not open their record.
+        self.assertTrue(all(set(row["submitted_by"]) == {"id", "name"} for row in body))
 
     def test_detail_exposes_the_browser_only_on_the_single_view(self):
         feedback = Feedback.objects.create(message="Mit Kontext", user_agent="Mozilla/5.0")
@@ -236,7 +237,7 @@ class FeedbackApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNotNone(r.json()["resolved_at"])
-        self.assertEqual(r.json()["resolved_by"]["id"], self.member.pk)
+        self.assertEqual(r.json()["resolved_by"], {"id": self.member.pk, "name": self.member.name})
         feedback.refresh_from_db()
         self.assertTrue(feedback.is_resolved)
         self.assertEqual(feedback.resolved_by, self.member)

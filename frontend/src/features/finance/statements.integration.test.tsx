@@ -1794,6 +1794,18 @@ describe("review pipeline", () => {
     expect(within(row).queryByText("ungültig")).not.toBeInTheDocument();
   });
 
+  it("says the bank details are withheld rather than missing", async () => {
+    // Without ``process_statementsubmitted`` the API returns neither the IBAN
+    // nor the EPC payload; that is not a booking without an account.
+    openStage("payout", {}, [{ ...TRANSACTION, code: null, iban: null }]);
+
+    const row = (await screen.findByText("Mila Nowak")).closest(".payout-row") as HTMLElement;
+    expect(within(row).getByText("IBAN nicht sichtbar")).toBeInTheDocument();
+    expect(within(row).queryByText("Keine gültige IBAN")).not.toBeInTheDocument();
+    expect(row.querySelector("svg")).toBeNull();
+    expect(screen.queryByText(/ohne QR-Code/)).not.toBeInTheDocument();
+  });
+
   it("says a confirmed statement is already paid out, without the acknowledgement gate", async () => {
     openStage("payout", { confirmed: true, status: 2, status_display: "Bezahlt" }, [TRANSACTION]);
 

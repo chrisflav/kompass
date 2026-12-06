@@ -4,7 +4,6 @@ import datetime
 
 from feedback.models import Feedback
 from feedback.models import FeedbackResponse
-from members.api.schemas import MemberBrief
 from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema
@@ -46,7 +45,7 @@ class FeedbackBrief(ModelSchema):
 
     id: int
     created: datetime.datetime
-    submitted_by: MemberBrief | None = None
+    submitted_by: MemberRef | None = None
     has_context: bool
     resolved_at: datetime.datetime | None = None
 
@@ -60,10 +59,10 @@ class FeedbackOut(ModelSchema):
 
     id: int
     created: datetime.datetime
-    submitted_by: MemberBrief | None = None
+    submitted_by: MemberRef | None = None
     has_context: bool
     resolved_at: datetime.datetime | None = None
-    resolved_by: MemberBrief | None = None
+    resolved_by: MemberRef | None = None
     responses: list[FeedbackResponseOut]
     can_respond: bool
 

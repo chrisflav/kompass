@@ -87,7 +87,7 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         self.assertEqual(len(ljp), 3)
         self.assertTrue(all(s.excursion.total_seminar_days == 1.5 for s in ljp))
         self.assertTrue(all(s.paid_ljp_contributions > 0 for s in ljp))
-        self.assertTrue(all(len(s["created_by"]["groups"]) == 1 for s in body))
+        self.assertTrue(all(set(s["created_by"]) == {"id", "name"} for s in body))
 
     def test_list_statements_scoped(self):
         """A member without global permissions lists their own statements, once each.
@@ -154,7 +154,7 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         )
         statement = Statement.objects.get(pk=statement.pk)
         self.assertEqual(len(body["bills"]), 2 + 9)
-        self.assertTrue(all(len(b["paid_by"]["groups"]) == 1 for b in body["bills"][2:]))
+        self.assertTrue(all(set(b["paid_by"]) == {"id", "name"} for b in body["bills"][2:]))
         self.assertEqual(body["total"], float(statement.total))
         self.assertEqual(body["total_bills"], float(statement.total_bills))
         self.assertEqual(body["paid_ljp_contributions"], float(statement.paid_ljp_contributions))
@@ -172,10 +172,9 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         body = self.assertConstantQueries("/api/finance/bills", self.manager_user, make_rows)
         self.assertEqual(len(body), 9 * 3)
         self.assertEqual(
-            {b["id"]: len(b["paid_by"]["groups"]) for b in body},
-            {b.pk: b.paid_by.group.count() for b in Bill.objects.all()},
+            {b["id"]: b["paid_by"]["name"] for b in body},
+            {b.pk: b.paid_by.name for b in Bill.objects.all()},
         )
-        self.assertEqual(sum(len(b["paid_by"]["groups"]) for b in body), 9)
 
     def test_list_transactions(self):
         statement = self.make_statement(with_excursion=False, with_ljp=False)
@@ -186,8 +185,8 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
 
         body = self.assertConstantQueries("/api/finance/transactions", self.manager_user, make_rows)
         self.assertEqual(len(body), 9)
-        self.assertTrue(all(len(t["member"]["groups"]) == 1 for t in body))
-        self.assertTrue(all(len(t["confirmed_by"]["groups"]) == 1 for t in body))
+        self.assertTrue(all(set(t["member"]) == {"id", "name"} for t in body))
+        self.assertTrue(all(set(t["confirmed_by"]) == {"id", "name"} for t in body))
         self.assertTrue(all(t["ledger"] for t in body))
 
     def test_list_statement_transactions(self):
@@ -206,4 +205,4 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         )
         expected = list(statement.transaction_set.order_by("id"))
         self.assertEqual([t["id"] for t in body], [t.pk for t in expected])
-        self.assertTrue(all(len(t["member"]["groups"]) == 1 for t in body))
+        self.assertEqual([t["member"]["name"] for t in body], [t.member.name for t in expected])

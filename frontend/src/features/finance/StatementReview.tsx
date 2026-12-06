@@ -763,7 +763,9 @@ function AuszahlenStage({
   onExecutedChange: (v: boolean) => void;
 }) {
   const total = transactions.reduce((s, t) => s + t.amount, 0);
-  const unpayable = transactions.filter((t) => !t.code);
+  // ``code`` and ``iban`` are null for a caller without
+  // ``process_statementsubmitted``: hidden, not missing.
+  const unpayable = transactions.filter((t) => t.code === "");
 
   return (
     <section className="payout-final">
@@ -792,6 +794,8 @@ function AuszahlenStage({
               <span className="payout-row-iban">
                 {t.iban ? (
                   formatIban(t.iban)
+                ) : t.iban === null ? (
+                  <span className="muted">IBAN nicht sichtbar</span>
                 ) : (
                   <span className="muted">keine IBAN hinterlegt</span>
                 )}
@@ -811,7 +815,7 @@ function AuszahlenStage({
                   </ChunkBoundary>
                   <span className="payout-qr-caption">Scannen zum Überweisen</span>
                 </>
-              ) : (
+              ) : t.code === null ? null : (
                 <span className="muted small">
                   {t.amount === 0 ? "Betrag ist 0 €" : "Keine gültige IBAN"}
                 </span>
