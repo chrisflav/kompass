@@ -49,6 +49,32 @@ jobs:
           ref: ${{ inputs.ref }}
           submodules: recursive
 
+      # A version tag also publishes `X.Y.Z`, `X.Y` and `stable`, but `X.Y`
+      # only for the newest release of its line and `stable` only for the
+      # newest release of all, so a backport release does not take them over.
+      # That is decided against the release tags in the repository; see
+      # docs/source/development_manual/releases.rst. The tests of that choice
+      # run on every build.
+      - name: Select release tags
+        id: release-tags
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          python3 -m unittest discover -s .github/scripts
+          if [[ "$REF" == refs/tags/v* ]]; then
+            git ls-remote --tags origin 'v*' > "$RUNNER_TEMP/tags"
+          else
+            : > "$RUNNER_TEMP/tags"
+          fi
+          rules=$(python3 .github/scripts/release_tags.py "$REF" < "$RUNNER_TEMP/tags")
+          echo "Extra tags for $REF:"
+          echo "${rules:-(none)}"
+          {
+            echo 'rules<<EOF'
+            echo "$rules"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -71,6 +97,7 @@ jobs:
             type=ref,event=tag
             type=sha,prefix={{branch}}-,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
+            ${{ steps.release-tags.outputs.rules }}
           # `latest` comes only from the rule above, i.e. from main. The
           # default (latest=auto) would also add it for every pushed tag, so a
           # release of an older branch would take over `latest`.
@@ -88,6 +115,7 @@ jobs:
             type=ref,event=tag
             type=sha,prefix={{branch}}-,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
+            ${{ steps.release-tags.outputs.rules }}
           # `latest` comes only from the rule above, i.e. from main. The
           # default (latest=auto) would also add it for every pushed tag, so a
           # release of an older branch would take over `latest`.
@@ -105,6 +133,7 @@ jobs:
             type=ref,event=tag
             type=sha,prefix={{branch}}-,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
+            ${{ steps.release-tags.outputs.rules }}
           # `latest` comes only from the rule above, i.e. from main. The
           # default (latest=auto) would also add it for every pushed tag, so a
           # release of an older branch would take over `latest`.

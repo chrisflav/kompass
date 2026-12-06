@@ -9,6 +9,29 @@ contrast to the development setup, there is no database service configured in th
 is to allow for a more flexible setup with a database service installed on the host, for which it is easier
 to ensure data safety.
 
+.. _development_manual/deployment/image_tags:
+
+Which image tag to run
+======================
+
+The images are published on GHCR under several tags (the full list is in
+:ref:`development_manual/releases`):
+
+- ``stable`` -- the newest release. The example ``docker-compose.yaml`` files in ``deploy/`` use
+  it, so ``docker compose pull`` takes in each new release.
+- ``X.Y`` (for example ``2.1``) -- the newest release of one line: fixes, but no new features.
+- ``X.Y.Z`` (for example ``2.1.0``) -- exactly one release. Pin this to upgrade only when you
+  change the tag yourself.
+- ``latest`` -- the newest commit on ``main``, released or not. This is what the example compose
+  files used before; an instance that should keep following ``main`` must set ``latest``
+  explicitly.
+- ``X.Y.Z-rc.N`` -- a release candidate, for trying a release before it is cut.
+
+Use the same tag for all three images (``kompass``, ``kompass-nginx`` and ``kompass-spa``): they
+are built together and only fit each other at the same version. The footer of every page shows
+which version is running. The ``deploy/`` files on ``main`` follow ``main``; for a release, take
+them from its tag (``git show v2.1.0:deploy/docker-compose.yaml``) if they differ.
+
 .. _user_manual/initial_installation:
 
 Initial installation
@@ -282,8 +305,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
      docker compose up -d --build
 
-   Whenever you change your configuration or want to update to the latest version,
-   run this command again.
+   Whenever you change your configuration, run this command again. To update to the newest
+   release of the :ref:`image tag <development_manual/deployment/image_tags>` you run, first
+   pull it with ``docker compose pull``.
 
 7. Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
    mails on personal mail accounts and on configured forward mail addresses. You can either setup
