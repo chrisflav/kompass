@@ -740,7 +740,7 @@ class MembersCrudApiTestCase(TestCase):
         # the account there is nothing to scope by, so it must show nothing
         # rather than everything.
         self._registration()
-        account = User.objects.create_user("ohne-mitglied-2", password="secret")
+        account = User.objects.create_user("ohne-mitglied-2", password="secret", is_staff=True)
         token = AccessToken.objects.create(
             user=account,
             application=self.application,

@@ -41,11 +41,11 @@ def on_permission_denied(request, exc):
     # ``displayable`` marks a refusal whose wording was written for the user.
     # Everything else carries a permission codename, which the client replaces
     # with its own generic sentence rather than printing internals.
-    return api.create_response(
-        request,
-        {"detail": str(exc) or "Forbidden", "displayable": isinstance(exc, Forbidden)},
-        status=403,
-    )
+    body = {"detail": str(exc) or "Forbidden", "displayable": isinstance(exc, Forbidden)}
+    # A refusal the client acts on, such as an account without Kompass access.
+    if getattr(exc, "code", None):
+        body["code"] = exc.code
+    return api.create_response(request, body, status=403)
 
 
 @api.exception_handler(ValidationError)

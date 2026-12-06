@@ -39,7 +39,7 @@ REDIRECT_URI = "https://kompass.example.org/callback"
 
 
 def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret")
+    user = User.objects.create_user(username=username, password="secret", is_staff=True)
     member = Member.objects.create(
         prename=username.title(),
         lastname="Test",
@@ -153,7 +153,7 @@ class MembersApiTestCase(TestCase):
         self.assertEqual(r.json(), [])
 
     def test_groups_empty_for_account_without_member(self):
-        bare = User.objects.create_user(username="bare", password="secret")
+        bare = User.objects.create_user(username="bare", password="secret", is_staff=True)
         r = self.client.get("/api/members/groups", **self.auth(bare))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json(), [])

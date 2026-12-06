@@ -13,6 +13,7 @@ from unittest import mock
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase
@@ -46,7 +47,7 @@ def internal_email(local_part):
 
 
 def make_member_user(username, email=None):
-    user = User.objects.create_user(username=username, password="secret")
+    user = User.objects.create_user(username=username, password="secret", is_staff=True)
     member = Member.objects.create(
         prename=username.title(),
         lastname="Test",
@@ -315,6 +316,9 @@ class MailerApiTestCase(TestCase):
                 message.to_members.add(self.owner)
 
     def list_messages_counting_queries(self, headers, path):
+        # Content types are cached for the whole process, so whichever request
+        # comes first would otherwise count a lookup the next one skips.
+        ContentType.objects.clear_cache()
         with CaptureQueriesContext(connection) as queries:
             r = self.client.get(path, **headers)
         self.assertEqual(r.status_code, 200)

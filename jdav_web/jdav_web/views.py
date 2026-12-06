@@ -2,8 +2,10 @@ import re
 from functools import wraps
 from urllib.parse import quote
 
+from contrib.api.auth import has_kompass_access
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
@@ -70,6 +72,33 @@ def superuser_only(view):
     def wrapped(request, *args, **kwargs):
         if request.user.is_authenticated and not request.user.is_superuser:
             raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+def frontend_needs_kompass_access(view):
+    """Refuse to sign a user without Kompass access in to the frontend.
+
+    Wraps ``/o/authorize/``. The API refuses such an account's token anyway
+    (see ``contrib.api.auth``), so minting one for the frontend's own client
+    would only lead to a "no access" screen there. Instead the browser's session
+    is ended, so that the next attempt asks who is signing in, and a page says
+    why. Every other client is authorized as before: who may use a third-party
+    application is not Kompass access.
+    """
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        client_id = request.POST.get("client_id") or request.GET.get("client_id")
+        user = request.user
+        if (
+            client_id == settings.FRONTEND_OAUTH_CLIENT_ID
+            and user.is_authenticated
+            and not has_kompass_access(user)
+        ):
+            logout(request)
+            return render(request, "registration/no_access.html", status=403)
         return view(request, *args, **kwargs)
 
     return wrapped

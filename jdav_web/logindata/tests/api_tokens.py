@@ -24,7 +24,7 @@ def bearer(token):
 
 class PersonalAccessTokenApiTestCase(TestCase):
     def setUp(self):
-        self.owner = User.objects.create_user("owner", password="secret")
+        self.owner = User.objects.create_user("owner", password="secret", is_staff=True)
         self.owner.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="logindata", codename="create_personalaccesstoken"
@@ -32,7 +32,7 @@ class PersonalAccessTokenApiTestCase(TestCase):
             Permission.objects.get(content_type__app_label="feedback", codename="view_feedback"),
         )
         self.owner = User.objects.get(pk=self.owner.pk)
-        self.other = User.objects.create_user("other", password="secret")
+        self.other = User.objects.create_user("other", password="secret", is_staff=True)
         self.frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -182,7 +182,7 @@ class PersonalAccessTokenApiTestCase(TestCase):
 
     def test_a_superuser_creates_a_token_for_a_bot(self):
         admin = User.objects.create_superuser("admin", password="secret")
-        bot = User.objects.create_user("feedback-bot")
+        bot = User.objects.create_user("feedback-bot", is_staff=True)
         bot.user_permissions.add(
             Permission.objects.get(content_type__app_label="feedback", codename="view_feedback")
         )

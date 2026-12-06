@@ -25,6 +25,12 @@ Du kannst über die allgemeinen Informationen der Teilnehmer\*in-Detailansicht h
 
 Diese und allen weiteren Informationen in deinem Profil solltest du immer aktuell halten.
 
+Kein Zugang zu Kompass
+----------------------
+Anmelden dürfen sich im Kompass nur Konten mit *Kompass-Zugang*. Hat dein Konto keinen, zeigt
+Kompass nach der Anmeldung „Kein Zugang zu Kompass“ und meldet dich wieder ab. Wende dich dann an
+die Administration deiner Sektion: sie kann den Kompass-Zugang in der Benutzerverwaltung vergeben.
+
 .. _user_manual/two_factor:
 
 Zwei-Faktor-Authentifizierung

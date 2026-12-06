@@ -1,0 +1,8 @@
+{% extends "registration/login_base.html" %}
+{% load i18n %}
+{% block content %}
+  <p class="sub">{% translate "No access" %}</p>
+  <p class="errors">{% translate "Your account has no access to Kompass. If you think it should, please contact the administration." %}</p>
+  <p class="hint">{% translate "You have been signed out of Kompass." %}</p>
+  <p><a href="/">{% translate "Back to the start page" %}</a></p>
+{% endblock %}

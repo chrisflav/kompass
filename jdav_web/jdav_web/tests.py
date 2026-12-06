@@ -409,3 +409,65 @@ class OAuthApplicationManagementTestCase(TestCase):
             },
         )
         self.assertEqual(res.status_code, 200)
+
+
+class FrontendAuthorizationNeedsKompassAccessTestCase(TestCase):
+    """The frontend's client is only authorized for an account with Kompass access.
+
+    The API refuses any other account's token, so none is minted for it: the
+    browser's session ends and a page says why. Other clients are unaffected.
+    """
+
+    backend = "django.contrib.auth.backends.ModelBackend"
+    redirect_uri = "http://localhost:5173/callback"
+
+    def setUp(self):
+        call_command(
+            "ensure_frontend_oauth_app",
+            "--client-id",
+            settings.FRONTEND_OAUTH_CLIENT_ID,
+            "--redirect-uri",
+            self.redirect_uri,
+        )
+
+    def params(self):
+        verifier = "w" * 64
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        return {
+            "client_id": settings.FRONTEND_OAUTH_CLIENT_ID,
+            "response_type": "code",
+            "redirect_uri": self.redirect_uri,
+            "scope": "profile email",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "abc",
+        }
+
+    def test_an_account_without_kompass_access_is_signed_out_with_a_page(self):
+        user = User.objects.create_user("aussen", password="ein-langes-pw-42")
+        self.client.force_login(user, backend=self.backend)
+        for request in (self.client.get, self.client.post):
+            with self.subTest(method=request.__name__):
+                self.client.force_login(user, backend=self.backend)
+                res = request(reverse("oauth2_provider:authorize"), self.params())
+                self.assertEqual(res.status_code, 403)
+                self.assertTemplateUsed(res, "registration/no_access.html")
+                self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertFalse(get_grant_model().objects.exists())
+
+    def test_staff_is_authorized(self):
+        user = User.objects.create_user("innen", password="ein-langes-pw-42", is_staff=True)
+        self.client.force_login(user, backend=self.backend)
+        res = self.client.get(reverse("oauth2_provider:authorize"), self.params())
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res["Location"].startswith(self.redirect_uri + "?"))
+        self.assertTrue(get_grant_model().objects.filter(user=user).exists())
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self):
+        res = self.client.get(reverse("oauth2_provider:authorize"), self.params())
+        self.assertEqual(res.status_code, 302)
+        self.assertIn(settings.LOGIN_URL, res["Location"])

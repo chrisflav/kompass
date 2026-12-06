@@ -5,6 +5,8 @@ import json
 import time
 import uuid
 
+from contrib.api.auth import NO_ACCESS
+from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
@@ -410,7 +412,7 @@ class TokenTestCase(TestCase):
     """No token of an account that still has to set up its mandatory factor is accepted."""
 
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         self.oauth = self.token()
         self.personal = self.token()
         PersonalAccessToken.objects.create(
@@ -447,6 +449,16 @@ class TokenTestCase(TestCase):
             add_totp(self.user)
             self.assertEqual(self.get(self.personal).status_code, 200)
 
+    def test_an_account_without_kompass_access_is_told_so_first(self):
+        # Setting up a factor would not let it in, so that is not what it is asked to do.
+        self.user.is_staff = False
+        self.user.save()
+        with mandatory:
+            r = self.get(self.oauth)
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(r.json()["code"], NO_ACCESS_CODE)
+            self.assertEqual(r.json()["detail"], str(NO_ACCESS))
+
     def test_a_group_requiring_it_refuses_them_too(self):
         group_with("Kasse", REQUIRED, self.user)
         self.assertEqual(self.get(self.oauth).status_code, 403)
@@ -459,7 +471,7 @@ class TokenTestCase(TestCase):
 @local_login
 class LastFactorTestCase(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -784,7 +796,7 @@ class FactorAddedMailTestCase(TestCase):
     """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
 
     def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         add_member(self.user)
 
     def pat(self, name):

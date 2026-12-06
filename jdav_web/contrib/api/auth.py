@@ -11,6 +11,14 @@ only is refused for anything but reading.
 No token of an account that must use a second factor and has none yet is
 accepted (403), whenever it was issued: the account sets one up at its next
 sign-in first (see ``logindata.two_factor.needs_setup``).
+
+Only an account with *Kompass access* (``is_staff``) may use the API with its
+token, as only such an account could enter the Django admin
+(``AdminSite.has_permission``). Anyone else is refused (403) with
+:data:`NO_ACCESS`, whatever rights their groups grant. The one exception is
+signing out (``OAuth2Bearer(allow_without_access=True)``), which the frontend's
+"no access" screen needs. Routes without authentication (``auth=None``) and
+:func:`optional_bearer` are not affected.
 """
 
 from django.utils.translation import gettext_lazy as _
@@ -27,13 +35,29 @@ SETUP_REQUIRED = _(
     "Please sign out and sign in again to set it up."
 )
 
+NO_ACCESS = _(
+    "Your account has no access to Kompass. "
+    "If you think it should, please contact the administration."
+)
 
-def user_for_token(token, request=None, allow_setup_pending=False):
+#: The ``code`` of the 403 answering a token whose account has no Kompass access,
+#: so that the frontend can tell it from any other refusal.
+NO_ACCESS_CODE = "no_access"
+
+
+def has_kompass_access(user):
+    """Whether ``user`` may use Kompass: the admin's own test, ``AdminSite.has_permission``."""
+    return user.is_active and user.is_staff
+
+
+def user_for_token(token, request=None, allow_setup_pending=False, require_access=False):
     """Resolve a bearer token to its user, or ``None`` if it is unusable.
 
-    A token of a deactivated account is unusable, whatever its expiry. One of
-    an account that must set up a second factor first is refused (403), unless
-    ``allow_setup_pending``. With ``request``, the token is recorded on it as
+    A token of a deactivated account is unusable, whatever its expiry. With
+    ``require_access``, one of an account without Kompass access is refused
+    (403) with :data:`NO_ACCESS`; this comes first, as such an account has no
+    use for a second factor in Kompass. One of an account that must set up a
+    second factor first is refused (403), unless ``allow_setup_pending``. With ``request``, the token is recorded on it as
     ``request.access_token`` (and a personal one as ``request.personal_token``),
     and a read-only personal token is refused (403) for any method that is not
     safe.
@@ -49,6 +73,8 @@ def user_for_token(token, request=None, allow_setup_pending=False):
     # A client-credentials token has no user to act as.
     if not access_token.is_valid() or user is None or not user.is_active:
         return None
+    if require_access and not has_kompass_access(user):
+        raise Forbidden(NO_ACCESS, code=NO_ACCESS_CODE)
     if not allow_setup_pending and two_factor.needs_setup(user):
         raise Forbidden(SETUP_REQUIRED)
     personal = getattr(access_token, "personal", None)
@@ -63,16 +89,26 @@ def user_for_token(token, request=None, allow_setup_pending=False):
 class OAuth2Bearer(HttpBearer):
     """Validate an OAuth2 access token and bind ``request.user``.
 
+    The token's account must have Kompass access (see :func:`has_kompass_access`),
+    or the request is refused (403) with :data:`NO_ACCESS`.
+
     ``allow_setup_pending`` accepts the token of an account that still has to
-    set up a mandatory second factor, for signing out.
+    set up a mandatory second factor, and ``allow_without_access`` that of an
+    account without Kompass access; both for signing out only.
     """
 
-    def __init__(self, allow_setup_pending=False):
+    def __init__(self, allow_setup_pending=False, allow_without_access=False):
         super().__init__()
         self.allow_setup_pending = allow_setup_pending
+        self.allow_without_access = allow_without_access
 
     def authenticate(self, request, token):
-        user = user_for_token(token, request, self.allow_setup_pending)
+        user = user_for_token(
+            token,
+            request,
+            allow_setup_pending=self.allow_setup_pending,
+            require_access=not self.allow_without_access,
+        )
         if user is None:
             return None
         # Bind the authenticated user so downstream permission checks

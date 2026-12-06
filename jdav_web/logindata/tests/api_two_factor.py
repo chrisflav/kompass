@@ -56,7 +56,7 @@ def add_member(user):
 @local_login
 class ApiTestCase(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD)
+        self.user = User.objects.create_user("zweifach", password=PASSWORD, is_staff=True)
         self.frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -223,7 +223,7 @@ class TwoFactorApiTestCase(ApiTestCase):
                 self.assertEqual(r.status_code, 422)
                 self.assertIn(field, r.json()["errors"])
         # Another account's setup, or the state of a security key, do not fit.
-        other = User.objects.create_user("andere", password=PASSWORD)
+        other = User.objects.create_user("andere", password=PASSWORD, is_staff=True)
         r = self.call(
             "post", "/totp", {"name": "Handy", "code": code, "state": setup["state"]}, user=other
         )
@@ -321,7 +321,7 @@ class TwoFactorApiTestCase(ApiTestCase):
         factors = self.call("get", "").json()["factors"]
         self.assertEqual([f["name"] for f in factors], ["Handy", "Schlüsselbund"])
         # Only one's own.
-        other = User.objects.create_user("andere", password=PASSWORD)
+        other = User.objects.create_user("andere", password=PASSWORD, is_staff=True)
         r = self.call("patch", "/webauthn/{}".format(key.pk), {"name": "Meins"}, user=other)
         self.assertEqual(r.status_code, 404)
 
@@ -398,7 +398,7 @@ class TwoFactorApiTestCase(ApiTestCase):
     def test_the_default_has_to_be_ones_own_factor(self):
         self.assertEqual(self.default("totp").status_code, 422)
         self.assertEqual(self.default("webauthn").status_code, 422)
-        other = User.objects.create_user("andere", password=PASSWORD)
+        other = User.objects.create_user("andere", password=PASSWORD, is_staff=True)
         stranger = add_key(other)
         add_key(self.user)
         self.assertEqual(self.default("webauthn", stranger.pk).status_code, 404)
@@ -531,7 +531,7 @@ class ConfirmTestCase(ApiTestCase):
         r = self.call("post", "/confirm/options?key_id={}".format(key.pk))
         allowed = r.json()["options"]["allowCredentials"]
         self.assertEqual([c["id"] for c in allowed], [key.credential_id])
-        other = add_key(User.objects.create_user("andere", password=PASSWORD))
+        other = add_key(User.objects.create_user("andere", password=PASSWORD, is_staff=True))
         r = self.call("post", "/confirm/options?key_id={}".format(other.pk))
         self.assertEqual(r.status_code, 422)
 
@@ -576,7 +576,7 @@ class ResetTwoFactorTestCase(ApiTestCase):
         add_totp(self.user)
         add_key(self.user)
         two_factor.generate_recovery_codes(self.user)
-        self.admin = User.objects.create_user("verwalter", password=PASSWORD)
+        self.admin = User.objects.create_user("verwalter", password=PASSWORD, is_staff=True)
         self.admin.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="logindata", codename="change_logindatum"
@@ -602,7 +602,7 @@ class ResetTwoFactorTestCase(ApiTestCase):
         self.assertIn("zurückgesetzt", mail.outbox[0].body)
 
     def test_without_the_permission_nothing_happens(self):
-        other = User.objects.create_user("andere", password=PASSWORD)
+        other = User.objects.create_user("andere", password=PASSWORD, is_staff=True)
         self.assertEqual(self.reset(self.user, other).status_code, 403)
         self.assertTrue(two_factor.enabled_for(self.user))
 

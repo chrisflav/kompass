@@ -38,7 +38,7 @@ class FeedbackApiTestCase(TestCase):
             authorization_grant_type=Application.GRANT_PASSWORD,
             client_secret="test-secret",
         )
-        self.user = User.objects.create_user(username="sender", password="secret")
+        self.user = User.objects.create_user(username="sender", password="secret", is_staff=True)
         self.member = Member.objects.create(
             prename="Sender",
             lastname="Test",
@@ -48,7 +48,7 @@ class FeedbackApiTestCase(TestCase):
         )
         self.member.user = self.user
         self.member.save()
-        self.reader = User.objects.create_user(username="reader", password="secret")
+        self.reader = User.objects.create_user(username="reader", password="secret", is_staff=True)
         self.reader.user_permissions.add(
             Permission.objects.get(content_type__app_label="feedback", codename="view_feedback")
         )

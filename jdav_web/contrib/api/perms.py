@@ -19,7 +19,14 @@ class Forbidden(PermissionDenied):
     explains a rule ("a sent message can no longer be edited") is the opposite:
     it is the only thing that makes the 403 actionable. The two are told apart
     by type rather than by guessing at the string.
+
+    ``code`` names the refusal for a client that has to act on it rather than
+    just show it; it is sent along as the answer's ``code``.
     """
+
+    def __init__(self, message="", code=None):
+        super().__init__(message)
+        self.code = code
 
 
 def set_scalar_fields(instance, data, fields):
