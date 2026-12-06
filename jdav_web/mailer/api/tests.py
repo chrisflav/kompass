@@ -150,8 +150,32 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         body = r.json()
         self.assertEqual(body["email"], "kasse@{}".format(settings.DOMAIN))
-        self.assertIn(self.owner.email, body["forwards"])
+        self.assertEqual(body["to_members"], [{"id": self.owner.pk, "name": self.owner.name}])
+        self.assertNotIn("forwards", body)
         self.assertTrue(EmailAddress.objects.filter(name="kasse").exists())
+
+    def test_email_address_detail_names_recipients_without_their_emails(self):
+        # The admin never showed the resolved forward list; a plain viewer of
+        # aliases must not learn the recipients' private addresses.
+        _, grouped = make_member_user("grouped", "grouped-private@example.org")
+        grouped.group.add(self.group)
+        address = EmailAddress.objects.create(name="jugend")
+        address.to_members.add(self.owner)
+        address.to_groups.add(self.group)
+        viewer = grant(self.other_user, "view_emailaddress")
+        for url in (
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            "/api/mailer/email-addresses",
+        ):
+            r = self.client.get(url, **self.auth(viewer))
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertNotIn(self.owner.email, r.content.decode())
+            self.assertNotIn(grouped.email, r.content.decode())
+        body = self.client.get(
+            "/api/mailer/email-addresses/{}".format(address.pk), **self.auth(viewer)
+        ).json()
+        self.assertNotIn("forwards", body)
+        self.assertEqual(body["to_groups"][0]["name"], self.group.name)
 
     def test_email_address_create_requires_recipient(self):
         r = self.client.post(

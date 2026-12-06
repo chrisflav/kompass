@@ -426,7 +426,7 @@ describe("members list — extras", () => {
     server.use(
       http.post(api("/api/members/42/invite-as-user"), () => {
         invited += 1;
-        return HttpResponse.json({});
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     const { user } = renderRoute("/kompass/members");
@@ -785,7 +785,10 @@ describe("member detail — uploads and actions", () => {
       server.use(
         http.post(api(`/api/members/42/${path}`), () => {
           called.push(path);
-          return HttpResponse.json({});
+          // The invite and reset routes answer 204 without a body.
+          return path === "invite-as-user" || path === "request-password-reset"
+            ? new HttpResponse(null, { status: 204 })
+            : HttpResponse.json({});
         }),
       );
     }

@@ -634,8 +634,10 @@ export interface paths {
          * @description Invite the member to create Kompass login data.
          *
          *     Gated on the global ``may_invite_as_user`` permission (the admin action's
-         *     ``allowed_permissions``). Fails if the member has no internal email address
-         *     or already has a linked account.
+         *     ``allowed_permissions``) and on viewing the member, as the admin only offers
+         *     the action on members the caller can open. Fails if the member has no
+         *     internal email address or already has a linked account. Answers 204: the
+         *     caller refetches the member through the detail route.
          */
         post: operations["members_api_router_invite_as_user"];
         delete?: never;
@@ -656,6 +658,8 @@ export interface paths {
         /**
          * Request Password Reset
          * @description Send a password-reset mail to a member who already has login data.
+         *
+         *     Authorized like :func:`invite_as_user`; answers 204.
          */
         post: operations["members_api_router_request_password_reset"];
         delete?: never;
@@ -2422,7 +2426,7 @@ export interface paths {
         };
         /**
          * Retrieve Email Address
-         * @description Full alias detail with computed ``email`` and ``forwards``.
+         * @description Full alias detail with the computed ``email``.
          */
         get: operations["mailer_api_router_retrieve_email_address"];
         /**
@@ -7606,14 +7610,17 @@ export interface components {
              */
             internal_only: boolean;
         };
-        /** EmailAddressOut */
+        /**
+         * EmailAddressOut
+         * @description Alias detail. Recipients are named via ``to_members``/``to_groups``; the
+         *     resolved forward list (members' private addresses) is deliberately not
+         *     served, as the admin never showed it either.
+         */
         EmailAddressOut: {
             /** Id */
             id: number;
             /** Email */
             email: string;
-            /** Forwards */
-            forwards: string[];
             /** To Members */
             to_members: components["schemas"]["MemberRef"][];
             /** To Groups */
@@ -11498,14 +11505,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["MemberOut"];
-                };
+                content?: never;
             };
         };
     };
@@ -11520,14 +11525,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["MemberOut"];
-                };
+                content?: never;
             };
         };
     };

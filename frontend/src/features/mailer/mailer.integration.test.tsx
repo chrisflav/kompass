@@ -37,7 +37,6 @@ const ADDRESS_BRIEF = {
 
 const ADDRESS = {
   ...ADDRESS_BRIEF,
-  forwards: ["hannah@example.org"],
   to_members: [{ id: 7, name: "Hannah Beckers" }],
   to_groups: [{ id: 5, name: "Klettergruppe" }],
   allowed_senders: [],
@@ -219,15 +218,17 @@ describe("mailer — E-Mail-Adressen", () => {
     });
   });
 
-  it("shows the address read-only, with its recovered help text while editing", async () => {
+  it("shows the address read-only, naming its recipients, with its recovered help text while editing", async () => {
     addressBase();
     server.use(
       http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(ADDRESS)),
     );
     const { user } = renderRoute("/kompass/mailer/addresses/2");
 
-    expect(await screen.findByText("hannah@example.org")).toBeInTheDocument();
+    expect(await screen.findByText("Hannah Beckers")).toBeInTheDocument();
     expect(screen.getByText("Klettergruppe")).toBeInTheDocument();
+    // The alias names its recipients; their private addresses are not served.
+    expect(screen.queryByText("Weiterleitungen")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByText(/Leite nur E-Mails weiter, die von einer der internen Domains/)).toBeInTheDocument();
@@ -1458,7 +1459,6 @@ describe("mailer — every field", () => {
       http.get(api("/api/mailer/email-addresses/2"), () =>
         HttpResponse.json({
           ...ADDRESS,
-          forwards: [],
           to_members: [],
           to_groups: [],
           allowed_senders: [],
