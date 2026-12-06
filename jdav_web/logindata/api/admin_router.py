@@ -35,6 +35,7 @@ without a requirement it had) follows ``requirement_change_refusal`` and
 import logging
 
 from contrib.api.perms import authorize
+from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.contrib.auth.forms import SetPasswordForm
@@ -142,7 +143,7 @@ def _guard_granted_permissions(request, permissions):
 @router.get("/users", response=list[LoginUserBrief])
 def list_users(request):
     """All login accounts (``LoginDatumAdmin.list_display`` plus their groups)."""
-    authorize(request, "logindata.view_logindatum")
+    authorize_any(request, "logindata.view_logindatum", "logindata.change_logindatum")
     users = LoginDatum.objects.all().prefetch_related("groups").order_by("username")
     out = []
     for user in users:
@@ -164,8 +165,13 @@ def list_users(request):
 
 @router.post("/users", response={201: LoginUserOut})
 def create_user(request, payload: LoginUserCreate):
-    """Create a login account via Django's ``UserCreationForm`` (as the admin does)."""
+    """Create a login account via Django's ``UserCreationForm`` (as the admin does).
+
+    Needs ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``
+    refuses its add view without the change permission.
+    """
     authorize(request, "logindata.add_logindatum")
+    authorize(request, "logindata.change_logindatum")
     form = LoginDatumCreationForm(
         {
             "username": payload.username,
@@ -181,7 +187,7 @@ def create_user(request, payload: LoginUserCreate):
 
 @router.get("/users/{user_id}", response=LoginUserOut)
 def retrieve_user(request, user_id: int):
-    authorize(request, "logindata.view_logindatum")
+    authorize_any(request, "logindata.view_logindatum", "logindata.change_logindatum")
     return _user_payload(get_object_or_404(LoginDatum, pk=user_id))
 
 
@@ -283,7 +289,7 @@ def delete_user(request, user_id: int):
 
 @router.get("/permission-groups", response=list[AuthGroupBrief])
 def list_permission_groups(request):
-    authorize(request, "logindata.view_authgroup")
+    authorize_any(request, "logindata.view_authgroup", "logindata.change_authgroup")
     return [_group_brief(g) for g in AuthGroup.objects.all().order_by("name")]
 
 
@@ -323,7 +329,7 @@ def _group_payload(group):
 
 @router.get("/permission-groups/{group_id}", response=AuthGroupOut)
 def retrieve_permission_group(request, group_id: int):
-    authorize(request, "logindata.view_authgroup")
+    authorize_any(request, "logindata.view_authgroup", "logindata.change_authgroup")
     return _group_payload(get_object_or_404(AuthGroup, pk=group_id))
 
 
@@ -363,7 +369,7 @@ def delete_permission_group(request, group_id: int):
 @router.get("/permissions", response=list[PermissionBrief])
 def list_permissions(request):
     """Every assignable Django permission, for the group editor's picker."""
-    authorize(request, "logindata.view_authgroup")
+    authorize_any(request, "logindata.view_authgroup", "logindata.change_authgroup")
     perms = Permission.objects.select_related("content_type").order_by(
         "content_type__app_label", "codename"
     )
@@ -376,7 +382,9 @@ def list_permissions(request):
 @router.get("/registration-passwords", response=list[RegistrationPasswordOut])
 def list_registration_passwords(request):
     """The shared secrets that gate the "set your password" invite flow."""
-    authorize(request, "logindata.view_registrationpassword")
+    authorize_any(
+        request, "logindata.view_registrationpassword", "logindata.change_registrationpassword"
+    )
     return RegistrationPassword.objects.all().order_by("pk")
 
 

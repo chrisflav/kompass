@@ -35,6 +35,7 @@ AUTH_PERMISSIONS = [
     ("auth", "{}_{}".format(action, model)) for model in ("user", "group") for action in ACTIONS
 ]
 PASSWORD = "noch-ein-langes-pw-7"
+READ_MODELS = ("logindatum", "authgroup", "registrationpassword")
 
 
 def permissions(pairs):
@@ -203,3 +204,48 @@ class AccountManagementPermissionsTestCase(TestCase):
         self.subject.refresh_from_db()
         self.assertTrue(self.subject.is_active)
         self.assertTrue(self.subject.check_password("secret"))
+
+    def test_creating_an_account_needs_the_change_permission_too(self):
+        # Django's UserAdmin refuses its add view without the change permission.
+        self.managers.permissions.remove(*permissions([("logindata", "change_logindatum")]))
+        payload = {"username": "neu", "password1": PASSWORD, "password2": PASSWORD}
+        headers = self.auth(self.manager)
+        r = self.request("post", "/api/logindata/users", payload, **headers)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertFalse(User.objects.filter(username="neu").exists())
+        self.managers.permissions.add(*permissions([("logindata", "change_logindatum")]))
+        r = self.request("post", "/api/logindata/users", payload, **headers)
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def read_routes(self):
+        return [
+            "/api/logindata/users",
+            "/api/logindata/users/{}".format(self.subject.pk),
+            "/api/logindata/permission-groups",
+            "/api/logindata/permission-groups/{}".format(self.group.pk),
+            "/api/logindata/permissions",
+            "/api/logindata/registration-passwords",
+        ]
+
+    def reader(self, action):
+        group = AuthGroup.objects.create(name="Nur {}".format(action))
+        group.permissions.add(
+            *permissions([("logindata", "{}_{}".format(action, m)) for m in READ_MODELS])
+        )
+        return self.staff_in_group("nur-{}".format(action), group)
+
+    def test_view_or_change_opens_the_read_routes(self):
+        # The admin's view gate admits view_* or change_*.
+        for action in ("view", "change"):
+            headers = self.auth(self.reader(action))
+            for path in self.read_routes():
+                with self.subTest(action=action, path=path):
+                    r = self.client.get(path, **headers)
+                    self.assertEqual(r.status_code, 200, r.content)
+
+    def test_neither_view_nor_change_opens_no_read_route(self):
+        headers = self.auth(self.reader("add"))
+        for path in self.read_routes():
+            with self.subTest(path=path):
+                r = self.client.get(path, **headers)
+                self.assertEqual(r.status_code, 403, r.content)

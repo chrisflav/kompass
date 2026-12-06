@@ -138,9 +138,22 @@ const ADMIN_NAV: NavArea[] = [
   ] },
   { label: "Verwaltung", items: [
     { to: "/kompass/events", label: "Termine" },
-    { to: "/kompass/users", label: "Benutzer*innen" },
-    { to: "/kompass/permission-groups", label: "Rechtegruppen" },
-    { to: "/kompass/registration-passwords", label: "Registrierungspasswörter" },
+    // The API admits view or change, as the admin did.
+    {
+      to: "/kompass/users",
+      label: "Benutzer*innen",
+      perms: ["logindata.view_logindatum", "logindata.change_logindatum"],
+    },
+    {
+      to: "/kompass/permission-groups",
+      label: "Rechtegruppen",
+      perms: ["logindata.view_authgroup", "logindata.change_authgroup"],
+    },
+    {
+      to: "/kompass/registration-passwords",
+      label: "Registrierungspasswörter",
+      perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
+    },
     { to: "/kompass/feedback", label: "Feedback" },
   ] },
 ];

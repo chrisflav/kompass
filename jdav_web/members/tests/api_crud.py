@@ -171,11 +171,23 @@ class MembersCrudApiTestCase(TestCase):
                 "email": settings.TEST_MAIL,
                 "group_ids": [self.group.pk],
             },
-            **self.as_admin("add_global_member"),
+            **self.as_admin("add_global_member", "may_change_member_group"),
         )
         self.assertEqual(r.status_code, 201, r.content)
         created = Member.objects.get(prename="Neue", lastname="Person")
         self.assertEqual(list(created.group.all()), [self.group])
+
+    def test_create_member_with_groups_needs_may_change_member_group(self):
+        # The admin's add form shows the groups read-only without it.
+        payload = {"prename": "Neue", "lastname": "Person", "gender": MALE}
+        headers = self.as_admin("add_global_member")
+        r = self.post("/api/members/", {**payload, "group_ids": [self.group.pk]}, **headers)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertFalse(Member.objects.filter(prename="Neue", lastname="Person").exists())
+        # Without groups the add permission is enough.
+        r = self.post("/api/members/", {**payload, "group_ids": []}, **headers)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertFalse(Member.objects.get(prename="Neue", lastname="Person").group.exists())
 
     def test_create_member_forbidden(self):
         r = self.post(

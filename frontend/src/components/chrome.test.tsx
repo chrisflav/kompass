@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Route, Routes } from "react-router-dom";
 
-import { api, http, HttpResponse, server, useSite } from "../test/server";
+import { api, http, HttpResponse, server, useMe, useSite } from "../test/server";
 import { captureNavigations, renderWithApp, restoreNavigations } from "../test/utils";
 import { ContourField, contourSeed, KompassMark } from "./Contour";
 import { AppLayout, ProtectedRoute, PublicLayout } from "./Layout";
@@ -415,6 +415,44 @@ describe("SiteHeader — public variant", () => {
     // this passing at all proves the query stayed disabled.
     renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
     expect(screen.getByRole("button", { name: /Verwaltung/ })).toBeInTheDocument();
+  });
+});
+
+describe("SiteHeader — Verwaltung", () => {
+  const ACCOUNT_ENTRIES = ["Benutzer*innen", "Rechtegruppen", "Registrierungspasswörter"];
+
+  /** The Verwaltung links, once /api/members/me (and so the permissions) arrived. */
+  async function verwaltungLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // "Ausgabe" is gated on equipment.manage_lending, which every case holds.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Verwaltung/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides the account entries without view or change permission", async () => {
+    useMe({
+      permissions: ["equipment.manage_lending", "logindata.add_logindatum", "logindata.add_authgroup"],
+    });
+    const dropdown = await verwaltungLinks();
+    expect(dropdown.getByRole("link", { name: "Feedback" })).toBeInTheDocument();
+    for (const label of ACCOUNT_ENTRIES) {
+      expect(dropdown.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([["view"], ["change"]])("shows the account entries with the %s permission", async (action) => {
+    useMe({
+      permissions: [
+        "equipment.manage_lending",
+        ...["logindatum", "authgroup", "registrationpassword"].map((m) => `logindata.${action}_${m}`),
+      ],
+    });
+    const dropdown = await verwaltungLinks();
+    for (const label of ACCOUNT_ENTRIES) {
+      expect(dropdown.getByRole("link", { name: label })).toBeInTheDocument();
+    }
   });
 });
 

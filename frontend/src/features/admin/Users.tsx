@@ -81,7 +81,7 @@ export function UsersList() {
       <PageHeader
         breadcrumbs={[{ label: "Benutzer*innen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("logindata.add_logindatum") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
+        actions={can("logindata.add_logindatum") && can("logindata.change_logindatum") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
       />
       {creating && (
         <Modal title="Neue*r Benutzer*in" onClose={() => setCreating(false)}>

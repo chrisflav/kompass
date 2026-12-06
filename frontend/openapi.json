@@ -344,7 +344,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\nThe Approval fieldset (``approved``, ``approval_comments``,\n``approved_extra_youth_leader_count``) is additionally gated on\n``members.manage_approval_excursion``; supplying any approval field without\nthat permission raises 403. ``approved`` and ``approval_comments`` also need\n``members.view_approval_excursion``, as the admin hid them (and so did not\nlet them be changed) without it. Scalars are validated with ``full_clean``.",
+        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\n``approved`` and ``approval_comments`` are additionally gated on\n``members.manage_approval_excursion`` and ``members.view_approval_excursion``,\nas the admin made them read-only without the first and hid them without the\nsecond; supplying either without both raises 403.\n``approved_extra_youth_leader_count`` shares their fieldset but, as in the\nadmin, needs no permission beyond changing the excursion. Scalars are\nvalidated with ``full_clean``.",
         "tags": [
           "members"
         ],
@@ -441,7 +441,7 @@
             }
           }
         },
-        "description": "Create a member (``members.add_global_member``; matches ``MemberAdmin``).\n\nCollects the admin add form's required subset (name, gender, email, groups);\nthe remaining fields default per the model and are edited afterwards.",
+        "description": "Create a member (``members.add_global_member``; matches ``MemberAdmin``).\n\nCollects the admin add form's required subset (name, gender, email, groups);\nthe remaining fields default per the model and are edited afterwards.\nNon-empty ``group_ids`` also need ``members.may_change_member_group``: the\nadmin's add form shows the groups read-only without it.",
         "tags": [
           "members"
         ],
@@ -11552,7 +11552,7 @@
             }
           }
         },
-        "description": "Create a login account via Django's ``UserCreationForm`` (as the admin does).",
+        "description": "Create a login account via Django's ``UserCreationForm`` (as the admin does).\n\nNeeds ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``\nrefuses its add view without the change permission.",
         "tags": [
           "logindata"
         ],
@@ -13676,7 +13676,7 @@
         "type": "object"
       },
       "ExcursionUpdate": {
-        "description": "Editable excursion fields (every editable change-view field).\n\nAll fields optional for PATCH semantics; only supplied fields are applied.\nThe Approval fieldset (``approved``, ``approval_comments``,\n``approved_extra_youth_leader_count``) is gated on\n``members.manage_approval_excursion`` in the route. Relations\n(``groups``, ``jugendleiter``, ``activity``) are applied via ids.",
+        "description": "Editable excursion fields (every editable change-view field).\n\nAll fields optional for PATCH semantics; only supplied fields are applied.\n``approved`` and ``approval_comments`` are gated on\n``members.manage_approval_excursion`` in the route, as in the admin's\n``field_change_permissions``; ``approved_extra_youth_leader_count`` shares\ntheir fieldset but, as in the admin, only needs the change permission on\nthe excursion. Relations\n(``groups``, ``jugendleiter``, ``activity``) are applied via ids.",
         "properties": {
           "name": {
             "anyOf": [
@@ -13843,6 +13843,17 @@
             ],
             "title": "Activity Ids"
           },
+          "approved_extra_youth_leader_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Extra Youth Leader Count"
+          },
           "approved": {
             "anyOf": [
               {
@@ -13864,17 +13875,6 @@
               }
             ],
             "title": "Approval Comments"
-          },
-          "approved_extra_youth_leader_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved Extra Youth Leader Count"
           }
         },
         "title": "ExcursionUpdate",
