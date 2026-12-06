@@ -1,3 +1,5 @@
+from contrib.api.throttling import PASSWORD_THROTTLE
+from contrib.api.throttling import throttle_posts
 from django.contrib.auth.forms import SetPasswordForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
@@ -50,6 +52,7 @@ def render_register_success(request, is_reset_mode=False):
 
 
 # Create your views here.
+@throttle_posts(PASSWORD_THROTTLE)
 def register(request):
     if request.method == "GET" and "key" not in request.GET:
         return HttpResponseRedirect(reverse("startpage:index"))
