@@ -537,6 +537,46 @@ To use a different group, change <code class="docutils literal notranslate"><spa
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.</p>
 </section>
+<section id="upgrading-from-2-0">
+<h2>Upgrading from 2.0<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#upgrading-from-2-0" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#upgrading-from-2-0'">¶</a></h2>
+<p>Release 2.1 replaces the finance calculations of 2.0 with the section’s finance rules (see
+<em>Finance rules</em> under <a class="reference internal" href="#local-configuration">Local configuration</a>). For the stock configuration the figures stay the
+same, but check this against your own data <strong>before</strong> you upgrade the production instance:</p>
+<ol class="arabic">
+<li><p>Make a backup of the production database.</p></li>
+<li><p>Restore it into a staging instance that runs the new release, and let its <code class="docutils literal notranslate"><span class="pre">master</span></code>
+container run <code class="docutils literal notranslate"><span class="pre">migrate</span></code> as usual.</p></li>
+<li><p>In the staging instance, run</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py finance_upgrade_check</span>
+</span></code></pre></div>
+</div>
+<p>The command changes nothing. For every submitted and every paid statement it computes the
+allowance, the subsidies, the organisation fee, the LJP contribution and the total twice: the
+way 2.0 did, and the way the new release does. It also checks that at least one member holds
+the permission to process submitted statements (<code class="docutils literal notranslate"><span class="pre">finance.process_statementsubmitted</span></code>). It
+prints every difference it finds and exits with an error if there is any.</p>
+</li>
+<li><p>Upgrade the production instance only if the command reports no problem. If you cannot use a
+staging instance, run the command right after the upgrade, before anybody works with
+Kompass, and restore the backup if it reports a problem.</p></li>
+</ol>
+<section id="who-may-confirm-a-statement">
+<h3>Who may confirm a statement<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#who-may-confirm-a-statement" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#who-may-confirm-a-statement'">¶</a></h3>
+<p>Since 2.1, confirming a submitted statement records a signature, and the finance rules decide
+whose signature counts. The reference rules ask for one signature from a <strong>member</strong> who holds
+<code class="docutils literal notranslate"><span class="pre">finance.process_statementsubmitted</span></code>, directly, through a group, or as a superuser. An
+account without a linked member counts as a signature only if at least one member holds the
+permission. If no member holds it, for example because the treasurers use administrator
+accounts without a member record, nobody can confirm a statement, and Kompass says so when
+somebody tries. <code class="docutils literal notranslate"><span class="pre">finance_upgrade_check</span></code> reports this case. To fix it, link a member to the
+treasurers‘ accounts, or give the permission to a member’s account. The account that
+<code class="docutils literal notranslate"><span class="pre">ensuresuperuser</span></code> creates on a new installation already has a member.</p>
+<p>Kompass does not count an administrator without a member record as a signer on its own. The
+rules name the people who may sign, and a step with nobody left to sign stays closed. Otherwise
+a rule that excludes everyone, for example „nobody who is paid by this statement“, would let
+anybody sign instead.</p>
+</section>
+</section>
 <section id="forwarding-addresses-and-usernames">
 <h2>Forwarding addresses and usernames<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#forwarding-addresses-and-usernames" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#forwarding-addresses-and-usernames'">¶</a></h2>
 <p>Mail to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;@&lt;domain&gt;</span></code> reaches either a forwarding address or the login with that
@@ -579,6 +619,10 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#trying-the-new-frontend-on-a-second-domain'" class="reference internal" href="#trying-the-new-frontend-on-a-second-domain">Trying the new frontend on a second domain</a></li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
+<li><a :data-current="activeSection === '#upgrading-from-2-0'" class="reference internal" href="#upgrading-from-2-0">Upgrading from 2.0</a><ul>
+<li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 </ul>
 </div>
