@@ -32,6 +32,7 @@ const ADDRESS_BRIEF = {
   id: 2,
   name: "jugend",
   email: "jugend@example.org",
+  external_email: "",
   internal_only: true,
 };
 
@@ -72,6 +73,108 @@ describe("mailer — E-Mail-Adressen", () => {
     renderRoute("/kompass/mailer/addresses/2");
     await screen.findAllByText("jugend");
     expect(screen.getAllByText("Nein").length).toBeGreaterThan(0);
+  });
+
+  it("marks an external address in the list", async () => {
+    listReturns([
+      ADDRESS_BRIEF,
+      { ...ADDRESS_BRIEF, id: 3, name: "kontakt", email: "kontakt@verein.de", external_email: "kontakt@verein.de" },
+    ]);
+    renderRoute("/kompass/mailer/addresses");
+    expect(await screen.findByText("kontakt@verein.de")).toBeInTheDocument();
+    expect(screen.getAllByText("Extern")).toHaveLength(1);
+  });
+
+  it("creates an external address without forwarding targets", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    const created = {
+      ...ADDRESS,
+      id: 9,
+      name: "kontakt",
+      email: "kontakt@verein.de",
+      external_email: "kontakt@verein.de",
+      to_members: [],
+      to_groups: [],
+    };
+    server.use(
+      http.post(api("/api/mailer/email-addresses"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(created);
+      }),
+      http.get(api("/api/mailer/email-addresses/9"), () => HttpResponse.json(created)),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "kontakt");
+    await user.type(dialog.getByLabelText(/^Externe E-Mail-Adresse/), "kontakt@verein.de");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({
+      name: "kontakt",
+      external_email: "kontakt@verein.de",
+      to_groups: [],
+      to_members: [],
+    });
+    expect(await screen.findAllByText("kontakt@verein.de")).toHaveLength(2);
+  });
+
+  it("shows the backend's rejection of an external address with forwarding targets", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    server.use(
+      http.post(api("/api/mailer/email-addresses"), () =>
+        djangoValidation({
+          external_email: ["Für externe E-Mail-Adressen findet keine Weiterleitung statt."],
+        }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "kontakt");
+    await user.type(dialog.getByLabelText(/^Externe E-Mail-Adresse/), "kontakt@verein.de");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    expect(
+      await dialog.findByText("Für externe E-Mail-Adressen findet keine Weiterleitung statt."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows and edits the external address of an alias", async () => {
+    addressBase();
+    let put: Record<string, unknown> | null = null;
+    const external = {
+      ...ADDRESS,
+      email: "kontakt@verein.de",
+      external_email: "kontakt@verein.de",
+      to_members: [],
+      to_groups: [],
+    };
+    server.use(
+      http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(external)),
+      http.put(api("/api/mailer/email-addresses/2"), async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(external);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses/2");
+    expect(await screen.findAllByText("kontakt@verein.de")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByText(/Für externe E-Mail-Adressen findet keine Weiterleitung statt/)).toBeInTheDocument();
+    const input = screen.getByDisplayValue("kontakt@verein.de");
+    await user.clear(input);
+    await user.type(input, "info@verein.de");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(put).not.toBeNull());
+    expect(put).toMatchObject({ external_email: "info@verein.de", to_members: [], to_groups: [] });
   });
 
   it("says so when there are none", async () => {
@@ -212,6 +315,7 @@ describe("mailer — E-Mail-Adressen", () => {
 
     await waitFor(() => expect(put).not.toBeNull());
     expect(put).toMatchObject({
+      external_email: "",
       internal_only: false,
       to_members: [7, 9],
       allowed_senders: [5],

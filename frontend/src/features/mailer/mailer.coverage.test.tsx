@@ -55,7 +55,7 @@ function messageBase() {
     ),
     http.get(api("/api/mailer/email-addresses"), () =>
       HttpResponse.json([
-        { id: 2, name: "jugend", email: "jugend@example.org", internal_only: true },
+        { id: 2, name: "jugend", email: "jugend@example.org", external_email: "", internal_only: true },
       ]),
     ),
   );

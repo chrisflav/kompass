@@ -32,10 +32,11 @@ class UnsubscribeIn(Schema):
 class EmailAddressBrief(ModelSchema):
     id: int
     email: str
+    external_email: str
 
     class Meta:
         model = EmailAddress
-        fields = ["name", "internal_only"]
+        fields = ["name", "external_email", "internal_only"]
 
     @staticmethod
     def resolve_email(obj) -> str:
@@ -54,13 +55,14 @@ class EmailAddressOut(ModelSchema):
 
     id: int
     email: str
+    external_email: str
     to_members: list[MemberRef]
     to_groups: list[GroupBrief]
     allowed_senders: list[GroupBrief]
 
     class Meta:
         model = EmailAddress
-        fields = ["name", "internal_only"]
+        fields = ["name", "external_email", "internal_only"]
 
     @staticmethod
     def resolve_email(obj) -> str:
@@ -83,6 +85,7 @@ class EmailAddressIn(Schema):
     """Write payload for creating/updating a forwarding alias."""
 
     name: str
+    external_email: str = ""
     internal_only: bool = False
     to_members: list[int] = []
     to_groups: list[int] = []

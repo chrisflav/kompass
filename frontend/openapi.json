@@ -19738,6 +19738,10 @@
             "title": "Email",
             "type": "string"
           },
+          "external_email": {
+            "title": "External Email",
+            "type": "string"
+          },
           "name": {
             "maxLength": 50,
             "title": "Name",
@@ -19753,6 +19757,7 @@
         "required": [
           "id",
           "email",
+          "external_email",
           "name"
         ],
         "title": "EmailAddressBrief",
@@ -19767,6 +19772,10 @@
           },
           "email": {
             "title": "Email",
+            "type": "string"
+          },
+          "external_email": {
+            "title": "External Email",
             "type": "string"
           },
           "to_members": {
@@ -19805,6 +19814,7 @@
         "required": [
           "id",
           "email",
+          "external_email",
           "to_members",
           "to_groups",
           "allowed_senders",
@@ -19818,6 +19828,11 @@
         "properties": {
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "external_email": {
+            "default": "",
+            "title": "External Email",
             "type": "string"
           },
           "internal_only": {

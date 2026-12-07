@@ -36,6 +36,15 @@ class EmailAddress(models.Model):
     """Represents an email address, that is forwarded to specific members"""
 
     name = models.CharField(_("name"), max_length=50, validators=[alphanumeric], unique=True)
+    external_email = models.EmailField(
+        _("external email address"),
+        blank=True,
+        help_text=_(
+            "Set this to an arbitrary external email address. "
+            "No forwarding happens for external email addresses; "
+            "forwarding fields (participants, groups) must be left empty."
+        ),
+    )
     to_members = models.ManyToManyField(
         "members.Member", verbose_name=_("Forward to participants"), blank=True
     )
@@ -63,10 +72,14 @@ class EmailAddress(models.Model):
 
     @property
     def email(self):
+        if self.external_email:
+            return self.external_email
         return "{}@{}".format(self.name, settings.DOMAIN)
 
     @property
     def forwards(self):
+        if self.external_email:
+            return set()
         mails = {member.email for member in self.to_members.all()}
         mails.update(
             [member.email for group in self.to_groups.all() for member in group.member_set.all()]
@@ -89,6 +102,24 @@ class EmailAddress(models.Model):
         verbose_name_plural = _("email addresses")
 
 
+def forwarding_error(external_email, groups, members):
+    """The error for an alias' forwarding targets, or ``None`` if they are fine.
+
+    An internal alias needs a group or at least one member to forward to, an
+    external one is delivered elsewhere and must not have any.
+    """
+    if external_email:
+        if groups or members:
+            return _(
+                "No forwarding happens for external email addresses. "
+                "Please leave the forwarding fields (participants, groups) empty."
+            )
+        return None
+    if not groups and not members:
+        return _("Either a group or at least one member is required as forward recipient.")
+    return None
+
+
 class EmailAddressForm(forms.ModelForm):
     class Meta:
         model = EmailAddress
@@ -102,12 +133,13 @@ class EmailAddressForm(forms.ModelForm):
 
     def clean(self):
         super().clean()
-        group = self.cleaned_data.get("to_groups")
-        members = self.cleaned_data.get("to_members")
-        if not group and not members:
-            raise ValidationError(
-                _("Either a group or at least one member is required as forward recipient.")
-            )
+        error = forwarding_error(
+            self.cleaned_data.get("external_email"),
+            self.cleaned_data.get("to_groups"),
+            self.cleaned_data.get("to_members"),
+        )
+        if error:
+            raise ValidationError(error)
 
 
 # Create your models here.

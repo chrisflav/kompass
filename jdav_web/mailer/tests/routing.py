@@ -83,6 +83,13 @@ class ResolveTestCase(BasicMailerTestCase):
         User.objects.create(username="orphan")
         self.assertIsNone(resolve("orphan"))
 
+    def test_external_address_is_not_routed(self):
+        # delivered by an external provider, even if forwards were left over
+        self.em.external_email = "contact@example.com"
+        self.em.save()
+        with self.assertNoLogs("mailer.routing"):
+            self.assertIsNone(resolve("foobar"))
+
     def test_list_without_targets_is_unknown(self):
         self.em.to_groups.clear()
         self.em.to_members.clear()

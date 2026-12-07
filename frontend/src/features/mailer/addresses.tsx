@@ -84,7 +84,18 @@ export function EmailAddressesList() {
             onSort={view.toggleSort}
             columns={[
               { header: "Name", cell: (a) => a.name, sortKey: "name" },
-              { header: "E-Mail", cell: (a) => a.email, sortKey: "email" },
+              {
+                header: "E-Mail",
+                cell: (a) =>
+                  a.external_email ? (
+                    <>
+                      {a.email} <Badge>Extern</Badge>
+                    </>
+                  ) : (
+                    a.email
+                  ),
+                sortKey: "email",
+              },
               {
                 header: "Intern",
                 cell: (a) =>
@@ -223,6 +234,18 @@ function EmailAddressDetailBody({
     },
     { label: "E-Mail", value: address.email },
     {
+      label: "Externe E-Mail-Adresse",
+      field: "external_email",
+      value: address.external_email || "—",
+      edit: (
+        <input
+          type="email"
+          value={form.external_email}
+          onChange={(e) => setForm({ ...form, external_email: e.target.value })}
+        />
+      ),
+    },
+    {
       label: "Nur intern",
       field: "internal_only",
       value: address.internal_only ? <Badge tone="info">Ja</Badge> : "Nein",
@@ -336,6 +359,7 @@ type AddressFormState = EmailAddressIn;
 function emptyAddress(): AddressFormState {
   return {
     name: "",
+    external_email: "",
     internal_only: false,
     to_members: [],
     to_groups: [],
@@ -346,6 +370,7 @@ function emptyAddress(): AddressFormState {
 function addressToForm(a: EmailAddressOut): AddressFormState {
   return {
     name: a.name,
+    external_email: a.external_email,
     internal_only: a.internal_only,
     to_members: a.to_members.map((m) => m.id),
     to_groups: a.to_groups.map((g) => g.id),
@@ -399,13 +424,29 @@ function EmailAddressForm({
         mutation.mutate(form);
       }}
     >
-      <Field label="Name" hint="Ergibt zusammen mit der Domain die Adresse.">
+      <Field
+        label="Name"
+        hint="Ergibt zusammen mit der Domain die Adresse, sofern keine externe Adresse angegeben ist."
+      >
         <input
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           required
         />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
+      </Field>
+      <Field
+        label="Externe E-Mail-Adresse"
+        hint="Optional. Eine externe Adresse wird nicht weitergeleitet; Gruppen und Teilnehmende bleiben dann leer."
+      >
+        <input
+          type="email"
+          value={form.external_email}
+          onChange={(e) => setForm({ ...form, external_email: e.target.value })}
+        />
+        {fieldErrors.external_email && (
+          <div className="field-error">{fieldErrors.external_email.join(" ")}</div>
+        )}
       </Field>
       <Field label="Nur interne Absender*innen">
         <input
@@ -417,7 +458,7 @@ function EmailAddressForm({
       <Field
         group
         label="Weiterleiten an Gruppen"
-        hint="Gruppe oder mindestens eine teilnehmende Person ist erforderlich."
+        hint="Ohne externe Adresse ist eine Gruppe oder mindestens eine teilnehmende Person erforderlich."
       >
         <MultiSelect
           options={groupOptions}
