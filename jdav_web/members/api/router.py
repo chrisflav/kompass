@@ -770,7 +770,7 @@ def invite_waiter_to_group(request, waiter_id: int, payload: WaiterInviteIn):
 
     Mirrors ``MemberWaitingListAdmin.invite_view`` (the "Invite to group" extra
     button): gated on the global ``members.change_global_memberwaitinglist``
-    permission, requires the target group to have a contact email, and delegates
+    permission, and delegates
     to the authoritative ``MemberWaitingList.invite_to_group`` model method
     (which creates the ``InvitationToGroup`` and sends the invitation mail using
     the group's default text template).
@@ -779,16 +779,24 @@ def invite_waiter_to_group(request, waiter_id: int, payload: WaiterInviteIn):
     default invitation template (``group.get_invitation_text_template()``, which
     is what the SPA prefills the editable text with); when omitted, the model
     falls back to that default.
+
+    A group without a contact email is refused with a 422 on
+    ``confirm_without_contact_email`` (the SPA shows it as a warning to
+    acknowledge); with the flag set the invitation goes out without CC.
     """
     authorize(request, "members.change_global_memberwaitinglist")
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     group = get_object_or_404(Group, pk=payload.group_id)
-    if not group.contact_email:
+    if not group.contact_email and not payload.confirm_without_contact_email:
         raise ValidationError(
-            _(
-                "The selected group does not have a contact email. Please first set a "
-                "contact email and then try again."
-            )
+            {
+                "confirm_without_contact_email": _(
+                    "The group %(group)s does not have a contact email address configured. "
+                    "It is recommended to configure one first, as it is used for further "
+                    "communication with the invited members. Confirm to invite without it."
+                )
+                % {"group": group.name}
+            }
         )
     creator = request.user.member if hasattr(request.user, "member") else None
     waiter.invite_to_group(group, text_template=payload.text or None, creator=creator)

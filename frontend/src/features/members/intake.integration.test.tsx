@@ -27,8 +27,14 @@ const ENUMS = {
 };
 
 const GROUPS = [
-  { id: 5, name: "Klettergruppe", invitation_text_template: "Hallo! Komm vorbei." },
-  { id: 6, name: "Bouldergruppe", invitation_text_template: "" },
+  {
+    id: 5,
+    name: "Klettergruppe",
+    invitation_text_template: "Hallo! Komm vorbei.",
+    contact_email: 1,
+  },
+  { id: 6, name: "Bouldergruppe", invitation_text_template: "", contact_email: 2 },
+  { id: 7, name: "Wandergruppe", invitation_text_template: "Hallo!", contact_email: null },
 ];
 
 /* --- Registrierungen ------------------------------------------------------ */
@@ -701,7 +707,11 @@ describe("Warteliste", () => {
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toEqual({ group_id: 5, text: "Hallo! Komm vorbei." });
+    expect(body).toEqual({
+      group_id: 5,
+      text: "Hallo! Komm vorbei.",
+      confirm_without_contact_email: false,
+    });
     expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
   });
 
@@ -723,7 +733,97 @@ describe("Warteliste", () => {
     await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
-    await waitFor(() => expect(body).toEqual({ group_id: 6, text: null }));
+    await waitFor(() =>
+      expect(body).toEqual({ group_id: 6, text: null, confirm_without_contact_email: false }),
+    );
+  });
+
+  it("asks to acknowledge a group without contact email before inviting", async () => {
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(WAITER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Wandergruppe" }));
+
+    expect(dialog.getByRole("alert")).toHaveTextContent(
+      "Die Gruppe Wandergruppe hat keine Kontakt-E-Mail-Adresse.",
+    );
+    const invite = dialog.getByRole("button", { name: "Einladen" });
+    expect(invite).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /ohne Kontakt-E-Mail-Adresse/ }));
+    expect(invite).toBeEnabled();
+    await user.click(invite);
+
+    await waitFor(() =>
+      expect(body).toEqual({ group_id: 7, text: "Hallo!", confirm_without_contact_email: true }),
+    );
+    expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
+  });
+
+  it("reports an invitation that cannot reach the server", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Einladen" }));
+
+    expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("turns the API's missing-contact refusal into the acknowledgement", async () => {
+    // The group lost its contact email after the dialog loaded the list.
+    detailReturns();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return body.confirm_without_contact_email
+          ? HttpResponse.json(WAITER)
+          : djangoValidation({
+              confirm_without_contact_email: ["Die Gruppe Klettergruppe hat keine Kontakt-E-Mail."],
+            });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Einladen" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Die Gruppe Klettergruppe hat keine Kontakt-E-Mail.",
+    );
+    const invite = dialog.getByRole("button", { name: "Einladen" });
+    expect(invite).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /ohne Kontakt-E-Mail-Adresse/ }));
+    await user.click(invite);
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ group_id: 5, confirm_without_contact_email: true });
+    expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
   });
 
   it("says so when no group is available to invite into", async () => {

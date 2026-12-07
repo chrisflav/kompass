@@ -583,16 +583,31 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
   const [open, setOpen] = useState(false);
   const [groupId, setGroupId] = useState<string>("");
   const [text, setText] = useState("");
+  // A group without a contact email needs an explicit acknowledgement (#264);
+  // the API refuses with a 422 on ``confirm_without_contact_email`` otherwise.
+  const [confirmed, setConfirmed] = useState(false);
+  const [serverWarning, setServerWarning] = useState<string | null>(null);
 
   const groupsQuery = useGroups({ enabled: open });
   const groups = groupsQuery.data ?? [];
+  const group = groups.find((x) => String(x.id) === groupId);
+  const contactWarning =
+    serverWarning ??
+    (group && !group.contact_email
+      ? `Die Gruppe ${group.name} hat keine Kontakt-E-Mail-Adresse. Es wird empfohlen, zuerst eine einzustellen, da sie für die weitere Kommunikation mit den Eingeladenen verwendet wird. Ohne sie geht die Einladung ohne Kopie an die Gruppe, und der Einladungstext nennt keine Kontaktadresse.`
+      : null);
+  const missingContact = contactWarning !== null;
 
   const mutation = useApiMutation<WaiterOut, void>(
     () =>
       unwrap(
         client.POST("/api/members/waiters/{waiter_id}/invite", {
           params: { path: { waiter_id: waiter.id } },
-          body: { group_id: Number(groupId), text: text || null },
+          body: {
+            group_id: Number(groupId),
+            text: text || null,
+            confirm_without_contact_email: missingContact && confirmed,
+          },
         }),
       ),
     {
@@ -601,7 +616,15 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
         toast.success("Einladung versendet.");
         close();
       },
-      onError: (e: Error) => toast.error(e.message),
+      onError: (e: Error) => {
+        const warning =
+          e instanceof ApiError ? e.fieldErrors.confirm_without_contact_email?.[0] : undefined;
+        if (warning) {
+          // The group lost its contact email after the list was loaded: ask now.
+          setServerWarning(warning);
+          setConfirmed(false);
+        } else toast.error(e.message);
+      },
     },
   );
 
@@ -610,12 +633,16 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
     setGroupId(v);
     const g = groups.find((x) => String(x.id) === v);
     setText(g?.invitation_text_template ?? "");
+    setConfirmed(false);
+    setServerWarning(null);
   }
 
   function close() {
     setOpen(false);
     setGroupId("");
     setText("");
+    setConfirmed(false);
+    setServerWarning(null);
   }
 
   return (
@@ -637,6 +664,22 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
                       placeholder="Gruppe wählen …"
                     />
                   </Field>
+                  {missingContact && (
+                    <>
+                      <p className="notice" role="alert">
+                        {contactWarning}
+                      </p>
+                      <label className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(e) => setConfirmed(e.target.checked)}
+                        />
+                        Ich habe den Hinweis gelesen und möchte ohne Kontakt-E-Mail-Adresse
+                        einladen.
+                      </label>
+                    </>
+                  )}
                   {groupId !== "" && (
                     <Field label="Einladungstext" hint="Wird an die Bewerber*in gesendet.">
                       <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} />
@@ -649,7 +692,7 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
               <Button
                 type="button"
                 busy={mutation.isPending}
-                disabled={!groupId}
+                disabled={!groupId || (missingContact && !confirmed)}
                 onClick={() => {
                   if (groupId) mutation.mutate();
                 }}
