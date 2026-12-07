@@ -270,6 +270,11 @@ because how to round is the section’s decision and not the engine’s.
 roundings most rules need, and <a class="reference internal" href="#kompass.rules.quantize" title="kompass.rules.quantize"><code class="xref py py-func docutils literal notranslate"><span class="pre">quantize()</span></code></a> is the one they
 are built on. A transfer whose amount is a <code class="docutils literal notranslate"><span class="pre">float</span></code>, or has three decimal
 places, is an error on the statement rather than a payout nobody can reproduce.</p>
+<p>The reference ruleset makes one deliberate exception, and only on the way to a
+<code class="docutils literal notranslate"><span class="pre">Decimal</span></code>: its LJP share (<code class="docutils literal notranslate"><span class="pre">ljp_share</span></code>) multiplies floats exactly as
+Kompass 2.0 did, because on a half cent 2.0’s result depended on the binary
+float and no rounding mode reproduces it. Do not copy that into rules of your
+own; it exists so that Heidelberg’s figures did not move by a cent.</p>
 </section>
 <section id="rules-are-deterministic">
 <h3>Rules are deterministic<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#rules-are-deterministic" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#rules-are-deterministic'">¶</a></h3>
