@@ -15,8 +15,8 @@ results match v2.0.1 except for the differences listed under [Finance](#finance)
 Compared with **v2.0.1** this release contains everything on `main` since that tag. **v2.0.2** and
 **v2.0.3** were cut from `release/2.0` and contain backports of #355/#357 (tagged images), #378
 (member access list rights) and #389/#391 (rights escalation and account takeover). All of these
-are included here, as is #419, which was backported to `release/2.0` as #422 after v2.0.3 was
-tagged.
+are included here, as are #419 and #399, which were backported to `release/2.0` as #422 and #424 after
+v2.0.3 was tagged.
 
 ### Upgrade notes (read first)
 
@@ -63,7 +63,7 @@ For operators coming from 2.0.x:
     in `[api]` (`anon_throttle_rate` now defaults to `120/m` instead of `1000/m`,
     `password_throttle_rate`, `secret_key_throttle_rate`, `public_form_throttle_rate`) and by
     `[django] login_failure_limit`, `login_failure_ip_limit` and `login_lockout_seconds`.
-  - `[django] frontend_base_url`: material mails link into the frontend once it is set;
+  - `[django] frontend_base_url` (existing setting, new use): material mails link into the frontend once it is set;
     `manage.py check` warns with `equipment.W001` while it is empty (#344, #413).
   - `[finance] ruleset`, `ruleset_poll_minutes` and `verify_hours` (#333): the section's finance
     rules package in the config directory, how often (in minutes) to poll it for changes, and how
@@ -137,6 +137,8 @@ For operators coming from 2.0.x:
   - `refunded` on a bill stays editable after submission, until the statement is paid out (#421).
   - Confirming refuses with a reason (e.g. nobody may sign) instead of failing silently (#430).
 - The API enforces the admin's stage locks and excursion binding for statements (#410).
+
+- API consumers: Klettertreff attendees and leaders are now returned as id and name only (#338).
 
 ### New features
 
