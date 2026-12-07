@@ -1,3 +1,5 @@
+from contrib.api.throttling import PUBLIC_FORM_THROTTLE
+from contrib.api.throttling import throttle_posts
 from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
@@ -24,6 +26,8 @@ def render_unsubscribed(request, email):
     return render(request, "mailer/unsubscribed.html", {"email": email})
 
 
+# A POST sends a mail, and tells whether the address belongs to a member.
+@throttle_posts(PUBLIC_FORM_THROTTLE)
 def unsubscribe(request):
     if request.method == "GET" and "key" in request.GET:
         try:

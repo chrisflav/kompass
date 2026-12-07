@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 03:14+0100\n"
+"POT-Creation-Date: 2026-12-06 17:50+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -57,6 +57,9 @@ msgstr "Dateityp nicht unterstützt."
 
 msgid "Please keep filesize under {}. Current filesize: {}"
 msgstr "Maximale Dateigröße {}. Aktuelle Dateigröße: {}."
+
+msgid "Too many attempts. Please wait a while and try again."
+msgstr "Zu viele Versuche. Bitte warte eine Weile und versuche es dann erneut."
 
 msgid "Please enter your feedback."
 msgstr "Bitte gib dein Feedback ein."
@@ -603,6 +606,9 @@ msgstr "Gruppencheckliste erstellen"
 
 msgid "Invite to group"
 msgstr "Zu Gruppe einladen"
+
+msgid "Too many attempts"
+msgstr "Zu viele Versuche"
 
 #, python-format
 msgid "Add another %(verbose_name)s"

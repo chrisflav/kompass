@@ -17,6 +17,9 @@
 mail = "test@localhost"
 
 [django]
+# As for the API rate limits below.
+login_failure_limit = 100000
+login_failure_ip_limit = 100000
 trust_forwarded_proto_hosts = ['testserver']
 deployed = true
 debug = true
@@ -27,6 +30,15 @@ base_url = 'localhost:8000'
 host = 'localhost'
 static_root = '/tmp/kompass-test-assets'
 cache_backend = 'django.core.cache.backends.locmem.LocMemCache'
+
+[api]
+# The rate limits count across tests (memcached even across the parallel
+# processes), and the suite sends many more requests from one address than a
+# visitor would. Tests of the limits set their own rates.
+anon_throttle_rate = '100000/m'
+password_throttle_rate = '100000/m'
+secret_key_throttle_rate = '100000/m'
+public_form_throttle_rate = '100000/m'
 
 [mail]
 host = 'localhost'

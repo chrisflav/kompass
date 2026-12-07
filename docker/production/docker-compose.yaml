@@ -32,7 +32,7 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
           - ./media:/var/www/jdav_web/media/:ro
         ports:
-          - "3000:80"
+          - "127.0.0.1:3000:80"
         depends_on:
           - master
 

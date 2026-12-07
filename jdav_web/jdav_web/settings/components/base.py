@@ -45,6 +45,17 @@ FILE_UPLOAD_PERMISSIONS = 0o644
 
 USE_X_FORWARDED_HOST = True
 
+# How many reverse proxies in front of Django append to `X-Forwarded-For`, and
+# so how far from its end the client's own address is read (see
+# `contrib.ratelimit.client_ip`). The rate limits key on that address, and any
+# entry before the trusted ones is whatever the client chose to send. The
+# shipped nginx resolves the client behind the TLS proxy itself and replaces
+# the header with that one address, hence 1. `0` ignores the header and uses
+# the connecting address, for a Django reached without any proxy.
+NUM_PROXIES = get_var("django", "num_proxies", default=1)
+# The same count for anything that asks django-ninja's own `get_ident`.
+NINJA_NUM_PROXIES = NUM_PROXIES
+
 # TLS is terminated by the reverse proxy in front of nginx, so Django sees a
 # plain HTTP request and would judge an `https://` Origin to be a mismatch.
 # Trusting the proxy's own header tells the two apart — but `SECURE_PROXY_SSL_HEADER`

@@ -11,6 +11,7 @@ The legacy ``published`` view only renders a static confirmation page — it
 exposes no queryset — so there is no public event-list endpoint to mirror.
 """
 
+from contrib.api.throttling import PUBLIC_FORM_THROTTLES
 from ludwigsburgalpin.models import Termin
 from ninja import Router
 
@@ -33,7 +34,7 @@ def public_termin_enums(request):
     return termin_choice_options()
 
 
-@router.post("/termine", auth=None, response={201: TerminOut})
+@router.post("/termine", auth=None, response={201: TerminOut}, throttle=PUBLIC_FORM_THROTTLES)
 def submit_termin(request, payload: TerminSubmit):
     """Create a Termin from a public submission (mirrors the ``TerminForm`` view)."""
     termin = Termin.objects.create(**payload.dict())

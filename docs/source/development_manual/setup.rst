@@ -180,6 +180,16 @@ When ``use_console_backend = true`` (the default for development), the SMTP conf
 all emails are printed to the console where you can inspect their content.
 
 
+Rate Limits
+~~~~~~~~~~~
+
+The public API, the public forms and the sign-in form count requests per client address. Django
+reads that address from the last entry of ``X-Forwarded-For``, as ``num_proxies = 1`` in the
+``[django]`` section assumes a proxy in front. That is harmless for development: without the
+header, as with ``runserver`` or the development container, the connecting address is used. Set
+``num_proxies = 0`` if you want Django to ignore the header entirely.
+
+
 Known Issues
 ------------
 
