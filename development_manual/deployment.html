@@ -261,8 +261,8 @@ you need to accept the <a class="reference external" href="https://letsencrypt.o
 </span><span id="line-13">    <span class="n">CustomLog</span> <span class="o">/</span><span class="n">var</span><span class="o">/</span><span class="n">log</span><span class="o">/</span><span class="n">apache2</span><span class="o">/</span><span class="n">access</span><span class="o">.</span><span class="n">log</span> <span class="n">vhost_combined</span>
 </span><span id="line-14">    <span class="n">SSLProxyEngine</span> <span class="n">on</span>
 </span><span id="line-15">
-</span><span id="line-16">    <span class="n">ProxyPass</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="n">localhost</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
-</span><span id="line-17">    <span class="n">ProxyPassReverse</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="n">localhost</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
+</span><span id="line-16">    <span class="n">ProxyPass</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
+</span><span id="line-17">    <span class="n">ProxyPassReverse</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
 </span><span id="line-18">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Proto</span> <span class="s2">"https"</span>
 </span><span id="line-19">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Ssl</span> <span class="n">on</span>
 </span><span id="line-20">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Port</span> <span class="mi">443</span>
@@ -359,6 +359,39 @@ the default secret key. With docker secrets, add to every kompass service in
 </span><span id="line-12"><span class="w">    </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./secrets.toml</span>
 </span></code></pre></div>
 </div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>Kompass limits how often a client may call the public API (registration and echo
+passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
+form accepts. Both count per client address, so Django has to know the visitor’s address
+behind the TLS proxy, and must not take one the visitor made up.</p>
+<p>The shipped nginx sees to the first part: it takes the address the TLS proxy appended to
+<code class="docutils literal notranslate"><span class="pre">X-Forwarded-For</span></code>, but only if the proxy connects from the docker network, the host or
+another private address, and passes Django exactly that one address. So the default</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">num_proxies</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+</span></code></pre></div>
+</div>
+<p>is right for this setup. <code class="docutils literal notranslate"><span class="pre">num_proxies</span></code> is the number of proxies in front of Django whose
+<code class="docutils literal notranslate"><span class="pre">X-Forwarded-For</span></code> entries are trusted; set it to <code class="docutils literal notranslate"><span class="pre">0</span></code> only if Django is reached without
+any proxy. A number larger than the real one lets anyone choose their address and so evade
+every limit.</p>
+<p>If your TLS proxy connects from a public address, add it to the <code class="docutils literal notranslate"><span class="pre">set_real_ip_from</span></code> lines
+of the nginx configuration; otherwise all visitors share its address, and with it the
+limits. The shipped compose files publish port <code class="docutils literal notranslate"><span class="pre">3000</span></code> (and <code class="docutils literal notranslate"><span class="pre">3001</span></code>) on <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>
+only, which is where the TLS proxy on the same host connects. Keep it that way: nginx
+trusts <code class="docutils literal notranslate"><span class="pre">X-Forwarded-For</span></code> from every private address, and a client reaching the port
+directly can arrive from one, e.g. over IPv6 through Docker’s port forwarding, which
+hands the connection on from the docker network’s gateway. If the TLS proxy runs on
+another host, publish the port only on an interface that host alone can reach.</p>
+<p>An IPv6 client is counted by the <code class="docutils literal notranslate"><span class="pre">/64</span></code> network its address is in, as a single host
+may use any address of it. Visitors behind one NAT (e.g. a shared office, school or
+mobile network) reach Django from the same address and therefore share the limits;
+raise them if many of your users sign in from such a network. The limits themselves are
+set in the <code class="docutils literal notranslate"><span class="pre">[api]</span></code> section and by <code class="docutils literal notranslate"><span class="pre">login_failure_limit</span></code>, <code class="docutils literal notranslate"><span class="pre">login_failure_ip_limit</span></code> and
+<code class="docutils literal notranslate"><span class="pre">login_lockout_seconds</span></code> in <code class="docutils literal notranslate"><span class="pre">[django]</span></code>; <code class="docutils literal notranslate"><span class="pre">deploy/config/settings.toml</span></code> lists them with
+their defaults.</p>
 </div>
 </li>
 <li><p>Run the container in background mode: If everything is working, you can cancel the

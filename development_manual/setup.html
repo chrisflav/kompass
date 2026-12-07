@@ -271,6 +271,14 @@ sending emails during development.</p>
 <p>When <code class="docutils literal notranslate"><span class="pre">use_console_backend</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default for development), the SMTP configuration is ignored and
 all emails are printed to the console where you can inspect their content.</p>
 </section>
+<section id="rate-limits">
+<h3>Rate Limits<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#rate-limits" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#rate-limits'">¶</a></h3>
+<p>The public API, the public forms and the sign-in form count requests per client address. Django
+reads that address from the last entry of <code class="docutils literal notranslate"><span class="pre">X-Forwarded-For</span></code>, as <code class="docutils literal notranslate"><span class="pre">num_proxies</span> <span class="pre">=</span> <span class="pre">1</span></code> in the
+<code class="docutils literal notranslate"><span class="pre">[django]</span></code> section assumes a proxy in front. That is harmless for development: without the
+header, as with <code class="docutils literal notranslate"><span class="pre">runserver</span></code> or the development container, the connecting address is used. Set
+<code class="docutils literal notranslate"><span class="pre">num_proxies</span> <span class="pre">=</span> <span class="pre">0</span></code> if you want Django to ignore the header entirely.</p>
+</section>
 </section>
 <section id="known-issues">
 <h2>Known Issues<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#known-issues" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#known-issues'">¶</a></h2>
@@ -321,6 +329,7 @@ you will encounter the following error message after running <code class="docuti
 <li><a :data-current="activeSection === '#development'" class="reference internal" href="#development">Development</a><ul>
 <li><a :data-current="activeSection === '#make-commands-reference'" class="reference internal" href="#make-commands-reference">Make commands reference</a></li>
 <li><a :data-current="activeSection === '#email-configuration'" class="reference internal" href="#email-configuration">Email Configuration</a></li>
+<li><a :data-current="activeSection === '#rate-limits'" class="reference internal" href="#rate-limits">Rate Limits</a></li>
 </ul>
 </li>
 <li><a :data-current="activeSection === '#known-issues'" class="reference internal" href="#known-issues">Known Issues</a></li>

@@ -169,8 +169,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
           CustomLog /var/log/apache2/access.log vhost_combined
           SSLProxyEngine on
 
-          ProxyPass / http://localhost:3000/
-          ProxyPassReverse / http://localhost:3000/
+          ProxyPass / http://127.0.0.1:3000/
+          ProxyPassReverse / http://127.0.0.1:3000/
           RequestHeader set X-Forwarded-Proto "https"
           RequestHeader set X-Forwarded-Ssl on
           RequestHeader set X-Forwarded-Port 443
@@ -274,6 +274,43 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
          secrets:
            kompass_secrets:
              file: ./secrets.toml
+
+   .. note::
+      Kompass limits how often a client may call the public API (registration and echo
+      passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
+      form accepts. Both count per client address, so Django has to know the visitor's address
+      behind the TLS proxy, and must not take one the visitor made up.
+
+      The shipped nginx sees to the first part: it takes the address the TLS proxy appended to
+      ``X-Forwarded-For``, but only if the proxy connects from the docker network, the host or
+      another private address, and passes Django exactly that one address. So the default
+
+      .. code-block:: toml
+
+         [django]
+         num_proxies = 1
+
+      is right for this setup. ``num_proxies`` is the number of proxies in front of Django whose
+      ``X-Forwarded-For`` entries are trusted; set it to ``0`` only if Django is reached without
+      any proxy. A number larger than the real one lets anyone choose their address and so evade
+      every limit.
+
+      If your TLS proxy connects from a public address, add it to the ``set_real_ip_from`` lines
+      of the nginx configuration; otherwise all visitors share its address, and with it the
+      limits. The shipped compose files publish port ``3000`` (and ``3001``) on ``127.0.0.1``
+      only, which is where the TLS proxy on the same host connects. Keep it that way: nginx
+      trusts ``X-Forwarded-For`` from every private address, and a client reaching the port
+      directly can arrive from one, e.g. over IPv6 through Docker's port forwarding, which
+      hands the connection on from the docker network's gateway. If the TLS proxy runs on
+      another host, publish the port only on an interface that host alone can reach.
+
+      An IPv6 client is counted by the ``/64`` network its address is in, as a single host
+      may use any address of it. Visitors behind one NAT (e.g. a shared office, school or
+      mobile network) reach Django from the same address and therefore share the limits;
+      raise them if many of your users sign in from such a network. The limits themselves are
+      set in the ``[api]`` section and by ``login_failure_limit``, ``login_failure_ip_limit`` and
+      ``login_lockout_seconds`` in ``[django]``; ``deploy/config/settings.toml`` lists them with
+      their defaults.
 
 6. Run the container in background mode: If everything is working, you can cancel the
    ``docker compose up --build`` command from above and run
