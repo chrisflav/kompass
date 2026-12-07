@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "jdav_web"))
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = "Kompass"
-release = "2.0"
+release = "2.1"
 author = "The Kompass Team"
 copyright = f"2025, {author}"
 
