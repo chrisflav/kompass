@@ -330,7 +330,56 @@ class ApiGapsTestCase(TestCase):
             **self.auth(manager),
         )
         self.assertEqual(r.status_code, 422)
+        # The refusal names the acknowledge flag, so the SPA can ask for it.
+        self.assertIn(self.group.name, r.json()["errors"]["confirm_without_contact_email"][0])
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
+
+    def test_invite_waiter_without_contact_email_confirmed(self):
+        """Acknowledging the missing contact email invites without CC (#264)."""
+        from django.core import mail
+
+        manager = grant(self.admin_user, "change_global_memberwaitinglist")
+        waiter = self._make_waiter()
+        r = self.client.post(
+            "/api/members/waiters/{}/invite".format(waiter.pk),
+            data={"group_id": self.group.pk, "confirm_without_contact_email": True},
+            content_type="application/json",
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(InvitationToGroup.objects.filter(waiter=waiter, group=self.group).exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].cc, [])
+        self.assertNotIn("None", mail.outbox[0].body)
+
+    def test_invite_waiter_confirm_flag_needs_permission(self):
+        """The acknowledge flag does not bypass the permission check."""
+        waiter = self._make_waiter()
+        r = self.client.post(
+            "/api/members/waiters/{}/invite".format(waiter.pk),
+            data={"group_id": self.group.pk, "confirm_without_contact_email": True},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
+
+    def test_invite_waiter_with_contact_email_ignores_flag(self):
+        """With a contact email the flag changes nothing: the group is CC'd."""
+        from django.core import mail
+
+        manager = grant(self.admin_user, "change_global_memberwaitinglist")
+        self.group.contact_email = EmailAddress.objects.create(name="gipfel")
+        self.group.save()
+        waiter = self._make_waiter()
+        r = self.client.post(
+            "/api/members/waiters/{}/invite".format(waiter.pk),
+            data={"group_id": self.group.pk, "confirm_without_contact_email": True},
+            content_type="application/json",
+            **self.auth(manager),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(mail.outbox[-1].cc, [self.group.contact_email.email])
 
     # --- klettertreff -----------------------------------------------------
 

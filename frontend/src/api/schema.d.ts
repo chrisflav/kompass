@@ -534,7 +534,7 @@ export interface paths {
          *
          *     Mirrors ``MemberWaitingListAdmin.invite_view`` (the "Invite to group" extra
          *     button): gated on the global ``members.change_global_memberwaitinglist``
-         *     permission, requires the target group to have a contact email, and delegates
+         *     permission, and delegates
          *     to the authoritative ``MemberWaitingList.invite_to_group`` model method
          *     (which creates the ``InvitationToGroup`` and sends the invitation mail using
          *     the group's default text template).
@@ -543,6 +543,10 @@ export interface paths {
          *     default invitation template (``group.get_invitation_text_template()``, which
          *     is what the SPA prefills the editable text with); when omitted, the model
          *     falls back to that default.
+         *
+         *     A group without a contact email is refused with a 422 on
+         *     ``confirm_without_contact_email`` (the SPA shows it as a warning to
+         *     acknowledge); with the flag set the invitation goes out without CC.
          */
         post: operations["members_api_router_invite_waiter_to_group"];
         delete?: never;
@@ -6194,6 +6198,11 @@ export interface components {
             group_id: number;
             /** Text */
             text?: string | null;
+            /**
+             * Confirm Without Contact Email
+             * @default false
+             */
+            confirm_without_contact_email: boolean;
         };
         /** ActivityCategoryOut */
         ActivityCategoryOut: {

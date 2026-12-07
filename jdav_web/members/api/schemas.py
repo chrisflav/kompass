@@ -1047,6 +1047,9 @@ class WaiterInviteIn(Schema):
     # When omitted, the group's default invitation template is used (mirrors the
     # admin's two-step form, which prefills the same template for editing).
     text: str | None = None
+    # A group without a contact email is refused (422 on this field) unless the
+    # caller acknowledges inviting without one; the mail then goes without CC.
+    confirm_without_contact_email: bool = False
 
 
 # ``InvitationToGroup.status_code()``; ``status`` carries the translated label.
