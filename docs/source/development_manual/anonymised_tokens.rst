@@ -69,8 +69,12 @@ Summary
   a union of cells that are published with at least *k* in the latest
   ``members`` table, rights are checked per group rather than per member,
   and a valid request is always ``accepted``. Groups that carry mail
-  forwards or rights (including the youth leader group), or that an unsent
-  message is addressed to, are never targets.
+  forwards or rights (including the youth leader group), that are named in
+  any permission, or that any message is addressed to, are never targets.
+  As a consequence, in this design only holders of
+  ``members.change_global_member`` can write; whether to narrow the
+  exclusions so that other users can write too is a
+  :ref:`decision <development_manual/anonymised_tokens/open_questions>`.
 * Every field of every model is classified (direct identifier,
   quasi-identifier, sensitive, or safe) in a registry. Tests fail if a model
   field is not classified, if an anonymised route exposes a schema property
@@ -238,7 +242,10 @@ would make the answer depend on who is in a cell today, which is exactly
 the oracle the write design rules out (see
 :ref:`development_manual/anonymised_tokens/writes`). A write that would
 touch a member the user may not change is therefore impossible by
-construction, not refused after the fact.
+construction, not refused after the fact. Together with the groups that are
+never write targets, this means that in practice only users with
+``members.change_global_member`` can write (see
+:ref:`who can write <development_manual/anonymised_tokens/writers>`).
 
 Statistics computed over the user's rights are a different population for
 different users. Two users' agents could difference their answers, but that
@@ -339,7 +346,10 @@ Allowed: the ``/api/anonymised/`` router
        and times only if the matching ``show_website_…`` flag is set. Every
        other group is listed as "Gruppe <ID>". Each group carries a
        ``writable`` flag, computed from the user's configured rights and the
-       structural exclusions of the write endpoint. The catalogue contains no
+       structural exclusions of the write endpoint (what the flag itself
+       reveals is described
+       :ref:`with the writes <development_manual/anonymised_tokens/writable_leak>`).
+       The catalogue contains no
        counts (counts come only from the tables, with their protection), and
        never leaders' names, contact email addresses, registration
        passwords, excursion names, places or descriptions.
@@ -586,6 +596,45 @@ the combinations an agent can form can be listed and tested.
      - year of application × waiting time band (still waiting, under 1 year,
        1–2 years, over 2 years)
      - stock on a reference date
+
+.. _development_manual/anonymised_tokens/cells:
+
+**What the cells count.** The feasibility audit below relies on knowing,
+for every dimension, whether one person can be in more than one of its
+cells. This is fixed here, table by table:
+
+* **Members** are confirmed members (``confirmed``). Unconfirmed
+  registrations are counted nowhere and cannot be selected by a write.
+* **Age band** is taken on the reference date for stock tables, and on the
+  last day of the period (the year's or quarter's last day) for
+  ``member-flows`` and ``participation-activities``, also for persons who
+  left during the period. Every person therefore has exactly one age band
+  in every table.
+* **Group in** ``members``: a member in two groups is in two group cells.
+  The age-band margin ("all groups") counts every member of the band,
+  including members who are in **no group**. Those are not a published
+  cell; the audit carries their number as a variable of its own (see
+  below).
+* **Flow**: a person who joined and left in the same year is in both the
+  ``joined`` and the ``left`` cell, and once in the row total.
+* **Role**: per person, event group and quarter. A person who took part in
+  one excursion of G and led another excursion of G in the same quarter is
+  in both role cells of G, and once in G's row total.
+* **Training outcome**: per person, category and year, "passed" if the
+  person passed that category at least once in the year, otherwise "not
+  passed". Within a category the outcome is therefore a partition. The
+  **training category** is not: a person may do several categories, so a
+  person who passed A and failed B is in both outcome margins over all
+  categories.
+
+**Exclusive** dimensions, where every person is in exactly one cell, are
+age band, gender, status, waiting time band, year of application, and
+training outcome within one category. **Every other dimension** (group,
+activity, training category, flow, role, and training outcome across
+categories) can hold one person in several cells, and the audit treats each
+of its margins as such. A test checks this classification against the
+table definitions (see
+:ref:`the property tests <development_manual/anonymised_tokens/registry>`).
 
 No table has more than two dimensions. Gender appears in one table only,
 and it is not crossed with group: an earlier draft had group × age band ×
@@ -879,19 +928,33 @@ bound. So the tables are audited before they are published.
 **What is audited.** For one user (one population), all tables at all
 reference dates, together with every identity that links their values:
 
-* a margin is the sum of its cells, and a grand total the sum of a margin,
-  where the dimension is a partition (age band, gender, status, outcome,
-  flow, waiting time);
-* a margin over a dimension that is **many-to-many** (group in ``members``,
-  ``participation`` and ``klettertreff``; activity in
-  ``participation-activities``, since ``Freizeit.activity`` is a M2M
-  field) counts distinct persons, so it is *at most* the sum of its cells.
-  The audit writes this as an equality with an overlap variable: sum of the
-  cells = margin + *o*, *o* ≥ 0, where *o* is the number of memberships
-  beyond a person's first. Without it, a published margin and published
-  cells would let the agent pin a suppressed cell ("climbing 30, hiking 20,
-  ski touring suppressed, all activities 54": ski touring holds at least 4)
-  or read the number of persons in two categories;
+* a margin over an **exclusive** dimension (see
+  :ref:`what the cells count <development_manual/anonymised_tokens/cells>`)
+  is the sum of its cells, and a grand total the sum of such a margin;
+* a margin over a **non-exclusive** dimension (group, activity, training
+  category, flow, role, and outcome across categories) counts distinct
+  persons, so it is *at most* the sum of its cells. The audit writes this
+  as an equality with an overlap variable, sum of the *n* cells = margin +
+  *o*, and adds every bound that holds whatever the data, because the agent
+  knows them too:
+
+  * *o* ≥ 0;
+  * each cell ≤ the margin (a cell's persons are all in the margin), which
+    is the same as *o* ≤ sum − largest cell;
+  * *o* ≤ (*n* − 1) × margin (nobody is in more than all *n* cells).
+
+  Without the overlap variable, a published margin and published cells
+  would let the agent pin a suppressed cell ("climbing 30, hiking 20, ski
+  touring suppressed, all activities 54": ski touring holds at least 4) or
+  read the number of persons in two categories. Without the bounds, the
+  audit would know less than the agent and could pass a pinned value;
+* in ``members``, the group cells of one age band and its margin are linked
+  through a second variable, *g*\ ₐ, the number of members of band *a* in
+  **no group**: sum of the group cells of *a* = margin(*a*) − *g*\ ₐ +
+  *o*\ ₐ, with 0 ≤ *g*\ ₐ ≤ margin(*a*). Without *g*\ ₐ the identity would
+  claim that every member is in some group, which is false in ordinary data
+  and becomes false after a ``remove`` that takes members out of their only
+  group;
 * ``members``, ``members-gender`` and ``member-status`` share their
   age-band margins (the same persons);
 * the grand total at the end of a year equals the total at the end of the
@@ -904,25 +967,61 @@ reference dates, together with every identity that links their values:
   variables. For a target group Y and an age band *a*, between the latest
   reference date *t* and the next one:
 
+  * *S*\ ₐ is the number of **distinct** persons of band *a* selected
+    by the write, as frozen at *t*. A selection of one cell (G, *a*) has
+    *S*\ ₐ = G(*a*, *t*). A selection of several groups' cells of band *a*
+    has *S*\ ₐ = sum of those cells − *s*\ ₐ, where *s*\ ₐ counts the
+    persons in more than one selected group, with the same bounds as an
+    overlap *o* (0 ≤ *s*\ ₐ, each selected cell ≤ *S*\ ₐ). A selection of
+    the age-band margin (no group named) has *S*\ ₐ = margin(*a*, *t*),
+    members in no group included;
   * ``add``: Y(*a*, *t* + 1) = Y(*a*, *t*) + *S*\ ₐ − *x* + *c*\ ⁺ −
-    *c*\ ⁻, where *S*\ ₐ is the true count of the selected cells of band
-    *a* (as frozen at *t*), *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) the
-    selected persons who were in Y already, and *c*\ ⁺, *c*\ ⁻ ≥ 0
+    *c*\ ⁻, where *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) is the number
+    of selected persons who were in Y already, and *c*\ ⁺, *c*\ ⁻ ≥ 0
     everything else that joined or left Y's cell by the next reference
-    date (other writes, the frontend, birthdays, corrections);
+    date (other writes, the frontend, birthdays, corrections, and the
+    difference between the selection at *t* and the members actually in
+    the selected groups on the day the write is applied);
   * ``remove``: Y(*a*, *t* + 1) = Y(*a*, *t*) − *x* + *c*\ ⁺ − *c*\ ⁻,
     where *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) is the number of
     selected persons who were in Y. Removing Y's own cell (Y, *a*) from Y
     gives *x* = Y(*a*, *t*) − *c*\ ⁻ (everyone still there), so Y(*a*,
     *t* + 1) = *c*\ ⁺ counts only those who joined after the write.
 
+  A ``remove`` also changes the members in no group: a member whose only
+  group was Y now has none, so *g*\ ₐ at *t* + 1 may be larger than at
+  *t*. It is a variable of the new release with only the bounds above, and
+  it is protected like the others, so "exactly one of the removed members
+  had no other group" cannot be derived. (An earlier revision had no
+  *g*\ ₐ: there, such a ``remove`` made the system infeasible, and the
+  fail-closed answer told the agent that someone had no other group.)
+
   The server knows which writes the agent made, so it can add exactly the
-  routes the agent has.
+  routes the agent has. Every auxiliary term of a write identity (*x*,
+  *s*\ ₐ, *c*\ ⁺, *c*\ ⁻) is *defined* from the data: *x* and *s*\ ₐ as
+  the counts they describe, *c*\ ⁺ and *c*\ ⁻ as the positive and
+  negative part of whatever the identity leaves over. The identity
+  therefore holds for every population and every sequence of writes, and
+  its bounds hold by these definitions.
+
+**The quiet scenario.** An agent that made a write may simply *assume*
+that nothing else changed Y's cell before the quarter ended, and in a small
+group that is often true. With *c*\ ⁺ = *c*\ ⁻ = 0 a write identity is
+exact, and it can pin what the general system leaves open (for example,
+after an ``add`` of a published cell to a group whose cell was suppressed,
+Y(*a*, *t* + 1) − *S*\ ₐ + *x* = Y(*a*, *t*)). The audit therefore solves
+the system a second time with every write correction *c*\ ⁺, *c*\ ⁻ and
+every correction *c* of the flow identity set to 0, and a value is
+published only if, for every candidate value, neither system pins
+anything (the quiet system only where it is feasible for that candidate). The quiet system is not required to be
+feasible: when it is not, the agent's assumption is visibly wrong and gives
+it nothing.
 
 **The variables.** The audit's variables are the true counts of every
 published or suppressed cell, margin and total, and the auxiliary terms
-introduced above: the overlaps *o* of many-to-many margins, the write
-overlaps *x*, and the correction terms *c*, *c*\ ⁺, *c*\ ⁻
+introduced above: the overlaps *o* of non-exclusive margins, the members
+in no group *g*\ ₐ, the overlaps *s*\ ₐ of multi-group selections, the
+write overlaps *x*, and the correction terms *c*, *c*\ ⁺, *c*\ ⁻
 (a net change is always split into two non-negative variables, one for
 persons who came in and one for persons who went). Every one of them
 counts persons (or, for *o*, memberships of persons) and is protected like
@@ -934,7 +1033,10 @@ three participants went climbing and hiking".
 
 **Bounds.** Each variable gets the bounds the agent knows: the hard bounds
 of published and suppressed values above, ≥ 0 for every auxiliary
-term, and the bounds stated with each identity. For every variable, and for
+term, and the bounds stated with each identity. A value the audit itself
+withheld (below) carries only ≥ 0, not "below *k*": its true count may be
+*k* or more, and an agent that replays the audit can tell such a value
+from one suppressed for being small. For every variable, and for
 every union of suppressed cells within one margin, the audit computes the
 smallest and largest feasible integer value. It fails if any of them is
 pinned to a single value between 1 and *k* − 1. A union of population
@@ -956,18 +1058,46 @@ already imply (this is what the literature calls a *simulatable* audit).
 Frozen releases are never revisited, so it is always the new release that
 loses a value.
 
-**When the system is infeasible.** The true counts satisfy every identity
-above by construction, because each identity carries a variable for what
-it does not see (overlaps, corrections, write overlaps, empty dates). The
-system the audit solves is therefore feasible whatever the data. If the
-solver nevertheless reports it infeasible, an identity is wrong, which is a
-bug: the audit fails closed. The new release is not published (requests
-get 503 with ``Retry-After``), the frozen releases stay available, the
-error is logged and superusers are notified. Nothing is published from an
-unverified system, and nothing is dropped from it to make it solvable.
-The property tests check feasibility on the true counts of random
-populations, including empty join dates and persons in several groups and
-activities.
+**Why the system is always feasible.** Every identity carries a variable
+for what it does not see (overlaps, members in no group, selection
+overlaps, write overlaps, corrections, empty dates), each such variable is
+defined from the data as the quantity it names or as the residual of its
+identity, and each bound on it follows from that definition for *every*
+population. The true values therefore satisfy the whole system, whatever
+the data and whatever writes the agent chose. Infeasibility cannot be a
+property of the data; it can only be a bug in the code that builds the
+system.
+
+This matters because an infeasible system must not become a signal. In the
+previous revision the non-exclusive dimensions (flow, role, outcome across
+categories) were treated as partitions and members without a group were
+forgotten, so ordinary data made the system infeasible, and the
+fail-closed answer (503) told the agent one bit about persons. A ``remove``
+chosen by the agent could even decide which bit. Three measures keep this
+from happening again:
+
+* the audit builds the system from the true values first and checks every
+  identity and bound on them, before it looks at a single published value.
+  A failure there is the bug; the solver never sees a system the true
+  values do not satisfy;
+* candidate values (in the simulatable rule above) that make the system
+  infeasible cannot be the true value, so they are skipped, not treated
+  as failures; whether a value is published still does not depend on its
+  true count;
+* the property tests build the same system independently from a
+  per-person model, which includes every constraint automatically, and
+  check it on random populations *and random write sequences of the
+  agent* (see :ref:`the tests <development_manual/anonymised_tokens/registry>`).
+
+If the check on the true values fails nevertheless, the audit fails closed,
+but not for the one release: the quarterly task publishes **no** new
+release for **any** user until a superuser has looked at it (``whoami``
+keeps listing the frozen releases, exactly as on the night before the task
+has run), the error is logged and superusers are notified. Nothing is
+published from an unverified system, and nothing is dropped from it to make
+it solvable. A halt that affects every user and every table at once is
+still one bit, but it is the bit "the code has a bug", which the tests
+exist to rule out, and not a bit about the cells of this user's tables.
 
 **How it is computed.** Per user and reference date, the system has a few
 hundred integer variables. Integer bounds are found with a mixed-integer
@@ -1007,6 +1137,24 @@ above there is none, because ``member-status`` row totals equal ``members``
 age margins (see above) and no outcome dimension appears in more than
 one table. The audit treats a union of outcome cells pinned to 0 like a
 homogeneous row: it suppresses the value that pins it.
+
+Role and flow are not exclusive (see
+:ref:`what the cells count <development_manual/anonymised_tokens/cells>`),
+and outcome is not exclusive across training categories. The rule is the
+same for them: a row is broken down only if two of its cells reach *k*,
+and the audit links the cells to the row total through an overlap
+variable, as for groups.
+
+**The price.** Every outcome dimension has two cells, so a row is broken
+down only if *both* reach *k*. A training category with fewer than
+2 *k* persons in a year, or with fewer than *k* failures, shows its total
+only. In ``participation``, hardly any group has *k* youth leaders on its
+excursions in one quarter, so almost every role row is suppressed, and
+with it the role margins: in practice the table gives the persons per
+group, participants and leaders together, not the two separately. Whether to keep the role
+dimension, or to replace it by a count of participants only plus a
+separate yearly count of youth leaders over all groups, is one of the
+decisions.
 
 Zero cells are suppressed like any other cell below *k*. For population
 dimensions (group, age band, gender, period) an exact 0 would say little
@@ -1127,7 +1275,10 @@ Stated plainly, what remains with this design:
    the token can always hand the agent personal data themselves. That is out
    of scope (see the threat model).
 6. **Bugs.** The tests below exist so that a future change cannot quietly
-   break the rules above.
+   break the rules above. A bug in the audit's identities is the one case
+   where the system can be infeasible; it halts new releases for every
+   user (see :ref:`development_manual/anonymised_tokens/audit`), which is a
+   single, global bit rather than one about this user's cells.
 
 .. _development_manual/anonymised_tokens/options:
 
@@ -1245,7 +1396,9 @@ The endpoint is therefore built as follows.
 * **The filter is a union of cells of the** ``members`` **table**, the table
   the write changes. A cell names one value for *every* dimension (group,
   age band), or leaves a dimension out to mean all its values, in which
-  case it is one of the table's margins. There are no free filters, no
+  case it is one of the table's margins. A cell that leaves the group out
+  selects every member of its age band, **including members in no group**,
+  because that is what the margin it names counts. There are no free filters, no
   negation and no other dimensions. Cells of ``members-gender`` and
   ``member-status`` are not accepted in v1: moving a gender or status cell
   into a group would cross gender or status with group in the next
@@ -1258,7 +1411,15 @@ The endpoint is therefore built as follows.
   *k*. The check reads the stored release, not today's data. A cell that
   is suppressed or from another reference date is rejected with 422
   (``cell_not_published``). The agent can see this from the table it has
-  already read, so the rejection adds nothing. The members the write acts
+  already read, so the rejection adds nothing. While the release for the
+  quarter that has just ended is not yet served to the user (the nights
+  after the quarter end, or while the quarterly task is halted, see
+  :ref:`the audit <development_manual/anonymised_tokens/audit>`), writes
+  are refused with 409 (``release_pending``) instead of being accepted
+  against the previous release, whose write identities would then span
+  two quarters. ``whoami`` names the reference date that writes must use,
+  or says that writes are paused, so this answer too is known in advance
+  and is the same for every user. The members the write acts
   on are, among the persons the user may list, those who are in the cell's
   group *today* and whose age band *on the cell's reference date* is the
   cell's age band. Using the reference date for the age band keeps the
@@ -1275,7 +1436,10 @@ The endpoint is therefore built as follows.
   that leaves the group out needs ``members.change_global_member``.
   Otherwise the answer is 403 (``group_not_writable``). The catalogue marks
   each group as ``writable`` or not for this user, so this answer, too, is
-  known in advance.
+  known in advance. With the exclusions below, a group in a user's
+  ``change_groups`` is never a target (it is named in a permission), so
+  only ``members.change_global_member`` makes groups writable (see
+  :ref:`who can write <development_manual/anonymised_tokens/writers>`).
 * **Some groups are never write targets**, whatever the user's rights,
   because membership in them does more than group people. This is decided
   from configuration, structurally:
@@ -1295,10 +1459,12 @@ The endpoint is therefore built as follows.
     ``change_groups`` or ``delete_groups`` of any ``PermissionMember`` or
     ``PermissionGroup``. Membership makes a person visible to, or editable
     by, other accounts;
-  * every group in the ``to_groups`` of a ``mailer.Message`` that has not
-    been sent yet (``sent`` false). The recipients of a message are
-    resolved from its groups when it is sent, so adding members would make
-    them receive a message the agent cannot see but someone may send later.
+  * every group in the ``to_groups`` of any ``mailer.Message``, sent or
+    not. The recipients of a message are resolved from its groups when it
+    is sent, and a sent message can be sent again (the admin's "send
+    message" action only warns, with ``some_sent``), so adding members
+    would make them receive a message the agent cannot see but someone may
+    send later.
 
   Such groups are marked ``writable: false`` in the catalogue, and a write
   to them is answered 403 (``group_not_writable``), like a group outside the
@@ -1315,6 +1481,13 @@ The endpoint is therefore built as follows.
   membership history records the change like any other. (The alternative of
   holding such writes for the owner's approval in the frontend, while the
   agent gets the same ``accepted``, is one of the decisions at the end.)
+* **Only confirmed members are selected.** The tables count confirmed
+  members only, so no cell contains an unconfirmed registration. This also
+  keeps ``Member.notify_jugendleiters_about_confirmed_mail``
+  (``members/models/member.py``) out of reach: it mails the leaders of a
+  member's groups when an *unconfirmed* registration becomes ready, so
+  adding an unconfirmed member to a group would have mailed that group's
+  leaders later.
 * **Waiting-list applicants cannot be added to groups.** They are
   ``MemberWaitingList`` rows, not members; the ``members`` table does not
   count them, so no cell can select them. Inviting them to a group stays a
@@ -1333,7 +1506,7 @@ The endpoint is therefore built as follows.
   a write can be undone from the frontend.
 
 What the write reveals, then: nothing. Every possible answer (422, 403,
-``accepted``) is a function of the request, of the latest published table
+409, ``accepted``) is a function of the request, of the latest published table
 and of the owner's configured rights. In particular, two populations that
 differ in one person give the same answers to every sequence of write
 requests, as long as their published tables agree. The effect of a write
@@ -1348,6 +1521,63 @@ risk 1, and the property test measures it. For the same reason, one token may bo
 statistics and write in this design. Whether to separate them anyway is
 left to the maintainer.
 
+
+.. _development_manual/anonymised_tokens/writers:
+
+Who can write
+-------------
+
+Put together, the rules above mean that **only users with**
+``members.change_global_member`` **can write**. A user without it may
+change only the groups in the ``change_groups`` of their own permissions
+or of their groups' permissions, and every such group is named in a
+permission and therefore excluded. Such a user's catalogue lists every
+group as ``writable: false``, ``whoami`` reports that the token cannot
+write, and the token dialog offers the read-write option only to users who
+hold the permission. This is stated here because it is a consequence of
+the exclusions rather than a rule of its own, and it is the position of
+this design for v1.
+
+The alternative is to narrow the exclusions: exclude groups whose
+membership *grants* something (a ``PermissionGroup`` that grants rights,
+the youth leader group) or *routes mail* (forward targets, allowed senders,
+groups addressed by a message), but not groups that are merely named as the
+scope of a permission (``list_groups``, ``view_groups``, ``change_groups``,
+``delete_groups``). A youth leader with ``change_groups`` = {J1} could then
+let an agent fill J1. The trade-off:
+
+* a write into or out of a scope group changes what *other* accounts see
+  and may edit. Adding a member to J1 makes them visible to every account
+  whose permissions name J1. That is usually what J1 is for, but it is
+  done by the agent, not by a person who looked at the member;
+* it changes the writing user's *own* population. Removing members from
+  the scope group through which the user sees them takes them out of all
+  later tables of that user. The audit then needs a further protected
+  variable for persons who left the user's population, linked to the
+  write like *g*\ ₐ, and the population of the next release depends on
+  the agent's writes. The property tests would have to cover this case;
+* the rest of the design is unchanged; the rights check stays structural.
+
+This is one of the decisions at the end.
+
+.. _development_manual/anonymised_tokens/writable_leak:
+
+What the ``writable`` flag reveals
+----------------------------------
+
+The flag is computed from configuration, never from members, but it does
+reveal configuration: that a group is a mail forward target or allowed
+sender, grants rights, is named in some permission, or has ever been
+addressed by a message. Since messages are created over time, the moment
+a group turns ``writable: false`` tells the agent that a message to it was
+created around then. These are facts about how the section is organised,
+not counts of persons, but an internal group that stands for one person (a
+group named after its leader) makes "a message went to this group" a fact
+about that person's correspondence, without content or date beyond the
+day the flag changed. Hiding the flag would gain nothing, because the 403
+for a write to such a group says the same; the leak comes with having
+exclusions at all. For users without ``members.change_global_member`` it
+does not arise: all their flags are ``false``.
 
 Audit log
 =========
@@ -1578,16 +1808,45 @@ small populations and check:
   differ. The fixed case: a cell published at *k*, one of its members
   deleted, the cell is still served at its frozen value;
 * **the audit's system is feasible on the true counts.** For random
-  populations with persons in several groups and activities, empty join
-  and leave dates, deletions and corrections between releases, and random
-  ``add`` and ``remove`` writes, the true counts and true auxiliary terms
-  satisfy every identity the audit builds. A deliberately wrong identity
-  makes the audit fail closed (no release, 503);
+  populations and random ``add`` and ``remove`` writes, the true counts and
+  true auxiliary terms satisfy every identity and bound the audit builds.
+  The generator includes, as fixed cases and with raised probability:
+  persons in several groups and activities; members in no group, and a
+  ``remove`` of (Y, *a*) whose members had no other group; a person who
+  joined and left in the same year; a person who took part in one
+  excursion of a group and led another in the same quarter; a person who
+  passed and failed the same training category in the same year, and one
+  who passed one category and failed another; multi-group and margin
+  selections; empty join and leave dates; deletions and corrections
+  between releases. A deliberately wrong identity makes the audit fail
+  closed (the quarterly task halts for every user);
+* **the audit knows what the agent knows.** Independently of the audit's
+  code, the test models a small population per person: for every person
+  the set of cells, margins and selections they are in, at every
+  reference date. Every published count is then a sum of person-type
+  counts, so every constraint that holds for all populations is included
+  automatically. For every variable the test computes the feasible
+  interval in this exact model and asserts that the audit suppressed
+  whatever this model pins between 1 and *k* − 1. A bound missing from
+  the audit (such as "each cell ≤ its margin") fails here;
+* **the classification of dimensions is right.** For every table, the
+  test generates populations and checks that a dimension classified as
+  exclusive never puts one person in two cells; a non-exclusive dimension
+  that turns out to be exclusive is reported too, as wasted suppression;
+* **a halt does not depend on the data or the writes.** For random populations
+  *P* and *P'* whose published tables agree, the same random write
+  sequence leads to the same next release status (published or halted) in
+  both; with correct identities it is never halted;
+* **the quiet scenario is audited.** Fixed cases in which the general
+  system pins nothing but *c*\ ⁺ = *c*\ ⁻ = 0 would pin a cell of Y after
+  an ``add`` or a ``remove`` must be caught by the audit;
 * **auxiliary terms are protected.** Fixed cases in which a published
   margin and cells would pin a many-to-many overlap, a write overlap or a
   correction term to a value between 1 and *k* − 1 ("climbing 30, hiking
   20, ski touring suppressed, all activities 54"; one member deleted
-  between two years with exact flows) must be caught by the audit;
+  between two years with exact flows; "persons in no group" pinned by a
+  published age-band margin and published group cells; a multi-group
+  selection's overlap *s*\ ₐ) must be caught by the audit;
 * the residual-risk measurement described in
   :ref:`development_manual/anonymised_tokens/residual` (risk 1), including
   the routes that writes create by accumulating cells in a group over
@@ -1627,10 +1886,18 @@ small populations and check:
   answer does not change when such a member joins or leaves the cell.
 * The youth leader group, forward-target and allowed-sender groups of an
   ``EmailAddress``, groups with a granting ``PermissionGroup`` and groups
-  named in any permission's ``*_groups``, and groups in ``to_groups`` of an
-  unsent ``Message`` are ``writable: false`` in the catalogue and answered
-  403 for ``add`` and ``remove``, even for a superuser. Once the message is
-  sent, the group becomes writable again.
+  named in any permission's ``*_groups``, and groups in ``to_groups`` of any
+  ``Message``, sent or not, are ``writable: false`` in the catalogue and
+  answered 403 for ``add`` and ``remove``, even for a superuser.
+* A user without ``members.change_global_member`` sees every group as
+  ``writable: false`` and gets 403 for every write, including one to a
+  group in their ``change_groups``.
+* While the release of the last completed quarter is not served, every
+  write is answered 409 (``release_pending``), and ``whoami`` says so.
+* A cell that leaves the group out selects members in no group too.
+* Unconfirmed members are never selected, and no
+  ``notify_jugendleiters_about_confirmed_mail`` mail results from a
+  write.
 * The write selects members by today's group and by their age band on the
   cell's reference date: a member who changed age band since then is
   selected by the old band.
@@ -1745,10 +2012,11 @@ and that v1 includes the bulk membership writes; that question is closed.
    cell. The alternative is exact zeros with the audit carrying them as hard
    bounds, which suppresses more of their neighbours.
 5. **Flows:** ``member-flows`` publishes joined and left per age band and
-   year. With the correction term in the audit, the stock-and-flow identity
-   cannot pin the number of corrected records, but it costs some
-   suppression. The alternative is to publish ``joined`` only (no identity
-   at all), or no flows. Which one?
+   year (a person who joined and left in the same year is in both). With
+   the correction term in the audit, the stock-and-flow identity cannot
+   pin the number of corrected records, but it costs some suppression. The
+   alternative is to publish ``joined`` only (no identity at all), or no
+   flows. Which one?
 6. **Activity table form:** ``Freizeit.activity`` is many-to-many, so
    ``participation-activities`` counts a person in every activity of their
    excursions, and its "all activities" margin is smaller than the sum of
@@ -1756,23 +2024,29 @@ and that v1 includes the bulk membership writes; that question is closed.
    alternative is a *primary* activity per excursion (a new field), so that
    the cells partition the margin and the table counts each participation
    once. Which one?
-7. **Age bands:** under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
+7. **Role in** ``participation``: with two role cells per group, both of
+   which must reach *k*, almost every group's role row is suppressed in a
+   quarter (see the homogeneity rule), so the table gives in practice the
+   persons per group only. Keep the role dimension, or replace it by
+   participants per group and quarter plus youth leaders over all groups
+   per year?
+8. **Age bands:** under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
    over, or the LJP/SJR reporting bands? Are the tables in
    :ref:`development_manual/anonymised_tokens/tables` the statistics
    wanted, and is a waiting list by age band wanted later?
-8. **Gender "diverse":** merge with "unknown" in the gender dimension? A
+9. **Gender "diverse":** merge with "unknown" in the gender dimension? A
    section with few diverse members would otherwise always see that cell
    suppressed.
-9. **Membership history or latest quarter only:** two new models filled by
-   signals from every change, so that the group and status dimensions are
-   as of the reference date, with group and status figures only from the
-   day the history is deployed. The alternative is to publish the group
-   and status dimensions only for the latest completed quarter, with no
-   history and no past group figures. (Either way the history is worth
-   deploying early, since it can only start when it is deployed.)
-10. **Reference dates:** year ends of the last 10 years plus the last
+10. **Membership history or latest quarter only:** two new models filled by
+    signals from every change, so that the group and status dimensions are
+    as of the reference date, with group and status figures only from the
+    day the history is deployed. The alternative is to publish the group
+    and status dimensions only for the latest completed quarter, with no
+    history and no past group figures. (Either way the history is worth
+    deploying early, since it can only start when it is deployed.)
+11. **Reference dates:** year ends of the last 10 years plus the last
     completed quarter, nothing from the current quarter.
-11. **Writes:** group membership only, by cells of the ``members`` table
+12. **Writes:** group membership only, by cells of the ``members`` table
     (group × age band, age band taken on the table's reference date) that
     are published with at least *k* in the latest frozen release; no
     counts, no dry run, 20 per user and day; rights checked per group from
@@ -1780,29 +2054,43 @@ and that v1 includes the bulk membership writes; that question is closed.
     outcome is left out of v1, because it would cross those dimensions with
     group. Should one token be able to read tables and write (this design
     allows it)?
-12. **Small writes held for approval:** a valid write is always answered
+13. **Who can write:** as designed, only users with
+    ``members.change_global_member``, because every group a narrower right
+    covers is named in a permission and so excluded. The alternative is to
+    exclude only groups whose membership grants rights or routes mail, so
+    that, for example, a youth leader can let an agent fill their own group;
+    the cost is that writes then change what other accounts see and the
+    writing user's own population, which the audit must carry as another
+    protected variable. See
+    :ref:`who can write <development_manual/anonymised_tokens/writers>`.
+    Which one?
+14. **Small writes held for approval:** a valid write is always answered
     ``accepted`` and applied, even when it changes fewer than *k* members or
     none. The alternative is to hold such writes for the owner's approval
     in the frontend, with the same ``accepted`` answer to the agent. Which
     one?
-13. **Groups that are never write targets:** the youth leader group,
+15. **Groups that are never write targets:** the youth leader group,
     forward targets and allowed senders of mail addresses, groups whose
     ``PermissionGroup`` grants rights, groups named in any permission, and
-    groups addressed by a message that has not been sent yet. Are there
-    further side effects of ``Member.group`` that should exclude a group
-    too?
-14. **Internal group names** are hidden ("Gruppe <ID>") unless
+    groups addressed by any message, sent or not (a sent message can be
+    sent again). Writes select confirmed members only, which keeps the
+    leaders' notification about new registrations out of reach. The
+    ``writable`` flag (and the 403) reveal this configuration to the
+    agent, including roughly when a group was first addressed by a
+    message; is that acceptable? Are there further side effects of
+    ``Member.group`` that should exclude a group too?
+16. **Internal group names** are hidden ("Gruppe <ID>") unless
     ``show_website`` is set. Is that too strict, for example for internal
     groups the agent is meant to fill?
-15. **Refused-probe limit:** revoke a token after 50 refusals on other
+17. **Refused-probe limit:** revoke a token after 50 refusals on other
     routes in a day, and notify its owner?
-16. **Left out of v1, confirm:** sensitive attributes as dimensions
+18. **Left out of v1, confirm:** sensitive attributes as dimensions
     (swimming, climbing badges, photo consent, allergies), excursion names
     and places, finance and equipment aggregates, and anonymised tokens for
     OAuth applications (no ``anonymised`` OAuth scope).
-17. **Audit log:** 365 days, visible to superusers and to the token's
+19. **Audit log:** 365 days, visible to superusers and to the token's
     owner. Should owners get a weekly summary?
-18. **Data protection officer:** the tables are meant to be anonymous data
+20. **Data protection officer:** the tables are meant to be anonymous data
     outside the GDPR, but computing them is processing of personal data.
     Should the section's data protection officer review the design before
     rollout?
