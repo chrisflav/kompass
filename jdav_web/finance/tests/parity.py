@@ -76,7 +76,11 @@ from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import NewMemberOnList
 
-#: The section's numbers as a stock deployment has them.
+#: The section's numbers, as a stock deployment has them *except* for
+#: ``LJP_TAX``: that defaults to ``0`` (``settings/local.py``), not ``0.2``.
+#: The difference matters — with no tax the LJP's 90 % share lands on half
+#: cents, with ``0.2`` it never does — so the stock tax is compared on its own
+#: in :mod:`finance.tests.parity_extra` (``STOCK_PARAMETERS``).
 HEIDELBERG_PARAMETERS = {
     "ALLOWANCE_PER_DAY": 22,
     "MAX_NIGHT_COST": 11,
@@ -396,9 +400,12 @@ def build(scenario):
 #: Every difference this suite found between the old float arithmetic and the
 #: engine's ``Decimal``, as ``(parameters, scenario, figure): (before, after)``.
 #:
-#: There are none under :data:`HEIDELBERG_PARAMETERS`: a stock deployment's
-#: numbers (``22``, ``11``, ``0.15``, ``0.10``, ``10``, ``25``, ``0.2``) either
-#: are binary-exact or never land on a half cent, which is why nobody noticed.
+#: There are none under :data:`HEIDELBERG_PARAMETERS`: its numbers (``22``,
+#: ``11``, ``0.15``, ``0.10``, ``10``, ``25``, ``0.2``) either are binary-exact
+#: or never land on a half cent, which is why nobody noticed. The stock tax of
+#: ``0`` does land the LJP's 90 % share on one; the rules compute that share as
+#: the old code did, so there are none under it either
+#: (:mod:`finance.tests.parity_extra`).
 #: They are all under :data:`AWKWARD_PARAMETERS`, and they come in two shapes.
 #:
 #: **A half cent decided by the binary expansion** (cause one). The entries
