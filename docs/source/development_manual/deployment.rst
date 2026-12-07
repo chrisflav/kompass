@@ -470,6 +470,50 @@ To use a different group, change ``youth_leader_group`` and restart. If no group
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
 
+Upgrading from 2.0
+==================
+
+Release 2.1 replaces the finance calculations of 2.0 with the section's finance rules (see
+*Finance rules* under `Local configuration`_). For the stock configuration the figures stay the
+same, but check this against your own data **before** you upgrade the production instance:
+
+1. Make a backup of the production database.
+2. Restore it into a staging instance that runs the new release, and let its ``master``
+   container run ``migrate`` as usual.
+3. In the staging instance, run
+
+   .. code-block:: console
+
+      docker compose exec master python jdav_web/manage.py finance_upgrade_check
+
+   The command changes nothing. For every submitted and every paid statement it computes the
+   allowance, the subsidies, the organisation fee, the LJP contribution and the total twice: the
+   way 2.0 did, and the way the new release does. It also checks that at least one member holds
+   the permission to process submitted statements (``finance.process_statementsubmitted``). It
+   prints every difference it finds and exits with an error if there is any.
+
+4. Upgrade the production instance only if the command reports no problem. If you cannot use a
+   staging instance, run the command right after the upgrade, before anybody works with
+   Kompass, and restore the backup if it reports a problem.
+
+Who may confirm a statement
+---------------------------
+
+Since 2.1, confirming a submitted statement records a signature, and the finance rules decide
+whose signature counts. The reference rules ask for one signature from a **member** who holds
+``finance.process_statementsubmitted``, directly, through a group, or as a superuser. An
+account without a linked member counts as a signature only if at least one member holds the
+permission. If no member holds it, for example because the treasurers use administrator
+accounts without a member record, nobody can confirm a statement, and Kompass says so when
+somebody tries. ``finance_upgrade_check`` reports this case. To fix it, link a member to the
+treasurers' accounts, or give the permission to a member's account. The account that
+``ensuresuperuser`` creates on a new installation already has a member.
+
+Kompass does not count an administrator without a member record as a signer on its own. The
+rules name the people who may sign, and a step with nobody left to sign stays closed. Otherwise
+a rule that excludes everyone, for example "nobody who is paid by this statement", would let
+anybody sign instead.
+
 Forwarding addresses and usernames
 ==================================
 

@@ -960,11 +960,45 @@ class Statement(CommonModel):
         Heidelberg, which asks for exactly one from the finance department,
         this is behaviourally what it always was.
         """
-        if not self.submitted:
-            return False
-        if not self.validity == Statement.VALID:
+        if self.confirm_refusal() is not None:
             return False
         return self.approve(confirmer, user=user)
+
+    def confirm_refusal(self):
+        """Why :meth:`confirm` would not go ahead, in words, or ``None``.
+
+        ``None`` does not promise a payout: under rules that ask for more than
+        one signature, a confirm records one and the statement waits for the
+        rest. What this rules out is a confirm that *cannot* get anywhere.
+
+        The last refusal is the one that is new since 2.0: a step that nobody
+        may sign. The signers the rules name are **members**, so a step for
+        "whoever may process submitted statements" is empty when every account
+        holding that permission is an administrator without a member record —
+        and an empty step is closed rather than open to anybody
+        (:attr:`~finance.engine.approval.ConstraintState.unsatisfiable`), which
+        is what keeps a forbid that excluded everyone from meaning "anyone will
+        do". Saying so beats the generic "not ready" the caller would otherwise
+        have to fall back on.
+        """
+        if not self.submitted or self.confirmed:
+            return _("Only submitted, unconfirmed statements can be confirmed.")
+        if not self.validity == Statement.VALID:
+            return self.validity_display
+        for state in self.live_approval_states:
+            if not state.open or not state.unsatisfiable:
+                continue
+            if state.error:
+                return _(
+                    "The section's rules could not say who may sign the approval step "
+                    "%(name)s, so the statement cannot be confirmed."
+                ) % {"name": state.name}
+            return _(
+                "Nobody may sign the approval step %(name)s: no member holds the permission "
+                "to sign it, or the section's rules exclude everybody who does. Signers have to "
+                "be members, so an administrator account needs a linked member record."
+            ) % {"name": state.name}
+        return None
 
     def generate_transactions(self):
         """Book one transaction per member a transfer touches.
