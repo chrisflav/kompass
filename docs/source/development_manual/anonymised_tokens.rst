@@ -9,7 +9,8 @@ Anonymised access tokens (for agents)
    This is a design for review, not a description of what is implemented.
    Nothing here exists in the code yet. The implementation follows once the
    maintainer has agreed to the design and answered the
-   :ref:`open questions <development_manual/anonymised_tokens/open_questions>`.
+   :ref:`decisions <development_manual/anonymised_tokens/open_questions>`
+   listed at the end.
 
 Kompass should support personal access tokens that an agent (an LLM-based
 assistant, a script run by one, or a hosted service) can use without seeing
@@ -33,15 +34,24 @@ Summary
   every bearer-token path already goes through. Routes have to opt in; they
   do not opt out.
 * The only routes that accept such a token live under a new prefix,
-  ``/api/anon/``. They are built for this purpose: a catalogue of
+  ``/api/anonymised/``. They are built for this purpose: a catalogue of
   non-personal entities, statistics tables with fixed dimensions, and bulk
   membership changes by filter. **No response contains a record about a single
   person.** That includes pseudonymous records, so person IDs, pseudonymous or
-  not, are never returned.
-* Statistics are protected by a minimum cell size *k* (5 by default, never
-  below 3), secondary suppression, coarse dimensions only (age bands, years
-  or quarters, groups, categories), and a fixed set of dimensions per table
-  instead of free filters.
+  not, are never returned. The prefix says "anonymised" in full, because in
+  this codebase "anon" already means *unauthenticated*
+  (``API_ANON_THROTTLE_RATE``, ``AnonRateThrottle``).
+* Statistics come from a **fixed, small set of tables** with fixed dimensions,
+  computed for a **fixed, coarse set of reference dates**. Every published
+  count is protected by a minimum cell size *k* (5 by default, never below
+  3) **and** by cell-key perturbation, which is on by default and cannot be
+  switched off. No count the agent can see or derive is exact, so differencing
+  two answers never yields an exact count below *k*. Cells that would disclose
+  an outcome for a whole group (for example "all participants failed") are
+  suppressed.
+* Bulk writes by filter report **no counts at all**. Their filters are
+  limited to cells of the published tables, there is no ``dry_run``, and
+  "too few" and "outside your rights" give the same answer.
 * Every field of every model is classified (direct identifier,
   quasi-identifier, sensitive, or safe) in a registry. Tests fail if a model
   field is not classified, if an anonymised route exposes a schema property
@@ -86,8 +96,12 @@ Out of scope
   the owner can see; it never grants anything the owner lacks.
 * Database or server compromise, and anyone holding a full (non-anonymised)
   token.
-* Facts that are public anyway, such as group names, training times and
-  public posts on the section's website.
+* Facts that are public anyway, such as the names and training times of the
+  groups shown on the section's website and public posts there. Only groups
+  with ``show_website`` are public, and only the details whose
+  ``show_website_…`` flag is set. Internal groups (a board, a parents'
+  committee, a group named after its leader) are **not** public, and their
+  names are treated as identifying (see the catalogue below).
 
 What "not identifying" means here
 ---------------------------------
@@ -102,16 +116,28 @@ other file, free text written about or by a person, or a database key of a
 person or account. No response contains a row about a single person, so
 attributes cannot be linked into a quasi-identifier.
 
-**Disclosure control for aggregates (enforced by policy and tests).** Counts
-are only published for cells with at least *k* persons. Dimensions are coarse
-and come from a fixed list. Tables are suppressed consistently, so that a
-suppressed cell cannot be recovered from the margins of the same table. This
-is the standard approach of official statistics. It makes re-identification
-impractical, but it is not a mathematical guarantee against every possible
-combination of queries (see
-:ref:`development_manual/anonymised_tokens/residual`). Only differential
-privacy would give such a guarantee. Whether that is worth its cost is an
-open question.
+**Guarantee for aggregates (enforced by construction and by tests).** No
+sequence of calls, however long and however combined, lets the agent compute
+an *exact* number of persons between 1 and *k* − 1. This is what the
+differencing attacks in the literature need ("matched(A) − matched(B) = 1,
+so exactly one person is in A but not B"), and it is what this design rules
+out:
+
+* every published count of persons is either 0 (a true zero), suppressed, or
+  a perturbed value ≥ *k* whose deviation from the truth the agent cannot
+  know (see :ref:`development_manual/anonymised_tokens/sdc`);
+* the perturbation is a deterministic function of *which* persons are in a
+  cell, so asking the same question again gives the same answer and cannot be
+  averaged away;
+* writes report no counts, so they cannot be used as an exact counting
+  oracle.
+
+What this guarantee does **not** give is a formal bound on what an agent can
+learn *probabilistically*: from many perturbed tables it may still conclude
+that a combination is "probably small". This, and how it is bounded, is set
+out in :ref:`development_manual/anonymised_tokens/residual`. Only
+differential privacy gives a formal bound there. It is presented as an
+alternative, not as the recommendation for v1.
 
 
 Token and scope model
@@ -127,14 +153,14 @@ Data model
    anonymised = models.BooleanField(_("anonymised"), default=False)
 
 This field is the source of truth. The access token's ``scope`` string also
-gets ``anon`` (``"anon read"`` or ``"anon read write"``), so the property is
+gets ``anonymised`` (``"anonymised read"`` or ``"anonymised read write"``), so the property is
 visible wherever the toolkit shows scopes. But the check reads the personal
 token row, which ``user_for_token`` already loads with ``select_related``.
 Tokens issued to OAuth applications have no such row and are never
-anonymised. They keep working as they do now. ``anon`` is **not** added to
+anonymised. They keep working as they do now. ``anonymised`` is **not** added to
 ``OAUTH2_PROVIDER["SCOPES"]``, so no OAuth client can request it through
 ``/o/authorize/``. Whether third-party applications should get anonymised
-tokens through OAuth later is an open question.
+tokens through OAuth later is one of the decisions at the end.
 
 ``anonymised`` is independent of ``read_only``:
 
@@ -172,7 +198,17 @@ only count the rows the user could *list*, using the same
 needs the same permissions it would need from the frontend
 (``members.may_change_member_group`` and ``change_obj_member`` for every
 affected member). If any affected member is outside the user's rights, the
-whole write is refused, and the refusal does not say which member caused it.
+whole write is refused. The refusal says neither which member caused it nor
+*that* rights were the reason: it is the same answer as for a write that
+matches too few members (see
+:ref:`development_manual/anonymised_tokens/writes`).
+
+Statistics computed over the user's rights are a different population for
+different users. Two users' agents could difference their answers, but that
+needs two accounts acting together, which is out of scope like the owner
+themselves. One user's tokens all see the same population, and the
+perturbation keys do not depend on the token, so creating a second token
+gains nothing.
 
 
 Central enforcement point
@@ -196,7 +232,7 @@ happens in authentication, where all bearer tokens already pass through.
    explicitly.
 3. A new auth class, ``AnonymisedBearer`` (a subclass of ``OAuth2Bearer``),
    passes ``allow_anonymised=True`` and sets ``request.anonymised``. It is
-   attached **only** to the new router mounted at ``/api/anon/``. It accepts
+   attached **only** to the new router mounted at ``/api/anonymised/``. It accepts
    both anonymised and full tokens, so the frontend can show the same
    statistics. The anonymisation rules apply to every caller of these
    routes, whatever kind of token they use.
@@ -234,15 +270,15 @@ three reasons:
   closed and fully classified.
 
 The new routes **fail closed**. A route is unreachable until it is added to
-the ``/api/anon/`` router, and its response schema has to pass the
+the ``/api/anonymised/`` router, and its response schema has to pass the
 classification test before it can be added.
 
 
 The allowlist
 =============
 
-Allowed: the ``/api/anon/`` router
-----------------------------------
+Allowed: the ``/api/anonymised/`` router
+----------------------------------------
 
 .. list-table::
    :widths: 35 65
@@ -250,49 +286,42 @@ Allowed: the ``/api/anon/`` router
 
    * - Operation
      - Justification
-   * - ``GET /api/anon/whoami``
-     - The token's name, *k*, whether it may write, and the dimensions on
-       offer. It does **not** include the username or the member.
-   * - ``GET /api/anon/catalogue``
-     - Non-personal entities the user may list, with their real IDs: groups
-       (name, year range, weekday, times, and number of members and leaders
-       only if ≥ *k*), activity categories, training categories, and
-       excursions (ID, start month, duration in days, groups, tour type,
-       approach, difficulty, activities), plus the static choice
-       vocabularies. It never includes leaders' names, contact email
-       addresses, registration passwords, excursion names, places or
-       descriptions.
-   * - ``GET /api/anon/stats/members``
-     - A table of member counts on a reference date, over at most three
-       dimensions: group, age band, gender, membership year, active, and
-       status (member / waiting list).
-   * - ``GET /api/anon/stats/participation``
-     - Excursion participation over time: participant-days, participations
-       and distinct participants per month, quarter or year. Dimensions:
-       group, activity, tour type, difficulty, age band, gender, and role
-       (participant / youth leader).
-   * - ``GET /api/anon/stats/klettertreff``
-     - Klettertreff attendance per group and period.
-   * - ``GET /api/anon/stats/trainings``
-     - Trainings per category, year and outcome (participated / passed).
-   * - ``GET /api/anon/stats/waiting-list``
-     - Waiting-list length and waiting time in bands per year of application
-       and age band.
-   * - ``POST /api/anon/members/membership``
+   * - ``GET /api/anonymised/whoami``
+     - The token's name, *k*, whether it may write, the tables on offer and
+       their reference dates. It does **not** include the username or the
+       member.
+   * - ``GET /api/anonymised/catalogue``
+     - Non-personal entities the user may list, with their real IDs: groups,
+       activity categories, training categories, and excursions (ID, start
+       month, duration in days, groups, tour type, approach, difficulty,
+       activities), plus the static choice vocabularies. A group's name is
+       included only if ``show_website`` is set, and its year range, weekday
+       and times only if the matching ``show_website_…`` flag is set. Every
+       other group is listed as "Gruppe <ID>". The catalogue contains no
+       counts (counts come only from the tables, with their protection), and
+       never leaders' names, contact email addresses, registration
+       passwords, excursion names, places or descriptions.
+   * - ``GET /api/anonymised/tables/{name}?reference=…``
+     - One of the fixed statistics tables (see
+       :ref:`development_manual/anonymised_tokens/tables`) for one of its
+       fixed reference dates or periods. The agent chooses the table and the
+       date from the lists in ``whoami``. It cannot choose dimensions or
+       filters.
+   * - ``POST /api/anonymised/members/membership``
      - A bulk add or remove of group membership by filter (see
        :ref:`below <development_manual/anonymised_tokens/writes>`). Only
        with a token that is not read-only.
 
 The static choice vocabularies (``GET /api/members/enums``,
 ``/api/members/activities/enums``) contain no personal data. They are not
-opened on their original paths. Instead, ``/api/anon/catalogue`` includes
+opened on their original paths. Instead, ``/api/anonymised/catalogue`` includes
 them, so the exception lives in one router.
 
 Denied: everything else
 -----------------------
 
 The following is listed so the reasoning can be reviewed. The mechanism does
-not need it, because whatever is not on the ``/api/anon/`` router is refused.
+not need it, because whatever is not on the ``/api/anonymised/`` router is refused.
 
 * **Detail and list views of persons**: ``/api/members/…``,
   registrations, waiters, participants, emergency contacts, trainings,
@@ -309,7 +338,7 @@ not need it, because whatever is not on the ``/api/anon/`` router is refused.
   reach members directly.
 * **Finance**: statements, bills and transactions refer to persons (who
   paid, IBAN, refunds). Aggregate costs per excursion might come later (see
-  open questions).
+  the decisions at the end).
 * **Equipment**: loans, reservations and deficits refer to persons. Inventory
   counts might come later.
 * **Free text of any kind**: comments, approval comments, descriptions,
@@ -373,11 +402,11 @@ Each model field gets one of four classes in the registry
      - quasi
      - age band on the table's reference date: under 10, 10–11, 12–13,
        14–15, 16–17, 18–26, 27 and over (the bands follow the JDAV age
-       limits; see open questions)
+       limits; see the decisions at the end)
    * - gender
      - quasi
-     - dimension. Small categories are protected by *k* (see the open
-       question on merging "diverse")
+     - dimension. Small categories are protected by *k* (see the decision
+       on merging "diverse")
    * - join date, leave date, created, application date
      - quasi
      - year, or quarter for time series
@@ -398,7 +427,7 @@ Each model field gets one of four classes in the registry
      - dropped, and not aggregated
    * - swimming badge, climbing badge, alpine experience
      - sensitive
-     - dropped (free text or rare; see open questions)
+     - dropped (free text or rare; see the decisions at the end)
    * - ``photos_may_be_taken``, ``has_key``, free gym ticket, good conduct
        certificate date
      - sensitive
@@ -417,9 +446,16 @@ Each model field gets one of four classes in the registry
        kilometres
      - safe
      - as is
-   * - group name, year range, weekday, times, ``show_website…`` flags
+   * - group name, year range, weekday, times
+     - direct, or safe if public
+     - output only if the group's ``show_website`` flag (and, for year range,
+       weekday and times, the matching ``show_website_…`` flag) is set.
+       Otherwise the group appears as "Gruppe <ID>". The registry records
+       this as a conditional class, and the canary test seeds an internal
+       group whose name is a canary.
+   * - ``show_website…`` flags, group ID
      - safe
-     - as is (public on the website)
+     - as is
    * - group contact email, registration password
      - direct
      - dropped
@@ -436,11 +472,13 @@ Rules that apply across the board:
   is still personal data (Recital 26), so pseudonyms would not achieve the
   goal. Without per-person rows there is nothing for a pseudonym to label
   anyway.
-* **The reference date is coarse.** The member table's reference date and the
-  bounds of a participation time series must fall on the end of a quarter or
-  month. Otherwise counts on two consecutive days would reveal who joined,
-  left or had a birthday on a given day.
-* **Error messages must not echo data.** The ``/api/anon/`` router gets its
+* **Reference dates are fixed, coarse and bounded.** The agent cannot pass an
+  arbitrary date. Stock tables exist only for the fixed reference dates
+  listed in :ref:`development_manual/anonymised_tokens/tables`, and time
+  series only for whole quarters or years within the same bounds. Otherwise
+  counts on two consecutive days would reveal who joined, left or had a
+  birthday on a given day.
+* **Error messages must not echo data.** The ``/api/anonymised/`` router gets its
   own exception handlers. A 404 or 422 names the parameter, never a value
   from the database.
 
@@ -450,73 +488,251 @@ Rules that apply across the board:
 Statistical disclosure control
 ==============================
 
+This section commits v1 to one design. The alternatives considered, and why
+this one is recommended, follow in
+:ref:`development_manual/anonymised_tokens/options`.
+
+.. _development_manual/anonymised_tokens/tables:
+
+A fixed set of tables
+---------------------
+
+The agent does not compose queries. It picks one of a few tables, each with
+fixed dimensions, and one of that table's fixed reference dates or periods.
+This keeps the number of published numbers small and known in advance, so
+the combinations an agent can form can be listed and tested.
+
+.. list-table::
+   :widths: 22 43 35
+   :header-rows: 1
+
+   * - Table
+     - Dimensions (all margins and the grand total included)
+     - Reference
+   * - ``members``
+     - group × age band × gender; counts of members
+     - stock on a reference date
+   * - ``member-status``
+     - status (active member / inactive member / waiting list) × age band
+     - stock on a reference date
+   * - ``member-flows``
+     - flow (joined / left) × age band; counts of persons
+     - per completed year
+   * - ``participation``
+     - group × role (participant / youth leader); participations, distinct
+       participants, participant-days
+     - per completed quarter
+   * - ``participation-activities``
+     - activity × age band; distinct participants
+     - per completed year
+   * - ``klettertreff``
+     - group; attendances, distinct attendees
+     - per completed quarter
+   * - ``trainings``
+     - training category × outcome (passed / not passed); distinct persons
+     - per completed year
+   * - ``waiting-list``
+     - year of application × waiting time band (still waiting, under 1 year,
+       1–2 years, over 2 years)
+     - stock on a reference date
+
+Gender appears in one table only, and no table has more than three
+dimensions. Adding a table, or a dimension to a table, is a design change
+that needs the maintainer's review, and the property test below has to pass
+for the extended set.
+
+**Reference dates are fixed and bounded.** Stock tables exist for 31 December
+of each of the last ``API_ANONYMISED_HISTORY_YEARS`` years (default 10) and for
+the end of the last completed quarter. Flow and time-series tables exist for
+completed years and quarters in the same range. There is no "year to date"
+and no free date. Data from the current, unfinished quarter is never
+published, which also means that the effect of a write cannot be seen in any
+table before the quarter has ended.
+
+The tables are computed on request over the persons the user may list, so a
+user's rights still bound them. Computing them on request rather than
+freezing them is safe because of the perturbation below: when a past table
+changes (because a member was deleted or a birth date corrected), the
+affected cells get fresh noise rather than an exact difference.
+
 Minimum cell size
 -----------------
 
-* ``API_ANON_MIN_CELL_SIZE`` (*k*) defaults to 5. Values below 3 are refused
-  at startup by a system check (as in ``logindata.checks``).
+* ``API_ANONYMISED_MIN_CELL_SIZE`` (*k*) defaults to 5. Values below 3 are
+  refused at startup by a system check (as in ``logindata.checks``).
 * A cell that counts between 1 and *k* − 1 *persons* is published as
   ``{"count": null, "suppressed": true}``. The threshold applies to distinct
-  persons, not events. A table of "participations per month" suppresses a
-  cell to which fewer than *k* distinct persons contribute, even if it has
-  more participations.
-* Zero cells are published as 0 (see the open question on homogeneity).
-* Sums and averages (participant-days, waiting time) are only published for
-  cells that pass the threshold. Averages are rounded to whole days, and no
-  minimum or maximum is ever published. An extreme value belongs to a single
-  person.
+  persons, not events. A cell of "participations per quarter" is suppressed if
+  fewer than *k* distinct persons contribute, even if it has more
+  participations.
+* Sums and averages (participations, participant-days, waiting time) are only
+  published for cells with at least *k* distinct persons, and are perturbed as
+  described below. Averages are computed from perturbed values and rounded.
+  No minimum or maximum is ever published. An extreme value belongs to a
+  single person.
 
-Secondary suppression
----------------------
+Cell-key perturbation (on by default, cannot be switched off)
+-------------------------------------------------------------
 
-Each table comes with its margins: totals per dimension value and a grand
-total. If exactly one cell in a row, column or other margin is suppressed,
-it could be recovered by subtracting the others from the margin. So the next
-smallest non-zero cell in that margin is suppressed as well. This is repeated
-until no margin has exactly one suppressed cell. Margins themselves follow
-the same rules.
+This is the method of the Australian Bureau of Statistics' TableBuilder and
+of the 2021 census in England and Wales.
 
-Fixed dimensions instead of free filters
-----------------------------------------
+* Every ``Member`` and ``MemberWaitingList`` row gets a ``disclosure_key``: a
+  random integer drawn once when the row is created, never changed, never
+  output (class ``direct`` in the registry).
+* The *cell key* of a cell is the sum of the disclosure keys of the distinct
+  persons in it, modulo 2³². It depends on *which* persons are in the cell,
+  not on who asks, when, or with which token.
+* A cell with *n* ≥ *k* persons is published as *n* + *e*, where *e* is an
+  integer between −*D* and +*D*, looked up from the cell key in a fixed
+  perturbation table. The table is built so that *e* has mean 0 and
+  *n* + *e* never drops below *k*. *D* is ``API_ANONYMISED_PERTURBATION``
+  (default 2). A system check refuses *D* < 1, so it cannot be switched off.
+* Zero cells stay 0, and cells of 1 to *k* − 1 are suppressed, as above.
+* Sums are perturbed by a relative amount looked up from the same cell key
+  (default up to ±10 %) and rounded.
+* Margins and totals are perturbed on their own, from their own cell keys.
+  They do **not** add up exactly to the published cells. ``whoami`` and the
+  API documentation say so. A table whose margins add up exactly would let
+  the agent solve for the hidden values.
 
-The agent chooses *which* table to get (at most three dimensions from the
-endpoint's list), but it cannot write arbitrary filters. "Members in J1 born
-in March 2011 whose name starts with K" cannot even be expressed. This keeps
-the number of tables small, so they can be reasoned about.
+Why this meets the guarantee:
+
+* Asking the same question twice gives the same answer, because the same
+  persons give the same cell key. Repeating a query and averaging gains
+  nothing.
+* Two cells that differ by one person have unrelated cell keys, so their
+  noise is independent. Their difference is the true difference plus the
+  difference of two unknown values in [−*D*, *D*]. With *D* = 2, a true
+  difference of 1 is indistinguishable from any value between −3 and 5. The
+  classic tracker attack ("matched(A) − matched(B) = 1") yields no exact
+  count, whether A and B come from two tables, two margins, two reference
+  dates or before and after a write.
+* For the same reason, secondary suppression is not needed. A suppressed
+  cell can only be estimated from margins with the noise of all the cells
+  involved.
+
+Homogeneous cells
+-----------------
+
+Some dimensions describe an *outcome* rather than a population: training
+outcome, status, and role. If all persons in a row (one combination of the
+other dimensions) fall into one outcome, the table discloses that outcome
+for every one of them. "Training X in 2025: passed 0, not passed 6" tells
+anyone who knows a participant that this person failed.
+
+So for outcome dimensions: a row is broken down by outcome only if at least
+two outcome categories have *k* or more persons each. Otherwise only the
+row's total is published, and its outcome cells are marked suppressed. Zero
+cells of population dimensions (group, age band, gender, period) are
+published as 0. "No 14–15-year-olds in J1" says nothing about a person that
+is not already known to anyone who knows that person's group and age.
+
+.. _development_manual/anonymised_tokens/throttle:
 
 Rate limits
 -----------
 
-The ``/api/anon/`` router gets its own, stricter throttle per token,
-``API_ANON_THROTTLE_RATE`` (default ``120/hour``). This limits how fast a
-manipulated agent can probe.
+The ``/api/anonymised/`` router gets its own, stricter throttle,
+``API_ANONYMISED_THROTTLE_RATE`` (default ``120/hour``), and writes a
+separate one, ``API_ANONYMISED_WRITE_RATE`` (default ``20/day``). Both are
+keyed on the **user**, not on the token, with a throttle class of our own
+whose cache key is the user's ID. All anonymised tokens of one user share
+one budget, so creating more tokens does not buy more queries. Refused
+writes count against the write budget like applied ones.
+
+Rate limits are a backstop, not part of the guarantee. The guarantee comes
+from the perturbation and holds however many queries are made.
 
 .. _development_manual/anonymised_tokens/residual:
 
-Residual risk: combining queries
---------------------------------
+Residual risk
+-------------
 
-*k* and suppression protect each table on its own. An agent can still
-combine tables it fetched separately (for example ``group × age band`` and
-``group × gender``) or the same table at different reference dates. In rare
-cases this narrows a cell below *k*. Fixed dimensions, coarse reference dates
-and secondary suppression make this hard, but not impossible. Three ways to
-close the gap further, in increasing cost:
+Stated plainly, what remains with this design:
 
-1. **Rounding.** Publish every count rounded to a multiple of 5 (or apply
-   ONS-style cell-key perturbation). Differences between tables then carry an
-   uncertainty of several persons. This is cheap, but it makes small groups'
-   numbers less useful.
-2. **Precomputed tables.** Compute a fixed set of tables per reference date
-   once, with linked suppression across all of them, and serve only those.
-3. **Differential privacy.** Use a per-token privacy budget, with each answer
-   drawing down the budget and adding calibrated noise. This is the only
-   approach with a formal guarantee, but it costs accuracy and needs careful
-   implementation.
+1. **Probabilistic inference.** The guarantee is that no count below *k* can
+   be determined *exactly*. An agent can still form estimates. If the same
+   quantity can be computed along several routes (for example the members of
+   a group from the ``members`` table summed over age bands, and summed over
+   genders), each route has independent noise, and averaging them narrows
+   the estimate. The fixed set of tables limits the number of routes to a
+   handful per quantity. The property test reports how narrow the best
+   estimate of a single person's attributes gets for the test population,
+   and fails if any route yields an exact count.
+2. **The suppression pattern.** That a cell is suppressed tells the agent it
+   holds between 1 and *k* − 1 persons. This is the accepted cost of any
+   threshold.
+3. **Group disclosure.** Aggregates of *k* or more still say something about
+   everyone in them ("most of J2 attend in winter"). That is the purpose of
+   statistics. The homogeneity rule removes the cases where the statement is
+   certain for every member of the group.
+4. **Knowledge the agent brings along.** If the operator tells the agent
+   "Anna is the only diverse member of J1", the tables do not add to that,
+   since gender is suppressed or perturbed in small cells. But the owner of
+   the token can always hand the agent personal data themselves. That is out
+   of scope (see the threat model).
+5. **Bugs.** The tests below exist so that a future change cannot quietly
+   break the rules above.
 
-The proposal for v1 is *k* plus secondary suppression plus fixed dimensions.
-Rounding is optional, behind a setting, and the maintainer decides whether to
-enable it by default.
+.. _development_manual/anonymised_tokens/options:
+
+Options for the guarantee, and the recommendation
+-------------------------------------------------
+
+The first draft of this design relied on *k* and secondary suppression per
+table, with rounding off by default. That does not meet the requirement:
+with free choices of up to three dimensions and many reference dates, an
+agent can routinely difference one table against another, or one date
+against the next, and obtain exact small counts. Three designs do meet it.
+
+.. list-table::
+   :widths: 18 27 27 28
+   :header-rows: 1
+
+   * -
+     - A. Linked suppression, exact counts
+     - **B. Perturbation (recommended)**
+     - C. Differential privacy
+   * - How
+     - Fixed tables, fixed dates. Secondary suppression is solved jointly
+       across *all* tables and *all* reference dates ever published, with
+       an LP audit proving every suppressed cell has a wide enough feasible
+       interval.
+     - Fixed tables, fixed dates, *k*, cell-key perturbation with
+       *D* = 2, homogeneity rule (this section).
+     - Laplace or Gaussian noise calibrated to a per-user privacy budget ε,
+       drawn down by every query.
+   * - Guarantee
+     - No exact count below *k*, *provided* the published releases are
+       frozen and every new release is audited against all earlier ones.
+     - No exact count below *k*, by construction. Probabilistic inference
+       is bounded only informally (residual risk 1).
+     - Formal: bounded influence of any single person on everything the
+       agent sees.
+   * - Accuracy
+     - Exact where published, but much suppression in a section of a few
+       hundred members.
+     - Every count off by up to ±2, tables do not add up exactly.
+     - Noise grows with the number of queries. At section scale, small
+       groups' figures become unusable, and the budget runs out.
+   * - Cost
+     - High: an LP solver (new dependency), frozen per-user releases (each
+       user's rights give a different population), and a conflict with
+       deletion under GDPR (a frozen release still counts a deleted member;
+       recomputing it breaks the audit).
+     - Low: a key per person, a lookup table, a pure function. No state
+       besides the keys.
+     - High: budget accounting per user, careful implementation (floating
+       point attacks on naive Laplace sampling), and explaining a budget
+       to users.
+
+**Recommendation: B for v1.** It is the only option that gives the
+"no exact small count" guarantee without frozen releases or a privacy
+budget, and its cost for the agent is a known, small inaccuracy. If the
+maintainer wants a formal guarantee, C can replace the perturbation function
+later without changing the routes, the tables or the tests of the hard
+guarantee.
 
 
 .. _development_manual/anonymised_tokens/writes:
@@ -524,33 +740,50 @@ enable it by default.
 Writes by filter
 ================
 
-``POST /api/anon/members/membership``:
+``POST /api/anonymised/members/membership``:
 
 .. code-block:: json
 
    {
      "operation": "add",
      "group_id": 12,
-     "filter": {"groups": [3, 4], "age_bands": ["14-15", "16-17"], "active": true},
-     "dry_run": true
+     "filter": {
+       "table": "members",
+       "cells": [
+         {"group": 3, "age_band": "14-15"},
+         {"group": 3, "age_band": "16-17"}
+       ]
+     }
    }
 
-* ``filter`` uses the same vocabulary as the statistics dimensions: groups,
-  age bands, gender, status, ``active``, membership year, and training
-  category with outcome. Within a key, values are OR-ed. Different keys are
-  AND-ed. Negation is not supported.
-* The matched set is computed over the members the user may list and change.
-  If any matched member is outside ``change_obj_member``, the write is
-  refused as a whole.
-* If the number of members matched **and** the number actually changed (for
-  ``add``: matched minus those already in the group) are both at least *k*,
-  the change is applied in a single transaction and the answer is
-  ``{"status": "applied", "matched": 37, "changed": 12}``. Otherwise nothing
-  changes and the answer is ``{"status": "refused", "reason": "too_few"}``.
-  This tells the agent only that a cell has fewer than *k* members, which the
-  statistics say anyway.
-* ``dry_run`` reports the same answer without changing anything, so the agent
-  can check what a write would do.
+An earlier draft answered with ``matched`` and ``changed`` counts and offered
+a ``dry_run``. Exact counts over free AND/OR filters are a tracker: the
+difference of matched(group 3, age 14–17) and matched(group 3, age 16–17) is
+an exact count, and adding gender narrows it to one person. The write
+endpoint is therefore built so that it tells the agent nothing that the
+tables do not already tell it:
+
+* **The filter is a union of cells of one published table**, evaluated on
+  today's data. In v1 the tables ``members`` (group, age band, gender) and
+  ``member-status`` (status, age band) can be used. A cell names one value
+  for *every* dimension of its table, or leaves a dimension out to mean all
+  its values. There are no free filters, no negation, and no other
+  dimensions. The agent knows the (perturbed) size of each cell it selects
+  from the table, so the filter needs no counting of its own.
+* **No counts in the answer.** The answer is ``{"status": "applied"}`` or
+  ``{"status": "refused"}``. Nothing else, not even a reason.
+* **One refusal for every reason that concerns persons.** The write is
+  refused, with the same body and status code, when fewer than *k* members
+  match, when fewer than *k* would change (for ``add``: matched members not
+  yet in the group; for ``remove``: matched members in the group), or when
+  any matched member or the target group is outside the user's change
+  rights. The agent cannot tell "too few" from "not allowed". Errors that
+  concern only the request (unknown table, malformed cell, unknown group ID)
+  are 422, because they depend on nothing about persons.
+* **No dry run.** A dry run would be an unlimited, side-effect-free threshold
+  oracle. The agent plans with the tables instead.
+* **Rate limited per user** (``API_ANONYMISED_WRITE_RATE``, default
+  ``20/day``), counting refused writes too.
 * The response never lists members, not even pseudonymously.
 * The target group must already exist. Anonymised tokens cannot create or
   edit groups. If they could, an agent could build ever-finer partitions of
@@ -558,15 +791,20 @@ Writes by filter
 * Changing membership must not cause anything the agent could observe outside
   Kompass. In particular, it must not send email to the members concerned.
   The implementation has to check the signals on ``Member.group`` and the
-  mailing lists derived from groups (see open questions).
+  mailing lists derived from groups (see the decisions below).
 * The audit log records the exact member IDs that were added or removed, so
   a write can be undone from the frontend.
 
-Combining writes with statistics is the strongest version of the
-combination attack. An agent could move a small, carefully filtered set into
-a group of its own and then count that group. The rule that "changed ≥ *k*"
-and the ban on creating groups address this. Whether one token should be
-able to both read statistics and write at all is an open question.
+What the write still reveals is one bit: whether the selected cells hold at
+least *k* members who would change. The tables already show which cells are
+at least *k* (with noise), and the agent knows no exact count to which it
+could add or subtract a known amount, so this bit cannot be turned into an
+exact small count. Writes and statistics combined are covered by the same
+argument. A write's effect appears only in tables for the next completed
+quarter, and then with perturbation, so "move a small set into a group and
+count the group" yields no exact count either. For the same reason, one
+token may both read statistics and write in this design. Whether to separate
+them anyway is left to the maintainer.
 
 
 Audit log
@@ -585,9 +823,13 @@ A new model, ``logindata.AnonymisedAccessLog``:
    * - ``time``
      - when the request was made
    * - ``method``, ``route``
-     - the operation, as in the router (``GET /api/anon/stats/members``)
+     - the operation, as in the router
+       (``GET /api/anonymised/tables/{name}``)
    * - ``parameters``
-     - JSON: dimensions, filter, reference date, ``dry_run``
+     - JSON: table, reference date, write filter
+   * - ``count``
+     - how many requests this row stands for (1, except for aggregated
+       refusals, see below)
    * - ``status``
      - HTTP status, and ``applied`` or ``refused`` for writes
    * - ``cells``, ``suppressed``
@@ -595,14 +837,41 @@ A new model, ``logindata.AnonymisedAccessLog``:
    * - ``affected``
      - JSON list of member IDs changed by a write (server side only)
 
-* Rows are written by the ``AnonymisedBearer`` path (one per request,
-  including refused ones) and by the write endpoint (``affected``).
-* Every request reaches the log, including those refused with
-  ``anonymised_token`` on other routes. A rejected attempt by an agent to
-  reach a detail view is worth seeing.
+Where rows are written:
+
+* Authentication only *marks* the request. ``user_for_token`` sets
+  ``request.anonymised_audit`` (token, user, refused or not) whenever it sees
+  an anonymised token, both when ``AnonymisedBearer`` accepts it and when it
+  raises ``anonymised_token`` on any other route.
+* A small middleware, ``jdav_web.middleware.AnonymisedAuditMiddleware``
+  (next to ``ApiNoCacheMiddleware``), writes the row *after* the response is
+  built, if the mark is set. Running after the response means the row
+  records the final status code, including those produced by the API's
+  exception handlers. ``ATOMIC_REQUESTS`` is not set in this project, so the
+  row is committed on its own and survives a failed request.
+* The write endpoint fills ``affected`` in the same transaction as the
+  membership change, through a field on the mark that the middleware then
+  saves. If the change rolls back, ``affected`` is empty.
+* Responses to requests that never authenticate (no token, an invalid token)
+  are not logged here. They are not tied to an anonymised token.
+
+Bounding the volume of refused probes: an agent that is told to "try every
+route" could otherwise write ~300 rows a second until throttled. Refusals with
+``anonymised_token`` on routes outside ``/api/anonymised/`` are therefore
+aggregated: per token, route and hour there is at most one row, whose
+``count`` is incremented. In addition, more than
+``API_ANONYMISED_REFUSAL_LIMIT`` (default 50) such refusals for one token in a
+day revoke the token and notify its owner. A token that keeps knocking on
+denied routes is a manipulated or misused token. Requests on the anonymised
+router itself are throttled (see
+:ref:`development_manual/anonymised_tokens/throttle`), so one row each stays
+bounded.
+
+Visibility and retention:
+
 * Superusers see all entries, and token owners see the entries for their own
   tokens. This is shown in the frontend next to the token list.
-* Rows older than ``API_ANON_AUDIT_RETENTION_DAYS`` (default 365) are deleted
+* Rows older than ``API_ANONYMISED_AUDIT_RETENTION_DAYS`` (default 365) are deleted
   by a periodic Celery task.
 * The log is internal. It is not reachable with an anonymised token.
 
@@ -640,10 +909,10 @@ the API rather than from a hand-written list.
 
 * For every operation the API serves, call it with an anonymised token, both
   read-only and read-write, of a superuser account. Every operation outside
-  ``/api/anon/`` answers 403 with code ``anonymised_token``. Routes with
+  ``/api/anonymised/`` answers 403 with code ``anonymised_token``. Routes with
   ``auth=None`` are the exception, as they are open to everyone anyway.
 * Assert that the set of operations whose auth callbacks include an
-  ``AnonymisedBearer`` equals ``ANON_ALLOWED``, a hand-written set in the
+  ``AnonymisedBearer`` equals ``ANONYMISED_ALLOWED``, a hand-written set in the
   test. Adding a route to the anonymised router therefore needs a deliberate
   change to the test, like ``PUBLIC`` there.
 * ``/o/userinfo/`` and ``/o/introspect/`` give an anonymised token nothing.
@@ -651,8 +920,8 @@ the API rather than from a hand-written list.
 3. Schema walk
 --------------
 
-Every property of every response schema reachable from ``ANON_ALLOWED`` must
-carry ``json_schema_extra={"x-anon": ...}`` with one of these values:
+Every property of every response schema reachable from ``ANONYMISED_ALLOWED`` must
+carry ``json_schema_extra={"x-anonymised": ...}`` with one of these values:
 
 * ``count`` or ``measure``: an integer or number produced by the disclosure
   control layer
@@ -666,12 +935,14 @@ carry ``json_schema_extra={"x-anon": ...}`` with one of these values:
 responses (all status codes), follow every ``$ref``, ``items``, ``anyOf`` and
 ``additionalProperties``, and assert:
 
-* every property has a valid ``x-anon``
-* every ``entity:`` reference names a ``safe`` field
-* no ``string`` property without an ``enum`` appears, except ``entity:``
-  fields classified ``safe`` (group and category names)
+* every property has a valid ``x-anonymised``
+* every ``entity:`` reference names a ``safe`` field, or a conditionally
+  public one (group name) whose serializer applies the ``show_website``
+  rule
+* no ``string`` property without an ``enum`` appears, except such
+  ``entity:`` fields (group and category names)
 * no ``format: binary``, ``format: email`` or ``uri`` appears
-* ``additionalProperties`` is ``false`` or typed with an ``x-anon`` value,
+* ``additionalProperties`` is ``false`` or typed with an ``x-anonymised`` value,
   so no free-form dict can carry anything through
 
 This ties every byte of an anonymised response to a reviewed classification.
@@ -687,34 +958,61 @@ The schema walk checks what the routes *declare*. This test checks what they
   field** of a person holds a unique canary (``"cnry-<field>-<uuid4>"``),
   every birth date is unique, and person primary keys start at 7,000,000 so
   they cannot be confused with counts. One member has a one-of-a-kind gender
-  and age band, and one group has exactly *k* − 1 members.
-* For every operation in ``ANON_ALLOWED``, the test calls it with every
-  allowed combination of dimensions (the combinations are few by
-  construction), with error-producing parameters, and with ``dry_run`` writes.
+  and age band, one group has exactly *k* − 1 members, one internal group
+  (no ``show_website``) has a canary as its name, and one training has
+  *k* participants who all failed.
+* For every operation in ``ANONYMISED_ALLOWED``, the test calls it with every
+  table and every reference date (the combinations are few by
+  construction), with error-producing parameters, and with writes that are
+  applied and refused for each reason.
 * Each JSON response body, including error responses, is walked
   recursively. The test asserts that no canary substring appears, that no
   person primary key appears as a value, that no birth date appears in ISO
   or German format, and that nothing matches an email address, IBAN
   (``schwifty``) or phone-number pattern.
 * Each response is also checked against the disclosure control invariants:
-  every published person count is 0 or ≥ *k*, and no margin has exactly one
-  suppressed cell.
+  every published person count is 0, suppressed or ≥ *k*, and no outcome
+  row is published with fewer than two outcome categories of at least *k*.
 
 5. Disclosure control property tests
 ------------------------------------
 
-The suppression code is a pure function from a cell table to a published
-table. Property-based tests (``hypothesis``, a new test dependency) generate
-random tables and check three things: the invariants above, that suppression
-never publishes a smaller cell than it hides, and that no suppressed cell can
-be derived exactly from the published cells and margins.
+The disclosure control layer is a pure function from a population (persons
+with their disclosure keys and dimension values) to the published tables.
+Property-based tests (``hypothesis``, a new test dependency) generate random
+small populations and check:
+
+* the invariants above, for every table and reference date;
+* determinism: the same population gives byte-identical tables, whatever the
+  user, token or time of the call;
+* **no sequence of calls yields an exact count below k.** The test generates
+  a population *P* and a person *x*, and computes every table at every
+  reference date, plus every write answer, for *P* and for *P* + *x*
+  (the "neighbouring" population that a differencing attack compares). It
+  then redraws *x*'s disclosure key many times. For every published value
+  that changes between *P* and *P* + *x*, the difference must take more
+  than one value across the redraws, and must never be determined by the
+  published values alone. An attacker comparing the two worlds therefore
+  cannot conclude "exactly one person". The same is done for *P* and
+  *P* with *x*'s dimension values changed (a birthday, a group change), and
+  for pairs of tables that share a margin;
+* a reported, non-failing metric: the narrowest interval the test's
+  attacker (sums and differences of published values along every route the
+  fixed tables offer) can put on a cell below *k*. This makes residual
+  risk 1 visible when tables are added.
 
 6. Write tests
 --------------
 
 * Below *k* matched or *k* changed, nothing changes and the answer says
   ``refused``.
-* A member outside the user's change rights refuses the whole write.
+* A member outside the user's change rights refuses the whole write, and the
+  response (status code, headers that depend on the request, body) is
+  byte-identical to the "too few" refusal.
+* Filters outside the cells of the ``members`` and ``member-status`` tables
+  are rejected with 422, and the request schema has no ``dry_run``.
+* Refused writes count against the per-user write budget, which is shared
+  by all of the user's tokens.
 * A read-only anonymised token gets 403.
 * No email is sent (``mail.outbox`` is empty, and no Celery task is queued).
 * The audit row lists exactly the changed members.
@@ -730,74 +1028,101 @@ The work is split into pull requests that are each safe on their own:
 
 1. **Token model and gate.** Add ``PersonalAccessToken.anonymised``
    (``default=False``, so existing tokens stay full tokens and nothing
-   changes for them), ``AnonymisedAccessLog``, the ``allow_anonymised`` check
-   in ``user_for_token``, ``AnonymisedBearer``, an ``/api/anon/`` router with
-   only ``whoami``, the field registry and its test, and the gate test. At
-   this point an anonymised token can do nothing but ``whoami``.
-2. **Disclosure control layer, catalogue, member statistics,** and the schema
-   walk and canary tests.
-3. **Participation, Klettertreff, training and waiting-list statistics.**
-4. **Bulk membership writes,** after the open question on combining writes
-   with statistics is decided.
+   changes for them), ``AnonymisedAccessLog`` and its middleware, the
+   ``allow_anonymised`` check in ``user_for_token``, ``AnonymisedBearer``, an
+   ``/api/anonymised/`` router with only ``whoami``, the field registry and
+   its test, and the gate test. At this point an anonymised token can do
+   nothing but ``whoami``.
+2. **Disclosure control layer** (disclosure keys with a data migration that
+   fills them for existing rows, perturbation, suppression, homogeneity
+   rule) with its property tests, the **catalogue**, the ``members`` and
+   ``member-status`` tables, and the schema walk and canary tests.
+3. **The remaining tables** (flows, participation, Klettertreff, trainings,
+   waiting list).
+4. **Bulk membership writes.**
 5. **Frontend.** An "anonymised (for AI assistants)" option when creating a
    token, explained in the dialog, a badge in the token list, the audit log
    view, and a user manual section in German.
 
-Settings (``settings/components/api.py``): ``API_ANON_MIN_CELL_SIZE`` (5),
-``API_ANON_THROTTLE_RATE`` (``120/hour``), ``API_ANON_ROUND_TO`` (1, which
-means no rounding), and ``API_ANON_AUDIT_RETENTION_DAYS`` (365). A system
-check refuses *k* < 3.
+Settings (``jdav_web/settings/components/api.py``). They are all prefixed
+``API_ANONYMISED_``, because ``API_ANON_THROTTLE_RATE`` already exists there
+and means the throttle for *unauthenticated* requests:
+
+.. list-table::
+   :widths: 45 20 35
+   :header-rows: 1
+
+   * - Setting
+     - Default
+     - Notes
+   * - ``API_ANONYMISED_MIN_CELL_SIZE``
+     - 5
+     - *k*; a system check refuses values below 3
+   * - ``API_ANONYMISED_PERTURBATION``
+     - 2
+     - *D*; a system check refuses values below 1
+   * - ``API_ANONYMISED_HISTORY_YEARS``
+     - 10
+     - how far back reference dates go
+   * - ``API_ANONYMISED_THROTTLE_RATE``
+     - ``120/hour``
+     - per user, all of the user's anonymised tokens together
+   * - ``API_ANONYMISED_WRITE_RATE``
+     - ``20/day``
+     - per user, refused writes included
+   * - ``API_ANONYMISED_REFUSAL_LIMIT``
+     - 50
+     - refusals on other routes per token and day before it is revoked
+   * - ``API_ANONYMISED_AUDIT_RETENTION_DAYS``
+     - 365
+     -
 
 ``frontend/openapi.json`` is regenerated in each step. The new routes are
-tagged ``anon``.
+tagged ``anonymised``.
 
 
 .. _development_manual/anonymised_tokens/open_questions:
 
-Open questions for the maintainer
-=================================
+Decisions for the maintainer
+============================
 
-1. **Strength of the guarantee.** Is *k*-anonymity with secondary suppression
-   (plus optional rounding) enough? Or is a formal guarantee wanted, meaning
-   differential privacy with a per-token budget? The latter costs accuracy
-   and implementation effort.
-2. **k.** Is 5 the right default? Should it be configurable per section, or
-   fixed?
-3. **Statistics and writes on one token.** Should a single token be allowed
-   both to read statistics and to write by filter? Separating them, so that a
-   token is either "anonymised statistics" or "anonymised bulk actions",
-   removes the strongest combination attack.
-4. **Which bulk actions?** Is group membership (add and remove) enough for
-   v1? Are others wanted, such as marking an excursion's participants or
-   requesting an echo? Requesting an echo sends mail, so it would need its
-   own reasoning.
-5. **Side effects of membership changes.** Does adding a member to a group
-   notify anyone, for example through mailing lists derived from groups?
-   Should anonymised writes be allowed to trigger that?
-6. **Age bands.** Are the proposed bands right, or should they follow the
-   groups' year ranges or the LJP/SJR reporting bands?
-7. **Gender "diverse".** Should it be merged with "unknown" in the gender
-   dimension? A section with one diverse member would otherwise always have
-   that cell suppressed, and through secondary suppression another cell too.
-8. **Zero cells.** Publishing 0 can reveal attributes ("everyone in J1 aged
-   14–15 is male"). This is harmless for the v1 dimensions, but it would not
-   be for sensitive attributes. Should zero cells be published?
-9. **Sensitive attributes as dimensions.** Are any statistics on swimming
-   ability, climbing badges, photo consent or allergies (as a yes/no
-   attribute) wanted? This proposal excludes them completely.
-10. **Excursion names and places.** They are free text but often harmless
-    ("Skitour Kleinwalsertal"). Should they be in the catalogue? Some name
-    private hosts or families.
-11. **Finance and equipment aggregates.** Are costs per excursion or year,
-    or inventory and loan counts, wanted in a later step?
-12. **OAuth applications.** Should a registered third-party application be
-    able to obtain anonymised tokens through ``/o/authorize/`` (which would
-    mean registering ``anon`` as a scope)? Or should anonymised tokens stay
-    personal access tokens only?
-13. **Audit log retention and visibility.** Are 365 days and visibility
-    to superusers and owners right? Should owners be notified, for example by
-    a weekly summary?
-14. **Legal basis.** The statistics count data the section stores. Using
-    genuinely anonymous data falls outside the GDPR, but the anonymisation
-    itself is processing. Does the section want this design reviewed by its
-    data protection officer before rollout?
+The design above already takes a position on each point. These are the ones
+the maintainer should confirm or overrule before implementation starts.
+
+1. **Guarantee: option B** (fixed tables, cell-key perturbation with
+   *D* = 2 always on, *k* = 5, homogeneity rule), rather than A (linked
+   suppression, exact counts) or C (differential privacy). See
+   :ref:`development_manual/anonymised_tokens/options`. Is ±2 inaccuracy on
+   every count acceptable?
+2. **The table list** in :ref:`development_manual/anonymised_tokens/tables`:
+   are these the statistics wanted? Are the age bands (under 10, 10–11,
+   12–13, 14–15, 16–17, 18–26, 27 and over) right, or should they follow
+   the LJP/SJR reporting bands?
+3. **Reference dates:** year ends of the last 10 years plus the last
+   completed quarter, nothing from the current quarter.
+4. **Writes:** group membership only, by cells of the ``members`` and
+   ``member-status`` tables, no counts, no dry run, 20 per user and day.
+   Filtering by training outcome ("everyone who passed course X") is left
+   out of v1. Should it come later, and should one token be able to read
+   tables and write at all (this design allows it)?
+5. **Side effects of membership changes:** anonymised writes must not send
+   mail. If group membership feeds mailing lists, should those lists change
+   silently, or should anonymised writes be refused for such groups?
+6. **Gender "diverse":** merge with "unknown" in the gender dimension? A
+   section with few diverse members would otherwise always see that cell
+   suppressed.
+7. **Internal group names** are hidden ("Gruppe <ID>") unless
+   ``show_website`` is set. Is that too strict, for example for internal
+   groups the agent is meant to fill?
+8. **Refused-probe limit:** revoke a token after 50 refusals on other routes
+   in a day, and notify its owner?
+9. **Left out of v1, confirm:** sensitive attributes as dimensions
+   (swimming, climbing badges, photo consent, allergies), excursion names
+   and places, finance and equipment aggregates, and anonymised tokens for
+   OAuth applications (no ``anonymised`` OAuth scope).
+10. **Audit log:** 365 days, visible to superusers and to the token's owner.
+    Should owners get a weekly summary?
+11. **Data protection officer:** the tables are meant to be anonymous data
+    outside the GDPR, but computing them is processing of personal data.
+    Should the section's data protection officer review the design before
+    rollout?
