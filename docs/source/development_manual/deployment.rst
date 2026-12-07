@@ -169,8 +169,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
           CustomLog /var/log/apache2/access.log vhost_combined
           SSLProxyEngine on
 
-          ProxyPass / http://localhost:3000/
-          ProxyPassReverse / http://localhost:3000/
+          ProxyPass / http://127.0.0.1:3000/
+          ProxyPassReverse / http://127.0.0.1:3000/
           RequestHeader set X-Forwarded-Proto "https"
           RequestHeader set X-Forwarded-Ssl on
           RequestHeader set X-Forwarded-Port 443
@@ -305,7 +305,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       another host, publish the port only on an interface that host alone can reach.
 
       An IPv6 client is counted by the ``/64`` network its address is in, as a single host
-      may use any address of it. The limits themselves are
+      may use any address of it. Visitors behind one NAT (e.g. a shared office, school or
+      mobile network) reach Django from the same address and therefore share the limits;
+      raise them if many of your users sign in from such a network. The limits themselves are
       set in the ``[api]`` section and by ``login_failure_limit``, ``login_failure_ip_limit`` and
       ``login_lockout_seconds`` in ``[django]``; ``deploy/config/settings.toml`` lists them with
       their defaults.
