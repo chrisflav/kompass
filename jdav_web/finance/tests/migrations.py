@@ -460,7 +460,7 @@ class RetiredAtMigrationTestCase(django.test.TransactionTestCase):
 
 
 class LegacyObligationsMigrationTestCase(MigrationTestCase):
-    """What ``0026`` does to statements paid out under 2.0.1.
+    """What ``0027`` does to statements paid out under 2.0.1.
 
     The fixture is built on the 2.0.1 schema (``0013``): the four answer
     columns, the float snapshot ``submit()`` captured, and the transactions
@@ -591,9 +591,71 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
         )
         self._booked(self.by_hand, self.emil, "50.00")
 
+        # The 90 % cap on an exact half cent: 0.9 × 80.05 = 72.045, which
+        # 2.0.1's float rounded up. Nobody claims an allowance or a subsidy.
+        self.half_cent, self.half_cent_leader = self._ljp_only(
+            "Halber Cent", seminar_hours="6.00", uncovered="80.05"
+        )
+        self._booked(self.half_cent, self.half_cent_leader, "72.05")
+
+        # The per-day cap: 25.00 € × 6 people × half a seminar day = 75.00 €,
+        # well under 90 % of the 200.00 € the trip cost.
+        self.per_day, leader = self._ljp_only("Pro Tag", seminar_hours="3.00", uncovered="200.00")
+        self._booked(self.per_day, leader, "75.00")
+
+        # The organisation fee with two allowance recipients and no subsidy:
+        # 2.0.1 charged it to the one with the lowest id, whatever the order.
+        fee = self._trip(
+            "Gebühr",
+            start=(2025, 6, 21, 8),
+            end=(2025, 6, 21, 18),
+            kilometers=0,
+            approach=0,
+            leaders=2,
+            births=[2010, 2010, 2010, 1985],
+        )
+        self.fee_first, self.fee_second = fee["leaders"]
+        self.org_fee = self._statement(
+            "Gebühr",
+            excursion=fee["excursion"],
+            allowance_to=[self.fee_second, self.fee_first],
+        )
+        # 22.00 € allowance each, less 10.00 € × 1 day × 1 participant of 40.
+        self._booked(self.org_fee, self.fee_first, "12.00")
+        self._booked(self.org_fee, self.fee_second, "22.00")
+
+        # Nothing to categorise: no receipts, no claims, one zero booked.
+        self.nothing = self._statement("Nichts")
+        self._booked(self.nothing, self.dora, "0.00")
+
         self.paid_without_transactions = self._statement("Bezahlt, leer")
         self.submitted = self._statement("Eingereicht", status=1)
         self._bill(self.submitted, "Bus", "9.00", covered=True, paid_by=self.dora)
+
+    def _ljp_only(self, name, *, seminar_hours, uncovered):
+        """A day trip, one leader and five 15-year-olds, that claims only the LJP."""
+        trip = self._trip(
+            name,
+            start=(2025, 6, 14, 9),
+            end=(2025, 6, 14, 18),
+            kilometers=0,
+            approach=0,
+            leaders=1,
+            births=[2010] * 5,
+        )
+        (leader,) = trip["leaders"]
+        proposal = self.LJPProposal.objects.create(
+            title=name, category=1, goal=2, excursion=trip["excursion"]
+        )
+        self.Intervention.objects.create(
+            date_start=timezone.make_aware(timezone.datetime(2025, 6, 14, 10)),
+            duration=Decimal(seminar_hours),
+            activity="Programm",
+            ljp_proposal=proposal,
+        )
+        statement = self._statement(name, excursion=trip["excursion"], ljp_to=leader)
+        self._bill(statement, "Material", uncovered, covered=False, paid_by=leader)
+        return statement, leader
 
     def _member(self, name, born):
         return self.Member.objects.create(
@@ -667,8 +729,8 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
         )
 
     def test_a_statement_paid_under_v201_keeps_its_totals(self):
+        from finance.legacy_arithmetic import legacy
         from finance.models import Statement
-        from finance.tests.parity import legacy
 
         self._migrate()
         statement = Statement.objects.get(pk=self.paid.pk)
@@ -729,8 +791,8 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
         self.assertEqual(statement.total, Decimal("11.00"))
 
     def test_receipts_without_a_payer_still_count(self):
+        from finance.legacy_arithmetic import legacy
         from finance.models import Statement
-        from finance.tests.parity import legacy
 
         self._migrate()
         statement = Statement.objects.get(pk=self.receipts.pk)
@@ -755,9 +817,83 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
         self.assertEqual(self._rows(self.paid_without_transactions), [])
         self.assertEqual(self._rows(self.submitted), [])
 
+    def _live(self, statement):
+        return [
+            (row.category, row.source_member_id, row.destination_member_id, row.amount_cents)
+            for row in self._rows(statement, superseded_at=None)
+        ]
+
+    def test_the_ljp_share_rounds_a_half_cent_as_v201_did(self):
+        from finance.legacy_arithmetic import legacy
+        from finance.models import Statement
+        from finance.rulesets.heidelberg import ljp_share
+
+        self._migrate()
+        statement = Statement.objects.get(pk=self.half_cent.pk)
+        self.assertEqual(statement.paid_ljp_contributions, Decimal("72.05"))
+        self.assertEqual(legacy.paid_ljp_contributions(statement), Decimal("72.05"))
+        # The figure the reference ruleset pays since #428.
+        share = ljp_share(Decimal(0), Decimal("80.05"), Decimal(0))
+        self.assertEqual(
+            share.quantize(Decimal(".01"), rounding="ROUND_HALF_DOWN"), Decimal("72.05")
+        )
+        self.assertEqual(self._live(statement)[0], ("ljp", None, self.half_cent_leader.pk, 7205))
+
+    def test_the_migration_computes_the_ljp_share_like_the_ruleset(self):
+        from importlib import import_module
+
+        from finance.rulesets.heidelberg import ljp_share
+
+        migration = import_module("finance.migrations.0027_categorise_legacy_obligations")
+        for tax in ("0", "0.1", "0.2"):
+            for cents in (95, 8005, 10005, 12345, 99995):
+                for staff in ("0", "66.00", "134.50"):
+                    with self.subTest(tax=tax, cents=cents, staff=staff):
+                        amount = Decimal(cents) / 100
+                        self.assertEqual(
+                            Decimal(
+                                migration._ljp_share(float(tax), float(amount), Decimal(staff))
+                            ),
+                            ljp_share(Decimal(tax), amount, Decimal(staff)),
+                        )
+
+    def test_the_ljp_contribution_is_capped_per_day(self):
+        from finance.legacy_arithmetic import legacy
+        from finance.models import Statement
+
+        self._migrate()
+        statement = Statement.objects.get(pk=self.per_day.pk)
+        self.assertEqual(statement.paid_ljp_contributions, Decimal("75.00"))
+        self.assertEqual(legacy.paid_ljp_contributions(statement), Decimal("75.00"))
+
+    def test_the_org_fee_falls_to_the_first_allowance_recipient(self):
+        from finance.legacy_arithmetic import legacy
+        from finance.models import Statement
+
+        self._migrate()
+        statement = Statement.objects.get(pk=self.org_fee.pk)
+        self.assertEqual(statement.total_org_fee, Decimal("10.00"))
+        self.assertEqual(statement.org_fee_payant.pk, self.fee_first.pk)
+        self.assertEqual(legacy.org_fee_payant(statement).pk, self.fee_first.pk)
+        self.assertEqual(
+            self._live(statement),
+            [
+                ("allowance", None, self.fee_first.pk, 2200),
+                ("allowance", None, self.fee_second.pk, 2200),
+                ("org_fee", self.fee_first.pk, None, 1000),
+                ("participant_contribution", None, None, 3400),
+            ],
+        )
+
+    def test_a_statement_with_nothing_to_categorise_stays_legacy(self):
+        self._migrate()
+        rows = self._rows(self.nothing)
+        self.assertEqual([row.category for row in rows], ["legacy", "participant_contribution"])
+        self.assertTrue(all(row.superseded_at is None for row in rows))
+
     def test_the_split_can_be_unwound_again(self):
         self._migrate()
-        self._migrate([("finance", "0025_approval_constraint_override_withdrawn")])
+        self._migrate([("finance", "0026_rebind_rejected_drafts")])
         rows = self._rows(self.paid)
         self.assertEqual(
             [row.category for row in rows], ["legacy"] * 3 + ["participant_contribution"]

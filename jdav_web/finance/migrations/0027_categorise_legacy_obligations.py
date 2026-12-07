@@ -17,9 +17,32 @@ member, the split has to add up to the cent to what was actually paid. Only
 then are the ``legacy`` rows superseded (kept, as a frozen record is, not
 deleted) and the categorised rows written beside them, frozen at the same
 moment. A statement that does not reconcile — the trip was edited after the
-payout, a participant has no birth date, a transaction was booked by hand —
-keeps its ``legacy`` rows untouched, and the migration says which one and why.
-Nothing is ever written that disagrees with the money that left the account.
+payout, a transaction was booked by hand — keeps its ``legacy`` rows
+untouched, and the migration says which one and why. Nothing is ever written
+that disagrees with the money that left the account.
+
+The check is per member, and that is all the transactions can say. 2.0 booked
+one transaction per member it owed (``transaction_issues``) and none for a
+covered bill without a payer: that money was paid out of the section's till,
+not transferred, so there is no record of it to reconcile with. Those bills
+come from the ``Bill`` rows as they are, and they are the only rows not
+addressed to a member. The section's net payout is therefore the transaction
+total plus the payerless covered bills, *exactly*, once the per-member check
+has passed: comparing it with the transaction total as well could not fail.
+It is also why the balance row of such a statement is larger than the one
+``0016`` wrote: 2.0's ``total`` counted those bills too.
+
+A statement whose recomputed split is empty — nothing covered, nothing claimed,
+only zero transactions — keeps its ``legacy`` rows as well. There is nothing
+to categorise, and a statement left with only a balance row would no longer be
+recognisably legacy to ``engine.statements.verify``, which would then replay
+today's rules against it.
+
+A participant without a birth date counts as age 0, as ``_age`` returns it:
+not old enough to pay the organisation fee, and too young for the LJP age
+band. 2.0 could not compute such a statement at all (``Member.age`` failed), so
+whatever it paid was booked by other means; if the figures do not match, the
+reconciliation catches it like any other mismatch.
 
 Why a migration and not a fallback on the read path: a paid statement is
 read, on ``main``, from what was written down and never re-evaluated. A
@@ -40,6 +63,8 @@ participants had birthdays; the payout day is the one the transactions were
 checked against.
 
 Everything is a copy rather than an import, for the reason ``0016`` gives.
+``finance.legacy_arithmetic`` is the same arithmetic on today's models; the
+tests compare the two.
 """
 
 import logging
@@ -51,6 +76,7 @@ from decimal import ROUND_HALF_DOWN
 
 from dateutil.relativedelta import relativedelta
 from django.db import migrations
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -155,6 +181,17 @@ class _Trip:
             hours[intervention.date_start.astimezone(UTC).date()] += intervention.duration or 0
         seminar_days = sum(1.0 if h >= 5 else 0.5 if h >= 2.5 else 0.0 for h in hours.values())
         return min(self.duration, seminar_days)
+
+
+def _ljp_share(tax, not_covered, staff):
+    """90 % of what the trip cost its organisers, in 2.0's binary floats.
+
+    The same operations as ``ljp_share`` in the reference ruleset (and as 2.0's
+    ``paid_ljp_contributions``): with no tax, 90 % of an amount ending in five
+    cents is an exact half cent, and only the float product says which way 2.0
+    rounded it.
+    """
+    return (1 - float(tax)) * float(0.9) * (float(not_covered) + float(staff))
 
 
 def _split(apps, statement):
@@ -273,7 +310,7 @@ def _split(apps, statement):
                 * setting("LJP_CONTRIBUTION_PER_DAY")
                 * trip.theoretic_ljp_participant_count
                 * trip.ljp_duration,
-                (1 - tax) * 0.9 * (not_covered + float(staff)),
+                _ljp_share(tax, not_covered, staff),
                 not_covered,
             )
         split.append(("ljp", "section", ljp_to, _cents(ljp), "LJP-Beitrag", ""))
@@ -293,8 +330,8 @@ def _per_member(split):
 def _paid(apps, statement):
     Transaction = apps.get_model("finance", "Transaction")
     paid = defaultdict(int)
-    for transaction in Transaction.objects.filter(statement_id=statement.pk):
-        paid[transaction.member_id] += int((transaction.amount * 100).to_integral_value())
+    for booked in Transaction.objects.filter(statement_id=statement.pk):
+        paid[booked.member_id] += int((booked.amount * 100).to_integral_value())
     return {member: cents for member, cents in paid.items() if cents}
 
 
@@ -308,7 +345,7 @@ def _party(prefix, party, names):
     return {f"{prefix}_kind": party, f"{prefix}_member_id": None, f"{prefix}_name": ""}
 
 
-def categorise(apps, _schema_editor):
+def categorise(apps, schema_editor):
     Statement = apps.get_model("finance", "Statement")
     Obligation = apps.get_model("finance", "Obligation")
     Member = apps.get_model("members", "Member")
@@ -333,51 +370,59 @@ def categorise(apps, _schema_editor):
                 paid,
             )
             continue
+        if not split:
+            continue
 
-        parties = {party for row in split for party in row[1:3] if isinstance(party, int)}
-        names = {
-            member.pk: f"{member.prename} {member.lastname}".strip()
-            for member in Member.objects.filter(pk__in=parties)
-        }
-        frozen_at, version = rows[0].frozen_at, rows[0].rule_version
-        Obligation.objects.filter(pk__in=[row.pk for row in rows]).update(
-            superseded_at=timezone.now()
-        )
-        written = []
-        net = 0
-        for position, (category, source, destination, cents, label, explanation) in enumerate(
-            split
-        ):
-            net += cents if source == "section" else -cents if destination == "section" else 0
-            written.append(
-                Obligation(
-                    statement_id=statement.pk,
-                    position=position,
-                    **_party("source", source, names),
-                    **_party("destination", destination, names),
-                    amount_cents=cents,
-                    category=category,
-                    label=label[:200],
-                    explanation=explanation,
-                    rule_id=LEGACY,
-                    rule_version=version,
-                    frozen_at=frozen_at,
-                )
-            )
+        # MySQL runs migrations outside a transaction. Without one here, a
+        # crash between superseding the legacy rows and writing their
+        # replacements would leave the statement with no live rows, and a
+        # rerun skips a statement without them.
+        with transaction.atomic(using=schema_editor.connection.alias):
+            _replace(Obligation, Member, statement, rows, split)
+
+
+def _replace(Obligation, Member, statement, rows, split):
+    """Supersede ``rows`` and write ``split`` with its balance row in their place."""
+    parties = {party for row in split for party in row[1:3] if isinstance(party, int)}
+    names = {
+        member.pk: f"{member.prename} {member.lastname}".strip()
+        for member in Member.objects.filter(pk__in=parties)
+    }
+    frozen_at, version = rows[0].frozen_at, rows[0].rule_version
+    Obligation.objects.filter(pk__in=[row.pk for row in rows]).update(superseded_at=timezone.now())
+    written = []
+    net = 0
+    for position, (category, source, destination, cents, label, explanation) in enumerate(split):
+        net += cents if source == "section" else -cents if destination == "section" else 0
         written.append(
             Obligation(
                 statement_id=statement.pk,
-                position=len(split),
-                source_kind="participants" if net >= 0 else "section",
-                destination_kind="section" if net >= 0 else "participants",
-                amount_cents=abs(net),
-                category="participant_contribution",
-                rule_id="balance",
+                position=position,
+                **_party("source", source, names),
+                **_party("destination", destination, names),
+                amount_cents=cents,
+                category=category,
+                label=label[:200],
+                explanation=explanation,
+                rule_id=LEGACY,
                 rule_version=version,
                 frozen_at=frozen_at,
             )
         )
-        Obligation.objects.bulk_create(written)
+    written.append(
+        Obligation(
+            statement_id=statement.pk,
+            position=len(split),
+            source_kind="participants" if net >= 0 else "section",
+            destination_kind="section" if net >= 0 else "participants",
+            amount_cents=abs(net),
+            category="participant_contribution",
+            rule_id="balance",
+            rule_version=version,
+            frozen_at=frozen_at,
+        )
+    )
+    Obligation.objects.bulk_create(written)
 
 
 def uncategorise(apps, _schema_editor):
@@ -397,7 +442,7 @@ def uncategorise(apps, _schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("finance", "0025_approval_constraint_override_withdrawn"),
+        ("finance", "0026_rebind_rejected_drafts"),
         ("members", "0053_create_youth_leader_group"),
         ("contenttypes", "0002_remove_content_type_name"),
     ]
