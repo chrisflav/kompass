@@ -49,9 +49,13 @@ Summary
   two answers never yields an exact count below *k*. Cells that would disclose
   an outcome for a whole group (for example "all participants failed") are
   suppressed.
-* Bulk writes by filter report **no counts at all**. Their filters are
-  limited to cells of the published tables, there is no ``dry_run``, and
-  "too few" and "outside your rights" give the same answer.
+* Bulk writes by filter report **no counts at all**, and their answer
+  depends only on the request, on the owner's configured rights and on
+  tables the agent can already read, never on today's members. A filter is
+  a union of cells that are published with at least *k* in the latest
+  ``members`` table, rights are checked per group rather than per member,
+  and a valid request is always ``accepted``. Groups that carry mail
+  forwards or rights (including the youth leader group) are never targets.
 * Every field of every model is classified (direct identifier,
   quasi-identifier, sensitive, or safe) in a registry. Tests fail if a model
   field is not classified, if an anonymised route exposes a schema property
@@ -129,8 +133,9 @@ out:
 * the perturbation is a deterministic function of *which* persons are in a
   cell, so asking the same question again gives the same answer and cannot be
   averaged away;
-* writes report no counts, so they cannot be used as an exact counting
-  oracle.
+* the answer to a write is a function of the request, the owner's
+  configured rights and the published tables alone, so writes cannot be used
+  as an oracle of any kind, counting or threshold.
 
 What this guarantee does **not** give is a formal bound on what an agent can
 learn *probabilistically*: from many perturbed tables it may still conclude
@@ -195,13 +200,16 @@ Rights still apply
 An anonymised token acts as its user, with that user's rights. Statistics
 only count the rows the user could *list*, using the same
 ``contrib.permissions.scope_queryset`` that the listings use. A bulk write
-needs the same permissions it would need from the frontend
-(``members.may_change_member_group`` and ``change_obj_member`` for every
-affected member). If any affected member is outside the user's rights, the
-whole write is refused. The refusal says neither which member caused it nor
-*that* rights were the reason: it is the same answer as for a write that
-matches too few members (see
-:ref:`development_manual/anonymised_tokens/writes`).
+needs ``members.may_change_member_group`` and the right to change *every*
+member of each group involved. This is checked per group, from the user's
+configured permissions (global change rights, or ``change_groups`` in the
+user's own permissions or in those of a group the user belongs to), and
+never by looking at the members a write would affect. A per-member check
+would make the answer depend on who is in a cell today, which is exactly
+the oracle the write design rules out (see
+:ref:`development_manual/anonymised_tokens/writes`). A write that would
+touch a member the user may not change is therefore impossible by
+construction, not refused after the fact.
 
 Statistics computed over the user's rights are a different population for
 different users. Two users' agents could difference their answers, but that
@@ -297,7 +305,9 @@ Allowed: the ``/api/anonymised/`` router
        activities), plus the static choice vocabularies. A group's name is
        included only if ``show_website`` is set, and its year range, weekday
        and times only if the matching ``show_website_…`` flag is set. Every
-       other group is listed as "Gruppe <ID>". The catalogue contains no
+       other group is listed as "Gruppe <ID>". Each group carries a
+       ``writable`` flag, computed from the user's configured rights and the
+       structural exclusions of the write endpoint. The catalogue contains no
        counts (counts come only from the tables, with their protection), and
        never leaders' names, contact email addresses, registration
        passwords, excursion names, places or descriptions.
@@ -513,7 +523,7 @@ the combinations an agent can form can be listed and tested.
      - group × age band × gender; counts of members
      - stock on a reference date
    * - ``member-status``
-     - status (active member / inactive member / waiting list) × age band
+     - status (active / inactive) × age band; counts of members
      - stock on a reference date
    * - ``member-flows``
      - flow (joined / left) × age band; counts of persons
@@ -537,8 +547,23 @@ the combinations an agent can form can be listed and tested.
      - stock on a reference date
 
 Gender appears in one table only, and no table has more than three
-dimensions. Adding a table, or a dimension to a table, is a design change
-that needs the maintainer's review, and the property test below has to pass
+dimensions. Two choices keep the bulk writes from opening routes between
+tables:
+
+* The ``members`` and ``member-status`` tables count members only, and the
+  same members. A row total of ``member-status`` (one age band) is the same
+  quantity as an age-band margin of ``members``, so the status breakdown
+  cannot be recovered by subtracting one table from the other. Waiting-list
+  applicants appear only in ``waiting-list``. (An earlier draft had them as
+  a third status. Then "members aged 10–11" subtracted from "all aged
+  10–11" gave the waiting list of that age, which defeats the homogeneity
+  rule below.)
+* The group in ``participation`` and ``klettertreff`` is the group of the
+  *event* (``Freizeit.groups``, ``Klettertreff.group``), not the current
+  groups of the persons. Moving members into a group with a write therefore
+  changes only the ``members`` table, and only its group dimension.
+
+Adding a table, or a dimension to a table, is a design change that needs the maintainer's review, and the property test below has to pass
 for the extended set.
 
 **Reference dates are fixed and bounded.** Stock tables exist for 31 December
@@ -585,9 +610,9 @@ of the 2021 census in England and Wales.
   not on who asks, when, or with which token.
 * A cell with *n* ≥ *k* persons is published as *n* + *e*, where *e* is an
   integer between −*D* and +*D*, looked up from the cell key in a fixed
-  perturbation table. The table is built so that *e* has mean 0 and
-  *n* + *e* never drops below *k*. *D* is ``API_ANONYMISED_PERTURBATION``
-  (default 2). A system check refuses *D* < 1, so it cannot be switched off.
+  perturbation table (below). *n* + *e* never drops below *k*. *D* is
+  ``API_ANONYMISED_PERTURBATION`` (default 2). A system check refuses
+  *D* < 1, so it cannot be switched off.
 * Zero cells stay 0, and cells of 1 to *k* − 1 are suppressed, as above.
 * Sums are perturbed by a relative amount looked up from the same cell key
   (default up to ±10 %) and rounded.
@@ -595,6 +620,61 @@ of the 2021 census in England and Wales.
   They do **not** add up exactly to the published cells. ``whoami`` and the
   API documentation say so. A table whose margins add up exactly would let
   the agent solve for the hidden values.
+
+**The perturbation table.** The cell key, taken modulo 100, picks *e* from
+a distribution that depends on how far *n* is above *k*. For *D* = 2 (the
+percentages are the share of the 100 key values):
+
+.. list-table::
+   :widths: 22 13 13 13 13 13 13
+   :header-rows: 1
+
+   * - true *n*
+     - *e* = −2
+     - −1
+     - 0
+     - +1
+     - +2
+     - mean
+   * - *k*
+     - –
+     - –
+     - 40 %
+     - 40 %
+     - 20 %
+     - +0.8
+   * - *k* + 1
+     - –
+     - 25 %
+     - 35 %
+     - 25 %
+     - 15 %
+     - +0.3
+   * - *k* + 2 and more
+     - 10 %
+     - 20 %
+     - 40 %
+     - 20 %
+     - 10 %
+     - 0
+
+An earlier draft asked for mean 0 *and* *n* + *e* ≥ *k*. At *n* = *k*
+that forces *e* = 0, so a published *k* would always be exact. The table
+above gives up mean 0 just above the threshold instead: small cells are
+biased upwards by less than one person, larger cells are unbiased. What it
+guarantees, and what a system check verifies for whatever table is
+configured for the configured *D*:
+
+* for every true *n* ≥ *k*, *e* takes at least two values, and
+  *P*(*e* = 0) ≤ 50 %;
+* every value *v* ≥ *k* that can be published can come from at least two
+  true values, each with probability at least 10 %, and under a uniform
+  prior no single true value has a posterior above 2/3. For the table
+  above, *v* = *k* comes from *n* = *k*, *k* + 1 or *k* + 2 (40 : 25 : 10,
+  so at most 53 %), and every larger *v* from at least four values of *n*.
+
+For *D* = 1 the corresponding table is 50/50 over {0, +1} at *n* = *k* and
+25/50/25 over {−1, 0, +1} above, which just meets the 2/3 bound.
 
 Why this meets the guarantee:
 
@@ -611,6 +691,10 @@ Why this meets the guarantee:
 * For the same reason, secondary suppression is not needed. A suppressed
   cell can only be estimated from margins with the noise of all the cells
   involved.
+* Writes add no observations of their own: their answers depend only on the
+  request, the owner's configured rights and the published tables (see
+  :ref:`development_manual/anonymised_tokens/writes`). What a write changes
+  shows up only as new, perturbed tables in later quarters.
 
 Homogeneous cells
 -----------------
@@ -623,8 +707,22 @@ anyone who knows a participant that this person failed.
 
 So for outcome dimensions: a row is broken down by outcome only if at least
 two outcome categories have *k* or more persons each. Otherwise only the
-row's total is published, and its outcome cells are marked suppressed. Zero
-cells of population dimensions (group, age band, gender, period) are
+row's total is published, and its outcome cells are marked suppressed.
+
+The outcome margins (the totals of one outcome over all rows, such as
+"passed, all categories") would undo this. If category A is suppressed
+because everyone failed, "passed, all categories" minus the "passed" cells
+of the other categories is an estimate of A's passes. When the margin is
+published as 0, which is exact, it says outright that nobody in A passed.
+So **whenever any row of a table is homogeneity-suppressed, all of that
+table's outcome margins are suppressed too.** The row totals and the grand
+total stay. The same holds for every other published value that sums an
+outcome over several rows, in whichever table it appears. With the tables
+above there is none, because ``member-status`` row totals equal ``members``
+age margins (see above) and no outcome dimension appears in more than
+one table.
+
+Zero cells of population dimensions (group, age band, gender, period) are
 published as 0. "No 14–15-year-olds in J1" says nothing about a person that
 is not already known to anyone who knows that person's group and age.
 
@@ -638,8 +736,9 @@ The ``/api/anonymised/`` router gets its own, stricter throttle,
 separate one, ``API_ANONYMISED_WRITE_RATE`` (default ``20/day``). Both are
 keyed on the **user**, not on the token, with a throttle class of our own
 whose cache key is the user's ID. All anonymised tokens of one user share
-one budget, so creating more tokens does not buy more queries. Refused
-writes count against the write budget like applied ones.
+one budget, so creating more tokens does not buy more queries. Every write
+request counts against the write budget, whether it is accepted or answered
+with 4xx.
 
 Rate limits are a backstop, not part of the guarantee. The guarantee comes
 from the perturbation and holds however many queries are made.
@@ -657,9 +756,38 @@ Stated plainly, what remains with this design:
    a group from the ``members`` table summed over age bands, and summed over
    genders), each route has independent noise, and averaging them narrows
    the estimate. The fixed set of tables limits the number of routes to a
-   handful per quantity. The property test reports how narrow the best
-   estimate of a single person's attributes gets for the test population,
-   and fails if any route yields an exact count.
+   handful per quantity.
+
+   Writes add routes over time. An agent can move published cells into an
+   accumulator group Y, wait for the quarter to end, and read Y's cells in
+   the next ``members`` table. If Y already held a known (perturbed) number
+   of, say, diverse 14–15-year-olds, Y's new cell minus that number is
+   another noisy reading of how many diverse 14–15-year-olds the moved cells
+   contain, a cell that may be suppressed in their source group. A new
+   reading needs a *different* set of persons in Y (the same set gives the
+   same cell key and the same noise), so the agent gets at most one new
+   reading per writable group and quarter. Over years that adds up, which is
+   why the property test measures it rather than assuming it away.
+
+   **How the test measures it.** The test builds the linear system that
+   relates the published values to the true counts: each published value is
+   a sum of true cell counts plus its own noise, whose distribution is known
+   from the perturbation table. Every identity counts as a route: a margin
+   and its cells, a ``member-status`` row total and the matching ``members``
+   margin, the same table at two reference dates for persons who did not
+   change, and, for writes, one simulated attacker strategy that moves cells
+   between all writable groups of the test population in every quarter of
+   ``API_ANONYMISED_HISTORY_YEARS`` years (the maximum number of distinct
+   compositions, so the most readings). For every true count below *k* the
+   test then computes the attacker's best estimate (generalised least
+   squares over all routes, weighted by the noise variances) and, by exact
+   enumeration over the noise, the posterior probability of the most likely
+   true value under a uniform prior. It reports the narrowest interval and
+   the highest posterior for every table set. It **fails** if any count
+   below *k* has a posterior of 1 (an exact count, which the construction
+   rules out) or a posterior above 0.9 (``MAX_POSTERIOR``, a constant of
+   the test). Adding a table, a dimension or a writable dimension therefore
+   fails the suite if it opens too many routes.
 2. **The suppression pattern.** That a cell is suppressed tells the agent it
    holds between 1 and *k* − 1 persons. This is the accepted cost of any
    threshold.
@@ -749,6 +877,7 @@ Writes by filter
      "group_id": 12,
      "filter": {
        "table": "members",
+       "reference": "2026-09-30",
        "cells": [
          {"group": 3, "age_band": "14-15"},
          {"group": 3, "age_band": "16-17"}
@@ -756,55 +885,118 @@ Writes by filter
      }
    }
 
-An earlier draft answered with ``matched`` and ``changed`` counts and offered
-a ``dry_run``. Exact counts over free AND/OR filters are a tracker: the
-difference of matched(group 3, age 14–17) and matched(group 3, age 16–17) is
-an exact count, and adding gender narrows it to one person. The write
-endpoint is therefore built so that it tells the agent nothing that the
-tables do not already tell it:
+The rule that governs the whole endpoint:
 
-* **The filter is a union of cells of one published table**, evaluated on
-  today's data. In v1 the tables ``members`` (group, age band, gender) and
-  ``member-status`` (status, age band) can be used. A cell names one value
-  for *every* dimension of its table, or leaves a dimension out to mean all
-  its values. There are no free filters, no negation, and no other
-  dimensions. The agent knows the (perturbed) size of each cell it selects
-  from the table, so the filter needs no counting of its own.
-* **No counts in the answer.** The answer is ``{"status": "applied"}`` or
-  ``{"status": "refused"}``. Nothing else, not even a reason.
-* **One refusal for every reason that concerns persons.** The write is
-  refused, with the same body and status code, when fewer than *k* members
-  match, when fewer than *k* would change (for ``add``: matched members not
-  yet in the group; for ``remove``: matched members in the group), or when
-  any matched member or the target group is outside the user's change
-  rights. The agent cannot tell "too few" from "not allowed". Errors that
-  concern only the request (unknown table, malformed cell, unknown group ID)
-  are 422, because they depend on nothing about persons.
-* **No dry run.** A dry run would be an unlimited, side-effect-free threshold
-  oracle. The agent plans with the tables instead.
+   **The answer to a write depends only on the request, on the token
+   owner's rights as configured, and on tables the agent can read anyway.
+   It never depends on who is a member of what today.**
+
+Earlier drafts broke this rule twice. The first answered with ``matched``
+and ``changed`` counts and offered a ``dry_run``: an exact counting oracle.
+The second answered only ``applied`` or ``refused``, but refused when fewer
+than *k* members would change. That one bit is enough. Every suppressed cell
+holds at least one person, so an agent can take a target group Y whose cell
+"Y × 14–15" is published as 0 (so every matched member changes), add four
+suppressed cells to it and learn from a refusal that each holds exactly one
+person. Adding known single-person cells together with an unknown cell *c*
+then tests "*c* ≥ 4", "*c* ≥ 3", "*c* ≥ 2", so about three writes reveal the
+exact size of any suppressed cell, well within 20 a day. Using Y as an
+accumulator and then adding a ``member-status`` cell (for example inactive ×
+14–15) links the tables and reveals an attribute of a person identified this
+way, and re-joining the group undoes the trace. Refusing because a member
+is outside the user's rights is the same oracle with another threshold.
+
+The endpoint is therefore built as follows.
+
+* **The filter is a union of cells of the** ``members`` **table**, the table
+  the write changes. A cell names one value for *every* dimension (group,
+  age band, gender), or leaves a dimension out to mean all its values, in
+  which case it is one of the table's margins. There are no free filters, no
+  negation and no other dimensions. Cells of ``member-status`` (active or
+  inactive) are not accepted in v1: moving a status cell into a group would
+  cross status with gender (and with group) in the next ``members`` table, a
+  combination the fixed tables deliberately do not offer.
+* **Every selected cell must be published, non-suppressed, in the latest
+  table.** The request names the reference date of the latest ``members``
+  table (the end of the last completed quarter). Each cell, as computed for
+  this user, must be published there as a count of at least *k*. A cell that
+  is suppressed, published as 0, or from another reference date is rejected
+  with 422 (``cell_not_published``). The agent can see this from the table
+  it has already read, so the rejection adds nothing. The members the write
+  acts on are those in the cells *today* (among the persons the user may
+  list), but nothing about them is reported.
+* **Rights are decided structurally, never per member.** The write is
+  allowed if the user holds ``members.may_change_member_group`` and may
+  change *every* member of the target group and of every group named in the
+  cells: through ``members.change_global_member``, or because the group is
+  in the ``change_groups`` of the user's ``PermissionMember`` or of the
+  ``PermissionGroup`` of a group the user belongs to. These are facts about
+  the owner's configured rights, not about the members in the cells. A cell
+  that leaves the group out needs ``members.change_global_member``.
+  Otherwise the answer is 403 (``group_not_writable``). The catalogue marks
+  each group as ``writable`` or not for this user, so this answer, too, is
+  known in advance.
+* **Some groups are never write targets**, whatever the user's rights,
+  because membership in them does more than group people. This is decided
+  from configuration, structurally:
+
+  * the youth leader group, ``settings.YOUTH_LEADER_GROUP``. Membership
+    makes a person a youth leader in every leader picker, puts them on the
+    forward and reply addresses built by ``get_forward_addrs`` and
+    ``reply_addrs``, and lets ``get_assoc_addr`` rewrite their mail to an
+    association address;
+  * every group that is a forward target (``EmailAddress.to_groups``) or an
+    allowed sender group (``EmailAddress.allowed_senders``) of a mail
+    address. Membership changes who receives the address's mail, or whose
+    mail it forwards;
+  * every group with a ``PermissionGroup`` that grants anything. Membership
+    gives rights;
+  * every group named in the ``list_groups``, ``view_groups``,
+    ``change_groups`` or ``delete_groups`` of any ``PermissionMember`` or
+    ``PermissionGroup``. Membership makes a person visible to, or editable
+    by, other accounts.
+
+  Such groups are marked ``writable: false`` in the catalogue, and a write
+  to them is answered 403 (``group_not_writable``), like a group outside the
+  user's rights. Removing members from them is excluded for the same
+  reasons.
+* **No refusal based on today's data.** A request that passes the checks
+  above is answered ``202 {"status": "accepted"}``, with no other field,
+  whether it changes many members, a few or none. The change itself is made
+  afterwards by a Celery task, so the response time does not depend on the
+  number of rows either. A write that changes fewer than *k* members is
+  applied like any other: its effect cannot be observed before the next
+  quarter's tables, and there only with perturbation. (The alternative of
+  holding such writes for the owner's approval in the frontend, while the
+  agent gets the same ``accepted``, is one of the decisions at the end.)
+* **Waiting-list applicants cannot be added to groups.** They are
+  ``MemberWaitingList`` rows, not members; the ``members`` table does not
+  count them, so no cell can select them. Inviting them to a group stays a
+  frontend action.
+* **No dry run.** The agent plans with the tables.
 * **Rate limited per user** (``API_ANONYMISED_WRITE_RATE``, default
-  ``20/day``), counting refused writes too.
-* The response never lists members, not even pseudonymously.
+  ``20/day``), counting every request, including those answered 4xx.
 * The target group must already exist. Anonymised tokens cannot create or
-  edit groups. If they could, an agent could build ever-finer partitions of
-  the data and count them through the group dimension.
+  edit groups.
 * Changing membership must not cause anything the agent could observe outside
   Kompass. In particular, it must not send email to the members concerned.
-  The implementation has to check the signals on ``Member.group`` and the
-  mailing lists derived from groups (see the decisions below).
+  The structural exclusions above cover the mail addresses derived from
+  groups; the implementation has to check the remaining signals on
+  ``Member.group`` (see the decisions below).
 * The audit log records the exact member IDs that were added or removed, so
   a write can be undone from the frontend.
 
-What the write still reveals is one bit: whether the selected cells hold at
-least *k* members who would change. The tables already show which cells are
-at least *k* (with noise), and the agent knows no exact count to which it
-could add or subtract a known amount, so this bit cannot be turned into an
-exact small count. Writes and statistics combined are covered by the same
-argument. A write's effect appears only in tables for the next completed
-quarter, and then with perturbation, so "move a small set into a group and
-count the group" yields no exact count either. For the same reason, one
-token may both read statistics and write in this design. Whether to separate
-them anyway is left to the maintainer.
+What the write reveals, then: nothing. Every possible answer (422, 403,
+``accepted``) is a function of the request, of the latest published table
+and of the owner's configured rights. In particular, two populations that
+differ in one person give the same answers to every sequence of write
+requests, as long as their published tables agree. The effect of a write
+shows only in the tables of the next completed quarter, with perturbation,
+so "move a set into a group and count the group" yields no exact count
+either. How much repeated moves narrow *estimates* is residual risk 1, and
+the property test measures it. For the same reason, one token may both read
+statistics and write in this design. Whether to separate them anyway is
+left to the maintainer.
 
 
 Audit log
@@ -831,7 +1023,8 @@ A new model, ``logindata.AnonymisedAccessLog``:
      - how many requests this row stands for (1, except for aggregated
        refusals, see below)
    * - ``status``
-     - HTTP status, and ``applied`` or ``refused`` for writes
+     - HTTP status, and for writes the outcome of the Celery task that
+       applied it (``applied`` or ``failed``)
    * - ``cells``, ``suppressed``
      - the number of cells published and suppressed (statistics)
    * - ``affected``
@@ -849,9 +1042,11 @@ Where rows are written:
   records the final status code, including those produced by the API's
   exception handlers. ``ATOMIC_REQUESTS`` is not set in this project, so the
   row is committed on its own and survives a failed request.
-* The write endpoint fills ``affected`` in the same transaction as the
-  membership change, through a field on the mark that the middleware then
-  saves. If the change rolls back, ``affected`` is empty.
+* For writes, the endpoint creates the request's row itself, before it
+  queues the Celery task, and the middleware completes that row instead of
+  adding one. The task fills ``affected`` and the write's outcome on it, in the same transaction as the membership
+  change. If the change rolls back, ``affected`` stays empty and the outcome
+  is ``failed``. The agent never sees either.
 * Responses to requests that never authenticate (no token, an invalid token)
   are not logged here. They are not tied to an anonymised token.
 
@@ -964,7 +1159,7 @@ The schema walk checks what the routes *declare*. This test checks what they
 * For every operation in ``ANONYMISED_ALLOWED``, the test calls it with every
   table and every reference date (the combinations are few by
   construction), with error-producing parameters, and with writes that are
-  applied and refused for each reason.
+  accepted and rejected for each reason (422, 403).
 * Each JSON response body, including error responses, is walked
   recursively. The test asserts that no canary substring appears, that no
   person primary key appears as a value, that no birth date appears in ISO
@@ -996,23 +1191,48 @@ small populations and check:
   cannot conclude "exactly one person". The same is done for *P* and
   *P* with *x*'s dimension values changed (a birthday, a group change), and
   for pairs of tables that share a margin;
-* a reported, non-failing metric: the narrowest interval the test's
-  attacker (sums and differences of published values along every route the
-  fixed tables offer) can put on a cell below *k*. This makes residual
-  risk 1 visible when tables are added.
+* **the write answer is a function of published data.** For random
+  populations *P* and *P'* whose latest ``members`` tables (as published to
+  the user) are identical but whose members differ, every write request
+  gets the same status code and body in both. The generator deliberately
+  produces such pairs, for example by moving one person between two
+  suppressed cells or into a group whose cell is published as 0;
+* **the multi-call threshold attack fails.** The test plays the attack from
+  :ref:`development_manual/anonymised_tokens/writes` against *P* and
+  *P* + *x*: pick a group Y with a cell published as 0, add four suppressed
+  cells, then add known cells together with an unknown one, up to the daily
+  write budget and repeated over several days. Every answer in the sequence
+  must be the same in both worlds, and the tables of the following quarters
+  must pass the no-exact-count check above;
+* the residual-risk measurement described in
+  :ref:`development_manual/anonymised_tokens/residual` (risk 1), including
+  the routes that writes create by accumulating cells in a group over
+  several quarters. It reports the narrowest interval and the highest
+  posterior on any count below *k*, and fails on an exact count or a
+  posterior above ``MAX_POSTERIOR``.
 
 6. Write tests
 --------------
 
-* Below *k* matched or *k* changed, nothing changes and the answer says
-  ``refused``.
-* A member outside the user's change rights refuses the whole write, and the
-  response (status code, headers that depend on the request, body) is
-  byte-identical to the "too few" refusal.
-* Filters outside the cells of the ``members`` and ``member-status`` tables
-  are rejected with 422, and the request schema has no ``dry_run``.
-* Refused writes count against the per-user write budget, which is shared
-  by all of the user's tokens.
+* A valid write that changes many, few (fewer than *k*) or no members gets
+  the same response (status code, headers that depend on the request,
+  body). The change is applied by the Celery task in each case.
+* A cell that is suppressed, published as 0, or taken from another
+  reference date than the latest is rejected with 422
+  (``cell_not_published``), as are cells of any table other than
+  ``members``; the request schema has no ``dry_run``.
+* Rights are checked per group: a user who may change some but not all
+  members of a named group gets 403 (``group_not_writable``) whether or not
+  the cells currently contain a member outside the user's rights, and the
+  answer does not change when such a member joins or leaves the cell.
+* The youth leader group, forward-target and allowed-sender groups of an
+  ``EmailAddress``, groups with a granting ``PermissionGroup`` and groups
+  named in any permission's ``*_groups`` are ``writable: false`` in the
+  catalogue and answered 403 for ``add`` and ``remove``, even for a
+  superuser.
+* No cell can select a waiting-list applicant.
+* Every write request, including 4xx answers, counts against the per-user
+  write budget, which is shared by all of the user's tokens.
 * A read-only anonymised token gets 403.
 * No email is sent (``mail.outbox`` is empty, and no Celery task is queued).
 * The audit row lists exactly the changed members.
@@ -1069,7 +1289,7 @@ and means the throttle for *unauthenticated* requests:
      - per user, all of the user's anonymised tokens together
    * - ``API_ANONYMISED_WRITE_RATE``
      - ``20/day``
-     - per user, refused writes included
+     - per user, every write request included
    * - ``API_ANONYMISED_REFUSAL_LIMIT``
      - 50
      - refusals on other routes per token and day before it is revoked
@@ -1093,36 +1313,57 @@ the maintainer should confirm or overrule before implementation starts.
    *D* = 2 always on, *k* = 5, homogeneity rule), rather than A (linked
    suppression, exact counts) or C (differential privacy). See
    :ref:`development_manual/anonymised_tokens/options`. Is ±2 inaccuracy on
-   every count acceptable?
+   every count acceptable, including the upward bias of up to 0.8 on cells
+   just above *k* that the perturbation table needs so that no published
+   value is exact? And is 0.9 the right bound for the residual-risk test
+   (the highest posterior an attacker may reach on any count below *k*)?
 2. **The table list** in :ref:`development_manual/anonymised_tokens/tables`:
    are these the statistics wanted? Are the age bands (under 10, 10–11,
    12–13, 14–15, 16–17, 18–26, 27 and over) right, or should they follow
-   the LJP/SJR reporting bands?
+   the LJP/SJR reporting bands? Waiting-list applicants now appear only in
+   ``waiting-list`` (by application year and waiting time, not by age), so
+   that ``member-status`` and ``members`` count the same people. Is a
+   waiting list by age band wanted later?
 3. **Reference dates:** year ends of the last 10 years plus the last
    completed quarter, nothing from the current quarter.
-4. **Writes:** group membership only, by cells of the ``members`` and
-   ``member-status`` tables, no counts, no dry run, 20 per user and day.
-   Filtering by training outcome ("everyone who passed course X") is left
-   out of v1. Should it come later, and should one token be able to read
-   tables and write at all (this design allows it)?
-5. **Side effects of membership changes:** anonymised writes must not send
-   mail. If group membership feeds mailing lists, should those lists change
-   silently, or should anonymised writes be refused for such groups?
-6. **Gender "diverse":** merge with "unknown" in the gender dimension? A
+4. **Writes:** group membership only, by cells of the ``members`` table
+   that are published with at least *k* in the latest table; no counts, no
+   dry run, 20 per user and day; rights checked per group from the
+   configured permissions, so a user needs change rights over *whole*
+   groups to write. Filtering by ``member-status`` (active / inactive) and
+   by training outcome ("everyone who passed course X") is left out of v1,
+   because it would cross those dimensions with group and gender. Should
+   either come later, and should one token be able to read tables and write
+   at all (this design allows it)?
+5. **Writes below k:** a valid write is always answered ``accepted`` and
+   applied, even when it changes fewer than *k* members or none. The
+   alternative is to hold such writes for the owner's approval in the
+   frontend, with the same ``accepted`` answer to the agent. That adds a
+   human check on small, targeted changes, at the cost of a pending-changes
+   view. Which one?
+6. **Groups that are never write targets:** the youth leader group, forward
+   targets and allowed senders of mail addresses, groups whose
+   ``PermissionGroup`` grants rights, and groups named in any permission.
+   Anonymised writes must not send mail. Are there further side effects of
+   ``Member.group`` (signals, mailing lists outside ``EmailAddress``,
+   unsent messages addressed to a group) that should exclude a group too?
+   Waiting-list applicants cannot be added to groups by an anonymised token
+   at all.
+7. **Gender "diverse":** merge with "unknown" in the gender dimension? A
    section with few diverse members would otherwise always see that cell
    suppressed.
-7. **Internal group names** are hidden ("Gruppe <ID>") unless
+8. **Internal group names** are hidden ("Gruppe <ID>") unless
    ``show_website`` is set. Is that too strict, for example for internal
    groups the agent is meant to fill?
-8. **Refused-probe limit:** revoke a token after 50 refusals on other routes
+9. **Refused-probe limit:** revoke a token after 50 refusals on other routes
    in a day, and notify its owner?
-9. **Left out of v1, confirm:** sensitive attributes as dimensions
-   (swimming, climbing badges, photo consent, allergies), excursion names
-   and places, finance and equipment aggregates, and anonymised tokens for
-   OAuth applications (no ``anonymised`` OAuth scope).
-10. **Audit log:** 365 days, visible to superusers and to the token's owner.
+10. **Left out of v1, confirm:** sensitive attributes as dimensions
+    (swimming, climbing badges, photo consent, allergies), excursion names
+    and places, finance and equipment aggregates, and anonymised tokens for
+    OAuth applications (no ``anonymised`` OAuth scope).
+11. **Audit log:** 365 days, visible to superusers and to the token's owner.
     Should owners get a weekly summary?
-11. **Data protection officer:** the tables are meant to be anonymous data
+12. **Data protection officer:** the tables are meant to be anonymous data
     outside the GDPR, but computing them is processing of personal data.
     Should the section's data protection officer review the design before
     rollout?
