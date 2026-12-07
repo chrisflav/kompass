@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 14:45+0100\n"
+"POT-Creation-Date: 2026-12-07 02:02+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -47,10 +47,16 @@ msgid "%(name)s is not yet submitted."
 msgstr "%(name)s ist noch nicht eingereicht."
 
 #, python-format
-msgid "An error occured while trying to confirm %(name)s. Please try again."
+msgid ""
+"Your signature on %(name)s is recorded. It is paid out once the remaining "
+"signatures are in."
 msgstr ""
-"Beim Abwickeln von %(name)s ist ein Fehler aufgetreten. Bitte versuche es "
-"erneut."
+"Deine Unterschrift unter %(name)s ist gespeichert. Die Abrechnung wird "
+"abgewickelt, sobald die übrigen Unterschriften vorliegen."
+
+#, python-format
+msgid "%(name)s cannot be confirmed: %(reason)s"
+msgstr "%(name)s kann nicht abgewickelt werden: %(reason)s"
 
 msgid "Successfully sent receipt to the office."
 msgstr "Abrechnungsbeleg an die Geschäftsstelle gesendet."
@@ -479,6 +485,31 @@ msgstr ""
 
 msgid "The section's rules exclude you from this approval step."
 msgstr "Die Regeln der Sektion schließen dich von diesem Freigabeschritt aus."
+
+msgid "Only submitted, unconfirmed statements can be confirmed."
+msgstr ""
+"Nur eingereichte, noch nicht bestätigte Abrechnungen können abgewickelt "
+"werden."
+
+#, python-format
+msgid ""
+"The section's rules could not say who may sign the approval step %(name)s, "
+"so the statement cannot be confirmed."
+msgstr ""
+"Die Regeln der Sektion konnten nicht ermitteln, wer den Freigabeschritt "
+"%(name)s unterschreiben darf; die Abrechnung kann daher nicht abgewickelt "
+"werden."
+
+#, python-format
+msgid ""
+"Nobody may sign the approval step %(name)s: no member holds the permission "
+"to sign it, or the section's rules exclude everybody who does. Signers have "
+"to be members, so an administrator account needs a linked member record."
+msgstr ""
+"Niemand darf den Freigabeschritt %(name)s unterschreiben: Kein Mitglied hat "
+"die Berechtigung dazu, oder die Regeln der Sektion schließen alle aus, die "
+"sie haben. Unterschreiben können nur Mitglieder, ein Administrationskonto "
+"braucht also ein verknüpftes Mitglied."
 
 msgid "Total"
 msgstr "Gesamtbetrag"

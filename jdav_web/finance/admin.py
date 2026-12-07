@@ -218,16 +218,24 @@ class StatementAdmin(ExtraButtonsMixin, CommonAdminMixin, admin.ModelAdmin):
             or "transaction_execution_confirm_and_send" in request.POST
         ):
             res = statement.confirm(confirmer=get_member(request), user=request.user)
-            if not res:  # pragma: no cover
-                # this should NOT happen!
-                logger.error(
-                    f"Error occured while confirming {statement}, this should not be possible."
-                )
-                messages.error(
-                    request,
-                    _("An error occured while trying to confirm %(name)s. Please try again.")
-                    % {"name": str(statement)},
-                )
+            if not res:
+                refusal = statement.confirm_refusal()
+                if refusal is None:
+                    # The signature is in, and the rules ask for more.
+                    messages.info(
+                        request,
+                        _(
+                            "Your signature on %(name)s is recorded. It is paid out once "
+                            "the remaining signatures are in."
+                        )
+                        % {"name": str(statement)},
+                    )
+                else:
+                    messages.error(
+                        request,
+                        _("%(name)s cannot be confirmed: %(reason)s")
+                        % {"name": str(statement), "reason": refusal},
+                    )
                 return HttpResponseRedirect(
                     reverse(
                         "admin:{}_{}_overview".format(self.opts.app_label, self.opts.model_name),

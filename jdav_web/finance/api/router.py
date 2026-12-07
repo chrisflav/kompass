@@ -516,7 +516,9 @@ def confirm_statement(request, statement_id: int, send: bool = False):
     statement = get_object_or_404(Statement, pk=statement_id)
     authorize(request, "finance.process_statementsubmitted")
     if not statement.confirm(get_member(request), user=request.user):
-        raise ValidationError(_("Statement is not ready to be confirmed."))
+        raise ValidationError(
+            statement.confirm_refusal() or _("Statement is not ready to be confirmed.")
+        )
     if send:
         member = get_member(request)
         statement.send_summary(cc=[member.email] if member else [])

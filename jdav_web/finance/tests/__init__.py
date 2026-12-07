@@ -15,3 +15,4 @@ from .models import *
 from .parity import *
 from .rules import *
 from .store import *
+from .upgrade import *
