@@ -40,6 +40,16 @@ Landesjugendplanantrag
 Möchtest du einen Landesjugendplan- oder SJR Antrag stellen? Dann trage alle Informationen für den
 Seminarbericht direkt ein und lass dir den Papierkram vom Kompass erledigen.
 
+Die Felder dafür findest du im Tab *LJP-Antrag* deiner Ausfahrt. Neben dem Bildungsziel und der
+Zielverfolgung gibt es dort je ein Feld für *Methoden*, *Pädagogische Ziele* und
+*Alpinsportliche Ziele*. Jedes ausgefüllte Feld erscheint als eigener Abschnitt im Seminarbericht,
+der als Word-Dokument heruntergeladen werden kann. Leere Felder lässt der Bericht weg.
+
+.. note::
+   Die JDAV Baden-Württemberg passt die Anforderungen an den Seminarbericht fast jedes Jahr an.
+   Prüfe deshalb vor dem Einreichen, was im aktuellen Jahr verlangt wird, und ergänze den
+   heruntergeladenen Bericht bei Bedarf.
+
 SJR Antrag
 ----------
 
