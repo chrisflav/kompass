@@ -309,6 +309,70 @@ describe("Registrierungen", () => {
     expect(await screen.findByText("Registrierung bestätigt.")).toBeInTheDocument();
   });
 
+  it("only offers the forced confirmation while the alternative email is unconfirmed", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: true });
+    renderRoute("/kompass/registrations/50");
+    await screen.findByRole("button", { name: /Aktionen/ });
+    expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();
+  });
+
+  it("forces the confirmation behind an acknowledgement", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: false });
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/50/force-confirm"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ id: 50 });
+      }),
+      http.get(api("/api/members/50"), () =>
+        HttpResponse.json({ ...REGISTRATION, skills: [], activities: [], image: null }),
+      ),
+      http.get(api("/api/members/50/emergency-contacts"), () => HttpResponse.json([])),
+      http.get(api("/api/members/50/documents"), () => HttpResponse.json([])),
+      http.get(api("/api/members/50/permission-members"), () => HttpResponse.json([])),
+      http.get(api("/api/members/trainings"), () => HttpResponse.json([])),
+      http.get(api("/api/members/training-categories"), () => HttpResponse.json([])),
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bestätigung erzwingen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/alt@example\.org/)).toBeInTheDocument();
+
+    // Cancelling closes the dialog and forgets the acknowledgement.
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bestätigung erzwingen" }));
+    const reopened = within(await screen.findByRole("dialog"));
+    const submit = reopened.getByRole("button", { name: "Bestätigung erzwingen" });
+    expect(reopened.getByRole("checkbox")).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    await user.click(reopened.getByRole("checkbox"));
+    await user.click(submit);
+
+    await waitFor(() => expect(body).toEqual({ acknowledge: true }));
+    expect(await screen.findByText("Registrierung bestätigt.")).toBeInTheDocument();
+  });
+
+  it("reports a refused forced confirmation", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: false });
+    server.use(
+      http.post(api("/api/members/50/force-confirm"), () =>
+        djangoValidation({ __all__: ["Unbestätigte primäre E-Mail-Adresse."] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bestätigung erzwingen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(dialog.getByRole("button", { name: "Bestätigung erzwingen" }));
+
+    expect(await screen.findByText("Unbestätigte primäre E-Mail-Adresse.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("re-requests the mail confirmation and the registration form", async () => {
     detailReturns();
     const called: string[] = [];

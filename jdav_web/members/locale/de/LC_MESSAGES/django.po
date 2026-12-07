@@ -590,6 +590,21 @@ msgid "Member has unconfirmed email addresses."
 msgstr ""
 "Bestätigung nicht möglich: Diese Person hat unbestätigte E-Mail-Adressen."
 
+msgid ""
+"Please confirm that you want to override the missing confirmation of the "
+"alternative email address."
+msgstr ""
+"Bitte bestätige, dass du die fehlende Bestätigung der alternativen E-Mail-"
+"Adresse übergehen möchtest."
+
+msgid "Member has no unconfirmed alternative email address."
+msgstr "Diese Person hat keine unbestätigte alternative E-Mail-Adresse."
+
+msgid "Member has an unconfirmed primary email address."
+msgstr ""
+"Bestätigung nicht möglich: Diese Person hat eine unbestätigte primäre E-Mail-"
+"Adresse."
+
 msgid "member administration"
 msgstr "Teilnehmer*innenverwaltung"
 

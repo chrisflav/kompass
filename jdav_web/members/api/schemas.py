@@ -1049,6 +1049,14 @@ class WaiterInviteIn(Schema):
     text: str | None = None
 
 
+class ForceConfirmIn(Schema):
+    """Explicit acknowledgement for overriding the alternative email confirmation."""
+
+    # Must be ``true``: the override is deliberate, like the admin's required
+    # checkbox it replaces.
+    acknowledge: bool = False
+
+
 # ``InvitationToGroup.status_code()``; ``status`` carries the translated label.
 InvitationStatus = Literal["undecided", "confirmed", "rejected", "expired"]
 

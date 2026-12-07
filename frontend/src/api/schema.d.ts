@@ -714,6 +714,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/{member_id}/force-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force Confirm
+         * @description Confirm a registration whose alternative email cannot be confirmed.
+         *
+         *     Marks the alternative email as confirmed and confirms the registration; the
+         *     primary email must still be confirmed. Authorized exactly like
+         *     :func:`confirm` (no account guard either: confirming changes no address and
+         *     no login), and only with ``acknowledge: true`` in the payload. Offered only
+         *     while the alternative email is set and unconfirmed; otherwise the plain
+         *     confirmation applies.
+         */
+        post: operations["members_api_router_force_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/{member_id}/request-mail-confirmation": {
         parameters: {
             query?: never;
@@ -6198,6 +6225,17 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /**
+         * ForceConfirmIn
+         * @description Explicit acknowledgement for overriding the alternative email confirmation.
+         */
+        ForceConfirmIn: {
+            /**
+             * Acknowledge
+             * @default false
+             */
+            acknowledge: boolean;
+        };
         /** ActivityCategoryOut */
         ActivityCategoryOut: {
             /** Id */
@@ -11617,6 +11655,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+        };
+    };
+    members_api_router_force_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForceConfirmIn"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

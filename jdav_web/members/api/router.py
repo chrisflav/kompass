@@ -42,6 +42,7 @@ from .schemas import ExcursionBrief
 from .schemas import ExcursionCreate
 from .schemas import ExcursionOut
 from .schemas import ExcursionUpdate
+from .schemas import ForceConfirmIn
 from .schemas import GROUP_UPDATE_SCALAR_FIELDS
 from .schemas import GroupCreate
 from .schemas import GroupOut
@@ -924,6 +925,39 @@ def confirm(request, member_id: int):
     )
     if not member.confirm():
         raise ValidationError(_("Member has unconfirmed email addresses."))
+    return member
+
+
+@router.post("/{member_id}/force-confirm", response=MemberOut)
+def force_confirm(request, member_id: int, payload: ForceConfirmIn):
+    """Confirm a registration whose alternative email cannot be confirmed.
+
+    Marks the alternative email as confirmed and confirms the registration; the
+    primary email must still be confirmed. Authorized exactly like
+    :func:`confirm` (no account guard either: confirming changes no address and
+    no login), and only with ``acknowledge: true`` in the payload. Offered only
+    while the alternative email is set and unconfirmed; otherwise the plain
+    confirmation applies.
+    """
+    member = get_authorized(
+        request,
+        MemberUnconfirmedProxy,
+        member_id,
+        "members.change_obj_memberunconfirmedproxy",
+    )
+    if not payload.acknowledge:
+        raise ValidationError(
+            {
+                "acknowledge": _(
+                    "Please confirm that you want to override the missing confirmation "
+                    "of the alternative email address."
+                )
+            }
+        )
+    if not member.alternative_email or member.confirmed_alternative_mail:
+        raise ValidationError(_("Member has no unconfirmed alternative email address."))
+    if not member.force_confirm():
+        raise ValidationError(_("Member has an unconfirmed primary email address."))
     return member
 
 
