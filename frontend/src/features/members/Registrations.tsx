@@ -12,6 +12,7 @@ import {
   DataTable,
   EditableDetail,
   Menu,
+  Modal,
   PageHeader,
   QueryBoundary,
   Select,
@@ -430,6 +431,7 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
                 Zurück
               </Button>
               <RegistrationActions member={member} />
+              <ForceConfirmAction member={member} />
               {can("members.change_memberunconfirmedproxy") && (
                 <Button
                   type="button"
@@ -496,6 +498,91 @@ function RegistrationEmergencyContacts({ registrationId }: { registrationId: num
         )}
       </QueryBoundary>
     </div>
+  );
+}
+
+/** Confirm a registration whose alternative email cannot be confirmed (issue
+ * #286): behind an explicit acknowledgement, the API marks the alternative
+ * address confirmed and confirms the registration. Only offered while that
+ * address is set and unconfirmed — otherwise the plain confirmation applies. */
+function ForceConfirmAction({ member }: { member: MemberOut }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setAcknowledged(false);
+  }
+
+  const mutation = useApiMutation<MemberOut, void>(
+    () =>
+      unwrap(
+        client.POST("/api/members/{member_id}/force-confirm", {
+          params: { path: { member_id: member.id } },
+          body: { acknowledge: true },
+        }),
+      ),
+    {
+      invalidate: [["members"], ["registrations"], ["members", member.id]],
+      // Like the plain confirmation: the record is now a full member.
+      onSuccess: () => {
+        toast.success("Registrierung bestätigt.");
+        navigate(`/kompass/members/${member.id}`);
+      },
+      onError: (e: Error) => {
+        close();
+        toast.error(e.message);
+      },
+    },
+  );
+
+  if (!member.alternative_email || member.confirmed_alternative_mail) return null;
+
+  return (
+    <>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
+        Bestätigung erzwingen
+      </Button>
+      {open && (
+        <Modal title="Bestätigung erzwingen" onClose={close} size="sm">
+          <div className="stack">
+            <p>
+              Die alternative E-Mail-Adresse von {member.name} ({member.alternative_email}) wurde
+              nicht bestätigt.
+            </p>
+            <p>
+              Du kannst die fehlende Bestätigung manuell übergehen. Die Registrierung wird
+              bestätigt und die alternative E-Mail-Adresse als bestätigt markiert. Die primäre
+              E-Mail-Adresse muss weiterhin bestätigt sein.
+            </p>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+              />
+              Ich bestätige, dass ich die fehlende Bestätigung der alternativen E-Mail-Adresse
+              manuell übergehen möchte.
+            </label>
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={mutation.isPending}
+                disabled={!acknowledged}
+                onClick={() => mutation.mutate()}
+              >
+                Bestätigung erzwingen
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

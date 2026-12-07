@@ -1650,6 +1650,54 @@
         ]
       }
     },
+    "/api/members/{member_id}/force-confirm": {
+      "post": {
+        "operationId": "members_api_router_force_confirm",
+        "summary": "Force Confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Confirm a registration whose alternative email cannot be confirmed.\n\nMarks the alternative email as confirmed and confirms the registration; the\nprimary email must still be confirmed. Authorized exactly like\n:func:`confirm` (no account guard either: confirming changes no address and\nno login), and only with ``acknowledge: true`` in the payload. Offered only\nwhile the alternative email is set and unconfirmed; otherwise the plain\nconfirmation applies.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForceConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/{member_id}/request-mail-confirmation": {
       "post": {
         "operationId": "members_api_router_request_mail_confirmation",
@@ -16264,6 +16312,18 @@
           "group_id"
         ],
         "title": "WaiterInviteIn",
+        "type": "object"
+      },
+      "ForceConfirmIn": {
+        "description": "Explicit acknowledgement for overriding the alternative email confirmation.",
+        "properties": {
+          "acknowledge": {
+            "default": false,
+            "title": "Acknowledge",
+            "type": "boolean"
+          }
+        },
+        "title": "ForceConfirmIn",
         "type": "object"
       },
       "ActivityCategoryOut": {
