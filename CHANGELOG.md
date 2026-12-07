@@ -89,6 +89,8 @@ For operators coming from 2.0.x:
 - The old `material` app's REST API and frontend pages were removed (#344). Its data and Django
   admin are unchanged; the frontend uses the new `equipment` app.
 
+- API consumers: Klettertreff attendees and leaders are now returned as id and name only (#338).
+
 ### Security
 
 - **LaTeX injection:** all values in `.tex` templates are escaped; pdflatex runs with
@@ -137,8 +139,6 @@ For operators coming from 2.0.x:
   - `refunded` on a bill stays editable after submission, until the statement is paid out (#421).
   - Confirming refuses with a reason (e.g. nobody may sign) instead of failing silently (#430).
 - The API enforces the admin's stage locks and excursion binding for statements (#410).
-
-- API consumers: Klettertreff attendees and leaders are now returned as id and name only (#338).
 
 ### New features
 
