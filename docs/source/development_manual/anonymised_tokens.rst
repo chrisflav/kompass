@@ -191,14 +191,14 @@ Data model
    anonymised = models.BooleanField(_("anonymised"), default=False)
 
 This field is the source of truth. The access token's ``scope`` string also
-gets ``anonymised`` (``"anonymised read"`` or ``"anonymised read write"``), so the property is
-visible wherever the toolkit shows scopes. But the check reads the personal
-token row, which ``user_for_token`` already loads with ``select_related``.
-Tokens issued to OAuth applications have no such row and are never
-anonymised. They keep working as they do now. ``anonymised`` is **not** added to
-``OAUTH2_PROVIDER["SCOPES"]``, so no OAuth client can request it through
-``/o/authorize/``. Whether third-party applications should get anonymised
-tokens through OAuth later is one of the decisions at the end.
+gets ``anonymised`` (``"anonymised read"`` or ``"anonymised read write"``), so
+the property is visible wherever the toolkit shows scopes. But the check reads
+the personal token row, which ``user_for_token`` already loads with
+``select_related``. Tokens issued to OAuth applications have no such row and
+are never anonymised. They keep working as they do now. ``anonymised`` is
+**not** added to ``OAUTH2_PROVIDER["SCOPES"]``, so no OAuth client can request
+it through ``/o/authorize/``. Whether third-party applications should get
+anonymised tokens through OAuth later is one of the decisions at the end.
 
 ``anonymised`` is independent of ``read_only``:
 
@@ -279,10 +279,10 @@ happens in authentication, where all bearer tokens already pass through.
    explicitly.
 3. A new auth class, ``AnonymisedBearer`` (a subclass of ``OAuth2Bearer``),
    passes ``allow_anonymised=True`` and sets ``request.anonymised``. It is
-   attached **only** to the new router mounted at ``/api/anonymised/``. It accepts
-   both anonymised and full tokens, so the frontend can show the same
-   statistics. The anonymisation rules apply to every caller of these
-   routes, whatever kind of token they use.
+   attached **only** to the new router mounted at ``/api/anonymised/``. It
+   accepts both anonymised and full tokens, so the frontend can show the same
+   statistics. The anonymisation rules apply to every caller of these routes,
+   whatever kind of token they use.
 4. Kompass access (``is_staff``), a mandatory second factor and ``read_only``
    are checked as they are now, before the anonymised check.
 
@@ -373,7 +373,8 @@ Denied: everything else
 -----------------------
 
 The following is listed so the reasoning can be reviewed. The mechanism does
-not need it, because whatever is not on the ``/api/anonymised/`` router is refused.
+not need it, because whatever is not on the ``/api/anonymised/`` router is
+refused.
 
 * **Detail and list views of persons**: ``/api/members/…``,
   registrations, waiters, participants, emergency contacts, trainings,
@@ -579,15 +580,15 @@ the combinations an agent can form can be listed and tested.
      - flow (joined / left) × age band; counts of persons
      - per completed year
    * - ``participation``
-     - group × role (participant / youth leader); participations, distinct
-       participants, participant-days
+     - event group (including "no group") × role (participant / youth
+       leader); participations, distinct participants, participant-days
      - per completed quarter
    * - ``participation-activities``
-     - activity × age band; distinct participants (role participant only;
-       youth leaders are not counted)
+     - activity (including "no activity") × age band; distinct participants
+       (role participant only; youth leaders are not counted)
      - per completed year
    * - ``klettertreff``
-     - group; attendances, distinct attendees
+     - event group; attendances, distinct attendees
      - per completed quarter
    * - ``trainings``
      - training category × outcome (passed / not passed); distinct persons
@@ -615,14 +616,48 @@ cells. This is fixed here, table by table:
   including members who are in **no group**. Those are not a published
   cell; the audit carries their number as a variable of its own (see
   below).
+* **Event group in** ``participation`` **and** ``klettertreff``: the
+  values are the event's groups plus one value **"no group"**. An excursion
+  may have no group at all: ``Freizeit.groups`` may be empty (the API
+  accepts ``group_ids: []``, its default), and deleting a group deletes its
+  rows of the relation, so an excursion of a deleted group can be left with
+  none. Its participants are counted in the "no group" cell, which is a
+  cell like any other (published, suppressed, audited). A person who took
+  part in excursions of G and H is in both cells. ``Klettertreff.group`` is
+  a required foreign key (deleting the group deletes the Klettertreff), so
+  there "no group" is always empty and is not published.
+* **Activity in** ``participation-activities``: the values are the
+  activity categories plus one value **"no activity"**, for the same
+  reason (``Freizeit.activity`` may be empty, ``activity_ids`` defaults to
+  ``[]``, and deleting a category deletes its rows of the relation). A
+  person is in the cell of every activity of every excursion they took part
+  in, and in "no activity" if one of those excursions has none.
+* **Margins of a non-exclusive dimension** count exactly the persons who
+  are in at least one of its cells: the "all groups" margin and grand total
+  of ``participation`` and ``klettertreff``, the "all activities" margin of
+  ``participation-activities``, the "all categories" margins of
+  ``trainings``. With the "no group" and "no activity" values, that is
+  every person who took part. No such margin counts a person who is in none
+  of its cells. The one margin that does is the age-band margin of
+  ``members``, because it is shared with ``members-gender`` and
+  ``member-status``, which count all members; there the members in no group
+  get a protected variable of their own (*g*\ ₐ, below).
 * **Flow**: a person who joined and left in the same year is in both the
   ``joined`` and the ``left`` cell, and once in the row total.
 * **Role**: per person, event group and quarter. A person who took part in
   one excursion of G and led another excursion of G in the same quarter is
   in both role cells of G, and once in G's row total.
-* **Training outcome**: per person, category and year, "passed" if the
-  person passed that category at least once in the year, otherwise "not
-  passed". Within a category the outcome is therefore a partition. The
+* **Which training records count**: a ``MemberTraining`` record counts in
+  the year of its ``date`` if ``date`` is set, ``participated`` is true and
+  ``passed`` is set (true or false). Records without a date, with
+  ``participated`` false or empty, or with ``passed`` empty (not yet
+  assessed) are counted nowhere, in no cell and no margin, so they cannot
+  break an identity. A person without any counting record in a category and
+  year is not in that category's row.
+* **Training outcome**: per person, category and year, "passed" if at least
+  one counting record of the person in that category and year has
+  ``passed`` true, otherwise "not passed". Within a category the outcome is
+  therefore a partition of the category's row total. The
   **training category** is not: a person may do several categories, so a
   person who passed A and failed B is in both outcome margins over all
   categories.
@@ -661,8 +696,9 @@ from opening routes between tables:
   changes only the ``members`` table, only its group dimension, and only
   at reference dates after the write (see the membership history below).
 
-Adding a table, or a dimension to a table, is a design change that needs the maintainer's review, and the property test below has to pass
-for the extended set.
+Adding a table, or a dimension to a table, is a design change that needs the
+maintainer's review, and the property test below has to pass for the extended
+set.
 
 **Reference dates are fixed and bounded.** Stock tables exist for 31 December
 of each of the last ``API_ANONYMISED_HISTORY_YEARS`` years (default 10) and for
@@ -685,11 +721,31 @@ with their values or the suppressed flag, and, server side only, the true
 counts the audit used). Every later request for that table is served from
 the stored release, byte for byte. A periodic Celery task computes the
 release of every table for the quarter (or year) that has just ended, for
-every user who holds an anonymised token, in the first night after the
-quarter end; a user who creates their first anonymised token later gets
-their releases computed on the first request (503 with ``Retry-After``
-until they are ready). Past reference dates of such a user are computed
-from the membership history and frozen in the same way.
+every user who holds an anonymised token, in the nights after the quarter
+end. A user who creates their first anonymised token later gets their
+releases computed after that, past reference dates included (from the
+membership history), and frozen in the same way.
+
+**Releases are served from fixed times.** How long the computation takes
+depends on the data (the audit's solver runs longer on some systems than on
+others), so the moment a release appears must not. The releases of a
+quarter end are served to *all* users at once, at a fixed time,
+``API_ANONYMISED_RELEASE_TIME`` after the quarter end (default: 06:00 on
+the third day). Until then ``whoami`` lists the previous releases and says
+when the next ones are due. If the computation for any user is not finished
+by then, or the task is halted (see
+:ref:`the audit <development_manual/anonymised_tokens/audit>`), no user's
+new releases are served, and the next attempt is at the same time on the
+following day. A new user's releases are likewise served from the first
+06:00 that follows the creation of the token by at least one full day; until
+then the table routes answer 503 with a ``Retry-After`` that points at that
+time, computed from the creation time alone; if they are not ready by
+then, the next attempt is a day later, like a late quarterly run. The
+timing of every answer is therefore a function of the calendar and, in the
+case of a delay, of one bit (a computation was late or halted), never of a
+count. The computation has a whole day for what takes minutes, so a delay
+is an operational fault that is logged and notified like a halt, not
+something the data can cause in normal operation.
 
 Without freezing, a member being deleted, a birth date, gender, join or
 leave date being corrected, or an event's groups being edited would change
@@ -932,8 +988,11 @@ reference dates, together with every identity that links their values:
   :ref:`what the cells count <development_manual/anonymised_tokens/cells>`)
   is the sum of its cells, and a grand total the sum of such a margin;
 * a margin over a **non-exclusive** dimension (group, activity, training
-  category, flow, role, and outcome across categories) counts distinct
-  persons, so it is *at most* the sum of its cells. The audit writes this
+  category, flow, role, and outcome across categories) counts the distinct
+  persons in at least one of its cells (see
+  :ref:`what the cells count <development_manual/anonymised_tokens/cells>`;
+  the "no group" and "no activity" cells are among them), so it is *at
+  most* the sum of its cells. The audit writes this
   as an equality with an overlap variable, sum of the *n* cells = margin +
   *o*, and adds every bound that holds whatever the data, because the agent
   knows them too:
@@ -951,10 +1010,13 @@ reference dates, together with every identity that links their values:
 * in ``members``, the group cells of one age band and its margin are linked
   through a second variable, *g*\ ₐ, the number of members of band *a* in
   **no group**: sum of the group cells of *a* = margin(*a*) − *g*\ ₐ +
-  *o*\ ₐ, with 0 ≤ *g*\ ₐ ≤ margin(*a*). Without *g*\ ₐ the identity would
-  claim that every member is in some group, which is false in ordinary data
-  and becomes false after a ``remove`` that takes members out of their only
-  group;
+  *o*\ ₐ, with 0 ≤ *g*\ ₐ ≤ margin(*a*). Here the persons in at least one
+  cell number margin(*a*) − *g*\ ₐ, so the overlap bounds above apply to
+  that number, not to the margin: each group cell of *a* ≤ margin(*a*) −
+  *g*\ ₐ, and *o*\ ₐ ≤ (*n* − 1) × (margin(*a*) − *g*\ ₐ). Without
+  *g*\ ₐ the identity would claim that every member is in some group,
+  which is false in ordinary data and becomes false after a ``remove``
+  that takes members out of their only group;
 * ``members``, ``members-gender`` and ``member-status`` share their
   age-band margins (the same persons);
 * the grand total at the end of a year equals the total at the end of the
@@ -964,72 +1026,114 @@ reference dates, together with every identity that links their values:
   backdated or otherwise corrected after the earlier table was frozen;
 * every write made with an anonymised token of this user (from the audit
   log) adds the identity the agent would assume, with what it cannot see as
-  variables. For a target group Y and an age band *a*, between the latest
-  reference date *t* and the next one:
+  variables. Each concerns a target group Y, an age band *a*, the
+  reference date *t* of the cells the write named (the latest release),
+  and the next reference date, *t* + 1. **Every term is defined on the
+  memberships frozen at** *t*, never on the day the write is applied. The
+  agent knows only the table at *t*, and between *t* and the day the write
+  is applied the frontend may add members to Y or to a selected group,
+  remove them or delete them; all of that goes into the correction terms.
 
-  * *S*\ ₐ is the number of **distinct** persons of band *a* selected
-    by the write, as frozen at *t*. A selection of one cell (G, *a*) has
-    *S*\ ₐ = G(*a*, *t*). A selection of several groups' cells of band *a*
-    has *S*\ ₐ = sum of those cells − *s*\ ₐ, where *s*\ ₐ counts the
-    persons in more than one selected group, with the same bounds as an
-    overlap *o* (0 ≤ *s*\ ₐ, each selected cell ≤ *S*\ ₐ). A selection of
-    the age-band margin (no group named) has *S*\ ₐ = margin(*a*, *t*),
-    members in no group included;
-  * ``add``: Y(*a*, *t* + 1) = Y(*a*, *t*) + *S*\ ₐ − *x* + *c*\ ⁺ −
-    *c*\ ⁻, where *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) is the number
-    of selected persons who were in Y already, and *c*\ ⁺, *c*\ ⁻ ≥ 0
-    everything else that joined or left Y's cell by the next reference
-    date (other writes, the frontend, birthdays, corrections, and the
-    difference between the selection at *t* and the members actually in
-    the selected groups on the day the write is applied);
-  * ``remove``: Y(*a*, *t* + 1) = Y(*a*, *t*) − *x* + *c*\ ⁺ − *c*\ ⁻,
-    where *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) is the number of
-    selected persons who were in Y. Removing Y's own cell (Y, *a*) from Y
-    gives *x* = Y(*a*, *t*) − *c*\ ⁻ (everyone still there), so Y(*a*,
-    *t* + 1) = *c*\ ⁺ counts only those who joined after the write.
+  * *S*\ ₐ is the number of **distinct** persons of band *a* in the
+    selection at *t*, that is, in at least one selected cell at *t*. A
+    selection of one cell (G, *a*) has *S*\ ₐ = G(*a*, *t*). A selection
+    of several groups' cells of band *a* has *S*\ ₐ = sum of those cells −
+    *s*\ ₐ, where *s*\ ₐ counts the persons who were in more than one
+    selected group at *t*, with the same bounds as an overlap *o*
+    (0 ≤ *s*\ ₐ, each selected cell ≤ *S*\ ₐ, *s*\ ₐ ≤ (*m* − 1) ×
+    *S*\ ₐ for *m* selected cells). A selection that contains the age-band
+    margin of *a* (no group named), alone or together with group cells of
+    *a*, has *S*\ ₐ = margin(*a*, *t*), members in no group included: the
+    margin contains everyone in the group cells of its band, so there is
+    no *s*\ ₐ;
+  * *x* is the number of persons in the selection at *t* who were in Y at
+    *t*, so 0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*)) by definition. The
+    *intended* cell is what the write would make of Y's cell if nothing
+    else happened: *I* = Y(*a*, *t*) + *S*\ ₐ − *x* for ``add``,
+    *I* = Y(*a*, *t*) − *x* for ``remove``;
+  * Y(*a*, *t* + 1) = *I* + *c*\ ⁺ − *c*\ ⁻, where *c*\ ⁺, *c*\ ⁻ ≥ 0 are
+    the positive and negative part of Y(*a*, *t* + 1) − *I*: changes to Y
+    in the frontend before or after the write, members who joined or left
+    a selected group between *t* and the day the write was applied (so
+    that the write moved other persons than the selection at *t*),
+    birthdays, deletions and corrections;
+  * several writes to Y in one quarter are composed in order: write *i*
+    has its own *S*\ ₐ, *s*\ ₐ and *x*, defined as above at *t* but with
+    Y(*a*, *t*) replaced by the intended cell after write *i* − 1, and only
+    the intended cell after the last write is linked to Y(*a*, *t* + 1),
+    with one pair *c*\ ⁺, *c*\ ⁻ per target group and band.
 
-  A ``remove`` also changes the members in no group: a member whose only
-  group was Y now has none, so *g*\ ₐ at *t* + 1 may be larger than at
-  *t*. It is a variable of the new release with only the bounds above, and
-  it is protected like the others, so "exactly one of the removed members
-  had no other group" cannot be derived. (An earlier revision had no
-  *g*\ ₐ: there, such a ``remove`` made the system infeasible, and the
-  fail-closed answer told the agent that someone had no other group.)
+  For example, removing Y's own cell (Y, *a*) from Y has *S*\ ₐ = *x* =
+  Y(*a*, *t*) and *I* = 0, so Y(*a*, *t* + 1) = *c*\ ⁺ with *c*\ ⁻ = 0:
+  the cell at *t* + 1 holds only persons whom the write did not remove,
+  because they came into Y after the write or entered band *a* after *t*.
+  (The previous revision counted *x* on the day the write was applied,
+  "everyone still there". If the frontend added members of band *a* to Y
+  between *t* and the write, that *x* was larger than Y(*a*, *t*), the
+  bound *x* ≤ Y(*a*, *t*) failed on the true values, and the releases
+  halted, at a moment an agent could provoke by timing its write.)
+
+  A ``remove`` also changes the members in no group, and an ``add`` of a
+  selection that contains a margin may take members out of it. The audit
+  adds the same kind of identity for *g*\ ₐ: *g*\ ₐ(*t* + 1) =
+  *g*\ ₐ(*t*) + *r* − *q* + *c*\ ⁺\ :sub:`g` − *c*\ ⁻\ :sub:`g`, where
+  *r* (0 ≤ *r* ≤ *x*) counts the persons a ``remove`` takes out of Y who
+  were in no group other than Y at *t*, *q* (0 ≤ *q* ≤ min(*g*\ ₐ(*t*),
+  *S*\ ₐ − *x*)) the persons an ``add`` puts into Y who were in no group at
+  *t* (0 unless the selection contains a margin), both summed over the
+  quarter's writes in order on the intended memberships, and the
+  correction pair is the residual, as for Y. All of them are protected
+  like the others, so "exactly one of the removed members had no other
+  group" cannot be derived. (An earlier revision had no *g*\ ₐ: there,
+  such a ``remove`` made the system infeasible, and the fail-closed answer
+  told the agent that someone had no other group.)
 
   The server knows which writes the agent made, so it can add exactly the
-  routes the agent has. Every auxiliary term of a write identity (*x*,
-  *s*\ ₐ, *c*\ ⁺, *c*\ ⁻) is *defined* from the data: *x* and *s*\ ₐ as
-  the counts they describe, *c*\ ⁺ and *c*\ ⁻ as the positive and
-  negative part of whatever the identity leaves over. The identity
-  therefore holds for every population and every sequence of writes, and
-  its bounds hold by these definitions.
+  routes the agent has. Every auxiliary term of a write identity
+  (*s*\ ₐ, *x*, *r*, *q* and the correction pairs) is *defined* from the
+  data: the overlaps as the counts they describe on the memberships
+  frozen at *t*, the correction pairs as the positive and negative part of
+  whatever the identity leaves over. The identity therefore holds for
+  every population, every sequence of writes, and every change made in
+  the frontend before or after a write, and its bounds hold by these
+  definitions, because they compare sets that are fixed at *t*.
 
-**The quiet scenario.** An agent that made a write may simply *assume*
-that nothing else changed Y's cell before the quarter ended, and in a small
-group that is often true. With *c*\ ⁺ = *c*\ ⁻ = 0 a write identity is
-exact, and it can pin what the general system leaves open (for example,
-after an ``add`` of a published cell to a group whose cell was suppressed,
-Y(*a*, *t* + 1) − *S*\ ₐ + *x* = Y(*a*, *t*)). The audit therefore solves
-the system a second time with every write correction *c*\ ⁺, *c*\ ⁻ and
-every correction *c* of the flow identity set to 0, and a value is
-published only if, for every candidate value, neither system pins
-anything (the quiet system only where it is feasible for that candidate). The quiet system is not required to be
-feasible: when it is not, the agent's assumption is visibly wrong and gives
-it nothing.
+**The quiet scenarios.** An agent that made writes to Y may simply
+*assume* that nothing else changed Y's cells before the quarter ended, and
+in a small group that is often true. With Y's *c*\ ⁺ = *c*\ ⁻ = 0, Y's
+write identities are exact, and they can pin what the general system
+leaves open (for example, after an ``add`` of a published cell to a group
+whose cell was suppressed, Y(*a*, *t* + 1) − *S*\ ₐ + *x* = Y(*a*, *t*)).
+The audit therefore solves the system again under each such assumption:
+once **per target group** Y, with only Y's correction pairs (all bands) set
+to 0 and every other correction free; once with the correction pairs of the
+*g*\ ₐ identities set to 0; once with the flow corrections *c* set to 0;
+and once with all of them set to 0 together. A value is published only if,
+for every candidate value, none of these systems pins anything; a quiet
+system counts only where it is feasible for that candidate. A quiet system
+is not required to be feasible: when it is not, the agent's assumption is
+visibly wrong and gives it nothing. Solving per target group matters: with
+one all-quiet system only, a busy group whose quiet assumption is visibly
+wrong made the whole quiet system infeasible, and the assumption for a
+quiet group next to it was never checked. Assumptions about some but not
+all groups at once (two of five, say) are not enumerated, because their
+number grows exponentially; the property test with the per-person model
+checks such combinations on its generated cases and fails if one of them
+pins a value the audit published.
 
 **The variables.** The audit's variables are the true counts of every
 published or suppressed cell, margin and total, and the auxiliary terms
-introduced above: the overlaps *o* of non-exclusive margins, the members
-in no group *g*\ ₐ, the overlaps *s*\ ₐ of multi-group selections, the
-write overlaps *x*, and the correction terms *c*, *c*\ ⁺, *c*\ ⁻
-(a net change is always split into two non-negative variables, one for
-persons who came in and one for persons who went). Every one of them
-counts persons (or, for *o*, memberships of persons) and is protected like
-a cell: none of them, and no union of suppressed cells within one margin,
-may be pinned to a single value between 1 and *k* − 1. A pinned *x* would
-say "exactly two of the moved 14–15-year-olds were in Y already", a pinned
-*c* "exactly one member was deleted or corrected", a pinned *o* "exactly
-three participants went climbing and hiking".
+introduced above: the overlaps *o* of non-exclusive margins, the members in no
+group *g*\ ₐ, the overlaps *s*\ ₐ of multi-group selections, the write
+overlaps *x*, *r* and *q*, and the correction terms *c* and the correction
+pairs *c*\ ⁺, *c*\ ⁻ (a net change is always split into two non-negative
+variables, one for persons who came in and one for persons who went). Every
+one of them counts persons (or, for *o*, memberships of persons) and is
+protected like a cell: none of them, and no union of suppressed cells within
+one margin, may be pinned to a single value between 1 and *k* − 1. A pinned
+*x* would say "exactly two of the moved 14–15-year-olds were in Y already", a
+pinned *c* "exactly one member was deleted or corrected", a pinned *o*
+"exactly three participants went climbing and hiking".
 
 **Bounds.** Each variable gets the bounds the agent knows: the hard bounds
 of published and suppressed values above, ≥ 0 for every auxiliary
@@ -1063,8 +1167,15 @@ for what it does not see (overlaps, members in no group, selection
 overlaps, write overlaps, corrections, empty dates), each such variable is
 defined from the data as the quantity it names or as the residual of its
 identity, and each bound on it follows from that definition for *every*
-population. The true values therefore satisfy the whole system, whatever
-the data and whatever writes the agent chose. Infeasibility cannot be a
+population. Every margin counts exactly the persons in at least one of its
+cells, or carries a variable for those in none (*g*\ ₐ), so no margin can
+exceed the sum of its cells, whatever the data: excursions without a group
+or an activity are in the "no group" and "no activity" cells, and training
+records that fit no cell are counted nowhere. Every write term is defined
+on the memberships frozen at *t*, so no change made in the frontend
+between *t* and the write can break its bounds. The true values therefore
+satisfy the whole system, whatever the data, whatever writes the agent
+chose and whenever it made them. Infeasibility cannot be a
 property of the data; it can only be a bug in the code that builds the
 system.
 
@@ -1073,7 +1184,13 @@ previous revision the non-exclusive dimensions (flow, role, outcome across
 categories) were treated as partitions and members without a group were
 forgotten, so ordinary data made the system infeasible, and the
 fail-closed answer (503) told the agent one bit about persons. A ``remove``
-chosen by the agent could even decide which bit. Three measures keep this
+chosen by the agent could even decide which bit. The revision after that
+still had two such gaps: participants of an excursion without a group or
+an activity were in the "all groups" or "all activities" margin but in no
+cell, and the write overlap *x* was counted on the day the write was
+applied, so a member added to Y in the frontend before the write broke its
+bound. Both would have halted the releases of every user, depending on the
+data. Three measures keep this
 from happening again:
 
 * the audit builds the system from the true values first and checks every
@@ -1104,12 +1221,12 @@ hundred integer variables. Integer bounds are found with a mixed-integer
 solver (HiGHS through ``scipy.optimize.milp``; scipy is a new dependency).
 Plain linear programming is not enough: its bounds can be wider than the
 integer ones, so it could pass a table whose cell is pinned. The audit runs
-when a release is computed (see
-:ref:`frozen releases <development_manual/anonymised_tokens/freezing>`). Writes are applied
-during a quarter, and their identities concern the release at its end, so
-that release is audited with all writes of the quarter. Unions are
-enumerated only up to ten suppressed cells per margin. A margin with more
-than ten suppressed cells is suppressed itself.
+when a release is computed (see :ref:`frozen releases
+<development_manual/anonymised_tokens/freezing>`). Writes are applied during a
+quarter, and their identities concern the release at its end, so that release
+is audited with all writes of the quarter. Unions are enumerated only up to
+ten suppressed cells per margin. A margin with more than ten suppressed cells
+is suppressed itself.
 
 Homogeneous cells
 -----------------
@@ -1145,16 +1262,15 @@ same for them: a row is broken down only if two of its cells reach *k*,
 and the audit links the cells to the row total through an overlap
 variable, as for groups.
 
-**The price.** Every outcome dimension has two cells, so a row is broken
-down only if *both* reach *k*. A training category with fewer than
-2 *k* persons in a year, or with fewer than *k* failures, shows its total
-only. In ``participation``, hardly any group has *k* youth leaders on its
-excursions in one quarter, so almost every role row is suppressed, and
-with it the role margins: in practice the table gives the persons per
-group, participants and leaders together, not the two separately. Whether to keep the role
-dimension, or to replace it by a count of participants only plus a
-separate yearly count of youth leaders over all groups, is one of the
-decisions.
+**The price.** Every outcome dimension has two cells, so a row is broken down
+only if *both* reach *k*. A training category with fewer than 2 *k* persons in
+a year, or with fewer than *k* failures, shows its total only. In
+``participation``, hardly any group has *k* youth leaders on its excursions in
+one quarter, so almost every role row is suppressed, and with it the role
+margins: in practice the table gives the persons per group, participants and
+leaders together, not the two separately. Whether to keep the role dimension,
+or to replace it by a count of participants only plus a separate yearly count
+of youth leaders over all groups, is one of the decisions.
 
 Zero cells are suppressed like any other cell below *k*. For population
 dimensions (group, age band, gender, period) an exact 0 would say little
@@ -1394,16 +1510,15 @@ is outside the user's rights is the same oracle with another threshold.
 The endpoint is therefore built as follows.
 
 * **The filter is a union of cells of the** ``members`` **table**, the table
-  the write changes. A cell names one value for *every* dimension (group,
-  age band), or leaves a dimension out to mean all its values, in which
-  case it is one of the table's margins. A cell that leaves the group out
-  selects every member of its age band, **including members in no group**,
-  because that is what the margin it names counts. There are no free filters, no
-  negation and no other dimensions. Cells of ``members-gender`` and
-  ``member-status`` are not accepted in v1: moving a gender or status cell
-  into a group would cross gender or status with group in the next
-  ``members`` table, a combination the fixed tables deliberately do not
-  offer.
+  the write changes. A cell names one value for *every* dimension (group, age
+  band), or leaves a dimension out to mean all its values, in which case it is
+  one of the table's margins. A cell that leaves the group out selects every
+  member of its age band, **including members in no group**, because that is
+  what the margin it names counts. There are no free filters, no negation and
+  no other dimensions. Cells of ``members-gender`` and ``member-status`` are
+  not accepted in v1: moving a gender or status cell into a group would cross
+  gender or status with group in the next ``members`` table, a combination the
+  fixed tables deliberately do not offer.
 * **Every selected cell must be published, non-suppressed, in the latest
   table.** The request names the reference date of the latest ``members``
   table (the end of the last completed quarter). Each cell must be
@@ -1412,14 +1527,18 @@ The endpoint is therefore built as follows.
   is suppressed or from another reference date is rejected with 422
   (``cell_not_published``). The agent can see this from the table it has
   already read, so the rejection adds nothing. While the release for the
-  quarter that has just ended is not yet served to the user (the nights
-  after the quarter end, or while the quarterly task is halted, see
+  quarter that has just ended is not yet served (from the quarter end to
+  the fixed release time, see
+  :ref:`frozen releases <development_manual/anonymised_tokens/freezing>`,
+  or while the quarterly task is halted, see
   :ref:`the audit <development_manual/anonymised_tokens/audit>`), writes
   are refused with 409 (``release_pending``) instead of being accepted
   against the previous release, whose write identities would then span
-  two quarters. ``whoami`` names the reference date that writes must use,
-  or says that writes are paused, so this answer too is known in advance
-  and is the same for every user. The members the write acts
+  two quarters. Because all users' releases are served at the same fixed
+  time, this window is the same for every user and does not depend on how
+  long any computation took. ``whoami`` names the reference date that
+  writes must use, or says that writes are paused until the next release
+  time, so this answer too is known in advance. The members the write acts
   on are, among the persons the user may list, those who are in the cell's
   group *today* and whose age band *on the cell's reference date* is the
   cell's age band. Using the reference date for the age band keeps the
@@ -1505,21 +1624,20 @@ The endpoint is therefore built as follows.
 * The audit log records the exact member IDs that were added or removed, so
   a write can be undone from the frontend.
 
-What the write reveals, then: nothing. Every possible answer (422, 403,
-409, ``accepted``) is a function of the request, of the latest published table
-and of the owner's configured rights. In particular, two populations that
-differ in one person give the same answers to every sequence of write
-requests, as long as their published tables agree. The effect of a write
-shows only in the table for the end of the quarter, and only through the
-composition of the group on that day. Earlier tables are frozen releases
-and do not change. That table is perturbed and audited,
-with the write's identity (for ``add`` and ``remove``, see
-:ref:`development_manual/anonymised_tokens/audit`) included, so "move a
-set into a group and count the group" yields no exact count either. How much repeated moves narrow
-*estimates* (at most one reading per group and quarter) is residual
-risk 1, and the property test measures it. For the same reason, one token may both read
-statistics and write in this design. Whether to separate them anyway is
-left to the maintainer.
+What the write reveals, then: nothing. Every possible answer (422, 403, 409,
+``accepted``) is a function of the request, of the latest published table and
+of the owner's configured rights. In particular, two populations that differ
+in one person give the same answers to every sequence of write requests, as
+long as their published tables agree. The effect of a write shows only in the
+table for the end of the quarter, and only through the composition of the
+group on that day. Earlier tables are frozen releases and do not change. That
+table is perturbed and audited, with the write's identity (for ``add`` and
+``remove``, see :ref:`development_manual/anonymised_tokens/audit`) included,
+so "move a set into a group and count the group" yields no exact count either.
+How much repeated moves narrow *estimates* (at most one reading per group and
+quarter) is residual risk 1, and the property test measures it. For the same
+reason, one token may both read statistics and write in this design. Whether
+to separate them anyway is left to the maintainer.
 
 
 .. _development_manual/anonymised_tokens/writers:
@@ -1622,11 +1740,11 @@ Where rows are written:
   records the final status code, including those produced by the API's
   exception handlers. ``ATOMIC_REQUESTS`` is not set in this project, so the
   row is committed on its own and survives a failed request.
-* For writes, the endpoint creates the request's row itself, before it
-  queues the Celery task, and the middleware completes that row instead of
-  adding one. The task fills ``affected`` and the write's outcome on it, in the same transaction as the membership
-  change. If the change rolls back, ``affected`` stays empty and the outcome
-  is ``failed``. The agent never sees either.
+* For writes, the endpoint creates the request's row itself, before it queues
+  the Celery task, and the middleware completes that row instead of adding
+  one. The task fills ``affected`` and the write's outcome on it, in the same
+  transaction as the membership change. If the change rolls back, ``affected``
+  stays empty and the outcome is ``failed``. The agent never sees either.
 * Responses to requests that never authenticate (no token, an invalid token)
   are not logged here. They are not tied to an anonymised token.
 
@@ -1695,8 +1813,9 @@ the API rather than from a hand-written list.
 3. Schema walk
 --------------
 
-Every property of every response schema reachable from ``ANONYMISED_ALLOWED`` must
-carry ``json_schema_extra={"x-anonymised": ...}`` with one of these values:
+Every property of every response schema reachable from ``ANONYMISED_ALLOWED``
+must carry ``json_schema_extra={"x-anonymised": ...}`` with one of these
+values:
 
 * ``count`` or ``measure``: an integer or number produced by the disclosure
   control layer
@@ -1812,7 +1931,18 @@ small populations and check:
   true auxiliary terms satisfy every identity and bound the audit builds.
   The generator includes, as fixed cases and with raised probability:
   persons in several groups and activities; members in no group, and a
-  ``remove`` of (Y, *a*) whose members had no other group; a person who
+  ``remove`` of (Y, *a*) whose members had no other group; excursions with
+  no group and with no activity, from the start and because their only
+  group or activity category was deleted between two releases, with
+  participants who also took part in excursions that have groups and
+  activities; training records without a date, with ``participated`` or
+  ``passed`` empty, and with ``participated`` false; changes made in the
+  frontend between the reference date *t* and the day a write is applied
+  (members added to and removed from the target group and the selected
+  groups, members deleted, a member's only group deleted), and after it;
+  several writes to the same target group in one quarter, mixing ``add``
+  and ``remove``; selections that combine group cells and the margin of
+  the same band; a person who
   joined and left in the same year; a person who took part in one
   excursion of a group and led another in the same quarter; a person who
   passed and failed the same training category in the same year, and one
@@ -1835,11 +1965,19 @@ small populations and check:
   that turns out to be exclusive is reported too, as wasted suppression;
 * **a halt does not depend on the data or the writes.** For random populations
   *P* and *P'* whose published tables agree, the same random write
-  sequence leads to the same next release status (published or halted) in
-  both; with correct identities it is never halted;
-* **the quiet scenario is audited.** Fixed cases in which the general
-  system pins nothing but *c*\ ⁺ = *c*\ ⁻ = 0 would pin a cell of Y after
-  an ``add`` or a ``remove`` must be caught by the audit;
+  sequence leads to the same next release status (published or halted) and
+  the same release time in both, whatever the frontend changes between the
+  reference date and the writes; with correct identities it is never
+  halted;
+* **the quiet scenarios are audited.** Fixed cases in which the general
+  system pins nothing but *c*\ ⁺ = *c*\ ⁻ = 0 for one target group would
+  pin a cell of Y after an ``add`` or a ``remove`` must be caught by the
+  audit, also when another target group's quiet assumption is visibly
+  wrong (infeasible) and when the pinned value is *g*\ ₐ after a
+  ``remove``. For small generated cases the test enumerates every subset
+  of the quiet assumptions (per target group, *g*\ ₐ, flow) with the
+  per-person model and reports any value the audit published that one of
+  them pins;
 * **auxiliary terms are protected.** Fixed cases in which a published
   margin and cells would pin a many-to-many overlap, a write overlap or a
   correction term to a value between 1 and *k* − 1 ("climbing 30, hiking
@@ -1967,6 +2105,10 @@ and means the throttle for *unauthenticated* requests:
    * - ``API_ANONYMISED_HISTORY_YEARS``
      - 10
      - how far back reference dates go
+   * - ``API_ANONYMISED_RELEASE_TIME``
+     - 06:00 on the third day
+     - when the releases of a quarter end are served, to all users at
+       once
    * - ``API_ANONYMISED_THROTTLE_RATE``
      - ``120/hour``
      - per user, all of the user's anonymised tokens together; requests
@@ -2023,7 +2165,10 @@ and that v1 includes the bulk membership writes; that question is closed.
    its cells; the audit handles this with overlap variables. The
    alternative is a *primary* activity per excursion (a new field), so that
    the cells partition the margin and the table counts each participation
-   once. Which one?
+   once. Either way, excursions without an activity are counted in a
+   "no activity" cell, and excursions without a group in a "no group" cell
+   of ``participation``, so that every margin is the union of its cells.
+   Which one?
 7. **Role in** ``participation``: with two role cells per group, both of
    which must reach *k*, almost every group's role row is suppressed in a
    quarter (see the homogeneity rule), so the table gives in practice the
@@ -2033,7 +2178,10 @@ and that v1 includes the bulk membership writes; that question is closed.
 8. **Age bands:** under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
    over, or the LJP/SJR reporting bands? Are the tables in
    :ref:`development_manual/anonymised_tokens/tables` the statistics
-   wanted, and is a waiting list by age band wanted later?
+   wanted, and is a waiting list by age band wanted later? Is the rule for
+   trainings right (a record counts only with a date, ``participated``
+   true and ``passed`` set; see
+   :ref:`what the cells count <development_manual/anonymised_tokens/cells>`)?
 9. **Gender "diverse":** merge with "unknown" in the gender dimension? A
    section with few diverse members would otherwise always see that cell
    suppressed.
@@ -2045,7 +2193,10 @@ and that v1 includes the bulk membership writes; that question is closed.
     history and no past group figures. (Either way the history is worth
     deploying early, since it can only start when it is deployed.)
 11. **Reference dates:** year ends of the last 10 years plus the last
-    completed quarter, nothing from the current quarter.
+    completed quarter, nothing from the current quarter. The releases of a
+    quarter end are served to all users at one fixed time (06:00 on the
+    third day), and writes pause (409) until then. Is that delay
+    acceptable?
 12. **Writes:** group membership only, by cells of the ``members`` table
     (group × age band, age band taken on the table's reference date) that
     are published with at least *k* in the latest frozen release; no
