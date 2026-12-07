@@ -24,132 +24,12 @@ enforced, which operations are allowed, the anonymisation rules for each kind
 of data, statistical disclosure control, auditing, migration, and the tests
 that keep the guarantee true as the API grows.
 
-It starts with a much smaller design that meets the guarantee with little
-machinery. The rest of the document is the full design. The maintainer can
-choose either one (see the first of the
-:ref:`decisions <development_manual/anonymised_tokens/open_questions>`).
-
-
-.. _development_manual/anonymised_tokens/simple:
-
-Simpler alternative for v1
-==========================
-
-Three reviews of the full design found ways to get exact small counts out of
-it, each through the interplay of perturbation, suppression, rights,
-history and writes. Each was fixed, but the fixes add machinery (a
-membership history, a feasibility audit with an integer solver). The
-smallest design that clearly meets the guarantee drops the parts that cause
-this: writes, rights-dependent populations, tables computed on request, and
-free choice of reference dates.
-
-**What it is.**
-
-* The same token model, central gate, ``/api/anonymised/`` router,
-  catalogue, field registry, audit log and tests as the full design (all
-  sections below up to and including the allowlist apply unchanged). The
-  only differences are in what the tables are and how they come about.
-* **Read only.** There is no write endpoint. Anonymised tokens are always
-  ``read_only``. Bulk membership changes stay a frontend action of the
-  owner: the agent can suggest one in its answer ("add the 14–15-year-olds
-  of group 3 to group 12"), and the owner carries it out in the SPA, where
-  they see the names.
-* **One frozen release per completed year.** A periodic Celery task computes
-  the tables for 31 December of the year that has just ended, on the first
-  days of January, and stores them (``AnonymisedRelease``: year, table,
-  cells with their published values). Nothing is recomputed later, so
-  later deletions, corrections and group changes cannot change a published
-  number, and there is no need for a membership history: group membership
-  is read from ``Member.group`` on the day it is the current one. Releases
-  hold only aggregates, which are anonymous, so keeping them after a member
-  is deleted does not conflict with erasure.
-* **One population.** Releases are computed over the whole section. Only
-  tokens of users who may list every member
-  (``members.view_global_member``) see them. Other users' anonymised tokens
-  get ``whoami`` and the catalogue only. There is one release per year, not
-  one per user.
-* **A handful of coarse, one-dimensional tables.** For example:
-
-  .. list-table::
-     :widths: 30 70
-     :header-rows: 1
-
-     * - Table
-       - Counts (of distinct persons)
-     * - ``members-by-age``
-       - members on 31 December by age band, plus the total
-     * - ``members-by-gender``
-       - members on 31 December by gender, plus the total
-     * - ``members-by-group``
-       - members on 31 December per group (a person in two groups counts
-         in both, and there is no "all groups" total)
-     * - ``flows``
-       - members who joined and members who left during the year (two
-         totals)
-     * - ``participants-by-activity``
-       - distinct participants (not youth leaders) of the year's
-         excursions per activity category, plus distinct participants
-         overall
-     * - ``waiting-list``
-       - applicants on 31 December, total only
-
-  No table crosses two attributes, and no outcome (passed or failed,
-  active or not, participant or youth leader) is a dimension, so the
-  homogeneity rule has nothing to do.
-* **Exact counts with linked suppression.** No noise. A cell with fewer
-  than *k* persons, **zero included**, is published as "fewer than *k*",
-  so a suppressed cell says only "between 0 and *k* − 1". In every table
-  whose cells partition a published total (age, gender), the sum of the
-  suppressed cells can be computed exactly as the total minus the
-  published cells. That sum must be 0 or at least *k*. If it is not, the
-  smallest published cell is suppressed as well, and so on (the rule only
-  looks at published values, so the suppression pattern itself gives
-  nothing away beyond them). Tables whose cells overlap (groups,
-  activities) have no exact identity between their cells, so primary
-  suppression is enough.
-* **Why that suffices.** Within one release, two tables share only the
-  grand total, and any pair of one-dimensional distributions with the same
-  total is consistent with many cross tables; the Fréchet bounds on a cross
-  cell, max(0, *a* + *b* − *N*) to min(*a*, *b*), pin a cell only when one
-  category holds everyone, and then the cell is a published value or a
-  suppressed one. Across years, the populations differ by people who
-  joined, left and had birthdays, and the only exact identity is "total at
-  the end = total at the start + joined − left", which involves only
-  totals of at least *k*: if either flow is below *k*, both are
-  suppressed, since the other would give it away. Because releases are frozen and no agent action
-  changes the data, the agent cannot create new partitions or new
-  readings. An audit of the kind described in the full design reduces to
-  these two rules, which fit in a few dozen lines and need no solver.
-* **History.** The first release is for the year in which the feature is
-  deployed. Earlier years can be backfilled once for the tables that need
-  no history (age, gender, flows, participants, waiting list), from today's
-  data; this is a single, frozen draw, so it adds no differencing. Group
-  counts for earlier years cannot be reconstructed and are not offered.
-
-**What it costs.**
-
-* Yearly figures only, no quarters, and only for the section as a whole.
-  Group leaders without global list rights get nothing.
-* No cross tables: "members per group *and* age band" is not available.
-  Questions that need crossings (participation of 14–15-year-olds in
-  winter) cannot be answered.
-* More suppression than with perturbation, and true zeros look like small
-  numbers.
-* The agent cannot change memberships itself. Every change goes through
-  the owner in the SPA.
-* What a frozen release says stays published, including errors in the data
-  at the time.
-
-**What it saves.** No perturbation, disclosure keys, cell-key secret,
-membership history, integer solver, write endpoint, write exclusions or
-residual-risk simulation. The guarantee follows from two short rules that
-a reviewer can check by hand, and the tests reduce to the gate, registry,
-schema, canary and suppression tests below.
-
-**Extending it later.** Each addition (a quarter, a crossing, a write
-endpoint, per-user populations) re-introduces one of the problems the full
-design solves, and should then take over the corresponding part of the full
-design rather than a new ad-hoc rule.
+The maintainer has decided that the agent must be able to make changes
+(bulk membership changes by filter), so a read-only design is not enough.
+This document is therefore the design for v1, writes included. A much
+smaller read-only design, considered in an earlier revision, is kept as a
+short :ref:`appendix <development_manual/anonymised_tokens/simple>` for
+reference.
 
 
 Summary
@@ -178,8 +58,11 @@ Summary
   value below *k*. Cells that would disclose an outcome for a whole group
   (for example "all participants failed") are suppressed.
 * Group membership and ``active`` are read from a **membership history**
-  as of each reference date, not from today's state, so nothing done today
-  changes a published past table.
+  as of each reference date, not from today's state. Each table is computed
+  and audited **once** per user and reference date and then **frozen**: the
+  published values and the suppression pattern are stored and served
+  unchanged from then on. Nothing done later, by the agent or by anyone
+  correcting or deleting data, changes a table that has been published.
 * Bulk writes by filter report **no counts at all**, and their answer
   depends only on the request, on the owner's configured rights and on
   tables the agent can already read, never on today's members. A filter is
@@ -275,8 +158,10 @@ out:
   value between 1 and *k* − 1 (see
   :ref:`development_manual/anonymised_tokens/audit`);
 * past tables are computed from a history of group membership and of
-  ``active``, so nothing done today, by the agent or anyone else, changes
-  the group or status dimension of a past reference date;
+  ``active``, and every table is frozen once it has been published, so
+  nothing done later, by the agent or anyone else, changes what the agent
+  has already seen. A correction or deletion cannot turn a published cell
+  into a suppressed one (which would say "it was *k* and lost one");
 * the answer to a write is a function of the request, the owner's
   configured rights and the published tables alone, so writes cannot be used
   as an oracle of any kind, counting or threshold.
@@ -360,7 +245,10 @@ different users. Two users' agents could difference their answers, but that
 needs two accounts acting together, which is out of scope like the owner
 themselves. One user's tokens all see the same population, and the
 perturbation keys do not depend on the token, so creating a second token
-gains nothing.
+gains nothing. When a user's rights change, the tables already published to
+them stay frozen; later reference dates are computed over the new
+population, and the audit links the two through a correction term (see
+:ref:`development_manual/anonymised_tokens/audit`).
 
 
 Central enforcement point
@@ -736,13 +624,41 @@ published. Together with the membership history below, this means that the
 effect of a write cannot be seen in any table before the quarter has ended,
 and then only in the table for that quarter's end.
 
-The tables are computed on request over the persons the user may list, so a
-user's rights still bound them. Past tables are not frozen. They can still
-change when a member is deleted or when an attribute without a history
-(birth date, gender) is corrected. Such changes are made by people in the
-frontend, not by the agent, and the affected cells get fresh noise rather
-than an exact difference. The audit and the residual-risk test treat them
-as described in :ref:`development_manual/anonymised_tokens/residual`.
+The tables are computed over the persons the user may list, so a user's
+rights still bound them.
+
+.. _development_manual/anonymised_tokens/freezing:
+
+**Published tables are frozen.** A table for one user and one reference
+date is computed and audited once and stored in a new model,
+``AnonymisedRelease`` (user, table, reference date, the published cells
+with their values or the suppressed flag, and, server side only, the true
+counts the audit used). Every later request for that table is served from
+the stored release, byte for byte. A periodic Celery task computes the
+release of every table for the quarter (or year) that has just ended, for
+every user who holds an anonymised token, in the first night after the
+quarter end; a user who creates their first anonymised token later gets
+their releases computed on the first request (503 with ``Retry-After``
+until they are ready). Past reference dates of such a user are computed
+from the membership history and frozen in the same way.
+
+Without freezing, a member being deleted, a birth date, gender, join or
+leave date being corrected, or an event's groups being edited would change
+a past table after the agent had read it. The new version has fresh noise,
+so a difference of perturbed values is not exact, but the threshold is:
+a cell published as *k* or *k* + 1 that turns into "suppressed" after the
+deletion of one member tells the agent that this cell held exactly *k*
+and now holds *k* − 1, and the audit could not prevent it, because it
+would have had to know the old version. With frozen releases this cannot
+happen. The price is that a release keeps the errors of the data at the
+time it was computed and still counts a member who has since been deleted.
+Releases contain aggregates only, which are anonymous, so keeping them does
+not conflict with erasure.
+
+What a correction still affects is how a newer table relates to a frozen
+older one: the identities between them (the flow identity, the write
+identities) no longer hold exactly. The audit carries this difference as a
+correction term (see :ref:`development_manual/anonymised_tokens/audit`).
 
 .. _development_manual/anonymised_tokens/history:
 
@@ -963,55 +879,107 @@ bound. So the tables are audited before they are published.
 **What is audited.** For one user (one population), all tables at all
 reference dates, together with every identity that links their values:
 
-* a margin is the sum of its cells, and a grand total the sum of a margin;
+* a margin is the sum of its cells, and a grand total the sum of a margin,
+  where the dimension is a partition (age band, gender, status, outcome,
+  flow, waiting time);
+* a margin over a dimension that is **many-to-many** (group in ``members``,
+  ``participation`` and ``klettertreff``; activity in
+  ``participation-activities``, since ``Freizeit.activity`` is a M2M
+  field) counts distinct persons, so it is *at most* the sum of its cells.
+  The audit writes this as an equality with an overlap variable: sum of the
+  cells = margin + *o*, *o* ≥ 0, where *o* is the number of memberships
+  beyond a person's first. Without it, a published margin and published
+  cells would let the agent pin a suppressed cell ("climbing 30, hiking 20,
+  ski touring suppressed, all activities 54": ski touring holds at least 4)
+  or read the number of persons in two categories;
 * ``members``, ``members-gender`` and ``member-status`` share their
   age-band margins (the same persons);
 * the grand total at the end of a year equals the total at the end of the
-  previous year plus ``joined`` minus ``left`` of ``member-flows``;
+  previous year plus ``joined`` minus ``left`` of ``member-flows``, plus a
+  correction term *c*: members whose join or leave date is empty
+  (``join_date`` and ``leave_date`` are nullable), and records deleted,
+  backdated or otherwise corrected after the earlier table was frozen;
 * every write made with an anonymised token of this user (from the audit
-  log) adds the identity the agent would assume if nothing else had
-  changed: the target group's age-band cells at the next reference date are
-  its cells at the previous one plus the selected cells, less an unknown
-  overlap. The server knows which writes the agent made, so it can add
-  exactly the routes the agent has.
+  log) adds the identity the agent would assume, with what it cannot see as
+  variables. For a target group Y and an age band *a*, between the latest
+  reference date *t* and the next one:
 
-Each true count is a variable, with the bounds above. For every published
-or suppressed cell, and for every union of suppressed cells within one
-margin, the audit computes the smallest and largest feasible integer value.
-It fails if any of them is pinned to a single value between 1 and *k* − 1.
-A union of population cells pinned to 0 only says that a combination is
-empty, which is allowed. A union of outcome cells pinned to 0 fails the
-audit as well (see the homogeneity rule below).
+  * ``add``: Y(*a*, *t* + 1) = Y(*a*, *t*) + *S*\ ₐ − *x* + *c*\ ⁺ −
+    *c*\ ⁻, where *S*\ ₐ is the true count of the selected cells of band
+    *a* (as frozen at *t*), *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) the
+    selected persons who were in Y already, and *c*\ ⁺, *c*\ ⁻ ≥ 0
+    everything else that joined or left Y's cell by the next reference
+    date (other writes, the frontend, birthdays, corrections);
+  * ``remove``: Y(*a*, *t* + 1) = Y(*a*, *t*) − *x* + *c*\ ⁺ − *c*\ ⁻,
+    where *x* (0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*))) is the number of
+    selected persons who were in Y. Removing Y's own cell (Y, *a*) from Y
+    gives *x* = Y(*a*, *t*) − *c*\ ⁻ (everyone still there), so Y(*a*,
+    *t* + 1) = *c*\ ⁺ counts only those who joined after the write.
 
-**What happens when it fails.** The audit decides each value in a fixed
-order: older reference dates first, and within a table the cells, then the
-margins, then the grand total. A value is published only if *no* value it
-could take, given what has been decided before it, would make the audit
-fail; otherwise it is suppressed. The decision therefore depends only on
-values that are published anyway and on the public rules, never on the
-true count behind the value being decided. An agent that knows the
-algorithm learns nothing from the suppression itself (this is what the
-literature calls a *simulatable* audit). Older tables come first, so the
-values the agent has already seen stay as they were, and it is the newest
-table that loses a margin.
+  The server knows which writes the agent made, so it can add exactly the
+  routes the agent has.
+
+**The variables.** The audit's variables are the true counts of every
+published or suppressed cell, margin and total, and the auxiliary terms
+introduced above: the overlaps *o* of many-to-many margins, the write
+overlaps *x*, and the correction terms *c*, *c*\ ⁺, *c*\ ⁻
+(a net change is always split into two non-negative variables, one for
+persons who came in and one for persons who went). Every one of them
+counts persons (or, for *o*, memberships of persons) and is protected like
+a cell: none of them, and no union of suppressed cells within one margin,
+may be pinned to a single value between 1 and *k* − 1. A pinned *x* would
+say "exactly two of the moved 14–15-year-olds were in Y already", a pinned
+*c* "exactly one member was deleted or corrected", a pinned *o* "exactly
+three participants went climbing and hiking".
+
+**Bounds.** Each variable gets the bounds the agent knows: the hard bounds
+of published and suppressed values above, ≥ 0 for every auxiliary
+term, and the bounds stated with each identity. For every variable, and for
+every union of suppressed cells within one margin, the audit computes the
+smallest and largest feasible integer value. It fails if any of them is
+pinned to a single value between 1 and *k* − 1. A union of population
+cells pinned to 0 only says that a combination is empty, which is allowed.
+A union of outcome cells pinned to 0 fails the audit as well (see the
+homogeneity rule below).
+
+**What happens when it fails.** The audit decides each value of a new
+release in a fixed order: within a table the cells, then the margins, then
+the grand total, and the tables in a fixed order. Earlier releases are
+frozen and enter the audit as constants (their published values and
+suppression pattern). A value is published only if *no* value it could
+take, given what has been decided before it, would make the audit fail;
+otherwise it is suppressed. The decision therefore depends only on values
+that are published anyway and on the public rules, never on the true count
+behind the value being decided. An agent that knows the algorithm learns
+nothing from the suppression itself beyond what the published values
+already imply (this is what the literature calls a *simulatable* audit).
+Frozen releases are never revisited, so it is always the new release that
+loses a value.
+
+**When the system is infeasible.** The true counts satisfy every identity
+above by construction, because each identity carries a variable for what
+it does not see (overlaps, corrections, write overlaps, empty dates). The
+system the audit solves is therefore feasible whatever the data. If the
+solver nevertheless reports it infeasible, an identity is wrong, which is a
+bug: the audit fails closed. The new release is not published (requests
+get 503 with ``Retry-After``), the frozen releases stay available, the
+error is logged and superusers are notified. Nothing is published from an
+unverified system, and nothing is dropped from it to make it solvable.
+The property tests check feasibility on the true counts of random
+populations, including empty join dates and persons in several groups and
+activities.
 
 **How it is computed.** Per user and reference date, the system has a few
 hundred integer variables. Integer bounds are found with a mixed-integer
 solver (HiGHS through ``scipy.optimize.milp``; scipy is a new dependency).
 Plain linear programming is not enough: its bounds can be wider than the
-integer ones, so it could pass a table whose cell is pinned. The result is
-cached per user, reference date and population digest, and recomputed by a
-Celery task after the end of each quarter and after each applied write; a
-request for a table whose audit is not ready gets 503 with
-``Retry-After``. Unions are enumerated only up to ten suppressed cells per
-margin. A margin with more than ten suppressed cells is suppressed itself.
-
-**Values served before a correction.** When a member is deleted or a birth
-date or gender is corrected, past tables are recomputed and may differ from
-what the agent saw earlier. The audit knows only the current population,
-not the old one. The two versions differ in one person and have
-independent noise, which is the neighbouring-population case the property
-tests check; it is listed under residual risk.
+integer ones, so it could pass a table whose cell is pinned. The audit runs
+when a release is computed (see
+:ref:`frozen releases <development_manual/anonymised_tokens/freezing>`). Writes are applied
+during a quarter, and their identities concern the release at its end, so
+that release is audited with all writes of the quarter. Unions are
+enumerated only up to ten suppressed cells per margin. A margin with more
+than ten suppressed cells is suppressed itself.
 
 Homogeneous cells
 -----------------
@@ -1133,15 +1101,21 @@ Stated plainly, what remains with this design:
    fails the suite if it opens too many routes.
 2. **The suppression pattern.** That a cell is suppressed tells the agent it
    holds fewer than *k* persons. This is the accepted cost of any
-   threshold. The audit's own suppressions tell nothing beyond the
-   published values, because they are decided from those values only.
+   threshold. The audit's own suppressions tell nothing beyond what the
+   published values already imply, because they are decided from those
+   values only. That is not nothing: the published values may imply that a
+   union of suppressed cells is empty (which the audit allows), and an agent
+   that replays the audit can tell which suppressions were secondary. What
+   the pattern never gives is an exact count between 1 and *k* − 1.
 3. **Corrections of the past.** Deleting a member, or correcting a birth
-   date or gender, changes past tables. An agent that stored the earlier
-   version holds two readings of populations that differ in one person,
-   with independent noise. That is not an exact count (the property tests
-   check the neighbouring populations), but it is a reading the audit does
-   not see. Such changes are made by people, not by the agent, and are
-   rare.
+   date, gender, join or leave date, no longer changes any table the agent
+   has seen, because releases are frozen. It changes only how the next
+   release relates to the frozen ones, and the audit carries that through
+   the correction terms, which it protects like any other count. What
+   remains is an estimate: the agent can compare a frozen table with a
+   newer one and guess that "about one person" was corrected, with the
+   noise of both. And the frozen releases keep the errors of the data at
+   the time; the owner cannot fix a published figure.
 4. **Group disclosure.** Aggregates of *k* or more still say something about
    everyone in them ("most of J2 attend in winter"). That is the purpose of
    statistics. The homogeneity rule removes the cases where the statement is
@@ -1181,7 +1155,8 @@ against the next, and obtain exact small counts. Three designs do meet it.
        interval.
      - Fixed tables, fixed dates, *k*, cell-key perturbation with
        *D* = 2, homogeneity rule, a simulatable feasibility audit over
-       the hard bounds, membership history (this section).
+       the hard bounds, membership history, frozen releases (this
+       section).
      - Laplace or Gaussian noise calibrated to a per-user privacy budget ε,
        drawn down by every query.
    * - Guarantee
@@ -1198,29 +1173,28 @@ against the next, and obtain exact small counts. Three designs do meet it.
      - Noise grows with the number of queries. At section scale, small
        groups' figures become unusable, and the budget runs out.
    * - Cost
-     - High: an LP solver (new dependency), frozen per-user releases (each
-       user's rights give a different population), and a conflict with
-       deletion under GDPR (a frozen release still counts a deleted member;
-       recomputing it breaks the audit).
+     - High: an integer solver (new dependency), frozen per-user releases
+       (each user's rights give a different population), and much more
+       secondary suppression than B, since exact values pin their
+       neighbours far more easily.
      - Medium: a key per person, a keyed lookup, the membership history
-       (two models, signal receivers, a repair task), and the audit with
-       an integer solver (scipy) and a cache. No frozen releases.
+       (two models, signal receivers, a repair task), frozen per-user
+       releases, and the audit with an integer solver (scipy). No privacy
+       budget.
      - High: budget accounting per user, careful implementation (floating
        point attacks on naive Laplace sampling), and explaining a budget
        to users.
 
-**Recommendation.** If quarterly figures, cross tables, per-user
-populations and agent writes are wanted, B is the full design: it gives the
-"no exact small count" guarantee without frozen releases or a privacy
-budget, at the cost of a known, small inaccuracy and the machinery above.
-If they are not needed yet, the
-:ref:`simpler alternative <development_manual/anonymised_tokens/simple>`
-is option A cut down to one-dimensional, yearly, frozen tables over one
-population, where the audit becomes two short rules. It is the safer
-start: less can go wrong, and every extension later is a deliberate step
-towards B. If the maintainer wants a formal guarantee, C can replace the
-perturbation function later without changing the routes, the tables or
-the tests of the hard guarantee.
+**Recommendation: B.** The maintainer requires agent writes, and writes
+are what make the per-quarter group figures and the audit's write
+identities necessary. B gives the "no exact small count" guarantee
+without a privacy budget, at the cost of a known, small inaccuracy and the
+machinery above. Frozen releases do not conflict with erasure: they hold
+aggregates only, which are anonymous. If the maintainer wants a formal
+guarantee, C can replace the perturbation function later without changing
+the routes, the tables or the tests of the hard guarantee. A cut-down,
+read-only form of A is described in the
+:ref:`appendix <development_manual/anonymised_tokens/simple>`.
 
 
 .. _development_manual/anonymised_tokens/writes:
@@ -1279,8 +1253,9 @@ The endpoint is therefore built as follows.
   offer.
 * **Every selected cell must be published, non-suppressed, in the latest
   table.** The request names the reference date of the latest ``members``
-  table (the end of the last completed quarter). Each cell, as computed for
-  this user, must be published there as a count of at least *k*. A cell that
+  table (the end of the last completed quarter). Each cell must be
+  published there, in this user's frozen release, as a count of at least
+  *k*. The check reads the stored release, not today's data. A cell that
   is suppressed or from another reference date is rejected with 422
   (``cell_not_published``). The agent can see this from the table it has
   already read, so the rejection adds nothing. The members the write acts
@@ -1363,10 +1338,11 @@ and of the owner's configured rights. In particular, two populations that
 differ in one person give the same answers to every sequence of write
 requests, as long as their published tables agree. The effect of a write
 shows only in the table for the end of the quarter, and only through the
-composition of the group on that day. Earlier tables are computed from the
-membership history and do not change. That table is perturbed and audited,
-with the write's identity included, so "move a set into a group and count
-the group" yields no exact count either. How much repeated moves narrow
+composition of the group on that day. Earlier tables are frozen releases
+and do not change. That table is perturbed and audited,
+with the write's identity (for ``add`` and ``remove``, see
+:ref:`development_manual/anonymised_tokens/audit`) included, so "move a
+set into a group and count the group" yields no exact count either. How much repeated moves narrow
 *estimates* (at most one reading per group and quarter) is residual
 risk 1, and the property test measures it. For the same reason, one token may both read
 statistics and write in this design. Whether to separate them anyway is
@@ -1594,10 +1570,24 @@ small populations and check:
 * **the audit is simulatable.** For two populations whose candidate values
   agree on everything decided before a value, the decision to publish or
   suppress that value is the same;
-* **past tables do not move.** Applying any sequence of writes and other
-  membership changes leaves every table for an earlier reference date
-  byte-identical; only the table for the end of the current quarter can
-  differ;
+* **published tables do not move.** Applying any sequence of writes,
+  other membership changes and corrections (deleting a member, changing a
+  birth date, gender, join or leave date, an event's groups, the user's
+  rights) leaves every release that has been served byte-identical; only
+  the release for the end of the current quarter, not yet computed, can
+  differ. The fixed case: a cell published at *k*, one of its members
+  deleted, the cell is still served at its frozen value;
+* **the audit's system is feasible on the true counts.** For random
+  populations with persons in several groups and activities, empty join
+  and leave dates, deletions and corrections between releases, and random
+  ``add`` and ``remove`` writes, the true counts and true auxiliary terms
+  satisfy every identity the audit builds. A deliberately wrong identity
+  makes the audit fail closed (no release, 503);
+* **auxiliary terms are protected.** Fixed cases in which a published
+  margin and cells would pin a many-to-many overlap, a write overlap or a
+  correction term to a value between 1 and *k* − 1 ("climbing 30, hiking
+  20, ski touring suppressed, all activities 54"; one member deleted
+  between two years with exact flows) must be caught by the audit;
 * the residual-risk measurement described in
   :ref:`development_manual/anonymised_tokens/residual` (risk 1), including
   the routes that writes create by accumulating cells in a group over
@@ -1628,7 +1618,9 @@ small populations and check:
 * A cell that is suppressed or taken from another reference date than
   the latest is rejected with 422
   (``cell_not_published``), as are cells of any table other than
-  ``members``; the request schema has no ``dry_run``.
+  ``members``; the request schema has no ``dry_run``. The check reads the
+  frozen release: a cell published at *k* stays writable after one of its
+  members is deleted.
 * Rights are checked per group: a user who may change some but not all
   members of a named group gets 403 (``group_not_writable``) whether or not
   the cells currently contain a member outside the user's rights, and the
@@ -1663,8 +1655,7 @@ The work is split into pull requests that are each safe on their own:
 1. **Membership history.** ``GroupMembershipPeriod``, ``ActivePeriod``,
    their receivers, the repair task and their tests. This is useful on its
    own and goes first, because group figures for a past date are available
-   only from the day it is deployed. (Not needed for the simpler
-   alternative.)
+   only from the day it is deployed.
 2. **Token model and gate.** Add ``PersonalAccessToken.anonymised``
    (``default=False``, so existing tokens stay full tokens and nothing
    changes for them), ``AnonymisedAccessLog`` and its middleware, the
@@ -1674,7 +1665,8 @@ The work is split into pull requests that are each safe on their own:
    nothing but ``whoami``.
 3. **Disclosure control layer** (disclosure keys with a data migration that
    fills them for existing rows, the keyed perturbation, suppression,
-   homogeneity rule, the feasibility audit and its cache) with its
+   homogeneity rule, the feasibility audit, ``AnonymisedRelease`` and the
+   quarterly release task) with its
    property tests, the **catalogue**, the ``members``, ``members-gender``
    and ``member-status`` tables, and the schema walk and canary tests.
 4. **The remaining tables** (flows, participation, Klettertreff, trainings,
@@ -1734,89 +1726,142 @@ Decisions for the maintainer
 The design above already takes a position on each point. These are the ones
 the maintainer should confirm or overrule before implementation starts.
 
-1. **Scope of v1: the simpler alternative or the full design?** The
-   :ref:`simpler alternative <development_manual/anonymised_tokens/simple>`
-   is read only, has a handful of one-dimensional tables per completed
-   year, frozen, over the whole section, for users with global list rights,
-   with exact counts and two suppression rules; membership changes stay
-   with the owner in the SPA. The full design adds quarters, cross tables,
-   per-user populations and agent writes, and needs perturbation, a
-   membership history and a feasibility audit with an integer solver for
-   that. The recommendation is to start with the simpler alternative,
-   unless the statistics or the writes of the full design are needed now.
-   The remaining points concern the full design, except the age bands in
-   point 4 and points 10 to 15, which apply to both.
-2. **Guarantee: option B** (fixed tables, keyed cell-key perturbation with
-   *D* = 2 always on, *k* = 5, homogeneity rule, feasibility audit), rather
-   than A (linked suppression, exact counts) or C (differential privacy).
-   See :ref:`development_manual/anonymised_tokens/options`. Is ±2
-   inaccuracy on every count acceptable, including the upward bias of up to
-   0.8 on cells just above *k* that the perturbation table needs so that no
-   published value is exact? Is scipy acceptable as a new dependency for
-   the audit's integer solver? And is 0.9 the right bound for the
-   residual-risk test (the highest posterior an attacker may reach on any
-   count below *k*)?
-3. **Zeros:** true zeros are published as "fewer than *k*", like any small
-   cell, so the agent cannot tell an empty cell from a small one. The
-   alternative is exact zeros with the audit carrying them as hard bounds,
-   which suppresses more of their neighbours.
-4. **The table list** in :ref:`development_manual/anonymised_tokens/tables`:
-   are these the statistics wanted? Group is no longer crossed with gender
-   (``members`` is group × age band, ``members-gender`` is age band ×
-   gender), which keeps the audit small. Are the age bands (under 10,
-   10–11, 12–13, 14–15, 16–17, 18–26, 27 and over) right, or should they
-   follow the LJP/SJR reporting bands? Waiting-list applicants appear only
-   in ``waiting-list`` (by application year and waiting time, not by age),
-   so that ``member-status`` and ``members`` count the same people. Is a
-   waiting list by age band wanted later?
-5. **Membership history:** two new models filled by signals from every
-   change, so that the group and status dimensions are as of the reference
-   date. Group and status figures then exist only from the day the history
-   is deployed. The alternative is to publish the group and status
-   dimensions only for the latest completed quarter, with no history and
-   no past group figures. Which one? (Either way, the history is worth
+The maintainer decided on 2026-12-07 that read-only access is not enough
+and that v1 includes the bulk membership writes; that question is closed.
+
+1. **Guarantee: option B** (fixed tables, keyed cell-key perturbation,
+   homogeneity rule, feasibility audit, frozen releases), rather than A
+   (linked suppression, exact counts) or C (differential privacy). See
+   :ref:`development_manual/anonymised_tokens/options`.
+2. **k and D:** *k* = 5 (never below 3) and *D* = 2 (never below 1). Is
+   ±2 inaccuracy on every count acceptable, including the upward bias of up
+   to 0.8 on cells just above *k* that the perturbation table needs so that
+   no published value is exact? Is scipy acceptable as a new dependency for
+   the audit's integer solver?
+3. **Posterior bound:** the residual-risk test fails if an attacker's
+   posterior on any count below *k* exceeds 0.9 (``MAX_POSTERIOR``). Is
+   0.9 the right bound?
+4. **Zeros:** true zeros are published as "fewer than *k*", like any small
+   cell. The alternative is exact zeros with the audit carrying them as hard
+   bounds, which suppresses more of their neighbours.
+5. **Flows:** ``member-flows`` publishes joined and left per age band and
+   year. With the correction term in the audit, the stock-and-flow identity
+   cannot pin the number of corrected records, but it costs some
+   suppression. The alternative is to publish ``joined`` only (no identity
+   at all), or no flows. Which one?
+6. **Activity table form:** ``Freizeit.activity`` is many-to-many, so
+   ``participation-activities`` counts a person in every activity of their
+   excursions, and its "all activities" margin is smaller than the sum of
+   its cells; the audit handles this with overlap variables. The
+   alternative is a *primary* activity per excursion (a new field), so that
+   the cells partition the margin and the table counts each participation
+   once. Which one?
+7. **Age bands:** under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
+   over, or the LJP/SJR reporting bands? Are the tables in
+   :ref:`development_manual/anonymised_tokens/tables` the statistics
+   wanted, and is a waiting list by age band wanted later?
+8. **Gender "diverse":** merge with "unknown" in the gender dimension? A
+   section with few diverse members would otherwise always see that cell
+   suppressed.
+9. **Membership history or latest quarter only:** two new models filled by
+   signals from every change, so that the group and status dimensions are
+   as of the reference date, with group and status figures only from the
+   day the history is deployed. The alternative is to publish the group
+   and status dimensions only for the latest completed quarter, with no
+   history and no past group figures. (Either way the history is worth
    deploying early, since it can only start when it is deployed.)
-6. **Reference dates:** year ends of the last 10 years plus the last
-   completed quarter, nothing from the current quarter.
-7. **Writes:** group membership only, by cells of the ``members`` table
-   (group × age band, with the age band taken on the table's reference
-   date) that are published with at least *k* in the latest table; no
-   counts, no dry run, 20 per user and day; rights checked per group from
-   the configured permissions, so a user needs change rights over *whole*
-   groups to write. Filtering by gender, by ``member-status`` (active /
-   inactive) and by training outcome ("everyone who passed course X") is
-   left out of v1, because it would cross those dimensions with group.
-   Should either come later, and should one token be able to read tables
-   and write at all (this design allows it)?
-8. **Writes below k:** a valid write is always answered ``accepted`` and
-   applied, even when it changes fewer than *k* members or none. The
-   alternative is to hold such writes for the owner's approval in the
-   frontend, with the same ``accepted`` answer to the agent. That adds a
-   human check on small, targeted changes, at the cost of a pending-changes
-   view. Which one?
-9. **Groups that are never write targets:** the youth leader group, forward
-   targets and allowed senders of mail addresses, groups whose
-   ``PermissionGroup`` grants rights, groups named in any permission, and
-   groups addressed by a message that has not been sent yet. Anonymised
-   writes must not send mail. Are there further side effects of
-   ``Member.group`` (signals, mailing lists outside ``EmailAddress``) that
-   should exclude a group too? Waiting-list applicants cannot be added to
-   groups by an anonymised token at all.
-10. **Gender "diverse":** merge with "unknown" in the gender dimension? A
-    section with few diverse members would otherwise always see that cell
-    suppressed.
-11. **Internal group names** are hidden ("Gruppe <ID>") unless
+10. **Reference dates:** year ends of the last 10 years plus the last
+    completed quarter, nothing from the current quarter.
+11. **Writes:** group membership only, by cells of the ``members`` table
+    (group × age band, age band taken on the table's reference date) that
+    are published with at least *k* in the latest frozen release; no
+    counts, no dry run, 20 per user and day; rights checked per group from
+    the configured permissions. Filtering by gender, status or training
+    outcome is left out of v1, because it would cross those dimensions with
+    group. Should one token be able to read tables and write (this design
+    allows it)?
+12. **Small writes held for approval:** a valid write is always answered
+    ``accepted`` and applied, even when it changes fewer than *k* members or
+    none. The alternative is to hold such writes for the owner's approval
+    in the frontend, with the same ``accepted`` answer to the agent. Which
+    one?
+13. **Groups that are never write targets:** the youth leader group,
+    forward targets and allowed senders of mail addresses, groups whose
+    ``PermissionGroup`` grants rights, groups named in any permission, and
+    groups addressed by a message that has not been sent yet. Are there
+    further side effects of ``Member.group`` that should exclude a group
+    too?
+14. **Internal group names** are hidden ("Gruppe <ID>") unless
     ``show_website`` is set. Is that too strict, for example for internal
     groups the agent is meant to fill?
-12. **Refused-probe limit:** revoke a token after 50 refusals on other routes
-    in a day, and notify its owner?
-13. **Left out of v1, confirm:** sensitive attributes as dimensions
+15. **Refused-probe limit:** revoke a token after 50 refusals on other
+    routes in a day, and notify its owner?
+16. **Left out of v1, confirm:** sensitive attributes as dimensions
     (swimming, climbing badges, photo consent, allergies), excursion names
     and places, finance and equipment aggregates, and anonymised tokens for
     OAuth applications (no ``anonymised`` OAuth scope).
-14. **Audit log:** 365 days, visible to superusers and to the token's owner.
-    Should owners get a weekly summary?
-15. **Data protection officer:** the tables are meant to be anonymous data
+17. **Audit log:** 365 days, visible to superusers and to the token's
+    owner. Should owners get a weekly summary?
+18. **Data protection officer:** the tables are meant to be anonymous data
     outside the GDPR, but computing them is processing of personal data.
     Should the section's data protection officer review the design before
     rollout?
+
+
+.. _development_manual/anonymised_tokens/simple:
+
+Appendix: a read-only design (not chosen)
+=========================================
+
+An earlier revision proposed this as v1. It is not chosen, because it has
+no writes, and is kept for reference and as a fallback.
+
+**What it is.** The token model, central gate, ``/api/anonymised/``
+router, catalogue (without the ``writable`` flag), field registry, audit
+log and tests 1 to 4 above, with these differences:
+
+* **Read only.** Anonymised tokens are always ``read_only`` (scope
+  ``"anonymised read"``). Bulk changes stay with the owner in the SPA.
+* **One frozen release per completed year**, over the whole section,
+  visible only to tokens of users with ``members.view_global_member``. A
+  Celery task runs at 00:30 on 1 January (``TIME_ZONE``) and computes all
+  tables from the database *as it is at that moment*: group membership from
+  ``Member.group``, ages on 31 December, joins and leaves by their dates in
+  the year. Changes made between midnight and the run, and backdated entries
+  made later, are simply part of, or missing from, that one snapshot. If the
+  run fails it is retried, and the release is whatever the successful run
+  computed. It is then stored and never recomputed, so it is a single draw
+  whatever happens to the data afterwards.
+* **One-dimensional tables with exact counts**: members by age band, by
+  gender and by group (a person in two groups counts in both; no
+  "all groups" total); ``joined`` during the year (no ``left``, see below);
+  distinct participants of the year's excursions per activity category,
+  **without** an overall total (``Freizeit.activity`` is many-to-many, so
+  "climbing 30, hiking 20, ski touring suppressed, all activities 54" would
+  give ski touring at least 4, and the excess of the sum over the total is
+  the exact number of persons in two categories); waiting-list total.
+* **Suppression.** Every cell below *k*, zero included, is "fewer than
+  *k*". In the tables whose cells partition a published total (age,
+  gender), the suppressed cells sum to the total minus the published
+  ones, exactly; that sum must be 0 or at least *k*, otherwise the smallest
+  published cell is suppressed too, and so on. This decision uses
+  published values only, but the pattern is not silent: a sum of 0 tells
+  the agent that every suppressed cell in the table is empty, and an agent
+  that replays the rule can tell which suppression was secondary. Neither
+  gives an exact count between 1 and *k* − 1.
+* **No flow identity.** Publishing both ``joined`` and ``left`` would give
+  total(Y + 1) − total(Y) − joined + left = *r*, the exact number of
+  records changed after the earlier release (deletions, backdated or
+  edited join and leave dates, empty ``join_date``), often 1 to 4. With
+  ``joined`` alone there is no identity across years.
+
+**Parts of this document that do not apply to it:** the ``POST
+/api/anonymised/members/membership`` endpoint and the whole of
+:ref:`development_manual/anonymised_tokens/writes`; the
+``"anonymised read write"`` scope and the write throttle; the
+``?reference=`` parameter (the table route takes ``?year=`` from the list
+of releases in ``whoami``); per-user populations; the cross tables;
+cell-key perturbation, disclosure keys and the cell-key secret; the
+feasibility audit and scipy; the homogeneity rule (no outcome dimension);
+the membership history; property tests 5 to 7 (replaced by tests of the
+suppression rule); rollout steps 1 and 5.
