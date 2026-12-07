@@ -28,6 +28,12 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
     goal: "Offizielles Bildungsziel gemäß LJP Richtlinien.",
     goal_strategy:
       "Wie wolltet ihr das Bildungsziel erreichen? Ist das Ziel so erreicht worden? Wenn nicht, warum nicht? Wenn ja, was hat geholfen, das Ziel zu erreichen?",
+    methods:
+      "Wie habt ihr die Inhalte vermittelt? Nennt die Methoden, z. B. Kurzinput, Vormachen und Üben, Kleingruppen, Spiele oder Feedbackrunden, und warum sie zu eurer Gruppe passen.",
+    pedagogical_goals:
+      "Was sollen die Teilnehmer*innen persönlich und als Gruppe mitnehmen, z. B. Selbstvertrauen, Verantwortung, Teamarbeit oder Mitbestimmung? Wie habt ihr darauf hingearbeitet?",
+    alpine_goals:
+      "Welche bergsportlichen Fähigkeiten und Kenntnisse sollen die Teilnehmer*innen erwerben, z. B. Sichern, Seiltechnik, Tourenplanung oder Umgang mit Risiken, und auf welchem Niveau?",
     not_bw_reason:
       "Falls die Ausfahrt außerhalb von Baden-Württemberg stattfindet, gib bitte eine Begründung an. Sonst lass dieses Feld frei.",
   },
