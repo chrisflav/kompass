@@ -456,6 +456,35 @@ describe("SiteHeader — Verwaltung", () => {
   });
 });
 
+describe("SiteHeader — Teilnehmende", () => {
+  async function teilnehmendeLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Teilnehmende/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides the youth leader search without may_see_qualities", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    const dropdown = await teilnehmendeLinks();
+    expect(dropdown.getByRole("link", { name: "Warteliste" })).toBeInTheDocument();
+    expect(
+      dropdown.queryByRole("link", { name: "Jugendleiter*innen suchen" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links the youth leader search with may_see_qualities", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "members.may_see_qualities"] });
+    const dropdown = await teilnehmendeLinks();
+    expect(dropdown.getByRole("link", { name: "Jugendleiter*innen suchen" })).toHaveAttribute(
+      "href",
+      "/kompass/youth-leader-search",
+    );
+  });
+});
+
 describe("SiteHeader — mobile drawer", () => {
   it("expands the whole navigation and the account actions", async () => {
     const assigned = captureNavigations();

@@ -4580,6 +4580,196 @@
         ]
       }
     },
+    "/api/members/youth-leaders/search-options": {
+      "get": {
+        "operationId": "members_api_youth_leaders_youth_leader_search_options",
+        "summary": "Youth Leader Search Options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouthLeaderSearchOptionsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The training and activity categories to filter by.\n\nServed under the search permission: the category list endpoints need the\ncategories' own view permissions, which a user who may only search lacks.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/youth-leaders/search": {
+      "get": {
+        "operationId": "members_api_youth_leaders_search_youth_leaders",
+        "summary": "Search Youth Leaders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "training_category",
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Training Category",
+              "type": "array"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "activity_category",
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Activity Category",
+              "type": "array"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/YouthLeaderOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Youth leaders with a passed training of the given categories.\n\nOnly trainings marked as passed count. Several values of one filter match\nany of them; both filters together must each be met, not necessarily by\nthe same training. Without filters, every youth leader is listed.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/youth-leaders/{member_id}/contact": {
+      "get": {
+        "operationId": "members_api_youth_leaders_youth_leader_contact_draft",
+        "summary": "Youth Leader Contact Draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "training_category",
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Training Category",
+              "type": "array"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "activity_category",
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Activity Category",
+              "type": "array"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouthLeaderContactDraftOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The prefilled mail to a youth leader, naming the searched qualifications.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "members_api_youth_leaders_contact_youth_leader",
+        "summary": "Contact Youth Leader",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Mail a youth leader, with the caller as reply-to and in CC.\n\nOnly youth leaders can be contacted this way: the permission is about\nfinding them, not a way to mail any member.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YouthLeaderContactIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/finance/enums": {
       "get": {
         "operationId": "finance_api_router_finance_enums",
@@ -17860,6 +18050,157 @@
           }
         },
         "title": "LJPInterventionUpdate",
+        "type": "object"
+      },
+      "QualificationCategoryRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "QualificationCategoryRef",
+        "type": "object"
+      },
+      "YouthLeaderSearchOptionsOut": {
+        "description": "The choices of the search filters.",
+        "properties": {
+          "training_categories": {
+            "items": {
+              "$ref": "#/components/schemas/QualificationCategoryRef"
+            },
+            "title": "Training Categories",
+            "type": "array"
+          },
+          "activity_categories": {
+            "items": {
+              "$ref": "#/components/schemas/QualificationCategoryRef"
+            },
+            "title": "Activity Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "training_categories",
+          "activity_categories"
+        ],
+        "title": "YouthLeaderSearchOptionsOut",
+        "type": "object"
+      },
+      "YouthLeaderOut": {
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "trainings": {
+            "items": {
+              "$ref": "#/components/schemas/YouthLeaderQualificationOut"
+            },
+            "title": "Trainings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "member",
+          "groups",
+          "trainings"
+        ],
+        "title": "YouthLeaderOut",
+        "type": "object"
+      },
+      "YouthLeaderQualificationOut": {
+        "description": "A passed training of a youth leader.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "activities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Activities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "category",
+          "activities"
+        ],
+        "title": "YouthLeaderQualificationOut",
+        "type": "object"
+      },
+      "YouthLeaderContactDraftOut": {
+        "description": "The prefilled mail to a youth leader, to be edited before sending.",
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "subject",
+          "content"
+        ],
+        "title": "YouthLeaderContactDraftOut",
+        "type": "object"
+      },
+      "YouthLeaderContactIn": {
+        "properties": {
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "content"
+        ],
+        "title": "YouthLeaderContactIn",
         "type": "object"
       },
       "ChoiceOut": {

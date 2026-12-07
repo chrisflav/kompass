@@ -93,6 +93,11 @@ const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/trainings", label: "Ausbildungen" },
     { to: "/kompass/registrations", label: "Registrierungen" },
     { to: "/kompass/waiters", label: "Warteliste" },
+    {
+      to: "/kompass/youth-leader-search",
+      label: "Jugendleiter*innen suchen",
+      perms: ["members.may_see_qualities"],
+    },
   ] },
   { label: "Aktivitäten", items: [
     { to: "/kompass/groups", label: "Gruppen" },
