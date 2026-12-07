@@ -719,7 +719,26 @@ date is computed and audited once and stored in a new model,
 ``AnonymisedRelease`` (user, table, reference date, the published cells
 with their values or the suppressed flag, and, server side only, the true
 counts the audit used). Every later request for that table is served from
-the stored release, byte for byte. A periodic Celery task computes the
+the stored release, byte for byte.
+
+The release of the ``members`` table also stores, **server side only**, the
+memberships it counted: for every age band *a*, the IDs of the members of
+band *a* at *t* (the persons in the age-band margin), and for every group
+G, the IDs of the members in the cell (G, *a*). The members of band *a* in
+no group at *t* are the first set minus the union of the others. These
+sets are what "the memberships frozen at *t*" means in the write
+identities (see :ref:`the audit <development_manual/anonymised_tokens/audit>`):
+every write term is computed from them, never from today's group
+memberships, ``GroupMembershipPeriod`` rows or birth dates, so that a
+correction between *t* and the next release cannot change a term that has
+already been defined. They are plain integers, not foreign keys: deleting
+a member or a group after *t* leaves the sets as they were, and the
+computation needs no row behind an ID. They are never output, not even to
+the owner or a superuser in the frontend, and they are kept only while
+they are needed: once the release for *t* + 1 has been computed and
+audited, the true values of the write terms of that quarter are stored
+with it (server side, like the true counts) and the ID sets of *t* are
+deleted. If the quarterly task is halted, they are kept until it has run. A periodic Celery task computes the
 release of every table for the quarter (or year) that has just ended, for
 every user who holds an anonymised token, in the nights after the quarter
 end. A user who creates their first anonymised token later gets their
@@ -731,7 +750,9 @@ depends on the data (the audit's solver runs longer on some systems than on
 others), so the moment a release appears must not. The releases of a
 quarter end are served to *all* users at once, at a fixed time,
 ``API_ANONYMISED_RELEASE_TIME`` after the quarter end (default: 06:00 on
-the third day). Until then ``whoami`` lists the previous releases and says
+the third day). Quarter ends, reference dates and release times are in the
+server's ``TIME_ZONE`` (``Europe/Berlin``): the quarter ends at local
+midnight, and 06:00 is local time, in summer and in winter. Until then ``whoami`` lists the previous releases and says
 when the next ones are due. If the computation for any user is not finished
 by then, or the task is halted (see
 :ref:`the audit <development_manual/anonymised_tokens/audit>`), no user's
@@ -743,9 +764,12 @@ time, computed from the creation time alone; if they are not ready by
 then, the next attempt is a day later, like a late quarterly run. The
 timing of every answer is therefore a function of the calendar and, in the
 case of a delay, of one bit (a computation was late or halted), never of a
-count. The computation has a whole day for what takes minutes, so a delay
-is an operational fault that is logged and notified like a halt, not
-something the data can cause in normal operation.
+count. The audit has a deterministic work budget per user (see
+:ref:`the audit <development_manual/anonymised_tokens/audit>`, "How long it
+takes"), about an hour by default, and the users' releases are computed in
+parallel, so the computation has more than a day for at most a few hours
+of work. A delay is an operational fault that is logged and notified like
+a halt, not something the data can cause in normal operation.
 
 Without freezing, a member being deleted, a birth date, gender, join or
 leave date being corrected, or an event's groups being edited would change
@@ -1028,75 +1052,124 @@ reference dates, together with every identity that links their values:
   log) adds the identity the agent would assume, with what it cannot see as
   variables. Each concerns a target group Y, an age band *a*, the
   reference date *t* of the cells the write named (the latest release),
-  and the next reference date, *t* + 1. **Every term is defined on the
-  memberships frozen at** *t*, never on the day the write is applied. The
-  agent knows only the table at *t*, and between *t* and the day the write
-  is applied the frontend may add members to Y or to a selected group,
-  remove them or delete them; all of that goes into the correction terms.
+  and the next reference date, *t* + 1. **Every term is computed from the
+  memberships frozen at** *t*, that is, from the ID sets stored with the
+  release for *t* (see :ref:`frozen releases
+  <development_manual/anonymised_tokens/freezing>`), never from the data
+  on the day the write is applied or the day the audit runs. The agent
+  knows only the table at *t*, and between *t* and the write the frontend
+  may add members to Y or to a selected group, remove or delete them,
+  delete groups or correct birth dates; all of that goes into the
+  correction pairs.
 
-  * *S*\ ₐ is the number of **distinct** persons of band *a* in the
-    selection at *t*, that is, in at least one selected cell at *t*. A
-    selection of one cell (G, *a*) has *S*\ ₐ = G(*a*, *t*). A selection
-    of several groups' cells of band *a* has *S*\ ₐ = sum of those cells −
-    *s*\ ₐ, where *s*\ ₐ counts the persons who were in more than one
-    selected group at *t*, with the same bounds as an overlap *o*
-    (0 ≤ *s*\ ₐ, each selected cell ≤ *S*\ ₐ, *s*\ ₐ ≤ (*m* − 1) ×
-    *S*\ ₐ for *m* selected cells). A selection that contains the age-band
-    margin of *a* (no group named), alone or together with group cells of
-    *a*, has *S*\ ₐ = margin(*a*, *t*), members in no group included: the
-    margin contains everyone in the group cells of its band, so there is
-    no *s*\ ₐ;
-  * *x* is the number of persons in the selection at *t* who were in Y at
-    *t*, so 0 ≤ *x* ≤ min(*S*\ ₐ, Y(*a*, *t*)) by definition. The
-    *intended* cell is what the write would make of Y's cell if nothing
-    else happened: *I* = Y(*a*, *t*) + *S*\ ₐ − *x* for ``add``,
-    *I* = Y(*a*, *t*) − *x* for ``remove``;
-  * Y(*a*, *t* + 1) = *I* + *c*\ ⁺ − *c*\ ⁻, where *c*\ ⁺, *c*\ ⁻ ≥ 0 are
-    the positive and negative part of Y(*a*, *t* + 1) − *I*: changes to Y
-    in the frontend before or after the write, members who joined or left
-    a selected group between *t* and the day the write was applied (so
-    that the write moved other persons than the selection at *t*),
-    birthdays, deletions and corrections;
-  * several writes to Y in one quarter are composed in order: write *i*
-    has its own *S*\ ₐ, *s*\ ₐ and *x*, defined as above at *t* but with
-    Y(*a*, *t*) replaced by the intended cell after write *i* − 1, and only
-    the intended cell after the last write is linked to Y(*a*, *t* + 1),
-    with one pair *c*\ ⁺, *c*\ ⁻ per target group and band.
+  **The intended memberships.** The audit replays the quarter's writes, of
+  all target groups and in the order they were accepted, on the frozen
+  sets: it starts from the stored memberships at *t* and applies each
+  write as a set operation, as the write task would if nothing else
+  happened. Write *i* selects, among the persons of band *a* at *t*,
+  those who are in a selected group in the intended memberships before
+  write *i* (for a selected margin: all persons of band *a* at *t*); an
+  ``add`` puts them into Y, a ``remove`` takes them out of Y. Persons are
+  identified by their stored IDs, so a member deleted since *t* is still
+  replayed, and a person's band is the stored band at *t*, whatever their
+  birth date says today. A group deleted since *t* is still a group in the
+  replay. Every term below is a count on this replay, so its bounds are
+  facts about finite sets and hold by definition, whatever happened to the
+  data since *t*. For write *i* with target Y and band *a*:
+
+  * *S*\ ₐ is the number of **distinct** persons write *i* selects. A
+    selection of one cell (G, *a*) has *S*\ ₐ = *I*\ :sub:`G`, the
+    intended cell of G before write *i* (G(*a*, *t*) if no earlier write
+    of the quarter targeted G). A selection of several groups' cells of
+    band *a* has *S*\ ₐ = sum of their intended cells − *s*\ ₐ, where
+    *s*\ ₐ counts the persons who were in more than one selected group,
+    with the same bounds as an overlap *o* (0 ≤ *s*\ ₐ, each selected
+    intended cell ≤ *S*\ ₐ, *s*\ ₐ ≤ (*m* − 1) × *S*\ ₐ for *m* selected
+    cells). A selection that contains the age-band margin of *a* (no
+    group named), alone or together with group cells of *a*, has
+    *S*\ ₐ = margin(*a*, *t*), members in no group included: the margin
+    contains everyone of band *a*, so there is no *s*\ ₐ. Writes do not
+    change the margin, only who is in which group;
+  * *x* is the number of selected persons who are in Y before write *i*,
+    so 0 ≤ *x* ≤ min(*S*\ ₐ, *I*\ :sub:`Y`) by definition, where
+    *I*\ :sub:`Y` is Y's intended cell before write *i* (Y(*a*, *t*) for
+    the first write to Y). After the write, Y's intended cell is
+    *I*\ :sub:`Y` + *S*\ ₐ − *x* for ``add`` and *I*\ :sub:`Y` − *x* for
+    ``remove``;
+  * after the last write of the quarter, Y(*a*, *t* + 1) = *I*\ :sub:`Y` +
+    *c*\ ⁺ − *c*\ ⁻, with one pair *c*\ ⁺, *c*\ ⁻ ≥ 0 per target group and
+    band: the positive and negative part of the difference between the
+    true cell at *t* + 1 and the intended one. It holds everything the
+    replay does not: changes to Y or to a selected group in the frontend
+    before or after a write (so that the write moved other persons than
+    the replay), birthdays after *t*, deletions, birth-date corrections and
+    deleted groups.
 
   For example, removing Y's own cell (Y, *a*) from Y has *S*\ ₐ = *x* =
-  Y(*a*, *t*) and *I* = 0, so Y(*a*, *t* + 1) = *c*\ ⁺ with *c*\ ⁻ = 0:
-  the cell at *t* + 1 holds only persons whom the write did not remove,
-  because they came into Y after the write or entered band *a* after *t*.
-  (The previous revision counted *x* on the day the write was applied,
-  "everyone still there". If the frontend added members of band *a* to Y
-  between *t* and the write, that *x* was larger than Y(*a*, *t*), the
-  bound *x* ≤ Y(*a*, *t*) failed on the true values, and the releases
-  halted, at a moment an agent could provoke by timing its write.)
+  Y(*a*, *t*) and an intended cell of 0, so Y(*a*, *t* + 1) = *c*\ ⁺ with
+  *c*\ ⁻ = 0: the cell at *t* + 1 holds only persons whom the write did not
+  remove, because they came into Y after the write or entered band *a*
+  after *t*. (A revision before the previous one counted *x* on the day
+  the write was applied, "everyone still there". If the frontend added
+  members of band *a* to Y between *t* and the write, that *x* was larger
+  than Y(*a*, *t*), the bound failed on the true values, and the releases
+  halted, at a moment an agent could provoke by timing its write. The
+  previous revision defined the terms "at *t*" but recomputed them later
+  from the history and today's birth dates: a birth-date correction that
+  moved a member of a selected group and of Y into band *a* at *t* made
+  *x* = 6 with min(*S*\ ₐ, Y(*a*, *t*)) = 5 as published. The stored ID
+  sets close this.)
+
+  **Deleted groups.** If Y is deleted before *t* + 1, the release for
+  *t* + 1 has no cell of Y, and Y's identities are left out of the audit
+  (there is nothing at *t* + 1 they could link to), together with Y's
+  quiet scenario below; Y's writes still take part in the replay, because
+  they change who is in no group. If a selected group is deleted after
+  *t*, the replay still selects its frozen members, and what the write
+  task actually did (nothing, if the group was gone by then) goes into Y's
+  correction pair. The catalogue shows the deletion to the agent, so none
+  of this depends on anything it cannot see.
 
   A ``remove`` also changes the members in no group, and an ``add`` of a
   selection that contains a margin may take members out of it. The audit
-  adds the same kind of identity for *g*\ ₐ: *g*\ ₐ(*t* + 1) =
-  *g*\ ₐ(*t*) + *r* − *q* + *c*\ ⁺\ :sub:`g` − *c*\ ⁻\ :sub:`g`, where
-  *r* (0 ≤ *r* ≤ *x*) counts the persons a ``remove`` takes out of Y who
-  were in no group other than Y at *t*, *q* (0 ≤ *q* ≤ min(*g*\ ₐ(*t*),
-  *S*\ ₐ − *x*)) the persons an ``add`` puts into Y who were in no group at
-  *t* (0 unless the selection contains a margin), both summed over the
-  quarter's writes in order on the intended memberships, and the
-  correction pair is the residual, as for Y. All of them are protected
-  like the others, so "exactly one of the removed members had no other
-  group" cannot be derived. (An earlier revision had no *g*\ ₐ: there,
-  such a ``remove`` made the system infeasible, and the fail-closed answer
-  told the agent that someone had no other group.)
+  adds the same kind of identity per band for *g*\ ₐ, composed over
+  **all** writes of the quarter in the order of the replay, whatever their
+  target. Let *N*\ :sub:`i` be the number of persons of band *a* in no
+  group in the replay before write *i*: *N*\ :sub:`1` = *g*\ ₐ(*t*) and
+  *N*\ :sub:`i+1` = *N*\ :sub:`i` + *r*\ :sub:`i` − *q*\ :sub:`i`, where
+
+  * *r*\ :sub:`i` counts the persons a ``remove`` takes out of Y who are
+    in no group other than Y before write *i*, so 0 ≤ *r*\ :sub:`i` ≤
+    *x*\ :sub:`i` (0 for an ``add``);
+  * *q*\ :sub:`i` counts the persons an ``add`` puts into Y who are in no
+    group before write *i*, so 0 ≤ *q*\ :sub:`i` ≤ min(*N*\ :sub:`i`,
+    *S*\ ₐ − *x*\ :sub:`i`), that is, *q*\ :sub:`i` ≤ *g*\ ₐ(*t*) +
+    Σ\ :sub:`j<i` (*r*\ :sub:`j` − *q*\ :sub:`j`). It is 0 for a
+    ``remove`` and for a selection without a margin, because everyone such
+    a selection picks is in a selected group in the replay.
+
+  Then *g*\ ₐ(*t* + 1) = *N*\ :sub:`last` + *c*\ ⁺\ :sub:`g` −
+  *c*\ ⁻\ :sub:`g`, the correction pair again being the residual. The
+  bound on *q*\ :sub:`i` must use *N*\ :sub:`i`, not *g*\ ₐ(*t*): after
+  "remove (Y, *a*) from Y", which leaves *r*\ :sub:`1` > 0 of Y's members
+  in no group, "add the margin of *a* to Z" puts them into Z too, so
+  *q*\ :sub:`2` can exceed *g*\ ₐ(*t*). With the bound *q* ≤ *g*\ ₐ(*t*)
+  of the previous revision, the true values broke it exactly when
+  *r*\ :sub:`1` > 0, and the halt would have told the agent that someone
+  in Y had no other group. All of these terms are protected like the
+  others, so "exactly one of the removed members had no other group"
+  cannot be derived. (An earlier revision had no *g*\ ₐ: there, such a
+  ``remove`` made the system infeasible, with the same leak.)
 
   The server knows which writes the agent made, so it can add exactly the
   routes the agent has. Every auxiliary term of a write identity
-  (*s*\ ₐ, *x*, *r*, *q* and the correction pairs) is *defined* from the
-  data: the overlaps as the counts they describe on the memberships
-  frozen at *t*, the correction pairs as the positive and negative part of
-  whatever the identity leaves over. The identity therefore holds for
-  every population, every sequence of writes, and every change made in
-  the frontend before or after a write, and its bounds hold by these
-  definitions, because they compare sets that are fixed at *t*.
+  (*s*\ ₐ, *x*, *r*, *q*, *N* and the correction pairs) is *defined* from
+  the stored sets: the overlaps as the counts they describe on the replay,
+  the correction pairs as the positive and negative part of whatever the
+  identity leaves over. The identity therefore holds for every population,
+  every sequence of writes, and every change made in the frontend before
+  or after a write, and its bounds hold by these definitions, because they
+  compare sets that are fixed once the release for *t* is stored.
 
 **The quiet scenarios.** An agent that made writes to Y may simply
 *assume* that nothing else changed Y's cells before the quarter ended, and
@@ -1116,10 +1189,17 @@ visibly wrong and gives it nothing. Solving per target group matters: with
 one all-quiet system only, a busy group whose quiet assumption is visibly
 wrong made the whole quiet system infeasible, and the assumption for a
 quiet group next to it was never checked. Assumptions about some but not
-all groups at once (two of five, say) are not enumerated, because their
-number grows exponentially; the property test with the per-person model
-checks such combinations on its generated cases and fails if one of them
-pins a value the audit published.
+all groups at once (two of five, say) are not enumerated by the audit,
+because their number grows exponentially. They are enumerated by the
+property test instead: on every generated case with up to four target
+groups, it solves the per-person model under **every** subset of the
+quiet assumptions (each target group, the *g*\ ₐ pairs and the flow
+corrections, so up to 2⁶ = 64 systems) and fails if one of them pins a
+value the audit published (see :ref:`the tests
+<development_manual/anonymised_tokens/registry>`). So the partial
+assumptions are not covered by a proof but by this test, which is a
+known limit of the design; if it ever fails, the audit gets the failing
+combination as a further scenario.
 
 **The variables.** The audit's variables are the true counts of every
 published or suppressed cell, margin and total, and the auxiliary terms
@@ -1171,9 +1251,12 @@ population. Every margin counts exactly the persons in at least one of its
 cells, or carries a variable for those in none (*g*\ ₐ), so no margin can
 exceed the sum of its cells, whatever the data: excursions without a group
 or an activity are in the "no group" and "no activity" cells, and training
-records that fit no cell are counted nowhere. Every write term is defined
-on the memberships frozen at *t*, so no change made in the frontend
-between *t* and the write can break its bounds. The true values therefore
+records that fit no cell are counted nowhere. Every write term is
+computed by replaying the quarter's writes, in order, on the ID sets
+stored with the release for *t*, so no change made in the frontend
+between *t* and the write, no deletion and no correction of a birth date
+can break its bounds, and no sequence of writes can either (the bound on
+*q* follows the members in no group through the replay). The true values therefore
 satisfy the whole system, whatever the data, whatever writes the agent
 chose and whenever it made them. Infeasibility cannot be a
 property of the data; it can only be a bug in the code that builds the
@@ -1190,7 +1273,12 @@ an activity were in the "all groups" or "all activities" margin but in no
 cell, and the write overlap *x* was counted on the day the write was
 applied, so a member added to Y in the frontend before the write broke its
 bound. Both would have halted the releases of every user, depending on the
-data. Three measures keep this
+data. The revision after that bounded *q* by *g*\ ₐ(*t*) although an
+earlier ``remove`` in the same quarter can add to the members in no
+group, and recomputed the write terms from the history and today's birth
+dates instead of storing the sets of *t*; both broke a bound on true
+values after ordinary sequences of writes and corrections. Three measures
+keep this
 from happening again:
 
 * the audit builds the system from the true values first and checks every
@@ -1218,9 +1306,48 @@ exist to rule out, and not a bit about the cells of this user's tables.
 
 **How it is computed.** Per user and reference date, the system has a few
 hundred integer variables. Integer bounds are found with a mixed-integer
-solver (HiGHS through ``scipy.optimize.milp``; scipy is a new dependency).
-Plain linear programming is not enough: its bounds can be wider than the
-integer ones, so it could pass a table whose cell is pinned. The audit runs
+solver, HiGHS, through its own Python bindings ``highspy`` (a new
+dependency; ``scipy.optimize.milp`` uses the same solver but does not
+expose the options below). Plain linear programming is not enough: its
+bounds can be wider than the integer ones, so it could pass a table whose
+cell is pinned.
+
+**How long it takes, and a cap.** The work per release is (values decided)
+× (candidate values per value) × (scenarios) × (solves per check). For the
+tables above a quarterly release has about 400 new values; the scenarios
+are the general system, one per target group with writes in the quarter
+and three more (*g*\ ₐ, flow, all quiet), so at most about 25 with 20
+writes a day to few groups and typically under 10; a check is one
+feasibility solve and then bound solves only for the variables and unions
+that it cannot settle otherwise. Most are settled without a solve of their
+own: the audit keeps the integer solutions it has found as witnesses, and
+a variable is not pinned to a value between 1 and *k* − 1 as soon as two
+witnesses differ on it or one of them has it at 0 or at *k* or more. With
+a few dedicated solves per check and 1 to 10 ms per solve for systems of
+this size (estimated; step 3 of the rollout measures it on a copy of the
+production data before a default is fixed), a release takes between a few
+minutes and about two hours per user. The releases of different users
+are computed in parallel by the Celery workers.
+
+The running time must not depend on the data in a way that delays the
+release, and it must be bounded. So every solve counts its
+branch-and-bound nodes against a **work budget** per user and release,
+``API_ANONYMISED_AUDIT_NODE_BUDGET`` (default 2 000 000 nodes, about an
+hour at the measured node rate; a node of a system this size is one small
+LP). HiGHS runs single-threaded with a fixed random seed and
+``mip_rel_gap`` 0, so the same system takes the same nodes on every run.
+A solve that reaches the remaining budget is inconclusive, and the audit
+treats an inconclusive check like a failing one: the value being decided
+**and every value after it** in the fixed order are withheld (published
+as suppressed, carrying only ≥ 0 in later audits, like any value the
+audit withheld). Withholding never makes a later system infeasible or
+narrower, because a withheld value adds no bound. The systems the budget
+is spent on are built from published values and candidates only, so
+whether and where the budget runs out is, like every other decision of
+the audit, a function of what is published, not of the true counts, and
+an agent that replays the audit gets the same result. A release that
+exhausts the budget is logged, so that the default can be raised; it is
+not a halt. The audit runs
 when a release is computed (see :ref:`frozen releases
 <development_manual/anonymised_tokens/freezing>`). Writes are applied during a
 quarter, and their identities concern the release at its end, so that release
@@ -1446,7 +1573,7 @@ against the next, and obtain exact small counts. Three designs do meet it.
        neighbours far more easily.
      - Medium: a key per person, a keyed lookup, the membership history
        (two models, signal receivers, a repair task), frozen per-user
-       releases, and the audit with an integer solver (scipy). No privacy
+       releases, and the audit with an integer solver (HiGHS). No privacy
        budget.
      - High: budget accounting per user, careful implementation (floating
        point attacks on naive Laplace sampling), and explaining a budget
@@ -1540,11 +1667,14 @@ The endpoint is therefore built as follows.
   writes must use, or says that writes are paused until the next release
   time, so this answer too is known in advance. The members the write acts
   on are, among the persons the user may list, those who are in the cell's
-  group *today* and whose age band *on the cell's reference date* is the
-  cell's age band. Using the reference date for the age band keeps the
-  selection the one the agent saw: a member who had a birthday since the
-  quarter end is still selected by the band they were counted in. Nothing
-  about the selected members is reported.
+  group *today* and who were counted in the cell's age band *in the stored
+  release* (the ID sets kept with it, see :ref:`frozen releases
+  <development_manual/anonymised_tokens/freezing>`). Taking the band from
+  the release keeps the selection the one the agent saw: a member who had
+  a birthday since the quarter end, or whose birth date has been corrected
+  since, is still selected by the band they were counted in, and a member
+  who joined the section after the quarter end is not selected by a
+  margin. Nothing about the selected members is reported.
 * **Rights are decided structurally, never per member.** The write is
   allowed if the user holds ``members.may_change_member_group`` and may
   change *every* member of the target group and of every group named in the
@@ -1614,8 +1744,15 @@ The endpoint is therefore built as follows.
 * **No dry run.** The agent plans with the tables.
 * **Rate limited per user** (``API_ANONYMISED_WRITE_RATE``, default
   ``20/day``), counting every request, including those answered 4xx.
-* The target group must already exist. Anonymised tokens cannot create or
-  edit groups.
+* The target group must already exist; a write to a group that is not in
+  the catalogue, including one deleted since the last release, is answered
+  422 (``group_not_found``). Anonymised tokens cannot create or edit
+  groups. A *cell* may still name a group deleted since the release (the
+  cell is in the frozen release); the write is accepted and selects
+  nobody from it. What a deletion between the reference date and the next
+  release means for the audit is described there (see
+  :ref:`the audit <development_manual/anonymised_tokens/audit>`, "Deleted
+  groups").
 * Changing membership must not cause anything the agent could observe outside
   Kompass. In particular, it must not send email to the members concerned.
   The structural exclusions above cover the mail addresses derived from
@@ -1625,8 +1762,8 @@ The endpoint is therefore built as follows.
   a write can be undone from the frontend.
 
 What the write reveals, then: nothing. Every possible answer (422, 403, 409,
-``accepted``) is a function of the request, of the latest published table and
-of the owner's configured rights. In particular, two populations that differ
+``accepted``) is a function of the request, of the latest published table,
+of the groups in the catalogue and of the owner's configured rights. In particular, two populations that differ
 in one person give the same answers to every sequence of write requests, as
 long as their published tables agree. The effect of a write shows only in the
 table for the end of the quarter, and only through the composition of the
@@ -1925,7 +2062,9 @@ small populations and check:
   rights) leaves every release that has been served byte-identical; only
   the release for the end of the current quarter, not yet computed, can
   differ. The fixed case: a cell published at *k*, one of its members
-  deleted, the cell is still served at its frozen value;
+  deleted, the cell is still served at its frozen value. The ID sets of
+  the release for *t* are never output by any route, and they are deleted
+  once the release for *t* + 1 has been audited;
 * **the audit's system is feasible on the true counts.** For random
   populations and random ``add`` and ``remove`` writes, the true counts and
   true auxiliary terms satisfy every identity and bound the audit builds.
@@ -1939,10 +2078,23 @@ small populations and check:
   ``passed`` empty, and with ``participated`` false; changes made in the
   frontend between the reference date *t* and the day a write is applied
   (members added to and removed from the target group and the selected
-  groups, members deleted, a member's only group deleted), and after it;
-  several writes to the same target group in one quarter, mixing ``add``
-  and ``remove``; selections that combine group cells and the margin of
-  the same band; a person who
+  groups, members deleted, a member's only group deleted, the target
+  group Y deleted, a selected group deleted), and after it; birth-date
+  corrections between *t* and the write and between the write and the
+  next release that move a member into or out of the band *a* at *t*,
+  in particular a member of both Y and a selected group moved into *a*
+  (so that a recomputed *x* would exceed the published
+  min(*S*\ ₐ, Y(*a*, *t*))), and a member counted at *t* who is deleted
+  before the audit runs; several writes to the same target group in one
+  quarter, mixing ``add`` and ``remove``; writes to several target groups
+  in one quarter whose order matters for the members in no group:
+  "remove (Y, *a*) from Y" where some of Y's members had no other group,
+  followed by an ``add`` of the margin of *a* to another group Z (so
+  that *q* exceeds *g*\ ₐ(*t*)), the same margin added to Z twice and to
+  several groups in turn, and a ``remove`` that undoes an earlier
+  ``add`` of a margin; selections that combine group cells and the margin
+  of the same band, and selections of a group that an earlier write of
+  the quarter changed; a person who
   joined and left in the same year; a person who took part in one
   excursion of a group and led another in the same quarter; a person who
   passed and failed the same training category in the same year, and one
@@ -1974,10 +2126,19 @@ small populations and check:
   pin a cell of Y after an ``add`` or a ``remove`` must be caught by the
   audit, also when another target group's quiet assumption is visibly
   wrong (infeasible) and when the pinned value is *g*\ ₐ after a
-  ``remove``. For small generated cases the test enumerates every subset
-  of the quiet assumptions (per target group, *g*\ ₐ, flow) with the
-  per-person model and reports any value the audit published that one of
-  them pins;
+  ``remove``. On every generated case with up to four target groups, the
+  test enumerates every subset of the quiet assumptions (each target
+  group, *g*\ ₐ, flow) with the per-person model and fails on any value
+  the audit published that one of them pins. This is the only check of
+  the partial assumptions, which the audit does not enumerate;
+* **the work budget is deterministic and safe.** The same published
+  values give the same node counts and the same withheld values on every
+  run and for two populations whose published tables agree; with a budget
+  of a few nodes, the release withholds every value from the point where
+  the budget ran out, the system stays feasible on the true values, and
+  bound propagation finds nothing pinned. A benchmark (not part of the
+  suite) reports the nodes and time per release on a generated population
+  of production size, to set the default;
 * **auxiliary terms are protected.** Fixed cases in which a published
   margin and cells would pin a many-to-many overlap, a write overlap or a
   correction term to a value between 1 and *k* − 1 ("climbing 30, hiking
@@ -2036,9 +2197,14 @@ small populations and check:
 * Unconfirmed members are never selected, and no
   ``notify_jugendleiters_about_confirmed_mail`` mail results from a
   write.
-* The write selects members by today's group and by their age band on the
-  cell's reference date: a member who changed age band since then is
-  selected by the old band.
+* The write selects members by today's group and by the age band they
+  were counted in by the stored release: a member who had a birthday or a
+  birth-date correction since then is selected by the old band, and a
+  member who joined since the reference date is not selected.
+* A write naming a group deleted since the release (in a cell) is accepted
+  like any other and acts on nobody; a write to a deleted target group is
+  answered 422 (``group_not_found``), like a group that never existed,
+  which the catalogue already shows.
 * No cell can select a waiting-list applicant.
 * Every write request, including 4xx answers, counts against the per-user
   write budget, which is shared by all of the user's tokens. Requests on
@@ -2108,7 +2274,12 @@ and means the throttle for *unauthenticated* requests:
    * - ``API_ANONYMISED_RELEASE_TIME``
      - 06:00 on the third day
      - when the releases of a quarter end are served, to all users at
-       once
+       once; local time in ``TIME_ZONE`` (``Europe/Berlin``), like the
+       quarter ends themselves
+   * - ``API_ANONYMISED_AUDIT_NODE_BUDGET``
+     - 2 000 000
+     - branch-and-bound nodes per user and release; when they are used
+       up, the rest of that release is withheld (deterministic)
    * - ``API_ANONYMISED_THROTTLE_RATE``
      - ``120/hour``
      - per user, all of the user's anonymised tokens together; requests
@@ -2145,8 +2316,10 @@ and that v1 includes the bulk membership writes; that question is closed.
 2. **k and D:** *k* = 5 (never below 3) and *D* = 2 (never below 1). Is
    ±2 inaccuracy on every count acceptable, including the upward bias of up
    to 0.8 on cells just above *k* that the perturbation table needs so that
-   no published value is exact? Is scipy acceptable as a new dependency for
-   the audit's integer solver?
+   no published value is exact? Is ``highspy`` (the HiGHS solver's
+   bindings) acceptable as a new dependency for the audit's integer
+   solver, and is a work budget of about an hour per user and release,
+   after which the rest of that release is withheld, acceptable?
 3. **Posterior bound:** the residual-risk test fails if an attacker's
    posterior on any count below *k* exceeds 0.9 (``MAX_POSTERIOR``). Is
    0.9 the right bound?
@@ -2194,11 +2367,11 @@ and that v1 includes the bulk membership writes; that question is closed.
     deploying early, since it can only start when it is deployed.)
 11. **Reference dates:** year ends of the last 10 years plus the last
     completed quarter, nothing from the current quarter. The releases of a
-    quarter end are served to all users at one fixed time (06:00 on the
-    third day), and writes pause (409) until then. Is that delay
-    acceptable?
+    quarter end are served to all users at one fixed time (06:00 local
+    time, ``Europe/Berlin``, on the third day), and writes pause (409)
+    until then. Is that delay acceptable?
 12. **Writes:** group membership only, by cells of the ``members`` table
-    (group × age band, age band taken on the table's reference date) that
+    (group × age band, age band as counted in the stored release) that
     are published with at least *k* in the latest frozen release; no
     counts, no dry run, 20 per user and day; rights checked per group from
     the configured permissions. Filtering by gender, status or training
@@ -2243,8 +2416,12 @@ and that v1 includes the bulk membership writes; that question is closed.
     owner. Should owners get a weekly summary?
 20. **Data protection officer:** the tables are meant to be anonymous data
     outside the GDPR, but computing them is processing of personal data.
-    Should the section's data protection officer review the design before
-    rollout?
+    To compute the write identities, each release of the ``members``
+    table keeps, server side and for one quarter only, which member IDs
+    it counted in which group and age band; that is pseudonymous personal
+    data, kept for one quarter and never output. Should the section's
+    data protection officer review the design, including that storage,
+    before rollout?
 
 
 .. _development_manual/anonymised_tokens/simple:
@@ -2301,6 +2478,6 @@ log and tests 1 to 4 above, with these differences:
 ``?reference=`` parameter (the table route takes ``?year=`` from the list
 of releases in ``whoami``); per-user populations; the cross tables;
 cell-key perturbation, disclosure keys and the cell-key secret; the
-feasibility audit and scipy; the homogeneity rule (no outcome dimension);
+feasibility audit and ``highspy``; the homogeneity rule (no outcome dimension);
 the membership history; property tests 5 to 7 (replaced by tests of the
 suppression rule); rollout steps 1 and 5.
