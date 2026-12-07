@@ -34,12 +34,52 @@ class EmailAddressTestCase(BasicMailerTestCase):
     def test_forwards(self):
         self.assertEqual(self.em.forwards, {"fritz@foo.com", "paul@foo.com"})
 
+    def test_external_email_overrides_domain_email(self):
+        em = EmailAddress.objects.create(name="external", external_email="contact@example.com")
+        self.assertEqual(em.email, "contact@example.com")
+        self.assertEqual(str(em), "contact@example.com")
+
+    def test_external_email_does_not_forward(self):
+        self.em.external_email = "contact@example.com"
+        self.assertEqual(self.em.forwards, set())
+
+    def test_group_contact_address_is_the_external_email(self):
+        self.em.external_email = "contact@example.com"
+        self.em.save()
+        self.mygroup.contact_email = self.em
+        self.mygroup.save()
+        self.assertEqual(self.mygroup.contact_email.email, "contact@example.com")
+
 
 class EmailAddressFormTestCase(BasicMailerTestCase):
     def test_clean(self):
         # instantiate form with only name field set
         form = EmailAddressForm(data={"name": "bar"})
         # validate the form - this should fail due to missing required recipients
+        self.assertFalse(form.is_valid())
+
+    def test_clean_external_email_valid(self):
+        form = EmailAddressForm(data={"name": "ext", "external_email": "contact@example.com"})
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_clean_external_email_with_members_invalid(self):
+        form = EmailAddressForm(
+            data={
+                "name": "ext",
+                "external_email": "contact@example.com",
+                "to_members": [self.fritz.pk],
+            }
+        )
+        self.assertFalse(form.is_valid())
+
+    def test_clean_external_email_with_groups_invalid(self):
+        form = EmailAddressForm(
+            data={
+                "name": "ext",
+                "external_email": "contact@example.com",
+                "to_groups": [self.mygroup.pk],
+            }
+        )
         self.assertFalse(form.is_valid())
 
     @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])

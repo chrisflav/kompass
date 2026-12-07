@@ -74,6 +74,9 @@ def resolve(address):
 
     email_address = EmailAddress.objects.filter(name__iexact=local_part).first()
     if email_address is not None:
+        if email_address.external_email:
+            # delivered by an external provider, nothing to forward here
+            return None
         targets = tuple(sorted(target for target in email_address.forwards if target))
         if not targets:
             logger.warning("Address %s has no forwarding targets configured.", local_part)

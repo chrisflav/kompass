@@ -34,6 +34,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from mailer.models import Attachment
 from mailer.models import EmailAddress
+from mailer.models import forwarding_error
 from mailer.models import Message
 from members.models import Member
 from ninja import File
@@ -102,11 +103,12 @@ def retrieve_email_address(request, address_id: int):
 
 def _apply_email_address(request, address, payload):
     _check_member_choices(request, payload, address, ["to_members"])
-    if not payload.to_members and not payload.to_groups:
-        raise ValidationError(
-            _("Either a group or at least one member is required as forward recipient.")
-        )
+    external_email = payload.external_email.strip()
+    error = forwarding_error(external_email, payload.to_groups, payload.to_members)
+    if error:
+        raise ValidationError({"external_email": [error]} if external_email else error)
     address.name = payload.name
+    address.external_email = external_email
     address.internal_only = payload.internal_only
     address.full_clean(exclude=["id"])
     address.save()

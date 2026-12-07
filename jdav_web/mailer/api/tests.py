@@ -254,6 +254,108 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(address.name, "new")
         self.assertTrue(address.internal_only)
 
+    def test_email_address_create_external(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": " kontakt@example.com "},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["external_email"], "kontakt@example.com")
+        self.assertEqual(body["email"], "kontakt@example.com")
+        self.assertEqual(body["to_members"], [])
+        address = EmailAddress.objects.get(name="kontakt")
+        self.assertEqual(address.external_email, "kontakt@example.com")
+
+    def test_email_address_external_with_recipients_rejected(self):
+        for data in (
+            {"to_members": [self.owner.pk]},
+            {"to_groups": [self.group.pk]},
+        ):
+            r = self.client.post(
+                "/api/mailer/email-addresses",
+                data={"name": "kontakt", "external_email": "kontakt@example.com", **data},
+                content_type="application/json",
+                **self.auth(self.admin_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("external_email", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="kontakt").exists())
+
+    def test_email_address_external_must_be_an_email(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": "no-address"},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("external_email", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="kontakt").exists())
+
+    def test_email_address_switch_between_external_and_forwarding(self):
+        address = EmailAddress.objects.create(name="kontakt")
+        address.to_members.add(self.owner)
+        url = "/api/mailer/email-addresses/{}".format(address.pk)
+        r = self.client.put(
+            url,
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.email, "kontakt@example.com")
+        self.assertFalse(address.to_members.exists())
+        r = self.client.put(
+            url,
+            data={"name": "kontakt", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.external_email, "")
+        self.assertEqual(address.email, "kontakt@{}".format(settings.DOMAIN))
+
+    def test_email_address_external_shown_to_viewers(self):
+        address = EmailAddress.objects.create(name="kontakt", external_email="kontakt@example.com")
+        viewer = grant(self.other_user, "view_emailaddress")
+        rows = self.client.get("/api/mailer/email-addresses", **self.auth(viewer)).json()
+        self.assertEqual(rows[0]["external_email"], "kontakt@example.com")
+        self.assertEqual(rows[0]["email"], "kontakt@example.com")
+        body = self.client.get(
+            "/api/mailer/email-addresses/{}".format(address.pk), **self.auth(viewer)
+        ).json()
+        self.assertEqual(body["external_email"], "kontakt@example.com")
+
+    def test_email_address_external_change_needs_change_permission(self):
+        address = EmailAddress.objects.create(name="kontakt")
+        address.to_members.add(self.owner)
+        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        address.refresh_from_db()
+        self.assertEqual(address.external_email, "")
+
+    def test_email_address_external_create_needs_add_permission(self):
+        viewer = grant(self.other_user, "view_emailaddress", "change_emailaddress")
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(EmailAddress.objects.exists())
+
     def test_email_address_delete(self):
         address = EmailAddress.objects.create(name="gone")
         address.to_members.add(self.owner)

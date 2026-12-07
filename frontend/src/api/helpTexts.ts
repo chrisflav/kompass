@@ -42,6 +42,8 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
     settings_snapshot: "Gültige Finanzregeln bei Einreichung bzw. Bestätigung",
   },
   emailaddress: {
+    external_email:
+      "Hier kann eine beliebige externe E-Mail-Adresse eingetragen werden. Für externe E-Mail-Adressen findet keine Weiterleitung statt; die Weiterleitungsfelder (Teilnehmer*innen, Gruppen) müssen leer bleiben.",
     internal_only:
       "Leite nur E-Mails weiter, die von einer der internen Domains verschickt wurden.",
     allowed_senders:

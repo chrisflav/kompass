@@ -7610,6 +7610,8 @@ export interface components {
             id: number;
             /** Email */
             email: string;
+            /** External Email */
+            external_email: string;
             /** Name */
             name: string;
             /**
@@ -7630,6 +7632,8 @@ export interface components {
             id: number;
             /** Email */
             email: string;
+            /** External Email */
+            external_email: string;
             /** To Members */
             to_members: components["schemas"]["MemberRef"][];
             /** To Groups */
@@ -7652,6 +7656,11 @@ export interface components {
         EmailAddressIn: {
             /** Name */
             name: string;
+            /**
+             * External Email
+             * @default
+             */
+            external_email: string;
             /**
              * Internal Only
              * @default false

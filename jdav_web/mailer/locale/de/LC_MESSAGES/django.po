@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 00:40+0100\n"
+"POT-Creation-Date: 2026-12-07 03:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -75,11 +75,6 @@ msgstr "Ungültiger Link. Bitte nochmal versuchen!"
 msgid "You may not select these members: %(ids)s"
 msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
 
-msgid "Either a group or at least one member is required as forward recipient."
-msgstr ""
-"Es muss entweder eine Gruppe oder mindestens ein*e Teilnehmer*in als "
-"Empfänger*in ausgewählt werden."
-
 msgid ""
 "Either a group, a memberlist or at least one member is required as recipient"
 msgstr ""
@@ -112,6 +107,18 @@ msgstr "Nur Buchstaben, Zahlen, ., . und _ sind erlaubt"
 msgid "name"
 msgstr "Name"
 
+msgid "external email address"
+msgstr "Externe E-Mail-Adresse"
+
+msgid ""
+"Set this to an arbitrary external email address. No forwarding happens for "
+"external email addresses; forwarding fields (participants, groups) must be "
+"left empty."
+msgstr ""
+"Hier kann eine beliebige externe E-Mail-Adresse eingetragen werden. Für "
+"externe E-Mail-Adressen findet keine Weiterleitung statt; die "
+"Weiterleitungsfelder (Teilnehmer*innen, Gruppen) müssen leer bleiben."
+
 msgid "Forward to participants"
 msgstr "Weiterleitung an Teilnehmer*innen"
 
@@ -143,6 +150,18 @@ msgstr "Email-Adresse"
 
 msgid "email addresses"
 msgstr "Email-Adressen"
+
+msgid ""
+"No forwarding happens for external email addresses. Please leave the "
+"forwarding fields (participants, groups) empty."
+msgstr ""
+"Für externe E-Mail-Adressen findet keine Weiterleitung statt. Bitte die "
+"Weiterleitungsfelder (Teilnehmer*innen, Gruppen) leer lassen."
+
+msgid "Either a group or at least one member is required as forward recipient."
+msgstr ""
+"Es muss entweder eine Gruppe oder mindestens ein*e Teilnehmer*in als "
+"Empfänger*in ausgewählt werden."
 
 #, python-format
 msgid ""
