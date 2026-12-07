@@ -3893,6 +3893,9 @@ export interface paths {
         /**
          * Create Feedback
          * @description Store one piece of feedback, attributing it when the sender is signed in.
+         *
+         *     Submitted feedback is also read and processed by commercial AI models; senders
+         *     are told so at the form and should not include sensitive personal data.
          */
         post: operations["feedback_api_router_create_feedback"];
         delete?: never;

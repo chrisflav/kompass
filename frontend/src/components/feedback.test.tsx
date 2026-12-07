@@ -88,6 +88,18 @@ describe("feedback button", () => {
     expect(dialog.getByText(/\/impressum/)).toBeInTheDocument();
   });
 
+  it("tells the sender, before submitting, that commercial AI models read the note", async () => {
+    navReturns();
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("note")).toHaveTextContent(
+      /von kommerziellen KI-Modellen gelesen und verarbeitet/,
+    );
+    expect(dialog.getByRole("note")).toHaveTextContent(/keine sensiblen persönlichen Daten/);
+  });
+
   it("will not send an empty note", async () => {
     navReturns();
     const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
