@@ -13,5 +13,6 @@ from .engine import *
 from .migrations import *
 from .models import *
 from .parity import *
+from .parity_extra import *
 from .rules import *
 from .store import *

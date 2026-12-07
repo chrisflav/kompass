@@ -161,6 +161,12 @@ roundings most rules need, and :func:`~kompass.rules.quantize` is the one they
 are built on. A transfer whose amount is a ``float``, or has three decimal
 places, is an error on the statement rather than a payout nobody can reproduce.
 
+The reference ruleset makes one deliberate exception, and only on the way to a
+``Decimal``: its LJP share (``ljp_share``) multiplies floats exactly as
+Kompass 2.0 did, because on a half cent 2.0's result depended on the binary
+float and no rounding mode reproduces it. Do not copy that into rules of your
+own; it exists so that Heidelberg's figures did not move by a cent.
+
 Rules are deterministic
 -----------------------
 

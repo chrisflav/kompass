@@ -1,0 +1,46 @@
+{
+  "name": "the LJP contribution at 90 % of an amount ending in five cents, without tax",
+  "params": {
+    "ALLOWANCE_PER_DAY": "22",
+    "MAX_NIGHT_COST": "11",
+    "AID_PER_KM_TRAIN": "0.15",
+    "AID_PER_KM_CAR": "0.10",
+    "EXCURSION_ORG_FEE": "10",
+    "LJP_CONTRIBUTION_PER_DAY": "25",
+    "LJP_TAX": "0"
+  },
+  "inputs": {"ljp_to": 1},
+  "bills": [
+    {"id": 1, "amount": "100.05", "covered": false, "payer": 1, "description": "Material"}
+  ],
+  "excursion": {
+    "duration": "4.0",
+    "nights": 3,
+    "kilometers": 0,
+    "approach": "public",
+    "leaders": [1, 2],
+    "staff_count": 2,
+    "approved_staff_count": 2,
+    "participants": [
+      {"member": 20, "age": 14},
+      {"member": 21, "age": 15},
+      {"member": 22, "age": 16},
+      {"member": 23, "age": 17},
+      {"member": 24, "age": 18}
+    ],
+    "ljp": {
+      "goal": "participation",
+      "participant_count": 12,
+      "theoretic_participant_count": 12,
+      "duration": "3.0"
+    }
+  },
+  "expect": {
+    "transfers": [
+      ["SECTION", "1", "90.05", "ljp"],
+      ["PARTICIPANTS", "SECTION", "90.05", "participant_contribution"]
+    ],
+    "errors": [],
+    "checks": [true, true]
+  }
+}

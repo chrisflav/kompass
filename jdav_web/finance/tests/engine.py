@@ -1306,7 +1306,7 @@ class ContextTestCase(TestCase):
 class CasesTestCase(SimpleTestCase):
     def test_the_reference_rulesets_cases_all_pass(self):
         self.assertEqual(run_cases(reference, REFERENCE / "cases"), {})
-        self.assertEqual(len(load_cases(REFERENCE / "cases")), 7)
+        self.assertEqual(len(load_cases(REFERENCE / "cases")), 8)
 
     def test_a_failing_case_is_reported_by_name(self):
         with TemporaryDirectory() as directory:
