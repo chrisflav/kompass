@@ -19,6 +19,15 @@ Versions and branches
   release branches that need it, never the other way around, so ``main`` never lacks a fix that a
   release has.
 
+Release notes
+-------------
+
+What each release contains, and what an operator has to do when upgrading to it, is recorded in
+`CHANGELOG.md <https://github.com/chrisflav/kompass/blob/main/CHANGELOG.md>`_ at the root of the
+repository. A release pull request adds the new version's section there; read its *Upgrade
+notes* before upgrading an instance. For the upgrade from 2.0 to 2.1, see also
+:ref:`development_manual/deployment/upgrading-from-2.0`.
+
 Docker images of a release
 --------------------------
 

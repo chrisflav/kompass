@@ -507,6 +507,8 @@ To use a different group, change ``youth_leader_group`` and restart. If no group
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
 
+.. _development_manual/deployment/upgrading-from-2.0:
+
 Upgrading from 2.0
 ==================
 
@@ -532,6 +534,9 @@ same, but check this against your own data **before** you upgrade the production
 4. Upgrade the production instance only if the command reports no problem. If you cannot use a
    staging instance, run the command right after the upgrade, before anybody works with
    Kompass, and restore the backup if it reports a problem.
+
+The release notes in ``CHANGELOG.md`` list everything else to check when upgrading to 2.1, such
+as new settings and the Kompass access (``is_staff``) the frontend and the API now require.
 
 Who may confirm a statement
 ---------------------------

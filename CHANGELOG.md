@@ -1,0 +1,188 @@
+# Changelog
+
+All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
+[Releases](docs/source/development_manual/releases.rst) for how releases and maintenance branches
+work. Numbers in parentheses are pull requests on
+[chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
+
+## 2.1.0
+
+2.1 is the last release in which the Django admin is the default interface; the Kompass frontend
+(SPA) becomes the default in 3.0. It contains every security fix since 2.0 and all features merged
+since. The finance calculations now run on a rules engine. For the default configuration, the
+results match v2.0.1 except for the differences listed under [Finance](#finance).
+
+Compared with **v2.0.1** this release contains everything on `main` since that tag. **v2.0.2** and
+**v2.0.3** were cut from `release/2.0` and contain backports of #355/#357 (tagged images), #378
+(member access list rights) and #389/#391 (rights escalation and account takeover). All of these
+are included here, as is #419, which was backported to `release/2.0` as #422 after v2.0.3 was
+tagged.
+
+### Upgrade notes (read first)
+
+For operators coming from 2.0.x:
+
+- **Check the finance figures with `finance_upgrade_check`** (#430). Back up the database, restore
+  it into a staging instance running 2.1.0, let it migrate, and run
+
+  ```console
+  docker compose exec master python jdav_web/manage.py finance_upgrade_check
+  ```
+
+  The command changes nothing. For every submitted and paid statement it compares the allowance,
+  subsidies, org fee, LJP contribution and total computed the v2.0.1 way with what the new engine
+  reports. It also checks that at least one *member* holds
+  `finance.process_statementsubmitted`, because otherwise nobody can confirm (sign) a statement.
+  It prints every difference and exits non-zero if it finds any. Upgrade production only once it
+  passes; without a staging instance, run it right after migrating and before anyone works with
+  Kompass. See "Upgrading from 2.0" in the deployment docs.
+- **The authenticated API and the frontend require `is_staff` ("Kompass-Zugang")** (#414), just as
+  the Django admin always did. Tokens of accounts without it, including bot accounts and personal
+  access tokens, get `403 no_access`. Give bot accounts `is_staff` before upgrading. OIDC grants
+  `is_staff` to members of `group_staff`, but never takes it away: leaving that group does not
+  revoke access, so remove "Kompass-Zugang" by hand.
+- **User and group management in the API checks the admin's permissions** (#415):
+  `logindata.*_logindatum` and `logindata.*_authgroup`, not `auth.*_user`/`auth.*_group`. Grant the
+  `logindata` permissions to whoever manages accounts in the frontend; the `auth.*` ones no longer
+  grant anything there.
+- **Mailing lists with restricted senders need `[mail] authserv_id`** (#426). Messages to
+  `internal_only` addresses or addresses with `allowed_senders` are only forwarded if the MTA adds
+  an `Authentication-Results` header with this authserv-id that shows a DMARC, SPF or DKIM pass for
+  the sender's domain. Until that is configured, every message to such an address is refused
+  (`550 5.7.1`). See "Sender authentication" in the mail routing docs.
+- **New settings** (all optional; `deploy/config/settings.toml` and the deployment docs describe
+  them):
+  - `[two_factor] webauthn_rp_id` and `webauthn_origins` (#388, #405): set these **before** anyone
+    registers a security key or passkey, since keys are bound to the relying party ID.
+    `manage.py check` warns with `logindata.W001` if an origin does not fit the RP ID (#405).
+    `[two_factor] required` makes 2FA mandatory by default (#397).
+  - `[misc] youth_leader_group` (#261): the group that defines the youth leaders, default
+    `Jugendleiter`. `migrate` creates it if it does not exist.
+  - `[django] num_proxies` (#425): how many proxies in front of Django are trusted for the client
+    address in `X-Forwarded-For`, default `1` (right for the shipped nginx). The rate limits are set
+    in `[api]` (`anon_throttle_rate` now defaults to `120/m` instead of `1000/m`,
+    `password_throttle_rate`, `secret_key_throttle_rate`, `public_form_throttle_rate`) and by
+    `[django] login_failure_limit`, `login_failure_ip_limit` and `login_lockout_seconds`.
+  - `[django] frontend_base_url`: material mails link into the frontend once it is set;
+    `manage.py check` warns with `equipment.W001` while it is empty (#344, #413).
+  - `[finance] ruleset`, `ruleset_poll_minutes` and `verify_hours` (#333): the section's finance
+    rules package in the config directory, how often (in minutes) to poll it for changes, and how
+    often (in hours, default 24, `0` turns it off) the stored statements are verified against their
+    rules. **Without `ruleset`, the bundled Heidelberg reference rules
+    apply**, which match the stock v2.0.1 calculation. `deploy/config-template/` is a starting
+    point for a section's own rules.
+  - `[database] engine` (PostgreSQL support), `conn_max_age`, `conn_health_checks` and
+    `[database.options]` (#403; connection reuse #329); `KOMPASS_SECRETS_FILE` for keeping secrets in a separate
+    TOML file (#396); `[material] holder_notice_days`, `inspection_reminder_days` and
+    `inspection_reminder_repeat_days` (#344, #387).
+- **Published compose ports bind to `127.0.0.1`** (#425). The shipped compose files now publish
+  port `3000` on the loopback interface only, like `3001` and `8024` already were, because nginx
+  trusts `X-Forwarded-For` from private addresses. Adapt your own compose file the same way. If your TLS proxy runs on another host, publish the ports on an interface
+  only that host can reach.
+- **Custom `.tex` templates** (#419). Every `{{ value }}` in a `.tex` template is now LaTeX-escaped
+  and pdflatex runs sandboxed. It can no longer open absolute paths, so a custom
+  `registration_form.tex` (or other template in the config directory) has to include images by
+  a path relative to the static directory (e.g. `general/img/dav_logo_sektion.png`). Values meant
+  to be LaTeX must be built as `TexSafe`; `esc_all` still works as an alias.
+- **Forwarding addresses that collide with usernames** (#402): run
+  `manage.py check_address_collisions` and rename one side of every pair it lists.
+- The old `material` app's REST API and frontend pages were removed (#344). Its data and Django
+  admin are unchanged; the frontend uses the new `equipment` app.
+
+### Security
+
+- **LaTeX injection:** all values in `.tex` templates are escaped; pdflatex runs with
+  `-no-shell-escape`, paranoid file access, a fixed source name and a 60 s timeout; pandoc runs
+  with `--sandbox` (#419).
+- **Uploads served safely:** the file content decides its type, files are stored under random
+  names, and media are served with `nosniff`, a restrictive CSP and `Content-Disposition`. The
+  anonymous `/markdownx/upload/` route is closed (#423).
+- **Rate limiting by the real client address**, with scoped throttles for the public API and a
+  brute-force limit for the login form (#425).
+- **Mailing-list sender authentication:** restricted addresses check `Authentication-Results`
+  (DMARC/SPF/DKIM) and the `From:` header, not just the envelope sender (#426).
+- **API permission parity with the admin:** the API requires `is_staff` (#414), checks the
+  `logindata` permissions for user and group management (#415), enforces field view permissions
+  (#407), statement stage locks and excursion binding (#410), training success permissions
+  (#408), recipient scope for messages and aliases (#409), approval and group edits (#416), and
+  more (#420). Responses name members instead of embedding their contact data or IBANs (#412,
+  #417, #418).
+- **Account takeover and rights escalation:** no takeover through the member link or the password
+  reset (#391), no rights escalation through user management or OAuth client registration
+  (#389), the account guard also covers deleting and demoting registrations (#411), editing a
+  member's access list needs the member permissions (#378).
+- **CI:** fork pull requests are built and tested without write access or secrets; no workflow
+  runs PR code under `pull_request_target` any more (#399).
+- npm audit fixes in the frontend (#323).
+
+### Finance
+
+- **Rules engine** (#333, #339, #340, #341, #342, #343, #345): a section's finance rules are a
+  versioned Python package in the config directory (`importruleset`, `checkruleset`,
+  `dumpruleset`, `verifyrulesets`). Payouts are materialised and frozen, approvals are driven by
+  the rules, and the approval record has its own page. The developer docs have a rules reference
+  and a template repository for sections.
+- **Equivalent to v2.0.1 for the default configuration**, checked with parity tests against a
+  copy of the v2.0.1 arithmetic (#428). The documented differences:
+  - A statement's figures **freeze at submission**. v2.0.1 recalculated a submitted statement
+    until payout, so edits to the excursion after submission changed the result; 2.1 does not.
+  - **Rates bind when a statement is created** (existing statements: during the upgrade), not at
+    submission. A changed rate only reaches new statements. Drafts rejected under v2.0.1 are
+    re-bound to the current rates (#430).
+  - With a non-default per-day LJP rate, the per-day LJP cap can differ from v2.0.1 by 1 ct. The
+    90 % cap rounds exactly like v2.0.1 (#428).
+  - **Statements paid before the upgrade keep their totals**: allowance, subsidies, org fee and
+    LJP contributions are recomputed with the v2.0.1 arithmetic and reconciled with the stored
+    transactions (#429).
+  - `refunded` on a bill stays editable after submission, until the statement is paid out (#421).
+  - Confirming refuses with a reason (e.g. nobody may sign) instead of failing silently (#430).
+- The API enforces the admin's stage locks and excursion binding for statements (#410).
+
+### New features
+
+- **Two-factor authentication** with TOTP authenticator apps, security keys and passkeys, recovery
+  codes (#388); mandatory 2FA by configuration, permission group or account (#397); clear error
+  messages for WebAuthn failures instead of a generic timeout (#405).
+- **Personal access tokens**, created and revoked in the frontend (#350).
+- **Material management** in the frontend (new `equipment` app): reservations, lending, sizes,
+  sets, inventory, PSA inspection reminders, ID search (#344, #347, #349, #367, #383, #385, #386,
+  #387).
+- **Members:** search youth leaders by qualification (#431); override the confirmation of an
+  alternative email address (#434); invite to a group without contact email after acknowledging a
+  warning (#432); confirmed group invitations are recorded and shown (#404); configurable youth
+  leader group (#261).
+- **Mailer:** `external_email` on forwarding addresses in the API and the frontend (#433).
+- **LJP report:** methods, pedagogical and alpine goals (#260); intervention duration is optional
+  (#403).
+- **Feedback:** mark feedback as resolved (#334), answer the sender (#384), and a notice that
+  feedback is read by commercial AI models (#436).
+- **Excursions and activities:** add several participants at once (#377), add participants
+  straight into the list with preset leader and date (#398), participants link to their record
+  with their age on the trip (#348).
+- **PostgreSQL** as an alternative database (#403); secrets in a separate file (#396).
+- **Version shown over the API** (`GET /api/startpage/public/site`) and in the frontend footer,
+  stamped into release images (#401); tagged releases publish images under their version
+  (#355, #357).
+- **Frontend:** dark mode following the system (#326), automatic login when a page needs it (#392),
+  photos or drawings in the public news teasers (#310, #319).
+- Faster API and frontend: bulk loading of relations, constant-query lists, smaller bundles, more
+  uwsgi workers and reused DB connections (#328, #329, #330, #331, #332, #336, #337, #376).
+
+### Fixes
+
+- Mailer: forwarding addresses and usernames kept apart (#402); composing a message on its own
+  page with its attachments (#373).
+- Members: echo requests independent of the newsletter flag (#375); group checklist layout (#353);
+  invitation text without public group pages (#335); only changed groups are sent (#416);
+  registration form of unconfirmed registrations; material mail links without frontend (#413).
+- Excursions: room and a large editor for the LJP schedule (#369); consistent gender star (#372).
+- Material: deleting a type whose pieces are all retired (#364).
+- API: OpenAPI titles frozen to the source language (#321); deployment settings kept out of the
+  exported contract (#308); generic 5xx messages (#309); selects built from the enums endpoints
+  (#311, #324); hidden startpage links filtered server-side (#318).
+- Frontend: Klettertreff date buckets in local time (#322); picker caption clicks (#371); danger
+  button hover (#370); mobile drawer scrolling (#368); dash-links tile overflow (#315).
+- Each PDF renders in its own directory, fixing a race between parallel renders (#317).
+- Build and CI: `.git` excluded from the Docker context (#313); Python pinned for Pillow wheels
+  (#327); faster tests and a reusable build cache (#400); frontend coverage thresholds enforced
+  (#325); public API contract tests (#316).
