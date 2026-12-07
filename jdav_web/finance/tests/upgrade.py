@@ -30,6 +30,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils import translation
 from django.utils.translation import gettext as _
 from finance.engine import import_from_directory
 from finance.models import Bill
@@ -44,7 +45,32 @@ from members.models import Member
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 
-NOBODY = "Nobody may sign the approval step"
+NOBODY = (
+    "Nobody may sign the approval step %(name)s: no member holds the permission "
+    "to sign it, or the section's rules exclude everybody who does. Signers have to "
+    "be members, so an administrator account needs a linked member record."
+)
+UNRESOLVED = (
+    "The section's rules could not say who may sign the approval step "
+    "%(name)s, so the statement cannot be confirmed."
+)
+RECORDED = (
+    "Your signature on %(name)s is recorded. It is paid out once the remaining signatures are in."
+)
+
+
+def says(text, msgid, **params):
+    """Whether ``text`` carries ``msgid``, in whichever language was active.
+
+    Which one that is depends on what ran before in the same worker, and on
+    the request, so both are accepted.
+    """
+    return any(_in(language, msgid, params) in str(text) for language in ("en", "de"))
+
+
+def _in(language, msgid, params):
+    with translation.override(language):
+        return translation.gettext(msgid) % params
 
 
 def a_payable_statement(payee, amount=Decimal("10.00")):
@@ -84,8 +110,7 @@ class NobodyMaySignTestCase(TestCase):
     def test_confirm_refuses_and_says_why(self):
         self.assertEqual(self.statement.approval_constraint_set.get().eligible_member_ids, [])
         self.assertFalse(self.statement.confirm(None, user=self.admin))
-        self.assertIn(NOBODY, self.statement.confirm_refusal())
-        self.assertIn("Freigabe", self.statement.confirm_refusal())
+        self.assertTrue(says(self.statement.confirm_refusal(), NOBODY, name="Freigabe"))
         statement = Statement.objects.get(pk=self.statement.pk)
         self.assertFalse(statement.confirmed)
         self.assertFalse(statement.approval_set.exists(), "a signature that counts for nothing")
@@ -102,7 +127,7 @@ class NobodyMaySignTestCase(TestCase):
         url = reverse("admin:finance_statement_overview", args=(self.statement.pk,))
         response = self.client.post(url, follow=True, data={"transaction_execution_confirm": ""})
         messages = [str(message) for message in get_messages(response.wsgi_request)]
-        self.assertTrue(any(NOBODY in message for message in messages), messages)
+        self.assertTrue(any(says(m, NOBODY, name="Freigabe") for m in messages), messages)
         self.assertFalse(Statement.objects.get(pk=self.statement.pk).confirmed)
 
 
@@ -135,7 +160,7 @@ class ConfirmRefusalTestCase(TestCase):
             _row, problems = import_from_directory(Path(directory), name="angry-forbid")
         self.assertEqual(problems, [])
         statement = a_payable_statement(self.payee)
-        self.assertIn("could not say who may sign", statement.confirm_refusal())
+        self.assertTrue(says(statement.confirm_refusal(), UNRESOLVED, name="Kasse"))
         self.assertFalse(statement.confirm(self.treasurer))
         # And the API answers with that, rather than with "not ready".
         self.user.is_staff = True
@@ -158,7 +183,7 @@ class ConfirmRefusalTestCase(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {token.token}",
         )
         self.assertEqual(response.status_code, 422, response.content)
-        self.assertIn("could not say who may sign", str(response.json()["detail"]))
+        self.assertTrue(says(response.json()["detail"], UNRESOLVED, name="Kasse"))
 
     def test_the_admin_tells_a_signer_that_more_signatures_are_due(self):
         with TemporaryDirectory() as directory:
@@ -174,7 +199,7 @@ class ConfirmRefusalTestCase(TestCase):
         url = reverse("admin:finance_statement_overview", args=(statement.pk,))
         response = self.client.post(url, follow=True, data={"transaction_execution_confirm": ""})
         messages = [str(message) for message in get_messages(response.wsgi_request)]
-        self.assertTrue(any("is recorded" in message for message in messages), messages)
+        self.assertTrue(any(says(m, RECORDED, name=str(statement)) for m in messages), messages)
         statement = Statement.objects.get(pk=statement.pk)
         self.assertFalse(statement.confirmed)
         self.assertEqual(statement.approval_set.get().member, self.treasurer)
