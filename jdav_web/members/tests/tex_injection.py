@@ -255,7 +255,12 @@ class DocumentInjectionApiTestCase(HostileDataMixin, TestCase):
 
     def test_group_checklist(self):
         group = Group.objects.create(name=self.read, show_website=True)
-        self.other.ticket_no = self.shell
+        # ticket_no holds at most 20 characters, too few for ``self.shell``.
+        # The digits in it reach the barcode, so this goes through that branch.
+        self.other.ticket_no = r"\input{1}\write18{2}"
+        self.assertLessEqual(
+            len(self.other.ticket_no), Member._meta.get_field("ticket_no").max_length
+        )
         self.other.save()
         self.other.group.add(group)
         content = self.post("/api/members/documents/groups/checklist")
