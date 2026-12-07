@@ -10437,7 +10437,7 @@
             }
           }
         },
-        "description": "Store one piece of feedback, attributing it when the sender is signed in.",
+        "description": "Store one piece of feedback, attributing it when the sender is signed in.\n\nSubmitted feedback is also read and processed by commercial AI models; senders\nare told so at the form and should not include sensitive personal data.",
         "tags": [
           "feedback"
         ],

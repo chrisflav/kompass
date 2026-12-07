@@ -39,7 +39,11 @@ QUOTE_LENGTH = 500
 
 @router.post("", auth=optional_bearer, response=FeedbackOut)
 def create_feedback(request, payload: FeedbackIn):
-    """Store one piece of feedback, attributing it when the sender is signed in."""
+    """Store one piece of feedback, attributing it when the sender is signed in.
+
+    Submitted feedback is also read and processed by commercial AI models; senders
+    are told so at the form and should not include sensitive personal data.
+    """
     message = payload.message.strip()
     if not message:
         raise ValidationError({"message": [_("Please enter your feedback.")]})
