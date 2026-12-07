@@ -1862,6 +1862,80 @@ export interface paths {
         patch: operations["members_api_inlines_excursion_update_intervention"];
         trace?: never;
     };
+    "/api/members/youth-leaders/search-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youth Leader Search Options
+         * @description The training and activity categories to filter by.
+         *
+         *     Served under the search permission: the category list endpoints need the
+         *     categories' own view permissions, which a user who may only search lacks.
+         */
+        get: operations["members_api_youth_leaders_youth_leader_search_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/youth-leaders/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Youth Leaders
+         * @description Youth leaders with a passed training of the given categories.
+         *
+         *     Only trainings marked as passed count. Several values of one filter match
+         *     any of them; both filters together must each be met, not necessarily by
+         *     the same training. Without filters, every youth leader is listed.
+         */
+        get: operations["members_api_youth_leaders_search_youth_leaders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/youth-leaders/{member_id}/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youth Leader Contact Draft
+         * @description The prefilled mail to a youth leader, naming the searched qualifications.
+         */
+        get: operations["members_api_youth_leaders_youth_leader_contact_draft"];
+        put?: never;
+        /**
+         * Contact Youth Leader
+         * @description Mail a youth leader, with the caller as reply-to and in CC.
+         *
+         *     Only youth leaders can be contacted this way: the permission is about
+         *     finding them, not a way to mail any member.
+         */
+        post: operations["members_api_youth_leaders_contact_youth_leader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/enums": {
         parameters: {
             query?: never;
@@ -6885,6 +6959,63 @@ export interface components {
             duration?: number | string | null;
             /** Activity */
             activity?: string | null;
+        };
+        /** QualificationCategoryRef */
+        QualificationCategoryRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * YouthLeaderSearchOptionsOut
+         * @description The choices of the search filters.
+         */
+        YouthLeaderSearchOptionsOut: {
+            /** Training Categories */
+            training_categories: components["schemas"]["QualificationCategoryRef"][];
+            /** Activity Categories */
+            activity_categories: components["schemas"]["QualificationCategoryRef"][];
+        };
+        /** YouthLeaderOut */
+        YouthLeaderOut: {
+            member: components["schemas"]["MemberRef"];
+            /** Groups */
+            groups: string[];
+            /** Trainings */
+            trainings: components["schemas"]["YouthLeaderQualificationOut"][];
+        };
+        /**
+         * YouthLeaderQualificationOut
+         * @description A passed training of a youth leader.
+         */
+        YouthLeaderQualificationOut: {
+            /** Title */
+            title: string;
+            /** Date */
+            date?: string | null;
+            /** Category */
+            category: string;
+            /** Activities */
+            activities: string[];
+        };
+        /**
+         * YouthLeaderContactDraftOut
+         * @description The prefilled mail to a youth leader, to be edited before sending.
+         */
+        YouthLeaderContactDraftOut: {
+            recipient: components["schemas"]["MemberRef"];
+            /** Subject */
+            subject: string;
+            /** Content */
+            content: string;
+        };
+        /** YouthLeaderContactIn */
+        YouthLeaderContactIn: {
+            /** Subject */
+            subject: string;
+            /** Content */
+            content: string;
         };
         /**
          * ChoiceOut
@@ -13406,6 +13537,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LJPInterventionOut"];
                 };
+            };
+        };
+    };
+    members_api_youth_leaders_youth_leader_search_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouthLeaderSearchOptionsOut"];
+                };
+            };
+        };
+    };
+    members_api_youth_leaders_search_youth_leaders: {
+        parameters: {
+            query?: {
+                training_category?: number[];
+                activity_category?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouthLeaderOut"][];
+                };
+            };
+        };
+    };
+    members_api_youth_leaders_youth_leader_contact_draft: {
+        parameters: {
+            query?: {
+                training_category?: number[];
+                activity_category?: number[];
+            };
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouthLeaderContactDraftOut"];
+                };
+            };
+        };
+    };
+    members_api_youth_leaders_contact_youth_leader: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YouthLeaderContactIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

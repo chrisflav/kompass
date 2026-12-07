@@ -16,6 +16,7 @@ import { MeineGruppen } from "./Meine";
 import { RegistrationDetailPage, RegistrationsList } from "./Registrations";
 import { TrainingDetailPage, TrainingsList } from "./Trainings";
 import { WaiterDetailPage, WaitersList } from "./Waiters";
+import { YouthLeaderSearch } from "./YouthLeaderSearch";
 import {
   Badge,
   Button,
@@ -2469,5 +2470,6 @@ export const membersRoutes = (
     <Route path="waiters/:id" element={<WaiterDetailPage />} />
     <Route path="trainings" element={<TrainingsList />} />
     <Route path="trainings/:id" element={<TrainingDetailPage />} />
+    <Route path="youth-leader-search" element={<YouthLeaderSearch />} />
   </>
 );
