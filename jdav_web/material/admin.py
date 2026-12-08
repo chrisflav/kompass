@@ -6,8 +6,6 @@ from .models import MaterialCategory
 from .models import MaterialPart
 from .models import Ownership
 
-# from easy_select2 import apply_select2
-
 
 class MaterialCategoryAdmin(admin.ModelAdmin):
     fields = ["name"]

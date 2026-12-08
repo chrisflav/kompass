@@ -23,8 +23,6 @@ from .models import MailDeliveryState
 from .models import Message
 from .models import MessageForm
 
-# from easy_select2 import apply_select2
-
 
 class AttachmentInline(CommonAdminInlineMixin, admin.TabularInline):
     model = Attachment

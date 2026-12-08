@@ -246,6 +246,11 @@ work. Numbers in parentheses are pull requests on
 - Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
   instead of `http://`, which also silences Django's deprecation warning about it.
 - The unused `auditlog3` dependency is removed.
+- Dead code is removed: the management commands `notify_active` (it could not run) and
+  `get_assoc_addr`, some templates and static files nothing rendered or linked, and the
+  `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and
+  the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
+  `texts.toml` that still sets them works as before; the keys are ignored.
 
 ## 2.1.0
 

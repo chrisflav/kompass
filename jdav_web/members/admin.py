@@ -81,8 +81,6 @@ from .pdf import generate_crisis_intervention_list_pdf
 from .pdf import render_docx
 from .pdf import render_tex
 
-# from easy_select2 import apply_select2
-
 _thread_locals = threading.local()
 
 
