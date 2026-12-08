@@ -92,7 +92,7 @@ services:
         image: redis:6-alpine
         environment:
           - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
-        command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+        command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\""]
         networks:
           - backend
 
