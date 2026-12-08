@@ -2265,7 +2265,14 @@ export interface paths {
         get: operations["finance_api_router_retrieve_transaction"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Transaction
+         * @description Delete one transaction of a submitted, unconfirmed statement.
+         *
+         *     The inline's delete checkbox; gated like it (see
+         *     ``finance.api.inlines.authorize_transaction_inline``).
+         */
+        delete: operations["finance_api_router_delete_transaction"];
         options?: never;
         head?: never;
         /**
@@ -2416,8 +2423,19 @@ export interface paths {
          */
         get: operations["finance_api_inlines_list_statement_transactions"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /**
+         * Create Statement Transaction
+         * @description Add a transaction to a submitted, unconfirmed statement.
+         */
+        post: operations["finance_api_inlines_create_statement_transaction"];
+        /**
+         * Delete Statement Transactions
+         * @description Delete all transactions of a submitted, unconfirmed statement.
+         *
+         *     Ticking every delete box of the inline: afterwards the transactions can be
+         *     generated again.
+         */
+        delete: operations["finance_api_inlines_delete_statement_transactions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7796,6 +7814,20 @@ export interface components {
             name: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * TransactionCreate
+         * @description The inline's add row: amount, member, reference and ledger, all required.
+         */
+        TransactionCreate: {
+            /** Amount */
+            amount: number;
+            /** Reference */
+            reference: string;
+            /** Member Id */
+            member_id: number;
+            /** Ledger Id */
+            ledger_id: number;
         };
         /** LedgerListOut */
         LedgerListOut: {
@@ -14130,6 +14162,26 @@ export interface operations {
             };
         };
     };
+    finance_api_router_delete_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     finance_api_router_update_transaction: {
         parameters: {
             query?: never;
@@ -14293,6 +14345,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TransactionOut"][];
                 };
+            };
+        };
+    };
+    finance_api_inlines_create_statement_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+        };
+    };
+    finance_api_inlines_delete_statement_transactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

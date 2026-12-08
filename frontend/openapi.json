@@ -5670,6 +5670,35 @@
             "OAuth2Bearer": []
           }
         ]
+      },
+      "delete": {
+        "operationId": "finance_api_router_delete_transaction",
+        "summary": "Delete Transaction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "schema": {
+              "title": "Transaction Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete one transaction of a submitted, unconfirmed statement.\n\nThe inline's delete checkbox; gated like it (see\n``finance.api.inlines.authorize_transaction_inline``).",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
       }
     },
     "/api/finance/statements/{statement_id}/form": {
@@ -5914,6 +5943,81 @@
           }
         },
         "description": "List a submitted statement's transactions for the inline display.\n\nAuthorized through the parent statement's object-level view permission — the\ninline is rendered inside the statement change view, so visibility follows\nthe statement, not the always-read-only standalone transaction perm.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "finance_api_inlines_create_statement_transaction",
+        "summary": "Create Statement Transaction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "statement_id",
+            "schema": {
+              "title": "Statement Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Add a transaction to a submitted, unconfirmed statement.",
+        "tags": [
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "finance_api_inlines_delete_statement_transactions",
+        "summary": "Delete Statement Transactions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "statement_id",
+            "schema": {
+              "title": "Statement Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete all transactions of a submitted, unconfirmed statement.\n\nTicking every delete box of the inline: afterwards the transactions can be\ngenerated again.",
         "tags": [
           "finance"
         ],
@@ -19998,6 +20102,35 @@
           "reason"
         ],
         "title": "ApprovalOverride",
+        "type": "object"
+      },
+      "TransactionCreate": {
+        "description": "The inline's add row: amount, member, reference and ledger, all required.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "integer"
+          },
+          "ledger_id": {
+            "title": "Ledger Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount",
+          "reference",
+          "member_id",
+          "ledger_id"
+        ],
+        "title": "TransactionCreate",
         "type": "object"
       },
       "LedgerListOut": {

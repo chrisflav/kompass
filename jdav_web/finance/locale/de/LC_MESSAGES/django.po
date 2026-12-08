@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 02:02+0100\n"
+"POT-Creation-Date: 2026-12-08 02:06+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -216,6 +216,11 @@ msgstr "Offen"
 msgid "Statement is not yet confirmed."
 msgstr "Diese Abrechnung ist noch nicht bestätigt."
 
+msgid "Transactions can only be edited on submitted, unconfirmed statements."
+msgstr ""
+"Buchungen können nur bei eingereichten, noch nicht bestätigten Abrechnungen "
+"bearbeitet werden."
+
 #, python-format
 msgid "Please keep filesize under %(mb)s MiB."
 msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
@@ -288,11 +293,6 @@ msgstr ""
 
 msgid "Statement is not confirmed."
 msgstr "Diese Abrechnung ist nicht bestätigt."
-
-msgid "Transactions can only be edited on submitted, unconfirmed statements."
-msgstr ""
-"Buchungen können nur bei eingereichten, noch nicht bestätigten Abrechnungen "
-"bearbeitet werden."
 
 msgid "An override has to say why."
 msgstr "Ein Übergehen muss begründet werden."
