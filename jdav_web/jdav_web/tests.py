@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
 
+import django
 from contrib.testing import html_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
@@ -102,6 +103,13 @@ class ProjectVersionTestCase(TestCase):
     def test_the_checkout_has_a_version(self):
         """Without a stamped image, the version comes from this repository's pyproject.toml."""
         self.assertTrue(settings.KOMPASS_VERSION)
+
+
+class DjangoVersionTestCase(TestCase):
+    def test_django_receives_security_fixes(self):
+        """Django 5.1 is end of life since December 2025; 5.2 LTS gets security fixes until April
+        2028. This fails if the lock file falls back to a release that no longer gets them."""
+        self.assertGreaterEqual(django.VERSION[:2], (5, 2))
 
 
 class AsBoolTestCase(TestCase):

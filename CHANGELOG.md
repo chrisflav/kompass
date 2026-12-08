@@ -25,6 +25,10 @@ work. Numbers in parentheses are pull requests on
 - **Development and test configurations need `deployed = false`.** A local
   `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
   `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
+- **Django 5.2 needs PostgreSQL 14 or later.** Kompass now runs on Django 5.2 LTS instead of 5.1.
+  A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
+  enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
+  `utf8` (`utf8mb3`); set `charset` in `[database.options]` to keep the old one.
 
 ### Security
 
@@ -36,6 +40,8 @@ work. Numbers in parentheses are pull requests on
   `false`). See the deployment docs.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
+- Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
+  5.2.20 (LTS, supported until April 2028).
 
 ## 2.1.0
 
