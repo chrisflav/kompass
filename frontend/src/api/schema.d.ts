@@ -384,6 +384,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/klettertreff/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Klettertreff Overview
+         * @description Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).
+         *
+         *     The admin action (``admin/klettertreff_overview.html``) needs only the
+         *     list's ``members.view_klettertreff``. Its rows are every youth leader and
+         *     the members of the group the list was filtered by (``group_id``), or every
+         *     member without a filter, each marked on the dates they led or attended.
+         *     People are named only (:class:`MemberRef`). Unknown ids are skipped.
+         */
+        get: operations["members_api_router_klettertreff_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/klettertreff/{klettertreff_id}": {
         parameters: {
             query?: never;
@@ -6418,6 +6444,31 @@ export interface components {
             jugendleiter_ids: number[];
         };
         /**
+         * KlettertreffOverviewOut
+         * @description ``KlettertreffAdmin.overview``: who led and who attended which date.
+         *
+         *     ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+         *     every youth leader with the dates they led, ``members`` the members of the
+         *     chosen group (or every member) with the dates they attended.
+         */
+        KlettertreffOverviewOut: {
+            /** Klettertreffs */
+            klettertreffs: components["schemas"]["KlettertreffBrief"][];
+            /** Youth Leaders */
+            youth_leaders: components["schemas"]["KlettertreffOverviewRow"][];
+            /** Members */
+            members: components["schemas"]["KlettertreffOverviewRow"][];
+        };
+        /**
+         * KlettertreffOverviewRow
+         * @description A person in the Klettertreff overview and the selected dates they were at.
+         */
+        KlettertreffOverviewRow: {
+            member: components["schemas"]["MemberRef"];
+            /** Klettertreff Ids */
+            klettertreff_ids: number[];
+        };
+        /**
          * KlettertreffUpdate
          * @description Editable Klettertreff fields (every editable change-view field).
          *
@@ -12143,6 +12194,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KlettertreffOut"];
+                };
+            };
+        };
+    };
+    members_api_router_klettertreff_overview: {
+        parameters: {
+            query: {
+                ids: number[];
+                group_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KlettertreffOverviewOut"];
                 };
             };
         };

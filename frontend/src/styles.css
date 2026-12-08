@@ -609,6 +609,18 @@ a.btn {
   background: var(--accent-weak);
 }
 
+/* Klettertreff overview: who led / attended which date (admin green/red cells). */
+.kt-overview td.kt-present,
+.kt-overview td.kt-absent {
+  text-align: center;
+}
+
+.kt-overview td.kt-present {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* --- tabs ----------------------------------------------------------------- */
 
 /* Tabs are section wayfinding, not commands: the map-margin "instrument" voice

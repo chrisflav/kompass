@@ -7,6 +7,7 @@ from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
 from contrib.api.perms import set_scalar_fields
 from contrib.permissions import scope_queryset
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
@@ -19,6 +20,7 @@ from members.models import annotate_activity_score
 from members.models import Freizeit
 from members.models import Group
 from members.models import Klettertreff
+from members.models import KlettertreffAttendee
 from members.models import Member
 from members.models import MemberNoteList
 from members.models import MemberTraining
@@ -26,6 +28,7 @@ from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
 from members.models.group import YouthLeaderGroupProtected
+from ninja import Query
 from ninja import Router
 
 from .choices import activity_choice_options
@@ -51,6 +54,7 @@ from .schemas import klettertreff_attendees
 from .schemas import KlettertreffBrief
 from .schemas import KlettertreffCreate
 from .schemas import KlettertreffOut
+from .schemas import KlettertreffOverviewOut
 from .schemas import KlettertreffUpdate
 from .schemas import MEMBER_ORGANIZATIONAL_FIELDS
 from .schemas import MEMBER_UPDATE_SCALAR_FIELDS
@@ -646,6 +650,55 @@ def create_klettertreff(request, payload: KlettertreffCreate):
         m2m={"jugendleiter": jugendleiter_ids},
     )
     return 201, klettertreff
+
+
+@router.get("/klettertreff/overview", response=KlettertreffOverviewOut)
+def klettertreff_overview(request, ids: list[int] = Query(...), group_id: int | None = None):
+    """Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).
+
+    The admin action (``admin/klettertreff_overview.html``) needs only the
+    list's ``members.view_klettertreff``. Its rows are every youth leader and
+    the members of the group the list was filtered by (``group_id``), or every
+    member without a filter, each marked on the dates they led or attended.
+    People are named only (:class:`MemberRef`). Unknown ids are skipped.
+    """
+    authorize(request, "members.view_klettertreff")
+    klettertreffs = list(
+        Klettertreff.objects.filter(pk__in=ids)
+        .select_related("group")
+        .prefetch_related(prefetch_klettertreff_leaders())
+        .order_by("date", "pk")
+    )
+    led = {}
+    for klettertreff in klettertreffs:
+        for leader in klettertreff.jugendleiter.all():
+            led.setdefault(leader.pk, set()).add(klettertreff.pk)
+    attended = {}
+    for member_id, klettertreff_id in KlettertreffAttendee.objects.filter(
+        klettertreff__in=klettertreffs
+    ).values_list("member_id", "klettertreff_id"):
+        attended.setdefault(member_id, set()).add(klettertreff_id)
+
+    def rows(people, marks):
+        return [
+            {
+                "member": person,
+                "klettertreff_ids": [
+                    k.pk for k in klettertreffs if k.pk in marks.get(person.pk, ())
+                ],
+            }
+            for person in people.only("pk", "prename", "lastname").order_by("lastname", "prename")
+        ]
+
+    members = Member.objects.all()
+    if group_id is not None:
+        members = members.filter(group=group_id)
+    youth_leaders = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP).distinct()
+    return {
+        "klettertreffs": klettertreffs,
+        "youth_leaders": rows(youth_leaders, led),
+        "members": rows(members, attended),
+    }
 
 
 @router.get("/klettertreff/{klettertreff_id}", response=KlettertreffOut)

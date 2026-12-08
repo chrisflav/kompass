@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
 import {
+  currentSearch,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -607,6 +608,84 @@ describe("activities — Klettertreff detail", () => {
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+  });
+});
+
+describe("activities — Klettertreff overview", () => {
+  const OVERVIEW = {
+    klettertreffs: [
+      { ...KT_BRIEF, id: 9, date: "2026-03-01", location: "Kletterhalle" },
+      { ...KT_BRIEF, id: 10, date: "2026-03-08", location: "" },
+    ],
+    youth_leaders: [{ member: { id: 42, name: "Anna Ärmel" }, klettertreff_ids: [9] }],
+    members: [
+      { member: { id: 43, name: "Mila Nowak" }, klettertreff_ids: [9, 10] },
+      { member: { id: 44, name: "Jonas Berg" }, klettertreff_ids: [] },
+    ],
+  };
+
+  it("opens the overview of the selected dates with the filtered group", async () => {
+    listReturns([
+      KT_BRIEF,
+      { ...KT_BRIEF, id: 10, location: "Fels" },
+      { ...KT_BRIEF, id: 11, location: "Wand", group: { id: 6, name: "Bouldergruppe" } },
+    ]);
+    let query: URLSearchParams | null = null;
+    server.use(
+      http.get(api("/api/members/klettertreff/overview"), ({ request }) => {
+        query = new URL(request.url).searchParams;
+        return HttpResponse.json(OVERVIEW);
+      }),
+    );
+    const { user } = renderRoute("/kompass/klettertreff");
+    await screen.findByText("Fels");
+    expect(screen.queryByRole("button", { name: /Übersicht/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Gruppe:/ }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    const rows = screen.getAllByRole("checkbox", { name: "Zeile auswählen" });
+    await user.click(rows[0]);
+    await user.click(rows[1]);
+    await user.click(screen.getByRole("button", { name: "Übersicht (2)" }));
+
+    expect(await screen.findByText("Mila Nowak")).toBeInTheDocument();
+    expect(query!.getAll("ids").sort()).toEqual(["10", "9"]);
+    expect(query!.get("group_id")).toBe("5");
+    sessionStorage.clear();
+  });
+
+  it("opens the overview without a group when the list is not filtered", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/klettertreff");
+    await screen.findByText("Kletterhalle");
+    await user.click(screen.getByRole("checkbox", { name: "Zeile auswählen" }));
+    await user.click(screen.getByRole("button", { name: "Übersicht (1)" }));
+    await waitFor(() => expect(currentSearch()).toBe("?ids=9"));
+  });
+
+  it("marks who led and who attended each date", async () => {
+    let query: URLSearchParams | null = null;
+    server.use(
+      http.get(api("/api/members/klettertreff/overview"), ({ request }) => {
+        query = new URL(request.url).searchParams;
+        return HttpResponse.json(OVERVIEW);
+      }),
+    );
+    renderRoute("/kompass/klettertreff/overview?ids=9,10");
+    const anna = (await screen.findByRole("rowheader", { name: "Anna Ärmel" })).closest("tr")!;
+    expect(within(anna).getAllByRole("cell").map((c) => c.getAttribute("aria-label"))).toEqual([
+      "dabei",
+      "nicht dabei",
+    ]);
+    const mila = screen.getByRole("rowheader", { name: "Mila Nowak" }).closest("tr")!;
+    expect(within(mila).getAllByText("✓")).toHaveLength(2);
+    const jonas = screen.getByRole("rowheader", { name: "Jonas Berg" }).closest("tr")!;
+    expect(within(jonas).queryByText("✓")).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Jugendleiter*innen" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Teilnehmende" })).toBeInTheDocument();
+    expect(screen.getByText("Kletterhalle")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(query!.getAll("ids")).toEqual(["9", "10"]);
+    expect(query!.has("group_id")).toBe(false);
   });
 });
 
