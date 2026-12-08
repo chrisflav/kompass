@@ -236,6 +236,11 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``charset = 'utf8mb4'`` for MySQL.
 
    .. note::
+      Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
+      later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
+      MySQL and MariaDB with the ``utf8mb4`` character set unless ``charset`` says otherwise.
+
+   .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
       to the local configuration.
 

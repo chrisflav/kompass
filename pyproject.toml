@@ -10,7 +10,7 @@ dependencies = [
     "bcrypt",
     "celery",
     "coverage",
-    "django==5.1.15",
+    "django==5.2.20",
     "django-celery-beat",
     "django-celery-email",
     "django-cors-headers>=4.9.0",
