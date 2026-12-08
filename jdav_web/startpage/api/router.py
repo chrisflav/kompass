@@ -12,6 +12,7 @@ type being decided by the file's content (see ``contrib.uploads``).
 
 from contrib.api.perms import authorize
 from contrib.api.perms import set_scalar_fields
+from contrib.api.validation import check_url_name
 from contrib.uploads import accept_upload
 from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
@@ -58,6 +59,15 @@ from .schemas import SectionPostsOut
 router = Router()
 
 
+def _check_urlname(data):
+    """``PostForm`` / ``SectionForm``: the URL name must be routable (422 if not)."""
+    check_url_name(
+        data.get("urlname"),
+        "urlname",
+        _("The url may only consist of letters, numerals, _, -, :, * and spaces."),
+    )
+
+
 def _validate_upload(upload, max_upload_size, content_types):
     """Reproduce ``RestrictedFileField`` validation for an uploaded file.
 
@@ -85,6 +95,7 @@ def list_sections(request):
 @router.post("/sections", response=SectionOut)
 def create_section(request, payload: SectionIn):
     authorize(request, "startpage.add_section")
+    _check_urlname(payload.dict())
     section = Section(**payload.dict())
     section.full_clean()
     section.save()
@@ -102,6 +113,7 @@ def update_section(request, section_id: int, payload: SectionIn):
     authorize(request, "startpage.change_section")
     section = get_object_or_404(Section, pk=section_id)
     data = payload.dict()
+    _check_urlname(data)
     set_scalar_fields(section, data, list(data.keys()))
     section.full_clean()
     section.save()
@@ -129,6 +141,7 @@ def list_posts(request):
 def create_post(request, payload: PostIn):
     authorize(request, "startpage.add_post")
     data = payload.dict()
+    _check_urlname(data)
     group_ids = data.pop("group_ids")
     post = Post(**data)
     post.full_clean()
@@ -148,6 +161,7 @@ def update_post(request, post_id: int, payload: PostIn):
     authorize(request, "startpage.change_post")
     post = get_object_or_404(Post, pk=post_id)
     data = payload.dict()
+    _check_urlname(data)
     group_ids = data.pop("group_ids")
     set_scalar_fields(post, data, list(data.keys()))
     post.full_clean()

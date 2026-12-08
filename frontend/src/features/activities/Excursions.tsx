@@ -34,6 +34,7 @@ import {
   ParticipantsInline,
   fromDatetimeLocal,
   toDatetimeLocal,
+  useLeaderOptions,
   useNewLeaders,
   type Option,
 } from "./_controls";
@@ -258,7 +259,7 @@ function ExcursionCreateForm({
     () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
     [membersQuery.data],
   );
-  const leaders = useNewLeaders(memberOptions);
+  const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
     () => {
@@ -497,7 +498,7 @@ function ExcursionDetailBody({
   const { getRegistrar, runFlushes } = useFlushRegistry();
 
   const groupsQuery = useGroups({ enabled: editing });
-  const membersQuery = useMembers({ enabled: editing });
+  const leaderOptions = useLeaderOptions(excursion.jugendleiter, editing);
   const categoriesQuery = useApiQuery(
     ["activity-categories"],
     () => unwrap(client.GET("/api/members/activity-categories")),
@@ -506,10 +507,6 @@ function ExcursionDetailBody({
   const groupOptions: Option[] = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
-  );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
   );
   const categoryOptions: Option[] = useMemo(
     () => (categoriesQuery.data ?? []).map((c) => ({ value: c.id, label: c.name })),
@@ -695,7 +692,7 @@ function ExcursionDetailBody({
         : "—",
       edit: (
         <MultiSelect
-          options={memberOptions}
+          options={leaderOptions}
           selected={form.jugendleiter_ids}
           onChange={(ids) => setForm({ ...form, jugendleiter_ids: ids })}
           placeholder="Leiter*in hinzufügen…"

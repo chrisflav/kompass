@@ -173,6 +173,36 @@ class StartpageApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Section.objects.filter(pk=section_id).exists())
 
+    def test_urlname_must_match_the_admin_pattern(self):
+        # ``SectionForm`` / ``PostForm``: only STARTPAGE_URL_NAME_PATTERN characters.
+        headers = self.auth(self.editor_user)
+        message = ["Die URL darf nur aus Buchstaben, Zahlen, _, -, :, * oder Leerzeichen bestehen."]
+        post = Post.objects.create(title="Alt", urlname="alt", section=self.section)
+        for method, url, data in (
+            ("post", "/api/startpage/sections", {"title": "X"}),
+            ("put", f"/api/startpage/sections/{self.section.pk}", {"title": "X"}),
+            ("post", "/api/startpage/posts", {"title": "X", "group_ids": []}),
+            ("put", f"/api/startpage/posts/{post.pk}", {"title": "X", "group_ids": []}),
+        ):
+            with self.subTest(method=method, url=url):
+                r = getattr(self.client, method)(
+                    url,
+                    data={**data, "urlname": "a/b?c"},
+                    content_type="application/json",
+                    **headers,
+                )
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertEqual(r.json()["errors"], {"urlname": message})
+        self.assertFalse(Section.objects.filter(urlname="a/b?c").exists())
+        self.assertFalse(Post.objects.filter(urlname="a/b?c").exists())
+        r = self.client.post(
+            "/api/startpage/sections",
+            data={"title": "Touren", "urlname": "touren-2024: alle*_x"},
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
     # --- posts (M2M groups + section FK) ----------------------------------
 
     def test_post_create_with_groups_and_section(self):

@@ -268,6 +268,11 @@ const baseHandlers = [
   // Every public flow's `GenderSelect` builds its options from this, so it
   // belongs here rather than in each test that renders one.
   http.get(api("/api/members/public/enums"), () => HttpResponse.json(MEMBER_ENUMS)),
+  // The leader pickers of groups, excursions and Klettertreffs offer the youth
+  // leaders; the signed-in user is one, so a new activity starts with them.
+  http.get(api("/api/members/youth-leaders/options"), () =>
+    HttpResponse.json([{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }]),
+  ),
 ];
 
 export const server = setupServer(...baseHandlers);

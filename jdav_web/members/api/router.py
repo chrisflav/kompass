@@ -6,6 +6,7 @@ from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
 from contrib.api.perms import set_scalar_fields
+from contrib.api.validation import check_url_name
 from contrib.permissions import scope_queryset
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -78,6 +79,8 @@ from .schemas import WaiterOut
 from .schemas import waiters
 from .schemas import WaiterUpdate
 from .selection import selected_members
+from .validation import check_iban
+from .validation import check_youth_leaders
 
 router = Router()
 
@@ -111,13 +114,17 @@ def _create_instance(model, scalars, fk_ids=None, m2m=None):
     return instance
 
 
-def _apply_member_update(request, member, payload):
+def _apply_member_update(request, member, payload, validate_iban=False):
     """Apply a ``MemberUpdate`` payload with the admin's per-field permissions.
 
     Shared by the member and the unconfirmed-registration change endpoints;
-    the caller has already resolved and authorized the object.
+    the caller has already resolved and authorized the object. ``validate_iban``
+    adds ``MemberAdminForm``'s IBAN check, which ``MemberUnconfirmedAdmin``
+    (plain model form) never ran.
     """
     data = payload.dict(exclude_unset=True)
+    if validate_iban and "iban" in data:
+        check_iban(data["iban"])
     if "group_ids" in data:
         authorize(request, "members.may_change_member_group")
     if "user_id" in data:
@@ -178,12 +185,26 @@ def list_groups(request):
     return queryset.filter(pk__in=member.leited_groups.values("pk"))
 
 
+def _check_group_name(name):
+    check_url_name(
+        name,
+        "name",
+        _("The group name may only consist of letters, numerals, _, -, :, * and spaces."),
+    )
+
+
 @router.post("/groups", response={201: GroupOut})
 def create_group(request, payload: GroupCreate):
-    """Create a group (``members.add_group``; matches ``GroupAdmin``)."""
+    """Create a group (``members.add_group``; matches ``GroupAdmin``).
+
+    As in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``
+    and the leaders must be youth leaders (422 otherwise).
+    """
     authorize(request, "members.add_group")
     data = payload.dict(exclude_unset=True)
     leiter_ids = data.pop("leiter_ids", [])
+    _check_group_name(data.get("name"))
+    check_youth_leaders(leiter_ids, "leiters")
     contact_email_id = data.pop("contact_email_id", None)
     group = _create_instance(
         Group,
@@ -210,11 +231,18 @@ def update_group(request, group_id: int, payload: GroupUpdate):
     """Update the editable change-view fields of a group (``members.change_group``).
 
     Scalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``
-    (M2M) and ``contact_email`` (FK) are applied by id.
+    (M2M) and ``contact_email`` (FK) are applied by id. The name and newly added
+    leaders are checked as on create.
     """
     authorize(request, "members.change_group")
     group = get_object_or_404(Group, pk=group_id)
     data = payload.dict(exclude_unset=True)
+    if "name" in data:
+        _check_group_name(data["name"])
+    if data.get("leiter_ids") is not None:
+        check_youth_leaders(
+            data["leiter_ids"], "leiters", group.leiters.values_list("pk", flat=True)
+        )
     changed = set_scalar_fields(group, data, GROUP_UPDATE_SCALAR_FIELDS)
     if "contact_email_id" in data:
         group.contact_email_id = data["contact_email_id"]
@@ -262,7 +290,8 @@ def create_excursion(request, payload: ExcursionCreate):
     """Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
 
     ``participant_ids`` must be members the caller may list, as for
-    ``POST /members/selection/add``.
+    ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
+    leaders, as in ``FreizeitAdminForm``.
 
     Approval fields are not settable here (they mirror the admin's
     permission-gated Approval fieldset, edited afterwards).
@@ -273,6 +302,7 @@ def create_excursion(request, payload: ExcursionCreate):
     jugendleiter_ids = data.pop("jugendleiter_ids", [])
     activity_ids = data.pop("activity_ids", [])
     participant_ids = data.pop("participant_ids", [])
+    check_youth_leaders(jugendleiter_ids, "jugendleiter")
     # Checked before anything is saved, so a refused member creates nothing.
     participants = (
         selected_members(request, participant_ids, field="participant_ids")
@@ -312,10 +342,16 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     second; supplying either without both raises 403.
     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
     admin, needs no permission beyond changing the excursion. Scalars are
-    validated with ``full_clean``.
+    validated with ``full_clean``; newly added leaders must be youth leaders.
     """
     excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
     data = payload.dict(exclude_unset=True)
+    if data.get("jugendleiter_ids") is not None:
+        check_youth_leaders(
+            data["jugendleiter_ids"],
+            "jugendleiter",
+            excursion.jugendleiter.values_list("pk", flat=True),
+        )
     if any(field in data for field in EXCURSION_APPROVAL_FIELDS):
         authorize(request, "members.manage_approval_excursion")
         authorize(request, "members.view_approval_excursion")
@@ -634,11 +670,15 @@ def list_klettertreff(request):
 
 @router.post("/klettertreff", response={201: KlettertreffOut})
 def create_klettertreff(request, payload: KlettertreffCreate):
-    """Create a Klettertreff event (``members.add_klettertreff``)."""
+    """Create a Klettertreff event (``members.add_klettertreff``).
+
+    The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+    """
     authorize(request, "members.add_klettertreff")
     data = payload.dict(exclude_unset=True)
     group_id = data.pop("group_id")
     jugendleiter_ids = data.pop("jugendleiter_ids", [])
+    check_youth_leaders(jugendleiter_ids, "jugendleiter")
     klettertreff = _create_instance(
         Klettertreff,
         data,
@@ -660,11 +700,18 @@ def update_klettertreff(request, klettertreff_id: int, payload: KlettertreffUpda
     """Update the editable Klettertreff fields (plain ``members.change_klettertreff``).
 
     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
-    validated with ``full_clean`` (→ 422 on error).
+    validated with ``full_clean`` (→ 422 on error); newly added leaders must be
+    youth leaders.
     """
     authorize(request, "members.change_klettertreff")
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     data = payload.dict(exclude_unset=True)
+    if data.get("jugendleiter_ids") is not None:
+        check_youth_leaders(
+            data["jugendleiter_ids"],
+            "jugendleiter",
+            klettertreff.jugendleiter.values_list("pk", flat=True),
+        )
     changed = set_scalar_fields(klettertreff, data, ("date", "location", "topic"))
     if "group_id" in data:
         klettertreff.group_id = data["group_id"]
@@ -1225,7 +1272,7 @@ def update_member(request, member_id: int, payload: MemberUpdate):
     validated with ``full_clean`` (→ 422 on error).
     """
     member = get_authorized(request, Member, member_id, "members.change_obj_member")
-    return _apply_member_update(request, member, payload)
+    return _apply_member_update(request, member, payload, validate_iban=True)
 
 
 @router.delete("/{member_id}", response={204: None})

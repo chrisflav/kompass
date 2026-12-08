@@ -47,6 +47,9 @@ export interface paths {
         /**
          * Create Group
          * @description Create a group (``members.add_group``; matches ``GroupAdmin``).
+         *
+         *     As in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``
+         *     and the leaders must be youth leaders (422 otherwise).
          */
         post: operations["members_api_router_create_group"];
         delete?: never;
@@ -86,7 +89,8 @@ export interface paths {
          * @description Update the editable change-view fields of a group (``members.change_group``).
          *
          *     Scalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``
-         *     (M2M) and ``contact_email`` (FK) are applied by id.
+         *     (M2M) and ``contact_email`` (FK) are applied by id. The name and newly added
+         *     leaders are checked as on create.
          */
         patch: operations["members_api_router_update_group"];
         trace?: never;
@@ -109,7 +113,8 @@ export interface paths {
          * @description Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
          *
          *     ``participant_ids`` must be members the caller may list, as for
-         *     ``POST /members/selection/add``.
+         *     ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
+         *     leaders, as in ``FreizeitAdminForm``.
          *
          *     Approval fields are not settable here (they mirror the admin's
          *     permission-gated Approval fieldset, edited afterwards).
@@ -153,7 +158,7 @@ export interface paths {
          *     second; supplying either without both raises 403.
          *     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
          *     admin, needs no permission beyond changing the excursion. Scalars are
-         *     validated with ``full_clean``.
+         *     validated with ``full_clean``; newly added leaders must be youth leaders.
          */
         patch: operations["members_api_router_update_excursion"];
         trace?: never;
@@ -376,6 +381,8 @@ export interface paths {
         /**
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
+         *
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
          */
         post: operations["members_api_router_create_klettertreff"];
         delete?: never;
@@ -410,7 +417,8 @@ export interface paths {
          * @description Update the editable Klettertreff fields (plain ``members.change_klettertreff``).
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
-         *     validated with ``full_clean`` (→ 422 on error).
+         *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
+         *     youth leaders.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;
@@ -1863,6 +1871,32 @@ export interface paths {
          * @description Update an intervention, gated on its proposal's excursion change permission.
          */
         patch: operations["members_api_inlines_excursion_update_intervention"];
+        trace?: never;
+    };
+    "/api/members/youth-leaders/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youth Leader Options
+         * @description The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).
+         *
+         *     The admin forms of groups, excursions and Klettertreffs offered exactly
+         *     these as leaders, so whoever could open one of them may list them: the
+         *     holders of an add or change permission of those models, and the leaders of
+         *     an excursion (or of a group, which leads its excursions), who may change it.
+         *     Names only (:class:`MemberRef`).
+         */
+        get: operations["members_api_youth_leaders_youth_leader_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/members/youth-leaders/search-options": {
@@ -14313,6 +14347,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LJPInterventionOut"];
+                };
+            };
+        };
+    };
+    members_api_youth_leaders_youth_leader_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
                 };
             };
         };

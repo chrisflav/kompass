@@ -69,7 +69,7 @@
             }
           }
         },
-        "description": "Create a group (``members.add_group``; matches ``GroupAdmin``).",
+        "description": "Create a group (``members.add_group``; matches ``GroupAdmin``).\n\nAs in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``\nand the leaders must be youth leaders (422 otherwise).",
         "tags": [
           "members"
         ],
@@ -153,7 +153,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of a group (``members.change_group``).\n\nScalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``\n(M2M) and ``contact_email`` (FK) are applied by id.",
+        "description": "Update the editable change-view fields of a group (``members.change_group``).\n\nScalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``\n(M2M) and ``contact_email`` (FK) are applied by id. The name and newly added\nleaders are checked as on create.",
         "tags": [
           "members"
         ],
@@ -260,7 +260,7 @@
             }
           }
         },
-        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
+        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``. ``jugendleiter_ids`` must be youth\nleaders, as in ``FreizeitAdminForm``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
         "tags": [
           "members"
         ],
@@ -344,7 +344,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\n``approved`` and ``approval_comments`` are additionally gated on\n``members.manage_approval_excursion`` and ``members.view_approval_excursion``,\nas the admin made them read-only without the first and hid them without the\nsecond; supplying either without both raises 403.\n``approved_extra_youth_leader_count`` shares their fieldset but, as in the\nadmin, needs no permission beyond changing the excursion. Scalars are\nvalidated with ``full_clean``.",
+        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\n``approved`` and ``approval_comments`` are additionally gated on\n``members.manage_approval_excursion`` and ``members.view_approval_excursion``,\nas the admin made them read-only without the first and hid them without the\nsecond; supplying either without both raises 403.\n``approved_extra_youth_leader_count`` shares their fieldset but, as in the\nadmin, needs no permission beyond changing the excursion. Scalars are\nvalidated with ``full_clean``; newly added leaders must be youth leaders.",
         "tags": [
           "members"
         ],
@@ -880,7 +880,7 @@
             }
           }
         },
-        "description": "Create a Klettertreff event (``members.add_klettertreff``).",
+        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``.",
         "tags": [
           "members"
         ],
@@ -964,7 +964,7 @@
             }
           }
         },
-        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error).",
+        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders.",
         "tags": [
           "members"
         ],
@@ -4572,6 +4572,38 @@
         "description": "Delete an intervention, gated on its proposal's excursion change permission.",
         "tags": [
           "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/youth-leaders/options": {
+      "get": {
+        "operationId": "members_api_youth_leaders_youth_leader_options",
+        "summary": "Youth Leader Options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberRef"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).\n\nThe admin forms of groups, excursions and Klettertreffs offered exactly\nthese as leaders, so whoever could open one of them may list them: the\nholders of an add or change permission of those models, and the leaders of\nan excursion (or of a group, which leads its excursions), who may change it.\nNames only (:class:`MemberRef`).",
+        "tags": [
+          "members"
         ],
         "security": [
           {
