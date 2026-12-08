@@ -768,7 +768,7 @@ class PublicEnumsApiTestCase(TestCase):
             application=application,
             token="tok-enums-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         authenticated = self.client.get(
             "/api/members/enums", HTTP_AUTHORIZATION="Bearer {}".format(token.token)

@@ -38,13 +38,13 @@ from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from django.conf import settings
-from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
 from logindata.forms import LoginDatumCreationForm
+from logindata.forms import SetPasswordForm
 from logindata.models import AuthGroup
 from logindata.models import LoginDatum
 from logindata.models import RegistrationPassword
@@ -233,8 +233,14 @@ def set_user_password(request, user_id: int, payload: SetPasswordIn):
     refusal = credential_refusal(request.user, user)
     if refusal:
         raise Forbidden(refusal)
+    own = user.pk == request.user.pk
     form = SetPasswordForm(
-        user, {"new_password1": payload.new_password1, "new_password2": payload.new_password2}
+        user,
+        {"new_password1": payload.new_password1, "new_password2": payload.new_password2},
+        # Setting one's own password keeps the sign-in it is done from and the
+        # personal access tokens; anyone else's is a reset and ends them all.
+        keep_token=request.access_token if own else None,
+        reset=not own,
     )
     if not form.is_valid():
         _raise_form_errors(form)
@@ -257,6 +263,10 @@ def reset_two_factor(request, user_id: int):
     if refusal:
         raise Forbidden(refusal)
     two_factor.remove_all(user)
+    # A token obtained with the lost factor ends with it, but the caller's own.
+    two_factor.revoke_other_tokens(
+        user, request.access_token if user.pk == request.user.pk else None
+    )
     two_factor.notify(
         user,
         _("The two-factor authentication of your Kompass login was reset"),

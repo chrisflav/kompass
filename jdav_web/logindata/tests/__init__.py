@@ -10,6 +10,7 @@ from .api_two_factor import *
 from .login_limit import *
 from .oauth import *
 from .oidc import *
+from .token_policy import *
 from .two_factor import *
 from .two_factor_policy import *
 from .views import *

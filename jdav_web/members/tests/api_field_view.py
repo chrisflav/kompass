@@ -77,7 +77,7 @@ class FieldViewPermissionsTestCase(TestCase):
             application=self.application,
             token="tok-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         r = self.client.get(path, HTTP_AUTHORIZATION="Bearer {}".format(token.token))
         self.assertEqual(r.status_code, 200, r.content)
