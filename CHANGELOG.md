@@ -5,6 +5,38 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes (read first)
+
+- **A deployment refuses to start with debug mode or a placeholder secret key.** With
+  `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
+  `secret_key` is empty, `secret`, `secret key`, the key of the development and test
+  configurations, or starts with `django-insecure-`. The example `deploy/config/settings.toml` now
+  ships an empty `secret_key`. Generate one with
+  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`.
+- **`X-Forwarded-Host` is no longer trusted by default.** Django takes the domain from the `Host`
+  header unless `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on
+  (Apache's `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) now
+  gets `400 Bad Request` for every request. Add `ProxyPreserveHost On` to the virtual host
+  (preferred), or set `use_x_forwarded_host = true`.
+- **`debug` now defaults to `false` and `allowed_hosts` to no host at all.** Configurations that
+  relied on the defaults (`true` and `['*']`) must set them.
+- **Development and test configurations need `deployed = false`.** A local
+  `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
+  `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
+
+### Security
+
+- A deployment (`deployed = true`) marks its session and CSRF cookies `Secure` and sends
+  `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
+  hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
+  (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
+  nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
+  `false`). See the deployment docs.
+- `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
+  means false.
+
 ## 2.1.0
 
 2.1 is the last release in which the Django admin is the default interface; the Kompass frontend

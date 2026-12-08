@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 import os
 
 import tomli
+from django.core.exceptions import ImproperlyConfigured
 from split_settings.tools import include
 
 CONFIG_DIR_PATH = os.environ.get("KOMPASS_CONFIG_DIR_PATH", "")
@@ -101,6 +102,39 @@ def as_bool(value):
     if isinstance(value, str):
         return value.strip().lower() in ("true", "yes", "on", "1")
     return bool(value)
+
+
+# Secret keys anyone can read: the defaults and the examples in this repository.
+# Sessions, password reset links and the other signed values of a deployment
+# using one of them can be forged by anybody.
+PLACEHOLDER_SECRET_KEYS = frozenset(
+    {
+        "",
+        "secret",
+        "secret key",
+        "6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw",
+    }
+)
+
+
+def check_deployment(deployed, debug, secret_key):
+    """
+    Refuse to run a deployment (`[django] deployed = true`) in debug mode or
+    with a secret key that is not secret. Debug mode shows settings and stack
+    traces to every visitor, and serves the uploaded files without the
+    protection nginx gives them.
+    """
+    if not deployed:
+        return
+    problems = []
+    if debug:
+        problems.append("`debug` must be false")
+    if secret_key in PLACEHOLDER_SECRET_KEYS or secret_key.startswith("django-insecure-"):
+        problems.append("`secret_key` must be set to a random value of your own")
+    if problems:
+        raise ImproperlyConfigured(
+            "[django] deployed = true, but " + " and ".join(problems) + " in settings.toml."
+        )
 
 
 base_settings = [

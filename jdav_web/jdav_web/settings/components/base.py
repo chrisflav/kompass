@@ -2,7 +2,8 @@
 
 import sys
 
-deployed = get_var("django", "deployed", default=False)
+# A production instance. Enables the checks and the transport hardening below.
+deployed = as_bool(get_var("django", "deployed", default=False))
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,9 +12,25 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 SECRET_KEY = get_var("django", "secret_key", default="secret")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = get_var("django", "debug", default=True)
+DEBUG = as_bool(get_var("django", "debug", default=False))
 
-ALLOWED_HOSTS = get_var("django", "allowed_hosts", default=["*"])
+ALLOWED_HOSTS = get_var("django", "allowed_hosts", default=[])
+
+# A deployment with debug mode or a placeholder secret key does not start.
+check_deployment(deployed, DEBUG, SECRET_KEY)
+
+# Visitors reach a deployment over HTTPS only (TLS is terminated by the proxy in
+# front of nginx), so its cookies are marked `Secure` and browsers never send
+# them over plain HTTP. Turn off only for a deployment served without TLS.
+SESSION_COOKIE_SECURE = as_bool(get_var("django", "secure_cookies", default=deployed))
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+# Strict-Transport-Security, for the responses Django sees as HTTPS: those to
+# the hosts in `trust_forwarded_proto_hosts`. For the other hosts, let the TLS
+# proxy send it. 0 sends no header.
+SECURE_HSTS_SECONDS = get_var("django", "hsts_seconds", default=31536000 if deployed else 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
+    get_var("django", "hsts_include_subdomains", default=False)
+)
 
 # hostname and base url
 HOST = get_var("django", "host", default="localhost:8000")
@@ -41,9 +58,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 # https://stackoverflow.com/questions/51439689/django-nginx-error-403-forbidden-when-serving-media-files-over-some-size
 FILE_UPLOAD_PERMISSIONS = 0o644
 
-# x forward
-
-USE_X_FORWARDED_HOST = True
+# Take the host from `X-Forwarded-Host` instead of `Host`. Only for a reverse
+# proxy that rewrites `Host` and sets `X-Forwarded-Host` (e.g. Apache's
+# `ProxyPass` without `ProxyPreserveHost On`); otherwise the client chooses the
+# host Django believes it was asked for.
+USE_X_FORWARDED_HOST = as_bool(get_var("django", "use_x_forwarded_host", default=False))
 
 # How many reverse proxies in front of Django append to `X-Forwarded-For`, and
 # so how far from its end the client's own address is read (see

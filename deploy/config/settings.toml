@@ -53,9 +53,14 @@ reports_section = 'berichte'
 disabled_apps = []
 
 [django]
+# A deployment refuses to start in debug mode or without a secret key of its
+# own. It marks its cookies `Secure` and sends Strict-Transport-Security on
+# HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
 deployed = true
 debug = false
-secret_key = 'secret key'
+# Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
+# and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
+secret_key = ''
 # The second entry is the pilot domain serving the new frontend (the `spa`
 # service, published on port 3001). Point that domain's TLS proxy at it.
 allowed_hosts = ['jdav-town.de', 'neu.jdav-town.de']
@@ -86,6 +91,18 @@ memcached_url = 'cache:11211'
 # Django is reached without any proxy. A larger number than there really are
 # proxies lets anyone pick their own address, and so evade every limit.
 num_proxies = 1
+# Only browsers on HTTPS receive the session and CSRF cookies. Turn off only for
+# a deployment served over plain HTTP.
+# secure_cookies = true
+# Seconds browsers remember to use HTTPS only (Strict-Transport-Security), sent
+# on the responses Django sees as HTTPS, i.e. those for the hosts in
+# `trust_forwarded_proto_hosts`. 0 sends no header.
+# hsts_seconds = 31536000
+# hsts_include_subdomains = false
+# Take the host from the `X-Forwarded-Host` header instead of `Host`. Only
+# needed if the TLS proxy does not pass the original `Host` on (Apache without
+# `ProxyPreserveHost On`); otherwise it lets the client choose the host.
+# use_x_forwarded_host = false
 # The sign-in form stops checking passwords after this many wrong ones for a
 # username from one address, or for any usernames from one address, until
 # `login_lockout_seconds` have passed without another attempt.
@@ -107,6 +124,7 @@ num_proxies = 1
 [mail]
 host = 'host'
 user = 'kompass-mailagent'
+# Replace with the password of the mail account.
 password = 'password'
 default_sending_address = 'info@jdav-town.de'
 default_sending_name = 'JDAV Town'
@@ -118,6 +136,7 @@ host = 'host'
 port = 3306
 database = 'kompass'
 user = 'kompass'
+# Replace with the database user's own password.
 password = 'kompass-db-user-password'
 # Seconds a database connection is kept open and reused across requests
 # (0 opens a new one per request). One connection per uwsgi thread / celery process.
