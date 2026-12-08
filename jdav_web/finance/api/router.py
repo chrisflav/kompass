@@ -302,6 +302,19 @@ def _statement_detail():
     )
 
 
+def _statement_response(statement):
+    """``statement`` read back for a :class:`StatementOut` response.
+
+    The schema reads some 25 figures, each through
+    :attr:`Statement.rule_result`, which resolves a draft anew on every read;
+    and the resolution reads the bills, the excursion and its list. Read back
+    with :func:`_statement_detail` and pinned, that is one resolution over
+    prefetched rows instead of 25 over the database. Only for the response,
+    after every change is saved: a pinned result does not follow later edits.
+    """
+    return _statement_detail().get(pk=statement.pk).pin_rule_result()
+
+
 @router.post("/statements", response=StatementOut)
 def create_statement(request, payload: StatementCreate):
     """Create a draft statement (requires the global add permission)."""
@@ -317,8 +330,7 @@ def create_statement(request, payload: StatementCreate):
     )
     # Read the row back so every field carries its database-native type before
     # the computed money properties run during serialization.
-    statement.refresh_from_db()
-    return statement
+    return _statement_response(statement)
 
 
 @router.get("/statements/{statement_id}", response=StatementOut)
@@ -339,10 +351,14 @@ def statement_finance_overview(request, statement_id: int):
     mirroring ``admin/freizeit_finance_overview.html``. Requires the statement to
     be tied to an excursion (there is nothing to estimate otherwise).
     """
-    statement = get_authorized(request, Statement, statement_id, "finance.view_obj_statement")
+    statement = get_authorized(
+        request, Statement, statement_id, "finance.view_obj_statement", queryset=_statement_detail()
+    )
     excursion = statement.excursion
     if excursion is None:
         raise Http404(_("This statement is not tied to an excursion."))
+    # Some 15 figures below read the rules' result; resolve it once.
+    statement.pin_rule_result()
 
     def recipient(member):
         return {"name": member.name, "iban_valid": member.iban_valid} if member else None
@@ -443,8 +459,7 @@ def update_statement(request, statement_id: int, payload: StatementUpdate):
         set_scalar_fields(statement, data, list(data.keys()))
         statement.inputs = dict(kept, **stored_inputs(cleaned))
         statement.save()
-    statement.refresh_from_db()
-    return statement
+    return _statement_response(statement)
 
 
 @router.delete("/statements/{statement_id}", response={204: None})
@@ -483,7 +498,7 @@ def submit_statement(request, statement_id: int):
                 )
             )
     statement.submit(get_member(request))
-    return statement
+    return _statement_response(statement)
 
 
 @router.post("/statements/{statement_id}/generate-transactions", response=StatementOut)
@@ -499,7 +514,7 @@ def generate_transactions(request, statement_id: int):
         raise ValidationError(
             _("Could not generate transactions. Ensure every covered bill has a payer.")
         )
-    return statement
+    return _statement_response(statement)
 
 
 @router.post("/statements/{statement_id}/reduce-transactions", response=StatementOut)
@@ -510,7 +525,7 @@ def reduce_transactions(request, statement_id: int):
     if not statement.submitted or statement.confirmed:
         raise ValidationError(_("Only submitted, unconfirmed statements can be processed."))
     statement.reduce_transactions()
-    return statement
+    return _statement_response(statement)
 
 
 @router.post("/statements/{statement_id}/confirm", response=StatementConfirmOut)
@@ -536,7 +551,7 @@ def confirm_statement(request, statement_id: int, send: bool = False):
         return out
     if send:
         statement.send_summary(cc=[member.email])
-    return statement
+    return _statement_response(statement)
 
 
 @router.post("/statements/{statement_id}/reject", response=StatementOut)
@@ -551,7 +566,7 @@ def reject_statement(request, statement_id: int):
         raise ValidationError(_("Only submitted, unconfirmed statements can be rejected."))
     statement.status = Statement.UNSUBMITTED
     statement.save()
-    return statement
+    return _statement_response(statement)
 
 
 @router.post("/statements/{statement_id}/unconfirm", response=StatementOut)
@@ -565,7 +580,7 @@ def unconfirm_statement(request, statement_id: int):
     statement.confirmed_date = None
     statement.confirmed_by = None
     statement.save()
-    return statement
+    return _statement_response(statement)
 
 
 # --- bills ----------------------------------------------------------------

@@ -442,18 +442,29 @@ def public_index(request):
     }
 
 
+def _section_posts(section):
+    """The posts of ``section`` with what ``PublicPostBrief`` reads loaded in bulk.
+
+    The brief shows each post's first image and its section's URL name: two
+    queries per post without these, 200 for a section of 100 posts.
+    """
+    return (
+        Post.objects.filter(section=section).select_related("section").prefetch_related("image_set")
+    )
+
+
 @router.get("/public/aktuelles", auth=None, response=SectionPostsOut)
 def public_aktuelles(request):
     """News section with all its posts (``views.aktuelles``)."""
     section = get_object_or_404(Section, urlname=settings.RECENT_SECTION)
-    return {"section": section, "posts": Post.objects.filter(section=section)}
+    return {"section": section, "posts": _section_posts(section)}
 
 
 @router.get("/public/berichte", auth=None, response=SectionPostsOut)
 def public_berichte(request):
     """Reports section with all its posts (``views.berichte``)."""
     section = get_object_or_404(Section, urlname=settings.REPORTS_SECTION)
-    return {"section": section, "posts": Post.objects.filter(section=section)}
+    return {"section": section, "posts": _section_posts(section)}
 
 
 @router.get("/public/faqs", auth=None, response=list[FAQOut])

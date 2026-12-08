@@ -27,6 +27,7 @@ from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
+from members.models import NewMemberOnList
 from members.models import TrainingCategory
 from members.models.group import YouthLeaderGroupProtected
 from ninja import Query
@@ -426,7 +427,8 @@ def list_registrations(request):
     nothing. This replaces the SPA's previous client-side ``confirmed === false``
     filter over ``GET /api/members/`` (which bypassed server-side scoping).
     """
-    queryset = MemberUnconfirmedProxy.objects.all().order_by("lastname")
+    # The brief lists each registration's groups.
+    queryset = MemberUnconfirmedProxy.objects.prefetch_related("group").order_by("lastname")
     if request.user.has_perm("members.may_manage_all_registrations"):
         return queryset
     member = getattr(request.user, "member", None)
@@ -834,14 +836,21 @@ def create_note_list(request, payload: MemberNoteListCreate):
 def retrieve_note_list(request, notelist_id: int):
     """Full member note-list detail (plain ``members.view_membernotelist`` perm)."""
     authorize(request, "members.view_membernotelist")
-    return get_object_or_404(MemberNoteList, pk=notelist_id)
+    return get_object_or_404(_note_list_detail(), pk=notelist_id)
+
+
+def _note_list_detail():
+    """Note lists with the members ``MemberNoteListOut`` names, in one query."""
+    return MemberNoteList.objects.prefetch_related(
+        Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member"))
+    )
 
 
 @router.patch("/note-lists/{notelist_id}", response=MemberNoteListOut)
 def update_note_list(request, notelist_id: int, payload: MemberNoteListUpdate):
     """Update a member note list's title/date (plain ``members.change_membernotelist``)."""
     authorize(request, "members.change_membernotelist")
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
+    notelist = get_object_or_404(_note_list_detail(), pk=notelist_id)
     data = payload.dict(exclude_unset=True)
     changed = set_scalar_fields(notelist, data, ("title", "date"))
     partial_clean(notelist, changed)
