@@ -3059,6 +3059,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mailer/delivery-states/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend Delivery State
+         * @description Stop forwarding to an address by hand, as the admin's forms could.
+         *
+         *     Suspends the address's record, creating it if there is none yet (which
+         *     also takes ``mailer.add_maildeliverystate``). The bounce counters stay.
+         */
+        post: operations["mailer_api_router_suspend_delivery_state"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/delivery-states/{state_id}": {
         parameters: {
             query?: never;
@@ -8969,6 +8992,14 @@ export interface components {
         ReactivateIn: {
             /** Ids */
             ids: number[];
+        };
+        /**
+         * SuspendIn
+         * @description The address to stop forwarding to.
+         */
+        SuspendIn: {
+            /** Email */
+            email: string;
         };
         /**
          * DeliveryAttemptOut
@@ -16223,6 +16254,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReactivateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_suspend_delivery_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailDeliveryStateOut"];
                 };
             };
         };

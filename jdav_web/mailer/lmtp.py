@@ -145,11 +145,16 @@ def _deliver(address, envelope_from, content):
         # Checked again: several transactions may have passed RCPT at once.
         logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, target.address)
         return RATE_LIMITED
-    ratelimit.record(target, envelope_from)
+    # Counted before forwarding, so that a transaction checking the limit in
+    # the meantime sees these copies, and corrected afterwards: copies skipped
+    # because a retry already delivered them, or deferred, were not sent.
+    reserved = len(target.targets)
+    ratelimit.record(target, envelope_from, reserved)
+    outcome = delivery.forward(message, target, envelope_from, message_id)
+    ratelimit.release(target, envelope_from, reserved - outcome.sent)
 
-    deferred = delivery.forward(message, target, envelope_from, message_id)
-    if deferred:
-        return "451 4.4.1 Could not forward to {}, will retry".format(", ".join(deferred))
+    if outcome.deferred:
+        return "451 4.4.1 Could not forward to {}, will retry".format(", ".join(outcome.deferred))
     return "250 2.0.0 Forwarded"
 
 
