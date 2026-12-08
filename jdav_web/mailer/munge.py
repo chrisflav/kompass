@@ -10,6 +10,7 @@ original author moves to ``Reply-To:``.
 """
 
 import logging
+import re
 from email import message_from_bytes
 from email import policy
 from email.header import decode_header
@@ -98,11 +99,21 @@ LIST_HEADERS = (
     "precedence",
 )
 
-#: ``Precedence`` values that mark mail sent without a person writing it.
-AUTOMATIC_PRECEDENCE = ("bulk", "junk", "list")
+#: Headers vacation responders set instead of ``Auto-Submitted: auto-replied``.
+AUTO_REPLY_HEADERS = ("x-autoreply", "x-autorespond", "x-autoresponder")
+
+#: ``Precedence`` values vacation responders set on their replies.
+AUTO_REPLY_PRECEDENCE = ("auto_reply", "bulk", "junk")
+
+#: How many of the referenced message ids are looked at, from the most recent.
+MAX_REFERENCES = 20
+
+MESSAGE_ID = re.compile(r"<[^<>\s]+>")
 
 
-def munge(message, list_address, display_suffix, loop_token=None, is_list=False):
+def munge(
+    message, list_address, display_suffix, loop_token=None, is_list=False, restricted=False
+):
     """Rewrite ``message`` in place so we become its author.
 
     ``list_address`` is the address the mail came in on, which becomes the new
@@ -115,7 +126,9 @@ def munge(message, list_address, display_suffix, loop_token=None, is_list=False)
     ``List-Post`` name the address, and ``Precedence: list`` keeps the
     recipients' out of office replies from answering every message. There is
     no ``List-Unsubscribe``, since membership of a forwarding address follows
-    from group membership and cannot be ended by the recipient.
+    from group membership and cannot be ended by the recipient. A
+    ``restricted`` list, which only some senders may write to, says
+    ``List-Post: NO`` (RFC 2369).
     """
     original_from, display_name, author = _mailbox(message, "From")
     try:
@@ -143,29 +156,54 @@ def munge(message, list_address, display_suffix, loop_token=None, is_list=False)
             del message[header]
         local_part, _at, domain = list_address.partition("@")
         message["List-Id"] = "<{}.{}>".format(local_part, domain)
-        message["List-Post"] = "<mailto:{}>".format(list_address)
+        message["List-Post"] = "NO" if restricted else "<mailto:{}>".format(list_address)
         message["Precedence"] = "list"
     return message
 
 
-def is_auto_submitted(message, own_domain=""):
-    """Detect a message no person wrote: an auto reply, a report or bulk mail.
+def referenced_ids(message):
+    """The message ids in ``In-Reply-To`` and ``References``, most recent first."""
+    ids = []
+    for header in ("In-Reply-To", "References"):
+        for value in message.get_all(header, []):
+            ids.extend(MESSAGE_ID.findall(str(value)))
+    ids.reverse()
+    return list(dict.fromkeys(ids))[:MAX_REFERENCES]
 
-    ``Auto-Submitted`` other than ``no`` (RFC 3834) or a ``Precedence`` of
-    ``bulk``, ``junk`` or ``list``. ``Precedence: list`` is what :func:`munge`
-    adds itself, so it does not count on a message with a ``List-Id`` in
-    ``own_domain``: one of our lists has a member that is another of our lists.
-    Returns ``(automatic, reason)``.
+
+def is_auto_reply(message, answers_our_copy):
+    """Detect an out of office reply or another automatic answer to a message.
+
+    Only answers count, not every mail no person wrote: newsletters
+    (``Precedence: bulk``), notifications and password resets
+    (``Auto-Submitted: auto-generated``) and posts of other mailing lists are
+    ordinary mail for whoever receives them. RFC 3834 asks responders not to
+    answer such mail; it does not ask anyone to drop it.
+
+    An answer is ``Auto-Submitted: auto-replied``, or a reply that a vacation
+    responder marked its own way (``X-Autoreply`` and the like, or a
+    ``Precedence`` of ``bulk``, ``junk`` or ``auto_reply``) to a copy we
+    forwarded: ``answers_our_copy`` is called with the referenced message ids.
+    A mailing list post (with a ``List-Id``) is never taken for one, since
+    people on other lists answer threads we forwarded as well. Returns
+    ``(automatic, reason)``.
     """
     auto_submitted = str(message.get("Auto-Submitted", "")).split(";")[0].strip().lower()
-    if auto_submitted and auto_submitted != "no":
-        return True, "Auto-Submitted: {}".format(auto_submitted)
-    precedence = str(message.get("Precedence", "")).strip().lower()
-    list_id = str(message.get("List-Id", "")).strip().lower()
-    if precedence == "list" and own_domain and list_id.endswith(".{}>".format(own_domain.lower())):
+    if auto_submitted == "auto-replied":
+        return True, "Auto-Submitted: auto-replied"
+    if auto_submitted or message.get("List-Id") is not None:
         return False, ""
-    if precedence in AUTOMATIC_PRECEDENCE:
-        return True, "Precedence: {}".format(precedence)
+
+    precedence = str(message.get("Precedence", "")).strip().lower()
+    if precedence in AUTO_REPLY_PRECEDENCE:
+        marker = "Precedence: {}".format(precedence)
+    else:
+        marker = next((header for header in AUTO_REPLY_HEADERS if header in message), None)
+        if marker is None:
+            return False, ""
+    ids = referenced_ids(message)
+    if ids and answers_our_copy(ids):
+        return True, "{} in reply to a forwarded copy".format(marker)
     return False, ""
 
 

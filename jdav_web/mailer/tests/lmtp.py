@@ -16,6 +16,7 @@ from mailer.lmtp import _in_thread
 from mailer.lmtp import _with_connection
 from mailer.lmtp import RouterHandler
 from mailer.models import DeliveryAttempt
+from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
 from members.models import Group
 
@@ -176,23 +177,114 @@ class DeliverTestCase(BasicMailerTestCase):
         self.assertEqual(send_raw.call_count, 2)
         self.assertIn(b"Max Mustermann via Kompass", send_raw.call_args.args[2])
 
+    def single_target_address(self, name):
+        """A role address like ``info@`` that forwards to one person."""
+        address = EmailAddress.objects.create(name=name)
+        address.to_members.add(self.paul)
+        return "{}@club.example".format(name)
+
+    def our_copy(self, message_id="<msg-0@club.example>"):
+        """Record that copies of ``message_id`` went out to the list."""
+        DeliveryAttempt.objects.create(
+            token=uuid.uuid4().hex,
+            message_id=message_id,
+            address="foobar@club.example",
+            recipient="fritz@foo.com",
+        )
+        return message_id
+
+    def assertDropped(self, reply, send_raw):
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertIn("dropped", reply)
+        self.assertEqual(send_raw.call_count, 0)
+
     def test_auto_reply_to_a_list_is_dropped(self):
-        for header in (
-            b"Auto-Submitted: auto-replied",
-            b"Auto-Submitted: auto-generated; owner-email=x@y.example",
-            b"Precedence: bulk",
-            b"Precedence: junk",
-            b"Precedence: List",
-        ):
-            with self.subTest(header=header):
-                reply, send_raw = self.deliver(RAW.replace(b"Subject:", header + b"\nSubject:"))
-                self.assertTrue(reply.startswith("250"), reply)
-                self.assertIn("dropped", reply)
-                self.assertEqual(send_raw.call_count, 0)
+        reply, send_raw = self.deliver(
+            RAW.replace(b"Subject:", b"Auto-Submitted: Auto-Replied\nSubject:")
+        )
+        self.assertDropped(reply, send_raw)
         self.assertFalse(DeliveryAttempt.objects.exists())
 
+    def test_vacation_reply_to_our_copy_is_dropped(self):
+        """Vacation responders that set no Auto-Submitted answer with their own markers."""
+        copy = self.our_copy().encode()
+        for number, headers in enumerate(
+            (
+                b"Precedence: bulk\nIn-Reply-To: " + copy,
+                b"Precedence: junk\nReferences: <other@x.example> " + copy,
+                b"X-Autoreply: yes\nIn-Reply-To: " + copy,
+                b"X-Autorespond: Abwesend\nReferences: " + copy + b" <later@x.example>",
+            )
+        ):
+            with self.subTest(headers=headers):
+                raw = RAW.replace(b"Subject:", headers + b"\nSubject:").replace(
+                    b"msg-1", "msg-v{}".format(number).encode()
+                )
+                self.assertDropped(*self.deliver(raw))
+
+    def test_human_reply_to_our_copy_is_forwarded(self):
+        copy = self.our_copy().encode()
+        reply, send_raw = self.deliver(RAW.replace(b"Subject:", b"In-Reply-To: " + copy + b"\nSubject:"))
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_bulk_mail_not_answering_our_copy_is_forwarded(self):
+        """Precedence: bulk alone is a newsletter, not an answer."""
+        self.our_copy()
+        raw = RAW.replace(b"Subject:", b"Precedence: bulk\nIn-Reply-To: <msg-x@else.example>\nSubject:")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+
+    def test_newsletter_to_a_role_address_is_forwarded(self):
+        """A DAV/JDAV newsletter to info@ is mail the section wants."""
+        address = self.single_target_address("info")
+        raw = RAW.replace(
+            b"Subject:",
+            b"Precedence: bulk\nList-Id: <newsletter.jdav.example>\n"
+            b"List-Unsubscribe: <mailto:leave@jdav.example>\nSubject:",
+        )
+        reply, send_raw = self.deliver(raw, address=address, sender="news@jdav.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_password_reset_to_a_role_address_is_forwarded(self):
+        address = self.single_target_address("vorstand")
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-generated\nSubject:")
+        reply, send_raw = self.deliver(raw, address=address, sender="noreply@bank.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_auto_reply_to_a_single_target_address_is_forwarded(self):
+        """Nobody else gets it, so it cannot set off a storm of replies."""
+        address = self.single_target_address("dmarc")
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-replied\nSubject:")
+        reply, send_raw = self.deliver(raw, address=address)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_notification_to_a_list_is_forwarded(self):
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-generated\nSubject:")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_external_list_post_to_a_section_address_is_forwarded(self):
+        """A section address subscribed to another mailing list receives its posts."""
+        copy = self.our_copy().encode()
+        raw = RAW.replace(
+            b"Subject:",
+            b"Precedence: bulk\nList-Id: <touren.alpenverein.example>\n"
+            b"In-Reply-To: " + copy + b"\nSubject:",
+        )
+        reply, send_raw = self.deliver(raw, sender="touren-bounces@alpenverein.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+        self.assertNotIn("touren.alpenverein", payload)
+
     def test_copy_of_another_of_our_lists_is_forwarded(self):
-        """A list member may be another of our lists; our own list headers are no auto reply."""
+        """A list may have another of our lists among its targets."""
         raw = RAW.replace(
             b"Subject:", b"List-Id: <vorstand.club.example>\nPrecedence: list\nSubject:"
         )
@@ -201,11 +293,6 @@ class DeliverTestCase(BasicMailerTestCase):
         self.assertEqual(send_raw.call_count, 2)
         payload = send_raw.call_args.args[2].decode()
         self.assertIn("List-Id: <foobar.club.example>", payload)
-        # a foreign list's Precedence: list is still dropped
-        reply, send_raw = self.deliver(
-            raw.replace(b"club.example>", b"other.example>").replace(b"msg-1", b"msg-2")
-        )
-        self.assertIn("dropped", reply)
 
     def test_auto_submitted_no_is_forwarded(self):
         reply, send_raw = self.deliver(RAW.replace(b"Subject:", b"Auto-Submitted: no\nSubject:"))
@@ -226,6 +313,16 @@ class DeliverTestCase(BasicMailerTestCase):
         self.assertIn("List-Id: <foobar.club.example>", payload)
         self.assertIn("List-Post: <mailto:foobar@club.example>", payload)
         self.assertIn("Precedence: list", payload)
+
+    def test_restricted_list_copies_say_list_post_no(self):
+        """RFC 2369: only some senders may post, so no posting address is offered."""
+        self.em.internal_only = True
+        self.em.save()
+        with mock.patch("mailer.lmtp.routing.sender_allowed", return_value=(True, "")):
+            _reply, send_raw = self.deliver()
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Post: NO", payload)
+        self.assertIn("List-Id: <foobar.club.example>", payload)
 
     def test_personal_copies_carry_no_list_headers(self):
         _give_fritz_a_login(self)

@@ -213,6 +213,7 @@ def forward(message, route, envelope_from, message_id):
         list_address=route.address,
         display_suffix=settings.MAIL_MUNGE_DISPLAY_SUFFIX,
         is_list=route.kind == routing.LIST,
+        restricted=routing.is_restricted(route),
     )
     payload = munging.serialize(munged)
     subject = str(munged.get("Subject", ""))

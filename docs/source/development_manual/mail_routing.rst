@@ -149,17 +149,31 @@ member's personal address) carry ``List-Id: <name.domain>``,
 ``List-Post: <mailto:name@domain>`` and ``Precedence: list``, replacing such
 headers from any list the message came through. Mail clients can filter on
 them, and out of office replies and other auto responders do not answer them.
-There is no ``List-Unsubscribe``: who receives a forwarding address follows from
-group membership and cannot be ended by the recipient.
+An address only some senders may write to says ``List-Post: NO``
+(:rfc:`2369`). There is no ``List-Unsubscribe``: who receives a forwarding
+address follows from group membership and cannot be ended by the recipient.
 
-Messages to such an address that say they were sent automatically, with an
-``Auto-Submitted`` header other than ``no`` (:rfc:`3834`) or a ``Precedence``
-of ``bulk``, ``junk`` or ``list``, are accepted and dropped. Otherwise one
-member's out of office reply would reach every other member, whose own
-replies would answer it in turn. Personal addresses still get them. A copy one
-of our own lists forwarded (``Precedence: list`` with a ``List-Id`` in our
-domain) is not taken for one, so a list may have another list among its
-targets.
+Some auto responders answer anyway. Their replies to an address with more
+than one target are accepted and dropped, since one member's out of office
+reply would otherwise reach every other member, whose own replies would answer
+it in turn. A reply counts as automatic if it says ``Auto-Submitted:
+auto-replied`` (:rfc:`3834`), or if it answers (``In-Reply-To`` or
+``References``) a message we forwarded copies of and is marked the way
+vacation responders do it: ``Precedence`` ``bulk``, ``junk`` or
+``auto_reply``, or an ``X-Autoreply`` or ``X-Autorespond`` header. A message
+with a ``List-Id`` is never taken for one.
+
+Other mail no person wrote is delivered like any other: newsletters
+(``Precedence: bulk``), password resets, invoices and notifications
+(``Auto-Submitted: auto-generated``), and posts of mailing lists an address is
+subscribed to (``Precedence: list``). :rfc:`3834` asks responders not to
+answer such mail, not lists to drop it. Addresses with a single target, such
+as ``info@`` forwarding to one person, and personal addresses get every
+message, auto replies included.
+
+Loops are dropped for every address: a message carrying our own ``X-Loop``
+for the address, which every forwarded copy gets, or more ``Received``
+headers than ``[mail] max_received_headers`` (25).
 
 Out of office replies to a forwarded copy are addressed to its envelope
 sender, the bounce address. Only delivery status notifications

@@ -64,6 +64,12 @@ work. Numbers in parentheses are pull requests on
   held by their owners. Nothing runs it automatically, and without `--apply` it only reports what
   it would do. Run it before upgrading to 3.0, where the `material` app and its data are removed.
   See "Migrating old material data" in the deployment docs.
+- **Logins named like an operator address no longer receive mail there.** Mail to `admin@`,
+  `postmaster@`, `webmaster@`, the bounce address, a configured section or sending address in the
+  mail domain and the other `[mail] reserved_local_parts` is refused with `550` instead of being
+  forwarded to a login of that name. `manage.py migrate` and `manage.py check --database default`
+  list such logins (warning `mailer.W001`); rename them, or create a forwarding address of that
+  name to route the mail somewhere on purpose.
 
 ### Security
 
@@ -152,13 +158,16 @@ work. Numbers in parentheses are pull requests on
     address or a configured section or sending address in the mail domain are refused for new
     logins, and mail to such an address is no longer forwarded to a login that has one.
     **Existing logins named like that (e.g. `admin`) keep their name but stop receiving mail at
-    it.**
+    it** (see the upgrade notes). A forwarding address of such a name still receives its mail.
   - Senders refused by a list's sender restrictions are only sent a bounce if the MTA verified
     them with SPF; otherwise the message is dropped and logged, so forged senders get no
-    backscatter. Loops and automatic replies (`Auto-Submitted`, `Precedence: bulk/junk/list`) to
-    lists are dropped rather than refused, and only delivery reports count as bounces. Forwarded
-    list copies carry `List-Id`, `List-Post` and `Precedence: list`. Keep Postfix's
-    `reject_unverified_recipient`: the mail routing docs no longer suggest dropping it.
+    backscatter. Loops, and out of office replies to addresses with more than one target
+    (`Auto-Submitted: auto-replied`, or a vacation reply to a message we forwarded), are dropped
+    rather than refused; newsletters, notifications and posts of other mailing lists are
+    delivered as before. Only delivery reports count as bounces. Forwarded list copies carry
+    `List-Id`, `List-Post` (`NO` for addresses only some senders may write to) and
+    `Precedence: list`. Keep Postfix's `reject_unverified_recipient`: the mail routing docs no
+    longer suggest dropping it.
 
 - **Secret links** (L4–L8): registering with a group invitation is refused once the invitation
   has expired or was rejected, also when the form was opened before. An echo link is locked

@@ -17,8 +17,8 @@ so every permanent refusal here makes postfix send a bounce to the envelope
 sender. That sender is forged in most spam, so a refusal would hit an innocent
 third party (backscatter). Refusals after DATA are therefore only sent to a
 sender our MTA verified; anything else is accepted and dropped, and logged.
-Loops and auto replies to lists are always dropped: bouncing them only feeds
-the loop.
+Loops and out of office replies to lists are always dropped: bouncing them
+only feeds the loop.
 """
 
 import hashlib
@@ -34,6 +34,7 @@ from . import munge as munging
 from . import ratelimit
 from . import routing
 from .authentication import envelope_verified
+from .models import DeliveryAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,11 @@ def _classify(address):
     if route is None:
         return None, "550 5.1.1 No such address"
     return route, None
+
+
+def _answers_our_copy(message_ids):
+    """Whether any of ``message_ids`` is a message we forwarded copies of."""
+    return DeliveryAttempt.objects.filter(message_id__in=message_ids).exists()
 
 
 def _with_connection(work):
@@ -139,12 +145,13 @@ def _deliver(address, envelope_from, content):
         logger.warning("Dropping looping message to %s (%s).", target.address, why)
         return DROPPED
 
-    if target.kind == routing.LIST:
-        automatic, why = munging.is_auto_submitted(message, own_domain=settings.DOMAIN)
+    if target.kind == routing.LIST and len(target.targets) > 1:
+        automatic, why = munging.is_auto_reply(message, _answers_our_copy)
         if automatic:
             # An out of office reply to a list would reach every member, and
-            # their own auto replies would answer it in turn.
-            logger.info("Dropping automatic message to %s (%s).", target.address, why)
+            # their own auto replies would answer it in turn. Other mail no
+            # person wrote, like newsletters and notifications, is delivered.
+            logger.info("Dropping automatic reply to %s (%s).", target.address, why)
             return DROPPED
 
     # The RCPT check only saw the claimed envelope sender. Whether it is

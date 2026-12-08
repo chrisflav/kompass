@@ -1,4 +1,5 @@
 from io import StringIO
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,10 +13,13 @@ from mailer.addresses import email_address_conflict
 from mailer.addresses import is_reserved
 from mailer.addresses import reserved_local_parts
 from mailer.addresses import username_conflict
+from mailer.checks import check_reserved_usernames
+from mailer.lmtp import _deliver
 from mailer.models import EmailAddress
 from mailer.models import EmailAddressForm
 from mailer.routing import resolve
 
+from .lmtp import RAW
 from .utils import BasicMailerTestCase
 
 
@@ -170,3 +174,39 @@ class ReservedAddressTestCase(BasicMailerTestCase):
         address = EmailAddress.objects.create(name="postmaster")
         address.to_members.add(self.paul)
         self.assertEqual(resolve("postmaster@club.example").targets, ("paul@foo.com",))
+
+    @override_settings(SEKTION_CONTACT_MAIL="info@club.example")
+    def test_configured_address_still_reaches_its_forwarding_address(self):
+        """Only logins are kept off a configured address; its mail goes where it is configured."""
+        address = EmailAddress(name="info")
+        address.full_clean()
+        address.save()
+        address.to_members.add(self.paul)
+        self.assertEqual(resolve("info@club.example").targets, ("paul@foo.com",))
+        with mock.patch("mailer.delivery.Relay.send") as send_raw:
+            reply = _deliver("info+web@club.example", "max@outside.example", RAW)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_args.args[1], "paul@foo.com")
+
+        with self.assertRaises(ValidationError) as cm:
+            LoginDatum(username="info", password="x").full_clean()
+        self.assertIn("info@club.example", cm.exception.message_dict["username"][0])
+
+
+@override_settings(DOMAIN="club.example")
+class ReservedUsernameCheckTestCase(BasicMailerTestCase):
+    def test_no_warning_without_such_logins(self):
+        self.assertEqual(check_reserved_usernames(None, databases=["default"]), [])
+
+    def test_existing_reserved_login_is_listed(self):
+        User.objects.create_user(username="Admin", password="secret")
+        User.objects.create_user(username="fritz.wulter", password="secret")
+        warnings = check_reserved_usernames(None, databases=["default"])
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0].id, "mailer.W001")
+        self.assertIn("Admin", warnings[0].msg)
+        self.assertNotIn("fritz.wulter", warnings[0].msg)
+
+    def test_not_run_without_a_database(self):
+        User.objects.create_user(username="admin", password="secret")
+        self.assertEqual(check_reserved_usernames(None), [])

@@ -1,8 +1,9 @@
 from django.test import SimpleTestCase
-from mailer.munge import is_auto_submitted
+from mailer.munge import is_auto_reply
 from mailer.munge import is_loop
 from mailer.munge import munge
 from mailer.munge import parse
+from mailer.munge import referenced_ids
 from mailer.munge import serialize
 
 RAW = b"""From: "Max Mustermann" <max@outside.example>
@@ -118,6 +119,11 @@ class MungeTestCase(SimpleTestCase):
         self.assertIsNone(message["List-Unsubscribe"])
         self.assertEqual(message.get_all("Precedence"), ["list"])
 
+    def test_restricted_list_offers_no_posting_address(self):
+        message = self.munged(is_list=True, restricted=True)
+        self.assertEqual(message["List-Post"], "NO")
+        self.assertEqual(message["List-Id"], "<info.club.example>")
+
     def test_serialize_uses_crlf(self):
         self.assertIn(b"\r\n", serialize(self.munged()))
 
@@ -148,14 +154,53 @@ class LoopDetectionTestCase(SimpleTestCase):
         self.assertFalse(is_loop(parse(RAW), "info@club.example")[0])
 
 
-class AutoSubmittedTestCase(SimpleTestCase):
-    def test_person_written_mail_is_not_automatic(self):
-        self.assertEqual(is_auto_submitted(parse(RAW)), (False, ""))
-        no = parse(RAW.replace(b"Subject:", b"Auto-Submitted: No\nSubject:"))
-        self.assertFalse(is_auto_submitted(no)[0])
-        first_class = parse(RAW.replace(b"Subject:", b"Precedence: first-class\nSubject:"))
-        self.assertFalse(is_auto_submitted(first_class)[0])
+class AutoReplyTestCase(SimpleTestCase):
+    OURS = "<copy@club.example>"
 
-    def test_auto_reply(self):
-        message = parse(RAW.replace(b"Subject:", b"Auto-Submitted: Auto-Replied\nSubject:"))
-        self.assertEqual(is_auto_submitted(message), (True, "Auto-Submitted: auto-replied"))
+    def is_auto_reply(self, headers):
+        message = parse(RAW.replace(b"Subject:", headers + b"\nSubject:"))
+        return is_auto_reply(message, lambda ids: self.OURS in ids)
+
+    def test_person_written_mail_is_not_an_auto_reply(self):
+        self.assertEqual(is_auto_reply(parse(RAW), lambda ids: True), (False, ""))
+        self.assertFalse(self.is_auto_reply(b"Auto-Submitted: No")[0])
+        self.assertFalse(self.is_auto_reply(b"In-Reply-To: <copy@club.example>")[0])
+
+    def test_auto_replied(self):
+        self.assertEqual(
+            self.is_auto_reply(b"Auto-Submitted: Auto-Replied"),
+            (True, "Auto-Submitted: auto-replied"),
+        )
+
+    def test_mail_no_person_wrote_is_no_reply(self):
+        for headers in (
+            b"Auto-Submitted: auto-generated",
+            b"Auto-Submitted: auto-notified; owner-email=x@y.example",
+            b"Precedence: bulk",
+            b"Precedence: list\nList-Id: <touren.alpenverein.example>",
+            b"Precedence: bulk\nIn-Reply-To: <somebody-else@x.example>",
+            b"Precedence: bulk\nList-Id: <l.x.example>\nIn-Reply-To: <copy@club.example>",
+            b"Auto-Submitted: auto-generated\nIn-Reply-To: <copy@club.example>",
+        ):
+            with self.subTest(headers=headers):
+                self.assertFalse(self.is_auto_reply(headers)[0])
+
+    def test_vacation_reply_to_our_copy(self):
+        for headers in (
+            b"Precedence: Bulk\nIn-Reply-To: <copy@club.example>",
+            b"Precedence: auto_reply\nReferences: <a@x.example>\n <copy@club.example>",
+            b"X-Autoreply: yes\nIn-Reply-To: <copy@club.example>",
+        ):
+            with self.subTest(headers=headers):
+                automatic, why = self.is_auto_reply(headers)
+                self.assertTrue(automatic)
+                self.assertIn("forwarded copy", why)
+
+    def test_referenced_ids_most_recent_first(self):
+        message = parse(
+            RAW.replace(
+                b"Subject:",
+                b"In-Reply-To: <c@x>\nReferences: <a@x> <b@x>\n <c@x>\nSubject:",
+            )
+        )
+        self.assertEqual(referenced_ids(message), ["<c@x>", "<b@x>", "<a@x>"])
