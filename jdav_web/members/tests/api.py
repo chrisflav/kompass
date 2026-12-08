@@ -20,6 +20,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
@@ -359,6 +360,46 @@ class MembersApiTestCase(TestCase):
         )
         self.assertTrue(Application.objects.filter(client_id="other").exists())
         self.assertFalse(Application.objects.filter(client_id="kompass-spa").exists())
+
+    def test_ensure_frontend_oauth_app_replace_drops_the_others(self):
+        # The entrypoint's run: what lingered from a bare run (the dev defaults)
+        # or from an origin given up is unregistered.
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app")
+        call_command(
+            "ensure_frontend_oauth_app",
+            "--replace",
+            "--redirect-uri",
+            REDIRECT_URI,
+            "--redirect-uri",
+            REDIRECT_URI,
+        )
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+
+    def test_ensure_frontend_oauth_app_replace_needs_a_uri(self):
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        with self.assertRaisesMessage(CommandError, "--replace needs at least one"):
+            call_command("ensure_frontend_oauth_app", "--replace")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+
+    def test_ensure_frontend_oauth_app_refuses_malformed_uris(self):
+        cases = {
+            "": "is not an absolute",
+            "neu.example.org/callback": "is not an absolute",
+            "ftp://neu.example.org/callback": "is not an absolute",
+            "https:///callback": "is not an absolute",
+            "http://[::1/callback": "is not a URL",
+            "https://neu.example.org/callback#x": "has a fragment",
+            "https://neu.example.org/callback#": "has a fragment",
+            "https://neu.example.org/call back": "contains whitespace",
+        }
+        for uri, problem in cases.items():
+            with self.subTest(uri=uri):
+                with self.assertRaisesMessage(CommandError, problem):
+                    call_command("ensure_frontend_oauth_app", "--replace", "--redirect-uri", uri)
+        self.assertFalse(Application.objects.filter(client_id=CLIENT_ID).exists())
 
     # --- member update (write) -------------------------------------------
 

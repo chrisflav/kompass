@@ -2,8 +2,9 @@
 
 Mounted at ``/api/`` (see ``jdav_web/urls.py``). App routers are attached here.
 The OpenAPI schema is served at ``/api/openapi.json`` and interactive docs at
-``/api/docs`` — this schema is the contract the TypeScript frontend is
-generated from.
+``/api/docs`` unless ``[api] docs`` is off, as it is by default in a deployment.
+This schema is the contract the TypeScript frontend is generated from
+(``export_openapi.py`` builds it without either URL).
 """
 
 import json
@@ -11,11 +12,20 @@ import json
 from contrib.api.auth import OAuth2Bearer
 from contrib.api.perms import Forbidden
 from contrib.api.throttling import DEFAULT_THROTTLES
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import translation
 from ninja import NinjaAPI
+
+
+def docs_urls(enabled):
+    """The URLs of the OpenAPI schema and the interactive docs, or neither."""
+    if enabled:
+        return {"openapi_url": "/openapi.json", "docs_url": "/docs"}
+    return {"openapi_url": None, "docs_url": None}
+
 
 api = NinjaAPI(
     title="Kompass API",
@@ -29,6 +39,7 @@ api = NinjaAPI(
     # token for authenticated ones; the public routes add stricter scoped
     # limits. Rates are configurable (see settings/components/api.py).
     throttle=DEFAULT_THROTTLES,
+    **docs_urls(settings.API_DOCS),
 )
 
 

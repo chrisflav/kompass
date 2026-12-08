@@ -258,10 +258,11 @@ MARKDOWNIFY = {
             "h5",
             "h6",
         ],
+        # No `style`: an inline style can lay a post over the whole page, as a
+        # fake sign-in form for one. The frontend's renderer drops it as well.
         "WHITELIST_ATTRS": [
             "src",
             "href",
-            "style",
             "alt",
             "class",
         ],

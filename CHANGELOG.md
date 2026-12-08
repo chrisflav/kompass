@@ -64,6 +64,14 @@ work. Numbers in parentheses are pull requests on
   held by their owners. Nothing runs it automatically, and without `--apply` it only reports what
   it would do. Run it before upgrading to 3.0, where the `material` app and its data are removed.
   See "Migrating old material data" in the deployment docs.
+- **The OAuth2 password grant is gone** (L14). Scripts that got a token from `/o/token/` with
+  `grant_type=password` now get `400 unsupported_grant_type`; use a personal access token (created
+  in the frontend) instead. With `[django] deployed = true`, `/api/docs` and `/api/openapi.json`
+  answer `404` unless `[api] docs = true`. The commands `reply_addrs` and `get_forward_addrs` are
+  removed; remove any sieve rule still calling them (see the mail routing docs).
+- **`FRONTEND_OAUTH_REDIRECT_URIS` is now the whole list.** Redirect URIs of the frontend
+  application that are not in it, added by hand under `/o/applications/` included, are removed
+  at the next start of the `master` container.
 
 ### Security
 
@@ -153,6 +161,21 @@ work. Numbers in parentheses are pull requests on
   the same answer whether or not the address belongs to a member, mails a member at most one
   unsubscribe link an hour, limits link checks like the API does, and a used unsubscribe link
   no longer works a second time.
+- **OAuth2 and API** (L14): `/o/token/` no longer offers the password grant, for any
+  application: it swapped a password for a token past the second factor, the sign-in throttle
+  and the OIDC identity provider. The frontend signs in with the authorization code and is not
+  affected. Where `deployed = true`, `/api/docs` and `/api/openapi.json` are no longer served
+  (new `[api] docs`, default off in a deployment). The management commands `reply_addrs` and
+  `get_forward_addrs`, which old sieve scripts called to look up forwarding targets outside the
+  list restrictions, are removed.
+- **Frontend OAuth2 application** (#664): the `master` container's entrypoint now registers
+  exactly the redirect URIs in `FRONTEND_OAUTH_REDIRECT_URIS` on every start (new
+  `ensure_frontend_oauth_app --replace`), so a URI taken out of the list, or the local
+  development defaults left by an argument-less run, are unregistered. A variable holding only
+  whitespace no longer registers the development defaults, and a malformed URI is refused.
+- **Startpage texts:** inline `style` attributes are no longer kept, in the old site and in the
+  frontend: they could lay a post over the whole page. The previews on the news and report pages
+  are cut after 200 characters of text rather than of HTML, which could cut a tag in half.
 
 ### Fixes
 

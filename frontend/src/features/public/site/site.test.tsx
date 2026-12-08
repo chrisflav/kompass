@@ -113,10 +113,11 @@ describe("shared helpers", () => {
     // Markdown still works alongside the HTML.
     expect(container.querySelector("strong")).toHaveTextContent("fetter");
 
-    // The raw block is a real element, with the class and style it was given.
+    // The raw block is a real element, with the class it was given but not its
+    // inline style, which could lay it over the page.
     const box = container.querySelector("div.hinweis") as HTMLElement;
     expect(box).not.toBeNull();
-    expect(box.style.color).toBe("red");
+    expect(box).not.toHaveAttribute("style");
     expect(box.querySelector("em")).toHaveTextContent("roher");
     expect(box.querySelector("a")).toHaveAttribute("href", "https://example.org");
     expect(screen.getByRole("img", { name: "Berg" })).toHaveAttribute("src", "/media/berg.jpg");

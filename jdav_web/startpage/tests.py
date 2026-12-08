@@ -366,3 +366,26 @@ class WebsiteTextIsNotATemplateTestCase(BasicTestCase):
         self.assertContains(response, "<h2>Our staff</h2>", html=True)
         self.assertContains(response, "<strong>Peter</strong>", html=True)
         self.assertContains(response, '<a href="https://example.com/hut">the hut</a>', html=True)
+
+
+class MarkdownOutputTestCase(BasicTestCase):
+    def test_previews_are_cut_without_breaking_the_markup(self):
+        # The cut falls inside the link: cutting the rendered HTML instead of its
+        # text left `<a href="…` open and swallowed the rest of the page.
+        text = "x" * 195 + " [the hut](https://example.com/hut) and more"
+        Post.objects.filter(urlname="climbing-is-fun").update(website_text=text)
+        Post.objects.filter(urlname="last-trip").update(website_text=text)
+        for section in (settings.RECENT_SECTION, settings.REPORTS_SECTION):
+            with self.subTest(section=section):
+                response = self.client.get(reverse("startpage:" + section))
+                self.assertContains(
+                    response, '<a href="https://example.com/hut">the…</a>', html=True
+                )
+                self.assertNotContains(response, "and more")
+
+    def test_inline_styles_are_dropped(self):
+        Post.objects.filter(urlname="staff").update(
+            website_text='<p class="hinweis" style="position: fixed; color: red">Hinweis</p>'
+        )
+        response = self.client.get(reverse("startpage:post", args=("orga", "staff")))
+        self.assertContains(response, '<p class="hinweis">Hinweis</p>', html=True)

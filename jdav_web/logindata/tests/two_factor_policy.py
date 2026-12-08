@@ -382,32 +382,6 @@ class ForcedSetupTestCase(TestCase):
 
 
 @local_login
-@mandatory
-class MandatoryPasswordGrantTestCase(TestCase):
-    def test_an_account_that_must_have_a_factor_gets_no_token(self):
-        Application.objects.create(
-            name="Skript",
-            client_id="skript",
-            client_secret="skript-secret",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-        )
-        user = User.objects.create_user("pflicht", password=PASSWORD)
-        data = {
-            "grant_type": "password",
-            "username": "pflicht",
-            "password": PASSWORD,
-            "client_id": "skript",
-            "client_secret": "skript-secret",
-        }
-        r = self.client.post("/o/token/", data)
-        self.assertEqual(r.status_code, 400)
-        self.assertFalse(AccessToken.objects.exists())
-        two_factor.set_own_requirement(user, NOT_REQUIRED)
-        self.assertEqual(self.client.post("/o/token/", data).status_code, 200)
-
-
-@local_login
 class TokenTestCase(TestCase):
     """No token of an account that still has to set up its mandatory factor is accepted."""
 

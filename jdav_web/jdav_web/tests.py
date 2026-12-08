@@ -46,6 +46,8 @@ from members.models import MemberDocument
 from members.models import MemberTraining
 from members.models import PermissionMember
 from members.models import TrainingCategory
+from ninja import NinjaAPI
+from ninja.openapi.urls import get_openapi_urls
 from oauth2_provider.models import get_application_model
 from oauth2_provider.models import get_grant_model
 from startpage.models import Link
@@ -53,6 +55,7 @@ from startpage.models import MemberOnPost
 from startpage.models import Post
 from startpage.models import Section
 
+from jdav_web.api import docs_urls
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
@@ -263,6 +266,7 @@ class DeployedSettingsTestCase(TestCase):
         "SECURE_HSTS_SECONDS",
         "SECURE_HSTS_INCLUDE_SUBDOMAINS",
         "USE_X_FORWARDED_HOST",
+        "API_DOCS",
     ]
 
     KEY = CheckDeploymentTestCase.KEY
@@ -301,6 +305,7 @@ class DeployedSettingsTestCase(TestCase):
         self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
         self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 0)
+        self.assertIs(loaded["API_DOCS"], True)
 
     def test_a_deployment_is_hardened(self):
         loaded = self.loaded(
@@ -312,13 +317,15 @@ class DeployedSettingsTestCase(TestCase):
         self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 31536000)
         self.assertIs(loaded["SECURE_HSTS_INCLUDE_SUBDOMAINS"], False)
         self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
+        self.assertIs(loaded["API_DOCS"], False)
 
     def test_the_hardening_can_be_configured(self):
         loaded = self.loaded(
             "[django]\ndeployed = true\nsecret_key = '{KEY}'\n"
             "secure_cookies = false\nhsts_seconds = 3600\nhsts_include_subdomains = true\n"
-            "use_x_forwarded_host = true\n"
+            "use_x_forwarded_host = true\n[api]\ndocs = true\n"
         )
+        self.assertIs(loaded["API_DOCS"], True)
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
         self.assertIs(loaded["CSRF_COOKIE_SECURE"], False)
         self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 3600)
@@ -1176,3 +1183,19 @@ class MediaAccessTestCase(TestCase):
         match = resolve("/de/media/bill_images/b.pdf")
         self.assertIs(match.func, media_access)
         self.assertEqual(match.kwargs, {"path": "bill_images/b.pdf"})
+
+
+class ApiDocsTestCase(TestCase):
+    def test_the_docs_can_be_turned_off(self):
+        on = NinjaAPI(urls_namespace="docs-on", **docs_urls(True))
+        self.assertEqual(
+            [url.name for url in get_openapi_urls(on)], ["openapi-json", "openapi-view"]
+        )
+        off = NinjaAPI(urls_namespace="docs-off", **docs_urls(False))
+        self.assertEqual(get_openapi_urls(off), [])
+        # The schema the frontend is generated from is still there.
+        self.assertIn("paths", off.get_openapi_schema(path_prefix="/api/"))
+
+    def test_the_test_configuration_serves_them(self):
+        self.assertTrue(settings.API_DOCS)
+        self.assertEqual(self.client.get("/api/openapi.json").status_code, 200)

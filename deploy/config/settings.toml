@@ -112,6 +112,9 @@ num_proxies = 1
 # login_lockout_seconds = 900
 
 [api]
+# Serve the OpenAPI schema (/api/openapi.json) and the interactive API docs
+# (/api/docs). Off by default where `deployed = true`.
+# docs = false
 # Rate limits of the REST API, per client address ("<num>/<period>", period
 # one of s, m, h, d). The public routes add a stricter limit on top: those
 # checking a password (registration password, echo birth date), those keyed by
