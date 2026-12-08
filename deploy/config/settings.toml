@@ -58,7 +58,8 @@ disabled_apps = []
 # HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
 deployed = true
 debug = false
-# Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
+# Kompass does not start without a key of at least 50 characters unless
+# `debug = true`. Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
 # and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
 secret_key = ''
 # The second entry is the pilot domain serving the new frontend (the `spa`
