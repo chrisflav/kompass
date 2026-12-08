@@ -169,6 +169,7 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
           CustomLog /var/log/apache2/access.log vhost_combined
           SSLProxyEngine on
 
+          ProxyPreserveHost On
           ProxyPass / http://127.0.0.1:3000/
           ProxyPassReverse / http://127.0.0.1:3000/
           RequestHeader set X-Forwarded-Proto "https"
@@ -274,6 +275,36 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
          secrets:
            kompass_secrets:
              file: ./secrets.toml
+
+   .. note::
+      ``deployed = true`` in the ``[django]`` section marks a production instance. Such an
+      instance refuses to start if ``debug`` is ``true`` or if ``secret_key`` is empty or one of
+      the example values shipped with Kompass, and says which in the error. Generate a key with
+
+      .. code-block:: console
+
+         python3 -c 'import secrets; print(secrets.token_urlsafe(50))'
+
+      ``debug`` and ``allowed_hosts`` default to ``false`` and to no host at all, so list every
+      domain Kompass is reached under in ``allowed_hosts``.
+
+      A deployed instance also hardens the connection to the browser:
+
+      - Its session and CSRF cookies are marked ``Secure``, so browsers send them over HTTPS only.
+        Set ``secure_cookies = false`` only if the instance is served over plain HTTP.
+      - It sends ``Strict-Transport-Security`` for one year (``hsts_seconds = 31536000``;
+        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain).
+        Django only adds the header to responses it knows went out over HTTPS, which behind the
+        TLS proxy are those for the hosts in ``trust_forwarded_proto_hosts``. For the other
+        domains, let the TLS proxy send it, e.g. with Apache's
+        ``Header always set Strict-Transport-Security "max-age=31536000"``.
+
+      Django takes the domain a request was made for from the ``Host`` header, and trusts
+      ``X-Forwarded-Host`` only with ``use_x_forwarded_host = true``. The Apache configuration
+      above passes ``Host`` on unchanged (``ProxyPreserveHost On``). A TLS proxy that replaces
+      ``Host`` with the address it connects to (``127.0.0.1:3000``) makes every request fail with
+      ``400 Bad Request``: either have it keep ``Host`` (preferred), or set
+      ``use_x_forwarded_host = true``.
 
    .. note::
       Kompass limits how often a client may call the public API (registration and echo

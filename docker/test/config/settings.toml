@@ -8,7 +8,9 @@ login_failure_ip_limit = 100000
 # Exercises the per-host forwarded-proto middleware. `testserver` is the host
 # Django's test client uses; nothing sends X-Forwarded-Proto unless a test does.
 trust_forwarded_proto_hosts = ['testserver']
-deployed = true
+# Not a deployment: the suite runs in debug mode, which a deployment refuses
+# (see `check_deployment` in jdav_web/settings/__init__.py).
+deployed = false
 debug = true
 secret_key = '6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw'
 allowed_hosts = ['*']

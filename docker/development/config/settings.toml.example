@@ -44,7 +44,9 @@ recent_section = 'aktuelles'
 reports_section = 'berichte'
 
 [django]
-deployed = true
+# Not a deployment: debug mode, a published secret key and plain HTTP on
+# localhost, all of which a deployment refuses or would break (secure cookies).
+deployed = false
 debug = true
 secret_key = '6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw'
 allowed_hosts = ['*']

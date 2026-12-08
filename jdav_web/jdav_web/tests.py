@@ -1,5 +1,9 @@
 import base64
 import hashlib
+import json
+import os
+import subprocess
+import sys
 import tempfile
 from datetime import timedelta
 from pathlib import Path
@@ -13,6 +17,8 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.models import User
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import override_settings
@@ -29,6 +35,8 @@ from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
 from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
+from jdav_web.settings import check_deployment
+from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
 from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
@@ -106,6 +114,149 @@ class AsBoolTestCase(TestCase):
             self.assertIs(as_bool(value), True, value)
         for value in ("false", "False", "no", "off", "0", ""):
             self.assertIs(as_bool(value), False, value)
+
+
+class CheckDeploymentTestCase(TestCase):
+    KEY = "a-random-key-of-the-deployment-itself"
+
+    def test_a_proper_deployment_starts(self):
+        check_deployment(True, False, self.KEY)
+
+    def test_debug_mode_is_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
+            check_deployment(True, True, self.KEY)
+
+    def test_placeholder_keys_are_refused(self):
+        for key in [*PLACEHOLDER_SECRET_KEYS, "django-insecure-abc"]:
+            with self.subTest(key=key):
+                with self.assertRaisesMessage(ImproperlyConfigured, "`secret_key`"):
+                    check_deployment(True, False, key)
+
+    def test_both_problems_are_reported(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "`debug` must be false and `secret_key` must be set",
+        ):
+            check_deployment(True, True, "secret")
+
+    def test_development_is_not_checked(self):
+        check_deployment(False, True, "secret")
+
+
+class DeployedSettingsTestCase(TestCase):
+    """The settings a configuration results in, loaded in a process of their own."""
+
+    NAMES = [
+        "DEBUG",
+        "ALLOWED_HOSTS",
+        "SESSION_COOKIE_SECURE",
+        "CSRF_COOKIE_SECURE",
+        "SECURE_HSTS_SECONDS",
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+        "USE_X_FORWARDED_HOST",
+    ]
+
+    def load(self, toml):
+        with tempfile.TemporaryDirectory() as config_dir:
+            Path(config_dir, "settings.toml").write_text(toml)
+            env = {
+                **os.environ,
+                "KOMPASS_CONFIG_DIR_PATH": config_dir,
+                "KOMPASS_SETTINGS_FILE": "settings.toml",
+                "KOMPASS_SECRETS_FILE": "",
+            }
+            script = (
+                "import json, jdav_web.settings as s; "
+                f"print(json.dumps({{n: getattr(s, n) for n in {self.NAMES!r}}}))"
+            )
+            return subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=settings.BASE_DIR,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+
+    def loaded(self, toml):
+        result = self.load(toml)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_defaults_are_not_debug_and_trust_no_host(self):
+        loaded = self.loaded("")
+        self.assertIs(loaded["DEBUG"], False)
+        self.assertEqual(loaded["ALLOWED_HOSTS"], [])
+        self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
+        self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 0)
+
+    def test_a_deployment_is_hardened(self):
+        loaded = self.loaded(
+            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
+            "allowed_hosts = ['jdav-town.de']\n"
+        )
+        self.assertIs(loaded["DEBUG"], False)
+        self.assertIs(loaded["SESSION_COOKIE_SECURE"], True)
+        self.assertIs(loaded["CSRF_COOKIE_SECURE"], True)
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 31536000)
+        self.assertIs(loaded["SECURE_HSTS_INCLUDE_SUBDOMAINS"], False)
+        self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
+
+    def test_the_hardening_can_be_configured(self):
+        loaded = self.loaded(
+            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
+            "secure_cookies = false\nhsts_seconds = 3600\nhsts_include_subdomains = true\n"
+            "use_x_forwarded_host = true\n"
+        )
+        self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
+        self.assertIs(loaded["CSRF_COOKIE_SECURE"], False)
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 3600)
+        self.assertIs(loaded["SECURE_HSTS_INCLUDE_SUBDOMAINS"], True)
+        self.assertIs(loaded["USE_X_FORWARDED_HOST"], True)
+
+    def test_the_shipped_deployment_example_does_not_start(self):
+        """`deploy/config/settings.toml` has no secret key until the operator sets one."""
+        example = Path(settings.BASE_DIR, os.pardir, "deploy", "config", "settings.toml")
+        result = self.load(example.read_text())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("`secret_key` must be set", result.stderr)
+
+    def test_a_deployment_in_debug_mode_does_not_start(self):
+        result = self.load("[django]\ndeployed = true\ndebug = true\nsecret_key = 'k'\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImproperlyConfigured", result.stderr)
+        self.assertIn("`debug` must be false", result.stderr)
+
+
+class TransportTestCase(TestCase):
+    def test_x_forwarded_host_is_ignored(self):
+        request = RequestFactory().get(
+            "/", HTTP_HOST="testserver", HTTP_X_FORWARDED_HOST="evil.example"
+        )
+        self.assertEqual(request.get_host(), "testserver")
+
+    @override_settings(USE_X_FORWARDED_HOST=True)
+    def test_x_forwarded_host_is_used_when_configured(self):
+        request = RequestFactory().get(
+            "/", HTTP_HOST="127.0.0.1:3000", HTTP_X_FORWARDED_HOST="testserver"
+        )
+        self.assertEqual(request.get_host(), "testserver")
+
+    @override_settings(SESSION_COOKIE_SECURE=True)
+    def test_secure_session_cookie(self):
+        def view(request):
+            request.session["seen"] = True
+            return HttpResponse()
+
+        response = SessionMiddleware(view)(RequestFactory().get("/"))
+        self.assertTrue(response.cookies[settings.SESSION_COOKIE_NAME]["secure"])
+
+    @override_settings(SECURE_HSTS_SECONDS=31536000)
+    def test_hsts_on_a_trusted_https_host(self):
+        response = self.client.get("/", HTTP_X_FORWARDED_PROTO="https")
+        self.assertEqual(response["Strict-Transport-Security"], "max-age=31536000")
+        response = self.client.get("/")
+        self.assertNotIn("Strict-Transport-Security", response)
 
 
 class ViewsTestCase(TestCase):
