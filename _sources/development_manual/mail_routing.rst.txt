@@ -264,6 +264,7 @@ network, so declare it as external and attach the service to both:
              - ./config:/app/config:ro
            networks:
              - main
+             - backend
              - mailserver
            extra_hosts:
              - "host:10.26.42.1"
@@ -273,11 +274,35 @@ network, so declare it as external and attach the service to both:
        external: true
        name: <mail server compose project>_main
 
-Compose gives the service its own name as a network alias on both networks, so
+Compose gives the service its own name as a network alias on each network, so
 the MTA addresses it as ``lmtp``. Do not publish port 8024 on the host: the
 router forwards under a ``From:`` we sign, and anything that can reach the port
 can have mail sent under it. Restricting recipients to ``settings.DOMAIN``
 limits the damage but is not an authentication mechanism.
+
+With ``lmtp_host = "0.0.0.0"`` (the default) the router listens on every
+network its container is on: ``main`` and ``backend``, which only the Kompass
+containers join, and the mail server's. To accept connections on the mail
+server's network alone, give the container a fixed address there and listen on
+that:
+
+.. code-block:: yaml
+
+   services:
+       lmtp:
+           networks:
+             main:
+             backend:
+             mailserver:
+               ipv4_address: 172.30.0.24
+
+.. code-block:: toml
+
+   [mail]
+   lmtp_host = "172.30.0.24"
+
+The address has to lie in the subnet of the mail server's network
+(``docker network inspect <mail server compose project>_main``).
 
 Postfix
 -------

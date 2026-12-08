@@ -216,6 +216,13 @@ section</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">sed -i "s/kompass-db-user-password/$PASSWORD/g" config/settings.toml</span>
 </span></code></pre></div>
 </div>
+<p>redis, which queues the background tasks, only accepts clients that know its password. Docker
+compose reads it from a <code class="docutils literal notranslate"><span class="pre">.env</span></code> file next to the <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> and hands it to redis
+and to the Kompass containers alike (see <a class="reference internal" href="#networks-and-internal-services">Networks and internal services</a>):</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' &lt; /dev/urandom | head -c 32)" &gt; .env</span>
+</span><span id="line-2"><span class="go">chmod 600 .env</span>
+</span></code></pre></div>
+</div>
 <p>Finally, we can start the docker containers for the first time by running:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up --build</span>
 </span></code></pre></div>
@@ -851,6 +858,66 @@ programme export (<code class="docutils literal notranslate"><span class="pre">t
 </div>
 </li>
 </ul>
+</section>
+<section id="networks-and-internal-services">
+<h2>Networks and internal services<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#networks-and-internal-services" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#networks-and-internal-services'">¶</a></h2>
+<p>Besides the containers serving Kompass, the compose files run redis (the task queue) and
+memcached (the cache), and the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> container accepts incoming mail. None of these may be
+reachable by anything but Kompass itself:</p>
+<ul class="simple">
+<li><p>Whoever can write to <strong>memcached</strong> runs code in the web workers: Django unpickles what it
+reads from the cache, and memcached has no authentication.</p></li>
+<li><p>Whoever can write to <strong>redis</strong> can queue tasks, sending mail among them.</p></li>
+<li><p>Whoever can reach <strong>LMTP</strong> can have mail forwarded under the section’s name.</p></li>
+</ul>
+<p>The compose files therefore use three networks:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">backend</span></code></dt><dd><p>An <code class="docutils literal notranslate"><span class="pre">internal</span></code> network (no route out, no published ports) with redis and memcached, and in
+<code class="docutils literal notranslate"><span class="pre">deploy/complete</span></code> the database. Only the Kompass containers (<code class="docutils literal notranslate"><span class="pre">master</span></code>, <code class="docutils literal notranslate"><span class="pre">spa_master</span></code>,
+<code class="docutils literal notranslate"><span class="pre">celery_worker</span></code>, <code class="docutils literal notranslate"><span class="pre">celery_beat</span></code> and <code class="docutils literal notranslate"><span class="pre">lmtp</span></code>) join it.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">main</span></code> (<code class="docutils literal notranslate"><span class="pre">default</span></code> in <code class="docutils literal notranslate"><span class="pre">deploy/complete</span></code>)</dt><dd><p>The Kompass containers, which reach the database and the mail relay on the host through it.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">web</span></code></dt><dd><p>nginx and the SPA container, only to publish their ports. They talk to uwsgi through a socket
+on a shared volume and reach no other container.</p>
+</dd>
+</dl>
+<p>redis in addition requires a password (<code class="docutils literal notranslate"><span class="pre">requirepass</span></code>). The compose files take it from
+<code class="docutils literal notranslate"><span class="pre">REDIS_PASSWORD</span></code> in the <code class="docutils literal notranslate"><span class="pre">.env</span></code> file and refuse to start without one. Kompass reads the same
+variable and puts the password into the broker URL. Where redis is not started by these compose
+files, set it in the settings (or the secrets file) instead:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">broker_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'redis://redis:6379/0'</span>
+</span><span id="line-3"><span class="c1"># Overrides the REDIS_PASSWORD environment variable. Empty: no password.</span>
+</span><span id="line-4"><span class="n">redis_password</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'...'</span>
+</span></code></pre></div>
+</div>
+<p>memcached has no password to set, so keeping it off every network but <code class="docutils literal notranslate"><span class="pre">backend</span></code> is the only
+protection it has.</p>
+<p>The port of the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service, 8024, is not published. The MTA reaches it over a network
+both share, see „Reaching the router“ in the <a class="reference internal" href="mail_routing.html#development-manual-mail-routing"><span class="std std-ref">mail routing docs</span></a>. nginx and the SPA container are published on
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> only, for the TLS proxy on the same host.</p>
+<p>nginx runs its worker processes, which handle the requests, as the unprivileged <code class="docutils literal notranslate"><span class="pre">nginx</span></code> user
+(uid 101) of its image; only the master process is root, to bind port 80. The workers have to
+be able to read the static files, the uwsgi socket and the uploaded files under <code class="docutils literal notranslate"><span class="pre">media/</span></code>.
+Kompass creates all of them readable for others (files <code class="docutils literal notranslate"><span class="pre">0644</span></code>, directories <code class="docutils literal notranslate"><span class="pre">0755</span></code>, the
+socket <code class="docutils literal notranslate"><span class="pre">0666</span></code>), but a <code class="docutils literal notranslate"><span class="pre">media</span></code> directory created by hand on the host may not be. If uploaded
+files answer <code class="docutils literal notranslate"><span class="pre">403</span></code>, run <code class="docutils literal notranslate"><span class="pre">chmod</span> <span class="pre">-R</span> <span class="pre">o+rX</span> <span class="pre">media</span></code>.</p>
+<section id="kubernetes">
+<h3>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kubernetes" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#kubernetes'">¶</a></h3>
+<p>The same separation applies to a deployment on Kubernetes, where it is expressed as
+<code class="docutils literal notranslate"><span class="pre">NetworkPolicy</span></code> objects (the cluster’s network plugin has to enforce them):</p>
+<ul class="simple">
+<li><p>Give redis and memcached an ingress policy that admits only the pods of the Kompass image
+(web, SPA backend, celery worker and beat, LMTP), selected by their labels, on ports 6379 and
+11211, and no egress at all.</p></li>
+<li><p>Admit traffic to the LMTP pod on port 8024 only from the MTA’s pods (or the MTA’s address,
+with an <code class="docutils literal notranslate"><span class="pre">ipBlock</span></code>), and do not expose it through a <code class="docutils literal notranslate"><span class="pre">Service</span></code> of type <code class="docutils literal notranslate"><span class="pre">NodePort</span></code> or
+<code class="docutils literal notranslate"><span class="pre">LoadBalancer</span></code>.</p></li>
+<li><p>Admit traffic to the nginx pods only from the ingress controller.</p></li>
+<li><p>Set <code class="docutils literal notranslate"><span class="pre">REDIS_PASSWORD</span></code> from a <code class="docutils literal notranslate"><span class="pre">Secret</span></code> for both the redis pod (<code class="docutils literal notranslate"><span class="pre">--requirepass</span></code>) and the
+Kompass pods.</p></li>
+</ul>
 <p class="rubric">Footnotes</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="ip-address" role="doc-footnote">
@@ -863,6 +930,7 @@ and <code class="docutils literal notranslate"><span class="pre">10.26.42.1</spa
 of the <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>.</p>
 </aside>
 </aside>
+</section>
 </section>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
@@ -891,6 +959,10 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 <li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
+<li><a :data-current="activeSection === '#networks-and-internal-services'" class="reference internal" href="#networks-and-internal-services">Networks and internal services</a><ul>
+<li><a :data-current="activeSection === '#kubernetes'" class="reference internal" href="#kubernetes">Kubernetes</a></li>
+</ul>
+</li>
 </ul>
 </div>
 </aside>

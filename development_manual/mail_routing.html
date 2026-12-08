@@ -356,21 +356,42 @@ network, so declare it as external and attach the service to both:</p>
 </span><span id="line-6"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./config:/app/config:ro</span>
 </span><span id="line-7"><span class="w">        </span><span class="nt">networks</span><span class="p">:</span>
 </span><span id="line-8"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">main</span>
-</span><span id="line-9"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mailserver</span>
-</span><span id="line-10"><span class="w">        </span><span class="nt">extra_hosts</span><span class="p">:</span>
-</span><span id="line-11"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"host:10.26.42.1"</span>
-</span><span id="line-12">
-</span><span id="line-13"><span class="nt">networks</span><span class="p">:</span>
-</span><span id="line-14"><span class="w">  </span><span class="nt">mailserver</span><span class="p">:</span>
-</span><span id="line-15"><span class="w">    </span><span class="nt">external</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="line-16"><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;mail server compose project&gt;_main</span>
+</span><span id="line-9"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">backend</span>
+</span><span id="line-10"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mailserver</span>
+</span><span id="line-11"><span class="w">        </span><span class="nt">extra_hosts</span><span class="p">:</span>
+</span><span id="line-12"><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"host:10.26.42.1"</span>
+</span><span id="line-13">
+</span><span id="line-14"><span class="nt">networks</span><span class="p">:</span>
+</span><span id="line-15"><span class="w">  </span><span class="nt">mailserver</span><span class="p">:</span>
+</span><span id="line-16"><span class="w">    </span><span class="nt">external</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="line-17"><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;mail server compose project&gt;_main</span>
 </span></code></pre></div>
 </div>
-<p>Compose gives the service its own name as a network alias on both networks, so
+<p>Compose gives the service its own name as a network alias on each network, so
 the MTA addresses it as <code class="docutils literal notranslate"><span class="pre">lmtp</span></code>. Do not publish port 8024 on the host: the
 router forwards under a <code class="docutils literal notranslate"><span class="pre">From:</span></code> we sign, and anything that can reach the port
 can have mail sent under it. Restricting recipients to <code class="docutils literal notranslate"><span class="pre">settings.DOMAIN</span></code>
 limits the damage but is not an authentication mechanism.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">lmtp_host</span> <span class="pre">=</span> <span class="pre">"0.0.0.0"</span></code> (the default) the router listens on every
+network its container is on: <code class="docutils literal notranslate"><span class="pre">main</span></code> and <code class="docutils literal notranslate"><span class="pre">backend</span></code>, which only the Kompass
+containers join, and the mail server’s. To accept connections on the mail
+server’s network alone, give the container a fixed address there and listen on
+that:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nt">services</span><span class="p">:</span>
+</span><span id="line-2"><span class="w">    </span><span class="nt">lmtp</span><span class="p">:</span>
+</span><span id="line-3"><span class="w">        </span><span class="nt">networks</span><span class="p">:</span>
+</span><span id="line-4"><span class="w">          </span><span class="nt">main</span><span class="p">:</span>
+</span><span id="line-5"><span class="w">          </span><span class="nt">backend</span><span class="p">:</span>
+</span><span id="line-6"><span class="w">          </span><span class="nt">mailserver</span><span class="p">:</span>
+</span><span id="line-7"><span class="w">            </span><span class="nt">ipv4_address</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">172.30.0.24</span>
+</span></code></pre></div>
+</div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[mail]</span>
+</span><span id="line-2"><span class="n">lmtp_host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"172.30.0.24"</span>
+</span></code></pre></div>
+</div>
+<p>The address has to lie in the subnet of the mail server’s network
+(<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">network</span> <span class="pre">inspect</span> <span class="pre">&lt;mail</span> <span class="pre">server</span> <span class="pre">compose</span> <span class="pre">project&gt;_main</span></code>).</p>
 </section>
 <section id="postfix">
 <h3>Postfix<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#postfix" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#postfix'">¶</a></h3>
