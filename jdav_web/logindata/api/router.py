@@ -16,11 +16,11 @@ identical to the view; their errors surface as 422 via the root API's Django
 
 from contrib.api.throttling import PASSWORD_THROTTLES
 from contrib.api.throttling import SECRET_KEY_THROTTLES
-from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
 from logindata.forms import LoginDatumCreationForm
+from logindata.forms import SetPasswordForm
 from logindata.models import initial_user_setup
 from logindata.models import RegistrationPassword
 from logindata.rights import login_key_member

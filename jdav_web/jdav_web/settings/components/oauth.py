@@ -18,6 +18,18 @@ def _pkce_required(client_id):
 # access tokens do), and the toolkit only defaults it inside its own settings.
 OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL = "oauth2_provider.AccessToken"
 
+# The scope a third-party application asks for to use the REST API in its user's
+# name. A token of any other application without it is refused by the API (see
+# ``contrib.api.auth``): signing in somewhere with Kompass is no licence to act
+# there as that user. Never granted unasked, so not among the default scopes.
+KOMPASS_API_SCOPE = "kompass-api"
+
+# How long a refresh token is good for without being used. Each refresh issues a
+# new one, so an application in use keeps going; one left alone for longer has to
+# send its user through the sign-in again. ``cleartokens`` (run daily, see
+# ``logindata.tasks``) deletes the expired ones.
+REFRESH_TOKEN_EXPIRE_DAYS = int(get_var("oauth", "refresh_token_expire_days", default=14))
+
 OAUTH2_PROVIDER = {
     "OIDC_ENABLED": True,
     "PKCE_REQUIRED": _pkce_required,
@@ -27,5 +39,11 @@ OAUTH2_PROVIDER = {
         "openid": "OpenID Connect scope",
         "profile": "profile scope",
         "email": "email scope",
+        KOMPASS_API_SCOPE: "Use Kompass in your name, with all your rights",
     },
+    "DEFAULT_SCOPES": ["openid", "profile", "email"],
+    "REFRESH_TOKEN_EXPIRE_SECONDS": REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+    # A refresh token used a second time is a stolen one (or the copy the thief
+    # used first): every token descended from the same sign-in ends.
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
 }

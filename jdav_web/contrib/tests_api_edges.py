@@ -50,7 +50,7 @@ class BearerTokenTest(TestCase):
             application=self.application,
             token="tok-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         self.assertEqual(user_for_token(token.token), self.user)
 
@@ -65,7 +65,7 @@ class BearerTokenTest(TestCase):
             application=self.application,
             token="tok-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() - datetime.timedelta(seconds=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         self.assertIsNone(user_for_token(token.token))
 

@@ -14,6 +14,7 @@ from members.models import Member
 
 from . import two_factor
 from .forms import AdminLoginDatumCreationForm
+from .forms import AdminPasswordChangeForm
 from .models import AuthGroup
 from .models import LoginDatum
 from .models import RegistrationPassword
@@ -113,6 +114,7 @@ class LoginDatumForm(UserChangeForm):
 class LoginDatumAdmin(BaseUserAdmin):
     form = LoginDatumForm
     add_form = AdminLoginDatumCreationForm
+    change_password_form = AdminPasswordChangeForm
     list_display = ("username", "is_superuser")
     # inlines = [UserInline]
     fieldsets = (

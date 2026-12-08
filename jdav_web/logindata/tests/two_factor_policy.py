@@ -424,7 +424,7 @@ class TokenTestCase(TestCase):
             user=self.user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def get(self, token):
@@ -484,7 +484,7 @@ class LastFactorTestCase(TestCase):
             application=frontend,
             token="sitzung",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         TwoFactorElevation.objects.create(
             access_token=self.session, expires=timezone.now() + datetime.timedelta(minutes=10)
@@ -543,7 +543,7 @@ class AdminResetTestCase(TestCase):
             user=admin,
             token="chef",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         with self.assertLogs("logindata.api.admin_router", "WARNING"):
             r = self.client.post(
@@ -581,7 +581,7 @@ class EditRightsTestCase(TestCase):
             user=user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer " + token.token}
 
@@ -864,7 +864,7 @@ class FactorAddedMailTestCase(TestCase):
             application=frontend,
             token="sitzung",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         old = self.pat("Skript")
         TwoFactorElevation.objects.create(
@@ -908,7 +908,7 @@ class GroupDeletionTestCase(TestCase):
             user=user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return self.client.delete(
             "/api/logindata/permission-groups/{}".format(group.pk),
