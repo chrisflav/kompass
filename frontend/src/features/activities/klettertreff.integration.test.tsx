@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  djangoValidation,
+  http,
+  HttpResponse,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   fillEveryField,
   pickEverySelect,
@@ -23,6 +31,9 @@ const MEMBERS = [
   { id: 43, name: "Mila Nowak" },
   { id: 44, name: "Jonas Berg" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 
 /** An ISO date `days` before today, so the date-bucket filters are testable. */
 function isoDaysAgo(days: number): string {
@@ -58,6 +69,7 @@ function listReturns(rows: unknown[] = [KT_BRIEF]) {
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     // The create form lists members for its leader picker.
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
   );
 }
 
@@ -66,6 +78,7 @@ function detailReturns(overrides: Record<string, unknown> = {}) {
     http.get(api("/api/members/klettertreff/9"), () => HttpResponse.json({ ...KT, ...overrides })),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
   );
 }
 
@@ -155,6 +168,39 @@ describe("activities — Klettertreff list", () => {
     renderRoute("/kompass/klettertreff");
     await screen.findByText("Kletterhalle");
     expect(screen.queryByRole("button", { name: "Neuer Klettertreff" })).not.toBeInTheDocument();
+  });
+
+  it("offers only youth leaders and presets no leader for a creator who is none", async () => {
+    useMe({ permissions: ["members.add_klettertreff"] });
+    listReturns();
+    let body: unknown = null;
+    detailReturns();
+    server.use(
+      // The signed-in user (7) is not in the youth leader group.
+      http.get(api("/api/members/youth-leaders/options"), () =>
+        HttpResponse.json([{ id: 43, name: "Mila Nowak" }]),
+      ),
+      http.post(api("/api/members/klettertreff"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(KT);
+      }),
+    );
+    const { user } = renderRoute("/kompass/klettertreff");
+    await user.click(await screen.findByRole("button", { name: "Neuer Klettertreff" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
+    await user.click(dialog.getByRole("button", { name: "+ Leiter*in hinzufügen…" }));
+    await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
+    expect(dropdown().queryByRole("button", { name: "Anna Ärmel" })).not.toBeInTheDocument();
+    expect(
+      leaders.queryByRole("button", { name: "Hannah Beckers entfernen" }),
+    ).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).toMatchObject({ jugendleiter_ids: [43] }));
   });
 
   it("creates a date, requiring a group, with today and the creator as leader preset", async () => {

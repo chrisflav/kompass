@@ -43,6 +43,9 @@ const MEMBERS = [
   { id: 42, name: "Anna Ärmel" },
   { id: 43, name: "Mila Nowak" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 const ACTIVITY_CATEGORIES = [{ id: 1, name: "Klettern" }];
 
 const BRIEF = {
@@ -91,6 +94,7 @@ function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
     http.get(api("/api/members/excursions"), () => HttpResponse.json(rows)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
   );
 }
@@ -108,6 +112,7 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
     ),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json(ACTIVITY_CATEGORIES),
     ),
