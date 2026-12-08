@@ -204,8 +204,12 @@ DEFAULT_STATIC_PATH = get_var(
 
 LOCALE_PATHS = (os.path.join(BASE_DIR, "locale"),)
 
-# Celery and Redis setup
-BROKER_URL = get_var("django", "broker_url", default="redis://redis:6379/0")
+# Celery and Redis setup. The password is the one redis is started with
+# (`requirepass`); the compose files pass the same `REDIS_PASSWORD` to both.
+BROKER_URL = with_password(
+    get_var("django", "broker_url", default="redis://redis:6379/0"),
+    get_var("django", "redis_password", default=os.environ.get("REDIS_PASSWORD", "")),
+)
 
 # password hash algorithms used
 

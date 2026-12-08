@@ -11,6 +11,9 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 """
 
 import os
+from urllib.parse import quote
+from urllib.parse import urlsplit
+from urllib.parse import urlunsplit
 
 import tomli
 from django.core.exceptions import ImproperlyConfigured
@@ -115,6 +118,21 @@ def as_int(value, name):
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     raise ImproperlyConfigured(f"{name} must be a whole number of zero or more, not {value!r}.")
+
+
+def with_password(url, password):
+    """
+    `url` with `password` put into it, e.g. `redis://:password@redis:6379/0`,
+    or `url` unchanged if `password` is empty. A user name already in `url` is
+    kept and a password already in it is replaced. The password is quoted, so
+    it may contain any character, `@` and `/` included.
+    """
+    if not password:
+        return url
+    parts = urlsplit(url)
+    user = quote(parts.username or "", safe="")
+    host = parts.netloc.rpartition("@")[2]
+    return urlunsplit(parts._replace(netloc=f"{user}:{quote(password, safe='')}@{host}"))
 
 
 # Secret keys anyone can read: the defaults and the examples in this repository

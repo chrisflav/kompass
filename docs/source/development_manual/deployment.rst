@@ -111,6 +111,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       sed -i "s/kompass-db-user-password/$PASSWORD/g" config/settings.toml
 
+   redis, which queues the background tasks, only accepts clients that know its password. Docker
+   compose reads it from a ``.env`` file next to the ``docker-compose.yaml`` and hands it to redis
+   and to the Kompass containers alike (see `Networks and internal services`_):
+
+   .. code-block:: console
+
+      echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)" > .env
+      chmod 600 .env
+
    Finally, we can start the docker containers for the first time by running:
 
    .. code-block:: console
@@ -806,6 +815,73 @@ never point a web server directly at ``media/``.
   .. code-block:: bash
 
      find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
+
+Networks and internal services
+==============================
+
+Besides the containers serving Kompass, the compose files run redis (the task queue) and
+memcached (the cache), and the ``lmtp`` container accepts incoming mail. None of these may be
+reachable by anything but Kompass itself:
+
+* Whoever can write to **memcached** runs code in the web workers: Django unpickles what it
+  reads from the cache, and memcached has no authentication.
+* Whoever can write to **redis** can queue tasks, sending mail among them.
+* Whoever can reach **LMTP** can have mail forwarded under the section's name.
+
+The compose files therefore use three networks:
+
+``backend``
+   An ``internal`` network (no route out, no published ports) with redis and memcached, and in
+   ``deploy/complete`` the database. Only the Kompass containers (``master``, ``spa_master``,
+   ``celery_worker``, ``celery_beat`` and ``lmtp``) join it.
+``main`` (``default`` in ``deploy/complete``)
+   The Kompass containers, which reach the database and the mail relay on the host through it.
+``web``
+   nginx and the SPA container, only to publish their ports. They talk to uwsgi through a socket
+   on a shared volume and reach no other container.
+
+redis in addition requires a password (``requirepass``). The compose files take it from
+``REDIS_PASSWORD`` in the ``.env`` file and refuse to start without one. Kompass reads the same
+variable and puts the password into the broker URL. Where redis is not started by these compose
+files, set it in the settings (or the secrets file) instead:
+
+.. code-block:: toml
+
+   [django]
+   broker_url = 'redis://redis:6379/0'
+   # Overrides the REDIS_PASSWORD environment variable. Empty: no password.
+   redis_password = '...'
+
+memcached has no password to set, so keeping it off every network but ``backend`` is the only
+protection it has.
+
+The port of the ``lmtp`` service, 8024, is not published. The MTA reaches it over a network
+both share, see "Reaching the router" in the :ref:`mail routing docs
+<development_manual/mail_routing>`. nginx and the SPA container are published on
+``127.0.0.1`` only, for the TLS proxy on the same host.
+
+nginx runs its worker processes, which handle the requests, as the unprivileged ``nginx`` user
+(uid 101) of its image; only the master process is root, to bind port 80. The workers have to
+be able to read the static files, the uwsgi socket and the uploaded files under ``media/``.
+Kompass creates all of them readable for others (files ``0644``, directories ``0755``, the
+socket ``0666``), but a ``media`` directory created by hand on the host may not be. If uploaded
+files answer ``403``, run ``chmod -R o+rX media``.
+
+Kubernetes
+----------
+
+The same separation applies to a deployment on Kubernetes, where it is expressed as
+``NetworkPolicy`` objects (the cluster's network plugin has to enforce them):
+
+* Give redis and memcached an ingress policy that admits only the pods of the Kompass image
+  (web, SPA backend, celery worker and beat, LMTP), selected by their labels, on ports 6379 and
+  11211, and no egress at all.
+* Admit traffic to the LMTP pod on port 8024 only from the MTA's pods (or the MTA's address,
+  with an ``ipBlock``), and do not expose it through a ``Service`` of type ``NodePort`` or
+  ``LoadBalancer``.
+* Admit traffic to the nginx pods only from the ingress controller.
+* Set ``REDIS_PASSWORD`` from a ``Secret`` for both the redis pod (``--requirepass``) and the
+  Kompass pods.
 
 .. rubric:: Footnotes
 
