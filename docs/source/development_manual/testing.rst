@@ -67,11 +67,24 @@ the database, use ``keepdb=false``:
 After running the tests a coverage report is generated, even if the tests fail.
 Keep in mind that when running only a few tests, the coverage report only contains local information.
 
+The tests of data migrations migrate the database back to an older state and forward again, which
+takes a while. They carry the tag ``migrations``, so a quick run can leave them out:
+
+.. code-block:: bash
+
+    cd jdav_web
+    KOMPASS_CONFIG_DIR_PATH=../.agent/config uv run python manage.py test --exclude-tag migrations members finance
+
+Such a run reports the migrations as uncovered; the full run and CI include them.
+
 Continuous integration
 ----------------------
 
 The test suite is run by continuous integration on every pull request and every commit on ``main``. If
 a test fails or the coverage report detects an uncovered line, the job will fail.
+CI writes no HTML coverage report and records no per-test coverage contexts, which nothing there
+reads; ``make test`` still writes both. Whether ``frontend/openapi.json`` is the current export of
+the API is checked by ``make uv check-openapi`` rather than by a test.
 
 .. seealso::
 

@@ -236,6 +236,12 @@ work. Numbers in parentheses are pull requests on
 - **Development:** `manage.py seed_benchmark` fills an empty database with a section of
   realistic size and `manage.py benchmark_api` measures every API route as a superuser, the
   office and a youth leader. See "Performance" in the development documentation.
+- **Development:** the backend test suite is faster. The data-migration tests migrate back and
+  forth once per test class instead of once per test (or call the migration's function directly),
+  and carry the tag `migrations`, so `manage.py test --exclude-tag migrations` skips them for a
+  quick local run. Whether `frontend/openapi.json` is the current export is now a CI step,
+  `make uv check-openapi`, instead of a test. CI no longer writes the HTML coverage report, which
+  it never published; `make test` still does.
 
 ### Fixes
 

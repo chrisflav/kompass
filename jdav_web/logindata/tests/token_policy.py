@@ -7,17 +7,16 @@ a password set or reset ends every token obtained with the old one.
 
 import uuid
 from datetime import timedelta
+from importlib import import_module
 
 from contrib.api.auth import is_api_token
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase
-from django.test import TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
@@ -461,24 +460,20 @@ class SecondFactorRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertFalse(AccessToken.objects.filter(pk=other.pk).exists())
 
 
-class ScheduleClearTokensMigrationTestCase(TransactionTestCase):
+class ScheduleClearTokensMigrationTestCase(TestCase):
     """The beat entry for clearing expired tokens."""
 
     NAME = "logindata: clear expired tokens"
 
-    def tearDown(self):
-        self.migrate(None)
-
-    def migrate(self, target):
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(target or executor.loader.graph.leaf_nodes())
-
     def test_forwards_and_back(self):
-        # Start below the migration: other tests flush the tables, beat entry included.
-        self.migrate([("logindata", "0006_oidc_account")])
-        self.migrate([("logindata", "0007_schedule_cleartokens")])
+        # The functions of the migration are called directly: they only touch
+        # django-celery-beat's models, which are the same today as when it ran.
+        migration = import_module("logindata.migrations.0007_schedule_cleartokens")
+        # Start without the entry, which the migration created for the test database.
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
+        migration.create_schedule(apps, None)
         task = PeriodicTask.objects.get(name=self.NAME)
         self.assertEqual(task.task, "logindata.tasks.clear_expired_tokens")
-        self.migrate([("logindata", "0006_oidc_account")])
+        migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())

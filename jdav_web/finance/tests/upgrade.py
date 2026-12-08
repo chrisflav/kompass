@@ -25,8 +25,6 @@ from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -247,27 +245,44 @@ class RebindRejectedDraftsMigrationTestCase(MigrationTestCase):
     migrate_from = [("finance", "0015_ruleset_store")]
     migrate_to = [("finance", "0026_rebind_rejected_drafts")]
 
-    def setUp(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate(self.migrate_from)
-        apps = executor.loader.project_state(self.migrate_from).apps
+    @classmethod
+    def setUpOldData(cls, apps):
         Statement = apps.get_model("finance", "Statement")
         stale = {"ALLOWANCE_PER_DAY": 17.0, "captured_at": "2020-01-01T00:00:00"}
         # Handed in under 17 € a day, rejected, and a draft again since.
-        self.rejected = Statement.objects.create(
+        cls.rejected = Statement.objects.create(
             short_description="Abgelehnt", status=0, settings_snapshot=stale
         )
-        self.draft = Statement.objects.create(short_description="Entwurf", status=0)
-        self.submitted = Statement.objects.create(
+        cls.draft = Statement.objects.create(short_description="Entwurf", status=0)
+        cls.submitted = Statement.objects.create(
             short_description="Eingereicht", status=1, settings_snapshot=stale
         )
 
-    def test_a_rejected_draft_settles_with_the_sections_numbers(self):
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(self.migrate_to)
-        apps = executor.loader.project_state(self.migrate_to).apps
+        # Two drafts bound after 0016 ran, one of them rejected since.
+        apps = cls.migrate([("finance", "0025_approval_constraint_override_withdrawn")])
         Statement = apps.get_model("finance", "Statement")
+        RuleSet = apps.get_model("finance", "RuleSet")
+        cls.version = RuleSet.objects.get()
+        cls.later = Statement.objects.create(
+            short_description="Neu",
+            status=0,
+            settings_snapshot={"ALLOWANCE_PER_DAY": 23.0},
+            ruleset=cls.version,
+            ruleset_hash=cls.version.hash,
+            ruleset_snapshot={"hash": cls.version.hash, "params": dict(cls.version.params)},
+        )
+        # And one bound to a snapshot from somewhere else: not 0016's doing.
+        cls.foreign = Statement.objects.create(
+            short_description="Fremd",
+            status=0,
+            settings_snapshot={"ALLOWANCE_PER_DAY": 23.0},
+            ruleset=cls.version,
+            ruleset_hash="f" * 64,
+            ruleset_snapshot={"hash": "f" * 64, "params": {"ALLOWANCE_PER_DAY": "5"}},
+        )
+
+    def test_a_rejected_draft_settles_with_the_sections_numbers(self):
+        Statement = self.apps.get_model("finance", "Statement")
         current = str(settings.ALLOWANCE_PER_DAY)
         rejected = Statement.objects.get(pk=self.rejected.pk)
         self.assertEqual(rejected.ruleset_snapshot["params"], rejected.ruleset.params)
@@ -282,42 +297,12 @@ class RebindRejectedDraftsMigrationTestCase(MigrationTestCase):
 
     def test_a_draft_bound_since_and_rejected_since_is_left_alone(self):
         """Bound at creation, its snapshot already holds its version's numbers."""
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate([("finance", "0025_approval_constraint_override_withdrawn")])
-        apps = executor.loader.project_state(
-            [("finance", "0025_approval_constraint_override_withdrawn")]
-        ).apps
-        Statement = apps.get_model("finance", "Statement")
-        RuleSet = apps.get_model("finance", "RuleSet")
-        version = RuleSet.objects.get()
-        later = Statement.objects.create(
-            short_description="Neu",
-            status=0,
-            settings_snapshot={"ALLOWANCE_PER_DAY": 23.0},
-            ruleset=version,
-            ruleset_hash=version.hash,
-            ruleset_snapshot={"hash": version.hash, "params": dict(version.params)},
-        )
-        # And one bound to a snapshot from somewhere else: not 0016's doing.
-        foreign = Statement.objects.create(
-            short_description="Fremd",
-            status=0,
-            settings_snapshot={"ALLOWANCE_PER_DAY": 23.0},
-            ruleset=version,
-            ruleset_hash="f" * 64,
-            ruleset_snapshot={"hash": "f" * 64, "params": {"ALLOWANCE_PER_DAY": "5"}},
-        )
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(self.migrate_to)
-        apps = executor.loader.project_state(self.migrate_to).apps
-        Statement = apps.get_model("finance", "Statement")
+        Statement = self.apps.get_model("finance", "Statement")
         self.assertEqual(
-            Statement.objects.get(pk=later.pk).ruleset_snapshot,
-            {"hash": version.hash, "params": dict(version.params)},
+            Statement.objects.get(pk=self.later.pk).ruleset_snapshot,
+            {"hash": self.version.hash, "params": dict(self.version.params)},
         )
         self.assertEqual(
-            Statement.objects.get(pk=foreign.pk).ruleset_snapshot["params"],
+            Statement.objects.get(pk=self.foreign.pk).ruleset_snapshot["params"],
             {"ALLOWANCE_PER_DAY": "5"},
         )

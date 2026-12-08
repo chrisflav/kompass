@@ -167,6 +167,11 @@ jobs:
 
       - name: Run tests
         run: make test-only
+        env:
+          # Nothing publishes the HTML coverage report or the per-test
+          # contexts it shows, so CI skips both; see docker/test.
+          KOMPASS_TEST_HTML_REPORT: 0
+          COVERAGE_DYNAMIC_CONTEXT: none
 
       - name: Check coverage
         run: |
