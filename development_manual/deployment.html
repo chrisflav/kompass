@@ -261,13 +261,14 @@ you need to accept the <a class="reference external" href="https://letsencrypt.o
 </span><span id="line-13">    <span class="n">CustomLog</span> <span class="o">/</span><span class="n">var</span><span class="o">/</span><span class="n">log</span><span class="o">/</span><span class="n">apache2</span><span class="o">/</span><span class="n">access</span><span class="o">.</span><span class="n">log</span> <span class="n">vhost_combined</span>
 </span><span id="line-14">    <span class="n">SSLProxyEngine</span> <span class="n">on</span>
 </span><span id="line-15">
-</span><span id="line-16">    <span class="n">ProxyPass</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
-</span><span id="line-17">    <span class="n">ProxyPassReverse</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
-</span><span id="line-18">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Proto</span> <span class="s2">"https"</span>
-</span><span id="line-19">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Ssl</span> <span class="n">on</span>
-</span><span id="line-20">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Port</span> <span class="mi">443</span>
-</span><span id="line-21">
-</span><span id="line-22"><span class="o">&lt;/</span><span class="n">VirtualHost</span><span class="o">&gt;</span>
+</span><span id="line-16">    <span class="n">ProxyPreserveHost</span> <span class="n">On</span>
+</span><span id="line-17">    <span class="n">ProxyPass</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
+</span><span id="line-18">    <span class="n">ProxyPassReverse</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3000</span><span class="o">/</span>
+</span><span id="line-19">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Proto</span> <span class="s2">"https"</span>
+</span><span id="line-20">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Ssl</span> <span class="n">on</span>
+</span><span id="line-21">    <span class="n">RequestHeader</span> <span class="nb">set</span> <span class="n">X</span><span class="o">-</span><span class="n">Forwarded</span><span class="o">-</span><span class="n">Port</span> <span class="mi">443</span>
+</span><span id="line-22">
+</span><span id="line-23"><span class="o">&lt;/</span><span class="n">VirtualHost</span><span class="o">&gt;</span>
 </span></code></pre></div>
 </div>
 <p>Replace the <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code> domain by a domain pointing to your server. Now activate the site
@@ -359,6 +360,34 @@ the default secret key. With docker secrets, add to every kompass service in
 </span><span id="line-12"><span class="w">    </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./secrets.toml</span>
 </span></code></pre></div>
 </div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p><code class="docutils literal notranslate"><span class="pre">deployed</span> <span class="pre">=</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">[django]</span></code> section marks a production instance. Such an
+instance refuses to start if <code class="docutils literal notranslate"><span class="pre">debug</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code> or if <code class="docutils literal notranslate"><span class="pre">secret_key</span></code> is empty or one of
+the example values shipped with Kompass, and says which in the error. Generate a key with</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">python3 -c 'import secrets; print(secrets.token_urlsafe(50))'</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">debug</span></code> and <code class="docutils literal notranslate"><span class="pre">allowed_hosts</span></code> default to <code class="docutils literal notranslate"><span class="pre">false</span></code> and to no host at all, so list every
+domain Kompass is reached under in <code class="docutils literal notranslate"><span class="pre">allowed_hosts</span></code>.</p>
+<p>A deployed instance also hardens the connection to the browser:</p>
+<ul class="simple">
+<li><p>Its session and CSRF cookies are marked <code class="docutils literal notranslate"><span class="pre">Secure</span></code>, so browsers send them over HTTPS only.
+Set <code class="docutils literal notranslate"><span class="pre">secure_cookies</span> <span class="pre">=</span> <span class="pre">false</span></code> only if the instance is served over plain HTTP.</p></li>
+<li><p>It sends <code class="docutils literal notranslate"><span class="pre">Strict-Transport-Security</span></code> for one year (<code class="docutils literal notranslate"><span class="pre">hsts_seconds</span> <span class="pre">=</span> <span class="pre">31536000</span></code>;
+<code class="docutils literal notranslate"><span class="pre">0</span></code> sends nothing, <code class="docutils literal notranslate"><span class="pre">hsts_include_subdomains</span> <span class="pre">=</span> <span class="pre">true</span></code> extends it to every subdomain).
+Django only adds the header to responses it knows went out over HTTPS, which behind the
+TLS proxy are those for the hosts in <code class="docutils literal notranslate"><span class="pre">trust_forwarded_proto_hosts</span></code>. For the other
+domains, let the TLS proxy send it, e.g. with Apache’s
+<code class="docutils literal notranslate"><span class="pre">Header</span> <span class="pre">always</span> <span class="pre">set</span> <span class="pre">Strict-Transport-Security</span> <span class="pre">"max-age=31536000"</span></code>.</p></li>
+</ul>
+<p>Django takes the domain a request was made for from the <code class="docutils literal notranslate"><span class="pre">Host</span></code> header, and trusts
+<code class="docutils literal notranslate"><span class="pre">X-Forwarded-Host</span></code> only with <code class="docutils literal notranslate"><span class="pre">use_x_forwarded_host</span> <span class="pre">=</span> <span class="pre">true</span></code>. The Apache configuration
+above passes <code class="docutils literal notranslate"><span class="pre">Host</span></code> on unchanged (<code class="docutils literal notranslate"><span class="pre">ProxyPreserveHost</span> <span class="pre">On</span></code>). A TLS proxy that replaces
+<code class="docutils literal notranslate"><span class="pre">Host</span></code> with the address it connects to (<code class="docutils literal notranslate"><span class="pre">127.0.0.1:3000</span></code>) makes every request fail with
+<code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code>: either have it keep <code class="docutils literal notranslate"><span class="pre">Host</span></code> (preferred), or set
+<code class="docutils literal notranslate"><span class="pre">use_x_forwarded_host</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
