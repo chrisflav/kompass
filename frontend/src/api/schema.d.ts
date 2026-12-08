@@ -2570,6 +2570,186 @@ export interface paths {
         patch: operations["finance_api_ledgers_update_ledger"];
         trace?: never;
     };
+    "/api/finance/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Role Assignments
+         * @description Who holds which section role, with dates (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_list_role_assignments"];
+        put?: never;
+        /**
+         * Create Role Assignment
+         * @description Assign a role (``add_roleassignment``).
+         */
+        post: operations["finance_api_rulesets_create_role_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/member-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role Member Options
+         * @description The members a role may be given to: the admin's member select.
+         *
+         *     For whoever may add or change an assignment, which is who saw that select.
+         */
+        get: operations["finance_api_rulesets_role_member_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Role Assignment
+         * @description One assignment (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_retrieve_role_assignment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Role Assignment
+         * @description Remove an assignment (``delete_roleassignment``).
+         */
+        delete: operations["finance_api_rulesets_delete_role_assignment"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Role Assignment
+         * @description Change an assignment (``change_roleassignment``).
+         */
+        patch: operations["finance_api_rulesets_update_role_assignment"];
+        trace?: never;
+    };
+    "/api/finance/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rulesets
+         * @description The stored versions of the section's rules.
+         */
+        get: operations["finance_api_rulesets_list_rulesets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ruleset Configuration
+         * @description The directory an import reads, which the admin's list named.
+         */
+        get: operations["finance_api_rulesets_ruleset_configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Ruleset
+         * @description Import from the configuration: what the container start runs.
+         *
+         *     An unchanged package hashes to the version that is already stored, so
+         *     importing it again changes nothing.
+         */
+        post: operations["finance_api_rulesets_import_ruleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Ruleset
+         * @description One stored version, read-only.
+         */
+        get: operations["finance_api_rulesets_retrieve_ruleset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dry Run
+         * @description Resolve a statement against this version, changing nothing.
+         *
+         *     The statement keeps its own version and its own payout; this is how a
+         *     rule change is tried against a real trip before anybody activates it.
+         */
+        get: operations["finance_api_rulesets_dry_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/email-addresses": {
         parameters: {
             query?: never;
@@ -8049,6 +8229,245 @@ export interface components {
         LedgerUpdate: {
             /** Name */
             name?: string | null;
+        };
+        /** RoleAssignmentOut */
+        RoleAssignmentOut: {
+            /** Id */
+            id: number;
+            /** Role */
+            role: string;
+            member: components["schemas"]["MemberRef"];
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** RoleAssignmentCreate */
+        RoleAssignmentCreate: {
+            /** Role */
+            role: string;
+            /** Member Id */
+            member_id: number;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * RoleAssignmentUpdate
+         * @description PATCH semantics: only the supplied fields are applied.
+         */
+        RoleAssignmentUpdate: {
+            /** Role */
+            role?: string | null;
+            /** Member Id */
+            member_id?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** RuleSetListOut */
+        RuleSetListOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+        };
+        /**
+         * RuleSetConfigurationOut
+         * @description Where the section's rules are imported from.
+         */
+        RuleSetConfigurationOut: {
+            /** Directory */
+            directory: string;
+            /** Exists */
+            exists: boolean;
+        };
+        /**
+         * RuleSetImportOut
+         * @description What an import stored, and whether it is the active version now.
+         *
+         *     ``problems`` are why it was stored as a draft instead.
+         */
+        RuleSetImportOut: {
+            ruleset: components["schemas"]["RuleSetListOut"];
+            /** Active */
+            active: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /**
+         * RuleSetOut
+         * @description A stored version as the admin's read-only page shows it.
+         *
+         *     The sources are not part of it, as they were not on that page.
+         */
+        RuleSetOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+            /** Context Version */
+            context_version: number;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /**
+             * Engine Version
+             * @default
+             */
+            engine_version: string;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+            /** Activated At */
+            activated_at?: string | null;
+            /** Retired At */
+            retired_at?: string | null;
+            supersedes?: components["schemas"]["RuleSetRef"] | null;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Manifest
+             * @default {}
+             */
+            manifest: {
+                [key: string]: unknown;
+            };
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /** RuleSetRef */
+        RuleSetRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Short Hash */
+            short_hash: string;
+        };
+        /**
+         * DryRunConstraintOut
+         * @description A signature the version would ask for, as the rules declared it.
+         */
+        DryRunConstraintOut: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Applicable */
+            applicable: boolean;
+            /** Required */
+            required: number;
+        };
+        /**
+         * DryRunOut
+         * @description What a version would make of a statement. Nothing of it is stored.
+         */
+        DryRunOut: {
+            /** Ruleset Id */
+            ruleset_id: number;
+            /** Statement Id */
+            statement_id: number;
+            /**
+             * Transfers
+             * @default []
+             */
+            transfers: components["schemas"]["TransferOut"][];
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs: components["schemas"]["InputDeclarationOut"][];
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["CheckOut"][];
+            /**
+             * Constraints
+             * @default []
+             */
+            constraints: components["schemas"]["DryRunConstraintOut"][];
         };
         /** EmailAddressBrief */
         EmailAddressBrief: {
@@ -14892,6 +15311,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerDetailOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_role_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_create_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_role_member_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_delete_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finance_api_rulesets_update_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_rulesets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetListOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_ruleset_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetConfigurationOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_import_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetImportOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_dry_run: {
+        parameters: {
+            query: {
+                statement_id: number;
+            };
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DryRunOut"];
                 };
             };
         };
