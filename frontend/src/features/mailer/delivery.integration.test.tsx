@@ -127,6 +127,64 @@ describe("mailer — Zustellstatus", () => {
     expect(posted).toBe(false);
   });
 
+  it("suspends an address by hand, from its record or by entering it", async () => {
+    useMe({ permissions: [...STATE_PERMS, "mailer.change_maildeliverystate"] });
+    statesReturn();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(api("/api/mailer/delivery-states/suspend"), async ({ request }) => {
+        const body = (await request.json()) as { email: string };
+        bodies.push(body);
+        return HttpResponse.json({ ...HEALTHY, email: body.email, suspended: true });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/delivery-states");
+    // A suspended record offers no "Sperren".
+    await user.click(await screen.findByText("gone@foo.com"));
+    let modal = within(document.querySelector(".modal") as HTMLElement);
+    expect(modal.queryByRole("button", { name: "Sperren" })).not.toBeInTheDocument();
+    await user.click(modal.getByRole("button", { name: /schließen/i }));
+
+    await user.click(screen.getByText("ok@foo.com"));
+    modal = within(document.querySelector(".modal") as HTMLElement);
+    await user.click(modal.getByRole("button", { name: "Sperren" }));
+    expect(await screen.findByText("Weiterleitung an ok@foo.com gesperrt.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Adresse sperren" }));
+    modal = within(document.querySelector(".modal") as HTMLElement);
+    await user.type(modal.getByLabelText(/E-Mail/), "new@foo.com");
+    await user.click(modal.getByRole("button", { name: "Sperren" }));
+    expect(await screen.findByText("Weiterleitung an new@foo.com gesperrt.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ email: "ok@foo.com" }, { email: "new@foo.com" }]);
+    expect(document.querySelector(".modal")).toBeNull();
+  });
+
+  it("reports a refused suspension", async () => {
+    useMe({ permissions: ["mailer.change_maildeliverystate"] });
+    statesReturn();
+    server.use(
+      http.post(api("/api/mailer/delivery-states/suspend"), () =>
+        HttpResponse.json({ detail: "Gerade nicht möglich." }, { status: 422 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/delivery-states");
+    await screen.findByText("gone@foo.com");
+    await user.click(screen.getByRole("button", { name: "Adresse sperren" }));
+    const modal = within(document.querySelector(".modal") as HTMLElement);
+    await user.type(modal.getByLabelText(/E-Mail/), "new@foo.com");
+    await user.click(modal.getByRole("button", { name: "Sperren" }));
+    expect(await screen.findByText("Gerade nicht möglich.")).toBeInTheDocument();
+  });
+
+  it("offers no manual suspension to viewers", async () => {
+    useMe({ permissions: STATE_PERMS });
+    statesReturn();
+    const { user } = renderRoute("/kompass/mailer/delivery-states");
+    await user.click(await screen.findByText("ok@foo.com"));
+    expect(screen.queryByRole("button", { name: "Sperren" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Adresse sperren" })).not.toBeInTheDocument();
+  });
+
   it("offers no selection without the permission", async () => {
     // An account that opened the page by its URL; the list itself would be refused.
     useMe({ permissions: [] });

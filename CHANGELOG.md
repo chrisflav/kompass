@@ -72,9 +72,27 @@ work. Numbers in parentheses are pull requests on
 - **`FRONTEND_OAUTH_REDIRECT_URIS` is now the whole list.** Redirect URIs of the frontend
   application that are not in it, added by hand under `/o/applications/` included, are removed
   at the next start of the `master` container.
+- **The compose files need `REDIS_PASSWORD` and no longer publish LMTP** (L12). redis now
+  requires a password, and `docker compose` refuses to start until `REDIS_PASSWORD` is set in a
+  `.env` file beside `docker-compose.yaml` (e.g. `echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' <
+  /dev/urandom | head -c 32)" > .env`). Kompass reads the same variable; where redis is started
+  some other way, set `[django] redis_password` (new) instead. redis and memcached moved to an
+  internal `backend` network and nginx and the SPA container to a `web` network of their own;
+  copy the new `networks` sections into an adapted compose file. Port 8024 of the `lmtp` service
+  is no longer published on `127.0.0.1`: an MTA on the host that delivered there has to join a
+  network with it instead, see "Reaching the router" in the mail routing docs.
+- **nginx workers run as the `nginx` user** (L13) instead of root. A `media` directory created
+  by hand on the host that is not readable for others now answers `403` for uploaded files; run
+  `chmod -R o+rX media`.
 
 ### Security
 
+- **Internal services** (L12): redis and memcached are reachable only from the Kompass containers,
+  on an internal network of the compose files, and redis requires a password: write access to
+  memcached meant code execution in the web workers, and to redis sending mail through queued
+  tasks. The LMTP port is no longer published on the host. The deployment docs describe the
+  networks and the equivalent `NetworkPolicy` for Kubernetes.
+- **nginx** (L13) no longer runs its worker processes as root.
 - **Startpage texts** (M8): the text of a post or section was rendered as a Django template with
   the visitor's request in its context, so anybody allowed to edit one could read the session
   cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an image URL.
@@ -179,6 +197,22 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Incoming mail** (follow-ups to #452):
+  - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
+    given up for that copy instead of being deferred until the MTA gives up. It does not count
+    against the address.
+  - The relay closing the connection (`421`, or after a number of messages per connection) gets
+    one new connection per message instead of deferring the remaining copies.
+  - A message to two addresses sharing a member, delivered in parallel, is no longer sent to that
+    member twice.
+  - Retries no longer count copies that had already been sent against the hourly limits.
+  - Delivery attempts (*Zustellprotokoll*) are deleted after
+    `[mail] delivery_attempt_retention_days` (default 90) by a nightly beat task created by the
+    migration. The table gets indexes on the local address and creation time.
+  - Addresses can be suspended by hand again in *Zustellstatus* ("Adresse sperren",
+    `POST /api/mailer/delivery-states/suspend`), as the admin allowed.
+- Sending a message reports `not_sent` or `partly_sent` correctly instead of always `sent`. A
+  message that was not sent keeps its attachments.
 - Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
   statement status label "Completed", the required statement short description, the help text of
   an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`

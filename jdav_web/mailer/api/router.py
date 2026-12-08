@@ -24,7 +24,9 @@ Django permissions. Their admin change lists opened with ``view`` or ``change``,
 so do the lists here (:func:`authorize_any`). The admin's ``reactivate`` action
 declared no ``allowed_permissions``, so it ran for anyone who could open the
 list; the API keeps that gate. Deleting a delivery state needs
-``delete_maildeliverystate``, as the admin's bulk delete did. Delivery attempts
+``delete_maildeliverystate``, as the admin's bulk delete did. Suspending an
+address by hand was done in the admin's change form (``change_...``), or its add
+form for an address without a record yet (``add_...`` as well). Delivery attempts
 are an audit trail and stay read-only.
 """
 
@@ -37,6 +39,7 @@ from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
 from contrib.permissions import scope_queryset
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -67,6 +70,7 @@ from .schemas import MessageOut
 from .schemas import MessageSubmitOut
 from .schemas import ReactivateIn
 from .schemas import ReactivateOut
+from .schemas import SuspendIn
 
 router = Router()
 
@@ -300,6 +304,28 @@ def reactivate_delivery_states(request, payload: ReactivateIn):
         suspended=False, hard_bounces=0, soft_bounces=0
     )
     return {"count": count}
+
+
+@router.post("/delivery-states/suspend", response=MailDeliveryStateOut)
+def suspend_delivery_state(request, payload: SuspendIn):
+    """Stop forwarding to an address by hand, as the admin's forms could.
+
+    Suspends the address's record, creating it if there is none yet (which
+    also takes ``mailer.add_maildeliverystate``). The bounce counters stay.
+    """
+    authorize(request, "mailer.change_maildeliverystate")
+    email = payload.email.strip()
+    try:
+        validate_email(email)
+    except ValidationError as error:
+        raise ValidationError({"email": error.messages}) from None
+    state = MailDeliveryState.objects.filter(email__iexact=email).first()
+    if state is None:
+        authorize(request, "mailer.add_maildeliverystate")
+        state = MailDeliveryState(email=email)
+    state.suspended = True
+    state.save()
+    return state
 
 
 @router.delete("/delivery-states/{state_id}", response={204: None})

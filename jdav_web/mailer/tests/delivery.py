@@ -30,7 +30,9 @@ Inhalt
 class ForwardTestCase(BasicMailerTestCase):
     def forward(self, raw=RAW, message_id="<msg-1@outside.example>"):
         with mock.patch("mailer.delivery.Relay.send") as send_raw:
-            deferred = forward(parse(raw), resolve("foobar"), "max@outside.example", message_id)
+            deferred = forward(
+                parse(raw), resolve("foobar"), "max@outside.example", message_id
+            ).deferred
         return deferred, send_raw
 
     def test_sends_one_copy_per_target(self):
@@ -70,7 +72,7 @@ class ForwardTestCase(BasicMailerTestCase):
         with mock.patch("mailer.delivery.Relay.send", side_effect=fail_for_paul):
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         self.assertEqual(deferred, ["paul@foo.com"])
 
         _deferred, send_raw = self.forward()
@@ -88,7 +90,7 @@ class ForwardTestCase(BasicMailerTestCase):
         with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         self.assertEqual(sorted(deferred), ["fritz@foo.com", "paul@foo.com"])
 
     def test_forwarded_copy_is_munged(self):
@@ -148,7 +150,7 @@ class RelayTestCase(BasicMailerTestCase):
             connection.connection.sendmail.side_effect = OSError("down")
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         self.assertEqual(len(deferred), 2)
         connection.close.assert_called_once()
 
@@ -157,7 +159,7 @@ class RelayTestCase(BasicMailerTestCase):
             get_connection.return_value.close.side_effect = SMTPServerDisconnected("gone")
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         self.assertEqual(deferred, [])
 
     def test_closing_an_unused_relay_does_nothing(self):
@@ -177,7 +179,7 @@ class RelayRefusalTestCase(BasicMailerTestCase):
         with mock.patch("mailer.delivery.Relay.send", side_effect=send) as relay_send:
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         return deferred, relay_send
 
     @staticmethod
@@ -214,21 +216,24 @@ class RelayRefusalTestCase(BasicMailerTestCase):
 
     @override_settings(MAIL_HARD_BOUNCE_LIMIT=3)
     def test_repeated_rate_limiting_never_suspends(self):
+        def rate_limited(envelope_from, recipient, payload):
+            raise SMTPRecipientsRefused({recipient: (451, b"4.7.1 rate limited")})
+
         for number in range(5):
-            with mock.patch(
-                "mailer.delivery.Relay.send",
-                side_effect=SMTPRecipientsRefused({"x": (451, b"4.7.1 rate limited")}),
-            ):
-                forward(
+            with mock.patch("mailer.delivery.Relay.send", side_effect=rate_limited) as send:
+                deferred = forward(
                     parse(RAW), resolve("foobar"), "max@outside.example", "<m{}@x>".format(number)
-                )
-        self.assertFalse(MailDeliveryState.objects.filter(suspended=True).exists())
+                ).deferred
+            # the refusal names the recipient, so it is the 451 that was read
+            self.assertEqual(sorted(deferred), ["fritz@foo.com", "paul@foo.com"])
+            self.assertEqual(send.call_count, 2)
+        self.assertFalse(MailDeliveryState.objects.exists())
 
     def test_service_closing_stops_the_remaining_copies(self):
-        """421 means the relay is going away; the rest wait for the retry."""
+        """421 means the relay is going away; after one new connection the rest wait."""
         deferred, send = self.refuse(self.refused(421, b"4.7.0 too many messages"))
         self.assertEqual(sorted(deferred), ["fritz@foo.com", "paul@foo.com"])
-        self.assertEqual(send.call_count, 1)
+        self.assertEqual(send.call_count, 2)
         self.assertFalse(MailDeliveryState.objects.exists())
 
     def test_sender_refusal_is_deferred_not_bounced(self):
@@ -239,16 +244,34 @@ class RelayRefusalTestCase(BasicMailerTestCase):
         self.assertFalse(MailDeliveryState.objects.exists())
         self.assertFalse(DeliveryAttempt.objects.filter(bounced_at__isnull=False).exists())
 
-    def test_data_error_is_deferred_not_bounced(self):
+    def test_permanent_data_error_gives_up_the_copy_without_a_bounce(self):
+        """#662: deferring it would only repeat the refusal until the MTA gives up."""
         deferred, send = self.refuse(SMTPDataError(552, b"5.3.4 message too large"))
-        self.assertEqual(sorted(deferred), ["fritz@foo.com", "paul@foo.com"])
+        self.assertEqual(deferred, [])
         self.assertEqual(send.call_count, 2)
         self.assertFalse(MailDeliveryState.objects.exists())
+        self.assertEqual(
+            set(DeliveryAttempt.objects.values_list("bounce_status", flat=True)), {"5.3.4"}
+        )
+        # handled: a retry does not send it again
+        _deferred, retry = self.refuse(SMTPDataError(552, b"5.3.4 message too large"))
+        self.assertEqual(retry.call_count, 0)
+
+    def test_temporary_data_error_is_deferred(self):
+        deferred, send = self.refuse(SMTPDataError(451, b"4.3.0 try later"))
+        self.assertEqual(sorted(deferred), ["fritz@foo.com", "paul@foo.com"])
+        self.assertEqual(send.call_count, 2)
+        self.assertFalse(DeliveryAttempt.objects.filter(bounced_at__isnull=False).exists())
 
     def test_data_error_421_stops_the_remaining_copies(self):
         deferred, send = self.refuse(SMTPDataError(421, b"4.4.2 closing"))
         self.assertEqual(len(deferred), 2)
-        self.assertEqual(send.call_count, 1)
+        self.assertEqual(send.call_count, 2)
+
+    def test_sender_refusal_421_gets_one_new_connection(self):
+        deferred, send = self.refuse(SMTPSenderRefused(421, b"4.7.0 closing", "bounce@x"))
+        self.assertEqual(len(deferred), 2)
+        self.assertEqual(send.call_count, 2)
 
     def test_connection_failure_is_still_a_deferral(self):
         deferred, send = self.refuse(OSError("connection reset"))
@@ -266,7 +289,7 @@ class RelayRefusalTestCase(BasicMailerTestCase):
         with mock.patch("mailer.delivery.Relay.send") as retry:
             deferred = forward(
                 parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
-            )
+            ).deferred
         self.assertEqual(deferred, [])
         self.assertEqual([call.args[1] for call in retry.call_args_list], ["fritz@foo.com"])
 
@@ -294,3 +317,96 @@ class DuplicateWindowTestCase(BasicMailerTestCase):
         self.deliver()
         DeliveryAttempt.objects.update(sent_at=timezone.now() - timedelta(days=6))
         self.assertEqual(self.deliver().call_count, 0)
+
+
+class ReconnectTestCase(BasicMailerTestCase):
+    """#662: relays close the connection after some messages; one new one is tried."""
+
+    def forward(self, side_effect):
+        with mock.patch("mailer.delivery.get_connection") as get_connection:
+            connection = get_connection.return_value
+            connection.connection.sendmail.side_effect = side_effect
+            outcome = forward(
+                parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
+            )
+        return outcome, get_connection, connection
+
+    def test_disconnect_is_followed_by_a_new_connection(self):
+        outcome, get_connection, connection = self.forward(
+            [None, SMTPServerDisconnected("please run connect() first"), None]
+        )
+        self.assertEqual(outcome.deferred, [])
+        self.assertEqual(outcome.sent, 2)
+        self.assertEqual(get_connection.call_count, 2)
+        self.assertEqual(connection.connection.sendmail.call_count, 3)
+        self.assertTrue(all(a.sent_at for a in DeliveryAttempt.objects.all()))
+
+    def test_421_is_followed_by_a_new_connection(self):
+        outcome, get_connection, _connection = self.forward(
+            [
+                SMTPRecipientsRefused({"fritz@foo.com": (421, b"4.7.0 too many messages")}),
+                None,
+                None,
+            ]
+        )
+        self.assertEqual(outcome.deferred, [])
+        self.assertEqual(get_connection.call_count, 2)
+
+    def test_only_one_new_connection_per_message(self):
+        gone = SMTPServerDisconnected("gone")
+        outcome, get_connection, _connection = self.forward([gone, None, gone])
+        self.assertEqual(outcome.sent, 1)
+        self.assertEqual(outcome.deferred, ["paul@foo.com"])
+        self.assertEqual(get_connection.call_count, 2)
+
+    def test_failing_again_defers_the_rest(self):
+        gone = SMTPServerDisconnected("gone")
+        outcome, get_connection, connection = self.forward([gone, gone])
+        self.assertEqual(sorted(outcome.deferred), ["fritz@foo.com", "paul@foo.com"])
+        self.assertEqual(outcome.sent, 0)
+        self.assertEqual(connection.connection.sendmail.call_count, 2)
+        self.assertFalse(DeliveryAttempt.objects.filter(sent_at__isnull=False).exists())
+
+
+class ConcurrentDeliveryTestCase(BasicMailerTestCase):
+    """#662: two addresses sharing a target may receive the same message at once."""
+
+    def test_copy_sent_by_a_concurrent_transaction_is_not_sent_again(self):
+        stale = DeliveryAttempt.objects.create(
+            token="tok",
+            message_id="<msg-1@outside.example>",
+            address="other@club.example",
+            recipient="paul@foo.com",
+        )
+        # The other transaction sends and records the copy after this one
+        # read the row, but before it got to send.
+        DeliveryAttempt.objects.filter(pk=stale.pk).update(sent_at=timezone.now())
+
+        def attempt_for(message_id, recipient, route, envelope_from, subject):
+            if recipient == "paul@foo.com":
+                return stale
+            return DeliveryAttempt.objects.create(
+                token="tok2", message_id=message_id, address=route.address, recipient=recipient
+            )
+
+        with (
+            mock.patch("mailer.delivery._attempt_for", side_effect=attempt_for),
+            mock.patch("mailer.delivery.Relay.send") as send,
+        ):
+            outcome = forward(
+                parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
+            )
+        self.assertEqual([call.args[1] for call in send.call_args_list], ["fritz@foo.com"])
+        self.assertEqual(outcome.sent, 1)
+        self.assertEqual(outcome.deferred, [])
+
+    def test_the_row_is_locked_while_the_copy_is_sent(self):
+        with mock.patch(
+            "mailer.delivery.DeliveryAttempt.objects.select_for_update",
+            wraps=DeliveryAttempt.objects.select_for_update,
+        ) as select_for_update:
+            with mock.patch("mailer.delivery.Relay.send"):
+                forward(
+                    parse(RAW), resolve("foobar"), "max@outside.example", "<msg-1@outside.example>"
+                )
+        self.assertEqual(select_for_update.call_count, 2)

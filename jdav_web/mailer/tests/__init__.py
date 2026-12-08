@@ -14,4 +14,5 @@ from .models import *
 from .munge import *
 from .routing import *
 from .rules import *
+from .tasks import *
 from .views import *

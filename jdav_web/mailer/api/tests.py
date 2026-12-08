@@ -1112,6 +1112,50 @@ class DeliveryApiTestCase(TestCase):
         self.suspended.refresh_from_db()
         self.assertTrue(self.suspended.suspended)
 
+    def suspend(self, user, email):
+        return self.client.post(
+            "/api/mailer/delivery-states/suspend",
+            data={"email": email},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def test_suspend_an_address_with_a_record(self):
+        """#662: the admin's change form could suspend an address by hand."""
+        user = grant(self.other_user, "change_maildeliverystate")
+        r = self.suspend(user, " OK@foo.com ")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["suspended"])
+        self.healthy.refresh_from_db()
+        self.assertTrue(self.healthy.suspended)
+        self.assertEqual(MailDeliveryState.objects.count(), 2)
+
+    def test_suspend_a_new_address_needs_add(self):
+        changer = grant(self.other_user, "change_maildeliverystate")
+        r = self.suspend(changer, "new@foo.com")
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(MailDeliveryState.objects.filter(email="new@foo.com").exists())
+
+        adder, _member = make_member_user("adder")
+        adder = grant(adder, "change_maildeliverystate", "add_maildeliverystate")
+        r = self.suspend(adder, "new@foo.com")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(MailDeliveryState.objects.get(email="new@foo.com").suspended)
+        self.assertEqual(MailDeliveryState.suspended_addresses(["new@foo.com"]), {"new@foo.com"})
+
+    def test_suspend_refuses_an_invalid_address(self):
+        user = grant(self.other_user, "change_maildeliverystate", "add_maildeliverystate")
+        r = self.suspend(user, "not an address")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("email", r.json()["errors"])
+
+    def test_suspend_refused_without_permission(self):
+        viewer = grant(self.other_user, "view_maildeliverystate")
+        r = self.suspend(viewer, "ok@foo.com")
+        self.assertEqual(r.status_code, 403)
+        self.healthy.refresh_from_db()
+        self.assertFalse(self.healthy.suspended)
+
     def test_delete_delivery_state(self):
         url = "/api/mailer/delivery-states/{}".format(self.suspended.pk)
         viewer = grant(self.other_user, "view_maildeliverystate", "change_maildeliverystate")

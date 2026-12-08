@@ -84,6 +84,11 @@ frontend_base_url = ''
 media_root = '/var/www/jdav_web/media'
 static_root = '/var/www/jdav_web/static'
 broker_url = 'redis://redis:6379/0'
+# The password redis is started with. The compose files pass REDIS_PASSWORD from
+# their `.env` file to redis and to Kompass, so set it here only where redis is
+# started some other way. It overrides that environment variable.
+# redis_password = ''
+# memcached has no authentication: keep it on a network only Kompass reaches.
 memcached_url = 'cache:11211'
 # How many proxies in front of Django append to X-Forwarded-For, i.e. how far
 # from its end the client's address is read for the rate limits. The shipped
