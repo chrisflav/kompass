@@ -61,6 +61,7 @@ from jdav_web.settings import as_bool
 from jdav_web.settings import as_int
 from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
+from jdav_web.settings import with_password
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
 from jdav_web.views import media_access
@@ -159,6 +160,28 @@ class AsIntTestCase(TestCase):
             with self.subTest(value=value):
                 with self.assertRaisesMessage(ImproperlyConfigured, "`n` must be a whole number"):
                     as_int(value, "`n`")
+
+
+class WithPasswordTestCase(TestCase):
+    def test_no_password_leaves_the_url_alone(self):
+        self.assertEqual(with_password("redis://redis:6379/0", ""), "redis://redis:6379/0")
+
+    def test_the_password_is_put_into_the_url(self):
+        self.assertEqual(
+            with_password("redis://redis:6379/0", "geheim"), "redis://:geheim@redis:6379/0"
+        )
+
+    def test_a_user_is_kept_and_a_password_replaced(self):
+        self.assertEqual(
+            with_password("redis://kompass:alt@redis:6379/0", "neu"),
+            "redis://kompass:neu@redis:6379/0",
+        )
+
+    def test_any_character_is_quoted(self):
+        self.assertEqual(
+            with_password("redis://redis:6379/0", "a@b/c:d"),
+            "redis://:a%40b%2Fc%3Ad@redis:6379/0",
+        )
 
 
 class CheckDeploymentTestCase(TestCase):

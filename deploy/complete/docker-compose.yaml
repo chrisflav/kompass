@@ -5,7 +5,11 @@ x-kompass:
     environment:
       - DJANGO_SETTINGS_MODULE=jdav_web.settings
       - KOMPASS_CONFIG_DIR_PATH=/app/config/
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
     restart: on-failure
+    networks:
+      - default
+      - backend
     depends_on:
       - db
       - redis
@@ -29,6 +33,8 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
         ports:
           - "127.0.0.1:3000:80"
+        networks:
+          - web
         depends_on:
           - master
 
@@ -58,6 +64,8 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
         ports:
           - "127.0.0.1:3001:80"
+        networks:
+          - web
         depends_on:
           - spa_master
 
@@ -65,14 +73,28 @@ services:
         restart: on-failure
         image: mariadb:latest
         env_file: docker.env
+        networks:
+          - backend
 
+    # memcached has no authentication, and Django unpickles what it reads from
+    # it: write access means code execution in the web workers. So it is on the
+    # `backend` network only, which nothing but the Kompass containers joins.
     cache:
         restart: on-failure
         image: memcached:alpine
+        networks:
+          - backend
 
+    # Reachable only on the `backend` network, and only with the password.
+    # Anyone who can write to redis can queue tasks, mail sending included.
     redis:
         restart: on-failure
         image: redis:6-alpine
+        environment:
+          - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
+        command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+        networks:
+          - backend
 
     celery_worker:
         <<: *kompass
@@ -85,14 +107,14 @@ services:
 
     # Receives incoming mail from the MTA over LMTP and forwards it to the
     # targets configured in kompass. The MTA reaches this on port 8024; when it
-    # runs in another compose project, attach that project's network here.
+    # runs in another compose project, attach that project's network here (see
+    # the mail routing docs). Never publish the port: whatever reaches it can
+    # have mail sent under the section's name.
     lmtp:
         <<: *kompass
         entrypoint: /app/docker/production/entrypoint-lmtp.sh
         volumes:
           - ./config:/app/config:ro
-        ports:
-          - "127.0.0.1:8024:8024"
 
     celery_beat:
         <<: *kompass
@@ -104,3 +126,12 @@ volumes:
   uwsgi_data:
   uwsgi_spa_data:
   web_static:
+
+networks:
+  # The Kompass containers, with access to the outside (the mail relay).
+  default:
+  # Only for publishing the ports of nginx and the SPA container.
+  web:
+  # redis, memcached and the database: reachable from the Kompass containers only.
+  backend:
+    internal: true
