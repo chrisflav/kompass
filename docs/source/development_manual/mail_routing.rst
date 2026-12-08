@@ -136,7 +136,10 @@ Messages to such an address that say they were sent automatically, with an
 ``Auto-Submitted`` header other than ``no`` (:rfc:`3834`) or a ``Precedence``
 of ``bulk``, ``junk`` or ``list``, are accepted and dropped. Otherwise one
 member's out of office reply would reach every other member, whose own
-replies would answer it in turn. Personal addresses still get them.
+replies would answer it in turn. Personal addresses still get them. A copy one
+of our own lists forwarded (``Precedence: list`` with a ``List-Id`` in our
+domain) is not taken for one, so a list may have another list among its
+targets.
 
 Out of office replies to a forwarded copy are addressed to its envelope
 sender, the bounce address. Only delivery status notifications

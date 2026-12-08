@@ -191,6 +191,22 @@ class DeliverTestCase(BasicMailerTestCase):
                 self.assertEqual(send_raw.call_count, 0)
         self.assertFalse(DeliveryAttempt.objects.exists())
 
+    def test_copy_of_another_of_our_lists_is_forwarded(self):
+        """A list member may be another of our lists; our own list headers are no auto reply."""
+        raw = RAW.replace(
+            b"Subject:", b"List-Id: <vorstand.club.example>\nPrecedence: list\nSubject:"
+        )
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+        # a foreign list's Precedence: list is still dropped
+        reply, send_raw = self.deliver(
+            raw.replace(b"club.example>", b"other.example>").replace(b"msg-1", b"msg-2")
+        )
+        self.assertIn("dropped", reply)
+
     def test_auto_submitted_no_is_forwarded(self):
         reply, send_raw = self.deliver(RAW.replace(b"Subject:", b"Auto-Submitted: no\nSubject:"))
         self.assertTrue(reply.startswith("250"), reply)

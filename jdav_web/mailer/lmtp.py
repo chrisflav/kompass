@@ -140,7 +140,7 @@ def _deliver(address, envelope_from, content):
         return DROPPED
 
     if target.kind == routing.LIST:
-        automatic, why = munging.is_auto_submitted(message)
+        automatic, why = munging.is_auto_submitted(message, own_domain=settings.DOMAIN)
         if automatic:
             # An out of office reply to a list would reach every member, and
             # their own auto replies would answer it in turn.

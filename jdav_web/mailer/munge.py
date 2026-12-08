@@ -148,16 +148,22 @@ def munge(message, list_address, display_suffix, loop_token=None, is_list=False)
     return message
 
 
-def is_auto_submitted(message):
+def is_auto_submitted(message, own_domain=""):
     """Detect a message no person wrote: an auto reply, a report or bulk mail.
 
     ``Auto-Submitted`` other than ``no`` (RFC 3834) or a ``Precedence`` of
-    ``bulk``, ``junk`` or ``list``. Returns ``(automatic, reason)``.
+    ``bulk``, ``junk`` or ``list``. ``Precedence: list`` is what :func:`munge`
+    adds itself, so it does not count on a message with a ``List-Id`` in
+    ``own_domain``: one of our lists has a member that is another of our lists.
+    Returns ``(automatic, reason)``.
     """
     auto_submitted = str(message.get("Auto-Submitted", "")).split(";")[0].strip().lower()
     if auto_submitted and auto_submitted != "no":
         return True, "Auto-Submitted: {}".format(auto_submitted)
     precedence = str(message.get("Precedence", "")).strip().lower()
+    list_id = str(message.get("List-Id", "")).strip().lower()
+    if precedence == "list" and own_domain and list_id.endswith(".{}>".format(own_domain.lower())):
+        return False, ""
     if precedence in AUTOMATIC_PRECEDENCE:
         return True, "Precedence: {}".format(precedence)
     return False, ""
