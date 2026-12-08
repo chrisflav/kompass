@@ -70,7 +70,7 @@ class SeedBenchmarkTestCase(TestCase):
             self.assertNotIn("/api/startpage/faqs/", out.getvalue())
             with open(first, encoding="utf-8") as f:
                 before = json.load(f)
-            self.assertEqual(before["database"], "sqlite")
+            self.assertEqual(before["database"], api.database_label())
             routes = {(r["method"], r["path"]) for r in before["results"]}
             self.assertIn(("POST", "/api/finance/bills"), routes)
             self.assertTrue(all(r["status"] == 200 for r in before["results"]), before)
@@ -105,6 +105,8 @@ class SeedBenchmarkTestCase(TestCase):
         fake.cursor.return_value.__enter__.return_value.fetchone.return_value = ["10.11"]
         with mock.patch.object(api, "connection", fake):
             self.assertEqual(api.database_label(), "MySQL/MariaDB 10.11")
+        with mock.patch.object(api, "connection", mock.MagicMock(vendor="sqlite")):
+            self.assertEqual(api.database_label(), "sqlite")
 
     def test_percentile(self):
         self.assertEqual(api._percentile([5, 1, 3], 0.95), 5)
