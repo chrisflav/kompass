@@ -31,10 +31,10 @@ from schwifty import IBAN
 from utils import normalize_name
 from utils import RestrictedFileField
 
-from .activity import ActivityCategory
 from .base import is_blank_key
 from .base import Person
 from .excursion import Freizeit
+from .excursion import skills_of
 from .group import Group
 from .waiting_list import MemberWaitingList
 
@@ -380,16 +380,8 @@ class Member(Person):
     get_group.short_description = _("Group")
 
     def get_skills(self):
-        # get skills by summing up all the activities taken part in, fetching
-        # every (activity, difficulty) pair of past excursions in one query
-        points = {}
-        past = Freizeit.objects.filter(membersonlist__member=self, date__lt=timezone.now())
-        for kind_id, difficulty in past.values_list("activity", "difficulty"):
-            points[kind_id] = points.get(kind_id, 0) + difficulty * 3
-        skills = {}
-        for kind in ActivityCategory.objects.all():
-            skills[kind.name] = points.get(kind.pk, 0)
-        return skills
+        # get skills by summing up all the activities taken part in
+        return skills_of([self])[self.pk]
 
     def get_activities(self):
         # get activity overview
@@ -551,7 +543,7 @@ class Member(Person):
         else:
             raise ValueError(name)
 
-    def member_acl_q(self, action):
+    def member_acl_q(self, action, unconfirmed=False):
         """A ``Q`` on ``Member`` matching the members ``self`` may ``action``.
 
         ``action`` is ``"list"`` or ``"view"``. The same members
@@ -559,22 +551,31 @@ class Member(Person):
         the members of groups named in ``self.permissions``, and those named in
         the permissions of a group ``self`` belongs to. Each source is a
         subquery, so filtering costs one query whatever the number of groups.
+
+        The sources read ``Member.objects``, i.e. confirmed members. That is
+        what :meth:`may_view` does for the members named directly (it reads
+        them through the default manager too), but not for the members of a
+        group: it asks for the given member's own groups, confirmed or not.
+        ``unconfirmed`` follows it there as well, so that filtering
+        ``Member._base_manager`` with it accepts exactly the members
+        :meth:`may_view` (or :meth:`may_list`) does.
         """
         able = "{}able_by".format(action)
         by_group = "group_members_{}able_by".format(action)
+        group_members = Member._base_manager if unconfirmed else Member.objects
         sources = [
             # self.permissions.<action>_members
-            {"{}__member".format(able): self},
+            (Member.objects, {"{}__member".format(able): self}),
             # members of self.permissions.<action>_groups
-            {"group__{}__member".format(able): self},
+            (group_members, {"group__{}__member".format(able): self}),
             # <own group>.permissions.<action>_members
-            {"{}__group__member".format(by_group): self},
+            (Member.objects, {"{}__group__member".format(by_group): self}),
             # members of <own group>.permissions.<action>_groups
-            {"group__{}__group__member".format(by_group): self},
+            (group_members, {"group__{}__group__member".format(by_group): self}),
         ]
         q = Q(pk=self.pk)
-        for lookup in sources:
-            q |= Q(pk__in=Member.objects.filter(**lookup).values("pk"))
+        for manager, lookup in sources:
+            q |= Q(pk__in=manager.filter(**lookup).values("pk"))
         return q
 
     def filter_members_by_permissions(self, queryset, annotate=False):

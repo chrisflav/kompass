@@ -240,6 +240,27 @@ FINDER = StoredSourcesFinder()
 #: is nothing.
 _LOAD_LOCK = threading.RLock()
 
+#: The rulesets :func:`load` has checked and loaded in this process, by the
+#: :func:`source_hash` of their whole source closure, oldest first.
+#:
+#: A statement's ruleset is loaded every time the statement is evaluated, and
+#: a draft is evaluated on every save and every read of a figure. Each of those
+#: loads hashed the closure, walked the whitelist over every file and asked the
+#: import system for the package again, to get back the very object the last
+#: load returned. Remembering it is safe because of what the key is: the hash
+#: of every path and every byte of the closure, so a hit is a closure whose
+#: exact text has already passed the whitelist and loaded in this process, and
+#: one byte of difference is a miss that is checked from scratch. Only a load
+#: that checked is remembered, and only once it has succeeded: a refusal or a
+#: failure is raised again on every load, and ``check=False`` neither reads nor
+#: writes this.
+_LOADED: dict[str, Ruleset] = {}
+
+#: How many versions :data:`_LOADED` holds. A section has a handful of
+#: versions and a process sees those; this only bounds a process that is
+#: handed many (an import of one draft after another).
+LOADED_MAX = 64
+
 
 def _install() -> None:
     if FINDER not in sys.meta_path:
@@ -265,14 +286,22 @@ def load(sources: Mapping[str, str], *, check: bool = True) -> Ruleset:
     and the admin's dry run would happily run it. ``check=False`` exists for
     the engine's own tests, which construct sources this check would refuse on
     purpose.
+
+    "Every load" means every load of a text this process has not already
+    checked and loaded: the answer depends on nothing but the text, so a
+    closure whose hash is in :data:`_LOADED` returns what its first load did.
     """
     if "__init__.py" not in sources:
         raise RulesetInvalid("a ruleset package needs an __init__.py")
+    digest = source_hash(sources)
     if check:
+        loaded = _LOADED.get(digest)
+        if loaded is not None:
+            return loaded
         problems = check_sources(sources)
         if problems:
             raise RulesetRejected(problems)
-    package = package_name(sources)
+    package = f"{PACKAGE_PREFIX}{digest[:12]}"
     with _LOAD_LOCK:
         FINDER.register(package, sources)
         _install()
@@ -310,7 +339,12 @@ def load(sources: Mapping[str, str], *, check: bool = True) -> Ruleset:
             # `context_version` queried got its cursor handed to it one line
             # after the guard lifted — and stashed it for `transfers`, where
             # a raw driver cursor goes past the execute wrapper.
-            return as_ruleset(module)
+            ruleset = as_ruleset(module)
+        if check:
+            _LOADED[digest] = ruleset
+            while len(_LOADED) > LOADED_MAX:
+                del _LOADED[next(iter(_LOADED))]
+        return ruleset
 
 
 def as_ruleset(module: ModuleType) -> Ruleset:

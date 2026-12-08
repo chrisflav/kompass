@@ -543,7 +543,7 @@ def confirm_statement(request, statement_id: int, send: bool = False):
     if not statement.confirm(member, user=request.user):
         # The signature is in and the rules ask for more, as with ``/approve``:
         # a 200 with ``confirmed`` still false, and nothing is mailed yet.
-        out = StatementConfirmOut.from_orm(statement)
+        out = StatementConfirmOut.from_orm(_statement_response(statement))
         out.message = _(
             "Your signature on %(name)s is recorded. It is paid out once "
             "the remaining signatures are in."

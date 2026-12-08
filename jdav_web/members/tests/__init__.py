@@ -30,3 +30,4 @@ from .mail_links import *
 from .key_hardening import *
 from .permission_queries import *
 from .excel_queries import *
+from .document_authorisation import *

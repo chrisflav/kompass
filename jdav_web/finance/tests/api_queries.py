@@ -2,6 +2,7 @@
 
 import datetime
 import json
+from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -321,6 +322,76 @@ class StatementWriteQueryCountTestCase(QueryCountMixin, TestCase):
             rejected, body = self.count("POST", reject)
             self.assertFalse(body["submitted"])
             return submitted + rejected, body
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["total"], float(Statement.objects.get().total))
+
+    def test_create(self):
+        url = "/api/finance/statements"
+        body = {"short_description": "Neu", "excursion_id": None}
+        self.office.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="finance", codename="add_global_statement"
+            )
+        )
+        self.office = User.objects.get(pk=self.office.pk)
+
+        def measure():
+            queries, response = self.count("POST", url, body)
+            Statement.objects.get(pk=response["id"]).delete()
+            return queries, response
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["short_description"], "Neu")
+
+    def test_processing(self):
+        """Every step of paying a statement out, and back."""
+        base = "/api/finance/statements/{}/".format(self.statement.pk)
+        steps = (
+            "submit",
+            "generate-transactions",
+            "reduce-transactions",
+            "confirm",
+            "unconfirm",
+            "reject",
+        )
+        ledger = Ledger.objects.create(name="Kasse")
+
+        def measure():
+            total = 0
+            for step in steps:
+                if step == "confirm":
+                    # What the finance office books them on before paying out.
+                    Transaction.objects.filter(statement=self.statement).update(ledger=ledger)
+                queries, body = self.count("POST", base + step)
+                total += queries
+            # Back to the draft it was, for the next measurement.
+            Transaction.objects.filter(statement=self.statement).delete()
+            return total, body
+
+        body = self.assertConstant(measure)
+        self.assertFalse(body["submitted"])
+        self.assertEqual(body["total"], float(Statement.objects.get().total))
+
+    def test_confirm_waiting_for_a_second_signature(self):
+        """The ``200`` that records one signature of two answers with the statement too."""
+        submit = "/api/finance/statements/{}/submit".format(self.statement.pk)
+        generate = "/api/finance/statements/{}/generate-transactions".format(self.statement.pk)
+        confirm = "/api/finance/statements/{}/confirm".format(self.statement.pk)
+        reject = "/api/finance/statements/{}/reject".format(self.statement.pk)
+
+        ledger = Ledger.objects.create(name="Kasse")
+
+        def measure():
+            self.count("POST", submit)
+            self.count("POST", generate)
+            Transaction.objects.filter(statement=self.statement).update(ledger=ledger)
+            with patch.object(Statement, "confirm", return_value=False):
+                queries, body = self.count("POST", confirm)
+            self.assertFalse(body["confirmed"])
+            self.count("POST", reject)
+            Transaction.objects.filter(statement=self.statement).delete()
+            return queries, body
 
         body = self.assertConstant(measure)
         self.assertEqual(body["total"], float(Statement.objects.get().total))
