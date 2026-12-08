@@ -29,15 +29,42 @@ work. Numbers in parentheses are pull requests on
 - **Development and test configurations need `deployed = false`.** A local
   `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
   `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
+- **OIDC logins are matched by `sub`; existing accounts must be linked** (M11). Kompass stores the
+  provider's `sub` claim per account and no longer finds accounts by the username claim. The
+  first login of an account that existed before is refused (logged as `failed to get or create
+  user`) until it is linked: run `manage.py link_oidc_account <username> <sub>` for it, or, where
+  users cannot choose the username claim at the provider, set `[oidc] link_existing_by_username
+  = true` (new, default `false`) until everybody has signed in once. See "Matching logins to
+  accounts" in the authentication docs.
+- **OIDC logins now also remove Kompass access and superuser status.** `is_staff` and
+  `is_superuser` are set on each login to whether the `groups` claim contains `group_staff` and
+  `group_superuser`. Accounts given these flags by hand lose them at their next OIDC login; add
+  them to the groups at the provider instead.
+- **Django 5.2 needs PostgreSQL 14 or later.** Kompass now runs on Django 5.2 LTS instead of 5.1.
+  A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
+  enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
+  `utf8` (`utf8mb3`); set `charset` in `[database.options]` to keep the old one.
+- **Startpage texts are no longer Django templates.** The text of a startpage post or section is
+  rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
+  `{% static … %}`) used to be evaluated and is now shown as written. Replace such uses with
+  plain URLs before upgrading; see "Startpage texts" in the deployment docs.
 
 ### Security
 
+- **Startpage texts** (M8): the text of a post or section was rendered as a Django template with
+  the visitor's request in its context, so anybody allowed to edit one could read the session
+  cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an image URL.
+  The text is now rendered as markdown only.
 - A deployment (`deployed = true`) marks its session and CSRF cookies `Secure` and sends
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
   nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
   `false`). See the deployment docs.
+- With OIDC, a user who could choose the username claim at the provider could sign in as the
+  Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
+  did not take the access away. Logins are now matched by `sub`, and the flags follow the groups
+  on each login.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
 - The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and those
@@ -62,6 +89,20 @@ work. Numbers in parentheses are pull requests on
   stays), refresh tokens whose access token was revoked included.
 - Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`); a migration
   creates the periodic task `logindata: clear expired tokens`.
+- Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
+  5.2.20 (LTS, supported until April 2028).
+- **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
+  `4xx` replies (rate limiting), refused envelope senders and refused message content are
+  deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
+  suspended. Suspended addresses are reactivated in the frontend (*Zustellstatus*) or with
+  `POST /api/mailer/delivery-states/reactivate`.
+- **Incoming mail amplification:** messages to an address with more than one target are limited to
+  `[mail] max_list_message_size` (default 10 MiB, `552` above it). Forwarded copies are counted per
+  envelope sender (`sender_copies_per_hour`, default 1000) and per address
+  (`address_copies_per_hour`, default 2000) per hour; mail beyond that is deferred with `450` and
+  delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
+  the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
+  routing docs.
 
 ## 2.1.0
 

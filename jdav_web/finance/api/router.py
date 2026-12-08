@@ -14,7 +14,8 @@ Permission model reuse:
   statement, so bills are authorized through the statement's object permissions —
   reusing the same predicates rather than inventing new ones.
 * ``Transaction`` is a plain model gated by the standard ``view_transaction``
-  permission and is strictly read-only (mirroring ``TransactionAdmin``).
+  permission. ``TransactionAdmin`` is read-only; transactions are only changed
+  through the inline on a submitted statement (see ``finance.api.inlines``).
 """
 
 from contrib.api.perms import authorize
@@ -48,6 +49,7 @@ from ninja import Schema
 from ninja.files import UploadedFile
 
 from .approval import approval_payload
+from .inlines import authorize_transaction_inline
 from .schemas import ApprovalCreate
 from .schemas import ApprovalOverride
 from .schemas import BillBrief
@@ -646,7 +648,7 @@ def delete_bill(request, bill_id: int):
     return 204, None
 
 
-# --- transactions (read-only) ---------------------------------------------
+# --- transactions --------------------------------------------------------
 
 
 @router.get("/transactions", response=list[TransactionBrief])
@@ -713,6 +715,19 @@ def update_transaction(request, transaction_id: int, payload: TransactionInlineU
     partial_clean(transaction, changed)
     transaction.save()
     return transaction
+
+
+@router.delete("/transactions/{transaction_id}", response={204: None})
+def delete_transaction(request, transaction_id: int):
+    """Delete one transaction of a submitted, unconfirmed statement.
+
+    The inline's delete checkbox; gated like it (see
+    ``finance.api.inlines.authorize_transaction_inline``).
+    """
+    transaction = get_object_or_404(Transaction, pk=transaction_id)
+    authorize_transaction_inline(request, transaction.statement, "finance.delete_transaction")
+    transaction.delete()
+    return 204, None
 
 
 # --- the form, the preflight and the signatures ---------------------------

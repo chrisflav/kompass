@@ -21,7 +21,7 @@ from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
 from mailer.mailutils import get_invite_as_user_key
-from mailer.mailutils import prepend_base_url
+from mailer.mailutils import kompass_link
 from mailer.mailutils import send as send_mail
 from members.rules import may_change
 from members.rules import may_delete
@@ -440,8 +440,10 @@ class Member(Person):
         # notify jugendleiters of group of registration
         jls = [jl for group in self.group.all() for jl in group.leiters.all()]
         for jl in jls:
-            link = prepend_base_url(
-                reverse("admin:members_memberunconfirmedproxy_change", args=[str(self.id)])
+            link = kompass_link(
+                "/registrations/{}".format(self.pk),
+                "admin:members_memberunconfirmedproxy_change",
+                self.pk,
             )
             send_mail(
                 _("New unconfirmed registration for group %(group)s") % {"group": group},

@@ -32,9 +32,11 @@ not matter, not even superuser status.
   Kompass access, and so do superusers created with ``manage.py
   createsuperuser``. An account created by hand in the user management needs
   "Kompass-Zugang" set to sign in.
-* Where OIDC is configured, an account gets Kompass access when the ``groups``
-  claim contains ``group_staff`` (``OIDC_GROUP_STAFF``, see below). Leaving
-  that group does not take it away again: remove "Kompass-Zugang" by hand.
+* Where OIDC is configured, an account has Kompass access exactly when the
+  ``groups`` claim of its last login contained ``group_staff``
+  (``OIDC_GROUP_STAFF``, see below). Each login sets the flag again, so
+  leaving that group takes the access away at the next login, and a
+  "Kompass-Zugang" set by hand lasts only until then.
 * Bot accounts used with a personal access token need Kompass access as well.
 
 The check is made in two places:
@@ -286,8 +288,39 @@ Add the following section to your ``settings.toml`` file:
     group_staff = 'kompass-staff'
     # Group name in the ID token that grants superuser permissions
     group_superuser = 'kompass-admins'
+    # Link an existing, unlinked local user whose username equals the username
+    # claim at the first login (default false). Only for migrating, see below.
+    link_existing_by_username = false
 
-When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are granted based on group membership in the ``groups`` claim. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+
+.. _development_manual/oidc_accounts:
+
+Matching logins to accounts
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A login is matched to a Kompass account by the provider's ``sub`` claim, the identifier that
+never changes for an account at the provider. Kompass stores it per account (an *OIDC account*).
+The username claim (``claim_username``) only names an account created at the first login; when
+it changes later, the account keeps its name.
+
+If the first login of a subject comes with a username that an account in Kompass already has,
+the login is refused and logged (``failed to get or create user``). Otherwise anybody who can
+choose that claim at the provider could sign in as, for example, an existing administrator.
+Link such an account explicitly to the subject at the provider:
+
+.. code-block:: console
+
+    docker compose exec master python jdav_web/manage.py link_oidc_account <username> <sub>
+
+``--unlink`` instead of ``<sub>`` removes the link, for example before linking the account to
+another account at the provider.
+
+Installations that used OIDC before Kompass stored ``sub`` have no links. Every account that has
+signed in through the provider needs one, or its next login is refused. Where users cannot
+choose or change the username claim at the provider, set ``link_existing_by_username = true``
+until the accounts have signed in once: the first login of a subject then links the unlinked
+account of that name (and logs it). Turn it off again afterwards.
 
 OIDC Provider Setup
 ^^^^^^^^^^^^^^^^^^^

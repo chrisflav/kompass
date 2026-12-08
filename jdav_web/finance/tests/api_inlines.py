@@ -21,6 +21,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
+from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
@@ -223,3 +224,170 @@ class FinanceTransactionInlineApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422)
         transaction.refresh_from_db()
         self.assertEqual(transaction.amount, Decimal("10.00"))
+
+
+class FinanceTransactionAddDeleteApiTestCase(FinanceTransactionInlineApiTestCase):
+    """Adding and deleting transactions — the inline's add row and delete boxes.
+
+    The admin saves the inline through the statement change view: that needs
+    ``change_obj_statement`` (on a submitted statement only
+    ``change_global_statement`` grants it; a confirmed one cannot be changed)
+    plus Django's ``add_transaction``/``delete_transaction`` inline permission.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.treasurer_user, self.treasurer = make_member_user("treasurer")
+        self.treasurer_user = grant(
+            self.treasurer_user,
+            "change_global_statement",
+            "process_statementsubmitted",
+            "add_transaction",
+            "delete_transaction",
+        )
+
+    def create(self, statement, user, **overrides):
+        body = {
+            "amount": 12.5,
+            "reference": "Fahrtkosten",
+            "member_id": self.other.pk,
+            "ledger_id": self.ledger.pk,
+            **overrides,
+        }
+        return self.client.post(
+            "/api/finance/statements/{}/transactions".format(statement.pk),
+            data=body,
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    # --- add --------------------------------------------------------------
+
+    def test_create_with_permission(self):
+        statement = self.make_statement()
+        r = self.create(statement, self.treasurer_user)
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["member"], {"id": self.other.pk, "name": self.other.name})
+        self.assertEqual(body["ledger"]["id"], self.ledger.pk)
+        created = Transaction.objects.get(pk=body["id"])
+        self.assertEqual(created.statement, statement)
+        self.assertEqual(created.amount, Decimal("12.50"))
+        self.assertEqual(created.reference, "Fahrtkosten")
+        self.assertFalse(created.confirmed)
+
+    def test_create_requires_add_transaction(self):
+        statement = self.make_statement()
+        user = grant(self.manager_user, "change_global_statement")
+        r = self.create(statement, user)
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(statement.transaction_set.exists())
+
+    def test_create_requires_change_global_statement(self):
+        # process_statementsubmitted alone does not open the change view of a
+        # submitted statement, and neither does being its creator.
+        statement = self.make_statement()
+        for user in (
+            grant(self.manager_user, "add_transaction"),
+            grant(self.owner_user, "add_transaction"),
+        ):
+            r = self.create(statement, user)
+            self.assertEqual(r.status_code, 403)
+        self.assertFalse(statement.transaction_set.exists())
+
+    def test_create_rejected_on_draft(self):
+        # The creator may change their draft, but a draft shows no transactions.
+        statement = self.make_statement(status=Statement.UNSUBMITTED)
+        r = self.create(statement, grant(self.owner_user, "add_transaction"))
+        self.assertEqual(r.status_code, 422)
+        self.assertFalse(statement.transaction_set.exists())
+
+    def test_create_rejected_when_confirmed(self):
+        statement = self.make_statement(status=Statement.CONFIRMED)
+        r = self.create(statement, self.treasurer_user)
+        self.assertEqual(r.status_code, 422)
+        self.assertFalse(statement.transaction_set.exists())
+
+    def test_create_validates_fields(self):
+        statement = self.make_statement()
+        self.assertEqual(self.create(statement, self.treasurer_user, reference="").status_code, 422)
+        self.assertEqual(
+            self.create(statement, self.treasurer_user, amount=1234567.89).status_code, 422
+        )
+        self.assertEqual(self.create(statement, self.treasurer_user, ledger_id=0).status_code, 404)
+        self.assertEqual(self.create(statement, self.treasurer_user, member_id=0).status_code, 404)
+        self.assertFalse(statement.transaction_set.exists())
+
+    # --- delete one -------------------------------------------------------
+
+    def delete_one(self, transaction, user):
+        return self.client.delete(
+            "/api/finance/transactions/{}".format(transaction.pk), **self.auth(user)
+        )
+
+    def test_delete_with_permission(self):
+        statement = self.make_statement()
+        keep = self.make_transaction(statement)
+        gone = self.make_transaction(statement)
+        r = self.delete_one(gone, self.treasurer_user)
+        self.assertEqual(r.status_code, 204, r.content)
+        self.assertEqual(list(statement.transaction_set.all()), [keep])
+
+    def test_delete_requires_delete_transaction(self):
+        statement = self.make_statement()
+        transaction = self.make_transaction(statement)
+        user = grant(self.manager_user, "change_global_statement")
+        self.assertEqual(self.delete_one(transaction, user).status_code, 403)
+        user = grant(self.owner_user, "delete_transaction")
+        self.assertEqual(self.delete_one(transaction, user).status_code, 403)
+        self.assertTrue(Transaction.objects.filter(pk=transaction.pk).exists())
+
+    def test_delete_rejected_when_confirmed(self):
+        statement = self.make_statement(status=Statement.CONFIRMED)
+        transaction = self.make_transaction(statement)
+        self.assertEqual(self.delete_one(transaction, self.treasurer_user).status_code, 422)
+        self.assertTrue(Transaction.objects.filter(pk=transaction.pk).exists())
+
+    # --- delete all, then regenerate --------------------------------------
+
+    def delete_all(self, statement, user):
+        return self.client.delete(
+            "/api/finance/statements/{}/transactions".format(statement.pk), **self.auth(user)
+        )
+
+    def test_delete_all_requires_permission(self):
+        statement = self.make_statement()
+        self.make_transaction(statement)
+        self.assertEqual(self.delete_all(statement, self.manager_user).status_code, 403)
+        self.assertEqual(statement.transaction_set.count(), 1)
+
+    def test_delete_all_rejected_when_confirmed(self):
+        statement = self.make_statement(status=Statement.CONFIRMED)
+        self.make_transaction(statement)
+        self.assertEqual(self.delete_all(statement, self.treasurer_user).status_code, 422)
+        self.assertEqual(statement.transaction_set.count(), 1)
+
+    def test_delete_all_then_regenerate(self):
+        statement = self.make_statement()
+        Bill.objects.create(
+            statement=statement,
+            short_description="Zug",
+            amount=Decimal("30.00"),
+            paid_by=self.owner,
+            costs_covered=True,
+        )
+        auth = self.auth(self.treasurer_user)
+        generate = "/api/finance/statements/{}/generate-transactions".format(statement.pk)
+        self.assertEqual(self.client.post(generate, **auth).status_code, 200)
+        first = set(statement.transaction_set.values_list("pk", flat=True))
+        self.assertTrue(first)
+        # Generating again over existing transactions is refused ...
+        self.assertEqual(self.client.post(generate, **auth).status_code, 422)
+        # ... so they are deleted first, as the admin tells the treasurer to.
+        self.assertEqual(self.delete_all(statement, self.treasurer_user).status_code, 204)
+        self.assertFalse(statement.transaction_set.exists())
+        self.assertEqual(self.client.post(generate, **auth).status_code, 200)
+        regenerated = statement.transaction_set.all()
+        self.assertTrue(regenerated)
+        self.assertFalse(first & {t.pk for t in regenerated})
+        self.assertEqual(sum(t.amount for t in regenerated), Decimal("30.00"))

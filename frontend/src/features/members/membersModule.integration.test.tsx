@@ -344,7 +344,7 @@ describe("members list — extras", () => {
   });
 
   it("builds a note list from the selection", async () => {
-    useMe({ permissions: ["members.add_membernotelist"] });
+    useMe({ permissions: ["members.add_membernotelist", "members.change_membernotelist"] });
     membersListReturns();
     const participants: unknown[] = [];
     server.use(
@@ -353,9 +353,9 @@ describe("members list — extras", () => {
         expect(body.title).toBe("Liste (1 Teilnehmende)");
         return HttpResponse.json({ id: 77 });
       }),
-      http.post(api("/api/members/note-lists/77/participants"), async ({ request }) => {
+      http.post(api("/api/members/selection/add"), async ({ request }) => {
         participants.push(await request.json());
-        return HttpResponse.json({ id: 1 });
+        return HttpResponse.json({ kind: "note_list", target_id: 77, count: 1 });
       }),
       http.get(api("/api/members/note-lists/77"), () =>
         HttpResponse.json({ id: 77, title: "Liste", date: null, participants: [] }),
@@ -366,7 +366,9 @@ describe("members list — extras", () => {
     await user.click(screen.getByRole("button", { name: /Aktionen/ }));
     await user.click(screen.getByRole("button", { name: "Notizliste aus Auswahl" }));
 
-    await waitFor(() => expect(participants).toEqual([{ member_id: 42, comments: "" }]));
+    await waitFor(() =>
+      expect(participants).toEqual([{ kind: "note_list", target_id: 77, member_ids: [42] }]),
+    );
     expect(await screen.findByText("Notizliste aus der Auswahl angelegt.")).toBeInTheDocument();
   });
 
@@ -403,6 +405,10 @@ describe("members list — extras", () => {
     await user.type(dialog.getByLabelText(/^Von/), "2026-07-04");
     await user.type(dialog.getByLabelText(/^Bis/), "2026-07-05");
     await user.type(dialog.getByLabelText("Beschreibung"), "Gruppenabend");
+    await user.click(dialog.getByRole("button", { name: "Jugendleiter*innen" }));
+    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click(dialog.getByRole("button", { name: "Gruppen" }));
+    await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
     await user.click(dialog.getByRole("button", { name: "PDF erzeugen" }));
 
     await waitFor(() => expect(body).not.toBeNull());
@@ -413,6 +419,8 @@ describe("members list — extras", () => {
       end_date: "2026-07-05",
       description: "Gruppenabend",
       member_ids: [42],
+      youth_leader_ids: [42],
+      group_ids: [6],
     });
   });
 
@@ -451,6 +459,7 @@ describe("members list — extras", () => {
   });
 
   it("invites the selection to create an account", async () => {
+    useMe({ permissions: ["members.may_invite_as_user"] });
     membersListReturns();
     let invited = 0;
     server.use(
@@ -468,6 +477,145 @@ describe("members list — extras", () => {
 
     await waitFor(() => expect(invited).toBe(1));
     expect(await screen.findByText("1 Einladungen verschickt.")).toBeInTheDocument();
+  });
+
+  it("offers the invitation with may_invite_as_user only, as the admin action did", async () => {
+    // change_global_member alone is not enough; the admin action's
+    // allowed_permissions was may_invite_as_user.
+    useMe({ permissions: ["members.change_global_member"] });
+    membersListReturns();
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.getByRole("button", { name: "Echo anfordern" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Als Nutzer*in einladen" }),
+    ).not.toBeInTheDocument();
+    // No create permission: nothing to build from the selection or add it to.
+    for (const label of [
+      "Notizliste aus Auswahl",
+      "Ausfahrt aus Auswahl",
+      "Nachricht an Auswahl",
+      "Zu Bestehendem hinzufügen",
+    ]) {
+      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    }
+  });
+
+  it("opens a new excursion pre-filled with the selection", async () => {
+    useMe({ permissions: ["members.add_global_freizeit"] });
+    membersListReturns();
+    server.use(http.get(api("/api/members/excursions"), () => HttpResponse.json([])));
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Ausfahrt aus Auswahl" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Neue Ausfahrt" }));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    expect(
+      await participants.findByRole("button", { name: "Anna Ärmel entfernen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("composes a message to the selection", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    membersListReturns();
+    server.use(
+      http.get(api("/api/members/excursions"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Nachricht an Auswahl" }));
+
+    expect(await screen.findByLabelText("Betreff")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Anna Ärmel entfernen" }),
+    ).toBeInTheDocument();
+  });
+
+  const TARGETS = [
+    { kind: "note_list", entries: [] },
+    {
+      kind: "excursion",
+      entries: [
+        { id: 3, display: "Skifreizeit - 14.02.2026" },
+        { id: 4, display: "Hochtour - 01.07.2026" },
+      ],
+    },
+    { kind: "message", entries: [{ id: 8, display: "Treffpunkt" }] },
+  ];
+
+  it("adds the selection to an existing excursion", async () => {
+    useMe({
+      permissions: [
+        "members.add_membernotelist",
+        "members.add_global_freizeit",
+        "mailer.add_global_message",
+      ],
+    });
+    membersListReturns();
+    let body: unknown = null;
+    server.use(
+      http.get(api("/api/members/selection/targets"), () => HttpResponse.json(TARGETS)),
+      http.post(api("/api/members/selection/add"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ kind: "excursion", target_id: 4, count: 1 });
+      }),
+      http.get(api("/api/members/excursions/4"), () =>
+        HttpResponse.json({ detail: "nicht hier" }, { status: 404 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(/Die 1 ausgewählten Teilnehmenden/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Hinzufügen" })).toBeDisabled();
+    // A kind without entries the user may change says so.
+    await user.click(dialog.getByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Notizliste" }));
+    expect(dialog.getByText("Keine Einträge, die du ändern darfst.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Ausfahrt" }));
+    await user.click(dialog.getByRole("button", { name: "Eintrag" }));
+    await user.click(dropdown().getByRole("button", { name: "Hochtour - 01.07.2026" }));
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+
+    await waitFor(() =>
+      expect(body).toEqual({ kind: "excursion", target_id: 4, member_ids: [42] }),
+    );
+    expect(await screen.findByText("1 Teilnehmende zur Ausfahrt hinzugefügt.")).toBeInTheDocument();
+  });
+
+  it("reports a refused addition and closes on Abbrechen", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    membersListReturns();
+    server.use(
+      http.get(api("/api/members/selection/targets"), () => HttpResponse.json([TARGETS[2]])),
+      http.post(api("/api/members/selection/add"), () =>
+        HttpResponse.json({ detail: "Nicht gefunden." }, { status: 404 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Nachricht" }));
+    await user.click(dialog.getByRole("button", { name: "Eintrag" }));
+    await user.click(dropdown().getByRole("button", { name: "Treffpunkt" }));
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+    expect(await screen.findByText("Nicht gefunden.")).toBeInTheDocument();
+
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("unconfirms the selection behind a danger confirmation", async () => {
@@ -1389,7 +1537,11 @@ describe("members list — remaining paths", () => {
 
   it("reports a failed note-list build and a failed bulk action", async () => {
     useMe({
-      permissions: ["members.add_membernotelist", "members.change_global_member"],
+      permissions: [
+        "members.add_membernotelist",
+        "members.change_membernotelist",
+        "members.change_global_member",
+      ],
     });
     membersListReturns();
     server.use(

@@ -29,6 +29,10 @@ OIDC_EXEMPT_URLS = [re.compile(r"^/api/")]
 OIDC_CLAIM_USERNAME = get_var("oidc", "claim_username", default="username")
 OIDC_GROUP_STAFF = get_var("oidc", "group_staff", default="staff")
 OIDC_GROUP_SUPERUSER = get_var("oidc", "group_superuser", default="superuser")
+# Logins are matched to users by the provider's `sub` claim. With this set, the
+# first login of a subject takes over an unlinked local user whose name equals
+# the username claim; only safe while users cannot choose that claim.
+OIDC_LINK_EXISTING_BY_USERNAME = get_var("oidc", "link_existing_by_username", default=False)
 
 LOGIN_REDIRECT_URL = "/kompass"
 LOGOUT_REDIRECT_URL = "/"

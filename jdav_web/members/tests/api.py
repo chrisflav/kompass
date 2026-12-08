@@ -20,6 +20,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from members.models import DIVERSE
@@ -341,6 +342,23 @@ class MembersApiTestCase(TestCase):
         call_command("ensure_frontend_oauth_app")
         app = Application.objects.get(client_id=CLIENT_ID)
         self.assertIn("http://localhost:5173/callback", app.redirect_uris.split())
+
+    @override_settings(FRONTEND_OAUTH_CLIENT_ID="kompass-spa")
+    def test_ensure_frontend_oauth_app_registers_the_configured_client(self):
+        # The entrypoint passes no client id: the one the provider enforces PKCE
+        # for (`[oauth] frontend_client_id`) is the one that gets the URIs.
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        app = Application.objects.get(client_id="kompass-spa")
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+        self.assertFalse(Application.objects.filter(client_id=CLIENT_ID).exists())
+
+    @override_settings(FRONTEND_OAUTH_CLIENT_ID="kompass-spa")
+    def test_ensure_frontend_oauth_app_explicit_client_id_wins(self):
+        call_command(
+            "ensure_frontend_oauth_app", "--client-id", "other", "--redirect-uri", REDIRECT_URI
+        )
+        self.assertTrue(Application.objects.filter(client_id="other").exists())
+        self.assertFalse(Application.objects.filter(client_id="kompass-spa").exists())
 
     # --- member update (write) -------------------------------------------
 

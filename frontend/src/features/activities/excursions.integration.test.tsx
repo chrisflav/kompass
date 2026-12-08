@@ -43,6 +43,9 @@ const MEMBERS = [
   { id: 42, name: "Anna Ärmel" },
   { id: 43, name: "Mila Nowak" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 const ACTIVITY_CATEGORIES = [{ id: 1, name: "Klettern" }];
 
 const BRIEF = {
@@ -91,6 +94,7 @@ function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
     http.get(api("/api/members/excursions"), () => HttpResponse.json(rows)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
   );
 }
@@ -108,6 +112,7 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
     ),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json(ACTIVITY_CATEGORIES),
     ),
@@ -309,6 +314,68 @@ describe("activities — Ausfahrten list", () => {
     });
     expect(String(body!.date)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+  });
+
+  it("opens the create form with the member list's selection as participants", async () => {
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    detailReturns();
+    // "Ausfahrt aus Auswahl" hands the selection over as ?members=.
+    const { user } = renderRoute("/kompass/excursions?members=42,43");
+
+    const dialog = within(await screen.findByRole("dialog"));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.getByRole("button", { name: "Anna Ärmel entfernen" })).toBeInTheDocument();
+    await user.click(participants.getByRole("button", { name: "Mila Nowak entfernen" }));
+    await user.type(dialog.getByLabelText("Aktivität"), "Aus Auswahl");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ name: "Aus Auswahl", participant_ids: [42] });
+    expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+  });
+
+  it("shows a refused participant on the create form", async () => {
+    listReturns();
+    server.use(
+      http.post(api("/api/members/excursions"), () =>
+        djangoValidation({ participant_ids: ["Diese Mitglieder darfst du nicht auswählen: 43"] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions?members=43");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    // On the field as well as in the toast.
+    expect(
+      await screen.findAllByText("Diese Mitglieder darfst du nicht auswählen: 43"),
+    ).toHaveLength(2);
+  });
+
+  it("drops the selection once the pre-filled create form is closed", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions?members=42");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A new excursion afterwards starts without participants.
+    await user.click(screen.getByRole("button", { name: "Neue Ausfahrt" }));
+    const again = within(await screen.findByRole("dialog"));
+    const participants = within(again.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores a selection without the create permission", async () => {
+    useMe({ permissions: [] });
+    listReturns();
+    renderRoute("/kompass/excursions?members=42");
+    await screen.findByText("F26-01");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps the picked groups and leaders when their field is clicked", async () => {
@@ -813,7 +880,6 @@ describe("activities — Ausfahrt detail", () => {
       "seminar-report-docx",
       "seminar-report-costs",
       "ljp-proofs",
-      "sjr-application",
     ]) {
       server.use(
         http.post(api(`/api/members/documents/excursions/3/${doc}`), () => {
@@ -831,13 +897,67 @@ describe("activities — Ausfahrt detail", () => {
       "Seminarbericht (docx)",
       "Seminar TN/Kosten",
       "LJP-Nachweis",
-      "SJR-Antrag",
     ]) {
       await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
       await user.click(screen.getByRole("button", { name: label }));
     }
 
-    await waitFor(() => expect(requested).toHaveLength(7));
+    await waitFor(() => expect(requested).toHaveLength(6));
+  });
+
+  it("asks for the invoice before generating the SJR application", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([
+          { id: 11, label: "Hütte: Zwei Nächte (10.00€)" },
+          { id: 12, label: "Bus: Hinfahrt (80.00€)" },
+        ]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    const generate = await dialog.findByRole("button", { name: "PDF erzeugen" });
+    expect(generate).toBeDisabled();
+    await user.click(dialog.getByLabelText("Bus: Hinfahrt (80.00€)"));
+    await user.click(generate);
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: 12 }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("makes the SJR application without an invoice when no bill has a proof", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ detail: "Kaputt" }, { status: 422 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    expect(await dialog.findByText(/keine Rechnung mit Beleg/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "PDF erzeugen" }));
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: null }]));
+    // A failed download keeps the dialog open; Abbrechen closes it.
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("deletes an excursion once confirmed", async () => {

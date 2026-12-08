@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { usePermissions } from "../../api/me";
@@ -18,14 +18,17 @@ import {
   Tabs,
   type DetailRow,
   useConfirmDialog,
+  useRowSelection,
   useToast,
 } from "../../components/ui";
+import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
 import {
   MemberAddPicker,
   MultiSelect,
   todayInputValue,
+  useLeaderOptions,
   useNewLeaders,
   type Option,
 } from "./_controls";
@@ -33,6 +36,8 @@ import type { components } from "../../api/schema";
 
 type KlettertreffBrief = components["schemas"]["KlettertreffBrief"];
 type KlettertreffOut = components["schemas"]["KlettertreffOut"];
+type KlettertreffOverviewOut = components["schemas"]["KlettertreffOverviewOut"];
+type KlettertreffOverviewRow = components["schemas"]["KlettertreffOverviewRow"];
 type KlettertreffCreate = components["schemas"]["KlettertreffCreate"];
 type KlettertreffUpdate = components["schemas"]["KlettertreffUpdate"];
 type KlettertreffAttendeeCreate = components["schemas"]["KlettertreffAttendeeCreate"];
@@ -137,6 +142,18 @@ export function KlettertreffList() {
   );
 
   const view = useListView(rows, config);
+  const selection = useRowSelection<number>();
+
+  // The admin's "overview" action on the selected dates. Its member rows came
+  // from the list's group filter, so the filtered group goes along.
+  const openOverview = () => {
+    const groupName = view.filterValues.group;
+    const group = rows.find((k) => groupName && k.group.name === groupName)?.group;
+    const ids = rows.filter((k) => selection.selected.has(k.id)).map((k) => k.id);
+    navigate(
+      `/kompass/klettertreff/overview?ids=${ids.join(",")}${group ? `&group=${group.id}` : ""}`,
+    );
+  };
 
   return (
     <div>
@@ -144,9 +161,16 @@ export function KlettertreffList() {
         breadcrumbs={[{ label: "Klettertreffs" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_klettertreff") && (
-            <Button onClick={() => setCreating(true)}>Neuer Klettertreff</Button>
-          )
+          <>
+            {selection.count > 0 && (
+              <Button variant="ghost" onClick={openOverview}>
+                Übersicht ({selection.count})
+              </Button>
+            )}
+            {can("members.add_klettertreff") && (
+              <Button onClick={() => setCreating(true)}>Neuer Klettertreff</Button>
+            )}
+          </>
         }
       />
       {creating && (
@@ -163,6 +187,11 @@ export function KlettertreffList() {
             onRowClick={(k) => navigate(`/kompass/klettertreff/${k.id}`)}
             sort={view.sort}
             onSort={view.toggleSort}
+            selection={{
+              selected: selection.selected,
+              onToggle: (k) => selection.toggle(k as number),
+              onToggleAll: (ks) => selection.toggleAll(ks as number[]),
+            }}
             columns={[
               { header: "Gruppe", cell: (k) => k.group.name, sortKey: "group" },
               { header: "Datum", cell: (k) => formatDate(k.date), sortKey: "date" },
@@ -174,6 +203,106 @@ export function KlettertreffList() {
               },
             ]}
           />
+        )}
+      </QueryBoundary>
+    </div>
+  );
+}
+
+/* --- overview -------------------------------------------------------------
+ * Admin KlettertreffAdmin.overview (admin/klettertreff_overview.html): the
+ * selected dates as columns, the youth leaders and the (group's) members as
+ * rows, each cell marking whether they led / attended. */
+
+function OverviewRows({
+  title,
+  rows,
+  columns,
+}: {
+  title: string;
+  rows: KlettertreffOverviewRow[];
+  columns: KlettertreffBrief[];
+}) {
+  return (
+    <>
+      <tr>
+        <th colSpan={columns.length + 1} scope="colgroup">
+          {title}
+        </th>
+      </tr>
+      {rows.map((row) => (
+        <tr key={row.member.id}>
+          <th scope="row">{row.member.name}</th>
+          {columns.map((k) => {
+            const present = row.klettertreff_ids.includes(k.id);
+            return (
+              <td
+                key={k.id}
+                className={present ? "kt-present" : "kt-absent"}
+                aria-label={present ? "dabei" : "nicht dabei"}
+              >
+                {present ? "✓" : ""}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+export function KlettertreffOverviewPage() {
+  const [params] = useSearchParams();
+  const ids = parseMemberSelection(params.get("ids"));
+  const group = params.get("group");
+  const groupId = group ? Number(group) : null;
+  const query = useApiQuery(["klettertreff", "overview", ids, groupId], () =>
+    unwrap(
+      client.GET("/api/members/klettertreff/overview", {
+        params: { query: { ids, group_id: groupId } },
+      }),
+    ),
+  );
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: "Klettertreffs", to: "/kompass/klettertreff" }, { label: "Übersicht" }]}
+      />
+      <QueryBoundary query={query}>
+        {(overview: KlettertreffOverviewOut) => (
+          <div className="table-wrap">
+            <table className="data-table kt-overview">
+              <thead>
+                <tr>
+                  <th scope="row">Datum</th>
+                  {overview.klettertreffs.map((k) => (
+                    <th key={k.id} scope="col">
+                      {formatDate(k.date)}
+                    </th>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">Ort</th>
+                  {overview.klettertreffs.map((k) => (
+                    <td key={k.id}>{k.location || "—"}</td>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <OverviewRows
+                  title="Jugendleiter*innen"
+                  rows={overview.youth_leaders}
+                  columns={overview.klettertreffs}
+                />
+                <OverviewRows
+                  title="Teilnehmende"
+                  rows={overview.members}
+                  columns={overview.klettertreffs}
+                />
+              </tbody>
+            </table>
+          </div>
         )}
       </QueryBoundary>
     </div>
@@ -193,16 +322,11 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups();
-  const membersQuery = useMembers();
   const groupOptions = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
-  const leaders = useNewLeaders(memberOptions);
+  const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
     (body: KlettertreffCreate) => unwrap(client.POST("/api/members/klettertreff", { body })),
@@ -337,15 +461,11 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups({ enabled: editing });
-  const membersQuery = useMembers({ enabled: editing });
   const groupOptions = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
+  const leaderOptions = useLeaderOptions(kt.jugendleiter, editing);
 
   const { getRegistrar, runFlushes } = useFlushRegistry();
   const [saving, setSaving] = useState(false);
@@ -417,7 +537,7 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
       value: kt.jugendleiter.length ? kt.jugendleiter.map((j) => j.name).join(", ") : "—",
       edit: (
         <MultiSelect
-          options={memberOptions}
+          options={leaderOptions}
           selected={form.jugendleiter_ids}
           onChange={(ids) => setForm({ ...form, jugendleiter_ids: ids })}
           searchable

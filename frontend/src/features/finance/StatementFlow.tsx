@@ -888,7 +888,7 @@ function AnswerForm({ statement, form }: { statement: StatementOut; form: Statem
 }
 
 /** Who the section is paying, as the engine resolved it. */
-function partyName(party: TransferPartyOut): string {
+export function partyName(party: TransferPartyOut): string {
   if (party.kind === "member") return party.member?.name ?? "unbekannt";
   return party.kind === "section" ? "die Sektion" : "die Teilnehmenden";
 }

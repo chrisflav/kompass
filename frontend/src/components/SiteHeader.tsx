@@ -111,10 +111,30 @@ const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/finance/bills", label: "Belege" },
     { to: "/kompass/finance/transactions", label: "Buchungen" },
     { to: "/kompass/finance/ledgers", label: "Konten" },
+    {
+      to: "/kompass/finance/roles",
+      label: "Rollen",
+      perms: ["finance.view_roleassignment", "finance.change_roleassignment"],
+    },
+    {
+      to: "/kompass/finance/rulesets",
+      label: "Regelwerke",
+      perms: ["finance.view_ruleset", "finance.change_ruleset"],
+    },
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
     { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen" },
+    {
+      to: "/kompass/mailer/delivery-states",
+      label: "Zustellstatus",
+      perms: ["mailer.view_maildeliverystate", "mailer.change_maildeliverystate"],
+    },
+    {
+      to: "/kompass/mailer/delivery-attempts",
+      label: "Zustellprotokoll",
+      perms: ["mailer.view_deliveryattempt", "mailer.change_deliveryattempt"],
+    },
   ] },
   // The startpage content has its own area again (FRONTEND_ISSUES asked for
   // this; the NAVIGATION.md rework had folded it into a catch-all "Mehr").

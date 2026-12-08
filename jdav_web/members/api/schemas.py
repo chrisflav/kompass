@@ -581,7 +581,9 @@ class ExcursionCreate(Schema):
     scalars fall back to the model defaults when omitted. Relations
     (``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the
     route. Approval fields are not settable at create (they mirror the admin's
-    permission-gated Approval fieldset, edited afterwards).
+    permission-gated Approval fieldset, edited afterwards). ``participant_ids``
+    are the members put on the excursion right away, like the participants the
+    admin's add form was pre-filled with (``?members=``) from a member selection.
     """
 
     name: str | None = None
@@ -598,6 +600,7 @@ class ExcursionCreate(Schema):
     group_ids: list[int] = []
     jugendleiter_ids: list[int] = []
     activity_ids: list[int] = []
+    participant_ids: list[int] = []
 
 
 class MemberUpdate(Schema):
@@ -931,6 +934,26 @@ class KlettertreffBrief(ModelSchema):
     @staticmethod
     def resolve_jugendleiter(obj) -> list[str]:
         return [jl.name for jl in obj.jugendleiter.all()]
+
+
+class KlettertreffOverviewRow(Schema):
+    """A person in the Klettertreff overview and the selected dates they were at."""
+
+    member: MemberRef
+    klettertreff_ids: list[int]
+
+
+class KlettertreffOverviewOut(Schema):
+    """``KlettertreffAdmin.overview``: who led and who attended which date.
+
+    ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+    every youth leader with the dates they led, ``members`` the members of the
+    chosen group (or every member) with the dates they attended.
+    """
+
+    klettertreffs: list[KlettertreffBrief]
+    youth_leaders: list[KlettertreffOverviewRow]
+    members: list[KlettertreffOverviewRow]
 
 
 class KlettertreffOut(ModelSchema):

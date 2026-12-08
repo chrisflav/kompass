@@ -11,6 +11,7 @@ import {
   publicFlowRoutes,
   publicSiteRoutes,
 } from "./features/public/routes";
+import { legacyAdminRoutes } from "./features/public/legacyAdminRoutes";
 
 // The workspace is most of the code and none of the public site's, so it is
 // fetched only once someone opens it.
@@ -36,6 +37,9 @@ export function AppRoutes() {
 
       {/* Redirects from the old Django URLs to the new SPA flows. */}
       {legacyRedirectRoutes}
+
+      {/* Redirects from the pages of the old Django admin to their SPA pages. */}
+      {legacyAdminRoutes}
 
       {/* Standalone public secret-key flows (no site chrome). */}
       {publicFlowRoutes}

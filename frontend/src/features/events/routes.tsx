@@ -18,6 +18,7 @@ import {
   type Crumb,
   type DetailRow,
   useConfirmDialog,
+  useRowSelection,
   useToast,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
@@ -96,6 +97,15 @@ function TermineList() {
   );
 
   const view = useListView(rows, config);
+  const selection = useRowSelection<number>();
+  // The admin's make_overview action exported the selected Termine. Without a
+  // selection the export follows the list: the filtered rows, or every Termin.
+  const exportIds =
+    selection.count > 0
+      ? rows.filter((t) => selection.selected.has(t.id)).map((t) => t.id)
+      : view.active
+        ? view.rows.map((t) => t.id)
+        : null;
 
   return (
     <div>
@@ -108,10 +118,10 @@ function TermineList() {
               <DownloadButton
                 path="/api/ludwigsburgalpin/documents/termine/overview"
                 method="POST"
-                body={{ termin_ids: null }}
+                body={{ termin_ids: exportIds }}
                 filename="Termine_Uebersicht.xlsx"
               >
-                Übersicht (Excel)
+                {exportIds === null ? "Übersicht (Excel)" : `Übersicht (Excel, ${exportIds.length})`}
               </DownloadButton>
             )}
             {can("ludwigsburgalpin.add_termin") && (
@@ -158,6 +168,11 @@ function TermineList() {
             onRowClick={(t) => navigate(`/kompass/events/${t.id}`)}
             sort={view.sort}
             onSort={view.toggleSort}
+            selection={{
+              selected: selection.selected,
+              onToggle: (k) => selection.toggle(k as number),
+              onToggleAll: (ks) => selection.toggleAll(ks as number[]),
+            }}
             columns={[
               { header: "Titel", cell: (t) => t.title, sortKey: "title" },
               { header: "Von", cell: (t) => formatDate(t.start_date), sortKey: "start_date" },

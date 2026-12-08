@@ -47,6 +47,9 @@ export interface paths {
         /**
          * Create Group
          * @description Create a group (``members.add_group``; matches ``GroupAdmin``).
+         *
+         *     As in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``
+         *     and the leaders must be youth leaders (422 otherwise).
          */
         post: operations["members_api_router_create_group"];
         delete?: never;
@@ -86,7 +89,8 @@ export interface paths {
          * @description Update the editable change-view fields of a group (``members.change_group``).
          *
          *     Scalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``
-         *     (M2M) and ``contact_email`` (FK) are applied by id.
+         *     (M2M) and ``contact_email`` (FK) are applied by id. The name and newly added
+         *     leaders are checked as on create.
          */
         patch: operations["members_api_router_update_group"];
         trace?: never;
@@ -107,6 +111,10 @@ export interface paths {
         /**
          * Create Excursion
          * @description Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
+         *
+         *     ``participant_ids`` must be members the caller may list, as for
+         *     ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
+         *     leaders, as in ``FreizeitAdminForm``.
          *
          *     Approval fields are not settable here (they mirror the admin's
          *     permission-gated Approval fieldset, edited afterwards).
@@ -150,7 +158,7 @@ export interface paths {
          *     second; supplying either without both raises 403.
          *     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
          *     admin, needs no permission beyond changing the excursion. Scalars are
-         *     validated with ``full_clean``.
+         *     validated with ``full_clean``; newly added leaders must be youth leaders.
          */
         patch: operations["members_api_router_update_excursion"];
         trace?: never;
@@ -373,8 +381,36 @@ export interface paths {
         /**
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
+         *
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
          */
         post: operations["members_api_router_create_klettertreff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/klettertreff/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Klettertreff Overview
+         * @description Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).
+         *
+         *     The admin action (``admin/klettertreff_overview.html``) needs only the
+         *     list's ``members.view_klettertreff``. Its rows are every youth leader and
+         *     the members of the group the list was filtered by (``group_id``), or every
+         *     member without a filter, each marked on the dates they led or attended.
+         *     People are named only (:class:`MemberRef`). Unknown ids are skipped.
+         */
+        get: operations["members_api_router_klettertreff_overview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -407,7 +443,8 @@ export interface paths {
          * @description Update the editable Klettertreff fields (plain ``members.change_klettertreff``).
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
-         *     validated with ``full_clean`` (→ 422 on error).
+         *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
+         *     youth leaders.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;
@@ -1204,6 +1241,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/documents/excursions/{excursion_id}/sjr-application/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Excursion Sjr Invoices
+         * @description The invoices to choose from for the SJR application (``GenerateSjrForm``).
+         *
+         *     The bills of the excursion's statement that carry an uploaded proof, gated
+         *     like the application itself. Empty when the excursion has no statement.
+         */
+        get: operations["members_api_documents_excursion_sjr_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/documents/excursions/{excursion_id}/sjr-application": {
         parameters: {
             query?: never;
@@ -1862,6 +1922,32 @@ export interface paths {
         patch: operations["members_api_inlines_excursion_update_intervention"];
         trace?: never;
     };
+    "/api/members/youth-leaders/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youth Leader Options
+         * @description The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).
+         *
+         *     The admin forms of groups, excursions and Klettertreffs offered exactly
+         *     these as leaders, so whoever could open one of them may list them: the
+         *     holders of an add or change permission of those models, and the leaders of
+         *     an excursion (or of a group, which leads its excursions), who may change it.
+         *     Names only (:class:`MemberRef`).
+         */
+        get: operations["members_api_youth_leaders_youth_leader_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/youth-leaders/search-options": {
         parameters: {
             query?: never;
@@ -1930,6 +2016,54 @@ export interface paths {
          *     finding them, not a way to mail any member.
          */
         post: operations["members_api_youth_leaders_contact_youth_leader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/selection/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Selection Targets
+         * @description The kinds the caller may put members on, each with its existing entries.
+         *
+         *     Mirrors the choices of ``MemberAdmin.create_object_from``: a kind is listed
+         *     with its create permission, its entries are the objects the caller may
+         *     change, ordered as in the admin's dropdown.
+         */
+        get: operations["members_api_selection_selection_targets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/selection/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add To Target
+         * @description Add the selected members to an existing note list, excursion or message.
+         *
+         *     ``MemberAdmin.create_object_from``'s "add to existing": refused without the
+         *     kind's create permission, 404 for an entry the caller may not change (a
+         *     sent message included). Members already on it stay as they are.
+         */
+        post: operations["members_api_selection_add_to_target"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2265,7 +2399,14 @@ export interface paths {
         get: operations["finance_api_router_retrieve_transaction"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Transaction
+         * @description Delete one transaction of a submitted, unconfirmed statement.
+         *
+         *     The inline's delete checkbox; gated like it (see
+         *     ``finance.api.inlines.authorize_transaction_inline``).
+         */
+        delete: operations["finance_api_router_delete_transaction"];
         options?: never;
         head?: never;
         /**
@@ -2416,8 +2557,19 @@ export interface paths {
          */
         get: operations["finance_api_inlines_list_statement_transactions"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /**
+         * Create Statement Transaction
+         * @description Add a transaction to a submitted, unconfirmed statement.
+         */
+        post: operations["finance_api_inlines_create_statement_transaction"];
+        /**
+         * Delete Statement Transactions
+         * @description Delete all transactions of a submitted, unconfirmed statement.
+         *
+         *     Ticking every delete box of the inline: afterwards the transactions can be
+         *     generated again.
+         */
+        delete: operations["finance_api_inlines_delete_statement_transactions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2499,6 +2651,186 @@ export interface paths {
          * @description Update a ledger (default ``finance.change_ledger`` perm).
          */
         patch: operations["finance_api_ledgers_update_ledger"];
+        trace?: never;
+    };
+    "/api/finance/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Role Assignments
+         * @description Who holds which section role, with dates (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_list_role_assignments"];
+        put?: never;
+        /**
+         * Create Role Assignment
+         * @description Assign a role (``add_roleassignment``).
+         */
+        post: operations["finance_api_rulesets_create_role_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/member-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role Member Options
+         * @description The members a role may be given to: the admin's member select.
+         *
+         *     For whoever may add or change an assignment, which is who saw that select.
+         */
+        get: operations["finance_api_rulesets_role_member_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Role Assignment
+         * @description One assignment (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_retrieve_role_assignment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Role Assignment
+         * @description Remove an assignment (``delete_roleassignment``).
+         */
+        delete: operations["finance_api_rulesets_delete_role_assignment"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Role Assignment
+         * @description Change an assignment (``change_roleassignment``).
+         */
+        patch: operations["finance_api_rulesets_update_role_assignment"];
+        trace?: never;
+    };
+    "/api/finance/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rulesets
+         * @description The stored versions of the section's rules.
+         */
+        get: operations["finance_api_rulesets_list_rulesets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ruleset Configuration
+         * @description The directory an import reads, which the admin's list named.
+         */
+        get: operations["finance_api_rulesets_ruleset_configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Ruleset
+         * @description Import from the configuration: what the container start runs.
+         *
+         *     An unchanged package hashes to the version that is already stored, so
+         *     importing it again changes nothing.
+         */
+        post: operations["finance_api_rulesets_import_ruleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Ruleset
+         * @description One stored version, read-only.
+         */
+        get: operations["finance_api_rulesets_retrieve_ruleset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dry Run
+         * @description Resolve a statement against this version, changing nothing.
+         *
+         *     The statement keeps its own version and its own payout; this is how a
+         *     rule change is tried against a real trip before anybody activates it.
+         */
+        get: operations["finance_api_rulesets_dry_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/mailer/email-addresses": {
@@ -2625,6 +2957,7 @@ export interface paths {
          *     Requires the caller to be a member with an internal email address, then
          *     delegates to ``Message.submit`` — this actually dispatches the emails and
          *     deletes the attachments. The email/state logic is never reimplemented here.
+         *     Its outcome is reported as ``result``, as the admin reported it in a message.
          */
         post: operations["mailer_api_router_submit_message"];
         delete?: never;
@@ -2675,6 +3008,94 @@ export interface paths {
          * @description Delete an attachment (authorized through its parent message).
          */
         delete: operations["mailer_api_router_delete_attachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Delivery States
+         * @description Forwarding targets with a delivery record, suspended ones first.
+         */
+        get: operations["mailer_api_router_list_delivery_states"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate Delivery States
+         * @description Put the selected addresses back into service (the admin's ``reactivate``).
+         *
+         *     Clears the suspension and both bounce counters; the last bounce stays on
+         *     record. Unknown ids are skipped, so ``count`` says how many were updated.
+         */
+        post: operations["mailer_api_router_reactivate_delivery_states"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states/{state_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Delivery State
+         * @description Forget an address's delivery record (``mailer.delete_maildeliverystate``).
+         */
+        delete: operations["mailer_api_router_delete_delivery_state"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Delivery Attempts
+         * @description The audit trail of forwarded copies, newest first, a page at a time.
+         *
+         *     ``q`` searches the fields the admin searched (recipient, subject, message id,
+         *     envelope sender); ``address`` filters by local address. The trail grows with
+         *     every forwarded mail, so it is paged like the admin's change list rather
+         *     than served whole.
+         */
+        get: operations["mailer_api_router_list_delivery_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3597,9 +4018,11 @@ export interface paths {
          * List Links
          * @description List links, visible-only unless ``include_hidden`` is set.
          *
-         *     The dashboard only ever shows visible links, so it takes the default. The
-         *     CMS editor passes ``include_hidden=true`` since it manages hidden links
-         *     too (e.g. to find one and flip it back to visible).
+         *     The dashboard only ever shows visible links, so it takes the default. Like
+         *     the admin index (``custom_admin_view``), which showed the visible links to
+         *     everyone signed in, that needs no permission. The CMS editor passes
+         *     ``include_hidden=true`` since it manages hidden links too (e.g. to find one
+         *     and flip it back to visible); that needs ``startpage.view_link``.
          */
         get: operations["startpage_api_router_list_links"];
         put?: never;
@@ -5354,7 +5777,9 @@ export interface components {
          *     scalars fall back to the model defaults when omitted. Relations
          *     (``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the
          *     route. Approval fields are not settable at create (they mirror the admin's
-         *     permission-gated Approval fieldset, edited afterwards).
+         *     permission-gated Approval fieldset, edited afterwards). ``participant_ids``
+         *     are the members put on the excursion right away, like the participants the
+         *     admin's add form was pre-filled with (``?members=``) from a member selection.
          */
         ExcursionCreate: {
             /** Name */
@@ -5394,6 +5819,11 @@ export interface components {
              * @default []
              */
             activity_ids: number[];
+            /**
+             * Participant Ids
+             * @default []
+             */
+            participant_ids: number[];
         };
         /**
          * ExcursionUpdate
@@ -6073,6 +6503,31 @@ export interface components {
             jugendleiter_ids: number[];
         };
         /**
+         * KlettertreffOverviewOut
+         * @description ``KlettertreffAdmin.overview``: who led and who attended which date.
+         *
+         *     ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+         *     every youth leader with the dates they led, ``members`` the members of the
+         *     chosen group (or every member) with the dates they attended.
+         */
+        KlettertreffOverviewOut: {
+            /** Klettertreffs */
+            klettertreffs: components["schemas"]["KlettertreffBrief"][];
+            /** Youth Leaders */
+            youth_leaders: components["schemas"]["KlettertreffOverviewRow"][];
+            /** Members */
+            members: components["schemas"]["KlettertreffOverviewRow"][];
+        };
+        /**
+         * KlettertreffOverviewRow
+         * @description A person in the Klettertreff overview and the selected dates they were at.
+         */
+        KlettertreffOverviewRow: {
+            member: components["schemas"]["MemberRef"];
+            /** Klettertreff Ids */
+            klettertreff_ids: number[];
+        };
+        /**
          * KlettertreffUpdate
          * @description Editable Klettertreff fields (every editable change-view field).
          *
@@ -6411,6 +6866,19 @@ export interface components {
              * @default false
              */
             taken: boolean;
+        };
+        /**
+         * SjrInvoiceOut
+         * @description A bill the SJR application can embed as its invoice.
+         *
+         *     ``label`` is the choice text of the admin's ``GenerateSjrForm``:
+         *     ``"<short description>: <explanation> (<amount>€)"``.
+         */
+        SjrInvoiceOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
         };
         /**
          * SjrApplicationIn
@@ -7016,6 +7484,53 @@ export interface components {
             subject: string;
             /** Content */
             content: string;
+        };
+        /**
+         * SelectionEntryOut
+         * @description An existing object the selection can be added to.
+         */
+        SelectionEntryOut: {
+            /** Id */
+            id: number;
+            /** Display */
+            display: string;
+        };
+        /**
+         * SelectionTargetOut
+         * @description A kind of object the caller may put members on, with its existing entries.
+         */
+        SelectionTargetOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Entries */
+            entries: components["schemas"]["SelectionEntryOut"][];
+        };
+        /** SelectionAddOut */
+        SelectionAddOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Target Id */
+            target_id: number;
+            /** Count */
+            count: number;
+        };
+        /** SelectionAddIn */
+        SelectionAddIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Target Id */
+            target_id: number;
+            /** Member Ids */
+            member_ids: number[];
         };
         /**
          * ChoiceOut
@@ -7797,6 +8312,20 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * TransactionCreate
+         * @description The inline's add row: amount, member, reference and ledger, all required.
+         */
+        TransactionCreate: {
+            /** Amount */
+            amount: number;
+            /** Reference */
+            reference: string;
+            /** Member Id */
+            member_id: number;
+            /** Ledger Id */
+            ledger_id: number;
+        };
         /** LedgerListOut */
         LedgerListOut: {
             /** Id */
@@ -7823,6 +8352,245 @@ export interface components {
         LedgerUpdate: {
             /** Name */
             name?: string | null;
+        };
+        /** RoleAssignmentOut */
+        RoleAssignmentOut: {
+            /** Id */
+            id: number;
+            /** Role */
+            role: string;
+            member: components["schemas"]["MemberRef"];
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** RoleAssignmentCreate */
+        RoleAssignmentCreate: {
+            /** Role */
+            role: string;
+            /** Member Id */
+            member_id: number;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * RoleAssignmentUpdate
+         * @description PATCH semantics: only the supplied fields are applied.
+         */
+        RoleAssignmentUpdate: {
+            /** Role */
+            role?: string | null;
+            /** Member Id */
+            member_id?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** RuleSetListOut */
+        RuleSetListOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+        };
+        /**
+         * RuleSetConfigurationOut
+         * @description Where the section's rules are imported from.
+         */
+        RuleSetConfigurationOut: {
+            /** Directory */
+            directory: string;
+            /** Exists */
+            exists: boolean;
+        };
+        /**
+         * RuleSetImportOut
+         * @description What an import stored, and whether it is the active version now.
+         *
+         *     ``problems`` are why it was stored as a draft instead.
+         */
+        RuleSetImportOut: {
+            ruleset: components["schemas"]["RuleSetListOut"];
+            /** Active */
+            active: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /**
+         * RuleSetOut
+         * @description A stored version as the admin's read-only page shows it.
+         *
+         *     The sources are not part of it, as they were not on that page.
+         */
+        RuleSetOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+            /** Context Version */
+            context_version: number;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /**
+             * Engine Version
+             * @default
+             */
+            engine_version: string;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+            /** Activated At */
+            activated_at?: string | null;
+            /** Retired At */
+            retired_at?: string | null;
+            supersedes?: components["schemas"]["RuleSetRef"] | null;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Manifest
+             * @default {}
+             */
+            manifest: {
+                [key: string]: unknown;
+            };
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /** RuleSetRef */
+        RuleSetRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Short Hash */
+            short_hash: string;
+        };
+        /**
+         * DryRunConstraintOut
+         * @description A signature the version would ask for, as the rules declared it.
+         */
+        DryRunConstraintOut: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Applicable */
+            applicable: boolean;
+            /** Required */
+            required: number;
+        };
+        /**
+         * DryRunOut
+         * @description What a version would make of a statement. Nothing of it is stored.
+         */
+        DryRunOut: {
+            /** Ruleset Id */
+            ruleset_id: number;
+            /** Statement Id */
+            statement_id: number;
+            /**
+             * Transfers
+             * @default []
+             */
+            transfers: components["schemas"]["TransferOut"][];
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs: components["schemas"]["InputDeclarationOut"][];
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["CheckOut"][];
+            /**
+             * Constraints
+             * @default []
+             */
+            constraints: components["schemas"]["DryRunConstraintOut"][];
         };
         /** EmailAddressBrief */
         EmailAddressBrief: {
@@ -7994,6 +8762,138 @@ export interface components {
              * @default []
              */
             reply_to_email_address: number[];
+        };
+        /**
+         * MessageSubmitOut
+         * @description The message after ``submit``, with how the sending went.
+         *
+         *     The admin reported the outcome as a success, warning or error message; the
+         *     client shows the same three cases from ``result``.
+         */
+        MessageSubmitOut: {
+            /** Id */
+            id: number;
+            /** Recipients */
+            recipients: string;
+            created_by?: components["schemas"]["MemberRef"] | null;
+            to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
+            /** To Groups */
+            to_groups: components["schemas"]["GroupBrief"][];
+            /** To Members */
+            to_members: components["schemas"]["MemberRef"][];
+            /** Reply To */
+            reply_to: components["schemas"]["MemberRef"][];
+            /** Reply To Email Address */
+            reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentOut"][];
+            /** Subject */
+            subject: string;
+            /** Content */
+            content: string;
+            /**
+             * Sent
+             * @default false
+             */
+            sent: boolean;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "sent" | "partly_sent" | "not_sent";
+        };
+        /**
+         * MailDeliveryStateOut
+         * @description Delivery health of one forwarding target (the admin's change list).
+         */
+        MailDeliveryStateOut: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /**
+             * Suspended
+             * @description No mail is forwarded to this address until it is reactivated.
+             * @default false
+             */
+            suspended: boolean;
+            /**
+             * Hard Bounces
+             * @default 0
+             */
+            hard_bounces: number;
+            /**
+             * Soft Bounces
+             * @default 0
+             */
+            soft_bounces: number;
+            /** Last Bounce */
+            last_bounce_at?: string | null;
+            /** Last Status */
+            last_bounce_status?: string | null;
+            /** Last Bounce Detail */
+            last_bounce_detail?: string | null;
+        };
+        /**
+         * ReactivateOut
+         * @description How many delivery states were reactivated.
+         */
+        ReactivateOut: {
+            /** Count */
+            count: number;
+        };
+        /**
+         * ReactivateIn
+         * @description The delivery states to put back into service.
+         */
+        ReactivateIn: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * DeliveryAttemptOut
+         * @description One forwarded copy — a row of the read-only audit trail.
+         */
+        DeliveryAttemptOut: {
+            /** Id */
+            id: number;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created_at: string;
+            /** Local Address */
+            address: string;
+            /** Recipient */
+            recipient: string;
+            /** Subject */
+            subject?: string | null;
+            /** Message Id */
+            message_id: string;
+            /** Envelope Sender */
+            envelope_from?: string | null;
+            /** Sent */
+            sent_at?: string | null;
+            /** Bounced */
+            bounced_at?: string | null;
+            /** Bounce Status */
+            bounce_status?: string | null;
+        };
+        /**
+         * DeliveryAttemptPage
+         * @description A page of the audit trail, newest first.
+         *
+         *     ``total`` counts every attempt matching the search and filter; ``addresses``
+         *     lists every local address with attempts, the choices of the address filter
+         *     (the admin's ``list_filter``).
+         */
+        DeliveryAttemptPage: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["DeliveryAttemptOut"][];
+            /** Addresses */
+            addresses: string[];
         };
         /** TagBrief */
         TagBrief: {
@@ -11370,6 +12270,29 @@ export interface operations {
             };
         };
     };
+    members_api_router_klettertreff_overview: {
+        parameters: {
+            query: {
+                ids: number[];
+                group_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KlettertreffOverviewOut"];
+                };
+            };
+        };
+    };
     members_api_router_retrieve_klettertreff: {
         parameters: {
             query?: never;
@@ -12417,6 +13340,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    members_api_documents_excursion_sjr_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SjrInvoiceOut"][];
+                };
             };
         };
     };
@@ -13540,6 +14485,26 @@ export interface operations {
             };
         };
     };
+    members_api_youth_leaders_youth_leader_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
+                };
+            };
+        };
+    };
     members_api_youth_leaders_youth_leader_search_options: {
         parameters: {
             query?: never;
@@ -13629,6 +14594,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    members_api_selection_selection_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionTargetOut"][];
+                };
+            };
+        };
+    };
+    members_api_selection_add_to_target: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionAddIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionAddOut"];
+                };
             };
         };
     };
@@ -14130,6 +15139,26 @@ export interface operations {
             };
         };
     };
+    finance_api_router_delete_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     finance_api_router_update_transaction: {
         parameters: {
             query?: never;
@@ -14296,6 +15325,52 @@ export interface operations {
             };
         };
     };
+    finance_api_inlines_create_statement_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+        };
+    };
+    finance_api_inlines_delete_statement_transactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                statement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     finance_api_documents_statement_summary: {
         parameters: {
             query?: never;
@@ -14424,6 +15499,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerDetailOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_role_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_create_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_role_member_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_delete_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finance_api_rulesets_update_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_rulesets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetListOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_ruleset_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetConfigurationOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_import_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetImportOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_dry_run: {
+        parameters: {
+            query: {
+                statement_id: number;
+            };
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DryRunOut"];
                 };
             };
         };
@@ -14671,7 +15984,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageOut"];
+                    "application/json": components["schemas"]["MessageSubmitOut"];
                 };
             };
         };
@@ -14747,6 +16060,95 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    mailer_api_router_list_delivery_states: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailDeliveryStateOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_reactivate_delivery_states: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactivateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactivateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_delete_delivery_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                state_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mailer_api_router_list_delivery_attempts: {
+        parameters: {
+            query?: {
+                q?: string;
+                address?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryAttemptPage"];
+                };
             };
         };
     };

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { API_BASE } from "../../api/client";
 import { usePermissions } from "../../api/me";
@@ -14,6 +14,7 @@ import {
   useMembers,
 } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
+import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
 import { errorDetail, useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
 import { useUnloadWarning } from "../../components/unsavedChanges";
@@ -41,6 +42,7 @@ import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects"
 type MessageBrief = components["schemas"]["MessageBrief"];
 type MessageOut = components["schemas"]["MessageOut"];
 type MessageIn = components["schemas"]["MessageIn"];
+type MessageSubmitOut = components["schemas"]["MessageSubmitOut"];
 
 /* --- list ---------------------------------------------------------------- */
 
@@ -223,7 +225,13 @@ function MessageComposer() {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const [form, setForm] = useState<MessageFormState>(() => emptyMessage());
+  // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
+  // admin's add form did: those members start as recipients.
+  const [searchParams] = useSearchParams();
+  const [form, setForm] = useState<MessageFormState>(() => ({
+    ...emptyMessage(),
+    to_members: parseMemberSelection(searchParams.get("members")),
+  }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [staged, setStaged] = useState(0);
@@ -281,8 +289,8 @@ function MessageComposer() {
       const msg = await create.mutateAsync(form);
       createdId.current = msg.id;
       await runFlushes();
-      if (send) await submit.mutateAsync(msg.id);
-      toast.success(send ? "Nachricht versendet." : "Als Entwurf gespeichert.");
+      if (send) reportSubmit(toast, (await submit.mutateAsync(msg.id)).result);
+      else toast.success("Als Entwurf gespeichert.");
       navigate(`/kompass/mailer/messages/${msg.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Speichern fehlgeschlagen.");
@@ -653,6 +661,17 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   );
 }
 
+/**
+ * Tell how sending went, as the admin did after `submit_message`. A message
+ * that failed stays a draft and can be sent again.
+ */
+function reportSubmit(toast: ReturnType<typeof useToast>, result: MessageSubmitOut["result"]) {
+  if (result === "sent") toast.success("Nachricht versendet.");
+  else if (result === "partly_sent")
+    toast.error("Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.");
+  else toast.error("Die Nachricht konnte nicht versendet werden.");
+}
+
 /** Submit/send action — POST /submit, guarded to unsent messages only. */
 function SubmitAction({ message }: { message: MessageOut }) {
   const toast = useToast();
@@ -666,7 +685,7 @@ function SubmitAction({ message }: { message: MessageOut }) {
       ),
     {
       invalidate: [queryKeys.messages(), ["mailer", "messages", message.id]],
-      onSuccess: () => toast.success("Nachricht versendet."),
+      onSuccess: (sent) => reportSubmit(toast, sent.result),
       onError: (e: Error) => toast.error(e.message),
     },
   );
