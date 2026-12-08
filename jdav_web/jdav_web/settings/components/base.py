@@ -16,8 +16,9 @@ DEBUG = as_bool(get_var("django", "debug", default=False))
 
 ALLOWED_HOSTS = get_var("django", "allowed_hosts", default=[])
 
-# A deployment with debug mode or a placeholder secret key does not start.
-check_deployment(deployed, DEBUG, SECRET_KEY)
+# Outside debug mode, Kompass does not start without a secret key of its own; a
+# deployment does not start in debug mode either.
+check_deployment(deployed, DEBUG, SECRET_KEY, command=sys.argv[1] if len(sys.argv) > 1 else None)
 
 # Visitors reach a deployment over HTTPS only (TLS is terminated by the proxy in
 # front of nginx), so its cookies are marked `Secure` and browsers never send
@@ -27,7 +28,9 @@ CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 # Strict-Transport-Security, for the responses Django sees as HTTPS: those to
 # the hosts in `trust_forwarded_proto_hosts`. For the other hosts, let the TLS
 # proxy send it. 0 sends no header.
-SECURE_HSTS_SECONDS = get_var("django", "hsts_seconds", default=31536000 if deployed else 0)
+SECURE_HSTS_SECONDS = as_int(
+    get_var("django", "hsts_seconds", default=31536000 if deployed else 0), "[django] hsts_seconds"
+)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
     get_var("django", "hsts_include_subdomains", default=False)
 )

@@ -282,9 +282,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
              file: ./secrets.toml
 
    .. note::
-      ``deployed = true`` in the ``[django]`` section marks a production instance. Such an
-      instance refuses to start if ``debug`` is ``true`` or if ``secret_key`` is empty or one of
-      the example values shipped with Kompass, and says which in the error. Generate a key with
+      Kompass refuses to start with ``debug = false`` unless ``secret_key`` is a key of its own:
+      a string of at least 50 characters, with at least 5 different ones, that is not one of the
+      example values shipped with Kompass or shown in this documentation (such as ``'...'``) and
+      does not start with ``django-insecure-``. This holds whether or not ``deployed`` is set, and
+      also when ``secret_key`` is left out, since it then defaults to ``secret``. Only
+      ``compilemessages`` and ``makemessages``, which sign nothing, run without one.
+      ``deployed = true`` in the ``[django]`` section marks a production instance, which in
+      addition refuses to start with ``debug = true``. The error says what is wrong. Generate a
+      key with
 
       .. code-block:: console
 
@@ -298,7 +304,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       - Its session and CSRF cookies are marked ``Secure``, so browsers send them over HTTPS only.
         Set ``secure_cookies = false`` only if the instance is served over plain HTTP.
       - It sends ``Strict-Transport-Security`` for one year (``hsts_seconds = 31536000``;
-        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain).
+        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain;
+        ``hsts_seconds`` must be a whole number of seconds).
         Django only adds the header to responses it knows went out over HTTPS, which behind the
         TLS proxy are those for the hosts in ``trust_forwarded_proto_hosts``. For the other
         domains, let the TLS proxy send it, e.g. with Apache's

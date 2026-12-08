@@ -13,12 +13,17 @@ work. Numbers in parentheses are pull requests on
   application that signs its users in with Kompass and then calls `/api/` with their token gets
   `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.
   Its refresh tokens now expire after 14 days unused (`[oauth] refresh_token_expire_days`).
-- **A deployment refuses to start with debug mode or a placeholder secret key.** With
-  `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
-  `secret_key` is empty, `secret`, `secret key`, the key of the development and test
-  configurations, or starts with `django-insecure-`. The example `deploy/config/settings.toml` now
-  ships an empty `secret_key`. Generate one with
-  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`.
+- **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
+  Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
+  `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
+  string, is empty, `...`, `secret`, `secret key` or the key of the development and test
+  configurations, starts with `django-insecure-`, or is shorter than 50 characters or made of
+  fewer than 5 different ones (the strength Django's `check --deploy` asks for). Only
+  `compilemessages` and `makemessages` run without one. With `[django] deployed = true`, it also
+  refuses `debug = true`. The example `deploy/config/settings.toml` now ships an empty
+  `secret_key`. Generate one with
+  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. To run the OpenAPI export from
+  the host, point `KOMPASS_CONFIG_DIR_PATH` at a configuration, e.g. `../.agent/config`.
 - **`X-Forwarded-Host` is no longer trusted by default.** Django takes the domain from the `Host`
   header unless `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on
   (Apache's `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) now
@@ -59,7 +64,8 @@ work. Numbers in parentheses are pull requests on
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
-  nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
+  nothing; read as a whole number, so `'3600'` works and `'1y'` stops Kompass),
+  `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
   `false`). See the deployment docs.
 - With OIDC, a user who could choose the username claim at the provider could sign in as the
   Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
