@@ -242,9 +242,10 @@ and follow the instructions.
 Such an application learns who its user is (scopes ``openid``, ``profile``,
 ``email``), but its token is no key to the REST API. An application that is to
 use the API in its user's name has to ask for the ``kompass-api`` scope, which
-the user is shown and has to agree to. Refresh tokens expire after
-``[oauth] refresh_token_expire_days`` (default 14) unused, and setting or
-resetting a password ends the account's tokens; see
+the user is shown and has to agree to; with it, the application has all its
+user's rights. Do not tick *skip authorization* for it, or the user is never
+asked. Refresh tokens expire after ``[oauth] refresh_token_expire_days``
+(default 14) unused, and a new password ends the account's tokens; see
 :ref:`development_manual/deployment/oauth-tokens` for the details.
 
 Using Third-Party OIDC Authentication

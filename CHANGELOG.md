@@ -41,14 +41,25 @@ work. Numbers in parentheses are pull requests on
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
 - The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and those
-  of another application that asked for the new `kompass-api` scope. A token issued to an
+  of another application that asked for the new `kompass-api` scope and whose user agreed to it on
+  the consent page. That is no restriction to the frontend: such an application acts with all its
+  user's rights. An application registered with *skip authorization* gets the scope without the
+  user being asked, so leave that off for anything but the frontend. A token issued to an
   application that only signs its users in with Kompass (`openid profile email`) is refused with
   `401`; before, it had the full API rights of its user. An application asking for no scope now
   gets `openid profile email` instead of every scope.
 - Refresh tokens expire after `[oauth] refresh_token_expire_days` (new, default `14`) unused, and
-  using one twice ends every token of the same sign-in. Before, they never expired.
-- Setting or resetting a password (reset link, user administration in the frontend or the old
-  admin) ends the account's OAuth2 tokens. Personal access tokens stay.
+  using one twice ends every token of the same sign-in. Before, they never expired. A deactivated
+  account's refresh token is refused.
+- A new password ends the account's OAuth2 tokens, refresh tokens whose access token was revoked
+  included, however it is set: the reset link, the user administration of the frontend or the old
+  admin, the old admin's own password change, or code saving the user. A reset (the reset link, or
+  someone setting another user's password) ends the personal access tokens too; setting one's own
+  password from the frontend keeps them and the sign-in it is done from. Django rehashing a
+  password at sign-in ends nothing.
+- Adding a first second factor, and an administrator resetting someone's second factors, end that
+  account's OAuth2 tokens as well (the administrator's own sign-in, if it is their own account,
+  stays), refresh tokens whose access token was revoked included.
 - Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`); a migration
   creates the periodic task `logindata: clear expired tokens`.
 

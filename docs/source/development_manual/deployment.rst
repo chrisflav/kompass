@@ -526,16 +526,29 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
 
 - **The REST API takes only tokens meant for it:** those of the frontend (``[oauth]
   frontend_client_id``), personal access tokens, and those of another application that asked for
-  the ``kompass-api`` scope and whose user agreed to it. A token another application obtained to
-  sign its user in (``openid profile email``) is refused with ``401``, so that application cannot
-  act in Kompass as that user. An application that asks for no scope gets ``openid profile email``,
-  never ``kompass-api``.
+  the ``kompass-api`` scope and whose user agreed to it. The API is not reserved to the frontend:
+  an application with that scope acts with all its user's rights. A token another application
+  obtained to sign its user in (``openid profile email``) is refused with ``401``, so that
+  application cannot act in Kompass as that user. An application that asks for no scope gets
+  ``openid profile email``, never ``kompass-api``.
+- **The user's consent is the gate**, so register other applications without *skip
+  authorization*: an application with it gets every scope it asks for, ``kompass-api`` included,
+  without the user being shown the consent page. Only the frontend has it
+  (``ensure_frontend_oauth_app``). A user who agreed once is not asked again for the same scopes.
 - **Refresh tokens expire** after ``[oauth] refresh_token_expire_days`` (default ``14``) without
   being used. Each use issues a new one, so an application in use stays signed in. Using a refresh
-  token a second time ends every token descended from the same sign-in.
-- **Setting or resetting a password ends the account's OAuth2 tokens**, whether through the
-  password reset link, the user administration of the frontend or the old admin. Personal access
-  tokens stay, and so does the token of someone setting their own password from the frontend.
+  token a second time ends every token descended from the same sign-in. One of a deactivated
+  account is refused.
+- **A new password ends the account's OAuth2 tokens**, however it is set: the password reset link,
+  the user administration of the frontend or the old admin, the old admin's own password change,
+  or code saving the user (a signal on the user model compares the stored hash). Refresh tokens
+  whose access token was revoked (``/o/revoke_token/``) end too. Django rehashing a password at
+  sign-in ends nothing.
+- **A reset ends the personal access tokens too**: the reset link, and someone setting another
+  user's password. Whoever took the account over may have created one. Someone setting their own
+  password from the frontend keeps their personal access tokens and the sign-in it is done from.
+- **Second factors:** adding the first one, and an administrator resetting someone's, end the
+  account's OAuth2 tokens as well; personal access tokens stay.
 - **Expired tokens are deleted every night** (03:30) by the ``celery_beat`` container, as
   ``manage.py cleartokens`` would. The periodic task ``logindata: clear expired tokens`` is created
   by a migration.

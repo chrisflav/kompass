@@ -10,8 +10,10 @@ only is refused for anything but reading.
 
 Only tokens meant for the API are accepted (see :func:`is_api_token`): the
 frontend's own, personal access tokens, and those of a third-party application
-that asked for the ``kompass-api`` scope. A token another application obtained
-to learn who its user is (``openid profile``) is unusable here, as if unknown.
+that asked for the ``kompass-api`` scope and got the user's consent (which an
+application with ``skip_authorization`` does not ask for). A token another
+application obtained to learn who its user is (``openid profile``) is unusable
+here, as if unknown.
 
 No token of an account that must use a second factor and has none yet is
 accepted (403), whenever it was issued: the account sets one up at its next

@@ -37,7 +37,7 @@ class CustomOAuth2Validator(OAuth2Validator):
             return False
 
     def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
-        """Refuse a refresh token older than ``REFRESH_TOKEN_EXPIRE_SECONDS``.
+        """Refuse a refresh token older than ``REFRESH_TOKEN_EXPIRE_SECONDS``, or of an inactive user.
 
         The toolkit only deletes such a token (``cleartokens``); until then it
         would still be exchanged for a new one. Each refresh issues a fresh
@@ -49,7 +49,10 @@ class CustomOAuth2Validator(OAuth2Validator):
         )
         if expired.exists():
             return False
-        return super().validate_refresh_token(refresh_token, client, request, *args, **kwargs)
+        if not super().validate_refresh_token(refresh_token, client, request, *args, **kwargs):
+            return False
+        # A deactivated account gets no new token, as the API takes none of it.
+        return request.user.is_active
 
     def get_additional_claims(self, request):
         if request.user.member:
