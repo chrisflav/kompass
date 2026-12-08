@@ -516,7 +516,8 @@ matches the domain it is served from:</p>
 </span><span id="line-2">    <span class="o">--</span><span class="n">redirect</span><span class="o">-</span><span class="n">uri</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">neu</span><span class="o">.</span><span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span><span class="o">/</span><span class="n">callback</span>
 </span></code></pre></div>
 </div>
-<p>The command is idempotent — run it again to add another domain. It registers
+<p>The command is idempotent — run it again to add another domain, or pass
+<code class="docutils literal notranslate"><span class="pre">--replace</span></code> to register exactly the URIs given and drop the others. It registers
 the client <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">frontend_client_id</span></code> names in <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>
 (<code class="docutils literal notranslate"><span class="pre">kompass-frontend-dev</span></code> unless set); if the frontend image was built with a
 different <code class="docutils literal notranslate"><span class="pre">VITE_OAUTH_CLIENT_ID</span></code>, set that setting to the same value.</p>
@@ -533,8 +534,13 @@ would replace that list rather than add to it):</p>
 </span><span id="line-6"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback</span>
 </span></code></pre></div>
 </div>
-<p>URIs are only ever added; one taken out of the list stays registered until it
-is removed from the application under <code class="docutils literal notranslate"><span class="pre">/o/applications/</span></code>.</p>
+<p>The entrypoint then resets the application on every start: its redirect URIs
+become exactly the ones listed (the command’s <code class="docutils literal notranslate"><span class="pre">--replace</span></code>), so one taken out
+of the list, or added by hand under <code class="docutils literal notranslate"><span class="pre">/o/applications/</span></code>, is unregistered at
+the next restart. Its client type, grant type, secret and consent setting are
+set back to what the frontend needs as well. An unset or blank variable leaves
+the application alone, and a malformed URI is reported in the container log
+without changing anything.</p>
 </li>
 <li><p><strong>Let Django answer for the second domain.</strong> In <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="p">[</span><span class="n">django</span><span class="p">]</span>
@@ -667,6 +673,13 @@ user’s password. Whoever took the account over may have created one. Someone s
 password from the frontend keeps their personal access tokens and the sign-in it is done from.</p></li>
 <li><p><strong>Second factors:</strong> adding the first one, and an administrator resetting someone’s, end the
 account’s OAuth2 tokens as well; personal access tokens stay.</p></li>
+<li><p><strong>No password grant:</strong> <code class="docutils literal notranslate"><span class="pre">/o/token/</span></code> answers <code class="docutils literal notranslate"><span class="pre">grant_type=password</span></code> with
+<code class="docutils literal notranslate"><span class="pre">unsupported_grant_type</span></code>, whatever the application is registered for. It would swap a password
+for a token past the second factor, the sign-in throttle and the OIDC identity provider.
+Applications sign their users in with the authorization code grant (with PKCE where they cannot
+keep a secret).</p></li>
+<li><p><strong>The API’s schema and docs</strong> (<code class="docutils literal notranslate"><span class="pre">/api/openapi.json</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/docs</span></code>) are not served where
+<code class="docutils literal notranslate"><span class="pre">[django]</span> <span class="pre">deployed</span> <span class="pre">=</span> <span class="pre">true</span></code>, unless <code class="docutils literal notranslate"><span class="pre">[api]</span> <span class="pre">docs</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p></li>
 <li><p><strong>Expired tokens are deleted every night</strong> (03:30) by the <code class="docutils literal notranslate"><span class="pre">celery_beat</span></code> container, as
 <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">cleartokens</span></code> would. The periodic task <code class="docutils literal notranslate"><span class="pre">logindata:</span> <span class="pre">clear</span> <span class="pre">expired</span> <span class="pre">tokens</span></code> is created
 by a migration.</p></li>
@@ -679,9 +692,8 @@ by a migration.</p></li>
 <section id="youth-leader-group">
 <h2>Youth leader group<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#youth-leader-group" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#youth-leader-group'">¶</a></h2>
 <p>Kompass knows who the youth leaders are by membership in one group. Only its members are offered
-as leaders of a group, an excursion or a Klettertreff in the admin, and the mail commands use it
-to forward mail to youth leaders. The group is called <code class="docutils literal notranslate"><span class="pre">Jugendleiter</span></code> unless the
-<code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> names another one:</p>
+as leaders of a group, an excursion or a Klettertreff in the admin. The group is called
+<code class="docutils literal notranslate"><span class="pre">Jugendleiter</span></code> unless the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> names another one:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[misc]</span>
 </span><span id="line-2"><span class="n">youth_leader_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Jugendleiter'</span>
 </span></code></pre></div>
