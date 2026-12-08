@@ -184,11 +184,21 @@ the database, use <code class="docutils literal notranslate"><span class="pre">k
 </div>
 <p>After running the tests a coverage report is generated, even if the tests fail.
 Keep in mind that when running only a few tests, the coverage report only contains local information.</p>
+<p>The tests of data migrations migrate the database back to an older state and forward again, which
+takes a while. They carry the tag <code class="docutils literal notranslate"><span class="pre">migrations</span></code>, so a quick run can leave them out:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nb">cd</span><span class="w"> </span>jdav_web
+</span><span id="line-2"><span class="nv">KOMPASS_CONFIG_DIR_PATH</span><span class="o">=</span>../.agent/config<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>manage.py<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--exclude-tag<span class="w"> </span>migrations<span class="w"> </span>members<span class="w"> </span>finance
+</span></code></pre></div>
+</div>
+<p>Such a run reports the migrations as uncovered; the full run and CI include them.</p>
 </section>
 <section id="continuous-integration">
 <h2>Continuous integration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#continuous-integration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#continuous-integration'">¶</a></h2>
 <p>The test suite is run by continuous integration on every pull request and every commit on <code class="docutils literal notranslate"><span class="pre">main</span></code>. If
-a test fails or the coverage report detects an uncovered line, the job will fail.</p>
+a test fails or the coverage report detects an uncovered line, the job will fail.
+CI writes no HTML coverage report and records no per-test coverage contexts, which nothing there
+reads; <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code> still writes both. Whether <code class="docutils literal notranslate"><span class="pre">frontend/openapi.json</span></code> is the current export of
+the API is checked by <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">uv</span> <span class="pre">check-openapi</span></code> rather than by a test.</p>
 <div class="admonition seealso">
 <p class="admonition-title">Siehe auch</p>
 <p><a class="reference internal" href="ci.html#development-manual-ci"><span class="std std-ref">Continuous Integration</span></a></p>
