@@ -58,6 +58,12 @@ work. Numbers in parentheses are pull requests on
   rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
   `{% static … %}`) used to be evaluated and is now shown as written. Replace such uses with
   plain URLs before upgrading; see "Startpage texts" in the deployment docs.
+- **Old material data can now be carried over, optionally.** `manage.py
+  migrate_material_to_equipment` copies the categories, material parts and ownerships of the old
+  `material` app into the new material management (`equipment`) as tags, product types and pieces
+  held by their owners. Nothing runs it automatically, and without `--apply` it only reports what
+  it would do. Run it before upgrading to 3.0, where the `material` app and its data are removed.
+  See "Migrating old material data" in the deployment docs.
 
 ### Security
 

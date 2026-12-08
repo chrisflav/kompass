@@ -682,6 +682,64 @@ rules name the people who may sign, and a step with nobody left to sign stays cl
 a rule that excludes everyone, for example "nobody who is paid by this statement", would let
 anybody sign instead.
 
+Migrating old material data
+===========================
+
+Kompass has two material managements. The old one (the ``material`` app: categories, material
+parts and their owners) is only reachable through the Django admin and is removed in 3.0. The
+new one (the ``equipment`` app) is what the frontend shows. Upgrading does not touch either: the
+old data stays where it is, and the new material management starts empty.
+
+To carry the old data over, run ``migrate_material_to_equipment``. This is optional, and nothing
+runs it on its own. Run it **before upgrading to 3.0**, since 3.0 no longer has the old tables.
+Without ``--apply`` the command only prints what it would create, and the warnings below:
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py migrate_material_to_equipment
+   docker compose exec master python jdav_web/manage.py migrate_material_to_equipment --apply
+
+``--apply`` writes everything in one transaction. Every created row remembers the id of the old
+row it came from (``legacy_category_id`` on tags, ``legacy_material_id`` on product types and
+pieces), so a second run skips what it migrated before and only adds material parts created
+since. A material part is migrated once: later changes to it are not carried over. If the new
+material management already has tags, product types, pieces, sizes or locations that did not come
+from the old one, ``--apply`` refuses, so the same rope does not end up there twice. Pass
+``--allow-existing`` to migrate anyway.
+
+The old data maps as follows:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Old (``material``)
+     - New (``equipment``)
+   * - Material category, its name
+     - Tag, its name
+   * - Material part: name, description, photo
+     - Product type: name, description, photo (the same file)
+   * - Material part: lifetime (years)
+     - Product type: usage period (years); a lifetime of 0 gives none
+   * - Material part: categories
+     - Product type: tags
+   * - Material part: quantity
+     - That many pieces of the product type, each with the part's purchase date
+   * - Ownership: member and count
+     - ``count`` of these pieces get the member as holder, each recorded as a transfer to the
+       member in the piece's custody history. The remaining pieces have no holder.
+
+The old material management has no PSA marking, serial numbers, inspections, retirement, owner
+groups, locations, loans or reservations, so these stay empty in the new one: the pieces are
+active, not personal protective equipment, and belong to the whole section. No old field is
+dropped. The command warns about, and handles, rows that do not map cleanly:
+
+- An ownership of a member that no longer exists (possible only where the database did not
+  delete it along with the member): its pieces get no holder.
+- An ownership with a count of 0 or less: skipped.
+- Ownerships that add up to more than the part's quantity: one piece per owned piece is created.
+- A material part without any pieces: the product type is created without pieces.
+- A lifetime of 0 years: the product type gets no usage period.
+
 Startpage texts
 ===============
 
