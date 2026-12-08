@@ -20,6 +20,16 @@ def gen_key():
     return uuid.uuid4().hex
 
 
+def is_blank_key(key):
+    """Whether a secret key from a link or form is empty or only whitespace.
+
+    Most key fields default to ``""``, and MySQL compares strings ignoring
+    trailing spaces, so looking such a key up would find everybody without a
+    key. It must be refused before any lookup.
+    """
+    return not key or not key.strip()
+
+
 class Contact(CommonModel):
     """
     Represents an abstract person with only absolutely necessary contact information.

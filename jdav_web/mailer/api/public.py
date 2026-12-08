@@ -16,6 +16,7 @@ from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.http import Http404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from members.models import is_blank_key
 from members.models import Member
 from ninja import Router
 
@@ -28,10 +29,11 @@ router = Router()
 def _member_for_unsubscribe_key(key):
     """Return the member for a valid, unexpired ``unsubscribe_key`` or raise 404.
 
-    Mirrors the guard in ``mailer.views.unsubscribe``. An empty key is rejected
-    outright: the field default is ``""``, so it must never resolve a member.
+    Mirrors the guard in ``mailer.views.unsubscribe``. An empty or whitespace
+    key is rejected outright: the field default is ``""``, so it must never
+    resolve a member.
     """
-    if not key:
+    if is_blank_key(key):
         raise Http404(_("Can't verify this link. Try again!"))
     try:
         member = Member.objects.get(unsubscribe_key=key)

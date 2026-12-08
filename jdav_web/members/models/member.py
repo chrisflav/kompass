@@ -12,6 +12,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Case
+from django.db.models import F
 from django.db.models import Q
 from django.db.models import Value
 from django.db.models import When
@@ -31,6 +32,7 @@ from utils import normalize_name
 from utils import RestrictedFileField
 
 from .activity import ActivityCategory
+from .base import is_blank_key
 from .base import Person
 from .excursion import Freizeit
 from .group import Group
@@ -40,6 +42,11 @@ from .waiting_list import MemberWaitingList
 class MemberManager(models.Manager):
     def get_queryset(self):
         return super().get_queryset().filter(confirmed=True)
+
+
+# How long an unsubscribe link works, and how often one is mailed at most.
+UNSUBSCRIBE_KEY_VALIDITY = timedelta(days=1)
+UNSUBSCRIBE_LINK_INTERVAL = timedelta(hours=1)
 
 
 class Member(Person):
@@ -134,6 +141,8 @@ class Member(Person):
     echo_key = models.CharField(max_length=32, default="")
     echo_expire = models.DateTimeField(default=timezone.now)
     echoed = models.BooleanField(default=True, verbose_name=_("Echoed"))
+    # Wrong echo passwords entered with the current echo key.
+    echo_password_failures = models.PositiveSmallIntegerField(default=0, db_default=0)
     confirmed = models.BooleanField(default=True, verbose_name=_("Confirmed"))
     user = models.OneToOneField(
         User, blank=True, null=True, on_delete=models.SET_NULL, verbose_name=_("Login data")
@@ -249,13 +258,23 @@ class Member(Person):
 
     def generate_key(self):
         self.unsubscribe_key = uuid.uuid4().hex
-        self.unsubscribe_expire = timezone.now() + timezone.timedelta(days=1)
+        self.unsubscribe_expire = timezone.now() + UNSUBSCRIBE_KEY_VALIDITY
         self.save()
         return self.unsubscribe_key
+
+    def may_request_unsubscribe_link(self):
+        """Whether no unsubscribe link was mailed to this member in the last
+        ``UNSUBSCRIBE_LINK_INTERVAL``, so anybody asking for one cannot flood
+        the member's inbox."""
+        if not self.unsubscribe_key:
+            return True
+        issued = self.unsubscribe_expire - UNSUBSCRIBE_KEY_VALIDITY
+        return timezone.now() >= issued + UNSUBSCRIBE_LINK_INTERVAL
 
     def generate_echo_key(self):
         self.echo_key = uuid.uuid4().hex
         self.echo_expire = timezone.now() + timezone.timedelta(days=settings.ECHO_GRACE_PERIOD)
+        self.echo_password_failures = 0
         self.echoed = False
         self.save()
         return self.echo_key
@@ -283,16 +302,35 @@ class Member(Person):
         self.save()
 
     def unsubscribe(self, key):
-        if self.unsubscribe_key == key and timezone.now() < self.unsubscribe_expire:
+        if (
+            not is_blank_key(key)
+            and self.unsubscribe_key == key
+            and timezone.now() < self.unsubscribe_expire
+        ):
             for member in Member.objects.filter(email=self.email):
                 member.gets_newsletter = False
                 member.save()
+            # The key is used up: the link must not work a second time.
             self.unsubscribe_key, self.unsubscribe_expire = "", timezone.now()
+            self.save(update_fields=["unsubscribe_key", "unsubscribe_expire"])
             return True
         return False
 
     def may_echo(self, key):
-        return self.echo_key == key and timezone.now() < self.echo_expire
+        return not is_blank_key(key) and self.echo_key == key and timezone.now() < self.echo_expire
+
+    @property
+    def echo_locked(self):
+        """Whether too many wrong passwords were entered with the current echo key."""
+        return self.echo_password_failures >= settings.ECHO_MAX_PASSWORD_FAILURES
+
+    def record_echo_password_failure(self):
+        """Count a wrong echo password. The birth date is easy to guess, so the
+        echo key is locked after ``settings.ECHO_MAX_PASSWORD_FAILURES`` of them."""
+        Member.all_objects.filter(pk=self.pk).update(
+            echo_password_failures=F("echo_password_failures") + 1
+        )
+        self.refresh_from_db(fields=["echo_password_failures"])
 
     @property
     def echo_password(self):
@@ -717,7 +755,7 @@ class Member(Person):
         was issued: an invitation must not turn into a reset for an account that
         is linked later.
         """
-        if not key:
+        if is_blank_key(key):
             return None
         try:
             member = cls.objects.get(invite_as_user_key=key)
