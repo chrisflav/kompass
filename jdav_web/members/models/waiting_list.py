@@ -36,10 +36,10 @@ class MemberWaitingList(Person):
     last_wait_confirmation = models.DateField(
         default=timezone.now, verbose_name=_("Last wait confirmation")
     )
-    wait_confirmation_key = models.CharField(max_length=32, default="")
+    wait_confirmation_key = models.CharField(max_length=32, default="", db_index=True)
     wait_confirmation_key_expire = models.DateTimeField(default=timezone.now)
 
-    leave_key = models.CharField(max_length=32, default="")
+    leave_key = models.CharField(max_length=32, default="", db_index=True)
 
     last_reminder = models.DateTimeField(default=timezone.now, verbose_name=_("Last reminder"))
     sent_reminders = models.IntegerField(default=0, verbose_name=_("Missed reminders"))
@@ -53,8 +53,8 @@ class MemberWaitingList(Person):
         permissions = (("may_manage_waiting_list", "Can view and manage the waiting list."),)
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_memberwaitinglist"),
-            "view_obj": is_leader_of_relevant_invitation
-            | has_global_perm("members.view_global_memberwaitinglist"),
+            "view_obj": has_global_perm("members.view_global_memberwaitinglist")
+            | is_leader_of_relevant_invitation,
             "change_obj": has_global_perm("members.change_global_memberwaitinglist"),
             "delete_obj": has_global_perm("members.delete_global_memberwaitinglist"),
         }

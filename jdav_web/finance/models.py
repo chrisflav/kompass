@@ -197,15 +197,15 @@ class Statement(CommonModel):
             # All users may add draft statements.
             "add_obj": rules.is_staff,
             # All users may view their own statements and statements of excursions they are responsible for.
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_statement"),
+            "view_obj": has_global_perm("finance.view_global_statement")
+            | is_creator
+            | leads_excursion,
             # All users may change relevant (see above) draft statements.
-            "change_obj": (not_submitted & (is_creator | leads_excursion))
-            | has_global_perm("finance.change_global_statement"),
+            "change_obj": has_global_perm("finance.change_global_statement")
+            | (not_submitted & (is_creator | leads_excursion)),
             # All users may delete relevant (see above) draft statements.
             "delete_obj": not_submitted
-            & (is_creator | leads_excursion | has_global_perm("finance.delete_global_statement")),
+            & (has_global_perm("finance.delete_global_statement") | is_creator | leads_excursion),
             # Signing a statement off is the capability plus the section's own
             # routing: whoever may act as an approver at all, and whom the
             # rules still leave something to sign.
@@ -1354,7 +1354,7 @@ class StatementOnExcursionProxy(Statement):
         rules_permissions = {
             # This is used as an inline on excursions, so we check for excursion permissions.
             "add_obj": is_leader,
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
             "change_obj": is_leader & statement_not_submitted,
             "delete_obj": is_leader & statement_not_submitted,
         }
@@ -1374,9 +1374,9 @@ class StatementUnSubmitted(Statement):
         verbose_name_plural = _("Statements in preparation")
         rules_permissions = {
             "add_obj": rules.is_staff,
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_statementunsubmitted"),
+            "view_obj": has_global_perm("finance.view_global_statementunsubmitted")
+            | is_creator
+            | leads_excursion,
             "change_obj": is_creator | leads_excursion,
             "delete_obj": is_creator | leads_excursion,
         }
@@ -1489,14 +1489,14 @@ class BillOnExcursionProxy(Bill):
         verbose_name_plural = _("Bills")
         rules_permissions = {
             "add_obj": leads_excursion & not_submitted,
-            "view_obj": leads_excursion
-            | has_global_perm("finance.view_global_billonexcursionproxy"),
+            "view_obj": has_global_perm("finance.view_global_billonexcursionproxy")
+            | leads_excursion,
             "change_obj": (
-                leads_excursion | has_global_perm("finance.change_global_billonexcursionproxy")
+                has_global_perm("finance.change_global_billonexcursionproxy") | leads_excursion
             )
             & not_submitted,
             "delete_obj": (
-                leads_excursion | has_global_perm("finance.delete_global_billonexcursionproxy")
+                has_global_perm("finance.delete_global_billonexcursionproxy") | leads_excursion
             )
             & not_submitted,
         }
@@ -1509,19 +1509,19 @@ class BillOnStatementProxy(Bill):
         verbose_name_plural = _("Bills")
         rules_permissions = {
             "add_obj": (is_creator | leads_excursion) & not_submitted,
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_billonstatementproxy"),
+            "view_obj": has_global_perm("finance.view_global_billonstatementproxy")
+            | is_creator
+            | leads_excursion,
             "change_obj": (
-                is_creator
+                has_global_perm("finance.change_global_billonstatementproxy")
+                | is_creator
                 | leads_excursion
-                | has_global_perm("finance.change_global_billonstatementproxy")
             )
-            & (not_submitted | has_global_perm("finance.process_statementsubmitted")),
+            & (has_global_perm("finance.process_statementsubmitted") | not_submitted),
             "delete_obj": (
-                is_creator
+                has_global_perm("finance.delete_global_billonstatementproxy")
+                | is_creator
                 | leads_excursion
-                | has_global_perm("finance.delete_global_billonstatementproxy")
             )
             & not_submitted,
         }

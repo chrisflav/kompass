@@ -54,7 +54,7 @@ class Freizeit(CommonModel):
         blank=True,
         help_text=_("e.g. a peak"),
     )
-    date = models.DateTimeField(default=timezone.now, verbose_name=_("Begin"))
+    date = models.DateTimeField(default=timezone.now, verbose_name=_("Begin"), db_index=True)
     end = models.DateTimeField(verbose_name=_("End (optional)"), default=timezone.now)
     description = models.TextField(verbose_name=_("Description"), blank=True, default="")
     # comment = models.TextField(_('Comments'), default='', blank=True)
@@ -132,9 +132,9 @@ class Freizeit(CommonModel):
         )
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_freizeit"),
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
-            "change_obj": is_leader | has_global_perm("members.change_global_freizeit"),
-            "delete_obj": is_leader | has_global_perm("members.delete_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
+            "change_obj": has_global_perm("members.change_global_freizeit") | is_leader,
+            "delete_obj": has_global_perm("members.delete_global_freizeit") | is_leader,
         }
 
     @property

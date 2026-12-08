@@ -59,7 +59,7 @@ class Member(Person):
     confirmed_alternative_mail = models.BooleanField(
         default=True, verbose_name=_("Alternative email confirmed")
     )
-    confirm_alternative_mail_key = models.CharField(max_length=32, default="")
+    confirm_alternative_mail_key = models.CharField(max_length=32, default="", db_index=True)
 
     phone_number = models.CharField(
         max_length=100, verbose_name=_("phone number"), default="", blank=True
@@ -119,7 +119,7 @@ class Member(Person):
     iban = models.CharField(max_length=30, blank=True, verbose_name="IBAN")
 
     gets_newsletter = models.BooleanField(_("receives newsletter"), default=True)
-    unsubscribe_key = models.CharField(max_length=32, default="")
+    unsubscribe_key = models.CharField(max_length=32, default="", db_index=True)
     unsubscribe_expire = models.DateTimeField(default=timezone.now)
     created = models.DateField(default=timezone.now, verbose_name=_("created"))
     active = models.BooleanField(default=True, verbose_name=_("Active"))
@@ -130,7 +130,7 @@ class Member(Person):
         max_upload_size=5,
         content_types=["application/pdf", "image/jpeg", "image/png", "image/gif"],
     )
-    upload_registration_form_key = models.CharField(max_length=32, default="")
+    upload_registration_form_key = models.CharField(max_length=32, default="", db_index=True)
     image = RestrictedFileField(
         verbose_name=_("image"),
         upload_to="people",
@@ -138,7 +138,7 @@ class Member(Person):
         max_upload_size=5,
         content_types=["image/jpeg", "image/png", "image/gif"],
     )
-    echo_key = models.CharField(max_length=32, default="")
+    echo_key = models.CharField(max_length=32, default="", db_index=True)
     echo_expire = models.DateTimeField(default=timezone.now)
     echoed = models.BooleanField(default=True, verbose_name=_("Echoed"))
     # Wrong echo passwords entered with the current echo key.
@@ -147,7 +147,7 @@ class Member(Person):
     user = models.OneToOneField(
         User, blank=True, null=True, on_delete=models.SET_NULL, verbose_name=_("Login data")
     )
-    invite_as_user_key = models.CharField(max_length=32, default="")
+    invite_as_user_key = models.CharField(max_length=32, default="", db_index=True)
     # A login key sets the password of the account linked when it was issued
     # (or creates one, if there was none) until it expires; see ``for_login_key``.
     # Deleting that account keeps its id here, so a reset key does not turn
@@ -201,9 +201,9 @@ class Member(Person):
         rules_permissions = {
             "members": rules.always_allow,
             "add_obj": has_global_perm("members.add_global_member"),
-            "view_obj": may_view | has_global_perm("members.view_global_member"),
-            "change_obj": may_change | has_global_perm("members.change_global_member"),
-            "delete_obj": may_delete | has_global_perm("members.delete_global_member"),
+            "view_obj": has_global_perm("members.view_global_member") | may_view,
+            "change_obj": has_global_perm("members.change_global_member") | may_change,
+            "delete_obj": has_global_perm("members.delete_global_member") | may_delete,
         }
 
     @property

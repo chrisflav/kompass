@@ -500,4 +500,9 @@ def public_section_detail(request, section_name: str):
 def public_post_detail(request, section_name: str, post_name: str):
     """A single post within a section, with its credited people (``views.post``)."""
     section = get_object_or_404(Section, urlname=section_name)
-    return get_object_or_404(Post, section=section, urlname=post_name)
+    # The credited people and the groups' members, one query each rather than
+    # one per entry and group.
+    posts = Post.objects.select_related("section").prefetch_related(
+        "people__members", "groups__member_set"
+    )
+    return get_object_or_404(posts, section=section, urlname=post_name)

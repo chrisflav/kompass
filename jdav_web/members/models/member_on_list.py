@@ -30,7 +30,7 @@ class NewMemberOnList(CommonModel):
         verbose_name_plural = _("Members")
         rules_permissions = {
             "add_obj": is_leader,
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
             "change_obj": is_leader,
             "delete_obj": is_leader,
         }

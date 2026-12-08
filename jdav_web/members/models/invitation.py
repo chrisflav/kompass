@@ -23,7 +23,7 @@ class InvitationToGroup(CommonModel):
     confirmed_at = models.DateTimeField(
         verbose_name=_("Invitation confirmed at"), blank=True, null=True
     )
-    key = models.CharField(max_length=32, default=gen_key)
+    key = models.CharField(max_length=32, default=gen_key, db_index=True)
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
@@ -38,8 +38,8 @@ class InvitationToGroup(CommonModel):
         verbose_name_plural = _("Invitations to groups")
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_memberwaitinglist"),
-            "view_obj": is_leader_of_relevant_invitation
-            | has_global_perm("members.view_global_memberwaitinglist"),
+            "view_obj": has_global_perm("members.view_global_memberwaitinglist")
+            | is_leader_of_relevant_invitation,
             "change_obj": has_global_perm("members.change_global_memberwaitinglist"),
             "delete_obj": has_global_perm("members.delete_global_memberwaitinglist"),
         }
