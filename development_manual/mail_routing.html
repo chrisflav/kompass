@@ -144,6 +144,15 @@ question inside kompass means there is no rule set to export, synchronise or
 invalidate, and no second system holding a stale copy of the membership.</p>
 <p>Personal addresses and configured addresses use the same code path. A personal
 address is simply a <code class="xref py py-class docutils literal notranslate"><span class="pre">Route</span></code> with a single target.</p>
+<p>Some local parts belong to the operators rather than to a member: certificate
+authorities validate a domain through <code class="docutils literal notranslate"><span class="pre">admin@</span></code>, <code class="docutils literal notranslate"><span class="pre">hostmaster@</span></code> or
+<code class="docutils literal notranslate"><span class="pre">postmaster@</span></code>, and abuse and DMARC reports go to <code class="docutils literal notranslate"><span class="pre">abuse@</span></code> and <code class="docutils literal notranslate"><span class="pre">dmarc@</span></code>.
+No login may take such a name as its username (<code class="docutils literal notranslate"><span class="pre">reserved_local_parts</span></code>, see
+<a class="reference internal" href="#configuration">Configuration</a>), and mail to one is never forwarded to a login that got hold
+of it before. The bounce local part and the local parts of the configured
+section and sending addresses in <code class="docutils literal notranslate"><span class="pre">settings.DOMAIN</span></code> are always reserved. A
+configured address may use these names; that is how an operator routes them
+somewhere on purpose.</p>
 </section>
 <section id="why-the-message-is-rewritten">
 <h2>Why the message is rewritten<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#why-the-message-is-rewritten" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#why-the-message-is-rewritten'">¶</a></h2>
@@ -165,6 +174,23 @@ so any MTA can talk to the router and swapping MTAs is a configuration change.</
 breaks. A database that cannot be reached answers <code class="docutils literal notranslate"><span class="pre">451</span></code> and the MTA keeps the
 message and retries. An unknown address answers <code class="docutils literal notranslate"><span class="pre">550</span></code> and the sender is told.
 Neither case can silently swallow a message.</p>
+<p>By the time the MTA hands a message to the router it has accepted it, so every
+permanent refusal makes the MTA send a bounce to the envelope sender. In spam
+that sender is forged, and the bounce hits an innocent third party
+(backscatter). The router therefore keeps its refusals after acceptance few:</p>
+<ul class="simple">
+<li><p>Unknown recipients are refused at <code class="docutils literal notranslate"><span class="pre">RCPT</span></code>, which the MTA can ask about
+while the sender is still connected (see <a class="reference internal" href="#postfix">Postfix</a>), so they are refused
+before the message is accepted.</p></li>
+<li><p>A sender refused by a list’s sender restrictions is only told if our MTA
+verified the envelope sender with a passing SPF check. Otherwise the message
+is accepted and dropped, and the drop is logged.</p></li>
+<li><p>Loops and automatic replies to lists are always accepted and dropped (see
+<a class="reference internal" href="#lists-and-automatic-replies">Lists and automatic replies</a>).</p></li>
+<li><p>Messages too large for a list are refused with <code class="docutils literal notranslate"><span class="pre">552</span></code>. The sender has to
+learn that, and a forger gains nothing: every byte of the bounce costs them
+a byte sent.</p></li>
+</ul>
 <p>LMTP expects one reply per accepted recipient after <code class="docutils literal notranslate"><span class="pre">DATA</span></code> and the server
 library sends exactly one, so the router accepts a single recipient per
 transaction and answers <code class="docutils literal notranslate"><span class="pre">452</span></code> to any further one. The MTA then delivers those
@@ -224,6 +250,40 @@ close a connection after a number of messages, or answer <code class="docutils l
 then opens a new connection once per message and carries on. Should that one
 fail as well, the remaining copies wait for the retry.</p>
 </section>
+<section id="lists-and-automatic-replies">
+<h2>Lists and automatic replies<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#lists-and-automatic-replies" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#lists-and-automatic-replies'">¶</a></h2>
+<p>Copies forwarded by an address with configured targets (rather than a
+member’s personal address) carry <code class="docutils literal notranslate"><span class="pre">List-Id:</span> <span class="pre">&lt;name.domain&gt;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">List-Post:</span> <span class="pre">&lt;mailto:name@domain&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">Precedence:</span> <span class="pre">list</span></code>, replacing such
+headers from any list the message came through. Mail clients can filter on
+them, and out of office replies and other auto responders do not answer them.
+An address only some senders may write to says <code class="docutils literal notranslate"><span class="pre">List-Post:</span> <span class="pre">NO</span></code>
+(<span class="target" id="index-1"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc2369.html"><strong>RFC 2369</strong></a>). There is no <code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code>: who receives a forwarding
+address follows from group membership and cannot be ended by the recipient.</p>
+<p>Some auto responders answer anyway. Their replies to an address with more
+than one target are accepted and dropped, since one member’s out of office
+reply would otherwise reach every other member, whose own replies would answer
+it in turn. A reply counts as automatic if it says <code class="docutils literal notranslate"><span class="pre">Auto-Submitted:</span>
+<span class="pre">auto-replied</span></code> (<span class="target" id="index-2"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc3834.html"><strong>RFC 3834</strong></a>), or if it answers (<code class="docutils literal notranslate"><span class="pre">In-Reply-To</span></code> or
+<code class="docutils literal notranslate"><span class="pre">References</span></code>) a message we forwarded copies of and is marked the way
+vacation responders do it: <code class="docutils literal notranslate"><span class="pre">Precedence</span></code> <code class="docutils literal notranslate"><span class="pre">bulk</span></code>, <code class="docutils literal notranslate"><span class="pre">junk</span></code> or
+<code class="docutils literal notranslate"><span class="pre">auto_reply</span></code>, or an <code class="docutils literal notranslate"><span class="pre">X-Autoreply</span></code> or <code class="docutils literal notranslate"><span class="pre">X-Autorespond</span></code> header. A message
+with a <code class="docutils literal notranslate"><span class="pre">List-Id</span></code> is never taken for one.</p>
+<p>Other mail no person wrote is delivered like any other: newsletters
+(<code class="docutils literal notranslate"><span class="pre">Precedence:</span> <span class="pre">bulk</span></code>), password resets, invoices and notifications
+(<code class="docutils literal notranslate"><span class="pre">Auto-Submitted:</span> <span class="pre">auto-generated</span></code>), and posts of mailing lists an address is
+subscribed to (<code class="docutils literal notranslate"><span class="pre">Precedence:</span> <span class="pre">list</span></code>). <span class="target" id="index-3"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc3834.html"><strong>RFC 3834</strong></a> asks responders not to
+answer such mail, not lists to drop it. Addresses with a single target, such
+as <code class="docutils literal notranslate"><span class="pre">info@</span></code> forwarding to one person, and personal addresses get every
+message, auto replies included.</p>
+<p>Loops are dropped for every address: a message carrying our own <code class="docutils literal notranslate"><span class="pre">X-Loop</span></code>
+for the address, which every forwarded copy gets, or more <code class="docutils literal notranslate"><span class="pre">Received</span></code>
+headers than <code class="docutils literal notranslate"><span class="pre">[mail]</span> <span class="pre">max_received_headers</span></code> (25).</p>
+<p>Out of office replies to a forwarded copy are addressed to its envelope
+sender, the bounce address. Only delivery status notifications
+(<code class="docutils literal notranslate"><span class="pre">multipart/report</span></code> with a <code class="docutils literal notranslate"><span class="pre">message/delivery-status</span></code> part) are recorded as
+bounces there; everything else is accepted and ignored.</p>
+</section>
 <section id="limits">
 <h2>Limits<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#limits" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#limits'">¶</a></h2>
 <p>A message to an address with several targets goes out once per target, so
@@ -266,11 +326,18 @@ legitimate mail to it by up to an hour. Restricting the senders of a list (see
 </span><span id="line-11"><span class="n">sender_copies_per_hour</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span>
 </span><span id="line-12"><span class="n">address_copies_per_hour</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2000</span>
 </span><span id="line-13"><span class="n">delivery_attempt_retention_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">90</span>
+</span><span id="line-14"><span class="n">reserved_local_parts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"abuse"</span><span class="p">,</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"administrator"</span><span class="p">,</span><span class="w"> </span><span class="s2">"dmarc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"hostmaster"</span><span class="p">,</span>
+</span><span id="line-15"><span class="w">                        </span><span class="s2">"mailer-daemon"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"no-reply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noreply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"postmaster"</span><span class="p">,</span>
+</span><span id="line-16"><span class="w">                        </span><span class="s2">"root"</span><span class="p">,</span><span class="w"> </span><span class="s2">"security"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ssladmin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"webmaster"</span><span class="p">]</span>
 </span></code></pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">munge_display_suffix</span></code> is what recipients see: a message forwarded through
 <code class="docutils literal notranslate"><span class="pre">info@</span></code> arrives as <code class="docutils literal notranslate"><span class="pre">Max</span> <span class="pre">Mustermann</span> <span class="pre">via</span> <span class="pre">Kompass</span> <span class="pre">&lt;info@…&gt;</span></code>, so set it to
 something that names the association.</p>
+<p><code class="docutils literal notranslate"><span class="pre">reserved_local_parts</span></code> replaces the default list shown above; the bounce local
+part and the configured section and sending addresses are reserved in any case.
+Logins that already have such a username keep it, but their personal address
+no longer receives mail.</p>
 <p><code class="docutils literal notranslate"><span class="pre">authserv_id</span></code> is mandatory as soon as any address restricts its senders; see
 <a class="reference internal" href="#sender-authentication">Sender authentication</a>. Without it every message to such an address is
 refused.</p>
@@ -292,15 +359,18 @@ all of the following hold:</p>
 <ul class="simple">
 <li><p>the envelope sender is not empty. <code class="docutils literal notranslate"><span class="pre">MAIL</span> <span class="pre">FROM:&lt;&gt;</span></code> is refused already at
 <code class="docutils literal notranslate"><span class="pre">RCPT</span></code> with <code class="docutils literal notranslate"><span class="pre">550</span></code>;</p></li>
-<li><p>the envelope sender passes the configured restriction, also checked at
-<code class="docutils literal notranslate"><span class="pre">RCPT</span></code>;</p></li>
+<li><p>the envelope sender passes the configured restriction;</p></li>
 <li><p>the message has exactly one <code class="docutils literal notranslate"><span class="pre">From:</span></code> address, and it is the envelope sender;</p></li>
-<li><p>an <code class="docutils literal notranslate"><span class="pre">Authentication-Results</span></code> header (<span class="target" id="index-1"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc8601.html"><strong>RFC 8601</strong></a>) whose authserv-id is the
+<li><p>an <code class="docutils literal notranslate"><span class="pre">Authentication-Results</span></code> header (<span class="target" id="index-4"></span><a class="rfc reference external" href="https://datatracker.ietf.org/doc/html/rfc8601.html"><strong>RFC 8601</strong></a>) whose authserv-id is the
 configured <code class="docutils literal notranslate"><span class="pre">authserv_id</span></code> reports, for the sender’s domain, a <code class="docutils literal notranslate"><span class="pre">dmarc=pass</span></code>
 (<code class="docutils literal notranslate"><span class="pre">header.from</span></code>), an <code class="docutils literal notranslate"><span class="pre">spf=pass</span></code> (<code class="docutils literal notranslate"><span class="pre">smtp.mailfrom</span></code>) or a <code class="docutils literal notranslate"><span class="pre">dkim=pass</span></code>
 (<code class="docutils literal notranslate"><span class="pre">header.d</span></code>). The domains must match exactly.</p></li>
 </ul>
-<p>Otherwise the router answers <code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> after <code class="docutils literal notranslate"><span class="pre">DATA</span></code>. Personal addresses
+<p>Otherwise the message is not forwarded. If our MTA verified the envelope
+sender with SPF, the router answers <code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> after <code class="docutils literal notranslate"><span class="pre">DATA</span></code> and the sender
+is told why. Otherwise it accepts the message and drops it, since a bounce
+would go to whoever the forger named (see <a class="reference internal" href="#why-lmtp">Why LMTP</a>). The null sender is
+refused already at <code class="docutils literal notranslate"><span class="pre">RCPT</span></code>: a bounce to it is never sent. Personal addresses
 and addresses without sender restrictions are not affected.</p>
 <p>This makes two requirements of the MTA <strong>mandatory</strong>:</p>
 <ol class="arabic simple">
@@ -320,7 +390,9 @@ and check, with <code class="docutils literal notranslate"><span class="pre">pos
 gone and only the MTA’s own result remains.</p>
 <p>Members who write from a domain without SPF, DKIM or DMARC, or through a
 forwarder that rewrites the envelope sender, cannot write to restricted
-addresses. That is the price of not accepting forgeries.</p>
+addresses. That is the price of not accepting forgeries. Without SPF they are
+not even told, so look for „Dropping mail from unverified sender“ in the
+<code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service log when a member’s mail does not arrive.</p>
 <p>Rejecting forgeries already at SMTP time, before the message is accepted,
 is better still: a policy service or milter in the MTA that refuses failed
 DMARC on mail to restricted addresses saves the bounce the router would
@@ -407,10 +479,12 @@ that:</p>
 <p>The first avoids a needless round trip, because the router takes one recipient
 per transaction and defers the rest with <code class="docutils literal notranslate"><span class="pre">452</span></code>. The second is conventional
 rather than required, for the reason given above.</p>
-<p><code class="docutils literal notranslate"><span class="pre">reject_unverified_recipient</span></code> keeps working and now probes the router, which
-answers authoritatively for every address, so the probe is accurate but
-redundant; it can be dropped from <code class="docutils literal notranslate"><span class="pre">smtpd_recipient_restrictions</span></code> along with
-<code class="docutils literal notranslate"><span class="pre">address_verify_map</span></code>.</p>
+<p>Keep <code class="docutils literal notranslate"><span class="pre">reject_unverified_recipient</span></code> in <code class="docutils literal notranslate"><span class="pre">smtpd_recipient_restrictions</span></code>, with
+an <code class="docutils literal notranslate"><span class="pre">address_verify_map</span></code> to cache the answers. It probes the router with
+<code class="docutils literal notranslate"><span class="pre">RCPT</span></code>, which answers authoritatively for every address, so mail to an
+unknown address is refused while the sender is still connected. Without it
+the MTA accepts such mail first and then sends a bounce to whatever sender it
+claimed.</p>
 <p>Nothing else in the MTA needs to know about kompass. In particular the sieve
 rules that used to query the database, and the scripts they called, are dead
 once <code class="docutils literal notranslate"><span class="pre">virtual_transport</span></code> points here and should be removed rather than left
@@ -448,8 +522,9 @@ address as its envelope sender:</p>
 </span></code></pre></div>
 </div>
 <p>Seeing the first line without the second means the router accepted the message
-and then dropped it, which it only does for a loop or a suppressed duplicate —
-both are logged by the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service.</p>
+and then dropped it, which it does for a loop, an automatic reply to a list, a
+sender it may not forward and could not tell, or a suppressed duplicate — all
+are logged by the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service.</p>
 </section>
 <section id="what-the-replies-mean">
 <h3>What the replies mean<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#what-the-replies-mean" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#what-the-replies-mean'">¶</a></h3>
@@ -472,22 +547,28 @@ is worth knowing what each one is telling you.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">250</span> <span class="pre">Bounce</span> <span class="pre">recorded</span></code></p></td>
 <td><p>A delivery report was matched to its target address.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">451</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">250</span> <span class="pre">Accepted</span> <span class="pre">and</span> <span class="pre">dropped</span></code></p></td>
+<td><p>Deliberately not forwarded: a loop, an automatic reply to a list, a
+sender who may not write to the address and whom a bounce might not
+reach, or a message to a bounce address that is not a delivery report.
+The <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service log says which.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">451</span></code></p></td>
 <td><p>Something temporary: the database is unreachable, or the outgoing
 server would not take a copy. The MTA keeps the message and retries;
 copies that already went out are not repeated.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">452</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">452</span></code></p></td>
 <td><p>A second recipient in one transaction. The MTA delivers it separately.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">550</span></code></p></td>
-<td><p>The address does not exist, is not in our domain, or the sender is not
-allowed to write to it. After <code class="docutils literal notranslate"><span class="pre">DATA</span></code>, <code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> means the sender
-could not be authenticated (see <a class="reference internal" href="#sender-authentication">Sender authentication</a>). Permanent,
-and the sender is told.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">550</span></code></p></td>
+<td><p>The address does not exist or is not in our domain, or a restricted
+address does not accept the null sender. After <code class="docutils literal notranslate"><span class="pre">DATA</span></code>,
+<code class="docutils literal notranslate"><span class="pre">550</span> <span class="pre">5.7.1</span></code> means an SPF verified sender may not write to the address
+(see <a class="reference internal" href="#sender-authentication">Sender authentication</a>). Permanent, and the sender is told.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">554</span></code></p></td>
-<td><p>A loop was detected and the message was dropped deliberately.</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">552</span></code></p></td>
+<td><p>The message is too large for an address with several targets.</p></td>
 </tr>
 </tbody>
 </table>
@@ -522,6 +603,7 @@ service log for the underlying error rather than waiting for the bounce.</p>
 <li><a :data-current="activeSection === '#why-lmtp'" class="reference internal" href="#why-lmtp">Why LMTP</a></li>
 <li><a :data-current="activeSection === '#bounces'" class="reference internal" href="#bounces">Bounces</a></li>
 <li><a :data-current="activeSection === '#retries-and-duplicates'" class="reference internal" href="#retries-and-duplicates">Retries and duplicates</a></li>
+<li><a :data-current="activeSection === '#lists-and-automatic-replies'" class="reference internal" href="#lists-and-automatic-replies">Lists and automatic replies</a></li>
 <li><a :data-current="activeSection === '#limits'" class="reference internal" href="#limits">Limits</a></li>
 <li><a :data-current="activeSection === '#configuration'" class="reference internal" href="#configuration">Configuration</a></li>
 <li><a :data-current="activeSection === '#sender-authentication'" class="reference internal" href="#sender-authentication">Sender authentication</a></li>
