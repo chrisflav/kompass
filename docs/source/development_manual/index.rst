@@ -16,6 +16,7 @@ This part of the documentation describes the development and maintenance of the 
    mail_routing
    finance_rules
    testing
+   performance
    translations
    ci
    releases

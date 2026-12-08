@@ -166,11 +166,11 @@ def _ljp(excursion: Any) -> LJP | None:
 
 def _participants(excursion: Any, leader_ids: set[int]) -> tuple[Participant, ...]:
     on_list: dict[int, Any] = {}
-    # ``.all()`` on both relations, never ``.values_list`` or ``.distinct()``:
-    # those build a new queryset and so bypass a prefetch, and the statement
-    # list prefetches exactly these for its totals. A member listed twice is
-    # deduplicated here rather than by the database.
-    for entry in excursion.membersonlist.all():
+    # ``members_on_list`` rather than ``.values_list`` or ``.distinct()``: it
+    # reuses the prefetch the statement list and detail make for their totals,
+    # and loads the members with the list in one query where there is none. A
+    # member listed twice is deduplicated here rather than by the database.
+    for entry in excursion.members_on_list():
         on_list.setdefault(entry.member.pk, entry.member)
     start = excursion.date
     return tuple(

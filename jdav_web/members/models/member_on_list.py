@@ -28,6 +28,12 @@ class NewMemberOnList(CommonModel):
     class Meta(CommonModel.Meta):
         verbose_name = _("Member")
         verbose_name_plural = _("Members")
+        # Every read of a list (an excursion's participants, a note list) asks
+        # for one ``(content_type, object_id)``; with only the content type
+        # indexed that scanned every excursion's entries.
+        indexes = [
+            models.Index(fields=["content_type", "object_id"], name="members_mol_list_idx"),
+        ]
         rules_permissions = {
             "add_obj": is_leader,
             "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),

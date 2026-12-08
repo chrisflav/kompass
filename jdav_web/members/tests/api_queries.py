@@ -25,6 +25,7 @@ from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
 from members.models import Member
+from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import NewMemberOnList
@@ -590,3 +591,58 @@ class KlettertreffApiQueryCountTestCase(QueryCountMixin, TestCase):
         attendees = self.client.get(url + "/attendees", **headers).json()
         self.assertEqual([a["id"] for a in detail["attendees"]], [1001, 1002, 1003])
         self.assertEqual(attendees, detail["attendees"])
+
+
+class RegistrationsAndNoteListsQueryCountTestCase(QueryCountMixin, TestCase):
+    """The registrations list named each one's groups, a note list each member, one query apiece."""
+
+    def setUp(self):
+        super().setUp()
+        self.user, _ = make_member_user("office")
+        self.user = grant(
+            self.user,
+            "may_manage_all_registrations",
+            "view_membernotelist",
+            "change_membernotelist",
+        )
+
+    def test_list_registrations(self):
+        def make_rows(n):
+            for _ in range(n):
+                member = self.make_member("reg")
+                member.confirmed = False
+                member.save()
+                member.group.set([self.make_group(), self.make_group()])
+
+        body = self.assertConstantQueries("/api/members/registrations", self.user, make_rows)
+        self.assertEqual(len(body), 9)
+        self.assertTrue(all(len(r["groups"]) == 2 for r in body))
+
+    def test_retrieve_and_update_note_list(self):
+        note_list = MemberNoteList.objects.create(title="Liste")
+        content_type = ContentType.objects.get_for_model(MemberNoteList)
+
+        def make_rows(n):
+            for _ in range(n):
+                NewMemberOnList.objects.create(
+                    member=self.make_member(), content_type=content_type, object_id=note_list.pk
+                )
+
+        url = "/api/members/note-lists/{}".format(note_list.pk)
+        body = self.assertConstantQueries(url, self.user, make_rows)
+        self.assertEqual(len(body["members"]), 9)
+        names = sorted(m.member.name for m in note_list.membersonlist.all())
+        self.assertEqual(sorted(m["name"] for m in body["members"]), names)
+
+        headers = self.auth(self.user)
+        counts = []
+        for _ in range(2):
+            with CaptureQueriesContext(connection) as ctx:
+                r = self.client.patch(
+                    url, {"title": "Neu"}, content_type="application/json", **headers
+                )
+            self.assertEqual(r.status_code, 200, r.content)
+            counts.append(len(ctx.captured_queries))
+            make_rows(3)
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(len(r.json()["members"]), 12)

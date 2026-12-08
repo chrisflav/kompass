@@ -220,6 +220,23 @@ work. Numbers in parentheses are pull requests on
   frontend: they could lay a post over the whole page. The previews on the news and report pages
   are cut after 200 characters of text rather than of HTML, which could cut a tag in half.
 
+### Performance
+
+- **Finance statements of excursions** load much faster: saving a statement, adding a bill, the
+  finance overview and every action that answers with a statement no longer read the excursion's
+  participant list one member at a time, and resolve the section's rules once per response instead
+  of once per figure. On a section of realistic size (MariaDB, 1500 members, excursions of 15–40
+  people) editing a statement went from about 2900 database queries and 7 s to about 60 queries,
+  and the overview from about 1300 queries and 3 s to 14. A new index on the participant lists
+  (migration `members.0057`) speeds up every read of an excursion's or note list's participants.
+- The public news and reports pages, the registrations list and the note-list detail no longer
+  run one query per post, registration or member.
+- **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
+  contain math; other posts load a Markdown renderer half the size.
+- **Development:** `manage.py seed_benchmark` fills an empty database with a section of
+  realistic size and `manage.py benchmark_api` measures every API route as a superuser, the
+  office and a youth leader. See "Performance" in the development documentation.
+
 ### Fixes
 
 - **Incoming mail** (follow-ups to #452):

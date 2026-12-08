@@ -11,6 +11,7 @@ type PostBrief = components["schemas"]["PublicPostBrief"];
 type MemberBrief = components["schemas"]["PublicMemberBrief"];
 
 const Markdown = lazy(() => import("./Markdown"));
+const MathMarkdown = lazy(() => import("./MathMarkdown"));
 
 /**
  * Render a model's ``website_text`` (authored as Markdown in the backend) as
@@ -18,13 +19,16 @@ const Markdown = lazy(() => import("./Markdown"));
  * kept safe. The renderer is fetched on first use, so pages without authored
  * text never download it. No loading state while it does: a page such as the
  * FAQ holds many of these, and a status message apiece would only flicker.
+ * KaTeX comes in a second chunk, fetched only for a text that can hold math:
+ * one with a ``$`` in it.
  */
 export function Prose({ text }: { text?: string | null }) {
   if (!text) return null;
+  const Renderer = text.includes("$") ? MathMarkdown : Markdown;
   return (
     <ChunkBoundary>
       <Suspense fallback={null}>
-        <Markdown text={text} />
+        <Renderer text={text} />
       </Suspense>
     </ChunkBoundary>
   );
