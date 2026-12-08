@@ -14,9 +14,7 @@ object/global permission gates the Django admin enforces, reusing the helpers
 from :mod:`members.tests.api`.
 """
 
-import datetime
-import uuid
-
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.test import TestCase
 from django.utils import timezone
@@ -33,35 +31,20 @@ from members.models import MemberWaitingList
 from members.models import TrainingCategory
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
 from .api import make_member_user
 
 AccessToken = get_access_token_model()
 
 
-class ApiGapsTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="gaps-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("gapowner")
-        self.other_user, self.other = make_member_user("gapother")
-        self.admin_user, self.admin = make_member_user("gapadmin")
-        self.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+class ApiGapsTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("gapowner")
+        cls.other_user, cls.other = make_member_user("gapother")
+        cls.admin_user, cls.admin = make_member_user("gapadmin")
+        cls.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
 
     # --- confirmed flag on the member listing -----------------------------
 

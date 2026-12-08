@@ -15,10 +15,11 @@ URL = "/api/members/documents/groups/overview"
 
 
 class GroupOverviewQueryCountTestCase(QueryCountMixin, TestCase):
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         user, _ = make_member_user("viewer")
-        self.user = grant(user, "view_group")
+        cls.user = grant(user, "view_group")
 
     def make_groups(self, n):
         for _ in range(n):

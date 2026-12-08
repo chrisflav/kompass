@@ -76,17 +76,18 @@ class BlankKeyTestCase(TestCase):
 class InvitationValidityTestCase(TestCase):
     """L4: the invitation is checked again when the registration is sent."""
 
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Invited",
             lastname="Waiter",
             email=settings.TEST_MAIL,
             gender=DIVERSE,
             birth_date=datetime.date(2010, 5, 5),
         )
-        self.invitation = InvitationToGroup.objects.create(
-            waiter=self.waiter, group=self.group, key="invkey-l4"
+        cls.invitation = InvitationToGroup.objects.create(
+            waiter=cls.waiter, group=cls.group, key="invkey-l4"
         )
 
     def expire(self):
@@ -170,16 +171,17 @@ class InvitationValidityTestCase(TestCase):
 class EchoLockTestCase(TestCase):
     """L5: an echo key is locked after too many wrong passwords."""
 
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="Echo",
             lastname="Lock",
             email=settings.TEST_MAIL,
             gender=DIVERSE,
             birth_date=datetime.date(2005, 4, 3),
         )
-        self.key = self.member.generate_echo_key()
-        self.password = self.member.echo_password
+        cls.key = cls.member.generate_echo_key()
+        cls.password = cls.member.echo_password
 
     def prefill(self, password):
         return json_post(
@@ -272,9 +274,10 @@ class LegacyBlankKeyTestCase(TestCase):
     empty key found exactly this one.
     """
 
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse")
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse")
+        cls.member = Member.objects.create(
             prename="Only",
             lastname="Member",
             email=settings.TEST_MAIL,
@@ -282,7 +285,7 @@ class LegacyBlankKeyTestCase(TestCase):
             birth_date=datetime.date(2005, 4, 3),
             echo_expire=timezone.now() + datetime.timedelta(days=5),
         )
-        self.waiter = MemberWaitingList.objects.create(
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Only",
             lastname="Waiter",
             email=settings.TEST_MAIL,
@@ -384,8 +387,9 @@ class ApiBlankKeyTestCase(TestCase):
 class UnsubscribeKeyConsumedTestCase(TestCase):
     """L8: a used unsubscribe key is stored as used."""
 
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="News",
             lastname="Reader",
             email=settings.TEST_MAIL,

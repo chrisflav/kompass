@@ -23,14 +23,15 @@ from members.tests.api_queries import QueryCountMixin
 
 
 class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
-    def setUp(self):
-        super().setUp()
-        self.manager_user, self.manager = make_member_user("manager")
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.manager_user, cls.manager = make_member_user("manager")
         for codename in ("list_global_statement", "view_global_statement", "view_transaction"):
-            self.manager_user.user_permissions.add(
+            cls.manager_user.user_permissions.add(
                 Permission.objects.get(content_type__app_label="finance", codename=codename)
             )
-        self.manager_user = User.objects.get(pk=self.manager_user.pk)
+        cls.manager_user = User.objects.get(pk=cls.manager_user.pk)
 
     def make_statement(self, with_excursion, with_ljp):
         leaders = [self.make_member("leader"), self.make_member("leader")]
@@ -223,37 +224,38 @@ class StatementWriteQueryCountTestCase(QueryCountMixin, TestCase):
     excursion cost some 400 queries per save and 1400 per ``PATCH``.
     """
 
-    def setUp(self):
-        super().setUp()
-        self.office, _ = make_member_user("office")
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.office, _ = make_member_user("office")
         for codename in (
             "view_global_statement",
             "change_global_statement",
             "process_statementsubmitted",
             "may_manage_confirmed_statements",
         ):
-            self.office.user_permissions.add(
+            cls.office.user_permissions.add(
                 Permission.objects.get(content_type__app_label="finance", codename=codename)
             )
-        self.office = User.objects.get(pk=self.office.pk)
-        self.leaders = [self.make_member("leader"), self.make_member("leader")]
-        self.excursion = self.make_excursion(leaders=self.leaders)
-        self.statement = Statement.objects.create(
+        cls.office = User.objects.get(pk=cls.office.pk)
+        cls.leaders = [cls.make_member("leader"), cls.make_member("leader")]
+        cls.excursion = cls.make_excursion(leaders=cls.leaders)
+        cls.statement = Statement.objects.create(
             short_description="Abrechnung",
-            excursion=self.excursion,
-            created_by=self.leaders[0],
+            excursion=cls.excursion,
+            created_by=cls.leaders[0],
             inputs={
                 "night_cost": "20",
-                "subsidy_to": self.leaders[0].pk,
+                "subsidy_to": cls.leaders[0].pk,
                 "ljp_to": None,
-                "allowance_to": sorted(leader.pk for leader in self.leaders),
+                "allowance_to": sorted(leader.pk for leader in cls.leaders),
             },
         )
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Beleg",
             amount=12,
-            paid_by=self.leaders[1],
+            paid_by=cls.leaders[1],
             costs_covered=True,
         )
 

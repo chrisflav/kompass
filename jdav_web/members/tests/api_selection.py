@@ -5,8 +5,9 @@ and the excursion create route's ``participant_ids``.
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -23,7 +24,6 @@ from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionMember
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import make_member_user
 
 AccessToken = get_access_token_model()
@@ -43,42 +43,37 @@ def grant(user, *perms):
     return User.objects.get(pk=user.pk)
 
 
-class SelectionApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="selection-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class SelectionApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # A youth leader: lists the members of their group, changes the
         # excursions of their group and their own messages.
-        self.leader_user, self.leader = make_member_user("leader")
-        self.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
-        self.group.leiters.add(self.leader)
-        PermissionMember.objects.create(member=self.leader).list_groups.add(self.group)
-        self.anna = self._member("Anna", group=self.group)
-        self.ben = self._member("Ben", group=self.group)
+        cls.leader_user, cls.leader = make_member_user("leader")
+        cls.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
+        cls.group.leiters.add(cls.leader)
+        PermissionMember.objects.create(member=cls.leader).list_groups.add(cls.group)
+        cls.anna = cls._member("Anna", group=cls.group)
+        cls.ben = cls._member("Ben", group=cls.group)
         # Not in the leader's group: outside their scope.
-        self.zoe = self._member("Zoe")
-        self.plain_user, self.plain = make_member_user("plain")
+        cls.zoe = cls._member("Zoe")
+        cls.plain_user, cls.plain = make_member_user("plain")
 
-        self.own_excursion = self._excursion("Hochtour", datetime.date(2025, 6, 1))
-        self.own_excursion.groups.add(self.group)
-        self.foreign_excursion = self._excursion("Skitour", datetime.date(2025, 1, 1))
-        self.note_list = MemberNoteList.objects.create(
+        cls.own_excursion = cls._excursion("Hochtour", datetime.date(2025, 6, 1))
+        cls.own_excursion.groups.add(cls.group)
+        cls.foreign_excursion = cls._excursion("Skitour", datetime.date(2025, 1, 1))
+        cls.note_list = MemberNoteList.objects.create(
             title="Ausruestung", date=datetime.date(2025, 3, 1)
         )
-        self.draft = Message.objects.create(
-            subject="Treffpunkt", content="x", created_by=self.leader
+        cls.draft = Message.objects.create(subject="Treffpunkt", content="x", created_by=cls.leader)
+        cls.sent = Message.objects.create(
+            subject="Alt", content="x", created_by=cls.leader, sent=True
         )
-        self.sent = Message.objects.create(
-            subject="Alt", content="x", created_by=self.leader, sent=True
-        )
-        self.foreign_draft = Message.objects.create(
-            subject="Fremd", content="x", created_by=self.plain
+        cls.foreign_draft = Message.objects.create(
+            subject="Fremd", content="x", created_by=cls.plain
         )
 
+    @hybridmethod
     def _member(self, prename, group=None):
         member = Member.objects.create(
             prename=prename,
@@ -91,6 +86,7 @@ class SelectionApiTestCase(TestCase):
             member.group.add(group)
         return member
 
+    @hybridmethod
     def _excursion(self, name, date):
         return Freizeit.objects.create(
             name=name,
@@ -99,16 +95,6 @@ class SelectionApiTestCase(TestCase):
             tour_approach=MUSKELKRAFT_ANREISE,
             date=timezone.make_aware(datetime.datetime.combine(date, datetime.time(8))),
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def targets(self, user):
         r = self.client.get(TARGETS, **self.auth(user))

@@ -5,9 +5,10 @@
 leader choices the SPA pickers are built from.
 """
 
-import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -22,7 +23,6 @@ from members.models import MemberUnconfirmedProxy
 from members.models import MUSKELKRAFT_ANREISE
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
 from .api import make_member_user
 
@@ -33,21 +33,18 @@ INVALID_IBAN = "DE89370400440532013001"
 OPTIONS = "/api/members/youth-leaders/options"
 
 
-class ApiValidationTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="validation-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.jl_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
-        self.group = Group.objects.create(name="Gipfelstuermer")
-        self.leader = self._member("Lena", youth_leader=True)
-        self.other_leader = self._member("Otto", youth_leader=True)
-        self.plain = self._member("Paul", youth_leader=False)
-        self.plain_user, self.plain_member = make_member_user("plain")
+class ApiValidationTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.jl_group = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        cls.group = Group.objects.create(name="Gipfelstuermer")
+        cls.leader = cls._member("Lena", youth_leader=True)
+        cls.other_leader = cls._member("Otto", youth_leader=True)
+        cls.plain = cls._member("Paul", youth_leader=False)
+        cls.plain_user, cls.plain_member = make_member_user("plain")
 
+    @hybridmethod
     def _member(self, prename, youth_leader):
         member = Member.objects.create(
             prename=prename,
@@ -59,16 +56,6 @@ class ApiValidationTestCase(TestCase):
         if youth_leader:
             member.group.add(self.jl_group)
         return member
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def as_user(self, *codenames):
         user, _ = make_member_user("u{}".format(uuid.uuid4().hex[:8]))

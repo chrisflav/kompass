@@ -12,11 +12,11 @@ Mirrors the OAuth2 bearer / ``grant`` fixtures of ``members/tests/api.py``.
 
 import datetime
 import shutil
-import uuid
 import zipfile
 from io import BytesIO
 from unittest import skipUnless
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
 from contrib.testing import fake_renderer
 from contrib.testing import spy_render_dirs
@@ -77,34 +77,20 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class MembersDocumentsApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # A plain member with no permissions and no relation to the fixtures.
-        self.owner_user, self.owner = make_member_user("owner")
+        cls.owner_user, cls.owner = make_member_user("owner")
         # The member placed on every list; the owner may not view them.
-        self.other_user, self.other = make_member_user("other")
+        cls.other_user, cls.other = make_member_user("other")
         # Global-view user: may view every member and every group.
-        self.viewer_user, self.viewer = make_member_user("viewer")
-        self.viewer_user = grant(self.viewer_user, "view_global_member", "view_group")
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.viewer_user, cls.viewer = make_member_user("viewer")
+        cls.viewer_user = grant(cls.viewer_user, "view_global_member", "view_group")
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- helpers ----------------------------------------------------------
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def make_excursion(self, name="Seminar"):
         excursion = Freizeit.objects.create(

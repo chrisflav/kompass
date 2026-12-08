@@ -14,10 +14,11 @@ from members.templatetags.tex_extras import time_short
 
 
 class TexExtrasTestCase(TestCase):
-    def setUp(self):
-        self.test_date = date(2024, 3, 15)
-        self.test_datetime = datetime(2024, 3, 15, 14, 30)
-        self.test_list = ["a", "b", "c"]
+    @classmethod
+    def setUpTestData(cls):
+        cls.test_date = date(2024, 3, 15)
+        cls.test_datetime = datetime(2024, 3, 15, 14, 30)
+        cls.test_list = ["a", "b", "c"]
 
     def test_index_valid_position(self):
         result = index(self.test_list, 1)

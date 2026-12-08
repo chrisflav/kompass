@@ -16,14 +16,14 @@ from ..tasks import send_notification_crisis_intervention_list
 
 
 class TasksTestCase(TestCase):
-    def setUp(self):
-        # Create test email address
-        self.email_address = EmailAddress.objects.create(name="test@example.com")
+    @classmethod
+    def setUpTestData(cls):
+        cls.email_address = EmailAddress.objects.create(name="test@example.com")
 
         # Create test group
-        self.group = Group.objects.create(name="Test Group")
-        self.group.contact_email = self.email_address
-        self.group.save()
+        cls.group = Group.objects.create(name="Test Group")
+        cls.group.contact_email = cls.email_address
+        cls.group.save()
 
         # Create test waiters
         now = timezone.now()
@@ -32,7 +32,7 @@ class TasksTestCase(TestCase):
         )
         old_reminder = now - timezone.timedelta(days=settings.CONFIRMATION_REMINDER_FREQUENCY + 1)
 
-        self.waiter1 = MemberWaitingList.objects.create(
+        cls.waiter1 = MemberWaitingList.objects.create(
             prename="Test",
             lastname="Waiter1",
             birth_date=now.date(),
@@ -43,7 +43,7 @@ class TasksTestCase(TestCase):
             sent_reminders=0,
         )
 
-        self.waiter2 = MemberWaitingList.objects.create(
+        cls.waiter2 = MemberWaitingList.objects.create(
             prename="Test",
             lastname="Waiter2",
             birth_date=now.date(),
@@ -55,7 +55,7 @@ class TasksTestCase(TestCase):
         )
 
         # Create waiter that shouldn't receive reminder (too recent confirmation)
-        self.waiter3 = MemberWaitingList.objects.create(
+        cls.waiter3 = MemberWaitingList.objects.create(
             prename="Test",
             lastname="Waiter3",
             birth_date=now.date(),
@@ -67,7 +67,7 @@ class TasksTestCase(TestCase):
         )
 
         # Create waiter that shouldn't receive reminder (max reminders reached)
-        self.waiter4 = MemberWaitingList.objects.create(
+        cls.waiter4 = MemberWaitingList.objects.create(
             prename="Test",
             lastname="Waiter4",
             birth_date=now.date(),
@@ -80,7 +80,7 @@ class TasksTestCase(TestCase):
 
         # Create test excursions
 
-        self.excursion_today_not_sent = Freizeit.objects.create(
+        cls.excursion_today_not_sent = Freizeit.objects.create(
             name="Today Excursion 1",
             date=timezone.now() + timezone.timedelta(hours=4),
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -90,7 +90,7 @@ class TasksTestCase(TestCase):
             notification_crisis_intervention_list_sent=False,
         )
 
-        self.excursion_today_sent = Freizeit.objects.create(
+        cls.excursion_today_sent = Freizeit.objects.create(
             name="Today Excursion 2",
             date=timezone.now() + timezone.timedelta(hours=4),
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -100,7 +100,7 @@ class TasksTestCase(TestCase):
             notification_crisis_intervention_list_sent=True,
         )
 
-        self.excursion_tomorrow_not_sent = Freizeit.objects.create(
+        cls.excursion_tomorrow_not_sent = Freizeit.objects.create(
             name="Tomorrow Excursion 1",
             date=timezone.now() + timezone.timedelta(days=1, hours=4),
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -110,7 +110,7 @@ class TasksTestCase(TestCase):
             notification_crisis_intervention_list_sent=False,
         )
 
-        self.excursion_tomorrow_sent = Freizeit.objects.create(
+        cls.excursion_tomorrow_sent = Freizeit.objects.create(
             name="Tomorrow Excursion 2",
             date=timezone.now() + timezone.timedelta(days=1, hours=4),
             tour_type=GEMEINSCHAFTS_TOUR,

@@ -140,21 +140,20 @@ EMERGENCY_CONTACT_DATA = {
 
 
 class MemberTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-
-        p1 = PermissionMember.objects.create(member=self.fritz)
-        p1.list_members.add(self.lara)
-        p1.view_members.add(self.lara)
-        p1.change_members.add(self.lara)
-        p1.delete_members.add(self.lara)
-        p1.list_groups.add(self.spiel)
-        p1.view_groups.add(self.spiel)
-        p1.change_groups.add(self.spiel)
-        p1.delete_groups.add(self.spiel)
-
-        self.ja = Group.objects.create(name="Jugendausschuss")
-        self.peter = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        p1 = PermissionMember.objects.create(member=cls.fritz)
+        p1.list_members.add(cls.lara)
+        p1.view_members.add(cls.lara)
+        p1.change_members.add(cls.lara)
+        p1.delete_members.add(cls.lara)
+        p1.list_groups.add(cls.spiel)
+        p1.view_groups.add(cls.spiel)
+        p1.change_groups.add(cls.spiel)
+        p1.delete_groups.add(cls.spiel)
+        cls.ja = Group.objects.create(name="Jugendausschuss")
+        cls.peter = Member.objects.create(
             prename="Peter",
             lastname="Keks",
             birth_date=timezone.now().date(),
@@ -165,7 +164,7 @@ class MemberTestCase(BasicMemberTestCase):
             plz="3515 AJ",
             phone_number="+49 124125125",
         )
-        self.anna = Member.objects.create(
+        cls.anna = Member.objects.create(
             prename="Anna",
             lastname="Keks",
             birth_date=timezone.now().date(),
@@ -175,7 +174,7 @@ class MemberTestCase(BasicMemberTestCase):
         )
         img = jpeg_upload("image.jpg")
         pdf = pdf_upload("form.pdf")
-        self.lisa = Member.objects.create(
+        cls.lisa = Member.objects.create(
             prename="Lisa",
             lastname="Keks",
             birth_date=timezone.now().date(),
@@ -184,12 +183,11 @@ class MemberTestCase(BasicMemberTestCase):
             image=img,
             registration_form=pdf,
         )
-        self.lisa.confirmed_mail, self.lisa.confirmed_alternative_mail = True, True
-        self.peter.group.add(self.ja)
-        self.anna.group.add(self.ja)
-        self.lisa.group.add(self.ja)
-
-        self.ex = Freizeit.objects.create(
+        cls.lisa.confirmed_mail, cls.lisa.confirmed_alternative_mail = True, True
+        cls.peter.group.add(cls.ja)
+        cls.anna.group.add(cls.ja)
+        cls.lisa.group.add(cls.ja)
+        cls.ex = Freizeit.objects.create(
             name="Wild trip",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -197,19 +195,18 @@ class MemberTestCase(BasicMemberTestCase):
             difficulty=1,
             date=timezone.localtime(),
         )
-        self.ex.jugendleiter.add(self.fritz)
-        self.ex.save()
-
-        p2 = PermissionGroup.objects.create(group=self.ja)
-        p2.list_members.add(self.lara)
-        p2.view_members.add(self.lara)
-        p2.change_members.add(self.lara)
-        p2.delete_members.add(self.lara)
-        p2.list_groups.add(self.ja)
-        p2.list_groups.add(self.spiel)
-        p2.view_groups.add(self.spiel)
-        p2.change_groups.add(self.spiel)
-        p2.delete_groups.add(self.spiel)
+        cls.ex.jugendleiter.add(cls.fritz)
+        cls.ex.save()
+        p2 = PermissionGroup.objects.create(group=cls.ja)
+        p2.list_members.add(cls.lara)
+        p2.view_members.add(cls.lara)
+        p2.change_members.add(cls.lara)
+        p2.delete_members.add(cls.lara)
+        p2.list_groups.add(cls.ja)
+        p2.list_groups.add(cls.spiel)
+        p2.view_groups.add(cls.spiel)
+        p2.change_groups.add(cls.spiel)
+        p2.delete_groups.add(cls.spiel)
 
     def test_may(self):
         self.assertTrue(self.fritz.may_list(self.lara))
@@ -521,20 +518,20 @@ def spy_render_dirs():
 
 
 class PDFTestCase(TestCase):
-    def setUp(self):
-        self.ex = Freizeit.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.ex = Freizeit.objects.create(
             name="Wild & ‬_törip",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.note = MemberNoteList.objects.create(title="Coolß! ‬löst")
-        self.cat = ActivityCategory.objects.create(name="Climbing", description="Climbing")
+        cls.note = MemberNoteList.objects.create(title="Coolß! ‬löst")
+        cls.cat = ActivityCategory.objects.create(name="Climbing", description="Climbing")
         ActivityCategory.objects.create(name="Walking", description="Climbing")
-        self.ex.activity.add(self.cat)
-        self.ex.save()
-
+        cls.ex.activity.add(cls.cat)
+        cls.ex.save()
         for i in range(15):
             m = Member.objects.create(
                 prename="Liääüuße {}".format(i),
@@ -543,8 +540,8 @@ class PDFTestCase(TestCase):
                 email=settings.TEST_MAIL,
                 gender=FEMALE,
             )
-            NewMemberOnList.objects.create(member=m, comments="a" * i, memberlist=self.ex)
-            NewMemberOnList.objects.create(member=m, comments="a" * i, memberlist=self.note)
+            NewMemberOnList.objects.create(member=m, comments="a" * i, memberlist=cls.ex)
+            NewMemberOnList.objects.create(member=m, comments="a" * i, memberlist=cls.note)
 
     def _assert_file_exists(self, fp):
         self.assertTrue(
@@ -1754,10 +1751,11 @@ class MemberAdminTestCase(AdminTestCase):
 
 
 class FreizeitTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # this excursion is used for the counting tests
-        self.ex = Freizeit.objects.create(
+        cls.ex = Freizeit.objects.create(
             name="Wild trip",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -1766,7 +1764,7 @@ class FreizeitTestCase(BasicMemberTestCase):
             date=timezone.localtime(),
         )
         # this excursion is used in the other tests
-        self.ex2 = Freizeit.objects.create(
+        cls.ex2 = Freizeit.objects.create(
             name="Wild trip 2",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -1774,11 +1772,11 @@ class FreizeitTestCase(BasicMemberTestCase):
             difficulty=1,
             date=timezone.localtime(),
         )
-        self.ex2.jugendleiter.add(self.fritz)
-        self.st = Statement.objects.create(excursion=self.ex2, inputs={"night_cost": "42"})
-        self.ex2.save()
+        cls.ex2.jugendleiter.add(cls.fritz)
+        cls.st = Statement.objects.create(excursion=cls.ex2, inputs={"night_cost": "42"})
+        cls.ex2.save()
         # this excursion is used in the other tests
-        self.ex3 = Freizeit.objects.create(
+        cls.ex3 = Freizeit.objects.create(
             name="Wild trip 3",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -2968,17 +2966,18 @@ class MemberUnconfirmedAdminTestCase(AdminTestCase):
 
 
 class MailConfirmationTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.father = EmergencyContact.objects.create(
-            prename="Olaf", lastname="Old", email=settings.TEST_MAIL, member=self.fritz
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.father = EmergencyContact.objects.create(
+            prename="Olaf", lastname="Old", email=settings.TEST_MAIL, member=cls.fritz
         )
-        self.father.save()
-        self.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA, confirmed=False)
-        self.reg.group.add(self.alp)
+        cls.father.save()
+        cls.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA, confirmed=False)
+        cls.reg.group.add(cls.alp)
         file = pdf_upload("form.pdf")
-        self.reg.registration_form = file
-        self.reg.save()
+        cls.reg.registration_form = file
+        cls.reg.save()
 
     def test_request_mail_confirmation(self):
         self.reg.confirmed_mail = True
@@ -3174,10 +3173,11 @@ class RegisterViewTestCase(BasicMemberTestCase):
 
 
 class UploadRegistrationFormViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA)
-        self.reg.create_from_registration(None, self.alp)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA)
+        cls.reg.create_from_registration(None, cls.alp)
 
     def test_upload_registration_form_get(self):
         url = self.reg.get_upload_registration_form_link()
@@ -3268,10 +3268,11 @@ class UploadRegistrationFormViewTestCase(BasicMemberTestCase):
 
 
 class DownloadRegistrationFormViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA)
-        self.reg.create_from_registration(None, self.alp)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA)
+        cls.reg.create_from_registration(None, cls.alp)
 
     def test_download_registration_form_get_invalid(self):
         url = reverse("members:download_registration_form")
@@ -3297,11 +3298,12 @@ class DownloadRegistrationFormViewTestCase(BasicMemberTestCase):
 
 
 class RegistrationFromWaiterViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.invite_to_group(self.alp)
-        self.invitation = InvitationToGroup.objects.get(group=self.alp, waiter=self.waiter)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.invite_to_group(cls.alp)
+        cls.invitation = InvitationToGroup.objects.get(group=cls.alp, waiter=cls.waiter)
 
     def test_register_post_waiter_key_invalid(self):
         url = reverse("members:register")
@@ -3351,11 +3353,12 @@ class RegistrationFromWaiterViewTestCase(BasicMemberTestCase):
 
 
 class InvitationToGroupViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.invite_to_group(self.alp)
-        self.invitation = InvitationToGroup.objects.get(group=self.alp, waiter=self.waiter)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.invite_to_group(cls.alp)
+        cls.invitation = InvitationToGroup.objects.get(group=cls.alp, waiter=cls.waiter)
 
     def _assert_reject_invalid(self, response):
         self.assertEqual(response.status_code, HTTPStatus.OK)
@@ -3432,12 +3435,13 @@ class InvitationToGroupViewTestCase(BasicMemberTestCase):
 
 
 class InvitationToGroupTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.invite_to_group(self.alp)
-        self.invitation = InvitationToGroup.objects.get(group=self.alp, waiter=self.waiter)
-        self.invitation.created_by = self.fritz
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.invite_to_group(cls.alp)
+        cls.invitation = InvitationToGroup.objects.get(group=cls.alp, waiter=cls.waiter)
+        cls.invitation.created_by = cls.fritz
 
     def test_status(self):
         self.assertEqual(self.invitation.status(), _("Undecided"))
@@ -3493,11 +3497,12 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
 
 
 class MemberWaitingListTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.invite_to_group(self.alp)
-        self.invitation = InvitationToGroup.objects.get(group=self.alp, waiter=self.waiter)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.invite_to_group(cls.alp)
+        cls.invitation = InvitationToGroup.objects.get(group=cls.alp, waiter=cls.waiter)
 
     def test_latest_group_invitation(self):
         self.assertGreater(len(self.waiter.latest_group_invitation()), 1)
@@ -3518,11 +3523,12 @@ class MemberWaitingListTestCase(BasicMemberTestCase):
 
 
 class ConfirmWaitingViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.ask_for_wait_confirmation()
-        self.key = self.waiter.generate_wait_confirmation_key()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.ask_for_wait_confirmation()
+        cls.key = cls.waiter.generate_wait_confirmation_key()
 
     def test_get_no_key(self):
         url = reverse("members:confirm_waiting")
@@ -3602,10 +3608,11 @@ class ConfirmWaitingViewTestCase(BasicMemberTestCase):
 
 
 class MailConfirmationViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
-        self.waiter.request_mail_confirmation()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.waiter = MemberWaitingList.objects.create(**WAITER_DATA)
+        cls.waiter.request_mail_confirmation()
 
     def test_get_invalid(self):
         url = reverse("members:confirm_mail")
@@ -3625,12 +3632,13 @@ class MailConfirmationViewTestCase(BasicMemberTestCase):
 
 
 class EchoViewTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.key = self.fritz.generate_echo_key()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.key = cls.fritz.generate_echo_key()
         file = pdf_upload("form.pdf")
-        self.fritz.registration_form = file
-        self.fritz.save()
+        cls.fritz.registration_form = file
+        cls.fritz.save()
 
     def _assert_failed(self, response):
         self.assertEqual(response.status_code, HTTPStatus.OK)
@@ -3787,20 +3795,21 @@ class MemberAdminFormTestCase(TestCase):
 
 
 class StatementOnListFormTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.ex = Freizeit.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.ex = Freizeit.objects.create(
             name="Wild trip",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.ex.jugendleiter.add(self.fritz)
-        self.ex.save()
-        self.st = Statement.objects.create(excursion=self.ex, inputs={"night_cost": "42"})
-        also(self.st, "allowance_to", self.fritz)
-        self.st.save()
+        cls.ex.jugendleiter.add(cls.fritz)
+        cls.ex.save()
+        cls.st = Statement.objects.create(excursion=cls.ex, inputs={"night_cost": "42"})
+        also(cls.st, "allowance_to", cls.fritz)
+        cls.st.save()
 
     def form(self, **kwargs):
         """The derived form for this excursion's statement."""
@@ -4154,8 +4163,9 @@ class FilteredMemberFieldMixinTestCase(AdminTestCase):
 
 
 class ActivityCategoryTestCase(TestCase):
-    def setUp(self):
-        self.cat = ActivityCategory.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = ActivityCategory.objects.create(
             name="crazy climbing", ljp_category="Klettern", description="foobar"
         )
 
@@ -4164,13 +4174,14 @@ class ActivityCategoryTestCase(TestCase):
 
 
 class GroupTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.alp.show_website = True
-        self.alp.weekday = 3
-        self.alp.start_time = datetime.time(15, 0)
-        self.alp.end_time = datetime.time(17, 0)
-        self.alp.save()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.alp.show_website = True
+        cls.alp.weekday = 3
+        cls.alp.start_time = datetime.time(15, 0)
+        cls.alp.end_time = datetime.time(17, 0)
+        cls.alp.save()
 
     def test_str(self):
         self.assertEqual(str(self.alp), self.alp.name)
@@ -4221,21 +4232,22 @@ class GroupTestCase(BasicMemberTestCase):
 
 
 class NewMemberOnListTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.ex = Freizeit.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.ex = Freizeit.objects.create(
             name="Wild trip",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.cat = ActivityCategory.objects.create(
+        cls.cat = ActivityCategory.objects.create(
             name="crazy climbing", ljp_category="Klettern", description="foobar"
         )
-        self.ex.activity.add(self.cat)
-        self.ex.save()
-        self.mol = NewMemberOnList.objects.create(memberlist=self.ex, member=self.fritz)
+        cls.ex.activity.add(cls.cat)
+        cls.ex.save()
+        cls.mol = NewMemberOnList.objects.create(memberlist=cls.ex, member=cls.fritz)
 
     def test_skills(self):
         self.assertGreater(len(self.mol.skills), 0)
@@ -4245,21 +4257,23 @@ class NewMemberOnListTestCase(BasicMemberTestCase):
 
 
 class TrainingCategoryTestCase(TestCase):
-    def setUp(self):
-        self.cat = TrainingCategory.objects.create(name="school", permission_needed=True)
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = TrainingCategory.objects.create(name="school", permission_needed=True)
 
     def test_str(self):
         self.assertEqual(str(self.cat), "school")
 
 
 class MemberTrainingTestCase(TestCase):
-    def setUp(self):
-        self.member_training = MemberTraining.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member_training = MemberTraining.objects.create(
             member=Member.objects.create(**REGISTRATION_DATA),
             category=TrainingCategory.objects.create(name="Test Training", permission_needed=False),
             date=timezone.now().date(),
         )
-        self.member_training_no_date = MemberTraining.objects.create(
+        cls.member_training_no_date = MemberTraining.objects.create(
             member=Member.objects.create(**REGISTRATION_DATA),
             category=TrainingCategory.objects.create(name="Test Training", permission_needed=False),
             date=None,
@@ -4297,10 +4311,11 @@ class MemberTrainingAdminTestCase(AdminTestCase):
 
 
 class PermissionMemberGroupTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.gp = PermissionGroup.objects.create(group=self.alp)
-        self.gm = PermissionMember.objects.create(member=self.fritz)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.gp = PermissionGroup.objects.create(group=cls.alp)
+        cls.gm = PermissionMember.objects.create(member=cls.fritz)
 
     def test_str(self):
         self.assertEqual(str(self.gp), _("Group permissions"))
@@ -4308,20 +4323,22 @@ class PermissionMemberGroupTestCase(BasicMemberTestCase):
 
 
 class LJPProposalTestCase(TestCase):
-    def setUp(self):
-        self.proposal = LJPProposal.objects.create(title="Foo")
+    @classmethod
+    def setUpTestData(cls):
+        cls.proposal = LJPProposal.objects.create(title="Foo")
 
     def test_str(self):
         self.assertEqual(str(self.proposal), "Foo")
 
 
 class KlettertreffTestCase(BasicMemberTestCase):
-    def setUp(self):
-        super().setUp()
-        self.kt = Klettertreff.objects.create(location="foo", topic="bar", group=self.alp)
-        self.kt.jugendleiter.add(self.fritz)
-        self.kt.save()
-        self.attendee = KlettertreffAttendee.objects.create(klettertreff=self.kt, member=self.peter)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.kt = Klettertreff.objects.create(location="foo", topic="bar", group=cls.alp)
+        cls.kt.jugendleiter.add(cls.fritz)
+        cls.kt.save()
+        cls.attendee = KlettertreffAttendee.objects.create(klettertreff=cls.kt, member=cls.peter)
 
     def test_str_attendee(self):
         self.assertEqual(str(self.attendee), str(self.peter))
@@ -4339,18 +4356,20 @@ class KlettertreffTestCase(BasicMemberTestCase):
 
 
 class EmergencyContactTestCase(TestCase):
-    def setUp(self):
-        self.member = Member.objects.create(**REGISTRATION_DATA)
-        self.emergency_contact = EmergencyContact.objects.create(member=self.member)
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(**REGISTRATION_DATA)
+        cls.emergency_contact = EmergencyContact.objects.create(member=cls.member)
 
     def test_str(self):
         self.assertEqual(str(self.emergency_contact), str(self.member))
 
 
 class MemberDocumentTestCase(TestCase):
-    def setUp(self):
-        self.member = Member.objects.create(**REGISTRATION_DATA)
-        self.document = MemberDocument.objects.create(member=self.member)
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(**REGISTRATION_DATA)
+        cls.document = MemberDocument.objects.create(member=cls.member)
 
     def test_str_with_file(self):
         # Simulate a file name
