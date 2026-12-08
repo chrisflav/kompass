@@ -9,6 +9,7 @@ from io import BytesIO
 from unittest import mock
 from unittest import skip
 
+from contrib.testing import fake_renderer
 from contrib.testing import jpeg_upload
 from contrib.testing import pdf_upload
 from dateutil.relativedelta import relativedelta
@@ -757,6 +758,7 @@ class PDFTestCase(TestCase):
             self.assertEqual(float(page.mediabox.width), 595.0)
             self.assertEqual(float(page.mediabox.height), 842.0)
 
+    @fake_renderer()
     def test_merge_pdfs_serve(self):
         """Test merge_pdfs with save_only=False"""
         # First create two PDF files to merge
@@ -769,6 +771,7 @@ class PDFTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
 
+    @fake_renderer()
     def test_render_tex_same_day_distinct_paths(self):
         """Two renders of the same document on the same day must not collide.
 
@@ -806,6 +809,7 @@ class PDFTestCase(TestCase):
         self.assertEqual(normalize_filename("\u2013-x", append_date=False), "x")
         self.assertEqual(normalize_filename("- a-b", append_date=False), "_a-b")
 
+    @fake_renderer()
     def test_download_name_is_quoted(self):
         """A file name with quotes or semicolons cannot add to the Content-Disposition header."""
         name = 'a"; filename=x.html; b'
@@ -835,7 +839,8 @@ class PDFTestCase(TestCase):
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
         name = normalize_filename("Foo Bar")
         spy, created = spy_render_dirs()
-        with spy:
+        # What the documents say is test_seminar_report's business.
+        with spy, fake_renderer():
             pdf = render_tex("Foo Bar", "members/seminar_report.tex", context)
             docx = render_docx("Foo Bar", "members/seminar_report.tex", context)
             form = fill_pdf_form(

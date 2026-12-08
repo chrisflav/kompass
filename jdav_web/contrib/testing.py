@@ -1,10 +1,11 @@
 """Helpers for tests.
 
 Uploads: real files of the types ``contrib.uploads`` accepts, and attacks. Renders: whether a
-generated document was left on disk.
+generated document was left on disk, and a stand-in for pdflatex and pandoc.
 """
 
 import os
+import subprocess
 from io import BytesIO
 from unittest import mock
 
@@ -12,6 +13,7 @@ from contrib.media import media_path
 from contrib.media import new_render_dir
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
+from pypdf import PdfWriter
 
 PDF_BYTES = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
 HTML_BYTES = b"<!doctype html><script>fetch('/o/authorize/?client_id=x')</script>"
@@ -74,3 +76,35 @@ def assert_discarded(test, created, count=1):
     test.assertEqual(len(set(created)), count)
     for directory in created:
         test.assertFalse(os.path.exists(media_path(directory)), directory)
+
+
+def blank_pdf():
+    """A PDF of one empty A4 page, which pypdf reads like any other."""
+    writer = PdfWriter()
+    writer.add_blank_page(595, 842)
+    buffer = BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def fake_renderer():
+    """Patch ``members.pdf.run_sandboxed`` so that pdflatex and pandoc only write a blank file.
+
+    The template is still rendered with the real context, so a context the
+    template cannot take still fails; only compiling it is skipped, which takes
+    about half a second a document. For tests of who may download a document,
+    or of what happens around a render. Each template keeps a test that
+    compiles it for real (``members.tests.basic.PDFTestCase`` and the
+    ``members.tests.api_documents`` tests that do not use this).
+    """
+    from members.pdf import SOURCE
+
+    def run(args, cwd, stdin=None):
+        if args[0] == "pandoc" and "--to=json" in args:
+            return subprocess.CompletedProcess(args, 0, '{"blocks": []}', "")
+        extension, content = (".docx", b"docx") if args[0] == "pandoc" else (".pdf", blank_pdf())
+        with open(os.path.join(cwd, SOURCE + extension), "wb") as output:
+            output.write(content)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    return mock.patch("members.pdf.run_sandboxed", new=run)

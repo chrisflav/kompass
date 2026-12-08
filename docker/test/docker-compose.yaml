@@ -13,6 +13,8 @@ services:
           - DJANGO_TEST_KEEPDB=$DJANGO_TEST_KEEPDB
           - DJANGO_TEST_VERBOSITY=$DJANGO_TEST_VERBOSITY
           - DJANGO_TEST_PARALLEL=${DJANGO_TEST_PARALLEL:-auto}
+          - KOMPASS_TEST_HTML_REPORT=${KOMPASS_TEST_HTML_REPORT:-1}
+          - COVERAGE_DYNAMIC_CONTEXT=${COVERAGE_DYNAMIC_CONTEXT:-test_function}
         depends_on:
           - redis
           - cache

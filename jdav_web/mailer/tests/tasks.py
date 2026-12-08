@@ -1,9 +1,9 @@
 from datetime import timedelta
+from importlib import import_module
 
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
+from django.apps import apps
 from django.test import override_settings
-from django.test import TransactionTestCase
+from django.test import TestCase
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 from mailer.models import DeliveryAttempt
@@ -56,24 +56,20 @@ class PruneDeliveryAttemptsTestCase(BasicMailerTestCase):
         self.assertEqual(self.remaining(), {"in-window"})
 
 
-class SchedulePruneMigrationTestCase(TransactionTestCase):
+class SchedulePruneMigrationTestCase(TestCase):
     """The beat entry for pruning the delivery log."""
 
     NAME = "mailer: prune delivery attempts"
 
-    def tearDown(self):
-        self.migrate(None)
-
-    def migrate(self, target):
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(target or executor.loader.graph.leaf_nodes())
-
     def test_forwards_and_back(self):
-        # Start below the migration: other tests flush the tables, beat entry included.
-        self.migrate([("mailer", "0013_deliveryattempt_indexes")])
-        self.migrate([("mailer", "0014_schedule_prune_delivery_attempts")])
+        # The functions of the migration are called directly: they only touch
+        # django-celery-beat's models, which are the same today as when it ran.
+        migration = import_module("mailer.migrations.0014_schedule_prune_delivery_attempts")
+        # Start without the entry, which the migration created for the test database.
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
+        migration.create_schedule(apps, None)
         task = PeriodicTask.objects.get(name=self.NAME)
         self.assertEqual(task.task, "mailer.tasks.prune_delivery_attempts")
-        self.migrate([("mailer", "0013_deliveryattempt_indexes")])
+        migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())

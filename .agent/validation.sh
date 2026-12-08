@@ -69,6 +69,15 @@ fi
 (cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config \
   uv run --python 3.13 python manage.py makemigrations --check --dry-run -v 0)
 
+# Whether frontend/openapi.json is the current export of the API. CI runs the same check.
+(cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config \
+  uv run --python 3.13 python export_openapi.py)
+if ! [ -z "$(git diff --name-only)" ]; then
+  echo "frontend/openapi.json is stale: re-export it with jdav_web/export_openapi.py."
+  git diff --stat
+  exit 1
+fi
+
 # Tests, against SQLite and an in-process cache -- see .agent/config/settings.toml. The app list
 # is docker/test/entrypoint-master.sh's, so the two run the same suite.
 cd jdav_web

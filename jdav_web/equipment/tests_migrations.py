@@ -1,29 +1,25 @@
-import django.test
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
+from importlib import import_module
+
+from django.apps import apps
+from django.test import TestCase
 from django_celery_beat.models import PeriodicTask
 
-TASK_NAME = "equipment: daily notices"
+migration = import_module("equipment.migrations.0002_schedule_notices")
 
 
-class ScheduleNoticesMigrationTestCase(django.test.TransactionTestCase):
-    """Test the beat entry for the daily notices."""
+class ScheduleNoticesMigrationTestCase(TestCase):
+    """Test the beat entry for the daily notices.
 
-    def tearDown(self):
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(executor.loader.graph.leaf_nodes())
-
-    def migrate(self, target):
-        executor = MigrationExecutor(connection)
-        executor.loader.build_graph()
-        executor.migrate(target)
+    The functions of the migration are called directly: they only touch
+    django-celery-beat's models, which are the same today as when it ran.
+    """
 
     def test_forwards_and_back(self):
-        # Start below the migration: other tests flush the tables, beat entry included.
-        self.migrate([("equipment", "0001_initial")])
-        self.migrate([("equipment", "0002_schedule_notices")])
-        task = PeriodicTask.objects.get(name=TASK_NAME)
+        # Start without the entry, which the migration created for the test database.
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=migration.TASK_NAME).exists())
+        migration.create_schedule(apps, None)
+        task = PeriodicTask.objects.get(name=migration.TASK_NAME)
         self.assertEqual(task.task, "equipment.tasks.send_material_notices")
-        self.migrate([("equipment", "0001_initial")])
-        self.assertFalse(PeriodicTask.objects.filter(name=TASK_NAME).exists())
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=migration.TASK_NAME).exists())

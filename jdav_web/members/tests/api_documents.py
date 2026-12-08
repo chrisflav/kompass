@@ -18,6 +18,7 @@ from io import BytesIO
 from unittest import skipUnless
 
 from contrib.testing import assert_discarded
+from contrib.testing import fake_renderer
 from contrib.testing import spy_render_dirs
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -198,7 +199,8 @@ class MembersDocumentsApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 403)
 
-    @skipUnless(HAS_PDFLATEX, "pdflatex not available")
+    # Compiled for real in members.tests.basic.PDFTestCase.
+    @fake_renderer()
     def test_excursion_crisis_list_allowed(self):
         excursion = self.make_excursion()
         r = self.client.post(
@@ -218,7 +220,8 @@ class MembersDocumentsApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 403)
 
-    @skipUnless(HAS_PDFLATEX, "pdflatex not available")
+    # Compiled for real in members.tests.basic.PDFTestCase.
+    @fake_renderer()
     def test_excursion_notes_list_allowed(self):
         excursion = self.make_excursion()
         r = self.client.post(
@@ -280,7 +283,8 @@ class MembersDocumentsApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 422)
 
-    @skipUnless(HAS_PDFLATEX, "pdflatex not available")
+    # Compiled for real in members.tests.basic.PDFTestCase.
+    @fake_renderer()
     def test_adhoc_crisis_list_allowed(self):
         r = self.client.post(
             "/api/members/documents/crisis-intervention-list",
@@ -437,7 +441,8 @@ class MembersDocumentsApiTestCase(TestCase):
         self.assertIn("Sicher sichern", document)
         self.assertNotIn("Pädagogische Ziele", document)
 
-    @skipUnless(HAS_PDFLATEX, "pdflatex not available")
+    # Compiled for real in members.tests.basic.PDFTestCase.
+    @fake_renderer()
     def test_seminar_report_costs_allowed(self):
         excursion = self._seminar_excursion()
         r = self.client.post(
