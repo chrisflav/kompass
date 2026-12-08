@@ -108,6 +108,9 @@ export interface paths {
          * Create Excursion
          * @description Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
          *
+         *     ``participant_ids`` must be members the caller may list, as for
+         *     ``POST /members/selection/add``.
+         *
          *     Approval fields are not settable here (they mirror the admin's
          *     permission-gated Approval fieldset, edited afterwards).
          */
@@ -1930,6 +1933,54 @@ export interface paths {
          *     finding them, not a way to mail any member.
          */
         post: operations["members_api_youth_leaders_contact_youth_leader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/selection/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Selection Targets
+         * @description The kinds the caller may put members on, each with its existing entries.
+         *
+         *     Mirrors the choices of ``MemberAdmin.create_object_from``: a kind is listed
+         *     with its create permission, its entries are the objects the caller may
+         *     change, ordered as in the admin's dropdown.
+         */
+        get: operations["members_api_selection_selection_targets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/selection/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add To Target
+         * @description Add the selected members to an existing note list, excursion or message.
+         *
+         *     ``MemberAdmin.create_object_from``'s "add to existing": refused without the
+         *     kind's create permission, 404 for an entry the caller may not change (a
+         *     sent message included). Members already on it stay as they are.
+         */
+        post: operations["members_api_selection_add_to_target"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5461,7 +5512,9 @@ export interface components {
          *     scalars fall back to the model defaults when omitted. Relations
          *     (``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the
          *     route. Approval fields are not settable at create (they mirror the admin's
-         *     permission-gated Approval fieldset, edited afterwards).
+         *     permission-gated Approval fieldset, edited afterwards). ``participant_ids``
+         *     are the members put on the excursion right away, like the participants the
+         *     admin's add form was pre-filled with (``?members=``) from a member selection.
          */
         ExcursionCreate: {
             /** Name */
@@ -5501,6 +5554,11 @@ export interface components {
              * @default []
              */
             activity_ids: number[];
+            /**
+             * Participant Ids
+             * @default []
+             */
+            participant_ids: number[];
         };
         /**
          * ExcursionUpdate
@@ -7123,6 +7181,53 @@ export interface components {
             subject: string;
             /** Content */
             content: string;
+        };
+        /**
+         * SelectionEntryOut
+         * @description An existing object the selection can be added to.
+         */
+        SelectionEntryOut: {
+            /** Id */
+            id: number;
+            /** Display */
+            display: string;
+        };
+        /**
+         * SelectionTargetOut
+         * @description A kind of object the caller may put members on, with its existing entries.
+         */
+        SelectionTargetOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Entries */
+            entries: components["schemas"]["SelectionEntryOut"][];
+        };
+        /** SelectionAddOut */
+        SelectionAddOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Target Id */
+            target_id: number;
+            /** Count */
+            count: number;
+        };
+        /** SelectionAddIn */
+        SelectionAddIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note_list" | "excursion" | "message";
+            /** Target Id */
+            target_id: number;
+            /** Member Ids */
+            member_ids: number[];
         };
         /**
          * ChoiceOut
@@ -13882,6 +13987,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    members_api_selection_selection_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionTargetOut"][];
+                };
+            };
+        };
+    };
+    members_api_selection_add_to_target: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionAddIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionAddOut"];
+                };
             };
         };
     };
