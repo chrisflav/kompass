@@ -16,6 +16,7 @@ from django import template
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.sites import AdminSite
+from django.contrib.admin.utils import flatten_fieldsets
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.contrib.messages.middleware import MessageMiddleware
@@ -102,6 +103,10 @@ from members.pdf import scale_pdf_page_to_a4
 from members.pdf import scale_pdf_to_a4
 from members.pdf import serve_pdf
 from members.pdf import TexRenderError
+from members.tests.api import grant
+from members.tests.api_field_view import EXCURSION_FIELDS
+from members.tests.api_field_view import FieldViewFixture
+from members.tests.api_field_view import MEMBER_FIELDS
 from members.tests.utils import add_memberonlist_by_age
 from members.tests.utils import add_memberonlist_by_local
 from members.tests.utils import BasicMemberTestCase
@@ -4466,3 +4471,53 @@ class ParticipantFilterTestCase(AdminTestCase):
         request = self.factory.get("/")
         qs = Freizeit.objects.all()
         self.assertQuerySetEqual(fil.queryset(request, qs), [self.ex], ordered=False)
+
+
+class FieldViewPermissionsAdminTestCase(FieldViewFixture, TestCase):
+    """The admin hides the fields ``api_field_view`` expects the API to hide.
+
+    Moved here from ``members.tests.api_field_view`` so that module does not
+    need the admin; this one goes with it.
+    """
+
+    def admin_fields(self, model_admin, obj, *codenames):
+        request = RequestFactory().get("/")
+        request.user = grant(self.viewer_user, *codenames)
+        # The change form renders the fieldsets, where the admin hides a row
+        # with several fields as a whole.
+        return set(flatten_fieldsets(model_admin.get_fieldsets(request, obj)))
+
+    def test_gated_fields_match_the_admin(self):
+        # The permissions the API gates on are exactly the admin's, so a field
+        # permission added there without the API following fails here.
+        for admin_cls in (MemberAdmin, MemberUnconfirmedAdmin):
+            self.assertEqual(set(admin_cls.field_view_permissions.values()), set(MEMBER_FIELDS))
+        self.assertEqual(
+            set(FreizeitAdmin.field_view_permissions), set(EXCURSION_FIELDS), "approval fields"
+        )
+        self.assertEqual(
+            set(FreizeitAdmin.field_view_permissions.values()),
+            {"members.view_approval_excursion"},
+        )
+
+    def test_admin_hides_the_same_fields(self):
+        site = AdminSite()
+        member_admin = MemberAdmin(Member, site)
+        hidden = self.admin_fields(member_admin, self.subject)
+        shown = self.admin_fields(
+            member_admin, self.subject, "may_set_auth_user", "may_change_organizationals"
+        )
+        self.assertEqual(
+            shown - hidden,
+            {
+                "user",
+                "good_conduct_certificate_presented_date",
+                "good_conduct_certificate_valid",
+                "has_key",
+                "has_free_ticket_gym",
+            },
+        )
+        excursion_admin = FreizeitAdmin(Freizeit, site)
+        hidden = self.admin_fields(excursion_admin, self.excursion)
+        shown = self.admin_fields(excursion_admin, self.excursion, "view_approval_excursion")
+        self.assertEqual(shown - hidden, set(EXCURSION_FIELDS))
