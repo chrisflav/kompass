@@ -86,6 +86,7 @@ def _register_routers():
     from members.api.inlines_member import router as members_inlines_router
     from members.api.public import router as members_public_router
     from members.api.router import router as members_router
+    from members.api.selection import router as members_selection_router
     from members.api.youth_leaders import router as members_youth_leaders_router
     from startpage.api.router import router as startpage_router
 
@@ -100,6 +101,7 @@ def _register_routers():
     api.add_router("/members", members_inlines_excursion_router, tags=["members-inlines"])
     # Static-prefixed (``/youth-leaders/...``), like the inline routers.
     api.add_router("/members", members_youth_leaders_router, tags=["members"])
+    api.add_router("/members", members_selection_router, tags=["members"])
     api.add_router("/finance", finance_router, tags=["finance"])
     api.add_router("/finance", finance_inlines_router, tags=["finance"])
     api.add_router("/finance/documents", finance_documents_router, tags=["finance"])
