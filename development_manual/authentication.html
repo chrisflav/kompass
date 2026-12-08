@@ -339,6 +339,14 @@ is shown by its name. The browser console logs the full error.</p>
 <h3>Registering Client Applications<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#registering-client-applications" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#registering-client-applications'">¶</a></h3>
 <p>To add a new client application, navigate to <code class="docutils literal notranslate"><span class="pre">https://your-domain.de/o/applications/</span></code>
 and follow the instructions.</p>
+<p>Such an application learns who its user is (scopes <code class="docutils literal notranslate"><span class="pre">openid</span></code>, <code class="docutils literal notranslate"><span class="pre">profile</span></code>,
+<code class="docutils literal notranslate"><span class="pre">email</span></code>), but its token is no key to the REST API. An application that is to
+use the API in its user’s name has to ask for the <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code> scope, which
+the user is shown and has to agree to; with it, the application has all its
+user’s rights. Do not tick <em>skip authorization</em> for it, or the user is never
+asked. Refresh tokens expire after <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">refresh_token_expire_days</span></code>
+(default 14) unused, and a new password ends the account’s tokens; see
+<a class="reference internal" href="deployment.html#development-manual-deployment-oauth-tokens"><span class="std std-ref">OAuth2 tokens</span></a> for the details.</p>
 </section>
 </section>
 <section id="using-third-party-oidc-authentication">

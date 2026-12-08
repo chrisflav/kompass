@@ -630,6 +630,45 @@ deploys without a ruleset settles its statements under Heidelberg’s rules.</p>
 </li>
 </ul>
 </section>
+<section id="oauth2-tokens">
+<span id="development-manual-deployment-oauth-tokens"></span><h2>OAuth2 tokens<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#oauth2-tokens" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#oauth2-tokens'">¶</a></h2>
+<p>Kompass is the OAuth2 provider of its own frontend and can be one for other applications (see
+<a class="reference internal" href="authentication.html#development-manual-authentication"><span class="std std-ref">Authentication</span></a>). What its tokens may do and how long they last:</p>
+<ul class="simple">
+<li><p><strong>The REST API takes only tokens meant for it:</strong> those of the frontend (<code class="docutils literal notranslate"><span class="pre">[oauth]</span>
+<span class="pre">frontend_client_id</span></code>), personal access tokens, and those of another application that asked for
+the <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code> scope and whose user agreed to it. The API is not reserved to the frontend:
+an application with that scope acts with all its user’s rights. A token another application
+obtained to sign its user in (<code class="docutils literal notranslate"><span class="pre">openid</span> <span class="pre">profile</span> <span class="pre">email</span></code>) is refused with <code class="docutils literal notranslate"><span class="pre">401</span></code>, so that
+application cannot act in Kompass as that user. An application that asks for no scope gets
+<code class="docutils literal notranslate"><span class="pre">openid</span> <span class="pre">profile</span> <span class="pre">email</span></code>, never <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code>.</p></li>
+<li><p><strong>The user’s consent is the gate</strong>, so register other applications without <em>skip
+authorization</em>: an application with it gets every scope it asks for, <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code> included,
+without the user being shown the consent page. Only the frontend has it
+(<code class="docutils literal notranslate"><span class="pre">ensure_frontend_oauth_app</span></code>). A user who agreed once is not asked again for the same scopes.</p></li>
+<li><p><strong>Refresh tokens expire</strong> after <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">refresh_token_expire_days</span></code> (default <code class="docutils literal notranslate"><span class="pre">14</span></code>) without
+being used. Each use issues a new one, so an application in use stays signed in. Using a refresh
+token a second time ends every token descended from the same sign-in. One of a deactivated
+account is refused.</p></li>
+<li><p><strong>A new password ends the account’s OAuth2 tokens</strong>, however it is set: the password reset link,
+the user administration of the frontend or the old admin, the old admin’s own password change,
+or code saving the user (a signal on the user model compares the stored hash). Refresh tokens
+whose access token was revoked (<code class="docutils literal notranslate"><span class="pre">/o/revoke_token/</span></code>) end too. Django rehashing a password at
+sign-in ends nothing.</p></li>
+<li><p><strong>A reset ends the personal access tokens too</strong>: the reset link, and someone setting another
+user’s password. Whoever took the account over may have created one. Someone setting their own
+password from the frontend keeps their personal access tokens and the sign-in it is done from.</p></li>
+<li><p><strong>Second factors:</strong> adding the first one, and an administrator resetting someone’s, end the
+account’s OAuth2 tokens as well; personal access tokens stay.</p></li>
+<li><p><strong>Expired tokens are deleted every night</strong> (03:30) by the <code class="docutils literal notranslate"><span class="pre">celery_beat</span></code> container, as
+<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">cleartokens</span></code> would. The periodic task <code class="docutils literal notranslate"><span class="pre">logindata:</span> <span class="pre">clear</span> <span class="pre">expired</span> <span class="pre">tokens</span></code> is created
+by a migration.</p></li>
+</ul>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[oauth]</span>
+</span><span id="line-2"><span class="n">refresh_token_expire_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">14</span>
+</span></code></pre></div>
+</div>
+</section>
 <section id="youth-leader-group">
 <h2>Youth leader group<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#youth-leader-group" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#youth-leader-group'">¶</a></h2>
 <p>Kompass knows who the youth leaders are by membership in one group. Only its members are offered
@@ -779,6 +818,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#initial-installation'" class="reference internal" href="#initial-installation">Initial installation</a></li>
 <li><a :data-current="activeSection === '#trying-the-new-frontend-on-a-second-domain'" class="reference internal" href="#trying-the-new-frontend-on-a-second-domain">Trying the new frontend on a second domain</a></li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
+<li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-0'" class="reference internal" href="#upgrading-from-2-0">Upgrading from 2.0</a><ul>
 <li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
