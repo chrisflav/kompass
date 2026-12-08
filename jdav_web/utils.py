@@ -103,7 +103,9 @@ def normalize_filename(filename, append_date=True, date=None):
         filename = filename + "_" + date.strftime("%d_%m_%Y")
     filename = filename.replace(" ", "_").replace("&", "").replace("/", "_")
     # drop umlauts, accents etc.
-    return unicodedata.normalize("NFKD", filename).encode("ASCII", "ignore").decode()
+    filename = unicodedata.normalize("NFKD", filename).encode("ASCII", "ignore").decode()
+    # A name starting with a dash reads as an option to a program it is passed to.
+    return filename.lstrip("-")
 
 
 def coming_midnight():

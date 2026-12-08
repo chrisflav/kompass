@@ -138,6 +138,11 @@ work. Numbers in parentheses are pull requests on
   delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
   the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
   routing docs.
+- **Generated documents** (L1–L3): pictures attached to a PDF (receipts) are only read as JPEG,
+  PNG or GIF, so a PostScript file uploaded as a picture never reaches Ghostscript. Download names
+  no longer start with `-` and are quoted in `Content-Disposition`. In the LaTeX templates,
+  `{% firstof %}`, `{% cycle %}`, `{% translate %}`, `{% blocktranslate %}` and `{% debug %}`
+  escape the values they output, like `{{ value }}` does.
 
 ### Fixes
 

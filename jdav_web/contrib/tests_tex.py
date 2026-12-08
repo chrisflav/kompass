@@ -1,9 +1,11 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from contrib.tex import tex_escape
 from contrib.tex import tex_text
 from contrib.tex import TexSafe
 from django.template import engines
+from django.template import TemplateSyntaxError
 from django.test import SimpleTestCase
 from django.test import TestCase
 from django.utils import timezone
@@ -178,3 +180,121 @@ class TexModelFieldsTestCase(TestCase):
         self.assertIsInstance(people[0]["qualities"], TexSafe)
         # Plain text, escaped by the template engine.
         self.assertNotIsInstance(people[0]["comments"], TexSafe)
+
+
+PAYLOAD = r"\input{/etc/passwd}"
+ESCAPED = r"\textbackslash{}input\{/etc/passwd\}"
+
+
+class TexTagTestCase(SimpleTestCase):
+    """Django's tags that output a value escape it in the TeX engine, like ``{{ value }}``."""
+
+    def render(self, template, **context):
+        return engines["tex"].from_string("{% load i18n %}" + template).render(context)
+
+    def test_firstof(self):
+        self.assertEqual(self.render("{% firstof empty value %}", empty="", value=PAYLOAD), ESCAPED)
+        self.assertEqual(self.render("{% firstof empty %}", empty=""), "")
+        self.assertEqual(
+            self.render("{% firstof value as v %}[{{ v }}]", value=PAYLOAD), "[" + ESCAPED + "]"
+        )
+        self.assertEqual(self.render("{% firstof value %}", value=TexSafe(r"\par")), r"\par")
+
+    def test_cycle(self):
+        self.assertEqual(
+            self.render(
+                "{% for i in items %}{% cycle value 'b' %}{% endfor %}",
+                items=[1, 2, 3],
+                value=PAYLOAD,
+            ),
+            ESCAPED + "b" + ESCAPED,
+        )
+        # The value stored under a name is escaped when that is output.
+        self.assertEqual(
+            self.render("{% cycle value 'b' as c silent %}[{{ c }}]", value=PAYLOAD),
+            "[" + ESCAPED + "]",
+        )
+        self.assertEqual(
+            self.render("{% cycle value 'b' as c %}|{% cycle c %}", value=PAYLOAD),
+            ESCAPED + "|b",
+        )
+
+    def test_translate(self):
+        self.assertEqual(self.render("{% translate value %}", value=PAYLOAD), ESCAPED)
+        self.assertEqual(
+            self.render("{% translate value as t %}[{{ t }}]", value=PAYLOAD), "[" + ESCAPED + "]"
+        )
+        self.assertEqual(self.render('{% translate "a"|add:value %}', value=PAYLOAD), "a" + ESCAPED)
+        # A string written in the template is part of the template.
+        self.assertEqual(self.render(r'{% translate "\\textbf{a}" %}'), r"\textbf{a}")
+
+    def test_blocktranslate(self):
+        self.assertEqual(
+            self.render(
+                r"{% blocktranslate %}\textbf{ {{ value }} }{% endblocktranslate %}", value=PAYLOAD
+            ),
+            r"\textbf{ " + ESCAPED + " }",
+        )
+        self.assertEqual(
+            self.render("{% blocktrans with v=value %}<{{ v }}>{% endblocktrans %}", value=PAYLOAD),
+            "<" + ESCAPED + ">",
+        )
+        self.assertEqual(
+            self.render(
+                "{% blocktranslate context 'c' %}{{ value }}{% endblocktranslate %}",
+                value=PAYLOAD,
+            ),
+            ESCAPED,
+        )
+        self.assertEqual(
+            self.render(
+                "{% blocktranslate asvar t %}{{ value }}{% endblocktranslate %}[{{ t }}]",
+                value=PAYLOAD,
+            ),
+            "[" + ESCAPED + "]",
+        )
+        self.assertEqual(
+            self.render("{% blocktranslate %}<{{ missing }}>{% endblocktranslate %}"), "<>"
+        )
+        with patch.object(engines["tex"].engine, "string_if_invalid", "%s?"):
+            self.assertEqual(
+                self.render("{% blocktranslate %}<{{ missing }}>{% endblocktranslate %}"),
+                "<missing?>",
+            )
+
+    def test_blocktranslate_plural(self):
+        template = (
+            "{% blocktranslate count n=count %}{{ value }} {{ n }}{% plural %}"
+            "{{ value }} {{ n }}s{% endblocktranslate %}"
+        )
+        self.assertEqual(self.render(template, count=1, value=PAYLOAD), ESCAPED + " 1")
+        self.assertEqual(self.render(template, count=2, value=PAYLOAD), ESCAPED + " 2s")
+        self.assertEqual(
+            self.render(
+                "{% blocktranslate context 'c' count n=2 %}{{ n }}{% plural %}{{ n }}s"
+                "{% endblocktranslate %}"
+            ),
+            "2s",
+        )
+        with self.assertRaises(TemplateSyntaxError):
+            self.render(template, count="2", value=PAYLOAD)
+
+    def test_blocktranslate_broken_translation(self):
+        template = "{% blocktranslate %}{{ value }}{% endblocktranslate %}"
+        # A translation naming a value the template does not have falls back to the original.
+        with patch("django.utils.translation.gettext", side_effect=["%(other)s", "%(value)s"]):
+            self.assertEqual(self.render(template, value=PAYLOAD), ESCAPED)
+        with patch("django.utils.translation.gettext", return_value="%(other)s"):
+            with self.assertRaises(TemplateSyntaxError):
+                self.render(template, value=PAYLOAD)
+
+    def test_debug(self):
+        self.assertEqual(self.render("{% debug %}", value=PAYLOAD), "")
+        with self.settings(DEBUG=True):
+            output = self.render("{% debug %}", value=PAYLOAD)
+        self.assertNotIn(PAYLOAD, output)
+        self.assertIn(r"\textbackslash{}input", output)
+
+    def test_default_engine_unchanged(self):
+        template = engines["django"].from_string("{% firstof value %}")
+        self.assertEqual(template.render({"value": "<&>"}), "&lt;&amp;&gt;")

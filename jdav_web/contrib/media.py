@@ -6,6 +6,7 @@ from wsgiref.util import FileWrapper
 from django import template
 from django.conf import settings
 from django.http import HttpResponse
+from django.utils.http import content_disposition_header
 
 
 def find_template(template_name):
@@ -38,10 +39,8 @@ def serve_media(filename, content_type):
         response = HttpResponse(FileWrapper(f))
         response["Content-Type"] = content_type
         # download other files than pdf, show pdfs in the browser
-        response["Content-Disposition"] = (
-            "filename=" + download_name
-            if content_type == "application/pdf"
-            else "attachment; filename=" + download_name
+        response["Content-Disposition"] = content_disposition_header(
+            content_type != "application/pdf", download_name
         )
 
     return response

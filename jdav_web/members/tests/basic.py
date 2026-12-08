@@ -705,6 +705,27 @@ class PDFTestCase(TestCase):
             # Clean up
             os.unlink(tmp_file.name)
 
+    def test_pdf_add_attachments_does_not_read_eps(self):
+        """An EPS file uploaded as a picture never reaches Ghostscript."""
+        eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n%%EOF\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "proof.png")
+            with open(path, "wb") as f:
+                f.write(eps)
+            # Pillow on its own would read it as EPS.
+            with Image.open(path) as image:
+                self.assertEqual(image.format, "EPS")
+
+            writer = PdfWriter()
+            writer.add_page(PageObject.create_blank_page(width=595, height=842))
+            with (
+                mock.patch("PIL.EpsImagePlugin.Ghostscript") as ghostscript,
+                self.assertLogs("members.pdf", level="WARNING"),
+            ):
+                pdf_add_attachments(writer, [path])
+        ghostscript.assert_not_called()
+        self.assertEqual(len(writer.pages), 1)
+
     def test_scale_pdf_page_to_a4(self):
         """Test scale_pdf_page_to_a4 function"""
         # Create a test page with different dimensions
@@ -777,6 +798,26 @@ class PDFTestCase(TestCase):
             normalize_filename("Foo Bar", date=date), "Foo_Bar_" + date.strftime("%d_%m_%Y")
         )
 
+    def test_normalize_filename_no_leading_dash(self):
+        """A file name never reads as an option to a program it is passed to."""
+        self.assertEqual(normalize_filename("--output=x", append_date=False), "output=x")
+        self.assertEqual(normalize_filename("-ü- Tour", append_date=False), "u-_Tour")
+        # Also a dash that is first once the characters before it are dropped.
+        self.assertEqual(normalize_filename("\u2013-x", append_date=False), "x")
+        self.assertEqual(normalize_filename("- a-b", append_date=False), "_a-b")
+
+    def test_download_name_is_quoted(self):
+        """A file name with quotes or semicolons cannot add to the Content-Disposition header."""
+        name = 'a"; filename=x.html; b'
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        fp = render_tex(name, "members/seminar_report.tex", context, save_only=True)
+        response = serve_pdf(fp)
+        self.assertEqual(
+            response["Content-Disposition"],
+            'inline; filename="{}"'.format(os.path.basename(fp).replace('"', '\\"')),
+        )
+        discard_render(fp)
+
     def test_render_tex_save_only_keeps_only_the_pdf(self):
         """The .tex, .aux and .log hold personal data too and are removed after compiling."""
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
@@ -808,10 +849,10 @@ class PDFTestCase(TestCase):
                 "Foo Bar", "members/seminar_report.tex", context, []
             )
 
-        self.assertEqual(pdf["Content-Disposition"], f"filename={name}.pdf")
-        self.assertEqual(docx["Content-Disposition"], f"attachment; filename={name}.docx")
+        self.assertEqual(pdf["Content-Disposition"], f'inline; filename="{name}.pdf"')
+        self.assertEqual(docx["Content-Disposition"], f'attachment; filename="{name}.docx"')
         for response in (form, merged, with_attachments):
-            self.assertEqual(response["Content-Disposition"], f"filename={name}.pdf")
+            self.assertEqual(response["Content-Disposition"], f'inline; filename="{name}.pdf"')
         self.assertTrue(pdf.content.startswith(b"%PDF"))
 
         self.assertEqual(len(created), 6)

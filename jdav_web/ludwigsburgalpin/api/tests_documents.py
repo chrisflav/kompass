@@ -124,7 +124,7 @@ class LudwigsburgalpinDocumentsApiTestCase(TestCase):
             second = self.post_overview(self.viewer_user)
         self.assertEqual(first.status_code, 200, first.content)
         self.assertEqual(second.status_code, 200, second.content)
-        self.assertEqual(first["Content-Disposition"], "attachment; filename=termine.xlsx")
+        self.assertEqual(first["Content-Disposition"], 'attachment; filename="termine.xlsx"')
         self.assertTrue(first.getvalue())
         assert_discarded(self, created, count=2)
 
