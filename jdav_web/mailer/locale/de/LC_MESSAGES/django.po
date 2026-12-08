@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 15:59+0100\n"
+"POT-Creation-Date: 2026-12-08 19:37+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -102,10 +102,6 @@ msgstr "Andere Teilnehmer*innen"
 
 msgid "mailer"
 msgstr "Verteiler"
-
-#, python-format
-msgid "Congratulation %(name)s"
-msgstr "Herzlichen Glückwunsch %(name)s"
 
 msgid "Only alphanumeric characters, ., - and _ are allowed"
 msgstr "Nur Buchstaben, Zahlen, ., . und _ sind erlaubt"
@@ -328,47 +324,11 @@ msgstr ""
 msgid "Follow the link in your mail to confirm your unsubscription."
 msgstr "Folge dem Link in der Email, um die Abmeldung zu bestätigen."
 
-msgid "This is the mailer app!"
-msgstr "Das ist die Mailer App!"
-
-msgid "Here you can send new emails!"
-msgstr "Hier kannst du neue Emails verschicken!"
-
-msgid "Subject:"
-msgstr "Betreff"
-
-msgid "Content:"
-msgstr "Inhalt:"
-
-msgid "Receiving group:"
-msgstr "Erhaltende Gruppe"
-
-msgid "Send mail"
-msgstr "Email senden"
-
-msgid "Here you can register yourself to the newsletter"
-msgstr "Hier kannst du dich für den Newsletter anmelden."
-
-msgid "Prename"
-msgstr "Vorname"
-
-msgid "Lastname"
-msgstr "Nachname"
-
-msgid "Birthdate"
-msgstr "Geburtsdatum"
+msgid "Here you can unsubscribe from the newsletter"
+msgstr "Hier kannst du dich vom Newsletter abmelden"
 
 msgid "Email address"
 msgstr "Email-Adresse"
-
-msgid "Register"
-msgstr "Registrieren"
-
-msgid "Subscribed successfully"
-msgstr "Erfolgreich angemeldet"
-
-msgid "Here you can unsubscribe from the newsletter"
-msgstr "Hier kannst du dich vom Newsletter abmelden"
 
 msgid "Successfully unsubscribed from the newsletter for "
 msgstr "Newsletter erfolgreich abbestellt für "

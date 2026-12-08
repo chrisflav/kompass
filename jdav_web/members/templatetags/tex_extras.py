@@ -45,11 +45,6 @@ def index(sequence, position):
 
 
 @register.filter
-def datetime_short(date):
-    return date.strftime("%d.%m.%Y %H:%M")
-
-
-@register.filter
 def date_short(date):
     return date.strftime("%d.%m.%y")
 
