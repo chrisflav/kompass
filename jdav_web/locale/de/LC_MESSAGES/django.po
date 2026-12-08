@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 17:50+0100\n"
+"POT-Creation-Date: 2026-12-08 06:37+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -322,6 +322,18 @@ msgstr "Vorgeschrieben"
 
 msgid "Not required"
 msgstr "Nicht vorgeschrieben"
+
+msgid "user"
+msgstr "Benutzer*in"
+
+msgid "subject at the identity provider"
+msgstr "Subjekt beim Identitätsanbieter"
+
+msgid "OIDC account"
+msgstr "OIDC-Konto"
+
+msgid "OIDC accounts"
+msgstr "OIDC-Konten"
 
 msgid "Only a superuser may change a superuser account."
 msgstr ""

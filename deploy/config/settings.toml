@@ -170,3 +170,7 @@ claim_username = 'username'
 group_staff = 'staff'
 # Group name in the ID token that grants superuser permissions
 group_superuser = 'superuser'
+# Link an existing, unlinked user whose username equals the username claim at the
+# first login of a subject. Only while migrating, and only where users cannot choose
+# that claim at the provider; otherwise link with `manage.py link_oidc_account`.
+link_existing_by_username = false
