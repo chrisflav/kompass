@@ -64,7 +64,15 @@ Repeated permanent bounces suspend the address
 (``hard_bounce_limit``), which stops kompass from sending to a
 mailbox that no longer exists. Suspended addresses are listed in the frontend
 under *Zustellstatus* (``/mailer/delivery-states``) and can be reactivated there,
-or over the API with ``POST /api/mailer/delivery-states/reactivate``.
+or over the API with ``POST /api/mailer/delivery-states/reactivate``. An address
+can also be suspended by hand there ("Adresse sperren",
+``POST /api/mailer/delivery-states/suspend``).
+
+Every forwarded copy is recorded, and the frontend lists them under
+*Zustellprotokoll*. Records older than ``delivery_attempt_retention_days``
+(default 90, never less than ``duplicate_window_days``) are deleted every night
+by the ``mailer: prune delivery attempts`` beat task; a bounce for a deleted
+copy is ignored.
 
 Retries and duplicates
 ======================
@@ -76,6 +84,11 @@ targets that already succeeded. Those are recognised by their
 duplicates mail. A message that arrives without a ``Message-ID`` is keyed by a
 hash of its content instead, so that it too replays safely.
 
+The same message can also arrive for two addresses that share a target, in
+two transactions handled at the same time. Each copy is sent while its record
+is locked, so the second transaction waits for the first and then skips the
+copy rather than sending it twice.
+
 That key is the sender's, and nothing stops one from reusing it, so the record
 only suppresses a repeat for ``duplicate_window_days``. Beyond that the message
 is delivered again rather than silently dropped forever.
@@ -85,14 +98,21 @@ address is recorded as having hard bounced, exactly as if the report had come
 back later, and the remaining targets still go out. That copy is not tried again
 when the message is retried for another target.
 
-Every other failure is a deferral and never counts against the address: a
-``4xx`` for the recipient (the relay rate limiting, greylisting, a local
-problem), the relay refusing our envelope sender, refusing the message content
-after the recipient was accepted, or not being reachable at all. Once the relay
-as a whole is unavailable (a connection failure, a refused sender, or ``421``)
-the remaining copies are deferred without being tried.
+A relay that refuses the message content with a ``5xx`` after accepting the
+recipient gives up that copy: it is recorded, not tried again, and does not
+count against the address, since the content is not its fault.
 
-All copies of a message go out over one connection to the relay.
+Every other failure is a deferral and never counts against the address: a
+``4xx`` for the recipient or the content (the relay rate limiting,
+greylisting, a local problem), the relay refusing our envelope sender, or not
+being reachable at all. Once the relay as a whole is unavailable (a connection
+failure, a refused sender, or ``421``) the remaining copies are deferred
+without being tried.
+
+All copies of a message go out over one connection to the relay. Relays often
+close a connection after a number of messages, or answer ``421``; the router
+then opens a new connection once per message and carries on. Should that one
+fail as well, the remaining copies wait for the retry.
 
 Limits
 ======
@@ -107,7 +127,9 @@ sent. Three things keep that in check:
   LMTP endpoint enforces for everything.
 * Forwarded copies are counted per envelope sender (``sender_copies_per_hour``,
   default 1000) and per local address (``address_copies_per_hour``, default
-  2000) over a fixed hour. Mail that would pass either count is deferred with
+  2000) over a fixed hour. Only copies actually sent count: those a retry
+  finds delivered already, or that are deferred again, do not. Mail that would
+  pass either count is deferred with
   ``450`` at ``RCPT``, so the MTA keeps it and delivers it once the hour is
   over; nothing is lost. A message is always let through while its counts are
   at zero, so a list with more targets than the limit still works. ``0`` turns
@@ -137,6 +159,7 @@ Configuration
    max_list_message_size = 10485760
    sender_copies_per_hour = 1000
    address_copies_per_hour = 2000
+   delivery_attempt_retention_days = 90
 
 ``munge_display_suffix`` is what recipients see: a message forwarded through
 ``info@`` arrives as ``Max Mustermann via Kompass <info@…>``, so set it to
