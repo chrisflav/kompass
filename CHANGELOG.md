@@ -9,6 +9,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Uploaded files are no longer served to every staff account.** A registration form, receipt,
+  certificate, extra document or mail attachment now needs the view permission on the member,
+  statement or message it belongs to, and member photos are public only for people the public
+  website shows. Links that worked for staff with no such permission now answer `404`. See "Who
+  sees uploaded files" in the deployment docs.
 - **A deployment refuses to start with debug mode or a placeholder secret key.** With
   `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
   `secret_key` is empty, `secret`, `secret key`, the key of the development and test
@@ -42,6 +47,17 @@ work. Numbers in parentheses are pull requests on
   means false.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
   5.2.20 (LTS, supported until April 2028).
+- Uploaded files are checked per object (M6). Registration forms, extra documents, training
+  certificates, receipts and mail attachments are served only to those who may see the member,
+  statement or message they belong to, not to every staff account; others get `404`. Member
+  photos are public only for people the public website shows (youth leaders of groups shown on
+  the website, members of groups a post is about, people credited on a post); other photos are
+  treated like registration forms. `/media/memberlists/` is no longer served at all, and
+  `/media/` paths containing `..` are refused.
+- The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
+  directory of their own per request and deleted once sent, like the PDFs. The programme export
+  used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
+  exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
 
 ## 2.1.0
 

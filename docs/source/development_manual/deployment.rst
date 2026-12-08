@@ -608,6 +608,31 @@ To list them:
 The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.
 
+Who sees uploaded files
+=======================
+
+Uploaded files live in ``media/`` and are served under ``/media/`` only after Django has
+decided who may see them; nginx hands them out from its internal ``/protected`` location, so
+never point a web server directly at ``media/``.
+
+* Registration forms, extra documents, training certificates, receipts (``bill_images/``) and
+  mail attachments go to whoever may see the member, statement or message they belong to, the
+  same permission the API checks before it lists the file. Anyone else, staff included, gets
+  ``404``; visitors who are not signed in are sent to the login.
+* Member photos (``people/``) are public only for the people the public website shows: the
+  youth leaders of groups shown on the website, the members of groups a post is about and the
+  people credited on a post. Every other photo is treated like a registration form.
+* Post and material images (``images/``) are public. Other uploads, such as equipment manuals
+  and link icons, need Kompass access.
+* ``memberlists/`` is never served. Generated lists and forms are written there into a
+  directory of their own for each request and deleted once they have been sent to the browser
+  or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
+  programme export (``termine.xlsx``) there; delete those files after upgrading:
+
+  .. code-block:: bash
+
+     find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
+
 .. rubric:: Footnotes
 
 .. [#ip-address] The choice of the subnet ``10.26.42.0/24`` is arbitrarily chosen

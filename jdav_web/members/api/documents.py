@@ -24,7 +24,7 @@ from datetime import date
 
 from contrib.api.perms import authorize
 from contrib.media import ensure_media_dir
-from contrib.media import serve_media
+from contrib.media import serve_and_discard
 from contrib.tex import TexSafe
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -112,9 +112,8 @@ def group_overview(request):
     Gated on ``members.view_group``.
     """
     authorize(request, "members.view_group")
-    ensure_media_dir()
     filename = generate_group_overview(all_groups=Group.objects.all())
-    return serve_media(filename=filename, content_type="application/xlsx")
+    return serve_and_discard(filename, "application/xlsx")
 
 
 @router.post("/groups/checklist")
@@ -192,9 +191,8 @@ def excursion_seminar_vbk(request, excursion_id: int):
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
     _authorize_list_members(request, excursion)
     _require_ljp_proposal(excursion)
-    ensure_media_dir()
     filename = generate_ljp_vbk(excursion)
-    return serve_media(filename, "application/xlsx")
+    return serve_and_discard(filename, "application/xlsx")
 
 
 @router.post("/excursions/{excursion_id}/seminar-report-docx")

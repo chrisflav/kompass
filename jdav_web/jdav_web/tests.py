@@ -17,19 +17,36 @@ from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
+from django.http import Http404
 from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
+from django.urls import resolve
 from django.urls import reverse
 from django.utils import timezone
+from finance.models import Bill
+from finance.models import Statement
+from mailer.models import Attachment
+from mailer.models import Message
+from members.models import DIVERSE
+from members.models import Group
+from members.models import Member
+from members.models import MemberDocument
+from members.models import MemberTraining
+from members.models import PermissionMember
+from members.models import TrainingCategory
 from oauth2_provider.models import get_application_model
 from oauth2_provider.models import get_grant_model
 from startpage.models import Link
+from startpage.models import MemberOnPost
+from startpage.models import Post
+from startpage.models import Section
 
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
@@ -40,6 +57,7 @@ from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
+from jdav_web.views import media_access
 from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
 from jdav_web.views import media_protected
 from jdav_web.views import media_unprotected
@@ -723,3 +741,179 @@ class FrontendAuthorizationNeedsKompassAccessTestCase(TestCase):
         res = self.client.get(reverse("oauth2_provider:authorize"), self.params())
         self.assertEqual(res.status_code, 302)
         self.assertIn(settings.LOGIN_URL, res["Location"])
+
+
+@override_settings(DEBUG=False)
+class MediaAccessTestCase(TestCase):
+    """Uploaded personal data is served to whoever may view its object, not to all staff."""
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.category = TrainingCategory.objects.create(name="Kurs", permission_needed=False)
+        # The owner of every file below; staff, like every youth leader.
+        self.owner_user = User.objects.create_user("owner", password="pw", is_staff=True)
+        self.owner = self._member("Olga", user=self.owner_user)
+        # A youth leader of another group: staff, but nothing to do with the owner.
+        self.other_user = User.objects.create_user("other", password="pw", is_staff=True)
+        self._member("Otto", user=self.other_user)
+        self.admin = User.objects.create_superuser("admin", password="pw")
+
+    def _member(self, prename, user=None, **fields):
+        return Member.objects.create(
+            prename=prename,
+            lastname="Muster",
+            birth_date=timezone.localdate(),
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+            user=user,
+            **fields,
+        )
+
+    def _get(self, path, user=None):
+        request = self.factory.get("/media/" + path)
+        request.user = user or AnonymousUser()
+        return media_access(request, path)
+
+    def assertServed(self, path, user=None):
+        response = self._get(path, user)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-Accel-Redirect"], "/protected/" + path)
+
+    def assertRedirectedToLogin(self, path, user=None):
+        response = self._get(path, user)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(settings.LOGIN_URL, response["Location"])
+
+    def assertNotFound(self, path, user=None):
+        with self.assertRaises(Http404):
+            self._get(path, user)
+
+    def _owned_files(self):
+        """One file of the owner's in each directory of personal data."""
+        self.owner.registration_form.name = "registration_forms/olga.pdf"
+        self.owner.save()
+        MemberDocument.objects.create(member=self.owner, f="member_documents/olga.pdf")
+        MemberTraining.objects.create(
+            member=self.owner,
+            title="Kurs",
+            category=self.category,
+            certificate="training_forms/olga.pdf",
+        )
+        statement = Statement.objects.create(short_description="Olga", created_by=self.owner)
+        Bill.objects.create(
+            statement=statement, short_description="Bahn", proof="bill_images/b.pdf"
+        )
+        message = Message.objects.create(subject="Hi", content="Hi", created_by=self.owner)
+        Attachment.objects.create(msg=message, f="attachments/olga.pdf")
+        return [
+            "registration_forms/olga.pdf",
+            "member_documents/olga.pdf",
+            "training_forms/olga.pdf",
+            "bill_images/b.pdf",
+            "attachments/olga.pdf",
+        ]
+
+    def test_owner_and_superuser_are_served(self):
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertServed(path, self.owner_user)
+                self.assertServed(path, self.admin)
+
+    def test_other_staff_get_not_found(self):
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.other_user)
+
+    def test_anonymous_and_non_staff_are_sent_to_login(self):
+        member = User.objects.create_user("member", password="pw")
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+                self.assertRedirectedToLogin(path, member)
+
+    def test_file_without_object_is_not_found(self):
+        self.assertNotFound("bill_images/guessed.pdf", self.other_user)
+
+    def test_member_with_view_permission_on_owner_is_served(self):
+        self._owned_files()
+        permissions = PermissionMember.objects.create(member=self.other_user.member)
+        permissions.view_members.add(self.owner)
+        self.assertServed("registration_forms/olga.pdf", self.other_user)
+        self.assertServed("member_documents/olga.pdf", self.other_user)
+        self.assertServed("training_forms/olga.pdf", self.other_user)
+        self.assertNotFound("bill_images/b.pdf", self.other_user)
+
+    def test_unconfirmed_registration_goes_to_who_manages_registrations(self):
+        kid = self._member("Kid", confirmed=False, image="people/kid.jpg")
+        kid.registration_form.name = "registration_forms/kid.pdf"
+        kid.save()
+        MemberDocument.objects.create(member=kid, f="member_documents/kid.pdf")
+        paths = ["registration_forms/kid.pdf", "member_documents/kid.pdf", "people/kid.jpg"]
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.other_user)
+        self.other_user.user_permissions.add(
+            Permission.objects.get(codename="may_manage_all_registrations")
+        )
+        self.other_user = User.objects.get(pk=self.other_user.pk)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertServed(path, self.other_user)
+        # Not on the website until confirmed, even as a youth leader.
+        Group.objects.create(name="Gruppe", show_website=True).leiters.add(kid)
+        self.assertRedirectedToLogin("people/kid.jpg")
+
+    def test_unpublished_photo_needs_permission(self):
+        self._member("Kid", image="people/kid.jpg")
+        self.assertRedirectedToLogin("people/kid.jpg")
+        self.assertNotFound("people/kid.jpg", self.other_user)
+        self.assertServed("people/kid.jpg", self.admin)
+
+    def test_photos_shown_on_the_website_are_public(self):
+        leader = self._member("Lea", image="people/lea.jpg")
+        group = Group.objects.create(name="Gruppe", show_website=True)
+        group.leiters.add(leader)
+        tagged = self._member("Tom", image="people/tom.jpg")
+        section = Section.objects.create(title="Berichte", urlname="berichte")
+        post = Post.objects.create(title="Tour", urlname="tour", section=section)
+        MemberOnPost.objects.create(post=post).members.add(tagged)
+        in_group = self._member("Gil", image="people/gil.jpg")
+        hidden = Group.objects.create(name="Versteckt", show_website=False)
+        in_group.group.add(hidden)
+        post.groups.add(hidden)
+        for path in ("people/lea.jpg", "people/tom.jpg", "people/gil.jpg"):
+            with self.subTest(path=path):
+                self.assertServed(path)
+
+    def test_leader_of_a_hidden_group_is_not_public(self):
+        leader = self._member("Lea", image="people/lea.jpg")
+        Group.objects.create(name="Versteckt", show_website=False).leiters.add(leader)
+        self.assertRedirectedToLogin("people/lea.jpg")
+
+    def test_post_images_are_public(self):
+        self.assertServed("images/tour.jpg")
+
+    def test_other_files_need_kompass_access(self):
+        self.assertRedirectedToLogin("equipment/manuals/m.pdf")
+        self.assertServed("equipment/manuals/m.pdf", self.other_user)
+
+    def test_generated_documents_are_never_served(self):
+        for path in ("memberlists/termine.xlsx", "memberlists/render-x/Liste.pdf"):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
+
+    def test_paths_leaving_a_directory_are_not_found(self):
+        for path in (
+            "images/../bill_images/b.pdf",
+            "images/./x.jpg",
+            "images//x.jpg",
+            "people",
+            "",
+        ):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
+
+    def test_url_is_routed_to_the_check(self):
+        match = resolve("/de/media/bill_images/b.pdf")
+        self.assertIs(match.func, media_access)
+        self.assertEqual(match.kwargs, {"path": "bill_images/b.pdf"})
