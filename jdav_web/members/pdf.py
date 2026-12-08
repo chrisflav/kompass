@@ -12,6 +12,8 @@ from contrib.media import media_path
 from contrib.media import new_render_dir
 from contrib.media import serve_and_discard
 from contrib.media import serve_media
+from contrib.uploads import IMAGE_FORMATS
+from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
 from django.template import engines
 from django.utils.translation import gettext_lazy as _
@@ -257,6 +259,12 @@ def render_tex(name, template_path, context, date=None, save_only=False):
     return serve_and_discard(filename_pdf, "application/pdf")
 
 
+#: The formats Pillow may read an attached image as: the ones a bill's proof can
+#: be uploaded in. Without the list, Pillow guesses the format from the content,
+#: and would hand an EPS file (named ``.png``, say) to Ghostscript.
+ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in IMAGE_TYPES]
+
+
 def pdf_add_attachments(pdf_writer, attachments):
     for fp in attachments:
         try:
@@ -265,7 +273,7 @@ def pdf_add_attachments(pdf_writer, attachments):
                 img_pdf = PdfReader(fp)
             else:
                 # convert ensures that png files with an alpha channel can be appended
-                img = Image.open(fp).convert("RGB")
+                img = Image.open(fp, formats=ATTACHMENT_IMAGE_FORMATS).convert("RGB")
                 img_io = BytesIO()
                 img.save(img_io, "pdf")
                 img_io.seek(0)
