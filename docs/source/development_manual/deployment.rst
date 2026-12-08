@@ -633,6 +633,21 @@ rules name the people who may sign, and a step with nobody left to sign stays cl
 a rule that excludes everyone, for example "nobody who is paid by this statement", would let
 anybody sign instead.
 
+Startpage texts
+===============
+
+The text of a startpage post or section is markdown and nothing else. Up to 2.1 it was also
+rendered as a Django template, with the request of the visitor in its context, so that anybody
+allowed to edit a page could read the session cookies of the people visiting it. Template syntax
+in a text (``{{ … }}``, ``{% … %}``, for example ``{% static 'img/map.png' %}``) is now shown as
+written. Before upgrading, look for such texts, for example with
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py shell -c "from startpage.models import Post, Section; [print(type(o).__name__, o.urlname) for m in (Post, Section) for o in m.objects.all() if '{{' in o.website_text or '{%' in o.website_text]"
+
+and replace the template tags by plain URLs, such as ``/static/img/map.png``.
+
 Signing in through an OIDC provider
 ===================================
 

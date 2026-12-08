@@ -40,9 +40,17 @@ work. Numbers in parentheses are pull requests on
   A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
   enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
   `utf8` (`utf8mb3`); set `charset` in `[database.options]` to keep the old one.
+- **Startpage texts are no longer Django templates.** The text of a startpage post or section is
+  rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
+  `{% static … %}`) used to be evaluated and is now shown as written. Replace such uses with
+  plain URLs before upgrading; see "Startpage texts" in the deployment docs.
 
 ### Security
 
+- **Startpage texts** (M8): the text of a post or section was rendered as a Django template with
+  the visitor's request in its context, so anybody allowed to edit one could read the session
+  cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an image URL.
+  The text is now rendered as markdown only.
 - A deployment (`deployed = true`) marks its session and CSRF cookies `Secure` and sends
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
