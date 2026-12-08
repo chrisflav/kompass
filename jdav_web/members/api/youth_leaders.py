@@ -6,11 +6,15 @@ about the members' records: a result names the member by
 :class:`~members.api.schemas.MemberRef` only and lists their groups and passed
 trainings, never contact data. The contact endpoint sends the mail on the
 caller's behalf, so the address stays on the server.
+
+``/youth-leaders/options`` is the exception: the leader choices of the group,
+excursion and Klettertreff forms, gated like those forms.
 """
 
 import datetime
 
 from contrib.api.perms import authorize
+from contrib.api.perms import authorize_any
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
@@ -25,6 +29,7 @@ from ninja import Router
 from ninja import Schema
 
 from .schemas import MemberRef
+from .validation import youth_leaders
 
 router = Router()
 
@@ -92,6 +97,35 @@ def _leader_out(member):
             for training in member.passed_trainings
         ],
     }
+
+
+# The global permissions whose admin forms offered the youth leaders as choices
+# for a record's leaders: groups, excursions and Klettertreffs.
+LEADER_CHOICE_PERMISSIONS = (
+    "members.add_group",
+    "members.change_group",
+    "members.add_global_freizeit",
+    "members.change_global_freizeit",
+    "members.add_klettertreff",
+    "members.change_klettertreff",
+)
+
+
+@router.get("/youth-leaders/options", response=list[MemberRef])
+def youth_leader_options(request):
+    """The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).
+
+    The admin forms of groups, excursions and Klettertreffs offered exactly
+    these as leaders, so whoever could open one of them may list them: the
+    holders of an add or change permission of those models, and the leaders of
+    an excursion (or of a group, which leads its excursions), who may change it.
+    Names only (:class:`MemberRef`).
+    """
+    member = getattr(request.user, "member", None)
+    leads = member is not None and (member.leited_groups.exists() or member.freizeit_set.exists())
+    if not leads:
+        authorize_any(request, *LEADER_CHOICE_PERMISSIONS)
+    return youth_leaders().order_by("lastname", "prename")
 
 
 @router.get("/youth-leaders/search-options", response=YouthLeaderSearchOptionsOut)

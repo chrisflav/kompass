@@ -541,6 +541,17 @@ describe("Dashboard", () => {
     expect(bare.querySelector(".dash-link-desc")).toBeNull();
   });
 
+  it("links the user manual the backend serves, like the admin index", async () => {
+    dashboardReturns({ links: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    const docs = await screen.findByRole("link", { name: "Dokumentation ↗" });
+    expect(docs).toHaveAttribute(
+      "href",
+      `${API_BASE}/static/docs/user_manual/getstarted.html`,
+    );
+    expect(docs).toHaveAttribute("target", "_blank");
+  });
+
   it("drops the links panel entirely when none are visible", async () => {
     dashboardReturns({ links: [] });
     renderWithApp(<Dashboard />, { route: "/kompass" });

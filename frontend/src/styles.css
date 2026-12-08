@@ -1799,6 +1799,11 @@ input[type="radio"] {
   white-space: nowrap;
 }
 
+.dash-hero-docs {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
 .dash-hero-meta {
   font-family: var(--font-mono);
   font-size: 0.74rem;

@@ -28,6 +28,7 @@ import {
   MemberAddPicker,
   MultiSelect,
   todayInputValue,
+  useLeaderOptions,
   useNewLeaders,
   type Option,
 } from "./_controls";
@@ -321,16 +322,11 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups();
-  const membersQuery = useMembers();
   const groupOptions = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
-  const leaders = useNewLeaders(memberOptions);
+  const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
     (body: KlettertreffCreate) => unwrap(client.POST("/api/members/klettertreff", { body })),
@@ -465,15 +461,11 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups({ enabled: editing });
-  const membersQuery = useMembers({ enabled: editing });
   const groupOptions = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
+  const leaderOptions = useLeaderOptions(kt.jugendleiter, editing);
 
   const { getRegistrar, runFlushes } = useFlushRegistry();
   const [saving, setSaving] = useState(false);
@@ -545,7 +537,7 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
       value: kt.jugendleiter.length ? kt.jugendleiter.map((j) => j.name).join(", ") : "—",
       edit: (
         <MultiSelect
-          options={memberOptions}
+          options={leaderOptions}
           selected={form.jugendleiter_ids}
           onChange={(ids) => setForm({ ...form, jugendleiter_ids: ids })}
           searchable

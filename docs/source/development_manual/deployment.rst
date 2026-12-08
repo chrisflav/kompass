@@ -450,6 +450,14 @@ users until nginx starts answering with the downtime page.
 Two things stay deliberately unchanged while the pilot runs. Notification mails
 still link into the old interface, since that is where everyone is still
 working; ``frontend_base_url`` switches those links over when the time comes.
+That covers every link Kompass mails: the self-service links for members
+(registration, waiting list, mail confirmation, …) as well as the links for
+youth leaders to a new registration and to an excursion, which then open the
+registration's or the excursion's page in the new frontend instead of the old
+administration. Links sent earlier keep working once the new frontend serves
+the main domain: it forwards the addresses of the old administration
+(``/de/kompass/members/freizeit/<id>/change/`` and the like, ``/admin`` and
+``/jet/``) to the matching page.
 The exception is the material management, which only exists in the new
 frontend: its mails link there once ``frontend_base_url`` is set, and to the
 start page of the main domain until then (``manage.py check`` warns about this

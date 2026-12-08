@@ -70,6 +70,17 @@ class AdHocCrisisListIn(Schema):
     group_ids: list[int] = []
 
 
+class SjrInvoiceOut(Schema):
+    """A bill the SJR application can embed as its invoice.
+
+    ``label`` is the choice text of the admin's ``GenerateSjrForm``:
+    ``"<short description>: <explanation> (<amount>€)"``.
+    """
+
+    id: int
+    label: str
+
+
 class SjrApplicationIn(Schema):
     """The invoice selection the admin's ``GenerateSjrForm`` collects.
 
@@ -255,6 +266,28 @@ def excursion_ljp_proofs(request, excursion_id: int):
     return render_tex_with_attachments(
         pdf_filename, "finance/ljp_statement.tex", context, attachments
     )
+
+
+@router.get("/excursions/{excursion_id}/sjr-application/invoices", response=list[SjrInvoiceOut])
+def excursion_sjr_invoices(request, excursion_id: int):
+    """The invoices to choose from for the SJR application (``GenerateSjrForm``).
+
+    The bills of the excursion's statement that carry an uploaded proof, gated
+    like the application itself. Empty when the excursion has no statement.
+    """
+    excursion = get_object_or_404(Freizeit, pk=excursion_id)
+    _authorize_list_members(request, excursion)
+    statement = getattr(excursion, "statement", None)
+    if statement is None:
+        return []
+    return [
+        {
+            "id": bill.pk,
+            "label": f"{bill.short_description}: {bill.explanation} ({bill.amount:.2f}€)",
+        }
+        for bill in statement.bill_set.all()
+        if bill.proof
+    ]
 
 
 @router.post("/excursions/{excursion_id}/sjr-application")

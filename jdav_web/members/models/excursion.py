@@ -14,10 +14,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from mailer.mailutils import prepend_base_url
+from mailer.mailutils import kompass_link
 from mailer.mailutils import send as send_mail
 from mailer.mailutils import SENT
 from members.pdf import generate_crisis_intervention_list_pdf
@@ -173,9 +172,6 @@ class Freizeit(CommonModel):
         elif self.tour_approach == OEFFENTLICHE_ANREISE:
             return "ÖPNV"
         return "Fahrgemeinschaften"
-
-    def get_absolute_url(self):
-        return reverse("admin:members_freizeit_change", args=[str(self.id)])
 
     @property
     def night_count(self):
@@ -656,7 +652,9 @@ class Freizeit(CommonModel):
             sending_time = sending_time.strftime("%d.%m.%y %H:%M")
         start_date = timezone.localtime(self.date).strftime("%d.%m.%Y")
         end_date = timezone.localtime(self.end).strftime("%d.%m.%Y")
-        excursion_link = prepend_base_url(self.get_absolute_url())
+        excursion_link = kompass_link(
+            "/excursions/{}".format(self.pk), "admin:members_freizeit_change", self.pk
+        )
         for yl in self.jugendleiter.all():
             yl.send_mail(
                 _("Participant list for %(excursion)s from %(start)s to %(end)s")

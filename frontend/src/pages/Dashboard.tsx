@@ -16,6 +16,9 @@ type ExcursionBrief = components["schemas"]["ExcursionBrief"];
 type StatementBrief = components["schemas"]["StatementBrief"];
 type LinkBrief = components["schemas"]["LinkBrief"];
 
+/** The user manual's start page, built into the backend's static files. */
+export const DOCUMENTATION_PATH = "/static/docs/user_manual/getstarted.html";
+
 const today = new Date().toLocaleDateString("de-DE", {
   day: "2-digit",
   month: "long",
@@ -169,6 +172,15 @@ export function Dashboard() {
               Nachricht senden
             </Link>
           )}
+          {/* The admin index linked the user manual the backend serves (getstarted). */}
+          <a
+            href={mediaUrl(DOCUMENTATION_PATH)}
+            target="_blank"
+            rel="noreferrer"
+            className="dash-hero-docs"
+          >
+            Dokumentation ↗
+          </a>
           <span className="dash-hero-meta">Stand · {today}</span>
         </div>
       </header>

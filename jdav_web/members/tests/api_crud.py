@@ -60,6 +60,10 @@ class MembersCrudApiTestCase(TestCase):
         self.user, self.member = make_member_user("crudadmin")
         self.plain_user, self.plain = make_member_user("crudplain")
         self.group = Group.objects.create(name="Steinboecke", year_from=2010, year_to=2015)
+        # Leaders must be youth leaders (see ``api_validation``).
+        youth_leaders = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        self.member.group.add(youth_leaders)
+        self.plain.group.add(youth_leaders)
 
     def auth(self, user):
         token = AccessToken.objects.create(
