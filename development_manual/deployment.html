@@ -369,9 +369,15 @@ the default secret key. With docker secrets, add to every kompass service in
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p><code class="docutils literal notranslate"><span class="pre">deployed</span> <span class="pre">=</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">[django]</span></code> section marks a production instance. Such an
-instance refuses to start if <code class="docutils literal notranslate"><span class="pre">debug</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code> or if <code class="docutils literal notranslate"><span class="pre">secret_key</span></code> is empty or one of
-the example values shipped with Kompass, and says which in the error. Generate a key with</p>
+<p>Kompass refuses to start with <code class="docutils literal notranslate"><span class="pre">debug</span> <span class="pre">=</span> <span class="pre">false</span></code> unless <code class="docutils literal notranslate"><span class="pre">secret_key</span></code> is a key of its own:
+a string of at least 50 characters, with at least 5 different ones, that is not one of the
+example values shipped with Kompass or shown in this documentation (such as <code class="docutils literal notranslate"><span class="pre">'...'</span></code>) and
+does not start with <code class="docutils literal notranslate"><span class="pre">django-insecure-</span></code>. This holds whether or not <code class="docutils literal notranslate"><span class="pre">deployed</span></code> is set, and
+also when <code class="docutils literal notranslate"><span class="pre">secret_key</span></code> is left out, since it then defaults to <code class="docutils literal notranslate"><span class="pre">secret</span></code>. Only
+<code class="docutils literal notranslate"><span class="pre">compilemessages</span></code> and <code class="docutils literal notranslate"><span class="pre">makemessages</span></code>, which sign nothing, run without one.
+<code class="docutils literal notranslate"><span class="pre">deployed</span> <span class="pre">=</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">[django]</span></code> section marks a production instance, which in
+addition refuses to start with <code class="docutils literal notranslate"><span class="pre">debug</span> <span class="pre">=</span> <span class="pre">true</span></code>. The error says what is wrong. Generate a
+key with</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">python3 -c 'import secrets; print(secrets.token_urlsafe(50))'</span>
 </span></code></pre></div>
 </div>
@@ -382,7 +388,8 @@ domain Kompass is reached under in <code class="docutils literal notranslate"><s
 <li><p>Its session and CSRF cookies are marked <code class="docutils literal notranslate"><span class="pre">Secure</span></code>, so browsers send them over HTTPS only.
 Set <code class="docutils literal notranslate"><span class="pre">secure_cookies</span> <span class="pre">=</span> <span class="pre">false</span></code> only if the instance is served over plain HTTP.</p></li>
 <li><p>It sends <code class="docutils literal notranslate"><span class="pre">Strict-Transport-Security</span></code> for one year (<code class="docutils literal notranslate"><span class="pre">hsts_seconds</span> <span class="pre">=</span> <span class="pre">31536000</span></code>;
-<code class="docutils literal notranslate"><span class="pre">0</span></code> sends nothing, <code class="docutils literal notranslate"><span class="pre">hsts_include_subdomains</span> <span class="pre">=</span> <span class="pre">true</span></code> extends it to every subdomain).
+<code class="docutils literal notranslate"><span class="pre">0</span></code> sends nothing, <code class="docutils literal notranslate"><span class="pre">hsts_include_subdomains</span> <span class="pre">=</span> <span class="pre">true</span></code> extends it to every subdomain;
+<code class="docutils literal notranslate"><span class="pre">hsts_seconds</span></code> must be a whole number of seconds).
 Django only adds the header to responses it knows went out over HTTPS, which behind the
 TLS proxy are those for the hosts in <code class="docutils literal notranslate"><span class="pre">trust_forwarded_proto_hosts</span></code>. For the other
 domains, let the TLS proxy send it, e.g. with Apache’s
