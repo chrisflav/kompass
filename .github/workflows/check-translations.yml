@@ -31,6 +31,14 @@ jobs:
       - name: Verify no changes
         run: git diff --exit-code
 
+      # A model change without its migration leaves deployments running
+      # models that differ from their schema state. Needs no database: the
+      # consistency check against one only warns when it cannot connect.
+      - name: Check migrations are up to date
+        env:
+          DJANGO_SETTINGS_MODULE: jdav_web.settings
+        run: make uv check-migrations
+
       - name: Check for fuzzy entries
         run: |
           FAILED=0

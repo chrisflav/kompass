@@ -65,6 +65,10 @@ if [ "$UNTRANSLATED" -eq 1 ]; then
   exit 1
 fi
 
+# Whether every model change has its migration. CI runs the same check.
+(cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config \
+  uv run --python 3.13 python manage.py makemigrations --check --dry-run -v 0)
+
 # Tests, against SQLite and an in-process cache -- see .agent/config/settings.toml. The app list
 # is docker/test/entrypoint-master.sh's, so the two run the same suite.
 cd jdav_web
