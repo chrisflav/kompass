@@ -25,6 +25,11 @@ class Tag(models.Model):
     """A tag such as "Hochtour" or "Höhle". A product type may carry several."""
 
     name = models.CharField(max_length=40, verbose_name=_("Name"))
+    #: The ``material.MaterialCategory`` this tag was migrated from, if any.
+    #: A plain number, so it outlives the old material app.
+    legacy_category_id = models.PositiveIntegerField(
+        null=True, blank=True, unique=True, editable=False
+    )
 
     def __str__(self):
         return self.name
@@ -74,6 +79,10 @@ class ProductType(models.Model):
         _("daily rental rate"), max_digits=8, decimal_places=2, null=True, blank=True
     )
     tags = models.ManyToManyField(Tag, blank=True, verbose_name=_("tags"))
+    #: The ``material.MaterialPart`` this type was migrated from, if any.
+    legacy_material_id = models.PositiveIntegerField(
+        null=True, blank=True, unique=True, editable=False
+    )
 
     def __str__(self):
         if self.manufacturer:
@@ -165,6 +174,10 @@ class Part(models.Model):
     #: The last day the holder was asked to hand the piece in for its inspection.
     #: Cleared when the piece is inspected or changes hands.
     inspection_reminder_sent = models.DateField(null=True, blank=True)
+    #: The ``material.MaterialPart`` this piece was migrated from, if any.
+    legacy_material_id = models.PositiveIntegerField(
+        null=True, blank=True, db_index=True, editable=False
+    )
 
     def __str__(self):
         label = self.psa_id or self.serial_number or "#{}".format(self.pk)
