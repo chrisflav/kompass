@@ -62,8 +62,9 @@ landing in a shared mailbox.
 
 Repeated permanent bounces suspend the address
 (``hard_bounce_limit``), which stops kompass from sending to a
-mailbox that no longer exists. Suspended addresses are listed in the admin under
-*Mail delivery states* and can be reactivated there.
+mailbox that no longer exists. Suspended addresses are listed in the frontend
+under *Zustellstatus* (``/mailer/delivery-states``) and can be reactivated there,
+or over the API with ``POST /api/mailer/delivery-states/reactivate``.
 
 Retries and duplicates
 ======================
@@ -81,7 +82,43 @@ is delivered again rather than silently dropped forever.
 
 A relay that refuses a recipient outright with a ``5xx`` is not a deferral: the
 address is recorded as having hard bounced, exactly as if the report had come
-back later, and the remaining targets still go out.
+back later, and the remaining targets still go out. That copy is not tried again
+when the message is retried for another target.
+
+Every other failure is a deferral and never counts against the address: a
+``4xx`` for the recipient (the relay rate limiting, greylisting, a local
+problem), the relay refusing our envelope sender, refusing the message content
+after the recipient was accepted, or not being reachable at all. Once the relay
+as a whole is unavailable (a connection failure, a refused sender, or ``421``)
+the remaining copies are deferred without being tried.
+
+All copies of a message go out over one connection to the relay.
+
+Limits
+======
+
+A message to an address with several targets goes out once per target, so
+anybody who may write to an open list can make kompass send many times what they
+sent. Three things keep that in check:
+
+* An address with more than one target refuses messages larger than
+  ``max_list_message_size`` (default 10 MiB) with ``552``. Personal addresses and
+  single-target forwards keep ``max_message_size`` (default 50 MiB), which the
+  LMTP endpoint enforces for everything.
+* Forwarded copies are counted per envelope sender (``sender_copies_per_hour``,
+  default 1000) and per local address (``address_copies_per_hour``, default
+  2000) over a fixed hour. Mail that would pass either count is deferred with
+  ``450`` at ``RCPT``, so the MTA keeps it and delivers it once the hour is
+  over; nothing is lost. A message is always let through while its counts are
+  at zero, so a list with more targets than the limit still works. ``0`` turns
+  a limit off. The counts live in the cache (memcached); without it nothing is
+  counted.
+* Transactions are handled in parallel, each in a worker thread of its own, so
+  one large message no longer holds up all other incoming mail.
+
+Note that whoever floods an open list can use up its hourly count and so delay
+legitimate mail to it by up to an hour. Restricting the senders of a list (see
+`Sender authentication`_) is the way to rule that out.
 
 Configuration
 =============
@@ -96,6 +133,10 @@ Configuration
    munge_display_suffix = "via Kompass"
    hard_bounce_limit = 3
    duplicate_window_days = 7
+   max_message_size = 52428800
+   max_list_message_size = 10485760
+   sender_copies_per_hour = 1000
+   address_copies_per_hour = 2000
 
 ``munge_display_suffix`` is what recipients see: a message forwarded through
 ``info@`` arrives as ``Max Mustermann via Kompass <info@…>``, so set it to

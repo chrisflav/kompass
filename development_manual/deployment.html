@@ -452,6 +452,13 @@ delivers incoming mail to over LMTP; it decides who each message goes to and for
 The mailserver itself holds no forwarding rules. See
 <a class="reference internal" href="mail_routing.html#development-manual-mail-routing"><span class="std std-ref">Mail routing</span></a> for what has to be configured on both sides and
 how to verify it.</p>
+<p>Incoming mail is limited so that an open list cannot be used to make Kompass send mail in
+bulk: <code class="docutils literal notranslate"><span class="pre">[mail]</span> <span class="pre">max_list_message_size</span></code> (default 10 MiB) caps messages to addresses with more
+than one target, and <code class="docutils literal notranslate"><span class="pre">sender_copies_per_hour</span></code> (default 1000) and <code class="docutils literal notranslate"><span class="pre">address_copies_per_hour</span></code>
+(default 2000) cap the forwarded copies per envelope sender and per address. Mail beyond the
+hourly limits is deferred, not lost: the mailserver delivers it later. The counts need the
+cache (memcached). Raise the limits if your lists are larger; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables one. See
+<a class="reference internal" href="mail_routing.html#development-manual-mail-routing"><span class="std std-ref">Mail routing</span></a> (<em>Limits</em>).</p>
 </li>
 </ol>
 </section>
