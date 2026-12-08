@@ -224,14 +224,18 @@ class DeliverTestCase(BasicMailerTestCase):
 
     def test_human_reply_to_our_copy_is_forwarded(self):
         copy = self.our_copy().encode()
-        reply, send_raw = self.deliver(RAW.replace(b"Subject:", b"In-Reply-To: " + copy + b"\nSubject:"))
+        reply, send_raw = self.deliver(
+            RAW.replace(b"Subject:", b"In-Reply-To: " + copy + b"\nSubject:")
+        )
         self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
         self.assertEqual(send_raw.call_count, 2)
 
     def test_bulk_mail_not_answering_our_copy_is_forwarded(self):
         """Precedence: bulk alone is a newsletter, not an answer."""
         self.our_copy()
-        raw = RAW.replace(b"Subject:", b"Precedence: bulk\nIn-Reply-To: <msg-x@else.example>\nSubject:")
+        raw = RAW.replace(
+            b"Subject:", b"Precedence: bulk\nIn-Reply-To: <msg-x@else.example>\nSubject:"
+        )
         reply, send_raw = self.deliver(raw)
         self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
 

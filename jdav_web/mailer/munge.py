@@ -111,9 +111,7 @@ MAX_REFERENCES = 20
 MESSAGE_ID = re.compile(r"<[^<>\s]+>")
 
 
-def munge(
-    message, list_address, display_suffix, loop_token=None, is_list=False, restricted=False
-):
+def munge(message, list_address, display_suffix, loop_token=None, is_list=False, restricted=False):
     """Rewrite ``message`` in place so we become its author.
 
     ``list_address`` is the address the mail came in on, which becomes the new
