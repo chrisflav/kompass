@@ -78,6 +78,17 @@ work. Numbers in parentheses are pull requests on
   the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
   routing docs.
 
+### Fixes
+
+- Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
+  statement status label "Completed", the required statement short description, the help text of
+  an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`
+  creates the `*_global` permissions of group invitations. CI now fails on a model change without
+  its migration (`make uv check-migrations`).
+- Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
+  instead of `http://`, which also silences Django's deprecation warning about it.
+- The unused `auditlog3` dependency is removed.
+
 ## 2.1.0
 
 2.1 is the last release in which the Django admin is the default interface; the Kompass frontend
