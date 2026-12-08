@@ -3,6 +3,8 @@ import logging
 from django.conf import settings
 from django.core import mail
 from django.core.mail import EmailMessage
+from django.urls import NoReverseMatch
+from django.urls import reverse
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +140,24 @@ def flow_link(legacy_path, key):
         path = SPA_FLOW_PATHS.get(_without_language_prefix(legacy_path), legacy_path)
         return "{base}{path}?key={key}".format(base=frontend.rstrip("/"), path=path, key=key)
     return prepend_base_url("{path}?key={key}".format(path=legacy_path, key=key))
+
+
+def kompass_link(spa_path, admin_view, pk):
+    """An absolute link to an object's page in the administration.
+
+    Points at the SPA (``{FRONTEND_BASE_URL}/kompass{spa_path}``) when one is
+    configured, otherwise at the change page ``admin_view`` of the Django admin
+    under this host — byte-identical to what the mails linked before. Once the
+    admin is gone and its URL no longer reverses, the SPA route under this host
+    is the one left.
+    """
+    frontend = getattr(settings, "FRONTEND_BASE_URL", "")
+    if frontend:
+        return "{base}/kompass{path}".format(base=frontend.rstrip("/"), path=spa_path)
+    try:
+        return prepend_base_url(reverse(admin_view, args=[str(pk)]))
+    except NoReverseMatch:
+        return prepend_base_url("/kompass{path}".format(path=spa_path))
 
 
 def _without_language_prefix(path):
