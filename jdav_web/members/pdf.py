@@ -15,6 +15,7 @@ from contrib.media import serve_media
 from contrib.uploads import IMAGE_FORMATS
 from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
+from django.db.models import prefetch_related_objects
 from django.template import engines
 from django.utils.translation import gettext_lazy as _
 from PIL import Image
@@ -389,6 +390,10 @@ def generate_crisis_intervention_list_pdf(
     Returns:
         HttpResponse with the generated PDF, or its file name if `save_only`
     """
+    # The list names every member's emergency contacts: load them in one query.
+    members = list(members)
+    prefetch_related_objects(members, "emergencycontact_set")
+
     # Format groups string
     groups_str = ", ".join([g.name for g in groups]) if groups else ""
 

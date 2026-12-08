@@ -9,10 +9,10 @@ gate the retired admin enforced:
 * **group overview / checklist** — the plain ``members.view_group`` permission.
 * **excursion / note-list documents** — the ``may_view_excursion`` /
   ``may_view_notelist`` gate, i.e. ``view_global_member`` *or* a linked member
-  that ``may_view`` every member on the list. That is captured exactly by the
+  that ``may_view`` every member on the list. That is the
   ``members.view_obj_member`` object permission (``may_view |
-  view_global_member``), so authorizing each member on the list reproduces the
-  gate without duplicating its logic (see :func:`_authorize_list_members`).
+  view_global_member``) of each member on the list, decided for the whole list
+  in one query (see :func:`_authorize_view_members`).
 
 The generators return ready-made :class:`~django.http.HttpResponse` objects
 (``serve_media`` / ``serve_pdf``) that already carry the correct ``Content-Type``
@@ -27,7 +27,10 @@ from contrib.media import ensure_media_dir
 from contrib.media import serve_and_discard
 from contrib.tex import TexSafe
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
+from django.db.models import prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -38,6 +41,7 @@ from members.models import Freizeit
 from members.models import Group
 from members.models import Member
 from members.models import MemberNoteList
+from members.models import NewMemberOnList
 from members.models import WEEKDAYS
 from members.pdf import fill_pdf_form
 from members.pdf import generate_crisis_intervention_list_pdf
@@ -94,15 +98,44 @@ class SjrApplicationIn(Schema):
 # --- helpers --------------------------------------------------------------
 
 
+def _authorize_view_members(request, member_ids):
+    """Raise :class:`PermissionDenied` unless the user may view every member in ``member_ids``.
+
+    ``view_global_member or all(may_view(...))``, which is
+    ``members.view_obj_member`` (``view_global_member | may_view``) for each
+    of them, decided in one query rather than in some twenty per member:
+    :meth:`~members.models.Member.member_acl_q` with ``unconfirmed`` accepts
+    exactly the members :meth:`~members.models.Member.may_view` does, the
+    unconfirmed ones on a list included.
+    """
+    member_ids = set(member_ids)
+    if not member_ids or request.user.has_perm("members.view_global_member"):
+        return
+    member = getattr(request.user, "member", None)
+    viewable = set()
+    if member is not None:
+        viewable = set(
+            Member._base_manager.filter(pk__in=member_ids)
+            .filter(member.member_acl_q("view", unconfirmed=True))
+            .values_list("pk", flat=True)
+        )
+    if member_ids - viewable:
+        raise PermissionDenied("members.view_obj_member")
+
+
 def _authorize_list_members(request, memberlist):
     """Reproduce the admin's ``may_view_excursion`` / ``may_view_notelist`` gate.
 
-    Authorizing every member on the list with ``view_obj_member`` (which is
-    ``may_view | view_global_member``) is exactly equivalent to the admin's
-    ``view_global_member or all(may_view(...))`` check.
+    Loads the list with its members once, onto ``memberlist``: every
+    ``memberlist.membersonlist.all()`` after this (the documents' templates,
+    :meth:`~members.models.Freizeit.members_on_list`) reads those rows rather
+    than one query for the list and one more per member.
     """
-    for member_on_list in memberlist.membersonlist.all():
-        authorize(request, "members.view_obj_member", member_on_list.member)
+    prefetch_related_objects(
+        [memberlist],
+        Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member")),
+    )
+    _authorize_view_members(request, (mol.member_id for mol in memberlist.membersonlist.all()))
 
 
 def _require_ljp_proposal(excursion):
@@ -246,7 +279,8 @@ def excursion_ljp_proofs(request, excursion_id: int):
     _require_ljp_proposal(excursion)
     if not hasattr(excursion, "statement"):
         raise ValidationError(_("This excursion does not have a statement."))
-    statement = excursion.statement
+    # Five figures below read the rules' result; resolve the draft once.
+    statement = excursion.statement.pin_rule_result()
     all_bills = list(statement.bill_set.all())
     context = dict(
         statement=statement,
@@ -349,8 +383,7 @@ def ad_hoc_crisis_intervention_list(request, payload: AdHocCrisisListIn):
     members = list(Member.objects.filter(pk__in=payload.member_ids))
     if not members:
         raise ValidationError(_("Invalid member selection."))
-    for member in members:
-        authorize(request, "members.view_obj_member", member)
+    _authorize_view_members(request, (member.pk for member in members))
     groups = Group.objects.filter(pk__in=payload.group_ids)
     youth_leaders = Member.objects.filter(pk__in=payload.youth_leader_ids)
     return generate_crisis_intervention_list_pdf(

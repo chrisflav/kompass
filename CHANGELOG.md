@@ -231,6 +231,14 @@ work. Numbers in parentheses are pull requests on
   (migration `members.0057`) speeds up every read of an excursion's or note list's participants.
 - The public news and reports pages, the registrations list and the note-list detail no longer
   run one query per post, registration or member.
+- **Excursion and note-list documents** (crisis intervention list, notes list, seminar report,
+  LJP proofs, SJR application, note-list summary) decide whether the user may see every member on
+  the list in one query instead of several per member, and read the list, the members' skills and
+  emergency contacts in bulk: a fixed number of queries however long the list is (an excursion of
+  24 went from about 130–160 queries to 7–27). Who may download what is unchanged.
+- A section's ruleset is checked and loaded once per worker process and source text instead of on
+  every evaluation of a statement; a changed text is checked anew. The first signature of a
+  statement that needs two answers with far fewer queries.
 - **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
   contain math; other posts load a Markdown renderer half the size.
 - **Development:** `manage.py seed_benchmark` fills an empty database with a section of

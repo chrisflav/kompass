@@ -411,10 +411,12 @@ class Freizeit(CommonModel):
         activities = [a.name for a in self.activity.all()]
         skills = {a: [] for a in activities}
         people = []
-        for memberonlist in self.members_on_list():
+        members_on_list = list(self.members_on_list())
+        skills_by_member = skills_of(mol.member for mol in members_on_list)
+        for memberonlist in members_on_list:
             m = memberonlist.member
             qualities = []
-            for activity, value in m.get_skills().items():
+            for activity, value in skills_by_member[m.pk].items():
                 if activity not in activities:
                     continue
                 skills[activity].append(value)
@@ -692,3 +694,22 @@ class Freizeit(CommonModel):
             NewMemberOnList.objects.get_or_create(
                 member=member, content_type=content_type, object_id=self.pk
             )
+
+
+def skills_of(members):
+    """Each of ``members``' skills, by member pk, in two queries whatever their number.
+
+    A member's skill in an activity is three points per difficulty level of
+    every past excursion of that activity they were on (once per entry on its
+    list), and every activity there is has a value, ``0`` if they never did it.
+    """
+    pks = {member.pk for member in members}
+    points = {pk: {} for pk in pks}
+    past = Freizeit.objects.filter(membersonlist__member__in=pks, date__lt=timezone.now())
+    # The member is read through the join the filter made: one row per entry
+    # on a list and activity of its excursion.
+    rows = past.values_list("membersonlist__member", "activity", "difficulty")
+    for pk, kind_id, difficulty in rows:
+        points[pk][kind_id] = points[pk].get(kind_id, 0) + difficulty * 3
+    kinds = list(ActivityCategory.objects.all())
+    return {pk: {kind.name: points[pk].get(kind.pk, 0) for kind in kinds} for pk in pks}
