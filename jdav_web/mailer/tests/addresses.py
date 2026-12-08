@@ -6,6 +6,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import DatabaseError
 from django.test import override_settings
 from logindata.models import LoginDatum
 from mailer.addresses import collisions
@@ -210,3 +211,8 @@ class ReservedUsernameCheckTestCase(BasicMailerTestCase):
     def test_not_run_without_a_database(self):
         User.objects.create_user(username="admin", password="secret")
         self.assertEqual(check_reserved_usernames(None), [])
+
+    def test_no_warning_before_the_tables_exist(self):
+        User.objects.create_user(username="admin", password="secret")
+        with mock.patch("mailer.checks.get_user_model", side_effect=DatabaseError):
+            self.assertEqual(check_reserved_usernames(None, databases=["default"]), [])
