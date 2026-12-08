@@ -8,6 +8,11 @@ A personal access token (``logindata.PersonalAccessToken``) is such a token too,
 created from the web interface rather than by an OAuth flow. One marked read
 only is refused for anything but reading.
 
+Only tokens meant for the API are accepted (see :func:`is_api_token`): the
+frontend's own, personal access tokens, and those of a third-party application
+that asked for the ``kompass-api`` scope. A token another application obtained
+to learn who its user is (``openid profile``) is unusable here, as if unknown.
+
 No token of an account that must use a second factor and has none yet is
 accepted (403), whenever it was issued: the account sets one up at its next
 sign-in first (see ``logindata.two_factor.needs_setup``).
@@ -21,6 +26,7 @@ signing out (``OAuth2Bearer(allow_without_access=True)``), which the frontend's
 :func:`optional_bearer` are not affected.
 """
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
 from ninja.security import HttpBearer
@@ -50,10 +56,26 @@ def has_kompass_access(user):
     return user.is_active and user.is_staff
 
 
+def is_api_token(access_token):
+    """Whether ``access_token`` was issued for using the API.
+
+    The frontend's own tokens and personal access tokens are; a token of any
+    other application only with the ``kompass-api`` scope, which its user
+    granted it explicitly.
+    """
+    if getattr(access_token, "personal", None) is not None:
+        return True
+    application = access_token.application
+    if application is not None and application.client_id == settings.FRONTEND_OAUTH_CLIENT_ID:
+        return True
+    return access_token.allow_scopes([settings.KOMPASS_API_SCOPE])
+
+
 def user_for_token(token, request=None, allow_setup_pending=False, require_access=False):
     """Resolve a bearer token to its user, or ``None`` if it is unusable.
 
-    A token of a deactivated account is unusable, whatever its expiry. With
+    A token of a deactivated account is unusable, whatever its expiry, and so
+    is one not issued for the API (see :func:`is_api_token`). With
     ``require_access``, one of an account without Kompass access is refused
     (403) with :data:`NO_ACCESS`; this comes first, as such an account has no
     use for a second factor in Kompass. One of an account that must set up a
@@ -72,6 +94,8 @@ def user_for_token(token, request=None, allow_setup_pending=False, require_acces
     user = access_token.user
     # A client-credentials token has no user to act as.
     if not access_token.is_valid() or user is None or not user.is_active:
+        return None
+    if not is_api_token(access_token):
         return None
     if require_access and not has_kompass_access(user):
         raise Forbidden(NO_ACCESS, code=NO_ACCESS_CODE)

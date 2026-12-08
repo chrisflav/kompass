@@ -4,8 +4,12 @@ direction see `jdav_web/logindata/oidc.py`.
 """
 
 import logging
+from datetime import timedelta
 
+from django.utils import timezone
+from oauth2_provider.models import get_refresh_token_model
 from oauth2_provider.oauth2_validators import OAuth2Validator
+from oauth2_provider.settings import oauth2_settings
 
 from . import two_factor
 
@@ -31,6 +35,21 @@ class CustomOAuth2Validator(OAuth2Validator):
         except Exception:
             logger.exception("Refusing the password grant after an error.")
             return False
+
+    def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
+        """Refuse a refresh token older than ``REFRESH_TOKEN_EXPIRE_SECONDS``.
+
+        The toolkit only deletes such a token (``cleartokens``); until then it
+        would still be exchanged for a new one. Each refresh issues a fresh
+        refresh token, so this ends an application left unused that long.
+        """
+        lifetime = timedelta(seconds=oauth2_settings.REFRESH_TOKEN_EXPIRE_SECONDS)
+        expired = get_refresh_token_model().objects.filter(
+            token=refresh_token, created__lte=timezone.now() - lifetime
+        )
+        if expired.exists():
+            return False
+        return super().validate_refresh_token(refresh_token, client, request, *args, **kwargs)
 
     def get_additional_claims(self, request):
         if request.user.member:

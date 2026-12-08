@@ -239,6 +239,14 @@ Registering Client Applications
 To add a new client application, navigate to ``https://your-domain.de/o/applications/``
 and follow the instructions.
 
+Such an application learns who its user is (scopes ``openid``, ``profile``,
+``email``), but its token is no key to the REST API. An application that is to
+use the API in its user's name has to ask for the ``kompass-api`` scope, which
+the user is shown and has to agree to. Refresh tokens expire after
+``[oauth] refresh_token_expire_days`` (default 14) unused, and setting or
+resetting a password ends the account's tokens; see
+:ref:`development_manual/deployment/oauth-tokens` for the details.
+
 Using Third-Party OIDC Authentication
 -------------------------------------
 

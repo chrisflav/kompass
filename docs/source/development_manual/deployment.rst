@@ -516,6 +516,35 @@ or texts used in automatically generated emails. Here we will explain how to con
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
 
+.. _development_manual/deployment/oauth-tokens:
+
+OAuth2 tokens
+=============
+
+Kompass is the OAuth2 provider of its own frontend and can be one for other applications (see
+:ref:`development_manual/authentication`). What its tokens may do and how long they last:
+
+- **The REST API takes only tokens meant for it:** those of the frontend (``[oauth]
+  frontend_client_id``), personal access tokens, and those of another application that asked for
+  the ``kompass-api`` scope and whose user agreed to it. A token another application obtained to
+  sign its user in (``openid profile email``) is refused with ``401``, so that application cannot
+  act in Kompass as that user. An application that asks for no scope gets ``openid profile email``,
+  never ``kompass-api``.
+- **Refresh tokens expire** after ``[oauth] refresh_token_expire_days`` (default ``14``) without
+  being used. Each use issues a new one, so an application in use stays signed in. Using a refresh
+  token a second time ends every token descended from the same sign-in.
+- **Setting or resetting a password ends the account's OAuth2 tokens**, whether through the
+  password reset link, the user administration of the frontend or the old admin. Personal access
+  tokens stay, and so does the token of someone setting their own password from the frontend.
+- **Expired tokens are deleted every night** (03:30) by the ``celery_beat`` container, as
+  ``manage.py cleartokens`` would. The periodic task ``logindata: clear expired tokens`` is created
+  by a migration.
+
+.. code-block:: toml
+
+   [oauth]
+   refresh_token_expire_days = 14
+
 Youth leader group
 ==================
 

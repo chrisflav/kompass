@@ -9,6 +9,10 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
+  application that signs its users in with Kompass and then calls `/api/` with their token gets
+  `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.
+  Its refresh tokens now expire after 14 days unused (`[oauth] refresh_token_expire_days`).
 - **A deployment refuses to start with debug mode or a placeholder secret key.** With
   `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
   `secret_key` is empty, `secret`, `secret key`, the key of the development and test
@@ -36,6 +40,17 @@ work. Numbers in parentheses are pull requests on
   `false`). See the deployment docs.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
+- The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and those
+  of another application that asked for the new `kompass-api` scope. A token issued to an
+  application that only signs its users in with Kompass (`openid profile email`) is refused with
+  `401`; before, it had the full API rights of its user. An application asking for no scope now
+  gets `openid profile email` instead of every scope.
+- Refresh tokens expire after `[oauth] refresh_token_expire_days` (new, default `14`) unused, and
+  using one twice ends every token of the same sign-in. Before, they never expired.
+- Setting or resetting a password (reset link, user administration in the frontend or the old
+  admin) ends the account's OAuth2 tokens. Personal access tokens stay.
+- Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`); a migration
+  creates the periodic task `logindata: clear expired tokens`.
 
 ## 2.1.0
 

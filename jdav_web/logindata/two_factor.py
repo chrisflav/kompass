@@ -315,8 +315,9 @@ def revoke_other_tokens(user, keep):
     """End every OAuth2 token of ``user`` but ``keep`` (and its refresh token).
 
     For when the first factor is added: a token obtained with the password alone
-    before (through the password grant, say) must not outlive that. Personal
-    access tokens stay; they can only be created from a frontend sign-in.
+    before (through the password grant, say) must not outlive that. Likewise
+    when the password is set (``logindata.forms``). Personal access tokens stay;
+    they can only be created from a frontend sign-in.
     """
     get_refresh_token_model().objects.filter(user=user).exclude(access_token=keep).delete()
     get_access_token_model().objects.filter(user=user, personal__isnull=True).exclude(

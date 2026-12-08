@@ -41,14 +41,14 @@ class PersonalAccessTokenApiTestCase(TestCase):
             client_secret="test-secret",
         )
 
-    def session(self, user, application=None):
+    def session(self, user, application=None, scope="profile email"):
         """A signed-in session's token, as the SPA holds one."""
         token = AccessToken.objects.create(
             user=user,
             application=application or self.frontend,
             token="session-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="profile email",
+            scope=scope,
         )
         return bearer(token.token)
 
@@ -130,7 +130,7 @@ class PersonalAccessTokenApiTestCase(TestCase):
         self.assertTrue(PersonalAccessToken.objects.exists())
 
     def test_another_applications_token_cannot_manage_tokens(self):
-        # A token issued to a third-party application signing in with Kompass
+        # A token issued to a third-party application allowed to use the API
         # acts as the user too, but must not turn into a permanent one.
         other_app = Application.objects.create(
             name="Wiki",
@@ -138,7 +138,8 @@ class PersonalAccessTokenApiTestCase(TestCase):
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
             client_secret="test-secret",
         )
-        r = self.create(headers=self.session(self.owner, application=other_app), days=None)
+        headers = self.session(self.owner, application=other_app, scope=settings.KOMPASS_API_SCOPE)
+        r = self.create(headers=headers, days=None)
         self.assertEqual(r.status_code, 403)
         self.assertTrue(r.json()["displayable"])
         self.assertFalse(PersonalAccessToken.objects.exists())
