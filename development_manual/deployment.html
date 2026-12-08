@@ -684,6 +684,18 @@ a rule that excludes everyone, for example „nobody who is paid by this stateme
 anybody sign instead.</p>
 </section>
 </section>
+<section id="startpage-texts">
+<h2>Startpage texts<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#startpage-texts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#startpage-texts'">¶</a></h2>
+<p>The text of a startpage post or section is markdown and nothing else. Up to 2.1 it was also
+rendered as a Django template, with the request of the visitor in its context, so that anybody
+allowed to edit a page could read the session cookies of the people visiting it. Template syntax
+in a text (<code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">…</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">…</span> <span class="pre">%}</span></code>, for example <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">static</span> <span class="pre">'img/map.png'</span> <span class="pre">%}</span></code>) is now shown as
+written. Before upgrading, look for such texts, for example with</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py shell -c "from startpage.models import Post, Section; [print(type(o).__name__, o.urlname) for m in (Post, Section) for o in m.objects.all() if '{{' in o.website_text or '{%' in o.website_text]"</span>
+</span></code></pre></div>
+</div>
+<p>and replace the template tags by plain URLs, such as <code class="docutils literal notranslate"><span class="pre">/static/img/map.png</span></code>.</p>
+</section>
 <section id="signing-in-through-an-oidc-provider">
 <h2>Signing in through an OIDC provider<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#signing-in-through-an-oidc-provider" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#signing-in-through-an-oidc-provider'">¶</a></h2>
 <p>Where Kompass signs users in through an external OpenID Connect provider (<code class="docutils literal notranslate"><span class="pre">[oidc]</span> <span class="pre">enabled</span></code>),
@@ -739,6 +751,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#startpage-texts'" class="reference internal" href="#startpage-texts">Startpage texts</a></li>
 <li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 </ul>
