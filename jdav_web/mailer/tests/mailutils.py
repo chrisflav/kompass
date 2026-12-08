@@ -3,7 +3,9 @@ from unittest.mock import patch
 
 from django.test import override_settings
 from django.test import TestCase
+from django.urls import NoReverseMatch
 from mailer.mailutils import flow_link
+from mailer.mailutils import kompass_link
 from mailer.mailutils import NOT_SENT
 from mailer.mailutils import send
 from mailer.mailutils import SENT
@@ -82,3 +84,27 @@ class FlowLinkTest(TestCase):
         with override_settings(FRONTEND_BASE_URL="https://neu.example.org"):
             link = flow_link("/members/unbekannt", "KEY123")
         self.assertEqual(link, "https://neu.example.org/members/unbekannt?key=KEY123")
+
+
+class KompassLinkTest(TestCase):
+    """Links to an object's page in the administration, in both deployment
+    shapes and after the admin is gone."""
+
+    def test_without_a_frontend_points_at_the_admin(self):
+        with override_settings(FRONTEND_BASE_URL=""):
+            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
+        self.assertTrue(link.endswith("/de/kompassmembers/freizeit/7/change/"))
+
+    def test_with_a_frontend_points_at_its_route(self):
+        with override_settings(FRONTEND_BASE_URL="https://neu.example.org/"):
+            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
+        self.assertEqual(link, "https://neu.example.org/kompass/excursions/7")
+
+    def test_without_the_admin_points_at_the_route_under_this_host(self):
+        with (
+            override_settings(FRONTEND_BASE_URL=""),
+            patch("mailer.mailutils.reverse", side_effect=NoReverseMatch),
+        ):
+            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
+        self.assertTrue(link.endswith("/kompass/excursions/7"))
+        self.assertNotIn("/de/", link)
