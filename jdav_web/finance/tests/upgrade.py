@@ -96,14 +96,15 @@ def a_member(name):
 class NobodyMaySignTestCase(TestCase):
     """The treasurer's account holds every finance permission but has no member record."""
 
-    def setUp(self):
-        self.admin = User.objects.create_user("kasse", password="secret", is_staff=True)
-        self.admin.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user("kasse", password="secret", is_staff=True)
+        cls.admin.user_permissions.add(
             *Permission.objects.filter(content_type__app_label="finance")
         )
-        self.admin = User.objects.get(pk=self.admin.pk)
-        self.payee = a_member("Anna")
-        self.statement = a_payable_statement(self.payee)
+        cls.admin = User.objects.get(pk=cls.admin.pk)
+        cls.payee = a_member("Anna")
+        cls.statement = a_payable_statement(cls.payee)
 
     def test_confirm_refuses_and_says_why(self):
         self.assertEqual(self.statement.approval_constraint_set.get().eligible_member_ids, [])
@@ -132,9 +133,10 @@ class NobodyMaySignTestCase(TestCase):
 class ConfirmRefusalTestCase(TestCase):
     """The other reasons a confirm gets nowhere, in words."""
 
-    def setUp(self):
-        self.user, self.treasurer = a_user("kasse", permitted=True)
-        self.payee = a_member("Anna")
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.treasurer = a_user("kasse", permitted=True)
+        cls.payee = a_member("Anna")
 
     def test_a_draft_or_a_paid_statement(self):
         draft = Statement.objects.create(short_description="Entwurf")
@@ -206,9 +208,10 @@ class ConfirmRefusalTestCase(TestCase):
 class UpgradeCheckCommandTestCase(TestCase):
     """``finance_upgrade_check`` over statements it agrees and disagrees with."""
 
-    def setUp(self):
-        _user, self.treasurer = a_user("kasse", permitted=True)
-        self.payee = a_member("Anna")
+    @classmethod
+    def setUpTestData(cls):
+        _user, cls.treasurer = a_user("kasse", permitted=True)
+        cls.payee = a_member("Anna")
 
     def test_nothing_to_report(self):
         Statement.objects.create(short_description="Entwurf")

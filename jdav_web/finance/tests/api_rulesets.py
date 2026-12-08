@@ -9,11 +9,12 @@ The router is mounted at ``/api/finance`` (``/roles``, ``/rulesets``).
 """
 
 import datetime
-import uuid
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -62,26 +63,13 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class ApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.plain_user, self.plain = make_member_user("plain")
+class ApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user, cls.plain = make_member_user("plain")
 
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
-
+    @hybridmethod
     def user_with(self, username, *codenames):
         user, member = make_member_user(username)
         return grant(user, *codenames), member
@@ -104,22 +92,23 @@ class ApiTestCase(TestCase):
 class RoleAssignmentApiTestCase(ApiTestCase):
     """``RoleAssignmentAdmin``: plain CRUD with the default model permissions."""
 
-    def setUp(self):
-        super().setUp()
-        self.manager_user, self.manager = self.user_with(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.manager_user, cls.manager = cls.user_with(
             "manager",
             "view_roleassignment",
             "add_roleassignment",
             "change_roleassignment",
             "delete_roleassignment",
         )
-        self.assignment = RoleAssignment.objects.create(
+        cls.assignment = RoleAssignment.objects.create(
             role="kassenwart",
-            member=self.manager,
+            member=cls.manager,
             valid_from=datetime.date(2026, 1, 1),
             comment="gewählt",
         )
-        self.url = f"{ROLES}/{self.assignment.pk}"
+        cls.url = f"{ROLES}/{cls.assignment.pk}"
 
     # --- refused --------------------------------------------------------------
 
@@ -238,10 +227,11 @@ class RoleAssignmentApiTestCase(ApiTestCase):
 class RuleSetApiTestCase(ApiTestCase):
     """``RuleSetAdmin``: the versions, read-only, and the import."""
 
-    def setUp(self):
-        super().setUp()
-        self.viewer_user, self.viewer = self.user_with("viewer", "view_ruleset")
-        self.row = active_version()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.viewer_user, cls.viewer = cls.user_with("viewer", "view_ruleset")
+        cls.row = active_version()
 
     def test_without_a_permission_everything_is_refused(self):
         for path in (RULESETS, f"{RULESETS}/{self.row.pk}", f"{RULESETS}/configuration"):
@@ -349,21 +339,22 @@ class RuleSetApiTestCase(ApiTestCase):
 class DryRunApiTestCase(ApiTestCase):
     """The admin's dry run, with an object check on the statement."""
 
-    def setUp(self):
-        super().setUp()
-        self.treasurer_user, self.treasurer = self.user_with(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.treasurer_user, cls.treasurer = cls.user_with(
             "treasurer", "view_ruleset", "view_global_statement"
         )
-        self.statement = Statement.objects.create(short_description="Admin")
+        cls.statement = Statement.objects.create(short_description="Admin")
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("10.00"),
             costs_covered=True,
-            paid_by=self.treasurer,
+            paid_by=cls.treasurer,
         )
-        self.row = active_version()
-        self.url = f"{RULESETS}/{self.row.pk}/dry-run"
+        cls.row = active_version()
+        cls.url = f"{RULESETS}/{cls.row.pk}/dry-run"
 
     def run_dry(self, user, statement_id=None, url=None):
         return self.get(user, url or self.url, statement_id=statement_id or self.statement.pk)

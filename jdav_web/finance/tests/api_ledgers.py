@@ -9,9 +9,7 @@ unauthorized-403 behaviour for each endpoint.
 The ledger router is mounted centrally at ``/api/finance/ledgers``.
 """
 
-import datetime
-import uuid
-
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -50,35 +48,19 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class FinanceLedgerApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # A short secret; the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.plain_user, self.plain = make_member_user("plain")
-        self.manager_user, self.manager = make_member_user("manager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceLedgerApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user, cls.plain = make_member_user("plain")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "view_ledger",
             "add_ledger",
             "change_ledger",
             "delete_ledger",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     # --- list -------------------------------------------------------------
 

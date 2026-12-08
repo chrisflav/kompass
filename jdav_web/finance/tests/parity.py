@@ -498,6 +498,21 @@ class ParityTestCase(TestCase):
 
     maxDiff = None
 
+    @classmethod
+    def setUpTestData(cls):
+        # Every scenario, built once per set of numbers. A statement is
+        # evaluated whenever it or one of its bills is saved, so building them
+        # is what takes the time; the tests only read them, or write in a
+        # transaction that is rolled back.
+        cls.statements = {}
+        for name, parameters in (
+            ("heidelberg", HEIDELBERG_PARAMETERS),
+            ("awkward", AWKWARD_PARAMETERS),
+        ):
+            with override_settings(**parameters):
+                with_parameters(parameters)
+                cls.statements[name] = [build(scenario) for scenario in SCENARIOS]
+
     def _compare(self, parameters_name, scenario, statement):
         figures = {
             "total_allowance": (
@@ -538,10 +553,8 @@ class ParityTestCase(TestCase):
 
     def _run(self, parameters_name, parameters):
         with override_settings(**parameters):
-            with_parameters(parameters)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements[parameters_name]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     self._compare(parameters_name, scenario, statement)
 
     def test_the_stock_numbers(self):
@@ -553,10 +566,8 @@ class ParityTestCase(TestCase):
     def test_the_recipients_and_amounts_a_payout_consists_of(self):
         """``transaction_issues`` targets, member by member and cent by cent."""
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["heidelberg"]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     before = {
                         member.pk: Decimal(str(amount))
                         for member, amount in legacy.targets(statement).items()
@@ -572,10 +583,8 @@ class ParityTestCase(TestCase):
     def test_the_generated_transactions(self):
         """The rows ``generate_transactions`` writes, amount and reference."""
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["heidelberg"]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     expected = legacy.targets(statement)
                     generated = statement.generate_transactions()
                     rows = statement.transaction_set.all()
@@ -606,9 +615,7 @@ class ParityTestCase(TestCase):
         code wrote.
         """
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            scenario = SCENARIOS[-1]
-            statement = build(scenario)
+            statement = self.statements["heidelberg"][-1]
             statement.submit(submitter=statement.excursion.jugendleiter.first())
         with override_settings(ALLOWANCE_PER_DAY=99, MAX_NIGHT_COST=99):
             self.assertEqual(
@@ -648,10 +655,9 @@ class ParityTestCase(TestCase):
         to be awkward.
         """
         with override_settings(**AWKWARD_PARAMETERS):
-            with_parameters(AWKWARD_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["awkward"]):
                 with self.subTest(scenario=scenario.name):
-                    result = build(scenario).rule_result
+                    result = statement.rule_result
                     paid = sum(
                         (t.amount for t in result.transfers if t.source == SECTION), Decimal(0)
                     )

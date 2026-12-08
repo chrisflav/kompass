@@ -12,10 +12,9 @@ surface (authorized 200 / unauthorized 403 / validation 422).
 The inline router is mounted centrally at ``/api/finance``.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -57,33 +56,19 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class FinanceTransactionInlineApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.manager_user, self.manager = make_member_user("manager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "process_statementsubmitted",
             "view_global_statement",
         )
-        self.ledger = Ledger.objects.create(name="Bank")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.ledger = Ledger.objects.create(name="Bank")
 
     def make_statement(self, status=Statement.SUBMITTED):
         statement = Statement.objects.create(
@@ -223,11 +208,12 @@ class FinanceTransactionAddDeleteApiTestCase(FinanceTransactionInlineApiTestCase
     plus Django's ``add_transaction``/``delete_transaction`` inline permission.
     """
 
-    def setUp(self):
-        super().setUp()
-        self.treasurer_user, self.treasurer = make_member_user("treasurer")
-        self.treasurer_user = grant(
-            self.treasurer_user,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.treasurer_user, cls.treasurer = make_member_user("treasurer")
+        cls.treasurer_user = grant(
+            cls.treasurer_user,
             "change_global_statement",
             "process_statementsubmitted",
             "add_transaction",

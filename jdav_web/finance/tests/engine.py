@@ -1046,11 +1046,12 @@ class LoaderTestCase(SimpleTestCase):
 
 
 class ContextTestCase(TestCase):
-    def setUp(self):
-        self.member = MemberModel.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = MemberModel.objects.create(
             prename="Kontext", lastname="Test", birth_date=None, email="k@localhost", gender=MALE
         )
-        self.statement = Statement.objects.create(
+        cls.statement = Statement.objects.create(
             short_description="Kontext", inputs={"night_cost": "12.50"}
         )
 
