@@ -2,6 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import admin
 from django.db.models import TextField
+from django.db.models import URLField
 from django.forms import Textarea
 from django.utils.translation import gettext_lazy as _
 
@@ -68,4 +69,8 @@ class FAQAdmin(admin.ModelAdmin):
 class LinkAdmin(admin.ModelAdmin):
     list_display = ["title", "url", "visible"]
 
-    formfield_overrides = {TextField: {"widget": Textarea(attrs={"rows": 2, "cols": 40})}}
+    formfield_overrides = {
+        TextField: {"widget": Textarea(attrs={"rows": 2, "cols": 40})},
+        # A link entered without a scheme is completed with https, the default from Django 6.0 on.
+        URLField: {"assume_scheme": "https"},
+    }
