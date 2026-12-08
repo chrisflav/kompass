@@ -18,9 +18,9 @@ from django.test import SimpleTestCase
 from django.test import TestCase
 from finance.engine import import_from_directory
 from finance.engine import load
+from finance.engine import loader
 from finance.engine import read_sources
 from finance.engine import reference_directory
-from finance.engine import loader
 from finance.engine.errors import RulesetRejected
 from finance.engine.imports import check_sources
 from finance.models import Statement

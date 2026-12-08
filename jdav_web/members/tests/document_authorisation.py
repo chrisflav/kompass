@@ -140,9 +140,7 @@ class ListAuthorisationParityTestCase(TestCase):
 
     def test_the_answer_is_the_loops_for_every_user_and_selection(self):
         selections = [
-            subset
-            for size in (0, 1, 2)
-            for subset in itertools.combinations(self.members, size)
+            subset for size in (0, 1, 2) for subset in itertools.combinations(self.members, size)
         ] + [tuple(self.members)]
         granted = 0
         for name, user in self.users.items():
@@ -182,7 +180,11 @@ class SkillsTestCase(TestCase):
         ]
         for date, difficulty, activities, on_list in trips:
             trip = Freizeit.objects.create(
-                name="Tour", place="Alpen", date=date, difficulty=difficulty, tour_type=GEMEINSCHAFTS_TOUR
+                name="Tour",
+                place="Alpen",
+                date=date,
+                difficulty=difficulty,
+                tour_type=GEMEINSCHAFTS_TOUR,
             )
             trip.activity.set(activities)
             for member in on_list:
