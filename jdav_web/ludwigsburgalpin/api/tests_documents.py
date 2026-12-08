@@ -83,21 +83,6 @@ class LudwigsburgalpinDocumentsApiTestCase(TestCase):
             **self.auth(user),
         )
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        r = self.client.post(BASE + "/termine/overview", data={}, content_type="application/json")
-        self.assertEqual(r.status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.post(
-            BASE + "/termine/overview",
-            data={},
-            content_type="application/json",
-            HTTP_AUTHORIZATION="Bearer nope",
-        )
-        self.assertEqual(r.status_code, 401)
-
     # --- overview export --------------------------------------------------
 
     def test_overview_forbidden_without_permission(self):

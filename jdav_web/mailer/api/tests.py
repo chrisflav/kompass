@@ -121,15 +121,6 @@ class MailerApiTestCase(TestCase):
         message.to_members.add(creator)
         return message
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/mailer/messages").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/mailer/messages", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- email addresses (standard perms, no scoping) ---------------------
 
     def test_email_addresses_forbidden_without_permission(self):

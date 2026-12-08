@@ -170,13 +170,16 @@ class KompassAccessGateTestCase(TestCase):
         self.assertEqual(self.by_kind("optional"), OPTIONAL_TOKEN)
         self.assertEqual(self.by_kind("without_access"), WITHOUT_ACCESS)
 
-    def test_every_authenticated_route_refuses_an_account_without_kompass_access(self):
-        headers = self.headers(self.outsider)
+    def gated(self):
         gated = [(m, p) for m, p, operation in operations() if kind(operation) == "gated"]
         # Every router: members, finance, mailer, material, activities,
         # logindata, the CMS, Ludwigsburg Alpin, feedback.
         self.assertGreater(len(gated), 250)
-        for method, path in gated:
+        return gated
+
+    def test_every_authenticated_route_refuses_an_account_without_kompass_access(self):
+        headers = self.headers(self.outsider)
+        for method, path in self.gated():
             with self.subTest(route="{} {}".format(method, path)):
                 self.assertNoAccess(self.call(method, path, **headers))
 
@@ -248,4 +251,14 @@ class KompassAccessGateTestCase(TestCase):
         self.assertEqual(self.client.get("/api/startpage/public/site").status_code, 200)
 
     def test_an_anonymous_request_is_unauthorized_not_forbidden(self):
-        self.assertEqual(self.client.get("/api/members/me").status_code, 401)
+        # Every route that takes a token, in every router: the one check that
+        # replaces a test of its own per router.
+        for method, path in self.gated():
+            with self.subTest(route="{} {}".format(method, path)):
+                self.assertEqual(self.call(method, path).status_code, 401)
+
+    def test_an_unknown_token_is_unauthorized(self):
+        for method, path in self.gated():
+            with self.subTest(route="{} {}".format(method, path)):
+                r = self.call(method, path, HTTP_AUTHORIZATION="Bearer nope")
+                self.assertEqual(r.status_code, 401)

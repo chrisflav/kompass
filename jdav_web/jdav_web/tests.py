@@ -620,7 +620,6 @@ class SpaProxyTestCase(TestCase):
                 self.assertFalse(self.proxied(path))
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class MarkdownxTestCase(TestCase):
     """markdownx's upload and preview were open to anyone, and took SVGs."""
 

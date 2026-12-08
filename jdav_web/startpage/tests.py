@@ -7,10 +7,14 @@ from contrib.testing import jpeg_upload
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import Client
+from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
 from django.urls import NoReverseMatch
+from django.urls import Resolver404
 from django.urls import reverse
+from django.urls import URLResolver
+from django.urls.resolvers import RegexPattern
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from members.models import DIVERSE
@@ -279,22 +283,23 @@ class ViewTestCase(BasicTestCase):
         )
 
     def test_urlpatterns_with_redirect_url(self):
-        """Test URL patterns when STARTPAGE_REDIRECT_URL is not empty"""
-
-        # Mock settings to have a non-empty STARTPAGE_REDIRECT_URL
-        with mock.patch.object(settings, "STARTPAGE_REDIRECT_URL", "https://example.com"):
-            # Reload the urls module to trigger the conditional urlpatterns creation
+        """With STARTPAGE_REDIRECT_URL set, only the index (a redirect) and the imprint remain."""
+        with override_settings(STARTPAGE_REDIRECT_URL="https://example.com"):
+            # The patterns are chosen when the module is imported.
             reload(urls)
+        # Put the module back the way the rest of the suite expects it.
+        self.addCleanup(reload, urls)
 
-            # Check that urlpatterns contains the redirect view
-            url_names = [pattern.name for pattern in urls.urlpatterns if hasattr(pattern, "name")]
-            self.assertIn("index", url_names)
-            self.assertEqual(len(urls.urlpatterns), 2)  # Should have index and impressum only
+        resolver = URLResolver(RegexPattern(r"^/"), urls)
+        self.assertEqual(resolver.resolve("/").func, redirect)
+        self.assertEqual(resolver.resolve("/impressum").url_name, "impressum")
+        with self.assertRaises(Resolver404):
+            resolver.resolve("/aktuelles")
 
     def test_redirect_view(self):
         """Test redirect view functionality"""
         request = RequestFactory().get("/")
-        with mock.patch.object(settings, "STARTPAGE_REDIRECT_URL", "https://example.com"):
+        with override_settings(STARTPAGE_REDIRECT_URL="https://example.com"):
             response = redirect(request)
             self.assertEqual(response.status_code, 302)
             self.assertEqual(response.url, "https://example.com")

@@ -388,9 +388,6 @@ class MembersApiParityTestCase(TestCase):
         # ``gender`` has no model default, so nothing in its list is marked.
         self.assertTrue(all(opt["default"] is False for opt in body["gender"]))
 
-    def test_activity_enums_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/members/activities/enums").status_code, 401)
-
     def test_activity_enums_lists_all_fields(self):
         # Any authenticated user may read this static metadata, like ``/enums``.
         r = self.client.get("/api/members/activities/enums", **self.auth(self.owner_user))

@@ -79,15 +79,6 @@ class LudwigsburgalpinApiTestCase(TestCase):
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get(BASE + "/termine").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get(BASE + "/termine", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- list -------------------------------------------------------------
 
     def test_list_forbidden_without_permission(self):

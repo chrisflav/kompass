@@ -106,18 +106,6 @@ class FinanceTransactionInlineApiTestCase(TestCase):
             statement=statement,
         )
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        statement = self.make_statement()
-        transaction = self.make_transaction(statement)
-        r = self.client.patch(
-            "/api/finance/transactions/{}".format(transaction.pk),
-            data={"amount": 5},
-            content_type="application/json",
-        )
-        self.assertEqual(r.status_code, 401)
-
     # --- list-by-statement ------------------------------------------------
 
     def test_list_transactions_requires_statement_view(self):

@@ -116,15 +116,6 @@ class FinanceApiTestCase(TestCase):
             excursion.jugendleiter.add(leader)
         return excursion
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/finance/statements").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/finance/statements", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- statement list scoping -------------------------------------------
 
     def test_list_scoped_to_creator(self):

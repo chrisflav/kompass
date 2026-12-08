@@ -242,7 +242,7 @@ class MessageTestCase(BasicMailerTestCase):
         self.assertEqual(result, NOT_SENT)
 
     @mock.patch("mailer.models.send")
-    @mock.patch("django.conf.settings.SEND_FROM_ASSOCIATION_EMAIL", False)
+    @override_settings(SEND_FROM_ASSOCIATION_EMAIL=False)
     def test_submit_with_sender_no_association_email(self, mock_send):
         # Mock successful email sending
         mock_send.return_value = PARTLY_SENT
@@ -256,7 +256,7 @@ class MessageTestCase(BasicMailerTestCase):
         self.assertEqual(result, PARTLY_SENT)
 
     @mock.patch("mailer.models.send")
-    @mock.patch("django.conf.settings.SEND_FROM_ASSOCIATION_EMAIL", False)
+    @override_settings(SEND_FROM_ASSOCIATION_EMAIL=False)
     def test_submit_with_reply_to_logic(self, mock_send):
         # Mock successful email sending
         mock_send.return_value = SENT
@@ -328,8 +328,7 @@ class MessageTestCase(BasicMailerTestCase):
         """Test submit method when SEND_FROM_ASSOCIATION_EMAIL is True and sender has association_email"""
         mock_send.return_value = SENT
 
-        # Mock settings to enable association email sending
-        with mock.patch.object(settings, "SEND_FROM_ASSOCIATION_EMAIL", True):
+        with override_settings(SEND_FROM_ASSOCIATION_EMAIL=True):
             self.message.submit(sender=self.sender)
 
         # Check that send was called with sender's association email

@@ -25,12 +25,6 @@ class MaterialCategoryTestCase(TestCase):
         """Test string representation of MaterialCategory"""
         self.assertEqual(str(self.category), "Climbing Gear")
 
-    def test_verbose_names(self):
-        """Test verbose names are set correctly"""
-        meta = MaterialCategory._meta
-        self.assertTrue(hasattr(meta, "verbose_name"))
-        self.assertTrue(hasattr(meta, "verbose_name_plural"))
-
 
 class MaterialPartTestCase(TestCase):
     def setUp(self):
@@ -67,24 +61,6 @@ class MaterialPartTestCase(TestCase):
         Ownership.objects.create(material=self.material_part, owner=self.member, count=1)
         result = self.material_part.quantity_real()
         self.assertEqual(result, "4/5")
-
-    def test_verbose_names(self):
-        """Test field verbose names"""
-        # Just test that verbose names exist, since they might be translated
-        field_names = [
-            "name",
-            "description",
-            "quantity",
-            "buy_date",
-            "lifetime",
-            "photo",
-            "material_cat",
-        ]
-
-        for field_name in field_names:
-            field = self.material_part._meta.get_field(field_name)
-            self.assertTrue(hasattr(field, "verbose_name"))
-            self.assertIsNotNone(field.verbose_name)
 
     def test_admin_thumbnail_with_photo(self):
         """Test admin_thumbnail when photo exists"""

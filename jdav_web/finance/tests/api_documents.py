@@ -104,17 +104,6 @@ class FinanceDocumentsApiTestCase(TestCase):
     def summary_url(self, statement_id):
         return "/api/finance/documents/statements/{}/summary".format(statement_id)
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        stmt = self.make_confirmed_statement()
-        self.assertEqual(self.client.get(self.summary_url(stmt.pk)).status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        stmt = self.make_confirmed_statement()
-        r = self.client.get(self.summary_url(stmt.pk), HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- permission gate --------------------------------------------------
 
     def test_summary_forbidden_without_permission(self):
