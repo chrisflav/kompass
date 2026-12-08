@@ -476,9 +476,9 @@ class ScheduleClearTokensMigrationTestCase(TransactionTestCase):
 
     def test_forwards_and_back(self):
         # Start below the migration: other tests flush the tables, beat entry included.
-        self.migrate([("logindata", "0005_two_factor_policy")])
-        self.migrate([("logindata", "0006_schedule_cleartokens")])
+        self.migrate([("logindata", "0006_oidc_account")])
+        self.migrate([("logindata", "0007_schedule_cleartokens")])
         task = PeriodicTask.objects.get(name=self.NAME)
         self.assertEqual(task.task, "logindata.tasks.clear_expired_tokens")
-        self.migrate([("logindata", "0005_two_factor_policy")])
+        self.migrate([("logindata", "0006_oidc_account")])
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())

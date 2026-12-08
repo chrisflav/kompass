@@ -32,7 +32,7 @@ def remove_schedule(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("logindata", "0005_two_factor_policy"),
+        ("logindata", "0006_oidc_account"),
         ("django_celery_beat", "0019_alter_periodictasks_options"),
     ]
 
