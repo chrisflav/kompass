@@ -1,17 +1,24 @@
 """Helpers for tests.
 
 Uploads: real files of the types ``contrib.uploads`` accepts, and attacks. Renders: whether a
-generated document was left on disk, and a stand-in for pdflatex and pandoc.
+generated document was left on disk, and a stand-in for pdflatex and pandoc. API: an OAuth
+application shared by a test class, and bearer tokens for it.
 """
 
+import datetime
 import os
 import subprocess
+import types
+import uuid
 from io import BytesIO
 from unittest import mock
 
 from contrib.media import media_path
 from contrib.media import new_render_dir
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+from oauth2_provider.models import get_access_token_model
+from oauth2_provider.models import get_application_model
 from PIL import Image
 from pypdf import PdfWriter
 
@@ -108,3 +115,58 @@ def fake_renderer():
         return subprocess.CompletedProcess(args, 0, "", "")
 
     return mock.patch("members.pdf.run_sandboxed", new=run)
+
+
+API_SCOPE = "read write kompass-api"
+
+
+class ApiTestMixin:
+    """Fixtures for tests of the REST API, for use before ``TestCase``.
+
+    ``setUpTestData`` creates one OAuth application for the whole class; subclasses create
+    their users and grants in their own ``setUpTestData`` after calling ``super()``. Django
+    hands every test a deep copy of these, and rolls back what a test writes to the database.
+
+    ``auth(user)`` returns the headers of a bearer token for ``user``. A test reuses one
+    token per user instead of creating one for every request.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        Application = get_application_model()
+        cls.application = Application.objects.create(
+            name="test-client",
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+            # A short secret; the default 128-char one exceeds bcrypt's 72-byte
+            # limit configured via PASSWORD_HASHERS.
+            client_secret="test-secret",
+        )
+
+    def auth(self, user):
+        tokens = self.__dict__.setdefault("_api_tokens", {})
+        if user.pk not in tokens:
+            tokens[user.pk] = get_access_token_model().objects.create(
+                user=user,
+                application=self.application,
+                token=f"tok-{user.pk}-{uuid.uuid4().hex}",
+                expires=timezone.now() + datetime.timedelta(days=1),
+                scope=API_SCOPE,
+            )
+        return {"HTTP_AUTHORIZATION": f"Bearer {tokens[user.pk].token}"}
+
+
+class hybridmethod:
+    """A method bound to the instance when called on one, and to the class otherwise.
+
+    For a fixture helper that ``setUpTestData`` calls on the class and a test calls on
+    itself: called from a test, it reads and writes the test's own copy of the fixtures,
+    as it did when it was a plain method.
+    """
+
+    def __init__(self, function):
+        self.function = function
+
+    def __get__(self, instance, owner):
+        return types.MethodType(self.function, owner if instance is None else instance)
