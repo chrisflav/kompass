@@ -10,7 +10,7 @@ uv:
 ifeq ($(UV_CMD),translate)
 	cd jdav_web && uv run python manage.py makemessages --locale de --no-location --no-obsolete
 else ifeq ($(UV_CMD),check-migrations)
-	cd jdav_web && uv run python manage.py makemigrations --check --dry-run
+	cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config uv run python manage.py makemigrations --check --dry-run
 else
 	@echo "Usage: make uv [translate|check-migrations]"
 	@echo "  make uv translate         - Generate translation files using uv"
