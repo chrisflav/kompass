@@ -592,6 +592,16 @@ rules name the people who may sign, and a step with nobody left to sign stays cl
 a rule that excludes everyone, for example "nobody who is paid by this statement", would let
 anybody sign instead.
 
+Signing in through an OIDC provider
+===================================
+
+Where Kompass signs users in through an external OpenID Connect provider (``[oidc] enabled``),
+logins are matched to accounts by the provider's ``sub`` claim, not by the username claim, and
+every login sets Kompass access and superuser status to the ``groups`` claim. Accounts from
+before this change are not linked to a subject yet, and their next login is refused. Before
+upgrading, read :ref:`development_manual/oidc_accounts` and either link the accounts with
+``manage.py link_oidc_account`` or set ``link_existing_by_username`` for the transition.
+
 Forwarding addresses and usernames
 ==================================
 

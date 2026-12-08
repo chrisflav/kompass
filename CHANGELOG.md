@@ -25,6 +25,17 @@ work. Numbers in parentheses are pull requests on
 - **Development and test configurations need `deployed = false`.** A local
   `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
   `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
+- **OIDC logins are matched by `sub`; existing accounts must be linked** (M11). Kompass stores the
+  provider's `sub` claim per account and no longer finds accounts by the username claim. The
+  first login of an account that existed before is refused (logged as `failed to get or create
+  user`) until it is linked: run `manage.py link_oidc_account <username> <sub>` for it, or, where
+  users cannot choose the username claim at the provider, set `[oidc] link_existing_by_username
+  = true` (new, default `false`) until everybody has signed in once. See "Matching logins to
+  accounts" in the authentication docs.
+- **OIDC logins now also remove Kompass access and superuser status.** `is_staff` and
+  `is_superuser` are set on each login to whether the `groups` claim contains `group_staff` and
+  `group_superuser`. Accounts given these flags by hand lose them at their next OIDC login; add
+  them to the groups at the provider instead.
 - **Django 5.2 needs PostgreSQL 14 or later.** Kompass now runs on Django 5.2 LTS instead of 5.1.
   A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
   enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
@@ -38,6 +49,10 @@ work. Numbers in parentheses are pull requests on
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
   nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
   `false`). See the deployment docs.
+- With OIDC, a user who could choose the username claim at the provider could sign in as the
+  Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
+  did not take the access away. Logins are now matched by `sub`, and the flags follow the groups
+  on each login.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
