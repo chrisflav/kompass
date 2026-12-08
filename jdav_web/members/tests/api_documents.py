@@ -17,6 +17,8 @@ import zipfile
 from io import BytesIO
 from unittest import skipUnless
 
+from contrib.testing import assert_discarded
+from contrib.testing import spy_render_dirs
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -99,7 +101,7 @@ class MembersDocumentsApiTestCase(TestCase):
             application=self.application,
             token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
@@ -139,11 +141,16 @@ class MembersDocumentsApiTestCase(TestCase):
         self.assertEqual(r.status_code, 403)
 
     def test_group_overview_allowed_with_permission(self):
-        r = self.client.post(
-            "/api/members/documents/groups/overview", **self.auth(self.viewer_user)
-        )
+        spy, created = spy_render_dirs("members.excel.new_render_dir")
+        with spy:
+            r = self.client.post(
+                "/api/members/documents/groups/overview", **self.auth(self.viewer_user)
+            )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r["Content-Type"], "application/xlsx")
+        self.assertTrue(r.getvalue())
+        # Written apart from any other request's, and deleted once served.
+        assert_discarded(self, created)
 
     # --- group checklist (pdflatex) ---------------------------------------
 
@@ -389,12 +396,16 @@ class MembersDocumentsApiTestCase(TestCase):
 
     def test_seminar_vbk_allowed(self):
         excursion = self._seminar_excursion()
-        r = self.client.post(
-            "/api/members/documents/excursions/{}/seminar-vbk".format(excursion.pk),
-            **self.auth(self.viewer_user),
-        )
+        spy, created = spy_render_dirs("members.excel.new_render_dir")
+        with spy:
+            r = self.client.post(
+                "/api/members/documents/excursions/{}/seminar-vbk".format(excursion.pk),
+                **self.auth(self.viewer_user),
+            )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r["Content-Type"], "application/xlsx")
+        self.assertTrue(r.getvalue())
+        assert_discarded(self, created)
 
     @skipUnless(shutil.which("pandoc") is not None, "pandoc not available")
     def test_seminar_report_docx_allowed(self):

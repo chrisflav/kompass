@@ -9,6 +9,15 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
+  application that signs its users in with Kompass and then calls `/api/` with their token gets
+  `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.
+  Its refresh tokens now expire after 14 days unused (`[oauth] refresh_token_expire_days`).
+- **Uploaded files are no longer served to every staff account.** A registration form, receipt,
+  certificate, extra document or mail attachment now needs the view permission on the member,
+  statement or message it belongs to, and member photos are public only for people the public
+  website shows. Links that worked for staff with no such permission now answer `404`. See "Who
+  sees uploaded files" in the deployment docs.
 - **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
   Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
   `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
@@ -69,8 +78,43 @@ work. Numbers in parentheses are pull requests on
   on each login.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
+- The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and those
+  of another application that asked for the new `kompass-api` scope and whose user agreed to it on
+  the consent page. That is no restriction to the frontend: such an application acts with all its
+  user's rights. An application registered with *skip authorization* gets the scope without the
+  user being asked, so leave that off for anything but the frontend. A token issued to an
+  application that only signs its users in with Kompass (`openid profile email`) is refused with
+  `401`; before, it had the full API rights of its user. An application asking for no scope now
+  gets `openid profile email` instead of every scope.
+- Refresh tokens expire after `[oauth] refresh_token_expire_days` (new, default `14`) unused, and
+  using one twice ends every token of the same sign-in. Before, they never expired. A deactivated
+  account's refresh token is refused.
+- A new password ends the account's OAuth2 tokens, refresh tokens whose access token was revoked
+  included, however it is set: the reset link, the user administration of the frontend or the old
+  admin, the old admin's own password change, or code saving the user. A reset (the reset link, or
+  someone setting another user's password) ends the personal access tokens too; setting one's own
+  password from the frontend keeps them and the sign-in it is done from. Django rehashing a
+  password at sign-in ends nothing.
+- Adding a first second factor, and an administrator resetting someone's second factors, end that
+  account's OAuth2 tokens as well (the administrator's own sign-in, if it is their own account,
+  stays), refresh tokens whose access token was revoked included.
+- Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`); a migration
+  creates the periodic task `logindata: clear expired tokens`.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
   5.2.20 (LTS, supported until April 2028).
+- Uploaded files are checked per object (M6). Registration forms, extra documents, training
+  certificates, receipts and mail attachments are served only to those who may see the member,
+  statement or message they belong to, not to every staff account; others get `404`. Member
+  photos are public only for people the public website shows (youth leaders of groups shown on
+  the website, members of groups a post is about, people credited on a post); other photos are
+  treated like registration forms. `/media/memberlists/` and directories Kompass does not upload
+  to are not served at all, and `/media/` paths containing `..` are refused. File names are
+  compared exactly, also where the database ignores case or accents. The bill and training lists
+  leave out the receipt or certificate link where the caller may not open it.
+- The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
+  directory of their own per request and deleted once sent, like the PDFs. The programme export
+  used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
+  exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
 - **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
   `4xx` replies (rate limiting), refused envelope senders and refused message content are
   deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
@@ -83,6 +127,17 @@ work. Numbers in parentheses are pull requests on
   delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
   the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
   routing docs.
+
+### Fixes
+
+- Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
+  statement status label "Completed", the required statement short description, the help text of
+  an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`
+  creates the `*_global` permissions of group invitations. CI now fails on a model change without
+  its migration (`make uv check-migrations`).
+- Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
+  instead of `http://`, which also silences Django's deprecation warning about it.
+- The unused `auditlog3` dependency is removed.
 
 ## 2.1.0
 

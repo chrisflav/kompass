@@ -1,9 +1,11 @@
+import os
 from datetime import datetime
 
 import openpyxl
 import xlsxwriter
 from contrib.media import find_template
 from contrib.media import media_path
+from contrib.media import new_render_dir
 from django.conf import settings
 from utils import normalize_filename
 
@@ -20,9 +22,13 @@ def generate_group_overview(all_groups, limit_to_public=True):
     limit_to_public (optional, default is True): If False, all groups are returned in the overview,
     including technical ones. If True, only groups with the flag "show_on_website" are returned.
 
+    Returns the media-relative name of the file, in a render directory of its own: serve it with
+    ``serve_and_discard``.
     """
     today = f"{datetime.today():%d.%m.%Y}"
-    filename = f"gruppenuebersicht_jdav_{settings.SEKTION}_{today}.xlsx"
+    filename = os.path.join(
+        new_render_dir(), f"gruppenuebersicht_jdav_{settings.SEKTION}_{today}.xlsx"
+    )
     workbook = xlsxwriter.Workbook(media_path(filename))
     default = workbook.add_format({"text_wrap": True, "border": 1})
     bold = workbook.add_format({"bold": True, "border": 1})
@@ -103,7 +109,8 @@ LJP_GOALS = {
 
 def generate_ljp_vbk(excursion):
     """
-    Generate the VBK forms for LJP given an excursion. Returns the filename to the filled excel file.
+    Generate the VBK forms for LJP given an excursion. Returns the filename to the filled excel file,
+    in a render directory of its own: serve it with ``serve_and_discard``.
     """
     if not hasattr(excursion, "ljpproposal"):
         raise ValueError("Excursion has no LJP proposal.")
@@ -145,6 +152,6 @@ def generate_ljp_vbk(excursion):
     name = normalize_filename(
         f"{excursion.code}_{title}_LJP_V-BK_3.{excursion.ljpproposal.category}", date=excursion.date
     )
-    filename = name + ".xlsx"
+    filename = os.path.join(new_render_dir(), name + ".xlsx")
     workbook.save(media_path(filename))
     return filename

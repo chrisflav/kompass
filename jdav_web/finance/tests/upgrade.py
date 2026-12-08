@@ -176,7 +176,7 @@ class ConfirmRefusalTestCase(TestCase):
             application=application,
             token=f"tok-{uuid.uuid4().hex}",
             expires=timezone.now() + timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         response = self.client.post(
             f"/api/finance/statements/{statement.pk}/confirm",

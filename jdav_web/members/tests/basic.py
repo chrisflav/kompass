@@ -324,7 +324,17 @@ class MemberTestCase(BasicMemberTestCase):
         c = Client()
         response = c.get("/de" + url)
         self.assertEqual(
-            response.status_code, 200, "Members images should be visible without login."
+            response.status_code, 302, "Members images should not be visible without login."
+        )
+
+        self.ja.show_website = True
+        self.ja.save()
+        self.ja.leiters.add(self.lisa)
+        response = c.get("/de" + url)
+        self.assertEqual(
+            response.status_code,
+            200,
+            "Images of youth leaders on the website should be visible without login.",
         )
 
     def test_registration_form_not_visible(self):
@@ -343,8 +353,18 @@ class MemberTestCase(BasicMemberTestCase):
         response = c.get("/de" + url)
         self.assertEqual(
             response.status_code,
+            404,
+            "Members registration forms should not be visible to any staff.",
+        )
+
+        User.objects.create_superuser(username="superuser", password="secret")
+        res = c.login(username="superuser", password="secret")
+        assert res
+        response = c.get("/de" + url)
+        self.assertEqual(
+            response.status_code,
             200,
-            "Members registration forms should be visible after staff login.",
+            "Members registration forms should be visible to who may view the member.",
         )
 
     def test_suggested_username(self):

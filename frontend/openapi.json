@@ -5477,7 +5477,7 @@
             }
           }
         },
-        "description": "Bills belonging to statements the user may list.",
+        "description": "Bills belonging to statements the user may list.\n\nA statement may be listed without being viewable; its bills' receipts are\nthen served to the caller as ``404``, so ``proof_url`` is left out.",
         "tags": [
           "finance"
         ],

@@ -9,6 +9,8 @@ which reuses ``TerminAdmin.make_overview``. The router is mounted centrally at
 import datetime
 import uuid
 
+from contrib.testing import assert_discarded
+from contrib.testing import spy_render_dirs
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -69,7 +71,7 @@ class LudwigsburgalpinDocumentsApiTestCase(TestCase):
             application=self.application,
             token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
@@ -111,6 +113,20 @@ class LudwigsburgalpinDocumentsApiTestCase(TestCase):
         self.assertEqual(r["Content-Type"], "application/xlsx")
         self.assertIn("attachment", r["Content-Disposition"])
         self.assertTrue(r.getvalue())
+
+    def test_overview_is_written_apart_and_deleted(self):
+        # It used to be written to one fixed ``memberlists/termine.xlsx`` for
+        # everyone, and left there.
+        make_termin()
+        spy, created = spy_render_dirs("ludwigsburgalpin.excel.new_render_dir")
+        with spy:
+            first = self.post_overview(self.viewer_user)
+            second = self.post_overview(self.viewer_user)
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertEqual(second.status_code, 200, second.content)
+        self.assertEqual(first["Content-Disposition"], "attachment; filename=termine.xlsx")
+        self.assertTrue(first.getvalue())
+        assert_discarded(self, created, count=2)
 
     def test_overview_selected_ids_with_permission(self):
         termin = make_termin()

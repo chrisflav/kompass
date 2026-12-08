@@ -73,15 +73,6 @@ wheels = [
 ]
 
 [[package]]
-name = "auditlog3"
-version = "1.0.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/97/a9/93cc83e47211aa081c4d7dfe3ccefb8600b6e2aef39212c2e7dc33c105b4/auditlog3-1.0.1.tar.gz", hash = "sha256:e86eb392420f7180f37bfbafacde074b6556d42a60c6cfe6f0ea3bd73a9a6bb2", size = 12822, upload-time = "2020-05-12T11:10:26.603Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ed/00/61d250dea878b2dbb9f45e4595b6651c2f4e955072a999974ac47c0288e3/auditlog3-1.0.1-py3-none-any.whl", hash = "sha256:30f7d621f10f2ed57ea025b9dc22a447f10221b3a17dc5539fb16a4ae2c4a6eb", size = 20123, upload-time = "2020-05-12T11:10:25.086Z" },
-]
-
-[[package]]
 name = "babel"
 version = "2.18.0"
 source = { registry = "https://pypi.org/simple" }
@@ -823,7 +814,6 @@ version = "2.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiosmtpd" },
-    { name = "auditlog3" },
     { name = "bcrypt" },
     { name = "celery" },
     { name = "coverage" },
@@ -860,7 +850,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiosmtpd" },
-    { name = "auditlog3" },
     { name = "bcrypt" },
     { name = "celery" },
     { name = "coverage" },

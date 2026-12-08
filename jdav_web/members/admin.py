@@ -9,7 +9,7 @@ from contrib.admin import CommonAdminMixin
 from contrib.admin import extra_button
 from contrib.admin import ExtraButtonsMixin
 from contrib.media import ensure_media_dir
-from contrib.media import serve_media
+from contrib.media import serve_and_discard
 from contrib.tex import TexSafe
 from django import forms
 from django.conf import settings
@@ -1497,11 +1497,8 @@ class GroupAdmin(admin.ModelAdmin):
                 reverse(f"admin:{self.opts.app_label}_{self.opts.model_name}_changelist")
             )
 
-        ensure_media_dir()
         filename = generate_group_overview(all_groups=self.model.objects.all())
-        response = serve_media(filename=filename, content_type="application/xlsx")
-
-        return response
+        return serve_and_discard(filename, "application/xlsx")
 
     def group_checklist(self, request):
         if not request.user.has_perm("members.view_group"):
@@ -2075,7 +2072,7 @@ class FreizeitAdmin(ExtraButtonsMixin, CommonAdminMixin, nested_admin.NestedMode
     @decorate_download
     def download_seminar_vbk(self, request, memberlist):
         fp = generate_ljp_vbk(memberlist)
-        return serve_media(fp, "application/xlsx")
+        return serve_and_discard(fp, "application/xlsx")
 
     @decorate_download
     def download_seminar_report_docx(self, request, memberlist):

@@ -1,12 +1,12 @@
 from contrib.api.throttling import PASSWORD_THROTTLE
 from contrib.api.throttling import throttle_posts
-from django.contrib.auth.forms import SetPasswordForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from .forms import LoginDatumCreationForm
+from .forms import SetPasswordForm
 from .models import initial_user_setup
 from .models import RegistrationPassword
 from .rights import login_key_member

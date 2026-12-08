@@ -74,3 +74,15 @@ def discard_render(filename):
     directory = os.path.dirname(filename)
     if directory:
         shutil.rmtree(media_path(directory), ignore_errors=True)
+
+
+def serve_and_discard(filename, content_type):
+    """Serve a generated file, then delete its render directory.
+
+    The response holds the file's content by the time ``serve_media`` returns,
+    so nothing is left on disk afterwards.
+    """
+    try:
+        return serve_media(filename, content_type)
+    finally:
+        discard_render(filename)
