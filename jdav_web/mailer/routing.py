@@ -13,6 +13,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.db.models import Q
 
+from .addresses import is_reserved
+
 logger = logging.getLogger(__name__)
 
 PERSONAL = "personal"
@@ -87,6 +89,12 @@ def resolve(address):
             targets=targets,
             email_address=email_address,
         )
+
+    if is_reserved(local_part):
+        # Mail to these belongs to the operators, so a login that got hold of
+        # such a name before it was reserved does not receive it.
+        logger.warning("Not forwarding reserved address %s to a login.", local_part)
+        return None
 
     user = User.objects.filter(username__iexact=local_part).select_related("member").first()
     member = getattr(user, "member", None) if user is not None else None

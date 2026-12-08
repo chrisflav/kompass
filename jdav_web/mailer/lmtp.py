@@ -11,6 +11,14 @@ reads.
 Recipients are accepted or rejected during RCPT, where a rejection is still
 cheap and precise. Everything that can only be decided once the body is known
 happens in DATA.
+
+By the time postfix hands a message over, it has accepted it from the sender,
+so every permanent refusal here makes postfix send a bounce to the envelope
+sender. That sender is forged in most spam, so a refusal would hit an innocent
+third party (backscatter). Refusals after DATA are therefore only sent to a
+sender our MTA verified; anything else is accepted and dropped, and logged.
+Loops and auto replies to lists are always dropped: bouncing them only feeds
+the loop.
 """
 
 import hashlib
@@ -25,11 +33,13 @@ from . import delivery
 from . import munge as munging
 from . import ratelimit
 from . import routing
+from .authentication import envelope_verified
 
 logger = logging.getLogger(__name__)
 
 BOUNCE = "bounce"
 RATE_LIMITED = "450 4.7.1 Too much mail, try again later"
+DROPPED = "250 2.0.0 Accepted and dropped"
 
 
 def _classify(address):
@@ -85,10 +95,12 @@ def _check_recipient(address, envelope_from):
     if isinstance(target, tuple):
         return "250 2.1.5 Ok"
 
-    allowed, reason = routing.envelope_allowed(target, envelope_from)
-    if not allowed:
-        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
-        return "550 5.7.1 {}".format(reason.capitalize())
+    if not envelope_from and routing.is_restricted(target):
+        # Nobody can be told about a refused null sender, so this one refusal
+        # costs no bounce. Every other sender restriction is checked at DATA,
+        # where it is known whether the sender is genuine.
+        logger.info("Rejecting mail from the null sender to %s.", address)
+        return "550 5.7.1 Address does not accept mail from the null sender"
     if ratelimit.exceeded(target, envelope_from):
         logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, address)
         return RATE_LIMITED
@@ -116,22 +128,39 @@ def _deliver(address, envelope_from, content):
 
     if isinstance(target, tuple):
         _, token = target
-        bounce.handle(token, message)
-        return "250 2.0.0 Bounce recorded"
-
-    # The RCPT check only saw the claimed envelope sender. Whether it is
-    # genuine can only be told from the headers our MTA added.
-    allowed, reason = routing.sender_allowed(target, envelope_from, message)
-    if not allowed:
-        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
-        return "550 5.7.1 {}".format(reason.capitalize())
+        if bounce.handle(token, message):
+            return "250 2.0.0 Bounce recorded"
+        return DROPPED
 
     looping, why = munging.is_loop(
         message, target.address, max_received=settings.MAIL_MAX_RECEIVED_HEADERS
     )
     if looping:
         logger.warning("Dropping looping message to %s (%s).", target.address, why)
-        return "554 5.4.6 Routing loop detected"
+        return DROPPED
+
+    if target.kind == routing.LIST:
+        automatic, why = munging.is_auto_submitted(message)
+        if automatic:
+            # An out of office reply to a list would reach every member, and
+            # their own auto replies would answer it in turn.
+            logger.info("Dropping automatic message to %s (%s).", target.address, why)
+            return DROPPED
+
+    # The RCPT check only saw the claimed envelope sender. Whether it is
+    # genuine can only be told from the headers our MTA added.
+    allowed, reason = routing.sender_allowed(target, envelope_from, message)
+    if not allowed:
+        if envelope_from and not envelope_verified(message, envelope_from):
+            logger.info(
+                "Dropping mail from unverified sender %s to %s: %s",
+                envelope_from,
+                address,
+                reason,
+            )
+            return DROPPED
+        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
+        return "550 5.7.1 {}".format(reason.capitalize())
 
     if not message_id:
         # Without a Message-ID a retry cannot be recognised, so the key is

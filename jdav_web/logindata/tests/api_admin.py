@@ -157,6 +157,20 @@ class LogindataAdminApiTestCase(TestCase):
         self.assertIn("username", r.json()["errors"])
         self.assertFalse(User.objects.filter(username="Vorstand").exists())
 
+    def test_create_user_rejects_a_reserved_address(self):
+        r = self.post(
+            "/api/logindata/users",
+            {
+                "username": "abuse",
+                "password1": "ein-langes-passwort-42",
+                "password2": "ein-langes-passwort-42",
+            },
+            **self.as_admin("logindata.add_logindatum", "logindata.change_logindatum"),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("username", r.json()["errors"])
+        self.assertFalse(User.objects.filter(username="abuse").exists())
+
     def test_create_user_forbidden(self):
         r = self.post(
             "/api/logindata/users",

@@ -66,6 +66,19 @@ class HandleTestCase(BasicMailerTestCase):
     def test_unknown_token_is_ignored(self):
         self.assertFalse(handle("nosuchtoken", parse(dsn())))
 
+    def test_message_that_is_no_report_is_ignored(self):
+        """An out of office reply goes to the envelope sender as well (L11)."""
+        for raw in (
+            b"From: paul@foo.com\nSubject: Abwesend\n\nBin im Urlaub.\n",
+            dsn().replace(b"multipart/report", b"multipart/mixed"),
+            dsn().replace(b"message/delivery-status", b"text/plain"),
+        ):
+            with self.subTest(raw=raw[:60]):
+                self.assertFalse(handle("tok", parse(raw)))
+        self.attempt.refresh_from_db()
+        self.assertIsNone(self.attempt.bounced_at)
+        self.assertFalse(MailDeliveryState.objects.exists())
+
     def test_marks_the_attempt(self):
         self.assertTrue(handle("tok", parse(dsn())))
         self.attempt.refresh_from_db()

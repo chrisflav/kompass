@@ -19,6 +19,7 @@ from django.core.mail import get_connection
 from django.utils import timezone
 
 from . import munge as munging
+from . import routing
 from .models import DeliveryAttempt
 from .models import MailDeliveryState
 
@@ -130,6 +131,7 @@ def forward(message, route, envelope_from, message_id):
         message,
         list_address=route.address,
         display_suffix=settings.MAIL_MUNGE_DISPLAY_SUFFIX,
+        is_list=route.kind == routing.LIST,
     )
     payload = munging.serialize(munged)
     subject = str(munged.get("Subject", ""))

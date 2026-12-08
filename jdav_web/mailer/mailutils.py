@@ -1,4 +1,5 @@
 import logging
+from email.utils import formataddr
 
 from django.conf import settings
 from django.core import mail
@@ -176,4 +177,9 @@ def prepend_base_url(absolutelink):
 
 
 def addr_with_name(addr, name):
-    return "{name} <{addr}>".format(name=name, addr=addr)
+    """``name <addr>`` as a header value, with the name quoted or encoded as needed.
+
+    A comma, quote or angle bracket in a member's name would otherwise split the
+    header into several addresses or none.
+    """
+    return formataddr((" ".join(str(name or "").split()), addr), charset="utf-8")

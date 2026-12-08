@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 from django.db import transaction
 from mailer.addresses import email_address_conflict
+from mailer.addresses import is_reserved
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
 from .models import OIDCAccount
@@ -88,6 +89,11 @@ class MyOIDCAB(OIDCAuthenticationBackend):
             logger.warning(
                 "OIDC login %s uses the name of a forwarding address; "
                 "mail to it reaches the forwarding address.",
+                user.username,
+            )
+        if is_reserved(user.username):
+            logger.warning(
+                "OIDC login %s uses a reserved address; mail to it is not forwarded.",
                 user.username,
             )
         return self.update_user(user, claims)

@@ -132,6 +132,19 @@ class LogindataPublicApiTestCase(TestCase):
         )
         self.assertFalse(User.objects.filter(username=self.member.suggested_username()).exists())
 
+    def test_create_user_rejects_a_reserved_address(self):
+        # postmaster@ would receive the mail of certificate authorities (L10)
+        r = self._post(
+            key=self.member.invite_as_user_key,
+            registration_password="invite-secret",
+            username="PostMaster",
+            new_password1="Str0ngPass!x",
+            new_password2="Str0ngPass!x",
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("PostMaster@{}".format(settings.DOMAIN), r.json()["errors"]["__all__"][0])
+        self.assertFalse(User.objects.filter(username__iexact="postmaster").exists())
+
     def test_create_user_password_mismatch_rejected(self):
         r = self._post(
             key=self.member.invite_as_user_key,

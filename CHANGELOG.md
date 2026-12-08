@@ -143,6 +143,22 @@ work. Numbers in parentheses are pull requests on
   no longer start with `-` and are quoted in `Content-Disposition`. In the LaTeX templates,
   `{% firstof %}`, `{% cycle %}`, `{% translate %}`, `{% blocktranslate %}` and `{% debug %}`
   escape the values they output, like `{{ value }}` does.
+- **Mail headers, reserved addresses and mail loops** (L9–L11):
+  - Names in outgoing `From` and `Reply-To` headers are quoted or encoded, so a comma or angle
+    bracket in a member's name no longer breaks the header. Incoming mail whose author name
+    contains an encoded line break is forwarded instead of being deferred until the MTA gives up.
+  - Usernames that would become an operator address (`postmaster`, `abuse`, `admin`,
+    `hostmaster`, `webmaster`, `noreply`, `root`, … — `[mail] reserved_local_parts`), the bounce
+    address or a configured section or sending address in the mail domain are refused for new
+    logins, and mail to such an address is no longer forwarded to a login that has one.
+    **Existing logins named like that (e.g. `admin`) keep their name but stop receiving mail at
+    it.**
+  - Senders refused by a list's sender restrictions are only sent a bounce if the MTA verified
+    them with SPF; otherwise the message is dropped and logged, so forged senders get no
+    backscatter. Loops and automatic replies (`Auto-Submitted`, `Precedence: bulk/junk/list`) to
+    lists are dropped rather than refused, and only delivery reports count as bounces. Forwarded
+    list copies carry `List-Id`, `List-Post` and `Precedence: list`. Keep Postfix's
+    `reject_unverified_recipient`: the mail routing docs no longer suggest dropping it.
 
 ### Fixes
 

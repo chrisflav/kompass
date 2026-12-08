@@ -35,13 +35,31 @@ def parse_status(message):
     return permanent, status.strip(), detail
 
 
+def is_report(message):
+    """Whether ``message`` is a delivery status notification (RFC 3464).
+
+    Out of office replies and other auto responders answer the envelope sender
+    too, so they arrive at the bounce address as well. They say nothing about
+    whether the copy was delivered.
+    """
+    return message.get_content_type() == "multipart/report" and any(
+        part.get_content_type() == "message/delivery-status" for part in message.walk()
+    )
+
+
 def handle(token, message):
     """Record a bounce for the copy identified by ``token``.
 
-    Returns ``True`` if the token was known. An unknown token is not an error:
-    backscatter to a made up bounce address is common, and a report can arrive
-    for an attempt from before this system was in place.
+    Returns ``True`` if the token was known and the message is a delivery
+    report. An unknown token is not an error: backscatter to a made up bounce
+    address is common, and a report can arrive for an attempt from before this
+    system was in place. Anything that is not a delivery report is ignored,
+    so that an auto reply arriving first does not hide the real bounce.
     """
+    if not is_report(message):
+        logger.info("Message to bounce token %s is not a delivery report, ignoring.", token)
+        return False
+
     attempt = DeliveryAttempt.objects.filter(token=token).first()
     if attempt is None:
         logger.info("Bounce for unknown token %s, ignoring.", token)

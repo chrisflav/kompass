@@ -20,6 +20,16 @@ invalidate, and no second system holding a stale copy of the membership.
 Personal addresses and configured addresses use the same code path. A personal
 address is simply a :class:`~mailer.routing.Route` with a single target.
 
+Some local parts belong to the operators rather than to a member: certificate
+authorities validate a domain through ``admin@``, ``hostmaster@`` or
+``postmaster@``, and abuse and DMARC reports go to ``abuse@`` and ``dmarc@``.
+No login may take such a name as its username (``reserved_local_parts``, see
+`Configuration`_), and mail to one is never forwarded to a login that got hold
+of it before. The bounce local part and the local parts of the configured
+section and sending addresses in ``settings.DOMAIN`` are always reserved. A
+configured address may use these names; that is how an operator routes them
+somewhere on purpose.
+
 Why the message is rewritten
 ============================
 
@@ -44,6 +54,23 @@ It also carries real status codes, which decides what happens when something
 breaks. A database that cannot be reached answers ``451`` and the MTA keeps the
 message and retries. An unknown address answers ``550`` and the sender is told.
 Neither case can silently swallow a message.
+
+By the time the MTA hands a message to the router it has accepted it, so every
+permanent refusal makes the MTA send a bounce to the envelope sender. In spam
+that sender is forged, and the bounce hits an innocent third party
+(backscatter). The router therefore keeps its refusals after acceptance few:
+
+* Unknown recipients are refused at ``RCPT``, which the MTA can ask about
+  while the sender is still connected (see `Postfix`_), so they are refused
+  before the message is accepted.
+* A sender refused by a list's sender restrictions is only told if our MTA
+  verified the envelope sender with a passing SPF check. Otherwise the message
+  is accepted and dropped, and the drop is logged.
+* Loops and automatic replies to lists are always accepted and dropped (see
+  `Lists and automatic replies`_).
+* Messages too large for a list are refused with ``552``. The sender has to
+  learn that, and a forger gains nothing: every byte of the bounce costs them
+  a byte sent.
 
 LMTP expects one reply per accepted recipient after ``DATA`` and the server
 library sends exactly one, so the router accepts a single recipient per
@@ -94,6 +121,28 @@ the remaining copies are deferred without being tried.
 
 All copies of a message go out over one connection to the relay.
 
+Lists and automatic replies
+===========================
+
+Copies forwarded by an address with configured targets (rather than a
+member's personal address) carry ``List-Id: <name.domain>``,
+``List-Post: <mailto:name@domain>`` and ``Precedence: list``, replacing such
+headers from any list the message came through. Mail clients can filter on
+them, and out of office replies and other auto responders do not answer them.
+There is no ``List-Unsubscribe``: who receives a forwarding address follows from
+group membership and cannot be ended by the recipient.
+
+Messages to such an address that say they were sent automatically, with an
+``Auto-Submitted`` header other than ``no`` (:rfc:`3834`) or a ``Precedence``
+of ``bulk``, ``junk`` or ``list``, are accepted and dropped. Otherwise one
+member's out of office reply would reach every other member, whose own
+replies would answer it in turn. Personal addresses still get them.
+
+Out of office replies to a forwarded copy are addressed to its envelope
+sender, the bounce address. Only delivery status notifications
+(``multipart/report`` with a ``message/delivery-status`` part) are recorded as
+bounces there; everything else is accepted and ignored.
+
 Limits
 ======
 
@@ -137,10 +186,18 @@ Configuration
    max_list_message_size = 10485760
    sender_copies_per_hour = 1000
    address_copies_per_hour = 2000
+   reserved_local_parts = ["abuse", "admin", "administrator", "dmarc", "hostmaster",
+                           "mailer-daemon", "noc", "no-reply", "noreply", "postmaster",
+                           "root", "security", "ssladmin", "webmaster"]
 
 ``munge_display_suffix`` is what recipients see: a message forwarded through
 ``info@`` arrives as ``Max Mustermann via Kompass <info@…>``, so set it to
 something that names the association.
+
+``reserved_local_parts`` replaces the default list shown above; the bounce local
+part and the configured section and sending addresses are reserved in any case.
+Logins that already have such a username keep it, but their personal address
+no longer receives mail.
 
 ``authserv_id`` is mandatory as soon as any address restricts its senders; see
 `Sender authentication`_. Without it every message to such an address is
@@ -166,15 +223,18 @@ all of the following hold:
 
 * the envelope sender is not empty. ``MAIL FROM:<>`` is refused already at
   ``RCPT`` with ``550``;
-* the envelope sender passes the configured restriction, also checked at
-  ``RCPT``;
+* the envelope sender passes the configured restriction;
 * the message has exactly one ``From:`` address, and it is the envelope sender;
 * an ``Authentication-Results`` header (:rfc:`8601`) whose authserv-id is the
   configured ``authserv_id`` reports, for the sender's domain, a ``dmarc=pass``
   (``header.from``), an ``spf=pass`` (``smtp.mailfrom``) or a ``dkim=pass``
   (``header.d``). The domains must match exactly.
 
-Otherwise the router answers ``550 5.7.1`` after ``DATA``. Personal addresses
+Otherwise the message is not forwarded. If our MTA verified the envelope
+sender with SPF, the router answers ``550 5.7.1`` after ``DATA`` and the sender
+is told why. Otherwise it accepts the message and drops it, since a bounce
+would go to whoever the forger named (see `Why LMTP`_). The null sender is
+refused already at ``RCPT``: a bounce to it is never sent. Personal addresses
 and addresses without sender restrictions are not affected.
 
 This makes two requirements of the MTA **mandatory**:
@@ -196,7 +256,9 @@ gone and only the MTA's own result remains.
 
 Members who write from a domain without SPF, DKIM or DMARC, or through a
 forwarder that rewrites the envelope sender, cannot write to restricted
-addresses. That is the price of not accepting forgeries.
+addresses. That is the price of not accepting forgeries. Without SPF they are
+not even told, so look for "Dropping mail from unverified sender" in the
+``lmtp`` service log when a member's mail does not arrive.
 
 Rejecting forgeries already at SMTP time, before the message is accepted,
 is better still: a policy service or milter in the MTA that refuses failed
@@ -276,10 +338,12 @@ The first avoids a needless round trip, because the router takes one recipient
 per transaction and defers the rest with ``452``. The second is conventional
 rather than required, for the reason given above.
 
-``reject_unverified_recipient`` keeps working and now probes the router, which
-answers authoritatively for every address, so the probe is accurate but
-redundant; it can be dropped from ``smtpd_recipient_restrictions`` along with
-``address_verify_map``.
+Keep ``reject_unverified_recipient`` in ``smtpd_recipient_restrictions``, with
+an ``address_verify_map`` to cache the answers. It probes the router with
+``RCPT``, which answers authoritatively for every address, so mail to an
+unknown address is refused while the sender is still connected. Without it
+the MTA accepts such mail first and then sends a bounce to whatever sender it
+claimed.
 
 Nothing else in the MTA needs to know about kompass. In particular the sieve
 rules that used to query the database, and the scripts they called, are dead
@@ -325,8 +389,9 @@ address as its envelope sender:
    from=<bounce+…@your-domain.example>, size=…, nrcpt=1 (queue active)
 
 Seeing the first line without the second means the router accepted the message
-and then dropped it, which it only does for a loop or a suppressed duplicate —
-both are logged by the ``lmtp`` service.
+and then dropped it, which it does for a loop, an automatic reply to a list, a
+sender it may not forward and could not tell, or a suppressed duplicate — all
+are logged by the ``lmtp`` service.
 
 What the replies mean
 ---------------------
@@ -344,6 +409,11 @@ is worth knowing what each one is telling you.
      - Every copy was handed to the outgoing server.
    * - ``250 Bounce recorded``
      - A delivery report was matched to its target address.
+   * - ``250 Accepted and dropped``
+     - Deliberately not forwarded: a loop, an automatic reply to a list, a
+       sender who may not write to the address and whom a bounce might not
+       reach, or a message to a bounce address that is not a delivery report.
+       The ``lmtp`` service log says which.
    * - ``451``
      - Something temporary: the database is unreachable, or the outgoing
        server would not take a copy. The MTA keeps the message and retries;
@@ -351,12 +421,12 @@ is worth knowing what each one is telling you.
    * - ``452``
      - A second recipient in one transaction. The MTA delivers it separately.
    * - ``550``
-     - The address does not exist, is not in our domain, or the sender is not
-       allowed to write to it. After ``DATA``, ``550 5.7.1`` means the sender
-       could not be authenticated (see `Sender authentication`_). Permanent,
-       and the sender is told.
-   * - ``554``
-     - A loop was detected and the message was dropped deliberately.
+     - The address does not exist or is not in our domain, or a restricted
+       address does not accept the null sender. After ``DATA``,
+       ``550 5.7.1`` means an SPF verified sender may not write to the address
+       (see `Sender authentication`_). Permanent, and the sender is told.
+   * - ``552``
+     - The message is too large for an address with several targets.
 
 A message that keeps coming back with ``451`` is the one case worth watching:
 the MTA will retry it until its queue lifetime expires, so check the ``lmtp``

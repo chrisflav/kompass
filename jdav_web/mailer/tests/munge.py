@@ -1,4 +1,5 @@
 from django.test import SimpleTestCase
+from mailer.munge import is_auto_submitted
 from mailer.munge import is_loop
 from mailer.munge import munge
 from mailer.munge import parse
@@ -64,6 +65,59 @@ class MungeTestCase(SimpleTestCase):
         message = self.munged(raw)
         self.assertIn("info@club.example", message["From"])
 
+    def test_display_name_with_special_characters_stays_one_address(self):
+        raw = RAW.replace(b'"Max Mustermann"', b'"Mustermann, Max <Vorstand>"')
+        message = self.munged(raw)
+        self.assertEqual(len(message["From"].addresses), 1)
+        self.assertEqual(message["From"].addresses[0].addr_spec, "info@club.example")
+        self.assertEqual(
+            message["From"].addresses[0].display_name, "Mustermann, Max <Vorstand> via Kompass"
+        )
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "max@outside.example")
+
+    def test_encoded_line_break_in_the_display_name_is_removed(self):
+        """Decoded, it used to make setting the header raise, and the MTA retried forever (L9)."""
+        raw = RAW.replace(b'"Max Mustermann"', b"=?utf-8?q?Max=0D=0ABcc=3A_x=40y?=")
+        message = self.munged(raw)
+        self.assertEqual(message["From"].addresses[0].display_name, "Max Bcc: x@y via Kompass")
+        self.assertNotIn("\n", message["X-Original-From"])
+        payload = serialize(message)
+        self.assertNotIn(b"\r\nBcc:", payload)
+
+    def test_undecodable_name_is_kept_as_it_came(self):
+        raw = RAW.replace(b'"Max Mustermann"', b"=?utf-8?q?Max=0A?= =?x-unknown?q?Muster?=")
+        message = self.munged(raw)
+        self.assertIn("info@club.example", message["From"])
+        self.assertEqual(message["From"].addresses[0].display_name, "Max Muster via Kompass")
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "max@outside.example")
+
+    def test_encoded_line_break_in_the_reply_to_is_removed(self):
+        raw = RAW.replace(
+            b"Subject:", b"Reply-To: =?utf-8?q?Team=0ABcc=3A_x?= <team@outside.example>\nSubject:"
+        )
+        message = self.munged(raw)
+        self.assertEqual(message["Reply-To"].addresses[0].display_name, "Team Bcc: x")
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "team@outside.example")
+        serialize(message)
+
+    def test_list_headers_are_only_set_for_lists(self):
+        self.assertIsNone(self.munged()["List-Id"])
+        message = self.munged(is_list=True)
+        self.assertEqual(message["List-Id"], "<info.club.example>")
+        self.assertEqual(message["List-Post"], "<mailto:info@club.example>")
+        self.assertEqual(message["Precedence"], "list")
+
+    def test_list_headers_of_another_list_are_replaced(self):
+        raw = RAW.replace(
+            b"Subject:",
+            b"List-Id: <other.example.org>\nList-Unsubscribe: <mailto:x@example.org>\n"
+            b"Precedence: bulk\nSubject:",
+        )
+        message = self.munged(raw, is_list=True)
+        self.assertEqual(message.get_all("List-Id"), ["<info.club.example>"])
+        self.assertIsNone(message["List-Unsubscribe"])
+        self.assertEqual(message.get_all("Precedence"), ["list"])
+
     def test_serialize_uses_crlf(self):
         self.assertIn(b"\r\n", serialize(self.munged()))
 
@@ -92,3 +146,16 @@ class LoopDetectionTestCase(SimpleTestCase):
 
     def test_clean_message_is_not_a_loop(self):
         self.assertFalse(is_loop(parse(RAW), "info@club.example")[0])
+
+
+class AutoSubmittedTestCase(SimpleTestCase):
+    def test_person_written_mail_is_not_automatic(self):
+        self.assertEqual(is_auto_submitted(parse(RAW)), (False, ""))
+        no = parse(RAW.replace(b"Subject:", b"Auto-Submitted: No\nSubject:"))
+        self.assertFalse(is_auto_submitted(no)[0])
+        first_class = parse(RAW.replace(b"Subject:", b"Precedence: first-class\nSubject:"))
+        self.assertFalse(is_auto_submitted(first_class)[0])
+
+    def test_auto_reply(self):
+        message = parse(RAW.replace(b"Subject:", b"Auto-Submitted: Auto-Replied\nSubject:"))
+        self.assertEqual(is_auto_submitted(message), (True, "Auto-Submitted: auto-replied"))
