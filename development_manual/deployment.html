@@ -471,9 +471,15 @@ disturbing what users are working in today. Point a second domain’s TLS proxy 
 <code class="docutils literal notranslate"><span class="pre">127.0.0.1:3001</span></code> and both are live side by side: the old interface on the main
 domain, the new one on the second.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">spa</span></code> container serves the frontend’s static files and proxies <code class="docutils literal notranslate"><span class="pre">/api/</span></code>,
-<code class="docutils literal notranslate"><span class="pre">/o/</span></code>, <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> and <code class="docutils literal notranslate"><span class="pre">/media/</span></code> through to Django, so everything runs on
-one origin. That is what keeps the setup simple — there is no CORS to configure
-and no cross-site cookie to get right.</p>
+<code class="docutils literal notranslate"><span class="pre">/o/</span></code>, <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> (or <code class="docutils literal notranslate"><span class="pre">/oidc/</span></code>) and <code class="docutils literal notranslate"><span class="pre">/media/</span></code> through to Django, so
+everything runs on one origin. That is what keeps the setup simple — there is no
+CORS to configure and no cross-site cookie to get right. The public pages Django
+still renders itself reach it there too: <code class="docutils literal notranslate"><span class="pre">/newsletter/unsubscribe</span></code>, which the
+<code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header of every mail points to, and the event submission
+form under <code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code>. Every other address is the frontend’s: the old
+links of the member self-service (<code class="docutils literal notranslate"><span class="pre">/members/...</span></code>, <code class="docutils literal notranslate"><span class="pre">/login/register</span></code>) and of
+the old administration are forwarded to their new pages, and the start page is
+the frontend’s public site.</p>
 <p>It proxies to <code class="docutils literal notranslate"><span class="pre">spa_master</span></code>, a <strong>second uwsgi</strong> running the same application
 image, not to the one serving the existing site. That separation is the point:
 a single visitor on the pilot opens several API requests per page, and sharing
@@ -496,9 +502,25 @@ matches the domain it is served from:</p>
 </span><span id="line-2">    <span class="o">--</span><span class="n">redirect</span><span class="o">-</span><span class="n">uri</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">neu</span><span class="o">.</span><span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span><span class="o">/</span><span class="n">callback</span>
 </span></code></pre></div>
 </div>
-<p>The command is idempotent — run it again to add another domain. If the
-frontend image was built with a different <code class="docutils literal notranslate"><span class="pre">VITE_OAUTH_CLIENT_ID</span></code>, pass the
-same value as <code class="docutils literal notranslate"><span class="pre">--client-id</span></code>.</p>
+<p>The command is idempotent — run it again to add another domain. It registers
+the client <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">frontend_client_id</span></code> names in <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>
+(<code class="docutils literal notranslate"><span class="pre">kompass-frontend-dev</span></code> unless set); if the frontend image was built with a
+different <code class="docutils literal notranslate"><span class="pre">VITE_OAUTH_CLIENT_ID</span></code>, set that setting to the same value.</p>
+<p>Instead of running it by hand, the <code class="docutils literal notranslate"><span class="pre">master</span></code> container can do it on every
+start: list the redirect URIs, separated by spaces, in
+<code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>. In <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> that goes into
+the shared <code class="docutils literal notranslate"><span class="pre">environment</span></code> list at the top (a service’s own <code class="docutils literal notranslate"><span class="pre">environment</span></code>
+would replace that list rather than add to it):</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nt">x-kompass</span><span class="p">:</span>
+</span><span id="line-2"><span class="w">    </span><span class="nl">&amp;kompass</span>
+</span><span id="line-3"><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+</span><span id="line-4"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">DJANGO_SETTINGS_MODULE=jdav_web.settings</span>
+</span><span id="line-5"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KOMPASS_CONFIG_DIR_PATH=/app/config/</span>
+</span><span id="line-6"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback</span>
+</span></code></pre></div>
+</div>
+<p>URIs are only ever added; one taken out of the list stays registered until it
+is removed from the application under <code class="docutils literal notranslate"><span class="pre">/o/applications/</span></code>.</p>
 </li>
 <li><p><strong>Let Django answer for the second domain.</strong> In <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="p">[</span><span class="n">django</span><span class="p">]</span>
