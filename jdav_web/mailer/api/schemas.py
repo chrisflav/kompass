@@ -247,6 +247,12 @@ class ReactivateIn(Schema):
     ids: list[int]
 
 
+class SuspendIn(Schema):
+    """The address to stop forwarding to."""
+
+    email: str
+
+
 class ReactivateOut(Schema):
     """How many delivery states were reactivated."""
 

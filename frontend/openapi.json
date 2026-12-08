@@ -7445,6 +7445,44 @@
         ]
       }
     },
+    "/api/mailer/delivery-states/suspend": {
+      "post": {
+        "operationId": "mailer_api_router_suspend_delivery_state",
+        "summary": "Suspend Delivery State",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailDeliveryStateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Stop forwarding to an address by hand, as the admin's forms could.\n\nSuspends the address's record, creating it if there is none yet (which\nalso takes ``mailer.add_maildeliverystate``). The bounce counters stay.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/mailer/delivery-states/{state_id}": {
       "delete": {
         "operationId": "mailer_api_router_delete_delivery_state",
@@ -22580,6 +22618,20 @@
           "ids"
         ],
         "title": "ReactivateIn",
+        "type": "object"
+      },
+      "SuspendIn": {
+        "description": "The address to stop forwarding to.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "SuspendIn",
         "type": "object"
       },
       "DeliveryAttemptOut": {

@@ -191,11 +191,10 @@ class MessageTestCase(BasicMailerTestCase):
         # Test submit method
         result = self.message.submit(sender=self.sender)
 
-        # Verify the message was not marked as sent
+        # Verify the message was not marked as sent, and says so (#662)
         self.message.refresh_from_db()
         self.assertFalse(self.message.sent)
-        # Note: The submit method always returns SENT when an exception occurs
-        self.assertEqual(result, SENT)
+        self.assertEqual(result, NOT_SENT)
 
     @mock.patch("mailer.models.send")
     def test_submit_without_sender(self, mock_send):
@@ -251,10 +250,10 @@ class MessageTestCase(BasicMailerTestCase):
         # Test submit method with sender but SEND_FROM_ASSOCIATION_EMAIL disabled
         result = self.message.submit(sender=self.sender)
 
-        # Verify the message was marked as sent
+        # Verify the message was marked as sent, and the partial result reported
         self.message.refresh_from_db()
         self.assertTrue(self.message.sent)
-        self.assertEqual(result, SENT)
+        self.assertEqual(result, PARTLY_SENT)
 
     @mock.patch("mailer.models.send")
     @mock.patch("django.conf.settings.SEND_FROM_ASSOCIATION_EMAIL", False)
@@ -306,6 +305,23 @@ class MessageTestCase(BasicMailerTestCase):
         # Attachment should be deleted
         with self.assertRaises(Attachment.DoesNotExist):
             attachment.refresh_from_db()
+
+    @mock.patch("mailer.models.send")
+    @mock.patch("os.remove")
+    def test_attachments_stay_with_a_message_that_was_not_sent(self, mock_os_remove, mock_send):
+        """It stays a draft and can be sent again, attachments included (#662)."""
+        mock_send.return_value = NOT_SENT
+        test_file = SimpleUploadedFile(
+            "test_file.pdf", b"file_content", content_type="application/pdf"
+        )
+        attachment = Attachment.objects.create(msg=self.message, f=test_file)
+
+        self.assertEqual(self.message.submit(), NOT_SENT)
+
+        mock_os_remove.assert_not_called()
+        attachment.refresh_from_db()
+        self.message.refresh_from_db()
+        self.assertFalse(self.message.sent)
 
     @mock.patch("mailer.models.send")
     def test_submit_with_association_email_enabled(self, mock_send):

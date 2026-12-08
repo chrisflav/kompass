@@ -305,11 +305,11 @@ class Message(CommonModel):
             )
             if success == SENT or success == PARTLY_SENT:
                 self.sent = True
-            for a in Attachment.objects.filter(msg__id=self.pk):
-                if a.f.name:
-                    os.remove(a.f.path)
-                a.delete()
-            success = SENT
+                # A message that was not sent stays a draft, attachments included.
+                for a in Attachment.objects.filter(msg__id=self.pk):
+                    if a.f.name:
+                        os.remove(a.f.path)
+                    a.delete()
         except Exception as e:
             logger.error(f"Caught exception while sending email: {e}")
             success = NOT_SENT
@@ -441,11 +441,13 @@ class DeliveryAttempt(models.Model):
 
     token = models.CharField(_("token"), max_length=32, unique=True)
     message_id = models.CharField(_("message id"), max_length=255, db_index=True)
-    address = models.CharField(_("local address"), max_length=254)
+    # Filtered on and listed (distinct) by the delivery log.
+    address = models.CharField(_("local address"), max_length=254, db_index=True)
     recipient = models.EmailField(_("recipient"), max_length=254)
     envelope_from = models.CharField(_("envelope sender"), max_length=254, blank=True)
     subject = models.CharField(_("subject"), max_length=255, blank=True)
-    created_at = models.DateTimeField(_("created"), auto_now_add=True)
+    # The delivery log is ordered by it, and old copies are pruned by it.
+    created_at = models.DateTimeField(_("created"), auto_now_add=True, db_index=True)
     sent_at = models.DateTimeField(_("sent"), null=True, blank=True)
     bounced_at = models.DateTimeField(_("bounced"), null=True, blank=True)
     bounce_status = models.CharField(_("bounce status"), max_length=32, blank=True)
