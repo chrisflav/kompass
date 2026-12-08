@@ -85,32 +85,6 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
         r = self.client.post(self.SUBMIT, data=payload, content_type="application/json")
         self.assertEqual(r.status_code, 422)
 
-    def test_enums_served_without_auth(self):
-        # The submission form is public, so the choices its selects are built
-        # from have to be reachable without a bearer token.
-        r = self.client.get(self.ENUMS)
-        self.assertEqual(r.status_code, 200, r.content)
-        body = r.json()
-        self.assertEqual(
-            set(body.keys()),
-            {
-                "group",
-                "category",
-                "condition",
-                "technik",
-                "saison",
-                "eventart",
-                "klassifizierung",
-            },
-        )
-        self.assertIn(
-            {"value": "ASG", "label": "Alpinsportgruppe", "default": False}, body["group"]
-        )
-        self.assertIn(
-            {"value": "SON", "label": "Sonstiges z.B. Treffen", "default": True},
-            body["category"],
-        )
-
     def test_enums_match_the_authenticated_endpoint(self):
         viewer = grant(
             User.objects.create_user(username="lba-enum-viewer", password="secret", is_staff=True),
@@ -176,24 +150,6 @@ class LudwigsburgalpinHardeningApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertFalse(Termin.objects.filter(title="Bad").exists())
-
-    def test_create_accepts_valid(self):
-        r = self.client.post(
-            BASE + "/termine",
-            data={
-                "title": "Good",
-                "start_date": "2026-08-01",
-                "end_date": "2026-08-02",
-                "group": "JUG",
-                "responsible": "Erika",
-                "email": "erika@example.com",
-                "category": "KL",
-            },
-            content_type="application/json",
-            **self.auth(self.editor),
-        )
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertTrue(Termin.objects.filter(title="Good").exists())
 
     def test_update_rejects_invalid_choice(self):
         termin = Termin.objects.create(

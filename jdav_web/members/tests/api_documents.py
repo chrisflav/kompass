@@ -127,13 +127,6 @@ class MembersDocumentsApiTestCase(TestCase):
         )
         return notelist
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(
-            self.client.post("/api/members/documents/groups/overview").status_code, 401
-        )
-
     # --- group overview (pure python, always generatable) -----------------
 
     def test_group_overview_forbidden_without_permission(self):

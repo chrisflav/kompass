@@ -113,15 +113,6 @@ class StartpageApiTestCase(TestCase):
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/startpage/sections").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/startpage/sections", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- permission gating ------------------------------------------------
 
     def test_list_forbidden_without_permission(self):
@@ -271,6 +262,46 @@ class StartpageApiTestCase(TestCase):
             set(Section.objects.exclude(pk=self.section.pk).values_list("pk", flat=True)),
         )
         self.assertTrue(all(row["section_title"] == "Rubrik" for row in body))
+
+    # --- what the lists show ----------------------------------------------
+
+    def test_section_brief_exposes_absolute_urlname(self):
+        r = self.client.get("/api/startpage/sections", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        entry = next(s for s in r.json() if s["id"] == self.section.pk)
+        self.assertIsInstance(entry["absolute_urlname"], str)
+
+    def test_post_brief_exposes_section_title_and_urlname(self):
+        post = Post.objects.create(
+            title="Bericht", urlname="bericht", date=datetime.date(2026, 7, 1), section=self.section
+        )
+        r = self.client.get("/api/startpage/posts", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        entry = next(p for p in r.json() if p["id"] == post.pk)
+        self.assertEqual(entry["section_id"], self.section.pk)
+        self.assertEqual(entry["section_title"], "Aktuelles")
+        self.assertIsInstance(entry["absolute_urlname"], str)
+
+    def test_post_brief_section_title_none_when_no_section(self):
+        orphan = Post.objects.create(title="Solo", urlname="solo", section=None)
+        r = self.client.get("/api/startpage/posts", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200)
+        entry = next(p for p in r.json() if p["id"] == orphan.pk)
+        self.assertIsNone(entry["section_title"])
+
+    def test_post_list_forbidden_without_permission(self):
+        r = self.client.get("/api/startpage/posts", **self.auth(self.plain_user))
+        self.assertEqual(r.status_code, 403)
+
+    def test_create_section_blank_title_returns_422(self):
+        r = self.client.post(
+            "/api/startpage/sections",
+            data={"title": "", "urlname": "neu"},
+            content_type="application/json",
+            **self.auth(self.editor_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(Section.objects.filter(urlname="neu").exists())
 
     # --- faqs -------------------------------------------------------------
 

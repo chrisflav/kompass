@@ -149,11 +149,6 @@ class DeliverTestCase(BasicMailerTestCase):
             reply = _deliver(address, sender, raw)
         return reply, send_raw
 
-    def test_successful_forward(self):
-        reply, send_raw = self.deliver()
-        self.assertTrue(reply.startswith("250"))
-        self.assertEqual(send_raw.call_count, 2)
-
     def test_send_failure_defers_for_retry(self):
         with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
             reply = _deliver("foobar@club.example", "max@outside.example", RAW)

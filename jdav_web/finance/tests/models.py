@@ -60,7 +60,10 @@ class NarrowedForm(HeidelbergRules):
         return [declaration for declaration in self.inputs(ctx) if declaration.key != "subsidy_to"]
 
 
-# Create your tests here.
+# The section's numbers are a ruleset version's parameters now, and a statement is
+# bound to the version that is active when it is created. So these are set for the
+# whole class, before `setUpTestData` imports them into a version.
+@override_settings(EXCURSION_ORG_FEE=20, LJP_TAX=0.2, LJP_CONTRIBUTION_PER_DAY=20)
 class StatementTestCase(TestCase):
     night_cost = 27
     kilometers_traveled = 512
@@ -75,14 +78,9 @@ class StatementTestCase(TestCase):
         # this setup about two seconds, 49 times over. Django gives every test
         # its own copy of the objects assigned to `cls` here and rolls the
         # database back after each one.
-        # The section's numbers are a ruleset version's parameters now, and a
-        # statement is bound to the version that is active when it is created.
-        # So these are set first and imported into a version, once, before any
-        # statement exists — otherwise every figure below would be read from
-        # the version the migration imported, with the stock numbers.
-        settings.EXCURSION_ORG_FEE = 20
-        settings.LJP_TAX = 0.2
-        settings.LJP_CONTRIBUTION_PER_DAY = 20
+        # Imported into a version once, before any statement exists: otherwise
+        # every figure below would be read from the version the migration
+        # imported, with the stock numbers.
         import_from_directory(reference_directory())
 
         cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)

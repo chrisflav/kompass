@@ -1,4 +1,3 @@
-import tempfile
 from datetime import date
 from datetime import timedelta
 from unittest.mock import patch
@@ -33,11 +32,14 @@ from .services import Line
 from .tasks import send_material_notices
 from .testing import MaterialFixture
 
-TODAY = timezone.localdate()
+
+def today():
+    """Today, read when the test runs: a date taken at import goes stale for a run past midnight."""
+    return timezone.localdate()
 
 
 def days(n):
-    return TODAY + timedelta(days=n)
+    return today() + timedelta(days=n)
 
 
 class ModelTestCase(MaterialFixture, TestCase):
@@ -59,7 +61,7 @@ class ModelTestCase(MaterialFixture, TestCase):
         self.assertEqual(str(inspection), "2026-01-02 ok")
         reservation = Reservation(borrower=self.alice, start=date(2026, 1, 1), end=date(2026, 1, 2))
         self.assertEqual(str(reservation), "Alice Test 2026-01-01–2026-01-02")
-        loan = Loan(borrower=self.alice, due=TODAY)
+        loan = Loan(borrower=self.alice, due=today())
         self.assertIn("Alice Test", str(loan))
 
     def test_clean_requires_psa_fields(self):
@@ -317,7 +319,7 @@ class LendingTestCase(MaterialFixture, TestCase):
         self.setUpMaterial()
 
     def test_take_for_good(self):
-        reservation = services.reserve(self.alice, TODAY, days(1), [Line(self.sling_type, 1)])
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 1)])
         self.assertIsNone(
             services.lend(
                 self.alice, [self.slings[1]], self.alice, reservation=reservation, permanent=True
@@ -376,7 +378,7 @@ class LendingTestCase(MaterialFixture, TestCase):
         self.assertIn("still lent to Alice Test", context.exception.messages[0])
 
     def test_pickup_swaps_in_the_pieces_taken(self):
-        reservation = services.reserve(self.alice, TODAY, days(2), [Line(self.sling_type, 2)])
+        reservation = services.reserve(self.alice, today(), days(2), [Line(self.sling_type, 2)])
         allocated = set(reservation.parts.values_list("pk", flat=True))
         taken = [p for p in self.slings if p.pk not in allocated][0]
         loan = services.lend(self.alice, [taken], self.alice, reservation=reservation)
@@ -388,7 +390,7 @@ class LendingTestCase(MaterialFixture, TestCase):
             services.lend(self.alice, [self.slings[0]], self.alice, reservation=reservation)
 
     def test_pickup_keeps_pieces_that_were_allocated(self):
-        reservation = services.reserve(self.alice, TODAY, days(2), [Line(self.sling_type, 1)])
+        reservation = services.reserve(self.alice, today(), days(2), [Line(self.sling_type, 1)])
         piece = reservation.parts.get()
         services.lend(self.alice, [piece], self.alice, reservation=reservation)
         self.assertEqual(reservation.parts.get(), piece)
@@ -521,7 +523,6 @@ class InspectionTestCase(MaterialFixture, TestCase):
     def setUp(self):
         self.setUpMaterial()
 
-    @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
     def test_ok_clears_a_flag(self):
         self.harness.status = Part.INSPECTION_DUE
         self.harness.save()
@@ -544,7 +545,7 @@ class InspectionTestCase(MaterialFixture, TestCase):
         services.inspect(self.harness, Inspection.RETIRED, self.bob)
         piece.refresh_from_db()
         self.assertEqual(piece.status, Part.RETIRED)
-        self.assertEqual(piece.retired_on, TODAY)
+        self.assertEqual(piece.retired_on, today())
         self.assertEqual(piece.custody.first().kind, CustodyEvent.RETIRE)
         self.assertNotEqual(moved.parts.get(), piece)
         self.assertFalse(dropped.parts.exists())
@@ -650,7 +651,7 @@ class NoticeTestCase(MaterialFixture, TestCase):
         self.assertFalse(services.holder_notice_due(1, []))
 
     def test_unanswered_requests_are_declined(self):
-        reservation = services.reserve(self.alice, TODAY, days(2), [Line(self.crampon_type, 1)])
+        reservation = services.reserve(self.alice, today(), days(2), [Line(self.crampon_type, 1)])
         mail.outbox = []
         # The leaders have until the first day is over.
         self.assertEqual(services.send_notices()["declined"], 0)
@@ -665,13 +666,13 @@ class NoticeTestCase(MaterialFixture, TestCase):
     def test_holders_are_asked_and_borrowers_reminded(self):
         reservation = services.reserve(self.alice, days(7), days(9), [Line(self.sling_type, 4)])
         mail.outbox = []
-        counts = services.send_notices(TODAY)
+        counts = services.send_notices(today())
         self.assertEqual(counts["holders"], 2)
         self.assertEqual(
             sorted(m.to[0] for m in mail.outbox), ["bob@example.com", "carol@example.com"]
         )
         # Twice on the same day sends nothing new.
-        self.assertEqual(services.send_notices(TODAY)["holders"], 0)
+        self.assertEqual(services.send_notices(today())["holders"], 0)
         # Nothing on a day that is not a notice day.
         self.assertEqual(services.send_notices(days(1))["holders"], 0)
         counts = services.send_notices(days(6))
@@ -682,9 +683,9 @@ class NoticeTestCase(MaterialFixture, TestCase):
     def test_return_reminders(self):
         services.lend(self.alice, [self.slings[0]], self.alice, due=days(1))
         mail.outbox = []
-        self.assertEqual(services.send_notices(TODAY)["returns"], 1)
+        self.assertEqual(services.send_notices(today())["returns"], 1)
         self.assertIn("due tomorrow", mail.outbox[0].subject)
-        self.assertEqual(services.send_notices(TODAY)["returns"], 0)
+        self.assertEqual(services.send_notices(today())["returns"], 0)
         self.assertEqual(services.send_notices(days(3))["returns"], 1)
         self.assertIn("overdue", mail.outbox[-1].subject)
 
@@ -720,8 +721,8 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         services.transfer([self.harness], self.carol, member=self.bob)
         mail.outbox = []
 
-    def remind(self, today=TODAY):
-        return services.send_inspection_reminders(today)
+    def remind(self, on=None):
+        return services.send_inspection_reminders(on or today())
 
     @override_settings(FRONTEND_BASE_URL="https://app.example.com")
     def test_holder_is_asked_to_hand_in(self):
@@ -742,7 +743,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         # Material that is no PSA is no business of this mail.
         self.assertNotIn(str(self.slings[2]), message.body)
         self.harness.refresh_from_db()
-        self.assertEqual(self.harness.inspection_reminder_sent, TODAY)
+        self.assertEqual(self.harness.inspection_reminder_sent, today())
 
     def test_without_contacts_or_locations(self):
         self.carol.user.user_permissions.clear()
@@ -766,7 +767,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         rope_type = ProductType.objects.create(
             name="Seil", is_psa=True, inspection_interval_days=100
         )
-        rope = self.make_part(rope_type, psa_id="S1", manufactured_on=TODAY - timedelta(days=80))
+        rope = self.make_part(rope_type, psa_id="S1", manufactured_on=today() - timedelta(days=80))
         services.transfer([rope], self.carol, member=self.bob)
         self.remind()
         self.assertEqual(len(mail.outbox), 1)
@@ -835,7 +836,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         # Lending to the member who has the piece already is no change of hands.
         services.lend(self.bob, [self.harness], self.carol, due=days(5), desk=True)
         self.harness.refresh_from_db()
-        self.assertEqual(self.harness.inspection_reminder_sent, TODAY)
+        self.assertEqual(self.harness.inspection_reminder_sent, today())
 
     def test_pieces_at_a_location_or_retired(self):
         services.transfer([self.harness], self.carol, location=self.cupboard)
@@ -868,7 +869,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
         self.assertEqual(self.remind(), 0)
 
     def test_daily_run(self):
-        self.assertEqual(services.send_notices(TODAY)["inspections"], 1)
+        self.assertEqual(services.send_notices(today())["inspections"], 1)
 
 
 class ReservedPartTestCase(MaterialFixture, TestCase):
@@ -935,7 +936,7 @@ class SizeTestCase(MaterialFixture, TestCase):
 
     def test_lend_and_return(self):
         reservation = services.reserve(
-            self.alice, TODAY, days(1), [Line(size=self.size1, quantity=2)]
+            self.alice, today(), days(1), [Line(size=self.size1, quantity=2)]
         )
         loan = services.lend(
             self.alice,
@@ -947,12 +948,12 @@ class SizeTestCase(MaterialFixture, TestCase):
         lent = loan.lent_sizes.get()
         self.assertEqual((lent.size, lent.quantity), (self.size1, 2))
         self.assertTrue(loan.is_open)
-        entry = services.availability([self.friends_type], TODAY, days(1))[self.friends_type.pk]
+        entry = services.availability([self.friends_type], today(), days(1))[self.friends_type.pk]
         self.assertEqual(entry["sizes"][self.size1.pk], 0)
         with self.assertRaisesMessage(Conflict, "Only 0 of Friends 1 are free in this period."):
-            services.lend(self.bob, [], self.bob, due=TODAY, sizes=[(self.size1, 1)])
+            services.lend(self.bob, [], self.bob, due=today(), sizes=[(self.size1, 1)])
         with self.assertRaisesMessage(ValidationError, "Nothing was selected."):
-            services.lend(self.bob, [], self.bob, due=TODAY, sizes=[(self.size1, 0)])
+            services.lend(self.bob, [], self.bob, due=today(), sizes=[(self.size1, 0)])
         self.assertEqual(services.return_sizes([(lent, 1)]), [lent])
         self.assertEqual((lent.returned, lent.outstanding, lent.returned_at), (1, 1, None))
         services.return_sizes([(lent, 5)])
@@ -1072,7 +1073,7 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
         services.lend(self.alice, [self.crampons[1]], self.bob, due=days(1), desk=True)
 
     def approved(self, lines):
-        reservation = services.reserve(self.alice, TODAY, days(2), lines)
+        reservation = services.reserve(self.alice, today(), days(2), lines)
         self.assertEqual(reservation.status, Reservation.REQUESTED)
         services.decide(reservation, self.hochtour, True, self.carol)
         reservation.refresh_from_db()
@@ -1112,7 +1113,7 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
         self.assertEqual(set(reservation.parts.all()), {section, picked})
 
     def test_a_stale_reservation_is_read_again(self):
-        reservation = services.reserve(self.alice, TODAY, days(1), [Line(self.sling_type, 1)])
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 1)])
         stale = Reservation.objects.get(pk=reservation.pk)
         services.lend(
             self.alice, list(reservation.parts.all()), self.alice, reservation=reservation
@@ -1152,7 +1153,7 @@ class OverdueTestCase(MaterialFixture, TestCase):
         self.setUpSizes()
 
     def test_overdue_sizes_stay_taken(self):
-        loan = services.lend(self.alice, [], self.alice, due=TODAY, sizes=[(self.size1, 2)])
+        loan = services.lend(self.alice, [], self.alice, due=today(), sizes=[(self.size1, 2)])
         Loan.objects.filter(pk=loan.pk).update(due=days(-2))
         with self.assertRaisesMessage(Conflict, "Only 0 of Friends 1 are free in this period."):
             services.lend(self.bob, [], self.bob, due=days(1), sizes=[(self.size1, 1)])
@@ -1165,7 +1166,7 @@ class OverdueTestCase(MaterialFixture, TestCase):
         self.assertEqual(entry["sizes"][self.size1.pk], 2)
 
     def test_overdue_pieces_stay_blocked(self):
-        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=TODAY)
+        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=today())
         Loan.objects.filter(pk=loan.pk).update(due=days(-2))
         self.assertIn(self.slings[0].pk, services.blocked_part_ids(days(5), days(6)))
         with self.assertRaisesMessage(Conflict, "already booked"):
@@ -1192,10 +1193,10 @@ class PassingOnTestCase(MaterialFixture, TestCase):
         self.assertFalse(self.slings[1].loan_lines.exists())
 
     def test_an_overdue_loan_is_due_today(self):
-        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=TODAY)
+        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=today())
         Loan.objects.filter(pk=loan.pk).update(due=days(-1))
         services.hand_over([self.slings[0]], self.alice, member=self.bob, keep_loans=True)
-        self.assertEqual(Loan.objects.get(borrower=self.bob).due, TODAY)
+        self.assertEqual(Loan.objects.get(borrower=self.bob).due, today())
 
     def test_a_place_takes_it_back(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=days(3))
@@ -1265,7 +1266,7 @@ class DeletedBorrowerTestCase(MaterialFixture, TestCase):
         self.assertTrue(loan.is_open)
         self.assertEqual(loan.borrower_name, "a deleted member")
         self.assertIn("a deleted member", str(loan))
-        self.assertIn(self.slings[0].pk, services.blocked_part_ids(TODAY, days(1)))
+        self.assertIn(self.slings[0].pk, services.blocked_part_ids(today(), days(1)))
         with self.assertRaisesMessage(Conflict, "still lent to a deleted member"):
             services.lend(self.bob, [self.slings[0]], self.bob, due=days(1))
         mail.outbox = []

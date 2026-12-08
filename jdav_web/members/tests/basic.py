@@ -7,7 +7,6 @@ import tempfile
 from http import HTTPStatus
 from io import BytesIO
 from unittest import mock
-from unittest import skip
 
 from contrib.testing import jpeg_upload
 from contrib.testing import pdf_upload
@@ -60,7 +59,6 @@ from members.admin import StatementOnListInline
 from members.excel import generate_ljp_vbk
 from members.models import ActivityCategory
 from members.models import AUSBILDUNGS_TOUR
-from members.models import confirm_mail_by_key
 from members.models import DIVERSE
 from members.models import EmergencyContact
 from members.models import FAHRGEMEINSCHAFT_ANREISE
@@ -489,8 +487,16 @@ class MemberTestCase(BasicMemberTestCase):
         self.assertIsNone(self.lisa.send_upload_registration_form_link())
 
     def test_demote_to_waiter(self):
-        self.lisa.waitinglist_application_date = timezone.now()
+        applied = timezone.now() - timezone.timedelta(days=30)
+        self.lisa.waitinglist_application_date = applied
+        pk = self.lisa.pk
         self.lisa.demote_to_waiter()
+        self.assertFalse(Member.objects.filter(pk=pk).exists())
+        waiter = MemberWaitingList.objects.get(prename="Lisa", lastname="Keks")
+        self.assertEqual(waiter.email, settings.TEST_MAIL)
+        self.assertEqual(waiter.birth_date, self.lisa.birth_date)
+        # A member who came from the waiting list keeps their original application date.
+        self.assertEqual(waiter.application_date, applied)
 
     def test_filter_queryset_by_permissions_message(self):
         """Test filtering of Message objects via filter_queryset_by_permissions"""
@@ -2233,50 +2239,6 @@ class FreizeitAdminTestCase(AdminTestCase, PDFActionMixin):
         response = c.get(url)
         self.assertEqual(response.status_code, 200, "Response code is not 200.")
 
-    @skip("The filtering is currently (intentionally) disabled.")
-    def test_add_queryset_filter(self):  # pragma: no cover
-        """Test if queryset on `jugendleiter` field is properly filtered by permissions."""
-        u = User.objects.get(username="standard")
-        c = self._login("standard")
-
-        url = reverse("admin:members_freizeit_add")
-
-        request = self.factory.get(url)
-        request.user = u
-
-        field = Freizeit._meta.get_field("jugendleiter")
-        queryset = self.admin.formfield_for_manytomany(field, request).queryset
-        self.assertQuerySetEqual(
-            queryset,
-            u.member.filter_queryset_by_permissions(model=Member),
-            msg="Field queryset does not match filtered queryset from models.",
-            ordered=False,
-        )
-
-        u.member.user = None
-        queryset = self.admin.formfield_for_manytomany(field, request).queryset
-        self.assertQuerySetEqual(queryset, Member.objects.none())
-
-        c = self._login("materialwarden")
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200.")
-
-        u = User.objects.get(username="materialwarden")
-
-        request.user = u
-        field = Freizeit._meta.get_field("jugendleiter")
-        queryset = self.admin.formfield_for_manytomany(field, request).queryset
-        # material warden can list everyone
-        self.assertQuerySetEqual(
-            queryset,
-            Member.objects.all(),
-            msg="Field queryset does not match all members.",
-            ordered=False,
-        )
-
-        queryset = self.admin.formfield_for_manytomany(field, None).queryset
-        self.assertQuerySetEqual(queryset, Member.objects.none())
-
     @mock.patch("members.pdf.render_tex")
     def test_seminar_report_post(self, mocked_fun):
         c = self._login("standard")
@@ -3054,34 +3016,17 @@ class MailConfirmationTestCase(BasicMemberTestCase):
             self.father.confirmed_mail, msg="After confirming by key, the mail should be confirmed."
         )
 
-    @skip("Currently, emergency contact email addresses are not required to be confirmed.")
-    def test_emergency_contact_confirmation(self):  # pragma: no cover
-        # request mail confirmation of fritz, should also ask for confirmation of father
-        requested_confirmation = self.fritz.request_mail_confirmation()
-        self.assertTrue(
-            requested_confirmation,
-            msg="Requesting mail confirmation should return true, if rerequest is false.",
+    def test_emergency_contacts_are_not_asked_to_confirm(self):
+        # Emergency contact addresses are not required to be confirmed: asking a
+        # member to confirm theirs leaves the contacts alone.
+        mail.outbox = []
+        self.assertTrue(self.fritz.request_mail_confirmation())
+        self.father.refresh_from_db()
+        self.assertEqual(self.father.confirm_mail_key, "")
+        self.assertEqual(
+            {tuple(message.to) for message in mail.outbox},
+            {(address,) for address in (self.fritz.email, self.fritz.alternative_email) if address},
         )
-
-        for em in self.fritz.emergencycontact_set.all():
-            # emergency contact mail should not be confirmed
-            self.assertFalse(
-                em.confirmed_mail, msg="Mail should not be confirmed after requesting confirmation."
-            )
-            key = em.confirm_mail_key
-            self.assertFalse(
-                key == "",
-                msg="Mail confirmation key should not be blank after requesting confirmation.",
-            )
-
-            # now confirm mail by using the generated key
-            confirm_mail_by_key(key)
-
-        for em in self.fritz.emergencycontact_set.all():
-            self.assertTrue(
-                em.confirmed_mail,
-                msg="Mail of every emergency contact should be confirmed after manually confirming.",
-            )
 
     def test_request_mail_confirmation_skips_empty_email(self):
         """Ensure request_mail_confirmation continues when email field is empty."""
@@ -3533,7 +3478,13 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
         self.assertIsNone(self.invitation.confirmed_at)
 
     def test_notify_left_waitinglist(self):
+        mail.outbox = []
         self.invitation.notify_left_waitinglist()
+        # One mail to the inviter and one to each youth leader of the group.
+        self.assertEqual(len(mail.outbox), 1 + self.alp.leiters.count())
+        for message in mail.outbox:
+            self.assertIn(str(self.waiter), message.subject)
+            self.assertEqual(message.to, [settings.TEST_MAIL])
 
 
 class MemberWaitingListTestCase(BasicMemberTestCase):

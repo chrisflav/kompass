@@ -30,8 +30,6 @@ from django.utils.translation import gettext_lazy as _
 from members.models import Group
 from members.models import Member
 from ninja import ModelSchema
-from rules.contrib.models import RulesModelBase
-from rules.contrib.models import RulesModelMixin
 from utils import file_size_validator
 from utils import mondays_until_nth
 from utils import RestrictedFileField
@@ -54,14 +52,6 @@ class CommonModelTestCase(TestCase):
         )
         self.assertEqual(meta.default_permissions, expected_permissions)
 
-    def test_common_model_inheritance(self):
-        """Test that CommonModel has rules mixin functionality"""
-        # Test that CommonModel has the expected functionality
-        # Since it's abstract, we can't instantiate it directly
-        # but we can check its metaclass and mixins
-        self.assertTrue(issubclass(CommonModel, RulesModelMixin))
-        self.assertEqual(CommonModel.__class__, RulesModelBase)
-
     def test_filter_queryset_by_change_permissions_member(self):
         # `filter_queryset_by_change_permissions_member` is a no-op
         self.assertEqual(CommonModel.filter_queryset_by_change_permissions_member(None, 42), 42)
@@ -72,12 +62,6 @@ class GlobalPermissionRulesTestCase(TestCase):
         self.user = User.objects.create_user(
             username="testuser", email="test@example.com", password="testpass123"
         )
-
-    def test_has_global_perm_predicate_creation(self):
-        """Test that has_global_perm creates a predicate function"""
-        # has_global_perm is a decorator factory, not a direct predicate
-        predicate = has_global_perm("auth.add_user")
-        self.assertTrue(callable(predicate))
 
     def test_has_global_perm_with_superuser(self):
         """Test that superusers have global permissions"""

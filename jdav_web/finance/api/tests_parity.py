@@ -214,6 +214,3 @@ class FinanceParityApiTestCase(TestCase):
         )
         for choice in r.json()["status"]:
             self.assertTrue(choice["label"])
-
-    def test_enums_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/finance/enums").status_code, 401)

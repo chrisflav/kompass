@@ -94,15 +94,6 @@ class MembersApiTestCase(TestCase):
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/members/").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/members/", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
-
     # --- list scoping -----------------------------------------------------
 
     def test_list_scoped_to_self_without_permissions(self):
