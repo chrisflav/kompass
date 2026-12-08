@@ -22,6 +22,7 @@ from .youth_leader_group import *
 from .test_csv import *
 from .tex_injection import *
 from .api_youth_leaders import *
+from .spreadsheet_formulas import *
 from .api_selection import *
 from .api_klettertreff_overview import *
 from .api_validation import *

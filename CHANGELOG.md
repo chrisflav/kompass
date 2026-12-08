@@ -102,6 +102,11 @@ work. Numbers in parentheses are pull requests on
   creates the periodic task `logindata: clear expired tokens`.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
   5.2.20 (LTS, supported until April 2028).
+- The Excel exports (Termine overview, group overview, LJP V-BK form) store user-supplied text
+  as text. Before, a value starting with `=`, such as the title of an anonymously proposed
+  Termin, became a formula that ran when staff opened the file and could send other rows to a
+  foreign server. Values appear unchanged; web addresses in the Termine overview are no longer
+  clickable links.
 - Uploaded files are checked per object (M6). Registration forms, extra documents, training
   certificates, receipts and mail attachments are served only to those who may see the member,
   statement or message they belong to, not to every staff account; others get `404`. Member

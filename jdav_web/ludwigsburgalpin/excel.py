@@ -11,12 +11,13 @@ import xlsxwriter
 from contrib.media import media_path
 from contrib.media import new_render_dir
 from contrib.media import serve_and_discard
+from contrib.spreadsheet import XLSXWRITER_OPTIONS
 
 
 def generate_termin_overview(queryset):
     """Write ``queryset`` into the programme workbook and serve it."""
     filename = os.path.join(new_render_dir(), "termine.xlsx")
-    workbook = xlsxwriter.Workbook(media_path(filename))
+    workbook = xlsxwriter.Workbook(media_path(filename), XLSXWRITER_OPTIONS)
     bold = workbook.add_format({"bold": True})
     worksheet = workbook.add_worksheet()
     worksheet.write(0, 0, "Titel", bold)
