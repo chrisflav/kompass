@@ -6,10 +6,12 @@ import re
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
+from urllib.parse import quote
 
 import django
 from contrib.testing import html_upload
@@ -18,31 +20,50 @@ from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
+from django.http import Http404
 from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
 from django.urls import get_resolver
 from django.urls import LocalePrefixPattern
+from django.urls import resolve
 from django.urls import reverse
 from django.utils import timezone
+from finance.models import Bill
+from finance.models import Statement
+from mailer.models import Attachment
+from mailer.models import Message
+from members.models import DIVERSE
+from members.models import Group
+from members.models import Member
+from members.models import MemberDocument
+from members.models import MemberTraining
+from members.models import PermissionMember
+from members.models import TrainingCategory
 from oauth2_provider.models import get_application_model
 from oauth2_provider.models import get_grant_model
 from startpage.models import Link
+from startpage.models import MemberOnPost
+from startpage.models import Post
+from startpage.models import Section
 
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
 from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
+from jdav_web.settings import as_int
 from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
 from jdav_web.views import custom_admin_view
 from jdav_web.views import custom_app_index
+from jdav_web.views import media_access
 from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
 from jdav_web.views import media_protected
 from jdav_web.views import media_unprotected
@@ -127,21 +148,83 @@ class AsBoolTestCase(TestCase):
             self.assertIs(as_bool(value), False, value)
 
 
+class AsIntTestCase(TestCase):
+    def test_numbers_are_read(self):
+        self.assertEqual(as_int(3600, "n"), 3600)
+        self.assertEqual(as_int(0, "n"), 0)
+        self.assertEqual(as_int(" 3600 ", "n"), 3600)
+
+    def test_other_values_are_refused(self):
+        for value in (True, -1, 1.5, "1y", "", "-5", None, [1]):
+            with self.subTest(value=value):
+                with self.assertRaisesMessage(ImproperlyConfigured, "`n` must be a whole number"):
+                    as_int(value, "`n`")
+
+
 class CheckDeploymentTestCase(TestCase):
-    KEY = "a-random-key-of-the-deployment-itself"
+    KEY = "a-random-key-of-the-deployment-itself-long-enough-for-django"
 
     def test_a_proper_deployment_starts(self):
         check_deployment(True, False, self.KEY)
+
+    def test_a_proper_instance_without_deployed_starts(self):
+        check_deployment(False, False, self.KEY)
 
     def test_debug_mode_is_refused(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
             check_deployment(True, True, self.KEY)
 
     def test_placeholder_keys_are_refused(self):
-        for key in [*PLACEHOLDER_SECRET_KEYS, "django-insecure-abc"]:
+        for deployed in (True, False):
+            for key in [
+                *PLACEHOLDER_SECRET_KEYS,
+                "django-insecure-abc",
+                "django-insecure-" + "x" * 50,
+            ]:
+                with self.subTest(deployed=deployed, key=key):
+                    with self.assertRaisesMessage(
+                        ImproperlyConfigured, "`secret_key` must be set to a random value"
+                    ):
+                        check_deployment(deployed, False, key)
+
+    def test_the_docs_example_is_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "`secret_key` must be set"):
+            check_deployment(False, False, "...")
+
+    def test_without_deployed_the_message_names_debug(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured, "[django] debug = false, but `secret_key` must be set"
+        ):
+            check_deployment(False, False, "secret")
+
+    def test_short_keys_are_refused(self):
+        for deployed in (True, False):
+            with self.subTest(deployed=deployed):
+                with self.assertRaisesMessage(
+                    ImproperlyConfigured, "`secret_key` must be at least 50 characters long"
+                ):
+                    check_deployment(deployed, False, self.KEY[:49])
+
+    def test_a_key_of_50_characters_is_enough(self):
+        check_deployment(False, False, self.KEY[:50])
+
+    def test_keys_of_few_characters_are_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "at least 5 different ones"):
+            check_deployment(False, False, "abcd" * 20)
+        check_deployment(False, False, "abcde" * 20)
+
+    def test_keys_that_are_not_strings_are_refused(self):
+        for key in (12345, None, ["a" * 50], 1.5):
             with self.subTest(key=key):
-                with self.assertRaisesMessage(ImproperlyConfigured, "`secret_key`"):
-                    check_deployment(True, False, key)
+                with self.assertRaisesMessage(
+                    ImproperlyConfigured,
+                    f"`secret_key` must be a string, not {type(key).__name__}",
+                ):
+                    check_deployment(False, False, key)
+
+    def test_the_message_says_how_to_generate_a_key(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "secrets.token_urlsafe(50)"):
+            check_deployment(False, False, "secret")
 
     def test_both_problems_are_reported(self):
         with self.assertRaisesMessage(
@@ -152,6 +235,21 @@ class CheckDeploymentTestCase(TestCase):
 
     def test_development_is_not_checked(self):
         check_deployment(False, True, "secret")
+
+    def test_translation_commands_are_not_checked(self):
+        for command in ("compilemessages", "makemessages"):
+            with self.subTest(command=command):
+                check_deployment(False, False, "secret", command=command)
+
+    def test_other_commands_are_checked(self):
+        for command in ("runserver", "migrate", "shell", "run_lmtp", "-A", None):
+            with self.subTest(command=command):
+                with self.assertRaises(ImproperlyConfigured):
+                    check_deployment(False, False, "secret", command=command)
+
+    def test_a_deployment_in_debug_mode_is_refused_for_every_command(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
+            check_deployment(True, True, self.KEY, command="compilemessages")
 
 
 class DeployedSettingsTestCase(TestCase):
@@ -167,9 +265,12 @@ class DeployedSettingsTestCase(TestCase):
         "USE_X_FORWARDED_HOST",
     ]
 
-    def load(self, toml):
+    KEY = CheckDeploymentTestCase.KEY
+
+    def load(self, toml, *args):
+        """Load the settings from `toml`, with `args` as the command line arguments."""
         with tempfile.TemporaryDirectory() as config_dir:
-            Path(config_dir, "settings.toml").write_text(toml)
+            Path(config_dir, "settings.toml").write_text(toml.replace("{KEY}", self.KEY))
             env = {
                 **os.environ,
                 "KOMPASS_CONFIG_DIR_PATH": config_dir,
@@ -181,20 +282,20 @@ class DeployedSettingsTestCase(TestCase):
                 f"print(json.dumps({{n: getattr(s, n) for n in {self.NAMES!r}}}))"
             )
             return subprocess.run(
-                [sys.executable, "-c", script],
+                [sys.executable, "-c", script, *args],
                 cwd=settings.BASE_DIR,
                 env=env,
                 capture_output=True,
                 text=True,
             )
 
-    def loaded(self, toml):
-        result = self.load(toml)
+    def loaded(self, toml, *args):
+        result = self.load(toml, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
     def test_defaults_are_not_debug_and_trust_no_host(self):
-        loaded = self.loaded("")
+        loaded = self.loaded("[django]\nsecret_key = '{KEY}'\n")
         self.assertIs(loaded["DEBUG"], False)
         self.assertEqual(loaded["ALLOWED_HOSTS"], [])
         self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
@@ -203,8 +304,7 @@ class DeployedSettingsTestCase(TestCase):
 
     def test_a_deployment_is_hardened(self):
         loaded = self.loaded(
-            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
-            "allowed_hosts = ['jdav-town.de']\n"
+            "[django]\ndeployed = true\nsecret_key = '{KEY}'\nallowed_hosts = ['jdav-town.de']\n"
         )
         self.assertIs(loaded["DEBUG"], False)
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], True)
@@ -215,7 +315,7 @@ class DeployedSettingsTestCase(TestCase):
 
     def test_the_hardening_can_be_configured(self):
         loaded = self.loaded(
-            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
+            "[django]\ndeployed = true\nsecret_key = '{KEY}'\n"
             "secure_cookies = false\nhsts_seconds = 3600\nhsts_include_subdomains = true\n"
             "use_x_forwarded_host = true\n"
         )
@@ -231,6 +331,47 @@ class DeployedSettingsTestCase(TestCase):
         result = self.load(example.read_text())
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("`secret_key` must be set", result.stderr)
+
+    def test_no_configuration_does_not_start(self):
+        """Without a configuration, debug is off and the secret key is `secret`."""
+        result = self.load("")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[django] debug = false, but `secret_key` must be set", result.stderr)
+
+    def test_debug_off_without_deployed_needs_a_key_of_its_own(self):
+        for toml in (
+            "[django]\ndebug = false\n",
+            "[django]\ndeployed = false\nsecret_key = 'secret'\n",
+            "[django]\nsecret_key = '...'\n",
+            "[django]\nsecret_key = 'short-but-not-a-placeholder'\n",
+            "[django]\nsecret_key = 12345\n",
+        ):
+            with self.subTest(toml=toml):
+                result = self.load(toml)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ImproperlyConfigured", result.stderr)
+                self.assertIn("[django] debug = false, but `secret_key` must be", result.stderr)
+
+    def test_a_secret_key_of_its_own_starts_without_deployed(self):
+        loaded = self.loaded("[django]\ndeployed = false\nsecret_key = '{KEY}'\n")
+        self.assertIs(loaded["DEBUG"], False)
+
+    def test_translation_commands_run_without_configuration(self):
+        """The docker image compiles its catalogues before it has a configuration."""
+        for command in ("compilemessages", "makemessages"):
+            with self.subTest(command=command):
+                self.loaded("", command)
+        result = self.load("", "runserver")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_hsts_seconds_is_read_as_a_number(self):
+        loaded = self.loaded("[django]\nsecret_key = '{KEY}'\nhsts_seconds = '3600'\n")
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 3600)
+
+    def test_hsts_seconds_that_is_not_a_number_does_not_start(self):
+        result = self.load("[django]\nsecret_key = '{KEY}'\nhsts_seconds = '1y'\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[django] hsts_seconds must be a whole number", result.stderr)
 
     def test_a_deployment_in_debug_mode_does_not_start(self):
         result = self.load("[django]\ndeployed = true\ndebug = true\nsecret_key = 'k'\n")
@@ -797,3 +938,241 @@ class FrontendAuthorizationNeedsKompassAccessTestCase(TestCase):
         res = self.client.get(reverse("oauth2_provider:authorize"), self.params())
         self.assertEqual(res.status_code, 302)
         self.assertIn(settings.LOGIN_URL, res["Location"])
+
+
+@override_settings(DEBUG=False)
+class MediaAccessTestCase(TestCase):
+    """Uploaded personal data is served to whoever may view its object, not to all staff."""
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.category = TrainingCategory.objects.create(name="Kurs", permission_needed=False)
+        # The owner of every file below; staff, like every youth leader.
+        self.owner_user = User.objects.create_user("owner", password="pw", is_staff=True)
+        self.owner = self._member("Olga", user=self.owner_user)
+        # A youth leader of another group: staff, but nothing to do with the owner.
+        self.other_user = User.objects.create_user("other", password="pw", is_staff=True)
+        self._member("Otto", user=self.other_user)
+        self.admin = User.objects.create_superuser("admin", password="pw")
+
+    def _member(self, prename, user=None, **fields):
+        return Member.objects.create(
+            prename=prename,
+            lastname="Muster",
+            birth_date=timezone.localdate(),
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+            user=user,
+            **fields,
+        )
+
+    def _get(self, path, user=None):
+        request = self.factory.get("/media/" + path)
+        request.user = user or AnonymousUser()
+        return media_access(request, path)
+
+    def assertServed(self, path, user=None):
+        response = self._get(path, user)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-Accel-Redirect"], "/protected/" + quote(path))
+
+    def assertRedirectedToLogin(self, path, user=None):
+        response = self._get(path, user)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(settings.LOGIN_URL, response["Location"])
+
+    def assertNotFound(self, path, user=None):
+        with self.assertRaises(Http404):
+            self._get(path, user)
+
+    def _owned_files(self):
+        """One file of the owner's in each directory of personal data."""
+        self.owner.registration_form.name = "registration_forms/olga.pdf"
+        self.owner.save()
+        MemberDocument.objects.create(member=self.owner, f="member_documents/olga.pdf")
+        MemberTraining.objects.create(
+            member=self.owner,
+            title="Kurs",
+            category=self.category,
+            certificate="training_forms/olga.pdf",
+        )
+        statement = Statement.objects.create(short_description="Olga", created_by=self.owner)
+        Bill.objects.create(
+            statement=statement, short_description="Bahn", proof="bill_images/b.pdf"
+        )
+        message = Message.objects.create(subject="Hi", content="Hi", created_by=self.owner)
+        Attachment.objects.create(msg=message, f="attachments/olga.pdf")
+        return [
+            "registration_forms/olga.pdf",
+            "member_documents/olga.pdf",
+            "training_forms/olga.pdf",
+            "bill_images/b.pdf",
+            "attachments/olga.pdf",
+        ]
+
+    def test_owner_and_superuser_are_served(self):
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertServed(path, self.owner_user)
+                self.assertServed(path, self.admin)
+
+    def test_other_staff_get_not_found(self):
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.other_user)
+
+    def test_anonymous_and_non_staff_are_sent_to_login(self):
+        member = User.objects.create_user("member", password="pw")
+        for path in self._owned_files():
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+                self.assertRedirectedToLogin(path, member)
+
+    def test_file_without_object_is_not_found(self):
+        self.assertNotFound("bill_images/guessed.pdf", self.other_user)
+
+    def test_member_with_view_permission_on_owner_is_served(self):
+        self._owned_files()
+        permissions = PermissionMember.objects.create(member=self.other_user.member)
+        permissions.view_members.add(self.owner)
+        self.assertServed("registration_forms/olga.pdf", self.other_user)
+        self.assertServed("member_documents/olga.pdf", self.other_user)
+        self.assertServed("training_forms/olga.pdf", self.other_user)
+        self.assertNotFound("bill_images/b.pdf", self.other_user)
+
+    def test_unconfirmed_registration_goes_to_who_manages_registrations(self):
+        kid = self._member("Kid", confirmed=False, image="people/kid.jpg")
+        kid.registration_form.name = "registration_forms/kid.pdf"
+        kid.save()
+        MemberDocument.objects.create(member=kid, f="member_documents/kid.pdf")
+        paths = ["registration_forms/kid.pdf", "member_documents/kid.pdf", "people/kid.jpg"]
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.other_user)
+        self.other_user.user_permissions.add(
+            Permission.objects.get(codename="may_manage_all_registrations")
+        )
+        self.other_user = User.objects.get(pk=self.other_user.pk)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertServed(path, self.other_user)
+        # Not on the website until confirmed, even as a youth leader.
+        Group.objects.create(name="Gruppe", show_website=True).leiters.add(kid)
+        self.assertRedirectedToLogin("people/kid.jpg")
+
+    def test_unpublished_photo_needs_permission(self):
+        self._member("Kid", image="people/kid.jpg")
+        self.assertRedirectedToLogin("people/kid.jpg")
+        self.assertNotFound("people/kid.jpg", self.other_user)
+        self.assertServed("people/kid.jpg", self.admin)
+
+    def test_photos_shown_on_the_website_are_public(self):
+        leader = self._member("Lea", image="people/lea.jpg")
+        group = Group.objects.create(name="Gruppe", show_website=True)
+        group.leiters.add(leader)
+        tagged = self._member("Tom", image="people/tom.jpg")
+        section = Section.objects.create(title="Berichte", urlname="berichte")
+        post = Post.objects.create(title="Tour", urlname="tour", section=section)
+        MemberOnPost.objects.create(post=post).members.add(tagged)
+        in_group = self._member("Gil", image="people/gil.jpg")
+        hidden = Group.objects.create(name="Versteckt", show_website=False)
+        in_group.group.add(hidden)
+        post.groups.add(hidden)
+        for path in ("people/lea.jpg", "people/tom.jpg", "people/gil.jpg"):
+            with self.subTest(path=path):
+                self.assertServed(path)
+
+    @contextmanager
+    def _case_insensitive_lookups(self):
+        """Have ``Member`` lookups of a file ignore case, as MySQL's usual collations do.
+
+        SQLite compares exactly; on MySQL the database already does this (and
+        ignores accents too).
+        """
+        real = Member._meta.base_manager
+        manager = Mock()
+        manager.filter = lambda **lookups: real.filter(
+            **{f"{field}__iexact": value for field, value in lookups.items()}
+        )
+        with patch.dict(Member._meta.__dict__, {"base_manager": manager}):
+            yield
+
+    def test_names_differing_in_case_or_accents_are_different_files(self):
+        # MySQL's usual collations find both rows for either name; the file
+        # system serves exactly the one asked for.
+        self.owner.registration_form.name = "registration_forms/anmeldeformular.pdf"
+        self.owner.save()
+        names = ("Anmeldeformular.pdf", "anmeldeformulär.pdf")
+        for name in names:
+            self._member("Sven", registration_form="registration_forms/" + name)
+        with self._case_insensitive_lookups():
+            self.assertServed("registration_forms/anmeldeformular.pdf", self.owner_user)
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertNotFound("registration_forms/" + name, self.owner_user)
+                    self.assertServed("registration_forms/" + name, self.admin)
+
+    def test_photo_named_like_a_published_one_is_not_public(self):
+        leader = self._member("Lea", image="people/foto.jpg")
+        Group.objects.create(name="Gruppe", show_website=True).leiters.add(leader)
+        names = ("Foto.jpg", "fotó.jpg")
+        for name in names:
+            self._member("Kid", image="people/" + name)
+        with self._case_insensitive_lookups():
+            self.assertServed("people/foto.jpg")
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertRedirectedToLogin("people/" + name)
+                    self.assertNotFound("people/" + name, self.other_user)
+
+    def test_people_on_a_post_without_section_are_not_public(self):
+        tagged = self._member("Tom", image="people/tom.jpg")
+        in_group = self._member("Gil", image="people/gil.jpg")
+        group = Group.objects.create(name="Versteckt", show_website=False)
+        in_group.group.add(group)
+        post = Post.objects.create(title="Entwurf", urlname="entwurf", section=None)
+        post.groups.add(group)
+        MemberOnPost.objects.create(post=post).members.add(tagged)
+        for path in ("people/tom.jpg", "people/gil.jpg"):
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+
+    def test_leader_of_a_hidden_group_is_not_public(self):
+        leader = self._member("Lea", image="people/lea.jpg")
+        Group.objects.create(name="Versteckt", show_website=False).leiters.add(leader)
+        self.assertRedirectedToLogin("people/lea.jpg")
+
+    def test_post_images_are_public(self):
+        self.assertServed("images/tour.jpg")
+
+    def test_other_files_need_kompass_access(self):
+        for path in ("equipment/manuals/m.pdf", "icons/i.png", "markdownx/m.png"):
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+                self.assertServed(path, self.other_user)
+
+    def test_unknown_directories_are_not_served(self):
+        for path in ("backup/dump.sql", "Images/tour.jpg", "People/lea.jpg"):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
+
+    def test_generated_documents_are_never_served(self):
+        for path in ("memberlists/termine.xlsx", "memberlists/render-x/Liste.pdf"):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
+
+    def test_paths_leaving_a_directory_are_not_found(self):
+        for path in (
+            "images/../bill_images/b.pdf",
+            "images/./x.jpg",
+            "images//x.jpg",
+            "people",
+            "",
+        ):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
+
+    def test_url_is_routed_to_the_check(self):
+        match = resolve("/de/media/bill_images/b.pdf")
+        self.assertIs(match.func, media_access)
+        self.assertEqual(match.kwargs, {"path": "bill_images/b.pdf"})

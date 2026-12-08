@@ -282,9 +282,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
              file: ./secrets.toml
 
    .. note::
-      ``deployed = true`` in the ``[django]`` section marks a production instance. Such an
-      instance refuses to start if ``debug`` is ``true`` or if ``secret_key`` is empty or one of
-      the example values shipped with Kompass, and says which in the error. Generate a key with
+      Kompass refuses to start with ``debug = false`` unless ``secret_key`` is a key of its own:
+      a string of at least 50 characters, with at least 5 different ones, that is not one of the
+      example values shipped with Kompass or shown in this documentation (such as ``'...'``) and
+      does not start with ``django-insecure-``. This holds whether or not ``deployed`` is set, and
+      also when ``secret_key`` is left out, since it then defaults to ``secret``. Only
+      ``compilemessages`` and ``makemessages``, which sign nothing, run without one.
+      ``deployed = true`` in the ``[django]`` section marks a production instance, which in
+      addition refuses to start with ``debug = true``. The error says what is wrong. Generate a
+      key with
 
       .. code-block:: console
 
@@ -298,7 +304,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       - Its session and CSRF cookies are marked ``Secure``, so browsers send them over HTTPS only.
         Set ``secure_cookies = false`` only if the instance is served over plain HTTP.
       - It sends ``Strict-Transport-Security`` for one year (``hsts_seconds = 31536000``;
-        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain).
+        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain;
+        ``hsts_seconds`` must be a whole number of seconds).
         Django only adds the header to responses it knows went out over HTTPS, which behind the
         TLS proxy are those for the hosts in ``trust_forwarded_proto_hosts``. For the other
         domains, let the TLS proxy send it, e.g. with Apache's
@@ -673,6 +680,32 @@ To list them:
 
 The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.
+
+Who sees uploaded files
+=======================
+
+Uploaded files live in ``media/`` and are served under ``/media/`` only after Django has
+decided who may see them; nginx hands them out from its internal ``/protected`` location, so
+never point a web server directly at ``media/``.
+
+* Registration forms, extra documents, training certificates, receipts (``bill_images/``) and
+  mail attachments go to whoever may see the member, statement or message they belong to, the
+  same permission the API checks before it lists the file. Anyone else, staff included, gets
+  ``404``; visitors who are not signed in are sent to the login.
+* Member photos (``people/``) are public only for the people the public website shows: the
+  youth leaders of groups shown on the website, the members of groups a post is about and the
+  people credited on a post. Every other photo is treated like a registration form.
+* Post and material images (``images/``) are public. Equipment photos and manuals
+  (``equipment/``), link icons (``icons/``) and images in markdown texts (``markdownx/``) need
+  Kompass access. Any other directory in ``media/`` is not served at all.
+* ``memberlists/`` is never served. Generated lists and forms are written there into a
+  directory of their own for each request and deleted once they have been sent to the browser
+  or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
+  programme export (``termine.xlsx``) there; delete those files after upgrading:
+
+  .. code-block:: bash
+
+     find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
 
 .. rubric:: Footnotes
 

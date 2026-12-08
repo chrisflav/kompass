@@ -756,6 +756,9 @@ class TrainingBrief(ModelSchema):
 
     @staticmethod
     def resolve_certificate(obj) -> str | None:
+        # ``GET /trainings`` lists trainings whose certificate the caller may not open.
+        if getattr(obj, "hide_certificate", False):
+            return None
         return obj.certificate.url if obj.certificate else None
 
 

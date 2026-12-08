@@ -540,7 +540,30 @@ def list_trainings(request, member: int | None = None):
     )
     if member is not None:
         queryset = queryset.filter(member_id=member)
-    return scope_queryset(request.user, queryset, model=MemberTraining)
+    user = request.user
+    rows = list(scope_queryset(user, queryset, model=MemberTraining))
+    # A training may be listed without its certificate being served to the
+    # caller (``jdav_web.views.OWNED_MEDIA``: the training's or the member's
+    # ``view_obj``), so the link is left out. Decided in one query, from the
+    # same grants those rules check.
+    if not any(
+        user.has_perm(p)
+        for p in ("members.view_global_membertraining", "members.view_global_member")
+    ):
+        member = getattr(user, "member", None)
+        viewable = set()
+        if member is not None:
+            viewable = set(
+                Member._base_manager.filter(member.member_acl_q("view")).values_list(
+                    "pk", flat=True
+                )
+            )
+        manages_registrations = user.has_perm("members.may_manage_all_registrations")
+        for training in rows:
+            training.hide_certificate = training.member_id not in viewable and not (
+                manages_registrations and not training.member.confirmed
+            )
+    return rows
 
 
 # The success status of a training. The admin's ``TrainingOnMemberInline`` made

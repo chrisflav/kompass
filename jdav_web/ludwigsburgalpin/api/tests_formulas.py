@@ -43,7 +43,7 @@ class TerminOverviewFormulaTestCase(TestCase):
             application=application,
             token="tok-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def submit(self, **fields):

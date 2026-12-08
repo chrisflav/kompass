@@ -5,17 +5,18 @@ Was ``TerminAdmin.make_overview``, the admin action that wrote the selected
 the API owns the generator directly and the column layout has a single home.
 """
 
+import os
+
 import xlsxwriter
-from contrib.media import ensure_media_dir
 from contrib.media import media_path
-from contrib.media import serve_media
+from contrib.media import new_render_dir
+from contrib.media import serve_and_discard
 from contrib.spreadsheet import XLSXWRITER_OPTIONS
 
 
 def generate_termin_overview(queryset):
     """Write ``queryset`` into the programme workbook and serve it."""
-    ensure_media_dir()
-    filename = "termine.xlsx"
+    filename = os.path.join(new_render_dir(), "termine.xlsx")
     workbook = xlsxwriter.Workbook(media_path(filename), XLSXWRITER_OPTIONS)
     bold = workbook.add_format({"bold": True})
     worksheet = workbook.add_worksheet()
@@ -63,4 +64,4 @@ def generate_termin_overview(queryset):
         worksheet.write(row + 2, 19, termin.phone)
         worksheet.write(row + 2, 20, termin.email)
     workbook.close()
-    return serve_media(filename, "application/xlsx")
+    return serve_and_discard(filename, "application/xlsx")

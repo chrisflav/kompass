@@ -14,6 +14,8 @@ Including another URLconf
     2. Add a URL to urlpatterns:  url(r'^blog/', include('blog.urls'))
 """
 
+import warnings
+
 from django.conf import settings
 from django.conf.urls.i18n import i18n_patterns
 from django.contrib import admin
@@ -21,6 +23,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import include
 from django.urls import path
 from django.urls import re_path
+from django.utils.deprecation import RemovedInDjango60Warning
 from django.utils.translation import gettext_lazy as _
 from django.views.generic.base import RedirectView
 from logindata import login_views
@@ -34,6 +37,19 @@ from .views import frontend_needs_kompass_access
 from .views import MarkdownxImageUploadView
 from .views import media_access
 from .views import superuser_only
+
+# django-jet's bookmark form is a ModelForm over a URLField, built when its
+# urlconf is imported, and cannot be given `assume_scheme`; Django warns that
+# the default scheme changes to https in 6.0. FORMS_URLFIELD_ASSUME_HTTPS would
+# only trade that for its own deprecation warning, so the import is silenced
+# here, for that message alone. Kompass' own URL fields pass `assume_scheme`.
+with warnings.catch_warnings():
+    warnings.filterwarnings(
+        "ignore",
+        message="The default scheme will be changed",
+        category=RemovedInDjango60Warning,
+    )
+    import jet.urls  # noqa: F401
 
 admin.site.index_title = _("Startpage")
 admin.site.site_header = "Kompass"

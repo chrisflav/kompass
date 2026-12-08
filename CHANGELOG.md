@@ -9,12 +9,22 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
-- **A deployment refuses to start with debug mode or a placeholder secret key.** With
-  `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
-  `secret_key` is empty, `secret`, `secret key`, the key of the development and test
-  configurations, or starts with `django-insecure-`. The example `deploy/config/settings.toml` now
-  ships an empty `secret_key`. Generate one with
-  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`.
+- **Uploaded files are no longer served to every staff account.** A registration form, receipt,
+  certificate, extra document or mail attachment now needs the view permission on the member,
+  statement or message it belongs to, and member photos are public only for people the public
+  website shows. Links that worked for staff with no such permission now answer `404`. See "Who
+  sees uploaded files" in the deployment docs.
+- **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
+  Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
+  `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
+  string, is empty, `...`, `secret`, `secret key` or the key of the development and test
+  configurations, starts with `django-insecure-`, or is shorter than 50 characters or made of
+  fewer than 5 different ones (the strength Django's `check --deploy` asks for). Only
+  `compilemessages` and `makemessages` run without one. With `[django] deployed = true`, it also
+  refuses `debug = true`. The example `deploy/config/settings.toml` now ships an empty
+  `secret_key`. Generate one with
+  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. To run the OpenAPI export from
+  the host, point `KOMPASS_CONFIG_DIR_PATH` at a configuration, e.g. `../.agent/config`.
 - **`X-Forwarded-Host` is no longer trusted by default.** Django takes the domain from the `Host`
   header unless `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on
   (Apache's `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) now
@@ -55,7 +65,8 @@ work. Numbers in parentheses are pull requests on
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
-  nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
+  nothing; read as a whole number, so `'3600'` works and `'1y'` stops Kompass),
+  `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
   `false`). See the deployment docs.
 - With OIDC, a user who could choose the username claim at the provider could sign in as the
   Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
@@ -70,6 +81,19 @@ work. Numbers in parentheses are pull requests on
   Termin, became a formula that ran when staff opened the file and could send other rows to a
   foreign server. Values appear unchanged; web addresses in the Termine overview are no longer
   clickable links.
+- Uploaded files are checked per object (M6). Registration forms, extra documents, training
+  certificates, receipts and mail attachments are served only to those who may see the member,
+  statement or message they belong to, not to every staff account; others get `404`. Member
+  photos are public only for people the public website shows (youth leaders of groups shown on
+  the website, members of groups a post is about, people credited on a post); other photos are
+  treated like registration forms. `/media/memberlists/` and directories Kompass does not upload
+  to are not served at all, and `/media/` paths containing `..` are refused. File names are
+  compared exactly, also where the database ignores case or accents. The bill and training lists
+  leave out the receipt or certificate link where the caller may not open it.
+- The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
+  directory of their own per request and deleted once sent, like the PDFs. The programme export
+  used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
+  exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
 - **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
   `4xx` replies (rate limiting), refused envelope senders and refused message content are
   deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
@@ -82,6 +106,17 @@ work. Numbers in parentheses are pull requests on
   delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
   the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
   routing docs.
+
+### Fixes
+
+- Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
+  statement status label "Completed", the required statement short description, the help text of
+  an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`
+  creates the `*_global` permissions of group invitations. CI now fails on a model change without
+  its migration (`make uv check-migrations`).
+- Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
+  instead of `http://`, which also silences Django's deprecation warning about it.
+- The unused `auditlog3` dependency is removed.
 
 ## 2.1.0
 
