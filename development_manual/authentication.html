@@ -155,9 +155,11 @@ not matter, not even superuser status.</p>
 Kompass access, and so do superusers created with <code class="docutils literal notranslate"><span class="pre">manage.py</span>
 <span class="pre">createsuperuser</span></code>. An account created by hand in the user management needs
 „Kompass-Zugang“ set to sign in.</p></li>
-<li><p>Where OIDC is configured, an account gets Kompass access when the <code class="docutils literal notranslate"><span class="pre">groups</span></code>
-claim contains <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> (<code class="docutils literal notranslate"><span class="pre">OIDC_GROUP_STAFF</span></code>, see below). Leaving
-that group does not take it away again: remove „Kompass-Zugang“ by hand.</p></li>
+<li><p>Where OIDC is configured, an account has Kompass access exactly when the
+<code class="docutils literal notranslate"><span class="pre">groups</span></code> claim of its last login contained <code class="docutils literal notranslate"><span class="pre">group_staff</span></code>
+(<code class="docutils literal notranslate"><span class="pre">OIDC_GROUP_STAFF</span></code>, see below). Each login sets the flag again, so
+leaving that group takes the access away at the next login, and a
+„Kompass-Zugang“ set by hand lasts only until then.</p></li>
 <li><p>Bot accounts used with a personal access token need Kompass access as well.</p></li>
 </ul>
 <p>The check is made in two places:</p>
@@ -371,9 +373,33 @@ and follow the instructions.</p>
 </span><span id="line-23"><span class="n">group_staff</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'kompass-staff'</span>
 </span><span id="line-24"><span class="c1"># Group name in the ID token that grants superuser permissions</span>
 </span><span id="line-25"><span class="n">group_superuser</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'kompass-admins'</span>
+</span><span id="line-26"><span class="c1"># Link an existing, unlinked local user whose username equals the username</span>
+</span><span id="line-27"><span class="c1"># claim at the first login (default false). Only for migrating, see below.</span>
+</span><span id="line-28"><span class="n">link_existing_by_username</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </span></code></pre></div>
 </div>
-<p>When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are granted based on group membership in the <code class="docutils literal notranslate"><span class="pre">groups</span></code> claim. Staff status is Kompass access: a user outside <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> signs in at the provider but cannot use the frontend or the REST API (see <a class="reference internal" href="#development-manual-kompass-access"><span class="std std-ref">Kompass access (is_staff)</span></a>).</p>
+<p>When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the <code class="docutils literal notranslate"><span class="pre">groups</span></code> claim contains <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> and <code class="docutils literal notranslate"><span class="pre">group_superuser</span></code>: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> signs in at the provider but cannot use the frontend or the REST API (see <a class="reference internal" href="#development-manual-kompass-access"><span class="std std-ref">Kompass access (is_staff)</span></a>).</p>
+</section>
+<section id="matching-logins-to-accounts">
+<span id="development-manual-oidc-accounts"></span><h3>Matching logins to accounts<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#matching-logins-to-accounts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#matching-logins-to-accounts'">¶</a></h3>
+<p>A login is matched to a Kompass account by the provider’s <code class="docutils literal notranslate"><span class="pre">sub</span></code> claim, the identifier that
+never changes for an account at the provider. Kompass stores it per account (an <em>OIDC account</em>).
+The username claim (<code class="docutils literal notranslate"><span class="pre">claim_username</span></code>) only names an account created at the first login; when
+it changes later, the account keeps its name.</p>
+<p>If the first login of a subject comes with a username that an account in Kompass already has,
+the login is refused and logged (<code class="docutils literal notranslate"><span class="pre">failed</span> <span class="pre">to</span> <span class="pre">get</span> <span class="pre">or</span> <span class="pre">create</span> <span class="pre">user</span></code>). Otherwise anybody who can
+choose that claim at the provider could sign in as, for example, an existing administrator.
+Link such an account explicitly to the subject at the provider:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py link_oidc_account &lt;username&gt; &lt;sub&gt;</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--unlink</span></code> instead of <code class="docutils literal notranslate"><span class="pre">&lt;sub&gt;</span></code> removes the link, for example before linking the account to
+another account at the provider.</p>
+<p>Installations that used OIDC before Kompass stored <code class="docutils literal notranslate"><span class="pre">sub</span></code> have no links. Every account that has
+signed in through the provider needs one, or its next login is refused. Where users cannot
+choose or change the username claim at the provider, set <code class="docutils literal notranslate"><span class="pre">link_existing_by_username</span> <span class="pre">=</span> <span class="pre">true</span></code>
+until the accounts have signed in once: the first login of a subject then links the unlinked
+account of that name (and logs it). Turn it off again afterwards.</p>
 </section>
 <section id="oidc-provider-setup">
 <h3>OIDC Provider Setup<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#oidc-provider-setup" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#oidc-provider-setup'">¶</a></h3>
@@ -421,6 +447,7 @@ and follow the instructions.</p>
 </li>
 <li><a :data-current="activeSection === '#using-third-party-oidc-authentication'" class="reference internal" href="#using-third-party-oidc-authentication">Using Third-Party OIDC Authentication</a><ul>
 <li><a :data-current="activeSection === '#id2'" class="reference internal" href="#id2">Configuration</a></li>
+<li><a :data-current="activeSection === '#matching-logins-to-accounts'" class="reference internal" href="#matching-logins-to-accounts">Matching logins to accounts</a></li>
 <li><a :data-current="activeSection === '#oidc-provider-setup'" class="reference internal" href="#oidc-provider-setup">OIDC Provider Setup</a></li>
 </ul>
 </li>

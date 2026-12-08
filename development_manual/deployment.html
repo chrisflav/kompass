@@ -662,6 +662,15 @@ a rule that excludes everyone, for example „nobody who is paid by this stateme
 anybody sign instead.</p>
 </section>
 </section>
+<section id="signing-in-through-an-oidc-provider">
+<h2>Signing in through an OIDC provider<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#signing-in-through-an-oidc-provider" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#signing-in-through-an-oidc-provider'">¶</a></h2>
+<p>Where Kompass signs users in through an external OpenID Connect provider (<code class="docutils literal notranslate"><span class="pre">[oidc]</span> <span class="pre">enabled</span></code>),
+logins are matched to accounts by the provider’s <code class="docutils literal notranslate"><span class="pre">sub</span></code> claim, not by the username claim, and
+every login sets Kompass access and superuser status to the <code class="docutils literal notranslate"><span class="pre">groups</span></code> claim. Accounts from
+before this change are not linked to a subject yet, and their next login is refused. Before
+upgrading, read <a class="reference internal" href="authentication.html#development-manual-oidc-accounts"><span class="std std-ref">Matching logins to accounts</span></a> and either link the accounts with
+<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">link_oidc_account</span></code> or set <code class="docutils literal notranslate"><span class="pre">link_existing_by_username</span></code> for the transition.</p>
+</section>
 <section id="forwarding-addresses-and-usernames">
 <h2>Forwarding addresses and usernames<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#forwarding-addresses-and-usernames" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#forwarding-addresses-and-usernames'">¶</a></h2>
 <p>Mail to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;@&lt;domain&gt;</span></code> reaches either a forwarding address or the login with that
@@ -708,6 +717,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 </ul>
 </div>
