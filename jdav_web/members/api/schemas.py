@@ -939,6 +939,26 @@ class KlettertreffBrief(ModelSchema):
         return [jl.name for jl in obj.jugendleiter.all()]
 
 
+class KlettertreffOverviewRow(Schema):
+    """A person in the Klettertreff overview and the selected dates they were at."""
+
+    member: MemberRef
+    klettertreff_ids: list[int]
+
+
+class KlettertreffOverviewOut(Schema):
+    """``KlettertreffAdmin.overview``: who led and who attended which date.
+
+    ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+    every youth leader with the dates they led, ``members`` the members of the
+    chosen group (or every member) with the dates they attended.
+    """
+
+    klettertreffs: list[KlettertreffBrief]
+    youth_leaders: list[KlettertreffOverviewRow]
+    members: list[KlettertreffOverviewRow]
+
+
 class KlettertreffOut(ModelSchema):
     id: int
     group: GroupBrief

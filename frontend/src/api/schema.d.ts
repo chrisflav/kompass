@@ -47,6 +47,9 @@ export interface paths {
         /**
          * Create Group
          * @description Create a group (``members.add_group``; matches ``GroupAdmin``).
+         *
+         *     As in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``
+         *     and the leaders must be youth leaders (422 otherwise).
          */
         post: operations["members_api_router_create_group"];
         delete?: never;
@@ -86,7 +89,8 @@ export interface paths {
          * @description Update the editable change-view fields of a group (``members.change_group``).
          *
          *     Scalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``
-         *     (M2M) and ``contact_email`` (FK) are applied by id.
+         *     (M2M) and ``contact_email`` (FK) are applied by id. The name and newly added
+         *     leaders are checked as on create.
          */
         patch: operations["members_api_router_update_group"];
         trace?: never;
@@ -109,7 +113,8 @@ export interface paths {
          * @description Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
          *
          *     ``participant_ids`` must be members the caller may list, as for
-         *     ``POST /members/selection/add``.
+         *     ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
+         *     leaders, as in ``FreizeitAdminForm``.
          *
          *     Approval fields are not settable here (they mirror the admin's
          *     permission-gated Approval fieldset, edited afterwards).
@@ -153,7 +158,7 @@ export interface paths {
          *     second; supplying either without both raises 403.
          *     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
          *     admin, needs no permission beyond changing the excursion. Scalars are
-         *     validated with ``full_clean``.
+         *     validated with ``full_clean``; newly added leaders must be youth leaders.
          */
         patch: operations["members_api_router_update_excursion"];
         trace?: never;
@@ -376,8 +381,36 @@ export interface paths {
         /**
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
+         *
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
          */
         post: operations["members_api_router_create_klettertreff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/klettertreff/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Klettertreff Overview
+         * @description Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).
+         *
+         *     The admin action (``admin/klettertreff_overview.html``) needs only the
+         *     list's ``members.view_klettertreff``. Its rows are every youth leader and
+         *     the members of the group the list was filtered by (``group_id``), or every
+         *     member without a filter, each marked on the dates they led or attended.
+         *     People are named only (:class:`MemberRef`). Unknown ids are skipped.
+         */
+        get: operations["members_api_router_klettertreff_overview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -410,7 +443,8 @@ export interface paths {
          * @description Update the editable Klettertreff fields (plain ``members.change_klettertreff``).
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
-         *     validated with ``full_clean`` (→ 422 on error).
+         *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
+         *     youth leaders.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;
@@ -1207,6 +1241,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/documents/excursions/{excursion_id}/sjr-application/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Excursion Sjr Invoices
+         * @description The invoices to choose from for the SJR application (``GenerateSjrForm``).
+         *
+         *     The bills of the excursion's statement that carry an uploaded proof, gated
+         *     like the application itself. Empty when the excursion has no statement.
+         */
+        get: operations["members_api_documents_excursion_sjr_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/documents/excursions/{excursion_id}/sjr-application": {
         parameters: {
             query?: never;
@@ -1863,6 +1920,32 @@ export interface paths {
          * @description Update an intervention, gated on its proposal's excursion change permission.
          */
         patch: operations["members_api_inlines_excursion_update_intervention"];
+        trace?: never;
+    };
+    "/api/members/youth-leaders/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youth Leader Options
+         * @description The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).
+         *
+         *     The admin forms of groups, excursions and Klettertreffs offered exactly
+         *     these as leaders, so whoever could open one of them may list them: the
+         *     holders of an add or change permission of those models, and the leaders of
+         *     an excursion (or of a group, which leads its excursions), who may change it.
+         *     Names only (:class:`MemberRef`).
+         */
+        get: operations["members_api_youth_leaders_youth_leader_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/members/youth-leaders/search-options": {
@@ -2571,6 +2654,186 @@ export interface paths {
          * @description Update a ledger (default ``finance.change_ledger`` perm).
          */
         patch: operations["finance_api_ledgers_update_ledger"];
+        trace?: never;
+    };
+    "/api/finance/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Role Assignments
+         * @description Who holds which section role, with dates (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_list_role_assignments"];
+        put?: never;
+        /**
+         * Create Role Assignment
+         * @description Assign a role (``add_roleassignment``).
+         */
+        post: operations["finance_api_rulesets_create_role_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/member-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role Member Options
+         * @description The members a role may be given to: the admin's member select.
+         *
+         *     For whoever may add or change an assignment, which is who saw that select.
+         */
+        get: operations["finance_api_rulesets_role_member_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/roles/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Role Assignment
+         * @description One assignment (``view`` or ``change``).
+         */
+        get: operations["finance_api_rulesets_retrieve_role_assignment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Role Assignment
+         * @description Remove an assignment (``delete_roleassignment``).
+         */
+        delete: operations["finance_api_rulesets_delete_role_assignment"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Role Assignment
+         * @description Change an assignment (``change_roleassignment``).
+         */
+        patch: operations["finance_api_rulesets_update_role_assignment"];
+        trace?: never;
+    };
+    "/api/finance/rulesets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rulesets
+         * @description The stored versions of the section's rules.
+         */
+        get: operations["finance_api_rulesets_list_rulesets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ruleset Configuration
+         * @description The directory an import reads, which the admin's list named.
+         */
+        get: operations["finance_api_rulesets_ruleset_configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Ruleset
+         * @description Import from the configuration: what the container start runs.
+         *
+         *     An unchanged package hashes to the version that is already stored, so
+         *     importing it again changes nothing.
+         */
+        post: operations["finance_api_rulesets_import_ruleset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Ruleset
+         * @description One stored version, read-only.
+         */
+        get: operations["finance_api_rulesets_retrieve_ruleset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rulesets/{ruleset_id}/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dry Run
+         * @description Resolve a statement against this version, changing nothing.
+         *
+         *     The statement keeps its own version and its own payout; this is how a
+         *     rule change is tried against a real trip before anybody activates it.
+         */
+        get: operations["finance_api_rulesets_dry_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/mailer/email-addresses": {
@@ -3758,9 +4021,11 @@ export interface paths {
          * List Links
          * @description List links, visible-only unless ``include_hidden`` is set.
          *
-         *     The dashboard only ever shows visible links, so it takes the default. The
-         *     CMS editor passes ``include_hidden=true`` since it manages hidden links
-         *     too (e.g. to find one and flip it back to visible).
+         *     The dashboard only ever shows visible links, so it takes the default. Like
+         *     the admin index (``custom_admin_view``), which showed the visible links to
+         *     everyone signed in, that needs no permission. The CMS editor passes
+         *     ``include_hidden=true`` since it manages hidden links too (e.g. to find one
+         *     and flip it back to visible); that needs ``startpage.view_link``.
          */
         get: operations["startpage_api_router_list_links"];
         put?: never;
@@ -6241,6 +6506,31 @@ export interface components {
             jugendleiter_ids: number[];
         };
         /**
+         * KlettertreffOverviewOut
+         * @description ``KlettertreffAdmin.overview``: who led and who attended which date.
+         *
+         *     ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+         *     every youth leader with the dates they led, ``members`` the members of the
+         *     chosen group (or every member) with the dates they attended.
+         */
+        KlettertreffOverviewOut: {
+            /** Klettertreffs */
+            klettertreffs: components["schemas"]["KlettertreffBrief"][];
+            /** Youth Leaders */
+            youth_leaders: components["schemas"]["KlettertreffOverviewRow"][];
+            /** Members */
+            members: components["schemas"]["KlettertreffOverviewRow"][];
+        };
+        /**
+         * KlettertreffOverviewRow
+         * @description A person in the Klettertreff overview and the selected dates they were at.
+         */
+        KlettertreffOverviewRow: {
+            member: components["schemas"]["MemberRef"];
+            /** Klettertreff Ids */
+            klettertreff_ids: number[];
+        };
+        /**
          * KlettertreffUpdate
          * @description Editable Klettertreff fields (every editable change-view field).
          *
@@ -6579,6 +6869,19 @@ export interface components {
              * @default false
              */
             taken: boolean;
+        };
+        /**
+         * SjrInvoiceOut
+         * @description A bill the SJR application can embed as its invoice.
+         *
+         *     ``label`` is the choice text of the admin's ``GenerateSjrForm``:
+         *     ``"<short description>: <explanation> (<amount>€)"``.
+         */
+        SjrInvoiceOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
         };
         /**
          * SjrApplicationIn
@@ -8052,6 +8355,245 @@ export interface components {
         LedgerUpdate: {
             /** Name */
             name?: string | null;
+        };
+        /** RoleAssignmentOut */
+        RoleAssignmentOut: {
+            /** Id */
+            id: number;
+            /** Role */
+            role: string;
+            member: components["schemas"]["MemberRef"];
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** RoleAssignmentCreate */
+        RoleAssignmentCreate: {
+            /** Role */
+            role: string;
+            /** Member Id */
+            member_id: number;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * RoleAssignmentUpdate
+         * @description PATCH semantics: only the supplied fields are applied.
+         */
+        RoleAssignmentUpdate: {
+            /** Role */
+            role?: string | null;
+            /** Member Id */
+            member_id?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /** RuleSetListOut */
+        RuleSetListOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+        };
+        /**
+         * RuleSetConfigurationOut
+         * @description Where the section's rules are imported from.
+         */
+        RuleSetConfigurationOut: {
+            /** Directory */
+            directory: string;
+            /** Exists */
+            exists: boolean;
+        };
+        /**
+         * RuleSetImportOut
+         * @description What an import stored, and whether it is the active version now.
+         *
+         *     ``problems`` are why it was stored as a draft instead.
+         */
+        RuleSetImportOut: {
+            ruleset: components["schemas"]["RuleSetListOut"];
+            /** Active */
+            active: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /**
+         * RuleSetOut
+         * @description A stored version as the admin's read-only page shows it.
+         *
+         *     The sources are not part of it, as they were not on that page.
+         */
+        RuleSetOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Hash */
+            hash: string;
+            /** Short Hash */
+            short_hash: string;
+            /** State */
+            state: number;
+            /** State Display */
+            state_display: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Cases Passed At */
+            cases_passed_at?: string | null;
+            /** Statement Count */
+            statement_count: number;
+            /** Context Version */
+            context_version: number;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
+            /**
+             * Engine Version
+             * @default
+             */
+            engine_version: string;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+            /** Activated At */
+            activated_at?: string | null;
+            /** Retired At */
+            retired_at?: string | null;
+            supersedes?: components["schemas"]["RuleSetRef"] | null;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Manifest
+             * @default {}
+             */
+            manifest: {
+                [key: string]: unknown;
+            };
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /** RuleSetRef */
+        RuleSetRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Short Hash */
+            short_hash: string;
+        };
+        /**
+         * DryRunConstraintOut
+         * @description A signature the version would ask for, as the rules declared it.
+         */
+        DryRunConstraintOut: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Applicable */
+            applicable: boolean;
+            /** Required */
+            required: number;
+        };
+        /**
+         * DryRunOut
+         * @description What a version would make of a statement. Nothing of it is stored.
+         */
+        DryRunOut: {
+            /** Ruleset Id */
+            ruleset_id: number;
+            /** Statement Id */
+            statement_id: number;
+            /**
+             * Transfers
+             * @default []
+             */
+            transfers: components["schemas"]["TransferOut"][];
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs: components["schemas"]["InputDeclarationOut"][];
+            /**
+             * Checks
+             * @default []
+             */
+            checks: components["schemas"]["CheckOut"][];
+            /**
+             * Constraints
+             * @default []
+             */
+            constraints: components["schemas"]["DryRunConstraintOut"][];
         };
         /** EmailAddressBrief */
         EmailAddressBrief: {
@@ -11731,6 +12273,29 @@ export interface operations {
             };
         };
     };
+    members_api_router_klettertreff_overview: {
+        parameters: {
+            query: {
+                ids: number[];
+                group_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KlettertreffOverviewOut"];
+                };
+            };
+        };
+    };
     members_api_router_retrieve_klettertreff: {
         parameters: {
             query?: never;
@@ -12778,6 +13343,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    members_api_documents_excursion_sjr_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SjrInvoiceOut"][];
+                };
             };
         };
     };
@@ -13901,6 +14488,26 @@ export interface operations {
             };
         };
     };
+    members_api_youth_leaders_youth_leader_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
+                };
+            };
+        };
+    };
     members_api_youth_leaders_youth_leader_search_options: {
         parameters: {
             query?: never;
@@ -14895,6 +15502,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerDetailOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_role_assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_create_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_role_member_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_delete_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finance_api_rulesets_update_role_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_list_rulesets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetListOut"][];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_ruleset_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetConfigurationOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_import_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetImportOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_retrieve_ruleset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetOut"];
+                };
+            };
+        };
+    };
+    finance_api_rulesets_dry_run: {
+        parameters: {
+            query: {
+                statement_id: number;
+            };
+            header?: never;
+            path: {
+                ruleset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DryRunOut"];
                 };
             };
         };

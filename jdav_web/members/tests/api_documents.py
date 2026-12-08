@@ -523,6 +523,35 @@ class MembersDocumentsApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 422, r.content)
 
+    def test_sjr_invoices_are_the_bills_with_a_proof(self):
+        excursion = self.make_excursion()
+        url = "/api/members/documents/excursions/{}/sjr-application/invoices".format(excursion.pk)
+        r = self.client.get(url, **self.auth(self.viewer_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), [])
+        statement = Statement.objects.create(
+            short_description="Abrechnung", explanation="", excursion=excursion
+        )
+        bill = Bill.objects.create(
+            statement=statement,
+            short_description="Hütte",
+            explanation="Zwei Nächte",
+            amount=10,
+            proof=SimpleUploadedFile("beleg.pdf", PDF_BYTES, content_type="application/pdf"),
+        )
+        Bill.objects.create(statement=statement, short_description="Ohne Beleg", amount=5)
+        r = self.client.get(url, **self.auth(self.viewer_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), [{"id": bill.pk, "label": "Hütte: Zwei Nächte (10.00€)"}])
+
+    def test_sjr_invoices_forbidden_like_the_application(self):
+        excursion = self.make_excursion()
+        r = self.client.get(
+            "/api/members/documents/excursions/{}/sjr-application/invoices".format(excursion.pk),
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 403)
+
     def test_sjr_application_rejects_a_bill_without_a_proof(self):
         excursion = self._seminar_excursion()
         statement = Statement.objects.create(

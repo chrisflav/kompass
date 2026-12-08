@@ -1,12 +1,18 @@
+import asyncio
+import threading
+import uuid
 from unittest import mock
 
 from asgiref.sync import async_to_sync
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache.backends.locmem import LocMemCache
 from django.test import override_settings
 from django.test import SimpleTestCase
 from mailer.lmtp import _check_recipient
 from mailer.lmtp import _deliver
+from mailer.lmtp import _in_thread
 from mailer.lmtp import _with_connection
 from mailer.lmtp import RouterHandler
 from mailer.models import DeliveryAttempt
@@ -23,6 +29,21 @@ Content-Type: text/plain; charset="utf-8"
 
 Inhalt
 """
+
+
+def _on_test_thread(work):
+    """Run handler work where the test's transaction is.
+
+    The server runs each piece of work in a thread of its own, whose database
+    connection would not see the test data.
+    """
+    return sync_to_async(_with_connection)(work)
+
+
+def _give_fritz_a_login(testcase):
+    """``fritz.wulter@`` becomes a personal address with a single target."""
+    testcase.fritz.user = User.objects.create(username="fritz.wulter")
+    testcase.fritz.save()
 
 
 @override_settings(DOMAIN="club.example")
@@ -115,7 +136,7 @@ Status: 5.1.1
 @override_settings(DOMAIN="club.example")
 class DeliverTestCase(BasicMailerTestCase):
     def deliver(self, raw=RAW, address="foobar@club.example", sender="max@outside.example"):
-        with mock.patch("mailer.delivery.send_raw") as send_raw:
+        with mock.patch("mailer.delivery.Relay.send") as send_raw:
             reply = _deliver(address, sender, raw)
         return reply, send_raw
 
@@ -125,7 +146,7 @@ class DeliverTestCase(BasicMailerTestCase):
         self.assertEqual(send_raw.call_count, 2)
 
     def test_send_failure_defers_for_retry(self):
-        with mock.patch("mailer.delivery.send_raw", side_effect=OSError("down")):
+        with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
             reply = _deliver("foobar@club.example", "max@outside.example", RAW)
         self.assertTrue(reply.startswith("451"))
 
@@ -236,7 +257,7 @@ class RestrictedListTestCase(BasicMailerTestCase):
         self.paul.group.add(self.board)
 
     def deliver(self, raw, sender="vorsitz@foo.com"):
-        with mock.patch("mailer.delivery.send_raw") as send_raw:
+        with mock.patch("mailer.delivery.Relay.send") as send_raw:
             reply = _deliver("foobar@club.example", sender, raw)
         return reply, send_raw
 
@@ -280,12 +301,13 @@ class RestrictedListTestCase(BasicMailerTestCase):
         self.assertTrue(reply.startswith("550"), reply)
         self.assertEqual(send_raw.call_count, 0)
 
+    @mock.patch("mailer.lmtp._in_thread", _on_test_thread)
     def test_handler_refuses_the_spoofed_message(self):
         handler = RouterHandler()
         envelope = Envelope(mail_from="vorsitz@foo.com", content=SPOOFED)
         with mock.patch("mailer.lmtp.close_old_connections"):
             async_to_sync(handler.handle_RCPT)(None, None, envelope, "foobar@club.example", [])
-            with mock.patch("mailer.delivery.send_raw") as send_raw:
+            with mock.patch("mailer.delivery.Relay.send") as send_raw:
                 reply = async_to_sync(handler.handle_DATA)(None, None, envelope)
         self.assertTrue(reply.startswith("550"), reply)
         self.assertEqual(send_raw.call_count, 0)
@@ -319,6 +341,7 @@ class Envelope:
 
 
 @override_settings(DOMAIN="club.example")
+@mock.patch("mailer.lmtp._in_thread", _on_test_thread)
 class HandlerTestCase(BasicMailerTestCase):
     """The aiosmtpd entry points, exercised the way the server calls them."""
 
@@ -334,7 +357,7 @@ class HandlerTestCase(BasicMailerTestCase):
 
     def data(self, envelope):
         with mock.patch("mailer.lmtp.close_old_connections"):
-            with mock.patch("mailer.delivery.send_raw") as send_raw:
+            with mock.patch("mailer.delivery.Relay.send") as send_raw:
                 reply = async_to_sync(self.handler.handle_DATA)(None, None, envelope)
         return reply, send_raw
 
@@ -371,7 +394,7 @@ class HandlerTestCase(BasicMailerTestCase):
     def test_data_reports_the_failing_recipient(self):
         _reply, envelope = self.rcpt("foobar@club.example")
         with mock.patch("mailer.lmtp.close_old_connections"):
-            with mock.patch("mailer.delivery.send_raw", side_effect=OSError("down")):
+            with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
                 reply = async_to_sync(self.handler.handle_DATA)(None, None, envelope)
         self.assertTrue(reply.startswith("451"))
 
@@ -389,3 +412,129 @@ class HandlerTestCase(BasicMailerTestCase):
         reply, send_raw = self.data(envelope)
         self.assertTrue(reply.startswith("250"))
         self.assertEqual(send_raw.call_count, 2)
+
+
+class InThreadTestCase(SimpleTestCase):
+    """One slow transaction must not hold up every other LMTP session."""
+
+    def test_work_of_two_sessions_runs_at_the_same_time(self):
+        # Both pieces of work wait for each other, which only finishes if they
+        # run in parallel; serialised, the barrier times out and breaks.
+        barrier = threading.Barrier(2, timeout=5)
+
+        async def both():
+            return await asyncio.gather(_in_thread(barrier.wait), _in_thread(barrier.wait))
+
+        with mock.patch("mailer.lmtp.close_old_connections"):
+            self.assertEqual(sorted(async_to_sync(both)()), [0, 1])
+
+
+@override_settings(DOMAIN="club.example", MAIL_MAX_LIST_MESSAGE_SIZE=len(RAW) - 1)
+class ListSizeLimitTestCase(BasicMailerTestCase):
+    """Every byte sent to a list goes out once per target."""
+
+    def deliver(self, address="foobar@club.example", raw=RAW):
+        with mock.patch("mailer.delivery.Relay.send") as send:
+            reply = _deliver(address, "max@outside.example", raw)
+        return reply, send
+
+    def test_oversized_message_to_a_list_is_refused(self):
+        reply, send = self.deliver()
+        self.assertTrue(reply.startswith("552"), reply)
+        self.assertEqual(send.call_count, 0)
+        self.assertFalse(DeliveryAttempt.objects.exists())
+
+    def test_message_within_the_limit_is_forwarded(self):
+        with override_settings(MAIL_MAX_LIST_MESSAGE_SIZE=len(RAW)):
+            reply, send = self.deliver()
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send.call_count, 2)
+
+    def test_personal_address_keeps_the_general_limit(self):
+        _give_fritz_a_login(self)
+        reply, send = self.deliver(address="fritz.wulter@club.example")
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send.call_count, 1)
+
+    def test_bounce_reports_are_not_affected(self):
+        reply, _send = self.deliver(address="bounce+unknown@club.example")
+        self.assertTrue(reply.startswith("250"), reply)
+
+
+@override_settings(DOMAIN="club.example")
+class RateLimitTestCase(BasicMailerTestCase):
+    """Bursts are deferred, so the MTA delivers them later instead of us at once."""
+
+    def setUp(self):
+        super().setUp()
+        # A cache of its own: the shared one counts across tests and processes.
+        patcher = mock.patch("mailer.ratelimit.cache", LocMemCache(str(uuid.uuid4()), {}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def deliver(self, sender="max@outside.example", address="foobar@club.example", number=0):
+        raw = RAW.replace(b"<msg-1@", "<msg-{}@".format(number).encode())
+        with mock.patch("mailer.delivery.Relay.send") as send:
+            reply = _deliver(address, sender, raw)
+        return reply, send
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=4, MAIL_ADDRESS_COPIES_PER_HOUR=0)
+    def test_sender_is_deferred_once_over_its_limit(self):
+        for number in range(2):
+            reply, _send = self.deliver(number=number)
+            self.assertTrue(reply.startswith("250"), reply)
+        self.assertTrue(
+            _check_recipient("foobar@club.example", "max@outside.example").startswith("450")
+        )
+        reply, send = self.deliver(number=2)
+        self.assertTrue(reply.startswith("450"), reply)
+        self.assertEqual(send.call_count, 0)
+        # Others still get through.
+        self.assertTrue(
+            _check_recipient("foobar@club.example", "other@outside.example").startswith("250")
+        )
+        reply, _send = self.deliver(sender="other@outside.example", number=3)
+        self.assertTrue(reply.startswith("250"), reply)
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=0, MAIL_ADDRESS_COPIES_PER_HOUR=4)
+    def test_changing_the_sender_does_not_escape_the_address_limit(self):
+        for number in range(2):
+            reply, _send = self.deliver(sender="a{}@outside.example".format(number), number=number)
+            self.assertTrue(reply.startswith("250"), reply)
+        reply, _send = self.deliver(sender="new@outside.example", number=2)
+        self.assertTrue(reply.startswith("450"), reply)
+        # Another address has its own count.
+        _give_fritz_a_login(self)
+        reply, _send = self.deliver(address="fritz.wulter@club.example", number=3)
+        self.assertTrue(reply.startswith("250"), reply)
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=1, MAIL_ADDRESS_COPIES_PER_HOUR=1)
+    def test_first_message_passes_even_when_the_list_is_larger_than_the_limit(self):
+        reply, send = self.deliver()
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send.call_count, 2)
+        reply, _send = self.deliver(number=1)
+        self.assertTrue(reply.startswith("450"), reply)
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=4, MAIL_ADDRESS_COPIES_PER_HOUR=0)
+    def test_null_senders_share_one_count(self):
+        for number in range(2):
+            reply, _send = self.deliver(sender="", number=number)
+            self.assertTrue(reply.startswith("250"), reply)
+        reply, _send = self.deliver(sender="", number=2)
+        self.assertTrue(reply.startswith("450"), reply)
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=4, MAIL_ADDRESS_COPIES_PER_HOUR=0)
+    def test_count_lost_from_the_cache_starts_again(self):
+        with mock.patch("mailer.ratelimit.cache.incr", side_effect=ValueError):
+            reply, _send = self.deliver()
+        self.assertTrue(reply.startswith("250"), reply)
+        reply, _send = self.deliver(number=1)
+        self.assertTrue(reply.startswith("250"), reply)
+        reply, _send = self.deliver(number=2)
+        self.assertTrue(reply.startswith("450"), reply)
+
+    def test_default_limits_let_ordinary_traffic_through(self):
+        for number in range(10):
+            reply, _send = self.deliver(number=number)
+            self.assertTrue(reply.startswith("250"), reply)

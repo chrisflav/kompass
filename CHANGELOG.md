@@ -14,12 +14,17 @@ work. Numbers in parentheses are pull requests on
   statement or message it belongs to, and member photos are public only for people the public
   website shows. Links that worked for staff with no such permission now answer `404`. See "Who
   sees uploaded files" in the deployment docs.
-- **A deployment refuses to start with debug mode or a placeholder secret key.** With
-  `[django] deployed = true`, Kompass stops with `ImproperlyConfigured` if `debug` is `true` or if
-  `secret_key` is empty, `secret`, `secret key`, the key of the development and test
-  configurations, or starts with `django-insecure-`. The example `deploy/config/settings.toml` now
-  ships an empty `secret_key`. Generate one with
-  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`.
+- **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
+  Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
+  `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
+  string, is empty, `...`, `secret`, `secret key` or the key of the development and test
+  configurations, starts with `django-insecure-`, or is shorter than 50 characters or made of
+  fewer than 5 different ones (the strength Django's `check --deploy` asks for). Only
+  `compilemessages` and `makemessages` run without one. With `[django] deployed = true`, it also
+  refuses `debug = true`. The example `deploy/config/settings.toml` now ships an empty
+  `secret_key`. Generate one with
+  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. To run the OpenAPI export from
+  the host, point `KOMPASS_CONFIG_DIR_PATH` at a configuration, e.g. `../.agent/config`.
 - **`X-Forwarded-Host` is no longer trusted by default.** Django takes the domain from the `Host`
   header unless `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on
   (Apache's `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) now
@@ -30,19 +35,43 @@ work. Numbers in parentheses are pull requests on
 - **Development and test configurations need `deployed = false`.** A local
   `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
   `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
+- **OIDC logins are matched by `sub`; existing accounts must be linked** (M11). Kompass stores the
+  provider's `sub` claim per account and no longer finds accounts by the username claim. The
+  first login of an account that existed before is refused (logged as `failed to get or create
+  user`) until it is linked: run `manage.py link_oidc_account <username> <sub>` for it, or, where
+  users cannot choose the username claim at the provider, set `[oidc] link_existing_by_username
+  = true` (new, default `false`) until everybody has signed in once. See "Matching logins to
+  accounts" in the authentication docs.
+- **OIDC logins now also remove Kompass access and superuser status.** `is_staff` and
+  `is_superuser` are set on each login to whether the `groups` claim contains `group_staff` and
+  `group_superuser`. Accounts given these flags by hand lose them at their next OIDC login; add
+  them to the groups at the provider instead.
 - **Django 5.2 needs PostgreSQL 14 or later.** Kompass now runs on Django 5.2 LTS instead of 5.1.
   A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
   enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
   `utf8` (`utf8mb3`); set `charset` in `[database.options]` to keep the old one.
+- **Startpage texts are no longer Django templates.** The text of a startpage post or section is
+  rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
+  `{% static … %}`) used to be evaluated and is now shown as written. Replace such uses with
+  plain URLs before upgrading; see "Startpage texts" in the deployment docs.
 
 ### Security
 
+- **Startpage texts** (M8): the text of a post or section was rendered as a Django template with
+  the visitor's request in its context, so anybody allowed to edit one could read the session
+  cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an image URL.
+  The text is now rendered as markdown only.
 - A deployment (`deployed = true`) marks its session and CSRF cookies `Secure` and sends
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
-  nothing), `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
+  nothing; read as a whole number, so `'3600'` works and `'1y'` stops Kompass),
+  `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
   `false`). See the deployment docs.
+- With OIDC, a user who could choose the username claim at the provider could sign in as the
+  Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
+  did not take the access away. Logins are now matched by `sub`, and the flags follow the groups
+  on each login.
 - `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
   means false.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
@@ -60,6 +89,18 @@ work. Numbers in parentheses are pull requests on
   directory of their own per request and deleted once sent, like the PDFs. The programme export
   used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
   exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
+- **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
+  `4xx` replies (rate limiting), refused envelope senders and refused message content are
+  deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
+  suspended. Suspended addresses are reactivated in the frontend (*Zustellstatus*) or with
+  `POST /api/mailer/delivery-states/reactivate`.
+- **Incoming mail amplification:** messages to an address with more than one target are limited to
+  `[mail] max_list_message_size` (default 10 MiB, `552` above it). Forwarded copies are counted per
+  envelope sender (`sender_copies_per_hour`, default 1000) and per address
+  (`address_copies_per_hour`, default 2000) per hour; mail beyond that is deferred with `450` and
+  delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
+  the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
+  routing docs.
 
 ## 2.1.0
 

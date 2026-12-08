@@ -165,6 +165,47 @@ describe("events — Termine list", () => {
     await waitFor(() => expect(body).toEqual({ termin_ids: null }));
   });
 
+  it("exports the selected Termine, or else the filtered ones", async () => {
+    useMe({ permissions: ["ludwigsburgalpin.view_termin"] });
+    listReturns([
+      TERMIN_BRIEF,
+      { ...TERMIN_BRIEF, id: 7, title: "Familienwanderung", group: "FAM", group_display: "Familie" },
+    ]);
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => "blob:x",
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(api("/api/ludwigsburgalpin/documents/termine/overview"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/events");
+    await screen.findByText("Familienwanderung");
+
+    const rows = screen.getAllByRole("checkbox", { name: "Zeile auswählen" });
+    await user.click(rows[0]);
+    await user.click(screen.getByRole("button", { name: "Übersicht (Excel, 1)" }));
+    await waitFor(() => expect(bodies).toEqual([{ termin_ids: [TERMIN_BRIEF.id] }]));
+
+    await user.click(rows[0]);
+    await user.click(screen.getByRole("button", { name: /Gruppe:/ }));
+    await user.click(dropdown().getByRole("button", { name: "Familie" }));
+    await user.click(await screen.findByRole("button", { name: "Übersicht (Excel, 1)" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ termin_ids: [7] });
+    sessionStorage.clear();
+  });
+
   it("creates a date with its text and numeric fields", async () => {
     useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
     listReturns();

@@ -405,6 +405,10 @@ describe("members list — extras", () => {
     await user.type(dialog.getByLabelText(/^Von/), "2026-07-04");
     await user.type(dialog.getByLabelText(/^Bis/), "2026-07-05");
     await user.type(dialog.getByLabelText("Beschreibung"), "Gruppenabend");
+    await user.click(dialog.getByRole("button", { name: "Jugendleiter*innen" }));
+    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click(dialog.getByRole("button", { name: "Gruppen" }));
+    await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
     await user.click(dialog.getByRole("button", { name: "PDF erzeugen" }));
 
     await waitFor(() => expect(body).not.toBeNull());
@@ -415,6 +419,8 @@ describe("members list — extras", () => {
       end_date: "2026-07-05",
       description: "Gruppenabend",
       member_ids: [42],
+      youth_leader_ids: [42],
+      group_ids: [6],
     });
   });
 

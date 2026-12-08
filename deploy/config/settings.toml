@@ -58,7 +58,8 @@ disabled_apps = []
 # HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
 deployed = true
 debug = false
-# Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
+# Kompass does not start without a key of at least 50 characters unless
+# `debug = true`. Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
 # and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
 secret_key = ''
 # The second entry is the pilot domain serving the new frontend (the `spa`
@@ -170,3 +171,7 @@ claim_username = 'username'
 group_staff = 'staff'
 # Group name in the ID token that grants superuser permissions
 group_superuser = 'superuser'
+# Link an existing, unlinked user whose username equals the username claim at the
+# first login of a subject. Only while migrating, and only where users cannot choose
+# that claim at the provider; otherwise link with `manage.py link_oidc_account`.
+link_existing_by_username = false

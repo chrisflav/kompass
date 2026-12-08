@@ -282,9 +282,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
              file: ./secrets.toml
 
    .. note::
-      ``deployed = true`` in the ``[django]`` section marks a production instance. Such an
-      instance refuses to start if ``debug`` is ``true`` or if ``secret_key`` is empty or one of
-      the example values shipped with Kompass, and says which in the error. Generate a key with
+      Kompass refuses to start with ``debug = false`` unless ``secret_key`` is a key of its own:
+      a string of at least 50 characters, with at least 5 different ones, that is not one of the
+      example values shipped with Kompass or shown in this documentation (such as ``'...'``) and
+      does not start with ``django-insecure-``. This holds whether or not ``deployed`` is set, and
+      also when ``secret_key`` is left out, since it then defaults to ``secret``. Only
+      ``compilemessages`` and ``makemessages``, which sign nothing, run without one.
+      ``deployed = true`` in the ``[django]`` section marks a production instance, which in
+      addition refuses to start with ``debug = true``. The error says what is wrong. Generate a
+      key with
 
       .. code-block:: console
 
@@ -298,7 +304,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       - Its session and CSRF cookies are marked ``Secure``, so browsers send them over HTTPS only.
         Set ``secure_cookies = false`` only if the instance is served over plain HTTP.
       - It sends ``Strict-Transport-Security`` for one year (``hsts_seconds = 31536000``;
-        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain).
+        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain;
+        ``hsts_seconds`` must be a whole number of seconds).
         Django only adds the header to responses it knows went out over HTTPS, which behind the
         TLS proxy are those for the hosts in ``trust_forwarded_proto_hosts``. For the other
         domains, let the TLS proxy send it, e.g. with Apache's
@@ -377,6 +384,14 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    :ref:`development_manual/mail_routing` for what has to be configured on both sides and
    how to verify it.
 
+   Incoming mail is limited so that an open list cannot be used to make Kompass send mail in
+   bulk: ``[mail] max_list_message_size`` (default 10 MiB) caps messages to addresses with more
+   than one target, and ``sender_copies_per_hour`` (default 1000) and ``address_copies_per_hour``
+   (default 2000) cap the forwarded copies per envelope sender and per address. Mail beyond the
+   hourly limits is deferred, not lost: the mailserver delivers it later. The counts need the
+   cache (memcached). Raise the limits if your lists are larger; ``0`` disables one. See
+   :ref:`development_manual/mail_routing` (*Limits*).
+
 
 Trying the new frontend on a second domain
 ==========================================
@@ -389,9 +404,15 @@ disturbing what users are working in today. Point a second domain's TLS proxy at
 domain, the new one on the second.
 
 The ``spa`` container serves the frontend's static files and proxies ``/api/``,
-``/o/``, ``/accounts/`` and ``/media/`` through to Django, so everything runs on
-one origin. That is what keeps the setup simple — there is no CORS to configure
-and no cross-site cookie to get right.
+``/o/``, ``/accounts/`` (or ``/oidc/``) and ``/media/`` through to Django, so
+everything runs on one origin. That is what keeps the setup simple — there is no
+CORS to configure and no cross-site cookie to get right. The public pages Django
+still renders itself reach it there too: ``/newsletter/unsubscribe``, which the
+``List-Unsubscribe`` header of every mail points to, and the event submission
+form under ``/LBAlpin/Programm``. Every other address is the frontend's: the old
+links of the member self-service (``/members/...``, ``/login/register``) and of
+the old administration are forwarded to their new pages, and the start page is
+the frontend's public site.
 
 It proxies to ``spa_master``, a **second uwsgi** running the same application
 image, not to the one serving the existing site. That separation is the point:
@@ -417,9 +438,28 @@ users until nginx starts answering with the downtime page.
       docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \
           --redirect-uri https://neu.jdav-town.de/callback
 
-   The command is idempotent — run it again to add another domain. If the
-   frontend image was built with a different ``VITE_OAUTH_CLIENT_ID``, pass the
-   same value as ``--client-id``.
+   The command is idempotent — run it again to add another domain. It registers
+   the client ``[oauth] frontend_client_id`` names in ``settings.toml``
+   (``kompass-frontend-dev`` unless set); if the frontend image was built with a
+   different ``VITE_OAUTH_CLIENT_ID``, set that setting to the same value.
+
+   Instead of running it by hand, the ``master`` container can do it on every
+   start: list the redirect URIs, separated by spaces, in
+   ``FRONTEND_OAUTH_REDIRECT_URIS``. In ``docker-compose.yaml`` that goes into
+   the shared ``environment`` list at the top (a service's own ``environment``
+   would replace that list rather than add to it):
+
+   .. code-block:: yaml
+
+      x-kompass:
+          &kompass
+          environment:
+            - DJANGO_SETTINGS_MODULE=jdav_web.settings
+            - KOMPASS_CONFIG_DIR_PATH=/app/config/
+            - FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback
+
+   URIs are only ever added; one taken out of the list stays registered until it
+   is removed from the application under ``/o/applications/``.
 
 2. **Let Django answer for the second domain.** In ``settings.toml``:
 
@@ -450,6 +490,14 @@ users until nginx starts answering with the downtime page.
 Two things stay deliberately unchanged while the pilot runs. Notification mails
 still link into the old interface, since that is where everyone is still
 working; ``frontend_base_url`` switches those links over when the time comes.
+That covers every link Kompass mails: the self-service links for members
+(registration, waiting list, mail confirmation, …) as well as the links for
+youth leaders to a new registration and to an excursion, which then open the
+registration's or the excursion's page in the new frontend instead of the old
+administration. Links sent earlier keep working once the new frontend serves
+the main domain: it forwards the addresses of the old administration
+(``/de/kompass/members/freizeit/<id>/change/`` and the like, ``/admin`` and
+``/jet/``) to the matching page.
 The exception is the material management, which only exists in the new
 frontend: its mails link there once ``frontend_base_url`` is set, and to the
 start page of the main domain until then (``manage.py check`` warns about this
@@ -591,6 +639,31 @@ Kompass does not count an administrator without a member record as a signer on i
 rules name the people who may sign, and a step with nobody left to sign stays closed. Otherwise
 a rule that excludes everyone, for example "nobody who is paid by this statement", would let
 anybody sign instead.
+
+Startpage texts
+===============
+
+The text of a startpage post or section is markdown and nothing else. Up to 2.1 it was also
+rendered as a Django template, with the request of the visitor in its context, so that anybody
+allowed to edit a page could read the session cookies of the people visiting it. Template syntax
+in a text (``{{ … }}``, ``{% … %}``, for example ``{% static 'img/map.png' %}``) is now shown as
+written. Before upgrading, look for such texts, for example with
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py shell -c "from startpage.models import Post, Section; [print(type(o).__name__, o.urlname) for m in (Post, Section) for o in m.objects.all() if '{{' in o.website_text or '{%' in o.website_text]"
+
+and replace the template tags by plain URLs, such as ``/static/img/map.png``.
+
+Signing in through an OIDC provider
+===================================
+
+Where Kompass signs users in through an external OpenID Connect provider (``[oidc] enabled``),
+logins are matched to accounts by the provider's ``sub`` claim, not by the username claim, and
+every login sets Kompass access and superuser status to the ``groups`` claim. Accounts from
+before this change are not linked to a subject yet, and their next login is refused. Before
+upgrading, read :ref:`development_manual/oidc_accounts` and either link the accounts with
+``manage.py link_oidc_account`` or set ``link_existing_by_username`` for the transition.
 
 Forwarding addresses and usernames
 ==================================

@@ -23,6 +23,9 @@ const MEMBERS = [
   { id: 42, name: "Anna Ärmel" },
   { id: 43, name: "Mila Nowak" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 const EMAILS = [{ id: 2, name: "jugend", email: "jugend@example.org" }];
 
 const GROUP: Record<string, unknown> = {
@@ -339,6 +342,7 @@ function fullDetailReturns(overrides: Record<string, unknown> = {}, extra: Param
     http.get(api("/api/members/groups/7/permission-groups"), () => HttpResponse.json([])),
     http.get(api("/api/members/groups"), () => HttpResponse.json([FULL_GROUP])),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json(EMAILS)),
   );
 }
@@ -898,6 +902,9 @@ describe("group detail — every field", () => {
     fullDetailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
+      // Only the group's own leader to choose from, so toggling the first
+      // option takes them off.
+      http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json([])),
       http.patch(api("/api/members/groups/7"), async ({ request }) => {
         patched = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(FULL_GROUP);

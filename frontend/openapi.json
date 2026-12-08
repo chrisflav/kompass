@@ -69,7 +69,7 @@
             }
           }
         },
-        "description": "Create a group (``members.add_group``; matches ``GroupAdmin``).",
+        "description": "Create a group (``members.add_group``; matches ``GroupAdmin``).\n\nAs in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``\nand the leaders must be youth leaders (422 otherwise).",
         "tags": [
           "members"
         ],
@@ -153,7 +153,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of a group (``members.change_group``).\n\nScalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``\n(M2M) and ``contact_email`` (FK) are applied by id.",
+        "description": "Update the editable change-view fields of a group (``members.change_group``).\n\nScalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``\n(M2M) and ``contact_email`` (FK) are applied by id. The name and newly added\nleaders are checked as on create.",
         "tags": [
           "members"
         ],
@@ -260,7 +260,7 @@
             }
           }
         },
-        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
+        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``. ``jugendleiter_ids`` must be youth\nleaders, as in ``FreizeitAdminForm``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
         "tags": [
           "members"
         ],
@@ -344,7 +344,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\n``approved`` and ``approval_comments`` are additionally gated on\n``members.manage_approval_excursion`` and ``members.view_approval_excursion``,\nas the admin made them read-only without the first and hid them without the\nsecond; supplying either without both raises 403.\n``approved_extra_youth_leader_count`` shares their fieldset but, as in the\nadmin, needs no permission beyond changing the excursion. Scalars are\nvalidated with ``full_clean``.",
+        "description": "Update the editable change-view fields of an excursion, authorized per object.\n\nThe base fields are gated on ``members.change_obj_freizeit`` (leader / global).\n``approved`` and ``approval_comments`` are additionally gated on\n``members.manage_approval_excursion`` and ``members.view_approval_excursion``,\nas the admin made them read-only without the first and hid them without the\nsecond; supplying either without both raises 403.\n``approved_extra_youth_leader_count`` shares their fieldset but, as in the\nadmin, needs no permission beyond changing the excursion. Scalars are\nvalidated with ``full_clean``; newly added leaders must be youth leaders.",
         "tags": [
           "members"
         ],
@@ -880,7 +880,7 @@
             }
           }
         },
-        "description": "Create a Klettertreff event (``members.add_klettertreff``).",
+        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``.",
         "tags": [
           "members"
         ],
@@ -894,6 +894,63 @@
           },
           "required": true
         },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/klettertreff/overview": {
+      "get": {
+        "operationId": "members_api_router_klettertreff_overview",
+        "summary": "Klettertreff Overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "Ids",
+              "type": "array"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KlettertreffOverviewOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).\n\nThe admin action (``admin/klettertreff_overview.html``) needs only the\nlist's ``members.view_klettertreff``. Its rows are every youth leader and\nthe members of the group the list was filtered by (``group_id``), or every\nmember without a filter, each marked on the dates they led or attended.\nPeople are named only (:class:`MemberRef`). Unknown ids are skipped.",
+        "tags": [
+          "members"
+        ],
         "security": [
           {
             "OAuth2Bearer": []
@@ -964,7 +1021,7 @@
             }
           }
         },
-        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error).",
+        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders.",
         "tags": [
           "members"
         ],
@@ -2610,6 +2667,48 @@
           }
         },
         "description": "LJP proof PDF with the bill scans attached (``download_ljp_proofs``).",
+        "tags": [
+          "members-documents"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/documents/excursions/{excursion_id}/sjr-application/invoices": {
+      "get": {
+        "operationId": "members_api_documents_excursion_sjr_invoices",
+        "summary": "Excursion Sjr Invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SjrInvoiceOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The invoices to choose from for the SJR application (``GenerateSjrForm``).\n\nThe bills of the excursion's statement that carry an uploaded proof, gated\nlike the application itself. Empty when the excursion has no statement.",
         "tags": [
           "members-documents"
         ],
@@ -4580,6 +4679,38 @@
         ]
       }
     },
+    "/api/members/youth-leaders/options": {
+      "get": {
+        "operationId": "members_api_youth_leaders_youth_leader_options",
+        "summary": "Youth Leader Options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberRef"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The members that may be chosen as leaders (``YOUTH_LEADER_GROUP``).\n\nThe admin forms of groups, excursions and Klettertreffs offered exactly\nthese as leaders, so whoever could open one of them may list them: the\nholders of an add or change permission of those models, and the leaders of\nan excursion (or of a group, which leads its excursions), who may change it.\nNames only (:class:`MemberRef`).",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/youth-leaders/search-options": {
       "get": {
         "operationId": "members_api_youth_leaders_youth_leader_search_options",
@@ -6300,6 +6431,392 @@
           }
         },
         "description": "Delete a ledger (default ``finance.delete_ledger`` perm).",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/roles": {
+      "get": {
+        "operationId": "finance_api_rulesets_list_role_assignments",
+        "summary": "List Role Assignments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleAssignmentOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Who holds which section role, with dates (``view`` or ``change``).",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "finance_api_rulesets_create_role_assignment",
+        "summary": "Create Role Assignment",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssignmentOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Assign a role (``add_roleassignment``).",
+        "tags": [
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssignmentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/roles/member-options": {
+      "get": {
+        "operationId": "finance_api_rulesets_role_member_options",
+        "summary": "Role Member Options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberRef"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The members a role may be given to: the admin's member select.\n\nFor whoever may add or change an assignment, which is who saw that select.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/roles/{assignment_id}": {
+      "get": {
+        "operationId": "finance_api_rulesets_retrieve_role_assignment",
+        "summary": "Retrieve Role Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssignmentOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "One assignment (``view`` or ``change``).",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "finance_api_rulesets_update_role_assignment",
+        "summary": "Update Role Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssignmentOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Change an assignment (``change_roleassignment``).",
+        "tags": [
+          "finance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssignmentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "finance_api_rulesets_delete_role_assignment",
+        "summary": "Delete Role Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Remove an assignment (``delete_roleassignment``).",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/rulesets": {
+      "get": {
+        "operationId": "finance_api_rulesets_list_rulesets",
+        "summary": "List Rulesets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleSetListOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The stored versions of the section's rules.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/rulesets/configuration": {
+      "get": {
+        "operationId": "finance_api_rulesets_ruleset_configuration",
+        "summary": "Ruleset Configuration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetConfigurationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The directory an import reads, which the admin's list named.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/rulesets/import": {
+      "post": {
+        "operationId": "finance_api_rulesets_import_ruleset",
+        "summary": "Import Ruleset",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetImportOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Import from the configuration: what the container start runs.\n\nAn unchanged package hashes to the version that is already stored, so\nimporting it again changes nothing.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/rulesets/{ruleset_id}": {
+      "get": {
+        "operationId": "finance_api_rulesets_retrieve_ruleset",
+        "summary": "Retrieve Ruleset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ruleset_id",
+            "schema": {
+              "title": "Ruleset Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "One stored version, read-only.",
+        "tags": [
+          "finance"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/finance/rulesets/{ruleset_id}/dry-run": {
+      "get": {
+        "operationId": "finance_api_rulesets_dry_run",
+        "summary": "Dry Run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ruleset_id",
+            "schema": {
+              "title": "Ruleset Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "statement_id",
+            "schema": {
+              "title": "Statement Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DryRunOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resolve a statement against this version, changing nothing.\n\nThe statement keeps its own version and its own payout; this is how a\nrule change is tried against a real trip before anybody activates it.",
         "tags": [
           "finance"
         ],
@@ -10100,7 +10617,7 @@
             }
           }
         },
-        "description": "List links, visible-only unless ``include_hidden`` is set.\n\nThe dashboard only ever shows visible links, so it takes the default. The\nCMS editor passes ``include_hidden=true`` since it manages hidden links\ntoo (e.g. to find one and flip it back to visible).",
+        "description": "List links, visible-only unless ``include_hidden`` is set.\n\nThe dashboard only ever shows visible links, so it takes the default. Like\nthe admin index (``custom_admin_view``), which showed the visible links to\neveryone signed in, that needs no permission. The CMS editor passes\n``include_hidden=true`` since it manages hidden links too (e.g. to find one\nand flip it back to visible); that needs ``startpage.view_link``.",
         "tags": [
           "startpage"
         ],
@@ -16237,6 +16754,60 @@
         "title": "KlettertreffCreate",
         "type": "object"
       },
+      "KlettertreffOverviewOut": {
+        "description": "``KlettertreffAdmin.overview``: who led and who attended which date.\n\n``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists\nevery youth leader with the dates they led, ``members`` the members of the\nchosen group (or every member) with the dates they attended.",
+        "properties": {
+          "klettertreffs": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffBrief"
+            },
+            "title": "Klettertreffs",
+            "type": "array"
+          },
+          "youth_leaders": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffOverviewRow"
+            },
+            "title": "Youth Leaders",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffOverviewRow"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "klettertreffs",
+          "youth_leaders",
+          "members"
+        ],
+        "title": "KlettertreffOverviewOut",
+        "type": "object"
+      },
+      "KlettertreffOverviewRow": {
+        "description": "A person in the Klettertreff overview and the selected dates they were at.",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "klettertreff_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Klettertreff Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "member",
+          "klettertreff_ids"
+        ],
+        "title": "KlettertreffOverviewRow",
+        "type": "object"
+      },
       "KlettertreffUpdate": {
         "description": "Editable Klettertreff fields (every editable change-view field).\n\nAll fields optional for PATCH semantics; only supplied fields are applied.\n``group`` (FK) and ``jugendleiter`` (M2M) are applied via ids in the route.",
         "properties": {
@@ -17047,6 +17618,25 @@
           "username"
         ],
         "title": "AuthUserBrief",
+        "type": "object"
+      },
+      "SjrInvoiceOut": {
+        "description": "A bill the SJR application can embed as its invoice.\n\n``label`` is the choice text of the admin's ``GenerateSjrForm``:\n``\"<short description>: <explanation> (<amount>€)\"``.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SjrInvoiceOut",
         "type": "object"
       },
       "SjrApplicationIn": {
@@ -20553,6 +21143,545 @@
           }
         },
         "title": "LedgerUpdate",
+        "type": "object"
+      },
+      "RoleAssignmentOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "valid_from": {
+            "format": "date",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "member",
+          "valid_from"
+        ],
+        "title": "RoleAssignmentOut",
+        "type": "object"
+      },
+      "RoleAssignmentCreate": {
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "integer"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "member_id"
+        ],
+        "title": "RoleAssignmentCreate",
+        "type": "object"
+      },
+      "RoleAssignmentUpdate": {
+        "description": "PATCH semantics: only the supplied fields are applied.",
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "title": "RoleAssignmentUpdate",
+        "type": "object"
+      },
+      "RuleSetListOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "hash": {
+            "title": "Hash",
+            "type": "string"
+          },
+          "short_hash": {
+            "title": "Short Hash",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          },
+          "state_display": {
+            "title": "State Display",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "cases_passed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases Passed At"
+          },
+          "statement_count": {
+            "title": "Statement Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "hash",
+          "short_hash",
+          "state",
+          "state_display",
+          "valid_from",
+          "statement_count"
+        ],
+        "title": "RuleSetListOut",
+        "type": "object"
+      },
+      "RuleSetConfigurationOut": {
+        "description": "Where the section's rules are imported from.",
+        "properties": {
+          "directory": {
+            "title": "Directory",
+            "type": "string"
+          },
+          "exists": {
+            "title": "Exists",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "directory",
+          "exists"
+        ],
+        "title": "RuleSetConfigurationOut",
+        "type": "object"
+      },
+      "RuleSetImportOut": {
+        "description": "What an import stored, and whether it is the active version now.\n\n``problems`` are why it was stored as a draft instead.",
+        "properties": {
+          "ruleset": {
+            "$ref": "#/components/schemas/RuleSetListOut"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "problems": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ruleset",
+          "active",
+          "message"
+        ],
+        "title": "RuleSetImportOut",
+        "type": "object"
+      },
+      "RuleSetOut": {
+        "description": "A stored version as the admin's read-only page shows it.\n\nThe sources are not part of it, as they were not on that page.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "hash": {
+            "title": "Hash",
+            "type": "string"
+          },
+          "short_hash": {
+            "title": "Short Hash",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          },
+          "state_display": {
+            "title": "State Display",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "cases_passed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases Passed At"
+          },
+          "statement_count": {
+            "title": "Statement Count",
+            "type": "integer"
+          },
+          "context_version": {
+            "title": "Context Version",
+            "type": "integer"
+          },
+          "revision": {
+            "default": "",
+            "title": "Revision",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "imported_at": {
+            "format": "date-time",
+            "title": "Imported At",
+            "type": "string"
+          },
+          "activated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activated At"
+          },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retired At"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleSetRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "params": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Params",
+            "type": "object"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Manifest",
+            "type": "object"
+          },
+          "problems": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "hash",
+          "short_hash",
+          "state",
+          "state_display",
+          "valid_from",
+          "statement_count",
+          "context_version",
+          "imported_at"
+        ],
+        "title": "RuleSetOut",
+        "type": "object"
+      },
+      "RuleSetRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "short_hash": {
+            "title": "Short Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "short_hash"
+        ],
+        "title": "RuleSetRef",
+        "type": "object"
+      },
+      "DryRunConstraintOut": {
+        "description": "A signature the version would ask for, as the rules declared it.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "applicable": {
+            "title": "Applicable",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "applicable",
+          "required"
+        ],
+        "title": "DryRunConstraintOut",
+        "type": "object"
+      },
+      "DryRunOut": {
+        "description": "What a version would make of a statement. Nothing of it is stored.",
+        "properties": {
+          "ruleset_id": {
+            "title": "Ruleset Id",
+            "type": "integer"
+          },
+          "statement_id": {
+            "title": "Statement Id",
+            "type": "integer"
+          },
+          "transfers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TransferOut"
+            },
+            "title": "Transfers",
+            "type": "array"
+          },
+          "errors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "inputs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/InputDeclarationOut"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CheckOut"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "constraints": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DryRunConstraintOut"
+            },
+            "title": "Constraints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ruleset_id",
+          "statement_id"
+        ],
+        "title": "DryRunOut",
         "type": "object"
       },
       "EmailAddressBrief": {

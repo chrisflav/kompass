@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,8 @@ from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
+from django.urls import get_resolver
+from django.urls import LocalePrefixPattern
 from django.urls import resolve
 from django.urls import reverse
 from django.utils import timezone
@@ -55,6 +58,7 @@ from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
 from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
+from jdav_web.settings import as_int
 from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
 from jdav_web.views import custom_admin_view
@@ -144,21 +148,83 @@ class AsBoolTestCase(TestCase):
             self.assertIs(as_bool(value), False, value)
 
 
+class AsIntTestCase(TestCase):
+    def test_numbers_are_read(self):
+        self.assertEqual(as_int(3600, "n"), 3600)
+        self.assertEqual(as_int(0, "n"), 0)
+        self.assertEqual(as_int(" 3600 ", "n"), 3600)
+
+    def test_other_values_are_refused(self):
+        for value in (True, -1, 1.5, "1y", "", "-5", None, [1]):
+            with self.subTest(value=value):
+                with self.assertRaisesMessage(ImproperlyConfigured, "`n` must be a whole number"):
+                    as_int(value, "`n`")
+
+
 class CheckDeploymentTestCase(TestCase):
-    KEY = "a-random-key-of-the-deployment-itself"
+    KEY = "a-random-key-of-the-deployment-itself-long-enough-for-django"
 
     def test_a_proper_deployment_starts(self):
         check_deployment(True, False, self.KEY)
+
+    def test_a_proper_instance_without_deployed_starts(self):
+        check_deployment(False, False, self.KEY)
 
     def test_debug_mode_is_refused(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
             check_deployment(True, True, self.KEY)
 
     def test_placeholder_keys_are_refused(self):
-        for key in [*PLACEHOLDER_SECRET_KEYS, "django-insecure-abc"]:
+        for deployed in (True, False):
+            for key in [
+                *PLACEHOLDER_SECRET_KEYS,
+                "django-insecure-abc",
+                "django-insecure-" + "x" * 50,
+            ]:
+                with self.subTest(deployed=deployed, key=key):
+                    with self.assertRaisesMessage(
+                        ImproperlyConfigured, "`secret_key` must be set to a random value"
+                    ):
+                        check_deployment(deployed, False, key)
+
+    def test_the_docs_example_is_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "`secret_key` must be set"):
+            check_deployment(False, False, "...")
+
+    def test_without_deployed_the_message_names_debug(self):
+        with self.assertRaisesMessage(
+            ImproperlyConfigured, "[django] debug = false, but `secret_key` must be set"
+        ):
+            check_deployment(False, False, "secret")
+
+    def test_short_keys_are_refused(self):
+        for deployed in (True, False):
+            with self.subTest(deployed=deployed):
+                with self.assertRaisesMessage(
+                    ImproperlyConfigured, "`secret_key` must be at least 50 characters long"
+                ):
+                    check_deployment(deployed, False, self.KEY[:49])
+
+    def test_a_key_of_50_characters_is_enough(self):
+        check_deployment(False, False, self.KEY[:50])
+
+    def test_keys_of_few_characters_are_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "at least 5 different ones"):
+            check_deployment(False, False, "abcd" * 20)
+        check_deployment(False, False, "abcde" * 20)
+
+    def test_keys_that_are_not_strings_are_refused(self):
+        for key in (12345, None, ["a" * 50], 1.5):
             with self.subTest(key=key):
-                with self.assertRaisesMessage(ImproperlyConfigured, "`secret_key`"):
-                    check_deployment(True, False, key)
+                with self.assertRaisesMessage(
+                    ImproperlyConfigured,
+                    f"`secret_key` must be a string, not {type(key).__name__}",
+                ):
+                    check_deployment(False, False, key)
+
+    def test_the_message_says_how_to_generate_a_key(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "secrets.token_urlsafe(50)"):
+            check_deployment(False, False, "secret")
 
     def test_both_problems_are_reported(self):
         with self.assertRaisesMessage(
@@ -169,6 +235,21 @@ class CheckDeploymentTestCase(TestCase):
 
     def test_development_is_not_checked(self):
         check_deployment(False, True, "secret")
+
+    def test_translation_commands_are_not_checked(self):
+        for command in ("compilemessages", "makemessages"):
+            with self.subTest(command=command):
+                check_deployment(False, False, "secret", command=command)
+
+    def test_other_commands_are_checked(self):
+        for command in ("runserver", "migrate", "shell", "run_lmtp", "-A", None):
+            with self.subTest(command=command):
+                with self.assertRaises(ImproperlyConfigured):
+                    check_deployment(False, False, "secret", command=command)
+
+    def test_a_deployment_in_debug_mode_is_refused_for_every_command(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
+            check_deployment(True, True, self.KEY, command="compilemessages")
 
 
 class DeployedSettingsTestCase(TestCase):
@@ -184,9 +265,12 @@ class DeployedSettingsTestCase(TestCase):
         "USE_X_FORWARDED_HOST",
     ]
 
-    def load(self, toml):
+    KEY = CheckDeploymentTestCase.KEY
+
+    def load(self, toml, *args):
+        """Load the settings from `toml`, with `args` as the command line arguments."""
         with tempfile.TemporaryDirectory() as config_dir:
-            Path(config_dir, "settings.toml").write_text(toml)
+            Path(config_dir, "settings.toml").write_text(toml.replace("{KEY}", self.KEY))
             env = {
                 **os.environ,
                 "KOMPASS_CONFIG_DIR_PATH": config_dir,
@@ -198,20 +282,20 @@ class DeployedSettingsTestCase(TestCase):
                 f"print(json.dumps({{n: getattr(s, n) for n in {self.NAMES!r}}}))"
             )
             return subprocess.run(
-                [sys.executable, "-c", script],
+                [sys.executable, "-c", script, *args],
                 cwd=settings.BASE_DIR,
                 env=env,
                 capture_output=True,
                 text=True,
             )
 
-    def loaded(self, toml):
-        result = self.load(toml)
+    def loaded(self, toml, *args):
+        result = self.load(toml, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
     def test_defaults_are_not_debug_and_trust_no_host(self):
-        loaded = self.loaded("")
+        loaded = self.loaded("[django]\nsecret_key = '{KEY}'\n")
         self.assertIs(loaded["DEBUG"], False)
         self.assertEqual(loaded["ALLOWED_HOSTS"], [])
         self.assertIs(loaded["USE_X_FORWARDED_HOST"], False)
@@ -220,8 +304,7 @@ class DeployedSettingsTestCase(TestCase):
 
     def test_a_deployment_is_hardened(self):
         loaded = self.loaded(
-            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
-            "allowed_hosts = ['jdav-town.de']\n"
+            "[django]\ndeployed = true\nsecret_key = '{KEY}'\nallowed_hosts = ['jdav-town.de']\n"
         )
         self.assertIs(loaded["DEBUG"], False)
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], True)
@@ -232,7 +315,7 @@ class DeployedSettingsTestCase(TestCase):
 
     def test_the_hardening_can_be_configured(self):
         loaded = self.loaded(
-            "[django]\ndeployed = true\nsecret_key = 'a-random-key'\n"
+            "[django]\ndeployed = true\nsecret_key = '{KEY}'\n"
             "secure_cookies = false\nhsts_seconds = 3600\nhsts_include_subdomains = true\n"
             "use_x_forwarded_host = true\n"
         )
@@ -248,6 +331,47 @@ class DeployedSettingsTestCase(TestCase):
         result = self.load(example.read_text())
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("`secret_key` must be set", result.stderr)
+
+    def test_no_configuration_does_not_start(self):
+        """Without a configuration, debug is off and the secret key is `secret`."""
+        result = self.load("")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[django] debug = false, but `secret_key` must be set", result.stderr)
+
+    def test_debug_off_without_deployed_needs_a_key_of_its_own(self):
+        for toml in (
+            "[django]\ndebug = false\n",
+            "[django]\ndeployed = false\nsecret_key = 'secret'\n",
+            "[django]\nsecret_key = '...'\n",
+            "[django]\nsecret_key = 'short-but-not-a-placeholder'\n",
+            "[django]\nsecret_key = 12345\n",
+        ):
+            with self.subTest(toml=toml):
+                result = self.load(toml)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ImproperlyConfigured", result.stderr)
+                self.assertIn("[django] debug = false, but `secret_key` must be", result.stderr)
+
+    def test_a_secret_key_of_its_own_starts_without_deployed(self):
+        loaded = self.loaded("[django]\ndeployed = false\nsecret_key = '{KEY}'\n")
+        self.assertIs(loaded["DEBUG"], False)
+
+    def test_translation_commands_run_without_configuration(self):
+        """The docker image compiles its catalogues before it has a configuration."""
+        for command in ("compilemessages", "makemessages"):
+            with self.subTest(command=command):
+                self.loaded("", command)
+        result = self.load("", "runserver")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_hsts_seconds_is_read_as_a_number(self):
+        loaded = self.loaded("[django]\nsecret_key = '{KEY}'\nhsts_seconds = '3600'\n")
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 3600)
+
+    def test_hsts_seconds_that_is_not_a_number_does_not_start(self):
+        result = self.load("[django]\nsecret_key = '{KEY}'\nhsts_seconds = '1y'\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[django] hsts_seconds must be a whole number", result.stderr)
 
     def test_a_deployment_in_debug_mode_does_not_start(self):
         result = self.load("[django]\ndeployed = true\ndebug = true\nsecret_key = 'k'\n")
@@ -393,6 +517,77 @@ class MediaHeadersTestCase(TestCase):
                 text = (root / conf).read_text()
                 self.assertIn('default "{}";'.format(MEDIA_CONTENT_SECURITY_POLICY), text)
                 self.assertIn("add_header X-Content-Type-Options nosniff always;", text)
+
+
+class SpaProxyTestCase(TestCase):
+    """The frontend's nginx hands every public Django page to Django.
+
+    On the frontend's domain only the paths in one nginx regex reach Django;
+    everything else gets the SPA's `index.html`. A Django page missing from it
+    is a dead link there -- the `List-Unsubscribe` target in every mail among
+    them -- so every top-level path of the URLconf is accounted for here.
+    """
+
+    # Top-level path segments Django serves on the frontend's domain.
+    PROXIED = {"api", "o", "accounts", "oidc", "media", "newsletter", "LBAlpin"}
+    # Those the SPA answers instead: its router redirects the old member and
+    # login flows and the old admin, the startpage is its public site, and the
+    # editor endpoints only serve the old admin's forms on the other domain.
+    SPA = {"kompass", "jet", "admin", "members", "login", "_nested_admin", "markdownx", ""}
+
+    def setUp(self):
+        conf = Path(settings.BASE_DIR).parent / "docker" / "production" / "spa" / "spa.nginx.conf"
+        locations = re.findall(r'^\s*location ~ "(.*)" \{$', conf.read_text(), re.MULTILINE)
+        self.assertEqual(len(locations), 1, locations)
+        self.location = re.compile(locations[0])
+
+    def proxied(self, path):
+        return self.location.search(path) is not None
+
+    def _segments(self, patterns):
+        for p in patterns:
+            if isinstance(p.pattern, LocalePrefixPattern):
+                yield from self._segments(p.url_patterns)
+            else:
+                yield str(p.pattern).lstrip("^").split("/")[0]
+
+    def test_every_top_level_path_is_accounted_for(self):
+        for segment in set(self._segments(get_resolver().url_patterns)):
+            with self.subTest(segment=segment):
+                self.assertIn(segment, self.PROXIED | self.SPA)
+                self.assertEqual(self.proxied("/{}/".format(segment)), segment in self.PROXIED)
+
+    def test_proxied_paths_reach_django(self):
+        for path in (
+            "/newsletter/unsubscribe",
+            "/de/newsletter/unsubscribe",
+            "/de/newsletter/",
+            "/LBAlpin/Programm",
+            "/de/LBAlpin/Programm2025",
+            "/api/members/",
+            "/de/media/people/a.jpg",
+            "/accounts/login/",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self.proxied(path))
+        # Django answers there with its page, not a 404.
+        self.assertEqual(self.client.get("/de/newsletter/unsubscribe").status_code, 200)
+        self.assertEqual(self.client.get("/de/LBAlpin/Programm").status_code, 200)
+
+    def test_spa_paths_stay_with_the_spa(self):
+        for path in (
+            "/",
+            "/abmelden",
+            "/kompass/members",
+            "/de/kompass/members/freizeit/1/change/",
+            "/members/mail/confirm",
+            "/aktuelles",
+            "/newsletters",
+            "/LBAlpinx",
+            "/assets/index.js",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(self.proxied(path))
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())

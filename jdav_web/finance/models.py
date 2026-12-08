@@ -501,9 +501,14 @@ class Statement(CommonModel):
                 )
         return lines
 
-    def transfer_payload(self):
-        """The transfers with their parties resolved to members, for the API."""
-        result = self.rule_result
+    def transfer_payload(self, result=None):
+        """The transfers with their parties resolved to members, for the API.
+
+        ``result`` is a dry run's: what another version made of this statement.
+        Left out, it is the statement's own.
+        """
+        if result is None:
+            result = self.rule_result
         members = self._transfer_members(result)
 
         def party(value):
