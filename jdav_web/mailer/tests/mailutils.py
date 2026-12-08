@@ -1,9 +1,12 @@
 from unittest.mock import Mock
 from unittest.mock import patch
 
+from django.core import mail
+from django.core.mail.backends.locmem import EmailBackend
 from django.test import override_settings
 from django.test import TestCase
 from django.urls import NoReverseMatch
+from mailer.mailutils import addr_with_name
 from mailer.mailutils import flow_link
 from mailer.mailutils import kompass_link
 from mailer.mailutils import NOT_SENT
@@ -52,6 +55,40 @@ class MailUtilsTest(TestCase):
             with patch("builtins.print"):
                 result = send(self.subject, self.content, self.sender, self.recipient)
             self.assertEqual(result, NOT_SENT)
+
+
+class AddrWithNameTest(TestCase):
+    """L9: a member's name must not be able to change what the header says."""
+
+    def test_plain_name(self):
+        self.assertEqual(
+            addr_with_name("max@club.example", "Max Muster"), "Max Muster <max@club.example>"
+        )
+
+    def test_special_characters_are_quoted(self):
+        self.assertEqual(
+            addr_with_name("max@club.example", 'Muster, Max "M" <x@y>'),
+            '"Muster, Max \\"M\\" <x@y>" <max@club.example>',
+        )
+
+    def test_line_breaks_are_collapsed(self):
+        self.assertEqual(
+            addr_with_name("max@club.example", "Max\r\nBcc: x@y"),
+            '"Max Bcc: x@y" <max@club.example>',
+        )
+
+    def test_non_ascii_name_is_encoded(self):
+        self.assertEqual(
+            addr_with_name("j@club.example", "Jürgen"), "=?utf-8?q?J=C3=BCrgen?= <j@club.example>"
+        )
+
+    def test_sent_headers_name_one_address(self):
+        sender = addr_with_name("max@club.example", "Muster, Max")
+        with patch("mailer.mailutils.mail.get_connection", return_value=EmailBackend()):
+            send("s", "c", sender, "to@example.com", reply_to=[sender])
+        message = mail.outbox[0].message()
+        self.assertEqual(message["From"], '"Muster, Max" <max@club.example>')
+        self.assertEqual(message["Reply-To"], '"Muster, Max" <max@club.example>')
 
 
 class FlowLinkTest(TestCase):

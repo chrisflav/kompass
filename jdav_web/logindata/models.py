@@ -18,10 +18,11 @@ class LoginDatum(BaseUser):
         super().clean()
         from mailer.addresses import email_address_conflict
         from mailer.addresses import name_unchanged
+        from mailer.addresses import reserved_conflict
 
         if name_unchanged(self, "username"):
             return
-        conflict = email_address_conflict(self.username)
+        conflict = reserved_conflict(self.username) or email_address_conflict(self.username)
         if conflict:
             raise ValidationError({"username": conflict})
 

@@ -42,6 +42,33 @@ MAIL_AUTHSERV_ID = get_var("mail", "authserv_id", default="")
 # postfix splits on its recipient_delimiter and routes back to us.
 MAIL_BOUNCE_LOCAL_PART = get_var("mail", "bounce_local_part", default="bounce")
 
+# Local parts no login may have as its username, because mail to them belongs
+# to the operators: certificate authorities validate domains through admin@,
+# hostmaster@ or postmaster@ (CA/B Forum baseline requirements), abuse and
+# DMARC reports go to abuse@ and dmarc@, and RFC 2142 names the rest. The
+# bounce local part and the local parts of the configured section and sending
+# addresses are reserved as well, whatever this list says.
+MAIL_RESERVED_LOCAL_PARTS = get_var(
+    "mail",
+    "reserved_local_parts",
+    default=[
+        "abuse",
+        "admin",
+        "administrator",
+        "dmarc",
+        "hostmaster",
+        "mailer-daemon",
+        "noc",
+        "no-reply",
+        "noreply",
+        "postmaster",
+        "root",
+        "security",
+        "ssladmin",
+        "webmaster",
+    ],
+)
+
 # Appended to the author's name in the rewritten From, as mailing lists do.
 MAIL_MUNGE_DISPLAY_SUFFIX = get_var("mail", "munge_display_suffix", default="via Kompass")
 

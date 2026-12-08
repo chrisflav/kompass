@@ -16,6 +16,7 @@ from mailer.lmtp import _in_thread
 from mailer.lmtp import _with_connection
 from mailer.lmtp import RouterHandler
 from mailer.models import DeliveryAttempt
+from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
 from members.models import Group
 
@@ -74,11 +75,19 @@ class CheckRecipientTestCase(BasicMailerTestCase):
         self.assertTrue(reply.startswith("550"))
 
     @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])
-    def test_restricted_address_rejects_outside_sender(self):
+    def test_restricted_address_leaves_the_sender_to_data(self):
+        """Refused here, a forged sender would get the bounce (L11)."""
         self.em.internal_only = True
         self.em.save()
         reply = _check_recipient("foobar@club.example", "stranger@elsewhere.com")
-        self.assertTrue(reply.startswith("550"))
+        self.assertTrue(reply.startswith("250"), reply)
+
+    def test_reserved_personal_address_is_rejected(self):
+        """A login named like an operator address does not receive its mail (L10)."""
+        self.fritz.user = User.objects.create(username="postmaster")
+        self.fritz.save()
+        reply = _check_recipient("postmaster@club.example", "x@y.example")
+        self.assertTrue(reply.startswith("550"), reply)
 
     def test_plus_detail_resolves_to_the_base_address(self):
         """recipient_delimiter used to be handled by the MTA; it is ours now."""
@@ -151,12 +160,198 @@ class DeliverTestCase(BasicMailerTestCase):
         self.assertTrue(reply.startswith("451"))
 
     def test_loop_is_dropped(self):
+        """Accepted rather than refused: a bounce would only feed the loop."""
         raw = RAW.replace(
             b"Subject:", "X-Loop: foobar@{}\nSubject:".format(settings.DOMAIN).encode()
         )
         reply, send_raw = self.deliver(raw)
-        self.assertTrue(reply.startswith("554"))
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertIn("dropped", reply)
         self.assertEqual(send_raw.call_count, 0)
+
+    def test_line_break_in_the_author_name_is_forwarded_not_deferred(self):
+        """L9: reading the From used to raise, and the MTA retried until it gave up."""
+        raw = RAW.replace(b'"Max Mustermann"', b"=?utf-8?q?Max=0D=0AMustermann?=")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+        self.assertIn(b"Max Mustermann via Kompass", send_raw.call_args.args[2])
+
+    def single_target_address(self, name):
+        """A role address like ``info@`` that forwards to one person."""
+        address = EmailAddress.objects.create(name=name)
+        address.to_members.add(self.paul)
+        return "{}@club.example".format(name)
+
+    def our_copy(self, message_id="<msg-0@club.example>"):
+        """Record that copies of ``message_id`` went out to the list."""
+        DeliveryAttempt.objects.create(
+            token=uuid.uuid4().hex,
+            message_id=message_id,
+            address="foobar@club.example",
+            recipient="fritz@foo.com",
+        )
+        return message_id
+
+    def assertDropped(self, reply, send_raw):
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertIn("dropped", reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_auto_reply_to_a_list_is_dropped(self):
+        reply, send_raw = self.deliver(
+            RAW.replace(b"Subject:", b"Auto-Submitted: Auto-Replied\nSubject:")
+        )
+        self.assertDropped(reply, send_raw)
+        self.assertFalse(DeliveryAttempt.objects.exists())
+
+    def test_vacation_reply_to_our_copy_is_dropped(self):
+        """Vacation responders that set no Auto-Submitted answer with their own markers."""
+        copy = self.our_copy().encode()
+        for number, headers in enumerate(
+            (
+                b"Precedence: bulk\nIn-Reply-To: " + copy,
+                b"Precedence: junk\nReferences: <other@x.example> " + copy,
+                b"X-Autoreply: yes\nIn-Reply-To: " + copy,
+                b"X-Autorespond: Abwesend\nReferences: " + copy + b" <later@x.example>",
+            )
+        ):
+            with self.subTest(headers=headers):
+                raw = RAW.replace(b"Subject:", headers + b"\nSubject:").replace(
+                    b"msg-1", "msg-v{}".format(number).encode()
+                )
+                self.assertDropped(*self.deliver(raw))
+
+    def test_human_reply_to_our_copy_is_forwarded(self):
+        copy = self.our_copy().encode()
+        reply, send_raw = self.deliver(
+            RAW.replace(b"Subject:", b"In-Reply-To: " + copy + b"\nSubject:")
+        )
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_bulk_mail_not_answering_our_copy_is_forwarded(self):
+        """Precedence: bulk alone is a newsletter, not an answer."""
+        self.our_copy()
+        raw = RAW.replace(
+            b"Subject:", b"Precedence: bulk\nIn-Reply-To: <msg-x@else.example>\nSubject:"
+        )
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+
+    def test_newsletter_to_a_role_address_is_forwarded(self):
+        """A DAV/JDAV newsletter to info@ is mail the section wants."""
+        address = self.single_target_address("info")
+        raw = RAW.replace(
+            b"Subject:",
+            b"Precedence: bulk\nList-Id: <newsletter.jdav.example>\n"
+            b"List-Unsubscribe: <mailto:leave@jdav.example>\nSubject:",
+        )
+        reply, send_raw = self.deliver(raw, address=address, sender="news@jdav.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_password_reset_to_a_role_address_is_forwarded(self):
+        address = self.single_target_address("vorstand")
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-generated\nSubject:")
+        reply, send_raw = self.deliver(raw, address=address, sender="noreply@bank.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_auto_reply_to_a_single_target_address_is_forwarded(self):
+        """Nobody else gets it, so it cannot set off a storm of replies."""
+        address = self.single_target_address("dmarc")
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-replied\nSubject:")
+        reply, send_raw = self.deliver(raw, address=address)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_notification_to_a_list_is_forwarded(self):
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-generated\nSubject:")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_external_list_post_to_a_section_address_is_forwarded(self):
+        """A section address subscribed to another mailing list receives its posts."""
+        copy = self.our_copy().encode()
+        raw = RAW.replace(
+            b"Subject:",
+            b"Precedence: bulk\nList-Id: <touren.alpenverein.example>\n"
+            b"In-Reply-To: " + copy + b"\nSubject:",
+        )
+        reply, send_raw = self.deliver(raw, sender="touren-bounces@alpenverein.example")
+        self.assertTrue(reply.startswith("250 2.0.0 Forwarded"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+        self.assertNotIn("touren.alpenverein", payload)
+
+    def test_copy_of_another_of_our_lists_is_forwarded(self):
+        """A list may have another of our lists among its targets."""
+        raw = RAW.replace(
+            b"Subject:", b"List-Id: <vorstand.club.example>\nPrecedence: list\nSubject:"
+        )
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+
+    def test_auto_submitted_no_is_forwarded(self):
+        reply, send_raw = self.deliver(RAW.replace(b"Subject:", b"Auto-Submitted: no\nSubject:"))
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 2)
+
+    def test_auto_reply_to_a_personal_address_is_forwarded(self):
+        """One person's out of office reply to another is mail like any other."""
+        _give_fritz_a_login(self)
+        raw = RAW.replace(b"Subject:", b"Auto-Submitted: auto-replied\nSubject:")
+        reply, send_raw = self.deliver(raw, address="fritz.wulter@club.example")
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 1)
+
+    def test_list_copies_carry_list_headers(self):
+        _reply, send_raw = self.deliver()
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+        self.assertIn("List-Post: <mailto:foobar@club.example>", payload)
+        self.assertIn("Precedence: list", payload)
+
+    def test_restricted_list_copies_say_list_post_no(self):
+        """RFC 2369: only some senders may post, so no posting address is offered."""
+        self.em.internal_only = True
+        self.em.save()
+        with mock.patch("mailer.lmtp.routing.sender_allowed", return_value=(True, "")):
+            _reply, send_raw = self.deliver()
+        payload = send_raw.call_args.args[2].decode()
+        self.assertIn("List-Post: NO", payload)
+        self.assertIn("List-Id: <foobar.club.example>", payload)
+
+    def test_personal_copies_carry_no_list_headers(self):
+        _give_fritz_a_login(self)
+        _reply, send_raw = self.deliver(address="fritz.wulter@club.example")
+        payload = send_raw.call_args.args[2].decode()
+        self.assertNotIn("List-Id", payload)
+        self.assertNotIn("Precedence", payload)
+
+    def test_auto_reply_to_a_bounce_address_is_not_a_bounce(self):
+        """An out of office reply to the envelope sender must not hide the real report."""
+        attempt = DeliveryAttempt.objects.create(
+            token="tok",
+            message_id="<m@outside.example>",
+            address="foobar@club.example",
+            recipient="paul@foo.com",
+        )
+        raw = b"From: paul@foo.com\nAuto-Submitted: auto-replied\nSubject: Urlaub\n\nBin weg.\n"
+        reply, send_raw = self.deliver(
+            raw, address="{}+tok@club.example".format(settings.MAIL_BOUNCE_LOCAL_PART), sender=""
+        )
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertEqual(send_raw.call_count, 0)
+        attempt.refresh_from_db()
+        self.assertIsNone(attempt.bounced_at)
+        self.assertFalse(MailDeliveryState.objects.exists())
 
     def test_message_without_message_id_is_still_idempotent(self):
         raw = RAW.replace(b"Message-ID: <msg-1@outside.example>\n", b"")
@@ -261,27 +456,55 @@ class RestrictedListTestCase(BasicMailerTestCase):
             reply = _deliver("foobar@club.example", sender, raw)
         return reply, send_raw
 
-    def test_spoofed_envelope_passes_rcpt_but_is_refused_at_data(self):
+    def test_spoofed_envelope_passes_rcpt_but_is_dropped_at_data(self):
+        """Not refused: the bounce would go to the forged sender (L11)."""
         self.assertTrue(
             _check_recipient("foobar@club.example", "vorsitz@foo.com").startswith("250")
         )
         reply, send_raw = self.deliver(SPOOFED)
-        self.assertTrue(reply.startswith("550 5.7.1"), reply)
+        self.assertTrue(reply.startswith("250"), reply)
+        self.assertIn("dropped", reply)
         self.assertEqual(send_raw.call_count, 0)
         self.assertFalse(DeliveryAttempt.objects.exists())
 
     def test_forged_authentication_results_are_ignored(self):
         raw = b"Authentication-Results: evil.example; spf=pass smtp.mailfrom=vorsitz@foo.com\n"
         reply, send_raw = self.deliver(raw + SPOOFED)
-        self.assertTrue(reply.startswith("550"), reply)
+        self.assertIn("dropped", reply)
         self.assertEqual(send_raw.call_count, 0)
+
+    def test_verified_sender_outside_the_groups_is_refused(self):
+        """Whose own MTA was verified gets the bounce, which then reaches the right person."""
+        raw = (
+            b"Authentication-Results: mx.club.example; spf=pass smtp.mailfrom=other@foo.com\n"
+            + SPOOFED.replace(b"<vorsitz@foo.com>", b"<other@foo.com>")
+        )
+        reply, send_raw = self.deliver(raw, sender="other@foo.com")
+        self.assertTrue(reply.startswith("550 5.7.1"), reply)
+        self.assertIn("allowed group", reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_unreadable_from_does_not_authenticate(self):
+        raw = AUTHENTICATED.replace(b'"Vorsitz"', b"=?utf-8?q?Vor=0Asitz?=")
+        reply, send_raw = self.deliver(raw)
+        self.assertTrue(reply.startswith("550 5.7.1"), reply)
+        self.assertEqual(send_raw.call_count, 0)
+
+    def test_dkim_alone_does_not_make_the_envelope_bounceable(self):
+        """A replayed signed message may carry anybody's envelope sender."""
+        raw = (
+            b"Authentication-Results: mx.club.example; dkim=pass header.d=foo.com\n"
+            + SPOOFED.replace(b"<vorsitz@foo.com>", b"<other@foo.com>")
+        )
+        reply, _send_raw = self.deliver(raw, sender="other@foo.com")
+        self.assertIn("dropped", reply)
 
     def test_authenticated_member_is_forwarded(self):
         reply, send_raw = self.deliver(AUTHENTICATED)
         self.assertTrue(reply.startswith("250"), reply)
         self.assertEqual(send_raw.call_count, 2)
 
-    def test_header_from_differing_from_envelope_is_refused(self):
+    def test_header_from_differing_from_a_verified_envelope_is_refused(self):
         raw = AUTHENTICATED.replace(b"<vorsitz@foo.com>", b"<praesident@foo.com>")
         reply, send_raw = self.deliver(raw)
         self.assertTrue(reply.startswith("550"), reply)
@@ -302,14 +525,14 @@ class RestrictedListTestCase(BasicMailerTestCase):
         self.assertEqual(send_raw.call_count, 0)
 
     @mock.patch("mailer.lmtp._in_thread", _on_test_thread)
-    def test_handler_refuses_the_spoofed_message(self):
+    def test_handler_drops_the_spoofed_message(self):
         handler = RouterHandler()
         envelope = Envelope(mail_from="vorsitz@foo.com", content=SPOOFED)
         with mock.patch("mailer.lmtp.close_old_connections"):
             async_to_sync(handler.handle_RCPT)(None, None, envelope, "foobar@club.example", [])
             with mock.patch("mailer.delivery.Relay.send") as send_raw:
                 reply = async_to_sync(handler.handle_DATA)(None, None, envelope)
-        self.assertTrue(reply.startswith("550"), reply)
+        self.assertIn("dropped", reply)
         self.assertEqual(send_raw.call_count, 0)
 
 

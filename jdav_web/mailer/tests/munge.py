@@ -1,7 +1,9 @@
 from django.test import SimpleTestCase
+from mailer.munge import is_auto_reply
 from mailer.munge import is_loop
 from mailer.munge import munge
 from mailer.munge import parse
+from mailer.munge import referenced_ids
 from mailer.munge import serialize
 
 RAW = b"""From: "Max Mustermann" <max@outside.example>
@@ -64,6 +66,64 @@ class MungeTestCase(SimpleTestCase):
         message = self.munged(raw)
         self.assertIn("info@club.example", message["From"])
 
+    def test_display_name_with_special_characters_stays_one_address(self):
+        raw = RAW.replace(b'"Max Mustermann"', b'"Mustermann, Max <Vorstand>"')
+        message = self.munged(raw)
+        self.assertEqual(len(message["From"].addresses), 1)
+        self.assertEqual(message["From"].addresses[0].addr_spec, "info@club.example")
+        self.assertEqual(
+            message["From"].addresses[0].display_name, "Mustermann, Max <Vorstand> via Kompass"
+        )
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "max@outside.example")
+
+    def test_encoded_line_break_in_the_display_name_is_removed(self):
+        """Decoded, it used to make setting the header raise, and the MTA retried forever (L9)."""
+        raw = RAW.replace(b'"Max Mustermann"', b"=?utf-8?q?Max=0D=0ABcc=3A_x=40y?=")
+        message = self.munged(raw)
+        self.assertEqual(message["From"].addresses[0].display_name, "Max Bcc: x@y via Kompass")
+        self.assertNotIn("\n", message["X-Original-From"])
+        payload = serialize(message)
+        self.assertNotIn(b"\r\nBcc:", payload)
+
+    def test_undecodable_name_is_kept_as_it_came(self):
+        raw = RAW.replace(b'"Max Mustermann"', b"=?utf-8?q?Max=0A?= =?x-unknown?q?Muster?=")
+        message = self.munged(raw)
+        self.assertIn("info@club.example", message["From"])
+        self.assertEqual(message["From"].addresses[0].display_name, "Max Muster via Kompass")
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "max@outside.example")
+
+    def test_encoded_line_break_in_the_reply_to_is_removed(self):
+        raw = RAW.replace(
+            b"Subject:", b"Reply-To: =?utf-8?q?Team=0ABcc=3A_x?= <team@outside.example>\nSubject:"
+        )
+        message = self.munged(raw)
+        self.assertEqual(message["Reply-To"].addresses[0].display_name, "Team Bcc: x")
+        self.assertEqual(message["Reply-To"].addresses[0].addr_spec, "team@outside.example")
+        serialize(message)
+
+    def test_list_headers_are_only_set_for_lists(self):
+        self.assertIsNone(self.munged()["List-Id"])
+        message = self.munged(is_list=True)
+        self.assertEqual(message["List-Id"], "<info.club.example>")
+        self.assertEqual(message["List-Post"], "<mailto:info@club.example>")
+        self.assertEqual(message["Precedence"], "list")
+
+    def test_list_headers_of_another_list_are_replaced(self):
+        raw = RAW.replace(
+            b"Subject:",
+            b"List-Id: <other.example.org>\nList-Unsubscribe: <mailto:x@example.org>\n"
+            b"Precedence: bulk\nSubject:",
+        )
+        message = self.munged(raw, is_list=True)
+        self.assertEqual(message.get_all("List-Id"), ["<info.club.example>"])
+        self.assertIsNone(message["List-Unsubscribe"])
+        self.assertEqual(message.get_all("Precedence"), ["list"])
+
+    def test_restricted_list_offers_no_posting_address(self):
+        message = self.munged(is_list=True, restricted=True)
+        self.assertEqual(message["List-Post"], "NO")
+        self.assertEqual(message["List-Id"], "<info.club.example>")
+
     def test_serialize_uses_crlf(self):
         self.assertIn(b"\r\n", serialize(self.munged()))
 
@@ -92,3 +152,55 @@ class LoopDetectionTestCase(SimpleTestCase):
 
     def test_clean_message_is_not_a_loop(self):
         self.assertFalse(is_loop(parse(RAW), "info@club.example")[0])
+
+
+class AutoReplyTestCase(SimpleTestCase):
+    OURS = "<copy@club.example>"
+
+    def is_auto_reply(self, headers):
+        message = parse(RAW.replace(b"Subject:", headers + b"\nSubject:"))
+        return is_auto_reply(message, lambda ids: self.OURS in ids)
+
+    def test_person_written_mail_is_not_an_auto_reply(self):
+        self.assertEqual(is_auto_reply(parse(RAW), lambda ids: True), (False, ""))
+        self.assertFalse(self.is_auto_reply(b"Auto-Submitted: No")[0])
+        self.assertFalse(self.is_auto_reply(b"In-Reply-To: <copy@club.example>")[0])
+
+    def test_auto_replied(self):
+        self.assertEqual(
+            self.is_auto_reply(b"Auto-Submitted: Auto-Replied"),
+            (True, "Auto-Submitted: auto-replied"),
+        )
+
+    def test_mail_no_person_wrote_is_no_reply(self):
+        for headers in (
+            b"Auto-Submitted: auto-generated",
+            b"Auto-Submitted: auto-notified; owner-email=x@y.example",
+            b"Precedence: bulk",
+            b"Precedence: list\nList-Id: <touren.alpenverein.example>",
+            b"Precedence: bulk\nIn-Reply-To: <somebody-else@x.example>",
+            b"Precedence: bulk\nList-Id: <l.x.example>\nIn-Reply-To: <copy@club.example>",
+            b"Auto-Submitted: auto-generated\nIn-Reply-To: <copy@club.example>",
+        ):
+            with self.subTest(headers=headers):
+                self.assertFalse(self.is_auto_reply(headers)[0])
+
+    def test_vacation_reply_to_our_copy(self):
+        for headers in (
+            b"Precedence: Bulk\nIn-Reply-To: <copy@club.example>",
+            b"Precedence: auto_reply\nReferences: <a@x.example>\n <copy@club.example>",
+            b"X-Autoreply: yes\nIn-Reply-To: <copy@club.example>",
+        ):
+            with self.subTest(headers=headers):
+                automatic, why = self.is_auto_reply(headers)
+                self.assertTrue(automatic)
+                self.assertIn("forwarded copy", why)
+
+    def test_referenced_ids_most_recent_first(self):
+        message = parse(
+            RAW.replace(
+                b"Subject:",
+                b"In-Reply-To: <c@x>\nReferences: <a@x> <b@x>\n <c@x>\nSubject:",
+            )
+        )
+        self.assertEqual(referenced_ids(message), ["<c@x>", "<b@x>", "<a@x>"])
