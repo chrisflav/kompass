@@ -42,6 +42,18 @@ work. Numbers in parentheses are pull requests on
   means false.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
   5.2.20 (LTS, supported until April 2028).
+- **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
+  `4xx` replies (rate limiting), refused envelope senders and refused message content are
+  deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
+  suspended. Suspended addresses are reactivated in the frontend (*Zustellstatus*) or with
+  `POST /api/mailer/delivery-states/reactivate`.
+- **Incoming mail amplification:** messages to an address with more than one target are limited to
+  `[mail] max_list_message_size` (default 10 MiB, `552` above it). Forwarded copies are counted per
+  envelope sender (`sender_copies_per_hour`, default 1000) and per address
+  (`address_copies_per_hour`, default 2000) per hour; mail beyond that is deferred with `450` and
+  delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
+  the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
+  routing docs.
 
 ## 2.1.0
 

@@ -53,6 +53,15 @@ MAIL_DUPLICATE_WINDOW_DAYS = get_var("mail", "duplicate_window_days", default=7)
 # Permanent bounces tolerated before an address stops being delivered to.
 MAIL_HARD_BOUNCE_LIMIT = get_var("mail", "hard_bounce_limit", default=3)
 
-# Guard against forwarding loops and oversized messages.
+# Guard against forwarding loops and oversized messages. The LMTP endpoint
+# refuses anything above max_message_size; an address with more than one
+# target, where every byte goes out once per target, anything above
+# max_list_message_size.
 MAIL_MAX_RECEIVED_HEADERS = get_var("mail", "max_received_headers", default=25)
 MAIL_MAX_MESSAGE_SIZE = get_var("mail", "max_message_size", default=52428800)
+MAIL_MAX_LIST_MESSAGE_SIZE = get_var("mail", "max_list_message_size", default=10485760)
+
+# Forwarded copies per hour, per envelope sender and per local address. Mail
+# beyond that is deferred and the MTA delivers it later. 0 disables a limit.
+MAIL_SENDER_COPIES_PER_HOUR = get_var("mail", "sender_copies_per_hour", default=1000)
+MAIL_ADDRESS_COPIES_PER_HOUR = get_var("mail", "address_copies_per_hour", default=2000)
