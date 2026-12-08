@@ -143,7 +143,7 @@ then calls ``login()``. Since anyone who knows the password can do this, the
 user is mailed about the new factor, as for any factor added. The account's
 other OAuth2 tokens and its personal access tokens from before are revoked. A
 passkey still signs in on its own. Until the account
-has a factor, the OAuth2 password grant refuses it and the API answers its
+has a factor, the API answers its
 access tokens, personal ones included, with 403 ("Für dein Konto ist die
 Zwei-Faktor-Authentifizierung vorgeschrieben…"); signing out still works, and
 signing in again leads to the setup. Its last factor cannot be removed in the

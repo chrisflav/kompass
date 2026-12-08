@@ -33,6 +33,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(get_var("oauth", "refresh_token_expire_days", de
 OAUTH2_PROVIDER = {
     "OIDC_ENABLED": True,
     "PKCE_REQUIRED": _pkce_required,
+    "OAUTH2_SERVER_CLASS": "logindata.oauth.Server",
     "OAUTH2_VALIDATOR_CLASS": "logindata.oauth.CustomOAuth2Validator",
     "OIDC_RSA_PRIVATE_KEY": get_var("oauth", "oidc_rsa_private_key", default=""),
     "SCOPES": {

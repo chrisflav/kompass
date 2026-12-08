@@ -12,9 +12,8 @@ the backend's OpenAPI schema, so the client is fully typed against the API.
 
 ## One-time backend setup
 
-The prototype logs in via the OAuth2 Resource-Owner-Password grant against the
-project's own provider (`/o/token/`). Production should use Authorization-Code +
-PKCE — this shortcut only exists so the prototype is easy to run.
+The frontend signs in with Authorization-Code + PKCE against the project's own
+provider (`/o/authorize/`, `/o/token/`). The provider offers no password grant.
 
 The dev container already serves the API + `/o/` at **http://localhost:8000**
 (its entrypoint runs `runserver`), so there is no separate server step — just

@@ -10,7 +10,7 @@
 <div class="post-preview">
     <a href="{% url 'startpage:post' post_name=post.urlname section_name='berichte' %}"><h3>{{ post.title }}</h3></a>
     <p>
-    {{ post.website_text|markdownify|truncatechars:200 }}
+    {{ post.website_text|markdownify|truncatechars_html:200 }}
     <a href="{% url 'startpage:post' post_name=post.urlname section_name='berichte' %}">weiterlesen</a>
     </p>
 </div>

@@ -40,13 +40,18 @@ python jdav_web/manage.py importruleset || true
 # manual `ensure_frontend_oauth_app` run per frontend domain. Space-separated,
 # e.g. `FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback`. The
 # client is `[oauth] frontend_client_id` from settings.toml, which has to be the
-# id the frontend image was built with (`VITE_OAUTH_CLIENT_ID`). The command
-# only ever adds URIs, so it is safe on every start; a URI dropped here stays
-# registered until it is removed under /o/applications/. A failure is reported
-# but must not stop the container from serving.
-if [ -n "${FRONTEND_OAUTH_REDIRECT_URIS:-}" ]; then
-    read -ra uris <<< "$FRONTEND_OAUTH_REDIRECT_URIS"
-    oauth_args=()
+# id the frontend image was built with (`VITE_OAUTH_CLIENT_ID`).
+#
+# This resets the application on every start: its redirect URIs become exactly
+# the ones listed here (`--replace`), and its type, grant, secret and consent
+# setting what the frontend needs. A URI added by hand or under
+# /o/applications/ is gone after the next restart; list it here instead. Unset
+# or blank (only whitespace), the application is left alone. A failure, a
+# malformed URI included, is reported but must not stop the container from
+# serving.
+read -ra uris <<< "${FRONTEND_OAUTH_REDIRECT_URIS:-}"
+if [ "${#uris[@]}" -gt 0 ]; then
+    oauth_args=(--replace)
     for uri in "${uris[@]}"; do
         oauth_args+=(--redirect-uri "$uri")
     done

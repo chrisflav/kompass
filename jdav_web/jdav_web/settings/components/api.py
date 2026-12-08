@@ -27,6 +27,11 @@ MIDDLEWARE.insert(
     "jdav_web.middleware.ApiLocaleMiddleware",
 )
 
+# The OpenAPI schema (/api/openapi.json) and the interactive docs (/api/docs).
+# They list every route and its parameters: a map for whoever probes the API,
+# and of no use to a deployment's users. Off by default where `deployed`.
+API_DOCS = as_bool(get_var("api", "docs", default=not deployed))
+
 CORS_ALLOWED_ORIGINS = list(get_var("api", "cors_allowed_origins", default=[]))
 CORS_ALLOW_CREDENTIALS = get_var("api", "cors_allow_credentials", default=False)
 

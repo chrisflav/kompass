@@ -447,7 +447,8 @@ users until nginx starts answering with the downtime page.
       docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \
           --redirect-uri https://neu.jdav-town.de/callback
 
-   The command is idempotent — run it again to add another domain. It registers
+   The command is idempotent — run it again to add another domain, or pass
+   ``--replace`` to register exactly the URIs given and drop the others. It registers
    the client ``[oauth] frontend_client_id`` names in ``settings.toml``
    (``kompass-frontend-dev`` unless set); if the frontend image was built with a
    different ``VITE_OAUTH_CLIENT_ID``, set that setting to the same value.
@@ -467,8 +468,13 @@ users until nginx starts answering with the downtime page.
             - KOMPASS_CONFIG_DIR_PATH=/app/config/
             - FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback
 
-   URIs are only ever added; one taken out of the list stays registered until it
-   is removed from the application under ``/o/applications/``.
+   The entrypoint then resets the application on every start: its redirect URIs
+   become exactly the ones listed (the command's ``--replace``), so one taken out
+   of the list, or added by hand under ``/o/applications/``, is unregistered at
+   the next restart. Its client type, grant type, secret and consent setting are
+   set back to what the frontend needs as well. An unset or blank variable leaves
+   the application alone, and a malformed URI is reported in the container log
+   without changing anything.
 
 2. **Let Django answer for the second domain.** In ``settings.toml``:
 
@@ -611,6 +617,13 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
   password from the frontend keeps their personal access tokens and the sign-in it is done from.
 - **Second factors:** adding the first one, and an administrator resetting someone's, end the
   account's OAuth2 tokens as well; personal access tokens stay.
+- **No password grant:** ``/o/token/`` answers ``grant_type=password`` with
+  ``unsupported_grant_type``, whatever the application is registered for. It would swap a password
+  for a token past the second factor, the sign-in throttle and the OIDC identity provider.
+  Applications sign their users in with the authorization code grant (with PKCE where they cannot
+  keep a secret).
+- **The API's schema and docs** (``/api/openapi.json``, ``/api/docs``) are not served where
+  ``[django] deployed = true``, unless ``[api] docs = true``.
 - **Expired tokens are deleted every night** (03:30) by the ``celery_beat`` container, as
   ``manage.py cleartokens`` would. The periodic task ``logindata: clear expired tokens`` is created
   by a migration.
@@ -624,9 +637,8 @@ Youth leader group
 ==================
 
 Kompass knows who the youth leaders are by membership in one group. Only its members are offered
-as leaders of a group, an excursion or a Klettertreff in the admin, and the mail commands use it
-to forward mail to youth leaders. The group is called ``Jugendleiter`` unless the
-``settings.toml`` names another one:
+as leaders of a group, an excursion or a Klettertreff in the admin. The group is called
+``Jugendleiter`` unless the ``settings.toml`` names another one:
 
 .. code-block:: toml
 

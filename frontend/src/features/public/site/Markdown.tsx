@@ -45,9 +45,10 @@ const sanitizeSchema = {
         definitions.filter((it) => (typeof it === "string" ? it : it[0]) !== "className"),
       ]),
     ),
-    // The two attributes bleach allowed and existing posts lay themselves out
-    // with. Neither can execute anything.
-    "*": [...(defaultSchema.attributes?.["*"] ?? []), "className", "style"],
+    // The class bleach allowed and existing posts lay themselves out with. Not
+    // `style`, which the backend no longer allows either: no script runs from
+    // it, but it can lay a post over the whole page, as a fake sign-in form.
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), "className"],
   },
 } satisfies SanitizeSchema;
 
