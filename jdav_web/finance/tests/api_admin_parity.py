@@ -72,12 +72,11 @@ SPA drives the same actions as separate requests.
 """
 
 import datetime
-import json
 import uuid
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import expectedFailure
+from unittest import mock
 
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -381,19 +380,23 @@ class ConfirmFromAnAccountWithoutAMemberTestCase(UpgradeParityApiTestCase):
         self.assertIsNone(statement.confirmed_by)
         self.assertFalse(statement.approval_set.exists(), "a signature that counts for nothing")
 
-    def test_confirm_is_refused(self):
+    def test_confirm_says_nobody_may_sign(self):
+        # The admin says why (NOBODY), and so does the API: the rules are asked
+        # before ``get_member`` refuses the account.
+        r = self.post(self.statement, "confirm", self.admin)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertTrue(says(detail(r), NOBODY, name="Freigabe"), r.content)
+        self.assertNothingSigned()
+
+    def test_confirm_is_refused_once_somebody_may_sign(self):
+        # With a member who may sign, the step is open; the account without a
+        # member record still signs nothing.
+        a_user("bernd", permitted=True)
+        self.statement = a_payable_statement(self.payee)
         r = self.post(self.statement, "confirm", self.admin)
         self.assertEqual(r.status_code, 403, r.content)
         self.assertTrue(says(r.json()["detail"], NO_MEMBER), r.content)
         self.assertNothingSigned()
-
-    @expectedFailure
-    def test_confirm_says_nobody_may_sign(self):
-        # The admin says why (NOBODY); the API stops at ``get_member`` with
-        # "No member is linked to this account." before it asks the rules.
-        r = self.post(self.statement, "confirm", self.admin)
-        self.assertNothingSigned()
-        self.assertTrue(says(detail(r), NOBODY, name="Freigabe"), r.content)
 
 
 class FirstOfTwoSignaturesTestCase(UpgradeParityApiTestCase):
@@ -438,13 +441,19 @@ class FirstOfTwoSignaturesTestCase(UpgradeParityApiTestCase):
         self.post(self.statement, "confirm", self.user)
         self.assertRecordedButUnconfirmed()
 
-    @expectedFailure
     def test_confirm_says_the_signature_is_recorded(self):
-        # The admin flashes RECORDED; the API answers 422 "Statement is not
-        # ready to be confirmed." although the signature went in.
+        # The admin flashes RECORDED; the API answers 200 with the statement,
+        # still unconfirmed, and says the same in ``message``.
         r = self.post(self.statement, "confirm", self.user)
+        self.assertEqual(r.status_code, 200, r.content)
         self.assertRecordedButUnconfirmed()
-        self.assertTrue(
-            says(json.dumps(r.json(), ensure_ascii=False), RECORDED, name=str(self.statement)),
-            r.content,
-        )
+        body = r.json()
+        self.assertFalse(body["confirmed"])
+        self.assertTrue(says(body["message"], RECORDED, name=str(self.statement)), r.content)
+
+    def test_confirm_and_send_mails_nothing_before_the_payout(self):
+        with mock.patch.object(Statement, "send_summary") as send_summary:
+            r = self.post(self.statement, "confirm?send=true", self.user)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertRecordedButUnconfirmed()
+        send_summary.assert_not_called()

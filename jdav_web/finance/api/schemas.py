@@ -270,6 +270,17 @@ class StatementOut(ModelSchema):
         return obj.transfer_payload()
 
 
+class StatementConfirmOut(StatementOut):
+    """The statement after a confirm.
+
+    Under rules that ask for more than one signature a confirm can record a
+    signature without paying out: ``confirmed`` is then still false and
+    ``message`` says that the signature is in. It is empty after a payout.
+    """
+
+    message: str | None = None
+
+
 class TransactionBrief(ModelSchema):
     id: int
     amount: float

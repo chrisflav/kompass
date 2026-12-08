@@ -62,6 +62,7 @@ from .schemas import FinanceOverviewOut
 from .schemas import PreflightOut
 from .schemas import StatementApprovalOut
 from .schemas import StatementBrief
+from .schemas import StatementConfirmOut
 from .schemas import StatementCreate
 from .schemas import StatementFormOut
 from .schemas import StatementOut
@@ -512,18 +513,29 @@ def reduce_transactions(request, statement_id: int):
     return statement
 
 
-@router.post("/statements/{statement_id}/confirm", response=StatementOut)
+@router.post("/statements/{statement_id}/confirm", response=StatementConfirmOut)
 def confirm_statement(request, statement_id: int, send: bool = False):
     """Confirm (pay out) a submitted statement, optionally mailing the summary."""
     statement = get_object_or_404(Statement, pk=statement_id)
     authorize(request, "finance.process_statementsubmitted")
-    if not statement.confirm(get_member(request), user=request.user):
-        raise ValidationError(
-            statement.confirm_refusal() or _("Statement is not ready to be confirmed.")
-        )
+    # The rules are asked before the account is: "nobody may sign this step"
+    # is the answer that tells an administrator without a member record what
+    # to do, and it holds whoever asks. Only then does signing need a member.
+    refusal = statement.confirm_refusal()
+    if refusal is not None:
+        raise ValidationError(refusal)
+    member = get_member(request)
+    if not statement.confirm(member, user=request.user):
+        # The signature is in and the rules ask for more, as with ``/approve``:
+        # a 200 with ``confirmed`` still false, and nothing is mailed yet.
+        out = StatementConfirmOut.from_orm(statement)
+        out.message = _(
+            "Your signature on %(name)s is recorded. It is paid out once "
+            "the remaining signatures are in."
+        ) % {"name": str(statement)}
+        return out
     if send:
-        member = get_member(request)
-        statement.send_summary(cc=[member.email] if member else [])
+        statement.send_summary(cc=[member.email])
     return statement
 
 

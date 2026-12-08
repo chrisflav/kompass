@@ -26,6 +26,7 @@ import { EtappenRail, type Etappe } from "./stages";
 import type { components } from "../../api/schema";
 
 type StatementOut = components["schemas"]["StatementOut"];
+type StatementConfirmOut = components["schemas"]["StatementConfirmOut"];
 type BillBrief = components["schemas"]["BillBrief"];
 type TransactionOut = components["schemas"]["TransactionOut"];
 
@@ -141,6 +142,32 @@ function StatementReview({ statement }: { statement: StatementOut }) {
 
   const path = { params: { path: { statement_id: statement.id } } } as const;
 
+  // Under rules that want more than one signature, a confirm can record this
+  // one and leave the payout to the others: the answer is still a success,
+  // with ``confirmed`` false and the server's ``message`` saying so.
+  const confirmPayout = (send: boolean) =>
+    actionM.mutate(
+      () =>
+        unwrap(
+          client.POST("/api/finance/statements/{statement_id}/confirm", {
+            params: { path: { statement_id: statement.id }, query: send ? { send } : undefined },
+          }),
+        ),
+      {
+        onSuccess: (result) => {
+          const out = result as StatementConfirmOut;
+          if (!out.confirmed) {
+            toast.success(out.message ?? "Deine Unterschrift ist erfasst.");
+            return;
+          }
+          toast.success(
+            send ? "Abrechnung bestätigt und Beleg versendet." : "Abrechnung bestätigt.",
+          );
+          navigate(`${STATEMENTS}/${statement.id}`);
+        },
+      },
+    );
+
   return (
     <div className="flow">
       <PageHeader
@@ -250,14 +277,7 @@ function StatementReview({ statement }: { statement: StatementOut }) {
                 variant="ghost"
                 busy={actionM.isPending}
                 disabled={!statement.is_valid || !executed}
-                onClick={() =>
-                  run(
-                    () =>
-                      unwrap(client.POST("/api/finance/statements/{statement_id}/confirm", path)),
-                    "Abrechnung bestätigt.",
-                    () => navigate(`${STATEMENTS}/${statement.id}`),
-                  )
-                }
+                onClick={() => confirmPayout(false)}
               >
                 Nur bestätigen
               </Button>
@@ -270,20 +290,7 @@ function StatementReview({ statement }: { statement: StatementOut }) {
                     message: `${euro(statement.total)} an ${payeeCount(transactions)} Empfänger*innen. Der Zuschussbeleg geht an die Geschäftsstelle.`,
                     confirmLabel: "Bestätigen & senden",
                   });
-                  if (ok)
-                    run(
-                      () =>
-                        unwrap(
-                          client.POST("/api/finance/statements/{statement_id}/confirm", {
-                            params: {
-                              path: { statement_id: statement.id },
-                              query: { send: true },
-                            },
-                          }),
-                        ),
-                      "Abrechnung bestätigt und Beleg versendet.",
-                      () => navigate(`${STATEMENTS}/${statement.id}`),
-                    );
+                  if (ok) confirmPayout(true);
                 }}
               >
                 Bestätigen & Beleg senden
