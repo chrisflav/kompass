@@ -77,6 +77,13 @@ MAIL_MUNGE_DISPLAY_SUFFIX = get_var("mail", "munge_display_suffix", default="via
 # is not silenced forever.
 MAIL_DUPLICATE_WINDOW_DAYS = get_var("mail", "duplicate_window_days", default=7)
 
+# How long the record of a forwarded copy is kept (the delivery log). A copy is
+# kept at least for duplicate_window_days, which it is needed for, and bounces
+# for older copies are ignored.
+MAIL_DELIVERY_ATTEMPT_RETENTION_DAYS = get_var(
+    "mail", "delivery_attempt_retention_days", default=90
+)
+
 # Permanent bounces tolerated before an address stops being delivered to.
 MAIL_HARD_BOUNCE_LIMIT = get_var("mail", "hard_bounce_limit", default=3)
 

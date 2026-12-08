@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 06:58+0100\n"
+"POT-Creation-Date: 2026-12-08 15:15+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -551,8 +551,12 @@ msgstr "Diese Ausfahrt hat noch keinen Seminarbericht."
 msgid "Please keep filesize under %(mb)s MiB."
 msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
 
-msgid "At least one emergency contact is required."
-msgstr "Es muss mindestens ein Notfallkontakt angegeben werden."
+msgid ""
+"A wrong password was entered too often, so this link is locked. Please ask "
+"for a new one."
+msgstr ""
+"Es wurde zu oft ein falsches Passwort eingegeben, deshalb ist dieser Link "
+"gesperrt. Bitte fordere einen neuen an."
 
 msgid "The echo key has expired."
 msgstr "Dieser Link ist abgelaufen. Bitte fordere einen neuen an."
@@ -562,6 +566,9 @@ msgstr "Das eingegebene Passwort ist falsch."
 
 msgid "The invitation has expired."
 msgstr "Diese Einladung ist abgelaufen."
+
+msgid "At least one emergency contact is required."
+msgstr "Es muss mindestens ein Notfallkontakt angegeben werden."
 
 msgid "The waiting confirmation link is invalid or has expired."
 msgstr "Dieser Bestätigungslink ist ungültig oder abgelaufen."
@@ -2286,6 +2293,9 @@ msgstr "ungültig"
 
 msgid "expired"
 msgstr "abgelaufen"
+
+msgid "locked, because a wrong password was entered too often"
+msgstr "gesperrt, weil zu oft ein falsches Passwort eingegeben wurde"
 
 msgid "Prename of the member."
 msgstr "Vorname des*der Teilnehmenden"

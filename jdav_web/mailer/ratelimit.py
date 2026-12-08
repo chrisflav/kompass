@@ -7,6 +7,10 @@ counted per envelope sender and per local address over a fixed hour. Once
 either count would pass its limit, further mail is deferred with a ``4xx`` and
 the MTA delivers it later, so a burst slows down rather than getting lost.
 
+Only copies that are actually sent count: those a retry finds delivered
+already, and those deferred again, are taken back once the message has been
+forwarded.
+
 A message is always let through while its count is still at zero, so that a
 list with more targets than the limit is not blocked for good. The envelope
 sender is only a claim and a sender can change it at will, which is what the
@@ -51,9 +55,8 @@ def exceeded(route, envelope_from):
     )
 
 
-def record(route, envelope_from):
-    """Count the copies of a message about to be forwarded to ``route``."""
-    copies = len(route.targets)
+def record(route, envelope_from, copies):
+    """Count ``copies`` of a message about to be forwarded to ``route``."""
     for key, _ in _keys(route, envelope_from):
         cache.add(key, 0, WINDOW_SECONDS)
         try:
@@ -61,3 +64,15 @@ def record(route, envelope_from):
         except ValueError:
             # Expired since `add`, or the cache is unavailable.
             cache.set(key, copies, WINDOW_SECONDS)
+
+
+def release(route, envelope_from, copies):
+    """Take back ``copies`` counted by :func:`record` that were not sent after all."""
+    if copies <= 0:
+        return
+    for key, _ in _keys(route, envelope_from):
+        try:
+            cache.decr(key, copies)
+        except ValueError:
+            # Expired in the meantime, or the cache is unavailable.
+            pass

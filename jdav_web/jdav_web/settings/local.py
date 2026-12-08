@@ -40,6 +40,8 @@ LJP_TAX = get_var("LJP", "tax", default=0)
 ECHO_PASSWORD_BIRTHDATE_FORMAT = get_var("echo", "password_birthdate_format", default="%d.%m.%Y")
 # grace period in days after which echo keys expire
 ECHO_GRACE_PERIOD = get_var("echo", "grace_period", default=30)
+# wrong passwords after which an echo key is locked until a new one is sent
+ECHO_MAX_PASSWORD_FAILURES = get_var("echo", "max_password_failures", default=10)
 
 # Waiting list configuration parameters, all numbers are in days
 

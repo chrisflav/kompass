@@ -656,6 +656,30 @@ class RateLimitTestCase(BasicMailerTestCase):
         reply, _send = self.deliver(number=2)
         self.assertTrue(reply.startswith("450"), reply)
 
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=4, MAIL_ADDRESS_COPIES_PER_HOUR=0)
+    def test_only_copies_actually_sent_are_counted(self):
+        """#662: a retry whose copies all went out before sends, and counts, nothing."""
+        for _retry in range(3):
+            reply, _send = self.deliver()
+            self.assertTrue(reply.startswith("250"), reply)
+        with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
+            reply = _deliver(
+                "foobar@club.example", "max@outside.example", RAW.replace(b"<msg-1@", b"<msg-9@")
+            )
+        self.assertTrue(reply.startswith("451"), reply)
+        reply, _send = self.deliver(number=1)
+        self.assertTrue(reply.startswith("250"), reply)
+        reply, _send = self.deliver(number=2)
+        self.assertTrue(reply.startswith("450"), reply)
+
+    @override_settings(MAIL_SENDER_COPIES_PER_HOUR=4, MAIL_ADDRESS_COPIES_PER_HOUR=0)
+    def test_count_expiring_during_the_forward_is_left_alone(self):
+        with mock.patch("mailer.ratelimit.cache.decr", side_effect=ValueError) as decr:
+            with mock.patch("mailer.delivery.Relay.send", side_effect=OSError("down")):
+                reply = _deliver("foobar@club.example", "max@outside.example", RAW)
+        self.assertTrue(reply.startswith("451"), reply)
+        self.assertEqual(decr.call_count, 2)
+
     def test_default_limits_let_ordinary_traffic_through(self):
         for number in range(10):
             reply, _send = self.deliver(number=number)

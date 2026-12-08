@@ -103,11 +103,9 @@ PASSWORD_THROTTLE = ScopedThrottle("password", "API_PASSWORD_THROTTLE_RATE")
 
 # Routes that check a guessable password (see settings/components/api.py).
 PASSWORD_THROTTLES = [*DEFAULT_THROTTLES, PASSWORD_THROTTLE]
+SECRET_KEY_THROTTLE = ScopedThrottle("secret_key", "API_SECRET_KEY_THROTTLE_RATE")
 # Routes keyed by a secret sent by mail.
-SECRET_KEY_THROTTLES = [
-    *DEFAULT_THROTTLES,
-    ScopedThrottle("secret_key", "API_SECRET_KEY_THROTTLE_RATE"),
-]
+SECRET_KEY_THROTTLES = [*DEFAULT_THROTTLES, SECRET_KEY_THROTTLE]
 # Forms anyone may submit.
 PUBLIC_FORM_THROTTLE = ScopedThrottle("public_form", "API_PUBLIC_FORM_THROTTLE_RATE")
 PUBLIC_FORM_THROTTLES = [*DEFAULT_THROTTLES, PUBLIC_FORM_THROTTLE]

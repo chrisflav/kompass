@@ -9,6 +9,7 @@ import {
   Button,
   DataTable,
   DetailList,
+  Field,
   Modal,
   PageHeader,
   QueryBoundary,
@@ -44,7 +45,9 @@ function formatDateTime(value: string | null | undefined): string {
  * Which forwarding targets are failing, and why (the admin's
  * `MailDeliveryStateAdmin`). Selected addresses are put back into service with
  * "Reaktivieren", the admin's only action; it was offered to everyone who could
- * open the list, so it is here too.
+ * open the list, so it is here too. "Sperren" stops forwarding to an address by
+ * hand, as the admin's forms could (an address without a record needs the add
+ * permission as well, which the server checks).
  */
 export function DeliveryStatesList() {
   const { can, canAny } = usePermissions();
@@ -52,6 +55,8 @@ export function DeliveryStatesList() {
   const confirm = useConfirmDialog();
   const selection = useRowSelection<number>();
   const [shown, setShown] = useState<MailDeliveryStateOut | null>(null);
+  const [suspending, setSuspending] = useState(false);
+  const [suspendEmail, setSuspendEmail] = useState("");
   const query = useApiQuery(STATES_KEY, () => unwrap(client.GET("/api/mailer/delivery-states")));
   const rows = query.data ?? [];
 
@@ -95,6 +100,20 @@ export function DeliveryStatesList() {
       onError: (e: Error) => toast.error(e.message),
     },
   );
+  const suspend = useApiMutation(
+    (email: string) =>
+      unwrap(client.POST("/api/mailer/delivery-states/suspend", { body: { email } })),
+    {
+      invalidate: [STATES_KEY],
+      onSuccess: (data) => {
+        toast.success(`Weiterleitung an ${data.email} gesperrt.`);
+        setShown(null);
+        setSuspending(false);
+        setSuspendEmail("");
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
   const remove = useApiMutation(
     (id: number) =>
       unwrap(
@@ -113,6 +132,7 @@ export function DeliveryStatesList() {
   );
 
   const mayReactivate = canAny("mailer.view_maildeliverystate", "mailer.change_maildeliverystate");
+  const maySuspend = can("mailer.change_maildeliverystate");
 
   return (
     <div>
@@ -120,23 +140,29 @@ export function DeliveryStatesList() {
         breadcrumbs={[{ label: "Zustellstatus" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          mayReactivate &&
-          selection.count > 0 && (
-            <Button
-              busy={reactivate.isPending}
-              onClick={async () => {
-                if (
-                  await confirm({
-                    message: `Weiterleitung an ${selection.count} ausgewählte Adresse(n) wieder aufnehmen? Die Bounce-Zähler werden zurückgesetzt.`,
-                    confirmLabel: "Reaktivieren",
-                  })
-                )
-                  reactivate.mutate([...selection.selected]);
-              }}
-            >
-              {selection.count} reaktivieren
-            </Button>
-          )
+          <>
+            {mayReactivate && selection.count > 0 && (
+              <Button
+                busy={reactivate.isPending}
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      message: `Weiterleitung an ${selection.count} ausgewählte Adresse(n) wieder aufnehmen? Die Bounce-Zähler werden zurückgesetzt.`,
+                      confirmLabel: "Reaktivieren",
+                    })
+                  )
+                    reactivate.mutate([...selection.selected]);
+                }}
+              >
+                {selection.count} reaktivieren
+              </Button>
+            )}
+            {maySuspend && (
+              <Button variant="ghost" onClick={() => setSuspending(true)}>
+                Adresse sperren
+              </Button>
+            )}
+          </>
         }
       />
       <p className="fieldset-help">
@@ -199,8 +225,18 @@ export function DeliveryStatesList() {
               ],
             ]}
           />
-          {can("mailer.delete_maildeliverystate") && (
-            <div className="row-actions">
+          <div className="row-actions">
+            {maySuspend && !shown.suspended && (
+              <Button
+                type="button"
+                variant="ghost"
+                busy={suspend.isPending}
+                onClick={() => suspend.mutate(shown.email)}
+              >
+                Sperren
+              </Button>
+            )}
+            {can("mailer.delete_maildeliverystate") && (
               <Button
                 type="button"
                 variant="ghost"
@@ -218,8 +254,35 @@ export function DeliveryStatesList() {
               >
                 Löschen
               </Button>
+            )}
+          </div>
+        </Modal>
+      )}
+      {suspending && (
+        <Modal title="Adresse sperren" onClose={() => setSuspending(false)} size="sm">
+          <form
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              suspend.mutate(suspendEmail);
+            }}
+          >
+            <Field
+              label="E-Mail"
+              hint="An diese Adresse wird nichts mehr weitergeleitet, bis sie reaktiviert wird."
+            >
+              <input
+                type="email"
+                required
+                value={suspendEmail}
+                onChange={(e) => setSuspendEmail(e.target.value)}
+              />
+            </Field>
+            <div className="row-actions">
+              <Button type="submit" busy={suspend.isPending}>
+                Sperren
+              </Button>
             </div>
-          )}
+          </form>
         </Modal>
       )}
     </div>

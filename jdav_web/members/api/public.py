@@ -27,6 +27,7 @@ from django.utils.translation import gettext_lazy as _
 from members.models import confirm_mail_by_key
 from members.models import EmergencyContact
 from members.models import InvitationToGroup
+from members.models import is_blank_key
 from members.models import Member
 from members.models import MemberWaitingList
 from members.models import RegistrationPassword
@@ -62,6 +63,10 @@ from .schemas import EnumChoice
 
 router = Router()
 
+ECHO_LOCKED_MESSAGE = _(
+    "A wrong password was entered too often, so this link is locked. Please ask for a new one."
+)
+
 # Mirrors the ``RestrictedFileField`` constraints on ``Member.registration_form``.
 REGISTRATION_FORM_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/gif"]
 REGISTRATION_FORM_MAX_UPLOAD_SIZE_MB = 5
@@ -79,6 +84,44 @@ _ECHO_FIELDS = [
     "dav_badge_no",
     "photos_may_be_taken",
 ]
+
+
+def _refuse_blank_key(key):
+    """Answer ``404`` for an empty or whitespace key before it is looked up."""
+    if is_blank_key(key):
+        raise Http404("No object matches the given key.")
+
+
+def _echo_member(key, password):
+    """The member behind an echo key, once the key and the password are checked.
+
+    The password is the birth date and easy to guess, so every wrong one is
+    counted against the key, and a locked key is refused even with the right one.
+    """
+    _refuse_blank_key(key)
+    member = get_object_or_404(Member, echo_key=key)
+    if not member.may_echo(key):
+        raise ValidationError(_("The echo key has expired."))
+    if member.echo_locked:
+        raise ValidationError(ECHO_LOCKED_MESSAGE)
+    if password != member.echo_password:
+        member.record_echo_password_failure()
+        if member.echo_locked:
+            raise ValidationError(ECHO_LOCKED_MESSAGE)
+        raise ValidationError(_("The entered password is wrong."))
+    return member
+
+
+def _valid_invitation(key):
+    """The invitation behind a key, refusing one that was rejected or has expired."""
+    _refuse_blank_key(key)
+    try:
+        invitation = InvitationToGroup.objects.get(key=key)
+    except InvitationToGroup.DoesNotExist:
+        raise Http404("Invitation with given key does not exist.")
+    if invitation.is_expired() or invitation.rejected:
+        raise ValidationError(_("The invitation has expired."))
+    return invitation
 
 
 def _validate_registration_form(upload):
@@ -146,6 +189,7 @@ def _create_member_from_registration(payload, group, waiter):
 @router.get("/echo/{key}", auth=None, response=EchoVerifyOut, throttle=SECRET_KEY_THROTTLES)
 def echo_verify(request, key: str):
     """Verify an echo key exists (the view's password-prompt step)."""
+    _refuse_blank_key(key)
     get_object_or_404(Member, echo_key=key)
     return EchoVerifyOut(valid=True)
 
@@ -153,11 +197,7 @@ def echo_verify(request, key: str):
 @router.post("/echo/{key}/prefill", auth=None, response=EchoPrefillOut, throttle=PASSWORD_THROTTLES)
 def echo_prefill(request, key: str, payload: EchoPasswordIn):
     """Return the prefilled member edit form after the echo password check."""
-    member = get_object_or_404(Member, echo_key=key)
-    if not member.may_echo(key):
-        raise ValidationError(_("The echo key has expired."))
-    if payload.password != member.echo_password:
-        raise ValidationError(_("The entered password is wrong."))
+    member = _echo_member(key, payload.password)
     return {
         "member": member,
         "emergency_contacts": member.emergencycontact_set.all(),
@@ -167,11 +207,7 @@ def echo_prefill(request, key: str, payload: EchoPasswordIn):
 @router.post("/echo/{key}", auth=None, response=EchoSuccessOut, throttle=PASSWORD_THROTTLES)
 def echo_submit(request, key: str, payload: EchoSubmitIn):
     """Persist the echoed member data and emergency contacts."""
-    member = get_object_or_404(Member, echo_key=key)
-    if not member.may_echo(key):
-        raise ValidationError(_("The echo key has expired."))
-    if payload.password != member.echo_password:
-        raise ValidationError(_("The entered password is wrong."))
+    member = _echo_member(key, payload.password)
     _require_emergency_contacts(payload.emergency_contacts)
     for field in _ECHO_FIELDS:
         setattr(member, field, getattr(payload, field))
@@ -229,12 +265,7 @@ def register_submit(request, payload: RegisterSubmitIn):
 )
 def invited_registration_prefill(request, key: str):
     """Return the group and applicant-prefilled form for an invitation key."""
-    try:
-        invitation = InvitationToGroup.objects.get(key=key)
-    except InvitationToGroup.DoesNotExist:
-        raise Http404("Invitation with given key does not exist.")
-    if invitation.is_expired() or invitation.rejected:
-        raise ValidationError(_("The invitation has expired."))
+    invitation = _valid_invitation(key)
     waiter = invitation.waiter
     return {
         "group": invitation.group,
@@ -263,10 +294,7 @@ def invited_registration_prefill(request, key: str):
 )
 def invited_registration_submit(request, key: str, payload: InvitedRegisterSubmitIn):
     """Register an invited applicant into the invitation's group."""
-    try:
-        invitation = InvitationToGroup.objects.get(key=key)
-    except InvitationToGroup.DoesNotExist:
-        raise Http404("Invitation with given key does not exist.")
+    invitation = _valid_invitation(key)
     _require_emergency_contacts(payload.emergency_contacts)
     member = _create_member_from_registration(payload, invitation.group, waiter=invitation.waiter)
     return RegistrationSuccessOut(
@@ -286,6 +314,7 @@ def invited_registration_submit(request, key: str, payload: InvitedRegisterSubmi
 )
 def upload_registration_form_verify(request, key: str):
     """Verify an upload key and report whether a form is already present."""
+    _refuse_blank_key(key)
     member = get_object_or_404(Member.all_objects, upload_registration_form_key=key)
     return {"name": member.prename, "has_registration_form": bool(member.registration_form)}
 
@@ -301,6 +330,7 @@ def download_registration_form(request, key: str):
     Returns the generated ``HttpResponse`` verbatim (no ``response`` schema), as
     the authenticated document endpoints do.
     """
+    _refuse_blank_key(key)
     member = get_object_or_404(Member.all_objects, upload_registration_form_key=key)
     ensure_media_dir()
     return render_tex(
@@ -318,6 +348,7 @@ def download_registration_form(request, key: str):
 )
 def upload_registration_form_submit(request, key: str, registration_form: UploadedFile = File(...)):
     """Attach a registration form to the member identified by the upload key."""
+    _refuse_blank_key(key)
     member = get_object_or_404(Member.all_objects, upload_registration_form_key=key)
     _validate_registration_form(registration_form)
     member.registration_form = registration_form
@@ -369,6 +400,7 @@ def register_waiting_list(request, payload: WaitingListRegisterIn):
 )
 def confirm_waiting(request, key: str):
     """Confirm a waiting-list applicant's intent to keep waiting."""
+    _refuse_blank_key(key)
     waiter = get_object_or_404(MemberWaitingList, wait_confirmation_key=key)
     status = waiter.confirm_waiting(key)
     if status == MemberWaitingList.WAITING_CONFIRMATION_SUCCESS:
@@ -387,6 +419,7 @@ def confirm_waiting(request, key: str):
 )
 def leave_waitinglist_verify(request, key: str):
     """Verify a leave key and return the applicant to be removed."""
+    _refuse_blank_key(key)
     try:
         waiter = MemberWaitingList.objects.get(leave_key=key)
     except (MemberWaitingList.DoesNotExist, MemberWaitingList.MultipleObjectsReturned):
@@ -399,6 +432,7 @@ def leave_waitinglist_verify(request, key: str):
 )
 def leave_waitinglist_submit(request, key: str):
     """Remove the applicant identified by the leave key from the waiting list."""
+    _refuse_blank_key(key)
     try:
         waiter = MemberWaitingList.objects.get(leave_key=key)
     except (MemberWaitingList.DoesNotExist, MemberWaitingList.MultipleObjectsReturned):
@@ -419,6 +453,7 @@ def leave_waitinglist_submit(request, key: str):
 )
 def reject_invitation_verify(request, key: str):
     """Verify an invitation reject key and return its details."""
+    _refuse_blank_key(key)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
@@ -442,6 +477,7 @@ def reject_invitation_verify(request, key: str):
 )
 def reject_invitation_submit(request, key: str, payload: RejectInvitationIn):
     """Reject a group invitation, optionally leaving the waiting list too."""
+    _refuse_blank_key(key)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
@@ -468,6 +504,7 @@ def reject_invitation_submit(request, key: str, payload: RejectInvitationIn):
 )
 def confirm_invitation_verify(request, key: str):
     """Verify an invitation confirm key and return its details."""
+    _refuse_blank_key(key)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
@@ -495,6 +532,7 @@ def confirm_invitation_submit(request, key: str):
     Refuses exactly what the verify GET refuses. Confirming again is answered
     with success but sends no further mails.
     """
+    _refuse_blank_key(key)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:

@@ -317,8 +317,13 @@ msgstr "Abbruch"
 msgid "Unsubscribe"
 msgstr "Vom Newsletter abmelden"
 
-msgid "Sent confirmation mail to"
-msgstr "Bestätigungsmail gesendet an"
+#, python-format
+msgid ""
+"If <b>%(email)s</b> belongs to one of our members, we have sent a "
+"confirmation mail to it."
+msgstr ""
+"Falls <b>%(email)s</b> zu einem unserer Mitglieder gehört, haben wir eine "
+"Bestätigungsmail an diese Adresse gesendet."
 
 msgid "Follow the link in your mail to confirm your unsubscription."
 msgstr "Folge dem Link in der Email, um die Abmeldung zu bestätigen."

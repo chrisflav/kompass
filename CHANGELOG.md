@@ -160,8 +160,34 @@ work. Numbers in parentheses are pull requests on
     list copies carry `List-Id`, `List-Post` and `Precedence: list`. Keep Postfix's
     `reject_unverified_recipient`: the mail routing docs no longer suggest dropping it.
 
+- **Secret links** (L4–L8): registering with a group invitation is refused once the invitation
+  has expired or was rejected, also when the form was opened before. An echo link is locked
+  after 10 wrong passwords (the birth date), on the page and in the API alike; the person then
+  needs a new echo mail. The number is configurable as `[echo] max_password_failures`. Empty
+  or blank keys (`?key=`) are refused by every link page and the API instead of finding
+  somebody without a key. The old newsletter unsubscribe page `/newsletter/unsubscribe` gives
+  the same answer whether or not the address belongs to a member, mails a member at most one
+  unsubscribe link an hour, limits link checks like the API does, and a used unsubscribe link
+  no longer works a second time.
+
 ### Fixes
 
+- **Incoming mail** (follow-ups to #452):
+  - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
+    given up for that copy instead of being deferred until the MTA gives up. It does not count
+    against the address.
+  - The relay closing the connection (`421`, or after a number of messages per connection) gets
+    one new connection per message instead of deferring the remaining copies.
+  - A message to two addresses sharing a member, delivered in parallel, is no longer sent to that
+    member twice.
+  - Retries no longer count copies that had already been sent against the hourly limits.
+  - Delivery attempts (*Zustellprotokoll*) are deleted after
+    `[mail] delivery_attempt_retention_days` (default 90) by a nightly beat task created by the
+    migration. The table gets indexes on the local address and creation time.
+  - Addresses can be suspended by hand again in *Zustellstatus* ("Adresse sperren",
+    `POST /api/mailer/delivery-states/suspend`), as the admin allowed.
+- Sending a message reports `not_sent` or `partly_sent` correctly instead of always `sent`. A
+  message that was not sent keeps its attachments.
 - Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
   statement status label "Completed", the required statement short description, the help text of
   an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`
