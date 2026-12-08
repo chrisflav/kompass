@@ -311,6 +311,68 @@ describe("activities — Ausfahrten list", () => {
     expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
   });
 
+  it("opens the create form with the member list's selection as participants", async () => {
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    detailReturns();
+    // "Ausfahrt aus Auswahl" hands the selection over as ?members=.
+    const { user } = renderRoute("/kompass/excursions?members=42,43");
+
+    const dialog = within(await screen.findByRole("dialog"));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.getByRole("button", { name: "Anna Ärmel entfernen" })).toBeInTheDocument();
+    await user.click(participants.getByRole("button", { name: "Mila Nowak entfernen" }));
+    await user.type(dialog.getByLabelText("Aktivität"), "Aus Auswahl");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ name: "Aus Auswahl", participant_ids: [42] });
+    expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+  });
+
+  it("shows a refused participant on the create form", async () => {
+    listReturns();
+    server.use(
+      http.post(api("/api/members/excursions"), () =>
+        djangoValidation({ participant_ids: ["Diese Mitglieder darfst du nicht auswählen: 43"] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions?members=43");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    // On the field as well as in the toast.
+    expect(
+      await screen.findAllByText("Diese Mitglieder darfst du nicht auswählen: 43"),
+    ).toHaveLength(2);
+  });
+
+  it("drops the selection once the pre-filled create form is closed", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions?members=42");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A new excursion afterwards starts without participants.
+    await user.click(screen.getByRole("button", { name: "Neue Ausfahrt" }));
+    const again = within(await screen.findByRole("dialog"));
+    const participants = within(again.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores a selection without the create permission", async () => {
+    useMe({ permissions: [] });
+    listReturns();
+    renderRoute("/kompass/excursions?members=42");
+    await screen.findByText("F26-01");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("keeps the picked groups and leaders when their field is clicked", async () => {
     // Feedback #13: the pickers sat inside the field's <label>, so a click on
     // its caption or on a picked name "activated" the first badge's remove ×.

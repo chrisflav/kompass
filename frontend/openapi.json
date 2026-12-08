@@ -260,7 +260,7 @@
             }
           }
         },
-        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
+        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
         "tags": [
           "members"
         ],
@@ -4758,6 +4758,76 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/YouthLeaderContactIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/selection/targets": {
+      "get": {
+        "operationId": "members_api_selection_selection_targets",
+        "summary": "Selection Targets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SelectionTargetOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The kinds the caller may put members on, each with its existing entries.\n\nMirrors the choices of ``MemberAdmin.create_object_from``: a kind is listed\nwith its create permission, its entries are the objects the caller may\nchange, ordered as in the admin's dropdown.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/selection/add": {
+      "post": {
+        "operationId": "members_api_selection_add_to_target",
+        "summary": "Add To Target",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionAddOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Add the selected members to an existing note list, excursion or message.\n\n``MemberAdmin.create_object_from``'s \"add to existing\": refused without the\nkind's create permission, 404 for an entry the caller may not change (a\nsent message included). Members already on it stay as they are.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionAddIn"
               }
             }
           },
@@ -13874,7 +13944,7 @@
         "type": "object"
       },
       "ExcursionCreate": {
-        "description": "Create payload for an excursion.\n\n``difficulty`` and ``tour_type`` are required (no model default); other\nscalars fall back to the model defaults when omitted. Relations\n(``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the\nroute. Approval fields are not settable at create (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
+        "description": "Create payload for an excursion.\n\n``difficulty`` and ``tour_type`` are required (no model default); other\nscalars fall back to the model defaults when omitted. Relations\n(``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the\nroute. Approval fields are not settable at create (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards). ``participant_ids``\nare the members put on the excursion right away, like the participants the\nadmin's add form was pre-filled with (``?members=``) from a member selection.",
         "properties": {
           "name": {
             "anyOf": [
@@ -14007,6 +14077,14 @@
               "type": "integer"
             },
             "title": "Activity Ids",
+            "type": "array"
+          },
+          "participant_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Participant Ids",
             "type": "array"
           }
         },
@@ -18305,6 +18383,111 @@
           "content"
         ],
         "title": "YouthLeaderContactIn",
+        "type": "object"
+      },
+      "SelectionEntryOut": {
+        "description": "An existing object the selection can be added to.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "display": {
+            "title": "Display",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display"
+        ],
+        "title": "SelectionEntryOut",
+        "type": "object"
+      },
+      "SelectionTargetOut": {
+        "description": "A kind of object the caller may put members on, with its existing entries.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "note_list",
+              "excursion",
+              "message"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SelectionEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "entries"
+        ],
+        "title": "SelectionTargetOut",
+        "type": "object"
+      },
+      "SelectionAddOut": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "note_list",
+              "excursion",
+              "message"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "target_id",
+          "count"
+        ],
+        "title": "SelectionAddOut",
+        "type": "object"
+      },
+      "SelectionAddIn": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "note_list",
+              "excursion",
+              "message"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "member_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Member Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "target_id",
+          "member_ids"
+        ],
+        "title": "SelectionAddIn",
         "type": "object"
       },
       "ChoiceOut": {

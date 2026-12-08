@@ -10,6 +10,7 @@ import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useGroups, useMembers, useTrainingCategories } from "../../api/queries";
 import { useRowHints, useSectionHelp } from "../../api/helpTexts";
 import { InlineTable } from "../../components/inline";
+import { memberSelectionSearch } from "../../components/memberSelection";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { MeineGruppen } from "./Meine";
@@ -54,6 +55,9 @@ type MemberPermissionIn = components["schemas"]["MemberPermissionIn"];
 type TrainingBrief = components["schemas"]["TrainingBrief"];
 type TrainingOut = components["schemas"]["TrainingOut"];
 type MemberTrainingUpdate = components["schemas"]["MemberTrainingUpdate"];
+type SelectionTargetOut = components["schemas"]["SelectionTargetOut"];
+type SelectionAddOut = components["schemas"]["SelectionAddOut"];
+type SelectionKind = SelectionTargetOut["kind"];
 
 /* Per-member reads, shared by the detail page (which starts them all from the
  * URL id) and the inlines that render them, so both hit the same cache entry. */
@@ -451,7 +455,9 @@ function MembersList() {
  * The Django changelist's ``MemberAdmin.actions``: request an echo from, invite
  * as users, or unconfirm the selected members, plus ``create_object_from``,
  * which builds a note list / excursion / message / crisis-intervention list out
- * of the selection. */
+ * of the selection or adds it to an existing note list / excursion / message.
+ * A new excursion or message opens its create form pre-filled through
+ * ``?members=``, as the admin's add forms were. */
 
 function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone: () => void }) {
   const toast = useToast();
@@ -459,6 +465,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
   const confirm = useConfirmDialog();
   const { can } = usePermissions();
   const [crisisOpen, setCrisisOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const ids = members.map((m) => m.id);
   const names = members.map((m) => m.name).join(", ");
 
@@ -508,14 +515,11 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
           body: { title: `Liste (${members.length} Teilnehmende)`, date: null },
         }),
       );
-      for (const id of ids) {
-        await unwrap(
-          client.POST("/api/members/note-lists/{notelist_id}/participants", {
-            params: { path: { notelist_id: list.id } },
-            body: { member_id: id, comments: "" },
-          }),
-        );
-      }
+      await unwrap(
+        client.POST("/api/members/selection/add", {
+          body: { kind: "note_list", target_id: list.id, member_ids: ids },
+        }),
+      );
       return list;
     },
     {
@@ -555,7 +559,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Echo anfordern
           </Button>
         )}
-        {can("members.change_global_member") && (
+        {can("members.may_invite_as_user") && (
           <Button
             type="button"
             variant="ghost"
@@ -577,7 +581,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {can("members.add_membernotelist") && (
+        {can("members.add_membernotelist") && can("members.change_membernotelist") && (
           <Button
             type="button"
             variant="ghost"
@@ -585,6 +589,29 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() => createNoteList.mutate(undefined)}
           >
             Notizliste aus Auswahl
+          </Button>
+        )}
+        {can("members.add_global_freizeit") && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate(`/kompass/excursions${memberSelectionSearch(ids)}`)}
+          >
+            Ausfahrt aus Auswahl
+          </Button>
+        )}
+        {can("mailer.add_global_message") && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate(`/kompass/mailer/messages/new${memberSelectionSearch(ids)}`)}
+          >
+            Nachricht an Auswahl
+          </Button>
+        )}
+        {SELECTION_KINDS.some((k) => can(k.permission)) && (
+          <Button type="button" variant="ghost" onClick={() => setAddOpen(true)}>
+            Zu Bestehendem hinzufügen
           </Button>
         )}
         <Button type="button" variant="ghost" onClick={() => setCrisisOpen(true)}>
@@ -620,7 +647,149 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
       {crisisOpen && (
         <CrisisInterventionListModal members={members} onClose={() => setCrisisOpen(false)} />
       )}
+      {addOpen && (
+        <AddToExistingModal
+          members={members}
+          onClose={() => setAddOpen(false)}
+          onDone={() => {
+            setAddOpen(false);
+            onDone();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** The kinds a selection can be added to, with the permission offering each
+ *  (``create_object_from``'s choices) and the page of an entry. */
+const SELECTION_KINDS: {
+  kind: SelectionKind;
+  label: string;
+  permission: string;
+  page: (id: number) => string;
+}[] = [
+  {
+    kind: "note_list",
+    label: "Notizliste",
+    permission: "members.add_membernotelist",
+    page: (id) => `/kompass/notelists/${id}`,
+  },
+  {
+    kind: "excursion",
+    label: "Ausfahrt",
+    permission: "members.add_global_freizeit",
+    page: (id) => `/kompass/excursions/${id}`,
+  },
+  {
+    kind: "message",
+    label: "Nachricht",
+    permission: "mailer.add_global_message",
+    page: (id) => `/kompass/mailer/messages/${id}`,
+  },
+];
+
+/** ``create_object_from``'s "add to existing": pick a kind, then one of the
+ *  entries the server says the user may change (messages: unsent ones). */
+function AddToExistingModal({
+  members,
+  onClose,
+  onDone,
+}: {
+  members: MemberBrief[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const targetsQuery = useApiQuery(["members", "selection-targets"], () =>
+    unwrap(client.GET("/api/members/selection/targets")),
+  );
+  const [kind, setKind] = useState("");
+  const [entry, setEntry] = useState("");
+
+  const add = useApiMutation(
+    () =>
+      unwrap(
+        client.POST("/api/members/selection/add", {
+          body: {
+            kind: kind as SelectionKind,
+            target_id: Number(entry),
+            member_ids: members.map((m) => m.id),
+          },
+        }),
+      ),
+    {
+      invalidate: [["note-lists"], queryKeys.excursions(), queryKeys.messages()],
+      markStale: [queryKeys.members()],
+      onSuccess: (r: SelectionAddOut) => {
+        const meta = SELECTION_KINDS.find((k) => k.kind === r.kind)!;
+        toast.success(`${r.count} Teilnehmende zur ${meta.label} hinzugefügt.`);
+        onDone();
+        navigate(meta.page(r.target_id));
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+
+  return (
+    <Modal title="Zu Bestehendem hinzufügen" onClose={onClose}>
+      <QueryBoundary query={targetsQuery}>
+        {(targets: SelectionTargetOut[]) => {
+          const entries = targets.find((t) => t.kind === kind)?.entries ?? [];
+          return (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                add.mutate(undefined);
+              }}
+            >
+              <p className="fieldset-help">
+                Die {members.length} ausgewählten Teilnehmenden hinzufügen. Wer schon darauf steht,
+                bleibt unverändert.
+              </p>
+              <Field label="Art">
+                <Select
+                  value={kind}
+                  onChange={(v) => {
+                    setKind(v);
+                    setEntry("");
+                  }}
+                  options={targets.map((t) => ({
+                    value: t.kind,
+                    label: SELECTION_KINDS.find((k) => k.kind === t.kind)!.label,
+                  }))}
+                  placeholder="Art wählen …"
+                />
+              </Field>
+              {kind && (
+                <Field label="Eintrag">
+                  {entries.length ? (
+                    <Select
+                      value={entry}
+                      onChange={setEntry}
+                      options={entries.map((e) => ({ value: e.id, label: e.display }))}
+                      placeholder="Eintrag wählen …"
+                    />
+                  ) : (
+                    <p className="fieldset-help">Keine Einträge, die du ändern darfst.</p>
+                  )}
+                </Field>
+              )}
+              <div className="row-actions">
+                <Button type="submit" busy={add.isPending} disabled={!entry}>
+                  Hinzufügen
+                </Button>
+                <Button type="button" variant="ghost" onClick={onClose}>
+                  Abbrechen
+                </Button>
+              </div>
+            </form>
+          );
+        }}
+      </QueryBoundary>
+    </Modal>
   );
 }
 

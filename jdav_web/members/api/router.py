@@ -77,6 +77,7 @@ from .schemas import WaiterInviteIn
 from .schemas import WaiterOut
 from .schemas import waiters
 from .schemas import WaiterUpdate
+from .selection import selected_members
 
 router = Router()
 
@@ -260,6 +261,9 @@ def list_excursions(request):
 def create_excursion(request, payload: ExcursionCreate):
     """Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
 
+    ``participant_ids`` must be members the caller may list, as for
+    ``POST /members/selection/add``.
+
     Approval fields are not settable here (they mirror the admin's
     permission-gated Approval fieldset, edited afterwards).
     """
@@ -268,11 +272,20 @@ def create_excursion(request, payload: ExcursionCreate):
     group_ids = data.pop("group_ids", [])
     jugendleiter_ids = data.pop("jugendleiter_ids", [])
     activity_ids = data.pop("activity_ids", [])
+    participant_ids = data.pop("participant_ids", [])
+    # Checked before anything is saved, so a refused member creates nothing.
+    participants = (
+        selected_members(request, participant_ids, field="participant_ids")
+        if participant_ids
+        else None
+    )
     excursion = _create_instance(
         Freizeit,
         data,
         m2m={"groups": group_ids, "jugendleiter": jugendleiter_ids, "activity": activity_ids},
     )
+    if participants is not None:
+        excursion.add_members(participants)
     return 201, excursion
 
 

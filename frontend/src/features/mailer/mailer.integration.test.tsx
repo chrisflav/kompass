@@ -648,6 +648,31 @@ describe("mailer — Nachrichten", () => {
     expect(screen.queryByText("Erstellt von")).not.toBeInTheDocument();
   });
 
+  it("starts with the member list's selection as recipients", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    // "Nachricht an Auswahl" hands the selection over as ?members=, a
+    // malformed entry is dropped.
+    const { user } = renderRoute("/kompass/mailer/messages/new?members=9,x");
+
+    expect(await screen.findByRole("button", { name: "Tobias Werner entfernen" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Betreff"), "Treffpunkt");
+    await user.type(screen.getByLabelText("Inhalt"), "Um acht.");
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ subject: "Treffpunkt", to_members: [9] });
+  });
+
   it("shows a rejected content on the compose form", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();

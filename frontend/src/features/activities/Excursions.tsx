@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { usePermissions } from "../../api/me";
@@ -9,6 +9,7 @@ import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpText
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
+import { parseMemberSelection } from "../../components/memberSelection";
 import {
   Badge,
   Button,
@@ -76,6 +77,23 @@ export function ExcursionsList() {
   const { can } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
+  // create form opens with those members as participants.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const preselected = useMemo(
+    () => parseMemberSelection(searchParams.get("members")),
+    [searchParams],
+  );
+  const mayCreate = can("members.add_global_freizeit");
+  const createOpen = mayCreate && (creating || preselected.length > 0);
+  const closeCreate = () => {
+    setCreating(false);
+    if (searchParams.has("members")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("members");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const query = useExcursions();
   const rows = query.data ?? [];
   // Members back the participant filter's labels (the Brief carries only ids).
@@ -164,17 +182,19 @@ export function ExcursionsList() {
             <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
               Kategorien verwalten
             </Button>
-            {can("members.add_global_freizeit") && (
-              <Button onClick={() => setCreating(true)}>Neue Ausfahrt</Button>
-            )}
+            {mayCreate && <Button onClick={() => setCreating(true)}>Neue Ausfahrt</Button>}
           </div>
         }
       />
-      {creating && (
-        <Modal title="Neue Ausfahrt" onClose={() => setCreating(false)} size="lg">
+      {createOpen && (
+        <Modal title="Neue Ausfahrt" onClose={closeCreate} size="lg">
           <QueryBoundary query={enumsQuery}>
             {(enums: ActivityEnums) => (
-              <ExcursionCreateForm enums={enums} onDone={() => setCreating(false)} />
+              <ExcursionCreateForm
+                enums={enums}
+                participantIds={preselected}
+                onDone={closeCreate}
+              />
             )}
           </QueryBoundary>
         </Modal>
@@ -206,9 +226,12 @@ export function ExcursionsList() {
 
 function ExcursionCreateForm({
   enums,
+  participantIds,
   onDone,
 }: {
   enums: ActivityEnums;
+  /** Participants to start with, like the admin's `?members=` pre-filled inline. */
+  participantIds: number[];
   onDone: () => void;
 }) {
   const toast = useToast();
@@ -221,6 +244,7 @@ function ExcursionCreateForm({
     difficulty: String(defaultChoice(enums, "difficulty")),
     tour_type: String(defaultChoice(enums, "tour_type")),
     group_ids: [] as number[],
+    participant_ids: participantIds,
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -248,6 +272,7 @@ function ExcursionCreateForm({
         group_ids: form.group_ids,
         jugendleiter_ids: leaders.ids,
         activity_ids: [],
+        participant_ids: form.participant_ids,
       };
       return unwrap(client.POST("/api/members/excursions", { body }));
     },
@@ -326,6 +351,18 @@ function ExcursionCreateForm({
           placeholder="Leiter*in hinzufügen…"
           searchable
         />
+      </Field>
+      <Field group label="Teilnehmende">
+        <MultiSelect
+          options={memberOptions}
+          selected={form.participant_ids}
+          onChange={(ids) => setForm({ ...form, participant_ids: ids })}
+          placeholder="Teilnehmer*in hinzufügen…"
+          searchable
+        />
+        {fieldErrors.participant_ids && (
+          <div className="field-error">{fieldErrors.participant_ids.join(" ")}</div>
+        )}
       </Field>
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending}>

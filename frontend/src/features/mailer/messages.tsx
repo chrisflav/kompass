@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { API_BASE } from "../../api/client";
 import { usePermissions } from "../../api/me";
@@ -14,6 +14,7 @@ import {
   useMembers,
 } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
+import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
 import { errorDetail, useFlushRegistry, useInlineDraft } from "../../components/inlineDraft";
 import { useUnloadWarning } from "../../components/unsavedChanges";
@@ -223,7 +224,13 @@ function MessageComposer() {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const [form, setForm] = useState<MessageFormState>(() => emptyMessage());
+  // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
+  // admin's add form did: those members start as recipients.
+  const [searchParams] = useSearchParams();
+  const [form, setForm] = useState<MessageFormState>(() => ({
+    ...emptyMessage(),
+    to_members: parseMemberSelection(searchParams.get("members")),
+  }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [staged, setStaged] = useState(0);
