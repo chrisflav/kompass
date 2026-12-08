@@ -323,6 +323,12 @@ depends on the engine, e.g. <code class="docutils literal notranslate"><span cla
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
+<p>Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
+later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
+MySQL and MariaDB with the <code class="docutils literal notranslate"><span class="pre">utf8mb4</span></code> character set unless <code class="docutils literal notranslate"><span class="pre">charset</span></code> says otherwise.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
 <p>We recommend to initialize a <code class="docutils literal notranslate"><span class="pre">git</span></code> repository in the <code class="docutils literal notranslate"><span class="pre">config</span></code> folder to version control any changes
 to the local configuration.</p>
 </div>
