@@ -18,11 +18,20 @@ alias) are limited to the members the caller may list, as the admin's
 Attachment writes are authorized through their parent ``Message`` (matching the
 admin, where attachments are edited inline in the message change view), so the
 same ``change_obj_message`` predicate guards them.
+
+``MailDeliveryState`` and ``DeliveryAttempt`` are plain models with the default
+Django permissions. Their admin change lists opened with ``view`` or ``change``,
+so do the lists here (:func:`authorize_any`). The admin's ``reactivate`` action
+declared no ``allowed_permissions``, so it ran for anyone who could open the
+list; the API keeps that gate. Deleting a delivery state needs
+``delete_maildeliverystate``, as the admin's bulk delete did. Delivery attempts
+are an audit trail and stay read-only.
 """
 
 import datetime
 
 from contrib.api.perms import authorize
+from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
@@ -33,8 +42,10 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from mailer.models import Attachment
+from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import forwarding_error
+from mailer.models import MailDeliveryState
 from mailer.models import Message
 from members.models import Member
 from ninja import File
@@ -43,14 +54,19 @@ from ninja.files import UploadedFile
 from utils import file_size_validator
 
 from .schemas import AttachmentOut
+from .schemas import DeliveryAttemptPage
 from .schemas import email_address_detail
 from .schemas import EmailAddressBrief
 from .schemas import EmailAddressIn
 from .schemas import EmailAddressOut
+from .schemas import MailDeliveryStateOut
 from .schemas import message_detail
 from .schemas import MessageBrief
 from .schemas import MessageIn
 from .schemas import MessageOut
+from .schemas import MessageSubmitOut
+from .schemas import ReactivateIn
+from .schemas import ReactivateOut
 
 router = Router()
 
@@ -210,13 +226,14 @@ def delete_message(request, message_id: int):
     return 204, None
 
 
-@router.post("/messages/{message_id}/submit", response=MessageOut)
+@router.post("/messages/{message_id}/submit", response=MessageSubmitOut)
 def submit_message(request, message_id: int):
     """Send the message to its recipients (reproduces admin ``submit_message``).
 
     Requires the caller to be a member with an internal email address, then
     delegates to ``Message.submit`` — this actually dispatches the emails and
     deletes the attachments. The email/state logic is never reimplemented here.
+    Its outcome is reported as ``result``, as the admin reported it in a message.
     """
     message = get_authorized(request, Message, message_id, "mailer.change_obj_message")
     sender = get_member(request)
@@ -224,7 +241,7 @@ def submit_message(request, message_id: int):
         raise Forbidden(
             _("Your email address is not an internal email address and may not send messages.")
         )
-    message.submit(sender)
+    message.submit_result = message.submit(sender)
     return message
 
 
@@ -259,3 +276,69 @@ def delete_attachment(request, attachment_id: int):
     get_authorized(request, Message, attachment.msg_id, "mailer.change_obj_message")
     attachment.delete()
     return 204, None
+
+
+# --- delivery health and audit trail (plain models, default Django perms) ---
+
+
+@router.get("/delivery-states", response=list[MailDeliveryStateOut])
+def list_delivery_states(request):
+    """Forwarding targets with a delivery record, suspended ones first."""
+    authorize_any(request, "mailer.view_maildeliverystate", "mailer.change_maildeliverystate")
+    return MailDeliveryState.objects.order_by("-suspended", "email")
+
+
+@router.post("/delivery-states/reactivate", response=ReactivateOut)
+def reactivate_delivery_states(request, payload: ReactivateIn):
+    """Put the selected addresses back into service (the admin's ``reactivate``).
+
+    Clears the suspension and both bounce counters; the last bounce stays on
+    record. Unknown ids are skipped, so ``count`` says how many were updated.
+    """
+    authorize_any(request, "mailer.view_maildeliverystate", "mailer.change_maildeliverystate")
+    count = MailDeliveryState.objects.filter(pk__in=payload.ids).update(
+        suspended=False, hard_bounces=0, soft_bounces=0
+    )
+    return {"count": count}
+
+
+@router.delete("/delivery-states/{state_id}", response={204: None})
+def delete_delivery_state(request, state_id: int):
+    """Forget an address's delivery record (``mailer.delete_maildeliverystate``)."""
+    authorize(request, "mailer.delete_maildeliverystate")
+    get_object_or_404(MailDeliveryState, pk=state_id).delete()
+    return 204, None
+
+
+@router.get("/delivery-attempts", response=DeliveryAttemptPage)
+def list_delivery_attempts(
+    request, q: str = "", address: str = "", offset: int = 0, limit: int = 100
+):
+    """The audit trail of forwarded copies, newest first, a page at a time.
+
+    ``q`` searches the fields the admin searched (recipient, subject, message id,
+    envelope sender); ``address`` filters by local address. The trail grows with
+    every forwarded mail, so it is paged like the admin's change list rather
+    than served whole.
+    """
+    authorize_any(request, "mailer.view_deliveryattempt", "mailer.change_deliveryattempt")
+    queryset = DeliveryAttempt.objects.order_by("-created_at", "-id")
+    if address:
+        queryset = queryset.filter(address=address)
+    for term in q.split():
+        queryset = queryset.filter(
+            Q(recipient__icontains=term)
+            | Q(subject__icontains=term)
+            | Q(message_id__icontains=term)
+            | Q(envelope_from__icontains=term)
+        )
+    offset = max(offset, 0)
+    limit = min(max(limit, 1), 500)
+    addresses = (
+        DeliveryAttempt.objects.order_by("address").values_list("address", flat=True).distinct()
+    )
+    return {
+        "total": queryset.count(),
+        "items": queryset[offset : offset + limit],
+        "addresses": list(addresses),
+    }

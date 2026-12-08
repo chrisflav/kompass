@@ -6,7 +6,13 @@ always-present relation) is declared explicitly because ``ModelSchema`` would
 otherwise mark the ``AutoField`` optional/nullable.
 """
 
+from typing import Literal
+
+from mailer.mailutils import NOT_SENT
+from mailer.mailutils import PARTLY_SENT
+from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
+from mailer.models import MailDeliveryState
 from mailer.models import Message
 from members.api.schemas import ExcursionBrief
 from members.api.schemas import GroupBrief
@@ -195,3 +201,86 @@ class MessageIn(Schema):
     to_freizeit: int | None = None
     reply_to: list[int] = []
     reply_to_email_address: list[int] = []
+
+
+#: ``Message.submit``'s outcome, by the name the client acts on.
+SubmitResult = Literal["sent", "partly_sent", "not_sent"]
+
+SUBMIT_RESULTS: dict[int, SubmitResult] = {NOT_SENT: "not_sent", PARTLY_SENT: "partly_sent"}
+
+
+class MessageSubmitOut(MessageOut):
+    """The message after ``submit``, with how the sending went.
+
+    The admin reported the outcome as a success, warning or error message; the
+    client shows the same three cases from ``result``.
+    """
+
+    result: SubmitResult
+
+    @staticmethod
+    def resolve_result(obj) -> SubmitResult:
+        return SUBMIT_RESULTS.get(obj.submit_result, "sent")
+
+
+class MailDeliveryStateOut(ModelSchema):
+    """Delivery health of one forwarding target (the admin's change list)."""
+
+    id: int
+
+    class Meta:
+        model = MailDeliveryState
+        fields = [
+            "email",
+            "suspended",
+            "hard_bounces",
+            "soft_bounces",
+            "last_bounce_at",
+            "last_bounce_status",
+            "last_bounce_detail",
+        ]
+
+
+class ReactivateIn(Schema):
+    """The delivery states to put back into service."""
+
+    ids: list[int]
+
+
+class ReactivateOut(Schema):
+    """How many delivery states were reactivated."""
+
+    count: int
+
+
+class DeliveryAttemptOut(ModelSchema):
+    """One forwarded copy — a row of the read-only audit trail."""
+
+    id: int
+
+    class Meta:
+        model = DeliveryAttempt
+        fields = [
+            "created_at",
+            "address",
+            "recipient",
+            "subject",
+            "message_id",
+            "envelope_from",
+            "sent_at",
+            "bounced_at",
+            "bounce_status",
+        ]
+
+
+class DeliveryAttemptPage(Schema):
+    """A page of the audit trail, newest first.
+
+    ``total`` counts every attempt matching the search and filter; ``addresses``
+    lists every local address with attempts, the choices of the address filter
+    (the admin's ``list_filter``).
+    """
+
+    total: int
+    items: list[DeliveryAttemptOut]
+    addresses: list[str]

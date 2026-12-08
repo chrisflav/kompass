@@ -6641,13 +6641,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageOut"
+                  "$ref": "#/components/schemas/MessageSubmitOut"
                 }
               }
             }
           }
         },
-        "description": "Send the message to its recipients (reproduces admin ``submit_message``).\n\nRequires the caller to be a member with an internal email address, then\ndelegates to ``Message.submit`` — this actually dispatches the emails and\ndeletes the attachments. The email/state logic is never reimplemented here.",
+        "description": "Send the message to its recipients (reproduces admin ``submit_message``).\n\nRequires the caller to be a member with an internal email address, then\ndelegates to ``Message.submit`` — this actually dispatches the emails and\ndeletes the attachments. The email/state logic is never reimplemented here.\nIts outcome is reported as ``result``, as the admin reported it in a message.",
         "tags": [
           "mailer"
         ],
@@ -6778,6 +6778,176 @@
           }
         },
         "description": "Delete an attachment (authorized through its parent message).",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/delivery-states": {
+      "get": {
+        "operationId": "mailer_api_router_list_delivery_states",
+        "summary": "List Delivery States",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailDeliveryStateOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Forwarding targets with a delivery record, suspended ones first.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/delivery-states/reactivate": {
+      "post": {
+        "operationId": "mailer_api_router_reactivate_delivery_states",
+        "summary": "Reactivate Delivery States",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactivateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Put the selected addresses back into service (the admin's ``reactivate``).\n\nClears the suspension and both bounce counters; the last bounce stays on\nrecord. Unknown ids are skipped, so ``count`` says how many were updated.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/delivery-states/{state_id}": {
+      "delete": {
+        "operationId": "mailer_api_router_delete_delivery_state",
+        "summary": "Delete Delivery State",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "state_id",
+            "schema": {
+              "title": "State Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Forget an address's delivery record (``mailer.delete_maildeliverystate``).",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/delivery-attempts": {
+      "get": {
+        "operationId": "mailer_api_router_list_delivery_attempts",
+        "summary": "List Delivery Attempts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "address",
+            "schema": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryAttemptPage"
+                }
+              }
+            }
+          }
+        },
+        "description": "The audit trail of forwarded copies, newest first, a page at a time.\n\n``q`` searches the fields the admin searched (recipient, subject, message id,\nenvelope sender); ``address`` filters by local address. The trail grows with\nevery forwarded mail, so it is paged like the admin's change list rather\nthan served whole.",
         "tags": [
           "mailer"
         ],
@@ -20568,6 +20738,341 @@
           "content"
         ],
         "title": "MessageIn",
+        "type": "object"
+      },
+      "MessageSubmitOut": {
+        "description": "The message after ``submit``, with how the sending went.\n\nThe admin reported the outcome as a success, warning or error message; the\nclient shows the same three cases from ``result``.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "recipients": {
+            "title": "Recipients",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_freizeit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExcursionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupBrief"
+            },
+            "title": "To Groups",
+            "type": "array"
+          },
+          "to_members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "To Members",
+            "type": "array"
+          },
+          "reply_to": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "Reply To",
+            "type": "array"
+          },
+          "reply_to_email_address": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddressBrief"
+            },
+            "title": "Reply To Email Address",
+            "type": "array"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "subject": {
+            "maxLength": 50,
+            "title": "Subject",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "sent": {
+            "default": false,
+            "title": "Sent",
+            "type": "boolean"
+          },
+          "result": {
+            "enum": [
+              "sent",
+              "partly_sent",
+              "not_sent"
+            ],
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "recipients",
+          "to_groups",
+          "to_members",
+          "reply_to",
+          "reply_to_email_address",
+          "attachments",
+          "subject",
+          "content",
+          "result"
+        ],
+        "title": "MessageSubmitOut",
+        "type": "object"
+      },
+      "MailDeliveryStateOut": {
+        "description": "Delivery health of one forwarding target (the admin's change list).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "suspended": {
+            "default": false,
+            "description": "No mail is forwarded to this address until it is reactivated.",
+            "title": "Suspended",
+            "type": "boolean"
+          },
+          "hard_bounces": {
+            "default": 0,
+            "title": "Hard Bounces",
+            "type": "integer"
+          },
+          "soft_bounces": {
+            "default": 0,
+            "title": "Soft Bounces",
+            "type": "integer"
+          },
+          "last_bounce_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bounce"
+          },
+          "last_bounce_status": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "last_bounce_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bounce Detail"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "MailDeliveryStateOut",
+        "type": "object"
+      },
+      "ReactivateOut": {
+        "description": "How many delivery states were reactivated.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "ReactivateOut",
+        "type": "object"
+      },
+      "ReactivateIn": {
+        "description": "The delivery states to put back into service.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "ReactivateIn",
+        "type": "object"
+      },
+      "DeliveryAttemptOut": {
+        "description": "One forwarded copy — a row of the read-only audit trail.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "address": {
+            "maxLength": 254,
+            "title": "Local Address",
+            "type": "string"
+          },
+          "recipient": {
+            "maxLength": 254,
+            "title": "Recipient",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "message_id": {
+            "maxLength": 255,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "envelope_from": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope Sender"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent"
+          },
+          "bounced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bounced"
+          },
+          "bounce_status": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bounce Status"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "address",
+          "recipient",
+          "message_id"
+        ],
+        "title": "DeliveryAttemptOut",
+        "type": "object"
+      },
+      "DeliveryAttemptPage": {
+        "description": "A page of the audit trail, newest first.\n\n``total`` counts every attempt matching the search and filter; ``addresses``\nlists every local address with attempts, the choices of the address filter\n(the admin's ``list_filter``).",
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryAttemptOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Addresses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "addresses"
+        ],
+        "title": "DeliveryAttemptPage",
         "type": "object"
       },
       "TagBrief": {

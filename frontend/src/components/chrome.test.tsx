@@ -485,6 +485,44 @@ describe("SiteHeader — Teilnehmende", () => {
   });
 });
 
+describe("SiteHeader — Kommunikation", () => {
+  async function kommunikationLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Kommunikation/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides the delivery pages without their permissions", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    const dropdown = await kommunikationLinks();
+    expect(dropdown.getByRole("link", { name: "Nachrichten" })).toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Zustellstatus" })).not.toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Zustellprotokoll" })).not.toBeInTheDocument();
+  });
+
+  it("links each delivery page with its view or change permission", async () => {
+    useMe({
+      permissions: [
+        "equipment.manage_lending",
+        "mailer.change_maildeliverystate",
+        "mailer.view_deliveryattempt",
+      ],
+    });
+    const dropdown = await kommunikationLinks();
+    expect(dropdown.getByRole("link", { name: "Zustellstatus" })).toHaveAttribute(
+      "href",
+      "/kompass/mailer/delivery-states",
+    );
+    expect(dropdown.getByRole("link", { name: "Zustellprotokoll" })).toHaveAttribute(
+      "href",
+      "/kompass/mailer/delivery-attempts",
+    );
+  });
+});
+
 describe("SiteHeader — mobile drawer", () => {
   it("expands the whole navigation and the account actions", async () => {
     const assigned = captureNavigations();

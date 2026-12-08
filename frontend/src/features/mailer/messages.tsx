@@ -41,6 +41,7 @@ import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects"
 type MessageBrief = components["schemas"]["MessageBrief"];
 type MessageOut = components["schemas"]["MessageOut"];
 type MessageIn = components["schemas"]["MessageIn"];
+type MessageSubmitOut = components["schemas"]["MessageSubmitOut"];
 
 /* --- list ---------------------------------------------------------------- */
 
@@ -281,8 +282,8 @@ function MessageComposer() {
       const msg = await create.mutateAsync(form);
       createdId.current = msg.id;
       await runFlushes();
-      if (send) await submit.mutateAsync(msg.id);
-      toast.success(send ? "Nachricht versendet." : "Als Entwurf gespeichert.");
+      if (send) reportSubmit(toast, (await submit.mutateAsync(msg.id)).result);
+      else toast.success("Als Entwurf gespeichert.");
       navigate(`/kompass/mailer/messages/${msg.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Speichern fehlgeschlagen.");
@@ -653,6 +654,17 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   );
 }
 
+/**
+ * Tell how sending went, as the admin did after `submit_message`. A message
+ * that failed stays a draft and can be sent again.
+ */
+function reportSubmit(toast: ReturnType<typeof useToast>, result: MessageSubmitOut["result"]) {
+  if (result === "sent") toast.success("Nachricht versendet.");
+  else if (result === "partly_sent")
+    toast.error("Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.");
+  else toast.error("Die Nachricht konnte nicht versendet werden.");
+}
+
 /** Submit/send action — POST /submit, guarded to unsent messages only. */
 function SubmitAction({ message }: { message: MessageOut }) {
   const toast = useToast();
@@ -666,7 +678,7 @@ function SubmitAction({ message }: { message: MessageOut }) {
       ),
     {
       invalidate: [queryKeys.messages(), ["mailer", "messages", message.id]],
-      onSuccess: () => toast.success("Nachricht versendet."),
+      onSuccess: (sent) => reportSubmit(toast, sent.result),
       onError: (e: Error) => toast.error(e.message),
     },
   );

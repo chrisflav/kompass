@@ -115,6 +115,16 @@ const ADMIN_NAV: NavArea[] = [
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
     { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen" },
+    {
+      to: "/kompass/mailer/delivery-states",
+      label: "Zustellstatus",
+      perms: ["mailer.view_maildeliverystate", "mailer.change_maildeliverystate"],
+    },
+    {
+      to: "/kompass/mailer/delivery-attempts",
+      label: "Zustellprotokoll",
+      perms: ["mailer.view_deliveryattempt", "mailer.change_deliveryattempt"],
+    },
   ] },
   // The startpage content has its own area again (FRONTEND_ISSUES asked for
   // this; the NAVIGATION.md rework had folded it into a catch-all "Mehr").

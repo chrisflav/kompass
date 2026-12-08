@@ -785,7 +785,7 @@ describe("mailer — Nachrichten", () => {
       http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -811,6 +811,32 @@ describe("mailer — Nachrichten", () => {
     );
     await waitFor(() => expect(submitted).toBe(true));
     expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+  });
+
+  it("reports a composed message that could not be sent, and opens the draft", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
+      http.post(api("/api/mailer/messages/4/submit"), () =>
+        HttpResponse.json({ ...MESSAGE, result: "not_sent" }),
+      ),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages");
+    await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
+    await user.type(await screen.findByLabelText("Betreff"), "Sommerfahrt");
+    await user.type(screen.getByLabelText("Inhalt"), "Bitte anmelden.");
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    const confirmText = await screen.findByText("Nachricht jetzt an alle Empfänger*innen versenden?");
+    await user.click(
+      within(confirmText.closest(".modal") as HTMLElement).getByRole("button", {
+        name: "Bestätigen",
+      }),
+    );
+    expect(await screen.findByText("Die Nachricht konnte nicht versendet werden.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
   });
 
   it("does not send when the confirmation is declined", async () => {
@@ -976,7 +1002,7 @@ describe("mailer — Nachrichten", () => {
       }),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         calls.push("submit");
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -1010,7 +1036,7 @@ describe("mailer — Nachrichten", () => {
       ),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -1152,7 +1178,7 @@ describe("mailer — Nachrichten", () => {
     server.use(
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
       }),
     );
     const { user } = renderRoute("/kompass/mailer/messages/4");
@@ -1167,6 +1193,29 @@ describe("mailer — Nachrichten", () => {
     );
     await waitFor(() => expect(submitted).toBe(true));
     expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["partly_sent", "Die Nachricht konnte nicht an alle Empfänger*innen versendet werden."],
+    ["not_sent", "Die Nachricht konnte nicht versendet werden."],
+  ])("reports a send that came back %s", async (result, text) => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/mailer/messages/4/submit"), () =>
+        HttpResponse.json({ ...MESSAGE, sent: result === "partly_sent", result }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Versenden" }));
+    const confirmText = await screen.findByText("Nachricht jetzt an alle Empfänger*innen versenden?");
+    await user.click(
+      within(confirmText.closest(".modal") as HTMLElement).getByRole("button", {
+        name: "Bestätigen",
+      }),
+    );
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Nachricht versendet.")).not.toBeInTheDocument();
   });
 
   it("reports a refused send", async () => {
