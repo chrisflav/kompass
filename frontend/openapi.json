@@ -901,6 +901,63 @@
         ]
       }
     },
+    "/api/members/klettertreff/overview": {
+      "get": {
+        "operationId": "members_api_router_klettertreff_overview",
+        "summary": "Klettertreff Overview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ids",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "Ids",
+              "type": "array"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KlettertreffOverviewOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).\n\nThe admin action (``admin/klettertreff_overview.html``) needs only the\nlist's ``members.view_klettertreff``. Its rows are every youth leader and\nthe members of the group the list was filtered by (``group_id``), or every\nmember without a filter, each marked on the dates they led or attended.\nPeople are named only (:class:`MemberRef`). Unknown ids are skipped.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/klettertreff/{klettertreff_id}": {
       "get": {
         "operationId": "members_api_router_retrieve_klettertreff",
@@ -16695,6 +16752,60 @@
           "group_id"
         ],
         "title": "KlettertreffCreate",
+        "type": "object"
+      },
+      "KlettertreffOverviewOut": {
+        "description": "``KlettertreffAdmin.overview``: who led and who attended which date.\n\n``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists\nevery youth leader with the dates they led, ``members`` the members of the\nchosen group (or every member) with the dates they attended.",
+        "properties": {
+          "klettertreffs": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffBrief"
+            },
+            "title": "Klettertreffs",
+            "type": "array"
+          },
+          "youth_leaders": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffOverviewRow"
+            },
+            "title": "Youth Leaders",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/KlettertreffOverviewRow"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "klettertreffs",
+          "youth_leaders",
+          "members"
+        ],
+        "title": "KlettertreffOverviewOut",
+        "type": "object"
+      },
+      "KlettertreffOverviewRow": {
+        "description": "A person in the Klettertreff overview and the selected dates they were at.",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "klettertreff_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Klettertreff Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "member",
+          "klettertreff_ids"
+        ],
+        "title": "KlettertreffOverviewRow",
         "type": "object"
       },
       "KlettertreffUpdate": {
