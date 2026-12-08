@@ -1078,7 +1078,7 @@ class DeliveryApiTestCase(TestCase):
         r = self.client.get("/api/mailer/delivery-states", **self.auth(self.other_user))
         self.assertEqual(r.status_code, 403)
         for codename in ("view_maildeliverystate", "change_maildeliverystate"):
-            user, _member = make_member_user("states-" + codename)
+            user, _member = make_member_user(f"states{codename[:2]}")
             user = grant(user, codename)
             r = self.client.get("/api/mailer/delivery-states", **self.auth(user))
             self.assertEqual(r.status_code, 200, r.content)
@@ -1134,7 +1134,7 @@ class DeliveryApiTestCase(TestCase):
         r = self.client.get("/api/mailer/delivery-attempts", **self.auth(self.other_user))
         self.assertEqual(r.status_code, 403)
         for codename in ("view_deliveryattempt", "change_deliveryattempt"):
-            user, _member = make_member_user("attempts-" + codename)
+            user, _member = make_member_user(f"attempts{codename[:2]}")
             user = grant(user, codename)
             r = self.client.get("/api/mailer/delivery-attempts", **self.auth(user))
             self.assertEqual(r.status_code, 200, r.content)
