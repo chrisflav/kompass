@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { ApiError, client, unwrap } from "../../api/http";
+import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
 import { usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
@@ -494,6 +494,7 @@ function ExcursionDetailBody({
   const [form, setForm] = useState(() => makeForm(excursion, enums));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [showFinance, setShowFinance] = useState(false);
+  const [showSjr, setShowSjr] = useState(false);
   const { getRegistrar, runFlushes } = useFlushRegistry();
 
   const groupsQuery = useGroups({ enabled: editing });
@@ -1077,17 +1078,10 @@ function ExcursionDetailBody({
                 >
                   LJP-Nachweis
                 </DownloadButton>
-                {/* sjr-application requires a body; bill_id=null omits the invoice
-                    attachment. BACKEND-GAP: no endpoint to enumerate an excursion's
-                    bills, so the invoice cannot be selected here. */}
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/sjr-application`}
-                  method="POST"
-                  body={{ bill_id: null }}
-                  filename={`${excursion.code}_SJR_Antrag.pdf`}
-                >
+                {/* The admin asks for the invoice to attach first (GenerateSjrForm). */}
+                <Button type="button" variant="ghost" onClick={() => setShowSjr(true)}>
                   SJR-Antrag
-                </DownloadButton>
+                </Button>
               </Menu>
               {can("members.delete_global_freizeit") && (
                 <Button
@@ -1211,7 +1205,97 @@ function ExcursionDetailBody({
           onClose={() => setShowFinance(false)}
         />
       )}
+      {showSjr && <SjrApplicationModal excursion={excursion} onClose={() => setShowSjr(false)} />}
     </form>
+  );
+}
+
+/* --- SJR application (the admin "Generate SJR application" button) ------- */
+
+/**
+ * Pick the invoice whose proof goes with the SJR application, as the admin's
+ * ``generate_sjr_application.html`` did: one of the statement's bills with an
+ * uploaded proof. Without any, the application is made without an invoice.
+ * No `<form>` here: the modal renders inside the excursion's edit form.
+ */
+function SjrApplicationModal({
+  excursion,
+  onClose,
+}: {
+  excursion: ExcursionOut;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const invoices = useApiQuery(["excursions", excursion.id, "sjr-invoices"], () =>
+    unwrap(
+      client.GET("/api/members/documents/excursions/{excursion_id}/sjr-application/invoices", {
+        params: { path: { excursion_id: excursion.id } },
+      }),
+    ),
+  );
+  const [billId, setBillId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const options = invoices.data ?? [];
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      await downloadArtifact(
+        `/api/members/documents/excursions/${excursion.id}/sjr-application`,
+        { method: "POST", body: { bill_id: billId }, filename: `${excursion.code}_SJR_Antrag.pdf` },
+      );
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Download fehlgeschlagen.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="SJR-Antrag erstellen" onClose={onClose}>
+      <QueryBoundary query={invoices}>
+        {() => (
+          <div className="stack">
+            {options.length > 0 ? (
+              <fieldset className="choice">
+                <legend>Rechnung</legend>
+                {options.map((invoice) => (
+                  <label key={invoice.id} className="inline-check">
+                    <input
+                      type="radio"
+                      name="sjr-invoice"
+                      checked={billId === invoice.id}
+                      onChange={() => setBillId(invoice.id)}
+                    />
+                    {invoice.label}
+                  </label>
+                ))}
+                <p className="muted small">Ihr Beleg wird an den Antrag angehängt.</p>
+              </fieldset>
+            ) : (
+              <p className="fieldset-help">
+                Die Abrechnung hat keine Rechnung mit Beleg. Der Antrag wird ohne Rechnung
+                erstellt.
+              </p>
+            )}
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={busy}
+                disabled={options.length > 0 && billId === null}
+                onClick={generate}
+              >
+                PDF erzeugen
+              </Button>
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        )}
+      </QueryBoundary>
+    </Modal>
   );
 }
 

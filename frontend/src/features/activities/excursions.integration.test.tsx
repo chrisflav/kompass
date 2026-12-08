@@ -875,7 +875,6 @@ describe("activities — Ausfahrt detail", () => {
       "seminar-report-docx",
       "seminar-report-costs",
       "ljp-proofs",
-      "sjr-application",
     ]) {
       server.use(
         http.post(api(`/api/members/documents/excursions/3/${doc}`), () => {
@@ -893,13 +892,67 @@ describe("activities — Ausfahrt detail", () => {
       "Seminarbericht (docx)",
       "Seminar TN/Kosten",
       "LJP-Nachweis",
-      "SJR-Antrag",
     ]) {
       await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
       await user.click(screen.getByRole("button", { name: label }));
     }
 
-    await waitFor(() => expect(requested).toHaveLength(7));
+    await waitFor(() => expect(requested).toHaveLength(6));
+  });
+
+  it("asks for the invoice before generating the SJR application", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([
+          { id: 11, label: "Hütte: Zwei Nächte (10.00€)" },
+          { id: 12, label: "Bus: Hinfahrt (80.00€)" },
+        ]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    const generate = await dialog.findByRole("button", { name: "PDF erzeugen" });
+    expect(generate).toBeDisabled();
+    await user.click(dialog.getByLabelText("Bus: Hinfahrt (80.00€)"));
+    await user.click(generate);
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: 12 }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("makes the SJR application without an invoice when no bill has a proof", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ detail: "Kaputt" }, { status: 422 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    expect(await dialog.findByText(/keine Rechnung mit Beleg/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "PDF erzeugen" }));
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: null }]));
+    // A failed download keeps the dialog open; Abbrechen closes it.
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("deletes an excursion once confirmed", async () => {

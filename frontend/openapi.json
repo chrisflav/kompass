@@ -2620,6 +2620,48 @@
         ]
       }
     },
+    "/api/members/documents/excursions/{excursion_id}/sjr-application/invoices": {
+      "get": {
+        "operationId": "members_api_documents_excursion_sjr_invoices",
+        "summary": "Excursion Sjr Invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SjrInvoiceOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The invoices to choose from for the SJR application (``GenerateSjrForm``).\n\nThe bills of the excursion's statement that carry an uploaded proof, gated\nlike the application itself. Empty when the excursion has no statement.",
+        "tags": [
+          "members-documents"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/documents/excursions/{excursion_id}/sjr-application": {
       "post": {
         "operationId": "members_api_documents_excursion_sjr_application",
@@ -10486,7 +10528,7 @@
             }
           }
         },
-        "description": "List links, visible-only unless ``include_hidden`` is set.\n\nThe dashboard only ever shows visible links, so it takes the default. The\nCMS editor passes ``include_hidden=true`` since it manages hidden links\ntoo (e.g. to find one and flip it back to visible).",
+        "description": "List links, visible-only unless ``include_hidden`` is set.\n\nThe dashboard only ever shows visible links, so it takes the default. Like\nthe admin index (``custom_admin_view``), which showed the visible links to\neveryone signed in, that needs no permission. The CMS editor passes\n``include_hidden=true`` since it manages hidden links too (e.g. to find one\nand flip it back to visible); that needs ``startpage.view_link``.",
         "tags": [
           "startpage"
         ],
@@ -17433,6 +17475,25 @@
           "username"
         ],
         "title": "AuthUserBrief",
+        "type": "object"
+      },
+      "SjrInvoiceOut": {
+        "description": "A bill the SJR application can embed as its invoice.\n\n``label`` is the choice text of the admin's ``GenerateSjrForm``:\n``\"<short description>: <explanation> (<amount>€)\"``.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SjrInvoiceOut",
         "type": "object"
       },
       "SjrApplicationIn": {

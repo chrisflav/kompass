@@ -1207,6 +1207,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/documents/excursions/{excursion_id}/sjr-application/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Excursion Sjr Invoices
+         * @description The invoices to choose from for the SJR application (``GenerateSjrForm``).
+         *
+         *     The bills of the excursion's statement that carry an uploaded proof, gated
+         *     like the application itself. Empty when the excursion has no statement.
+         */
+        get: operations["members_api_documents_excursion_sjr_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/documents/excursions/{excursion_id}/sjr-application": {
         parameters: {
             query?: never;
@@ -3935,9 +3958,11 @@ export interface paths {
          * List Links
          * @description List links, visible-only unless ``include_hidden`` is set.
          *
-         *     The dashboard only ever shows visible links, so it takes the default. The
-         *     CMS editor passes ``include_hidden=true`` since it manages hidden links
-         *     too (e.g. to find one and flip it back to visible).
+         *     The dashboard only ever shows visible links, so it takes the default. Like
+         *     the admin index (``custom_admin_view``), which showed the visible links to
+         *     everyone signed in, that needs no permission. The CMS editor passes
+         *     ``include_hidden=true`` since it manages hidden links too (e.g. to find one
+         *     and flip it back to visible); that needs ``startpage.view_link``.
          */
         get: operations["startpage_api_router_list_links"];
         put?: never;
@@ -6756,6 +6781,19 @@ export interface components {
              * @default false
              */
             taken: boolean;
+        };
+        /**
+         * SjrInvoiceOut
+         * @description A bill the SJR application can embed as its invoice.
+         *
+         *     ``label`` is the choice text of the admin's ``GenerateSjrForm``:
+         *     ``"<short description>: <explanation> (<amount>€)"``.
+         */
+        SjrInvoiceOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
         };
         /**
          * SjrApplicationIn
@@ -13194,6 +13232,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    members_api_documents_excursion_sjr_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SjrInvoiceOut"][];
+                };
             };
         };
     };
