@@ -4269,3 +4269,12 @@ a.tab {
     max-width: 20rem;
   }
 }
+
+/* A bounce report is the receiving server's own text: keep its line breaks,
+   but wrap it inside the dialog. */
+.bounce-detail {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  font-size: 0.85em;
+}

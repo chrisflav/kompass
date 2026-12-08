@@ -20,9 +20,13 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer.mailutils import NOT_SENT
+from mailer.mailutils import PARTLY_SENT
 from mailer.mailutils import SENT
 from mailer.models import Attachment
+from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
+from mailer.models import MailDeliveryState
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -740,6 +744,39 @@ class MailerApiTestCase(TestCase):
         self.assertTrue(mock_send.called)
         message.refresh_from_db()
         self.assertTrue(message.sent)
+        self.assertEqual(r.json()["result"], "sent")
+        self.assertTrue(r.json()["sent"])
+
+    @mock.patch("mailer.models.send")
+    def test_submit_reports_failure(self, mock_send):
+        # The admin said "Failed to send message"; the API says ``not_sent`` and
+        # the message stays a draft that can be sent again.
+        mock_send.side_effect = RuntimeError("smtp down")
+        message = self.make_message(self.owner)
+        r = self.client.post(
+            "/api/mailer/messages/{}/submit".format(message.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["result"], "not_sent")
+        self.assertFalse(r.json()["sent"])
+        message.refresh_from_db()
+        self.assertFalse(message.sent)
+
+    def test_submit_reports_each_outcome(self):
+        message = self.make_message(self.owner)
+        for outcome, result in (
+            (SENT, "sent"),
+            (PARTLY_SENT, "partly_sent"),
+            (NOT_SENT, "not_sent"),
+        ):
+            with mock.patch("mailer.models.Message.submit", return_value=outcome) as submit:
+                r = self.client.post(
+                    "/api/mailer/messages/{}/submit".format(message.pk),
+                    **self.auth(self.owner_user),
+                )
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(r.json()["result"], result)
+            submit.assert_called_once_with(self.owner)
 
     @mock.patch("mailer.models.send")
     def test_submit_forbidden_without_internal_email(self, mock_send):
@@ -993,3 +1030,169 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         address = EmailAddress.objects.get(name="selbst")
         self.assertEqual(list(address.to_members.all()), [self.other])
+
+
+class DeliveryApiTestCase(TestCase):
+    """Delivery health (``MailDeliveryState``) and the audit trail (``DeliveryAttempt``).
+
+    Ports ``MailDeliveryStateAdminTestCase`` and ``DeliveryAttemptAdminTestCase``.
+    """
+
+    auth = MailerApiTestCase.auth
+
+    def setUp(self):
+        self.application = Application.objects.create(
+            name="test-client",
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+            client_secret="test-secret",
+        )
+        self.other_user, self.other = make_member_user("other")
+        self.suspended = MailDeliveryState.objects.create(
+            email="gone@foo.com", suspended=True, hard_bounces=5, soft_bounces=2
+        )
+        self.healthy = MailDeliveryState.objects.create(email="ok@foo.com", soft_bounces=1)
+
+    def attempt(self, n, **kwargs):
+        fields = {
+            "token": "tok{}".format(n),
+            "message_id": "<m{}@example.org>".format(n),
+            "address": "jugend@example.org",
+            "recipient": "r{}@foo.com".format(n),
+            "subject": "Nachricht {}".format(n),
+        }
+        fields.update(kwargs)
+        return DeliveryAttempt.objects.create(**fields)
+
+    def reactivate(self, user, ids):
+        return self.client.post(
+            "/api/mailer/delivery-states/reactivate",
+            data={"ids": ids},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    # --- delivery states ----------------------------------------------------
+
+    def test_delivery_states_need_view_or_change(self):
+        r = self.client.get("/api/mailer/delivery-states", **self.auth(self.other_user))
+        self.assertEqual(r.status_code, 403)
+        for codename in ("view_maildeliverystate", "change_maildeliverystate"):
+            user, _member = make_member_user("states-" + codename)
+            user = grant(user, codename)
+            r = self.client.get("/api/mailer/delivery-states", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual([row["email"] for row in r.json()], ["gone@foo.com", "ok@foo.com"])
+        row = r.json()[0]
+        self.assertTrue(row["suspended"])
+        self.assertEqual((row["hard_bounces"], row["soft_bounces"]), (5, 2))
+
+    def test_reactivate_clears_suspension_and_counters(self):
+        user = grant(self.other_user, "view_maildeliverystate")
+        r = self.reactivate(user, [self.suspended.pk, self.healthy.pk, 999999])
+        self.assertEqual(r.status_code, 200, r.content)
+        # The admin reported how many it reactivated; unknown ids do not count.
+        self.assertEqual(r.json(), {"count": 2})
+        self.suspended.refresh_from_db()
+        self.assertFalse(self.suspended.suspended)
+        self.assertEqual(self.suspended.hard_bounces, 0)
+        self.assertEqual(self.suspended.soft_bounces, 0)
+
+    def test_reactivate_only_touches_the_selection(self):
+        user = grant(self.other_user, "change_maildeliverystate")
+        r = self.reactivate(user, [self.healthy.pk])
+        self.assertEqual(r.json(), {"count": 1})
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+        self.assertEqual(self.suspended.hard_bounces, 5)
+
+    def test_reactivate_refused_without_permission(self):
+        r = self.reactivate(self.other_user, [self.suspended.pk])
+        self.assertEqual(r.status_code, 403)
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+
+    def test_delete_delivery_state(self):
+        url = "/api/mailer/delivery-states/{}".format(self.suspended.pk)
+        viewer = grant(self.other_user, "view_maildeliverystate", "change_maildeliverystate")
+        r = self.client.delete(url, **self.auth(viewer))
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(MailDeliveryState.objects.filter(pk=self.suspended.pk).exists())
+
+        deleter, _member = make_member_user("deleter")
+        deleter = grant(deleter, "delete_maildeliverystate")
+        r = self.client.delete(url, **self.auth(deleter))
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(MailDeliveryState.objects.filter(pk=self.suspended.pk).exists())
+        r = self.client.delete(url, **self.auth(deleter))
+        self.assertEqual(r.status_code, 404)
+
+    # --- delivery attempts --------------------------------------------------
+
+    def test_delivery_attempts_need_view_or_change(self):
+        self.attempt(1)
+        r = self.client.get("/api/mailer/delivery-attempts", **self.auth(self.other_user))
+        self.assertEqual(r.status_code, 403)
+        for codename in ("view_deliveryattempt", "change_deliveryattempt"):
+            user, _member = make_member_user("attempts-" + codename)
+            user = grant(user, codename)
+            r = self.client.get("/api/mailer/delivery-attempts", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(r.json()["total"], 1)
+            self.assertEqual(r.json()["items"][0]["recipient"], "r1@foo.com")
+
+    def test_delivery_attempts_are_read_only(self):
+        # The admin offered no add form and every field read-only; the API has
+        # no write route for the trail at all.
+        user = grant(self.other_user, "view_deliveryattempt", "change_deliveryattempt")
+        r = self.client.post(
+            "/api/mailer/delivery-attempts",
+            data={},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 405)
+
+    def test_delivery_attempts_search_filter_and_page(self):
+        user = grant(self.other_user, "view_deliveryattempt")
+        for n in range(1, 6):
+            self.attempt(n)
+        self.attempt(
+            6, address="vorstand@example.org", subject="Sitzung", envelope_from="chef@foo.com"
+        )
+
+        r = self.client.get("/api/mailer/delivery-attempts", **self.auth(user))
+        data = r.json()
+        self.assertEqual(data["total"], 6)
+        self.assertEqual(data["addresses"], ["jugend@example.org", "vorstand@example.org"])
+        # Newest first.
+        self.assertEqual(data["items"][0]["recipient"], "r6@foo.com")
+
+        r = self.client.get(
+            "/api/mailer/delivery-attempts",
+            {"address": "jugend@example.org", "offset": 1, "limit": 2},
+            **self.auth(user),
+        )
+        data = r.json()
+        self.assertEqual(data["total"], 5)
+        self.assertEqual([a["recipient"] for a in data["items"]], ["r4@foo.com", "r3@foo.com"])
+
+        # Every search term has to match one of the searched fields.
+        for q, expected in (
+            ("chef", ["r6@foo.com"]),
+            ("<m2@", ["r2@foo.com"]),
+            ("Nachricht r3", ["r3@foo.com"]),
+            ("nirgends", []),
+        ):
+            r = self.client.get("/api/mailer/delivery-attempts", {"q": q}, **self.auth(user))
+            self.assertEqual([a["recipient"] for a in r.json()["items"]], expected, q)
+
+    def test_delivery_attempts_page_bounds_are_clamped(self):
+        user = grant(self.other_user, "view_deliveryattempt")
+        self.attempt(1)
+        self.attempt(2)
+        r = self.client.get(
+            "/api/mailer/delivery-attempts", {"offset": -5, "limit": 0}, **self.auth(user)
+        )
+        self.assertEqual(len(r.json()["items"]), 1)
+        self.assertEqual(r.json()["items"][0]["recipient"], "r2@foo.com")

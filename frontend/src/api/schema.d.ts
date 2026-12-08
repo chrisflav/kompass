@@ -2643,6 +2643,7 @@ export interface paths {
          *     Requires the caller to be a member with an internal email address, then
          *     delegates to ``Message.submit`` — this actually dispatches the emails and
          *     deletes the attachments. The email/state logic is never reimplemented here.
+         *     Its outcome is reported as ``result``, as the admin reported it in a message.
          */
         post: operations["mailer_api_router_submit_message"];
         delete?: never;
@@ -2693,6 +2694,94 @@ export interface paths {
          * @description Delete an attachment (authorized through its parent message).
          */
         delete: operations["mailer_api_router_delete_attachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Delivery States
+         * @description Forwarding targets with a delivery record, suspended ones first.
+         */
+        get: operations["mailer_api_router_list_delivery_states"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate Delivery States
+         * @description Put the selected addresses back into service (the admin's ``reactivate``).
+         *
+         *     Clears the suspension and both bounce counters; the last bounce stays on
+         *     record. Unknown ids are skipped, so ``count`` says how many were updated.
+         */
+        post: operations["mailer_api_router_reactivate_delivery_states"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-states/{state_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Delivery State
+         * @description Forget an address's delivery record (``mailer.delete_maildeliverystate``).
+         */
+        delete: operations["mailer_api_router_delete_delivery_state"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/delivery-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Delivery Attempts
+         * @description The audit trail of forwarded copies, newest first, a page at a time.
+         *
+         *     ``q`` searches the fields the admin searched (recipient, subject, message id,
+         *     envelope sender); ``address`` filters by local address. The trail grows with
+         *     every forwarded mail, so it is paged like the admin's change list rather
+         *     than served whole.
+         */
+        get: operations["mailer_api_router_list_delivery_attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8026,6 +8115,138 @@ export interface components {
              * @default []
              */
             reply_to_email_address: number[];
+        };
+        /**
+         * MessageSubmitOut
+         * @description The message after ``submit``, with how the sending went.
+         *
+         *     The admin reported the outcome as a success, warning or error message; the
+         *     client shows the same three cases from ``result``.
+         */
+        MessageSubmitOut: {
+            /** Id */
+            id: number;
+            /** Recipients */
+            recipients: string;
+            created_by?: components["schemas"]["MemberRef"] | null;
+            to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
+            /** To Groups */
+            to_groups: components["schemas"]["GroupBrief"][];
+            /** To Members */
+            to_members: components["schemas"]["MemberRef"][];
+            /** Reply To */
+            reply_to: components["schemas"]["MemberRef"][];
+            /** Reply To Email Address */
+            reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentOut"][];
+            /** Subject */
+            subject: string;
+            /** Content */
+            content: string;
+            /**
+             * Sent
+             * @default false
+             */
+            sent: boolean;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "sent" | "partly_sent" | "not_sent";
+        };
+        /**
+         * MailDeliveryStateOut
+         * @description Delivery health of one forwarding target (the admin's change list).
+         */
+        MailDeliveryStateOut: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /**
+             * Suspended
+             * @description No mail is forwarded to this address until it is reactivated.
+             * @default false
+             */
+            suspended: boolean;
+            /**
+             * Hard Bounces
+             * @default 0
+             */
+            hard_bounces: number;
+            /**
+             * Soft Bounces
+             * @default 0
+             */
+            soft_bounces: number;
+            /** Last Bounce */
+            last_bounce_at?: string | null;
+            /** Last Status */
+            last_bounce_status?: string | null;
+            /** Last Bounce Detail */
+            last_bounce_detail?: string | null;
+        };
+        /**
+         * ReactivateOut
+         * @description How many delivery states were reactivated.
+         */
+        ReactivateOut: {
+            /** Count */
+            count: number;
+        };
+        /**
+         * ReactivateIn
+         * @description The delivery states to put back into service.
+         */
+        ReactivateIn: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * DeliveryAttemptOut
+         * @description One forwarded copy — a row of the read-only audit trail.
+         */
+        DeliveryAttemptOut: {
+            /** Id */
+            id: number;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created_at: string;
+            /** Local Address */
+            address: string;
+            /** Recipient */
+            recipient: string;
+            /** Subject */
+            subject?: string | null;
+            /** Message Id */
+            message_id: string;
+            /** Envelope Sender */
+            envelope_from?: string | null;
+            /** Sent */
+            sent_at?: string | null;
+            /** Bounced */
+            bounced_at?: string | null;
+            /** Bounce Status */
+            bounce_status?: string | null;
+        };
+        /**
+         * DeliveryAttemptPage
+         * @description A page of the audit trail, newest first.
+         *
+         *     ``total`` counts every attempt matching the search and filter; ``addresses``
+         *     lists every local address with attempts, the choices of the address filter
+         *     (the admin's ``list_filter``).
+         */
+        DeliveryAttemptPage: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["DeliveryAttemptOut"][];
+            /** Addresses */
+            addresses: string[];
         };
         /** TagBrief */
         TagBrief: {
@@ -14769,7 +14990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageOut"];
+                    "application/json": components["schemas"]["MessageSubmitOut"];
                 };
             };
         };
@@ -14845,6 +15066,95 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    mailer_api_router_list_delivery_states: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailDeliveryStateOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_reactivate_delivery_states: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactivateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactivateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_delete_delivery_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                state_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mailer_api_router_list_delivery_attempts: {
+        parameters: {
+            query?: {
+                q?: string;
+                address?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryAttemptPage"];
+                };
             };
         };
     };
