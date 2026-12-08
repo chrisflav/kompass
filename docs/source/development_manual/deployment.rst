@@ -377,6 +377,14 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    :ref:`development_manual/mail_routing` for what has to be configured on both sides and
    how to verify it.
 
+   Incoming mail is limited so that an open list cannot be used to make Kompass send mail in
+   bulk: ``[mail] max_list_message_size`` (default 10 MiB) caps messages to addresses with more
+   than one target, and ``sender_copies_per_hour`` (default 1000) and ``address_copies_per_hour``
+   (default 2000) cap the forwarded copies per envelope sender and per address. Mail beyond the
+   hourly limits is deferred, not lost: the mailserver delivers it later. The counts need the
+   cache (memcached). Raise the limits if your lists are larger; ``0`` disables one. See
+   :ref:`development_manual/mail_routing` (*Limits*).
+
 
 Trying the new frontend on a second domain
 ==========================================
