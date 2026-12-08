@@ -397,9 +397,15 @@ disturbing what users are working in today. Point a second domain's TLS proxy at
 domain, the new one on the second.
 
 The ``spa`` container serves the frontend's static files and proxies ``/api/``,
-``/o/``, ``/accounts/`` and ``/media/`` through to Django, so everything runs on
-one origin. That is what keeps the setup simple — there is no CORS to configure
-and no cross-site cookie to get right.
+``/o/``, ``/accounts/`` (or ``/oidc/``) and ``/media/`` through to Django, so
+everything runs on one origin. That is what keeps the setup simple — there is no
+CORS to configure and no cross-site cookie to get right. The public pages Django
+still renders itself reach it there too: ``/newsletter/unsubscribe``, which the
+``List-Unsubscribe`` header of every mail points to, and the event submission
+form under ``/LBAlpin/Programm``. Every other address is the frontend's: the old
+links of the member self-service (``/members/...``, ``/login/register``) and of
+the old administration are forwarded to their new pages, and the start page is
+the frontend's public site.
 
 It proxies to ``spa_master``, a **second uwsgi** running the same application
 image, not to the one serving the existing site. That separation is the point:
@@ -425,9 +431,28 @@ users until nginx starts answering with the downtime page.
       docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \
           --redirect-uri https://neu.jdav-town.de/callback
 
-   The command is idempotent — run it again to add another domain. If the
-   frontend image was built with a different ``VITE_OAUTH_CLIENT_ID``, pass the
-   same value as ``--client-id``.
+   The command is idempotent — run it again to add another domain. It registers
+   the client ``[oauth] frontend_client_id`` names in ``settings.toml``
+   (``kompass-frontend-dev`` unless set); if the frontend image was built with a
+   different ``VITE_OAUTH_CLIENT_ID``, set that setting to the same value.
+
+   Instead of running it by hand, the ``master`` container can do it on every
+   start: list the redirect URIs, separated by spaces, in
+   ``FRONTEND_OAUTH_REDIRECT_URIS``. In ``docker-compose.yaml`` that goes into
+   the shared ``environment`` list at the top (a service's own ``environment``
+   would replace that list rather than add to it):
+
+   .. code-block:: yaml
+
+      x-kompass:
+          &kompass
+          environment:
+            - DJANGO_SETTINGS_MODULE=jdav_web.settings
+            - KOMPASS_CONFIG_DIR_PATH=/app/config/
+            - FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback
+
+   URIs are only ever added; one taken out of the list stays registered until it
+   is removed from the application under ``/o/applications/``.
 
 2. **Let Django answer for the second domain.** In ``settings.toml``:
 

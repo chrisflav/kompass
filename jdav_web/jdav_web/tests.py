@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,8 @@ from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
+from django.urls import get_resolver
+from django.urls import LocalePrefixPattern
 from django.urls import reverse
 from django.utils import timezone
 from oauth2_provider.models import get_application_model
@@ -373,6 +376,77 @@ class MediaHeadersTestCase(TestCase):
                 text = (root / conf).read_text()
                 self.assertIn('default "{}";'.format(MEDIA_CONTENT_SECURITY_POLICY), text)
                 self.assertIn("add_header X-Content-Type-Options nosniff always;", text)
+
+
+class SpaProxyTestCase(TestCase):
+    """The frontend's nginx hands every public Django page to Django.
+
+    On the frontend's domain only the paths in one nginx regex reach Django;
+    everything else gets the SPA's `index.html`. A Django page missing from it
+    is a dead link there -- the `List-Unsubscribe` target in every mail among
+    them -- so every top-level path of the URLconf is accounted for here.
+    """
+
+    # Top-level path segments Django serves on the frontend's domain.
+    PROXIED = {"api", "o", "accounts", "oidc", "media", "newsletter", "LBAlpin"}
+    # Those the SPA answers instead: its router redirects the old member and
+    # login flows and the old admin, the startpage is its public site, and the
+    # editor endpoints only serve the old admin's forms on the other domain.
+    SPA = {"kompass", "jet", "admin", "members", "login", "_nested_admin", "markdownx", ""}
+
+    def setUp(self):
+        conf = Path(settings.BASE_DIR).parent / "docker" / "production" / "spa" / "spa.nginx.conf"
+        locations = re.findall(r'^\s*location ~ "(.*)" \{$', conf.read_text(), re.MULTILINE)
+        self.assertEqual(len(locations), 1, locations)
+        self.location = re.compile(locations[0])
+
+    def proxied(self, path):
+        return self.location.search(path) is not None
+
+    def _segments(self, patterns):
+        for p in patterns:
+            if isinstance(p.pattern, LocalePrefixPattern):
+                yield from self._segments(p.url_patterns)
+            else:
+                yield str(p.pattern).lstrip("^").split("/")[0]
+
+    def test_every_top_level_path_is_accounted_for(self):
+        for segment in set(self._segments(get_resolver().url_patterns)):
+            with self.subTest(segment=segment):
+                self.assertIn(segment, self.PROXIED | self.SPA)
+                self.assertEqual(self.proxied("/{}/".format(segment)), segment in self.PROXIED)
+
+    def test_proxied_paths_reach_django(self):
+        for path in (
+            "/newsletter/unsubscribe",
+            "/de/newsletter/unsubscribe",
+            "/de/newsletter/",
+            "/LBAlpin/Programm",
+            "/de/LBAlpin/Programm2025",
+            "/api/members/",
+            "/de/media/people/a.jpg",
+            "/accounts/login/",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self.proxied(path))
+        # Django answers there with its page, not a 404.
+        self.assertEqual(self.client.get("/de/newsletter/unsubscribe").status_code, 200)
+        self.assertEqual(self.client.get("/de/LBAlpin/Programm").status_code, 200)
+
+    def test_spa_paths_stay_with_the_spa(self):
+        for path in (
+            "/",
+            "/abmelden",
+            "/kompass/members",
+            "/de/kompass/members/freizeit/1/change/",
+            "/members/mail/confirm",
+            "/aktuelles",
+            "/newsletters",
+            "/LBAlpinx",
+            "/assets/index.js",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(self.proxied(path))
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())

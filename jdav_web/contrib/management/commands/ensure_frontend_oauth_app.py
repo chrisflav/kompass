@@ -11,14 +11,17 @@ consent dialog with no decision in it.
 Deployments run this once per frontend origin, e.g.::
 
     python manage.py ensure_frontend_oauth_app \\
-        --client-id kompass-spa \\
         --redirect-uri https://neu.jdav-town.de/callback
+
+The client id defaults to ``[oauth] frontend_client_id``, the client the
+provider enforces PKCE for; the master container's entrypoint runs this on every
+start for the URIs in ``FRONTEND_OAUTH_REDIRECT_URIS``.
 """
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from oauth2_provider.models import get_application_model
 
-DEFAULT_CLIENT_ID = "kompass-frontend-dev"
 DEFAULT_REDIRECT_URIS = [
     # The Vite dev server, so a checkout works without arguments.
     "http://localhost:5173/callback",
@@ -32,8 +35,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--client-id",
-            default=DEFAULT_CLIENT_ID,
-            help="OAuth2 client id the frontend build is configured with.",
+            default=None,
+            help=(
+                "OAuth2 client id the frontend build is configured with; "
+                "defaults to [oauth] frontend_client_id."
+            ),
         )
         parser.add_argument(
             "--redirect-uri",
@@ -54,7 +60,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         Application = get_application_model()
-        client_id = options["client_id"]
+        client_id = options["client_id"] or settings.FRONTEND_OAUTH_CLIENT_ID
         app = Application.objects.filter(client_id=client_id).first()
 
         # Redirect URIs are ADDED, never replaced: re-running this to register a
