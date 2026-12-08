@@ -15,6 +15,7 @@ import { client, unwrap } from "./http";
  */
 export const queryKeys = {
   members: () => ["members"],
+  youthLeaders: () => ["members", "youth-leaders"],
   member: (id: number) => ["members", id],
   memberEmergencyContacts: (id: number) => ["members", id, "emergency-contacts"],
   memberDocuments: (id: number) => ["members", id, "documents"],
@@ -46,12 +47,14 @@ function useReferenceList<T>(key: unknown[], fn: () => Promise<T>, options?: Lis
 }
 
 const fetchMembers = () => unwrap(client.GET("/api/members/"));
+const fetchYouthLeaders = () => unwrap(client.GET("/api/members/youth-leaders/options"));
 const fetchGroups = () => unwrap(client.GET("/api/members/groups"));
 const fetchExcursions = () => unwrap(client.GET("/api/members/excursions"));
 const fetchTrainingCategories = () => unwrap(client.GET("/api/members/training-categories"));
 const fetchEmailAddresses = () => unwrap(client.GET("/api/mailer/email-addresses"));
 
 type Members = Awaited<ReturnType<typeof fetchMembers>>;
+type YouthLeaders = Awaited<ReturnType<typeof fetchYouthLeaders>>;
 type Groups = Awaited<ReturnType<typeof fetchGroups>>;
 type Excursions = Awaited<ReturnType<typeof fetchExcursions>>;
 type TrainingCategories = Awaited<ReturnType<typeof fetchTrainingCategories>>;
@@ -60,6 +63,14 @@ type EmailAddresses = Awaited<ReturnType<typeof fetchEmailAddresses>>;
 /** Every member the user may list (`GET /api/members/`). */
 export function useMembers(options?: ListOptions<Members>) {
   return useReferenceList(queryKeys.members(), fetchMembers, options);
+}
+
+/**
+ * The members that may be chosen as leaders of a group, excursion or
+ * Klettertreff (`GET /api/members/youth-leaders/options`): the youth leader group.
+ */
+export function useYouthLeaders(options?: ListOptions<YouthLeaders>) {
+  return useReferenceList(queryKeys.youthLeaders(), fetchYouthLeaders, options);
 }
 
 /** Every group (`GET /api/members/groups`). */

@@ -23,11 +23,13 @@ from django.db import close_old_connections
 from . import bounce
 from . import delivery
 from . import munge as munging
+from . import ratelimit
 from . import routing
 
 logger = logging.getLogger(__name__)
 
 BOUNCE = "bounce"
+RATE_LIMITED = "450 4.7.1 Too much mail, try again later"
 
 
 def _classify(address):
@@ -87,6 +89,9 @@ def _check_recipient(address, envelope_from):
     if not allowed:
         logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
         return "550 5.7.1 {}".format(reason.capitalize())
+    if ratelimit.exceeded(target, envelope_from):
+        logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, address)
+        return RATE_LIMITED
     return "250 2.1.5 Ok"
 
 
@@ -95,6 +100,16 @@ def _deliver(address, envelope_from, content):
     target, error = _classify(address)
     if error is not None:
         return error
+
+    if (
+        not isinstance(target, tuple)
+        and len(target.targets) > 1
+        and len(content) > settings.MAIL_MAX_LIST_MESSAGE_SIZE
+    ):
+        # Every byte goes out once per target, so a list takes less than a
+        # personal address. Refused before parsing, which is the costly part.
+        logger.info("Refusing %d byte message to %s.", len(content), target.address)
+        return "552 5.3.4 Message too big for a mailing list"
 
     message = munging.parse(content)
     message_id = str(message.get("Message-ID", "")).strip()[:255]
@@ -126,10 +141,28 @@ def _deliver(address, envelope_from, content):
         message_id = "<sha256-{}@{}>".format(digest, settings.DOMAIN)
         logger.info("Incoming message to %s had no Message-ID.", target.address)
 
+    if ratelimit.exceeded(target, envelope_from):
+        # Checked again: several transactions may have passed RCPT at once.
+        logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, target.address)
+        return RATE_LIMITED
+    ratelimit.record(target, envelope_from)
+
     deferred = delivery.forward(message, target, envelope_from, message_id)
     if deferred:
         return "451 4.4.1 Could not forward to {}, will retry".format(", ".join(deferred))
     return "250 2.0.0 Forwarded"
+
+
+def _in_thread(work):
+    """Run ``work`` in a worker thread of its own.
+
+    ``sync_to_async`` normally runs everything in one shared thread, which would
+    make every LMTP session wait for the message currently being forwarded.
+    The work of one transaction is independent of any other, and each worker
+    thread keeps its own database connection, which ``_with_connection`` looks
+    after.
+    """
+    return sync_to_async(_with_connection, thread_sensitive=False)(work)
 
 
 class RouterHandler:
@@ -143,7 +176,7 @@ class RouterHandler:
             # separately instead of depending on its recipient limit.
             return "452 4.5.3 One recipient per transaction"
         mail_from = envelope.mail_from or ""
-        reply = await sync_to_async(_with_connection)(lambda: _check_recipient(address, mail_from))
+        reply = await _in_thread(lambda: _check_recipient(address, mail_from))
         if reply.startswith("250"):
             envelope.rcpt_tos.append(address)
         return reply
@@ -155,9 +188,7 @@ class RouterHandler:
         for address in envelope.rcpt_tos:
             try:
                 replies.append(
-                    await sync_to_async(_with_connection)(
-                        lambda address=address: _deliver(address, mail_from, content)
-                    )
+                    await _in_thread(lambda address=address: _deliver(address, mail_from, content))
                 )
             except Exception:
                 logger.exception("Unhandled error delivering to %s.", address)

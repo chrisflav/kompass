@@ -70,6 +70,7 @@ def _register_routers():
     from finance.api.inlines import router as finance_inlines_router
     from finance.api.ledgers import router as finance_ledgers_router
     from finance.api.router import router as finance_router
+    from finance.api.rulesets import router as finance_rulesets_router
     from logindata.api.admin_router import router as logindata_admin_router
     from logindata.api.router import router as logindata_router
     from logindata.api.session_router import router as logindata_session_router
@@ -106,6 +107,8 @@ def _register_routers():
     api.add_router("/finance", finance_inlines_router, tags=["finance"])
     api.add_router("/finance/documents", finance_documents_router, tags=["finance"])
     api.add_router("/finance/ledgers", finance_ledgers_router, tags=["finance"])
+    # Static-prefixed (``/roles``, ``/rulesets``), like the inline router.
+    api.add_router("/finance", finance_rulesets_router, tags=["finance"])
     api.add_router("/mailer", mailer_router, tags=["mailer"])
     # The SPA's material management; the old ``material`` app is admin-only.
     api.add_router("/material", equipment_router, tags=["material"])

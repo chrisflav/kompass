@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMe } from "../../api/me";
-import { useMembers } from "../../api/queries";
+import { useMembers, useYouthLeaders } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
 import { AddPicker, MultiSelect, Select, formatDate } from "../../components/ui";
@@ -15,26 +15,39 @@ import type { components } from "../../api/schema";
 export { MultiSelect };
 
 /**
- * The leaders of an activity being created. Until the field is changed they are
- * the signed-in user's own member, since whoever creates an activity almost
- * always leads it; an account without a linked member starts empty. The own
- * member is added to `options` so its badge shows a name while the member list
- * is still loading.
+ * The choices for an activity's leaders: the youth leaders, as the API accepts
+ * only those as new leaders. `current` are the record's leaders, kept selectable
+ * even if they have left the youth leader group since (the API keeps them too).
  */
-export function useNewLeaders(options: Option[]) {
+const NO_LEADERS: { id: number; name: string }[] = [];
+
+export function useLeaderOptions(
+  current: { id: number; name: string }[] = NO_LEADERS,
+  enabled = true,
+): Option[] {
+  const youthLeaders = useYouthLeaders({ enabled });
+  return useMemo(() => {
+    const options = (youthLeaders.data ?? []).map((m) => ({ value: m.id, label: m.name }));
+    const missing = current
+      .filter((m) => !options.some((o) => o.value === m.id))
+      .map((m) => ({ value: m.id, label: m.name }));
+    return [...missing, ...options];
+  }, [youthLeaders.data, current]);
+}
+
+/**
+ * The leaders of an activity being created. Until the field is changed they are
+ * the signed-in user's own member if that is a youth leader, since whoever
+ * creates an activity almost always leads it; otherwise they start empty.
+ */
+export function useNewLeaders() {
   const me = useMe();
+  const options = useLeaderOptions();
   const [chosen, setChosen] = useState<number[] | null>(null);
   const ownId = me.data?.member_id ?? null;
-  const ownName = me.data?.name ?? "";
-  const ids = chosen ?? (ownId === null ? [] : [ownId]);
-  const withOwn = useMemo(
-    () =>
-      ownId === null || options.some((o) => o.value === ownId)
-        ? options
-        : [{ value: ownId, label: ownName }, ...options],
-    [options, ownId, ownName],
-  );
-  return { ids, setIds: setChosen, options: withOwn };
+  const ownIsLeader = ownId !== null && options.some((o) => o.value === ownId);
+  const ids = chosen ?? (ownIsLeader ? [ownId] : []);
+  return { ids, setIds: setChosen, options };
 }
 
 /** Today's date as an `<input type="date">` value, in local time. */

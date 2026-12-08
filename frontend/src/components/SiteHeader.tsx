@@ -111,6 +111,16 @@ const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/finance/bills", label: "Belege" },
     { to: "/kompass/finance/transactions", label: "Buchungen" },
     { to: "/kompass/finance/ledgers", label: "Konten" },
+    {
+      to: "/kompass/finance/roles",
+      label: "Rollen",
+      perms: ["finance.view_roleassignment", "finance.change_roleassignment"],
+    },
+    {
+      to: "/kompass/finance/rulesets",
+      label: "Regelwerke",
+      perms: ["finance.view_ruleset", "finance.change_ruleset"],
+    },
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },

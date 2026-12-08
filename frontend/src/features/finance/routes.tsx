@@ -2,6 +2,8 @@ import { Route } from "react-router-dom";
 
 import { BillDetailPage, BillsList } from "./Bills";
 import { LedgerDetailPage, LedgersList } from "./Ledgers";
+import { RoleDetailPage, RolesList } from "./Roles";
+import { RulesetDetailPage, RulesetsList } from "./Rulesets";
 import { StatementDetailPage, StatementsList } from "./Statements";
 import { StatementApprovalPage } from "./StatementApproval";
 import { StatementFlowPage } from "./StatementFlow";
@@ -17,7 +19,9 @@ import { TransactionDetailPage, TransactionsList } from "./Transactions";
 // (Bill) list/detail/create incl. proof upload; Buchungen (Transaction, read
 // only); Konten (Ledger) CRUD. `/:id/approval` renders the approval record —
 // which constraint the section's rules asked for, who may still sign it, who
-// was excluded and why, and who signed.
+// was excluded and why, and who signed. Rollen (RoleAssignment) CRUD and
+// Regelwerke (RuleSet, read-only, with import and the dry run) are the
+// section's finance store.
 export const financeRoutes = (
   <>
     <Route path="finance/statements" element={<StatementsList />} />
@@ -32,5 +36,9 @@ export const financeRoutes = (
     <Route path="finance/transactions/:id" element={<TransactionDetailPage />} />
     <Route path="finance/ledgers" element={<LedgersList />} />
     <Route path="finance/ledgers/:id" element={<LedgerDetailPage />} />
+    <Route path="finance/roles" element={<RolesList />} />
+    <Route path="finance/roles/:id" element={<RoleDetailPage />} />
+    <Route path="finance/rulesets" element={<RulesetsList />} />
+    <Route path="finance/rulesets/:id" element={<RulesetDetailPage />} />
   </>
 );

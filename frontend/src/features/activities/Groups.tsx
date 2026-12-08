@@ -24,7 +24,7 @@ import {
 } from "../../components/ui";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
-import { ChoiceSelect, MultiSelect, type Option } from "./_controls";
+import { ChoiceSelect, MultiSelect, useLeaderOptions, type Option } from "./_controls";
 import { selectOptions, useActivityEnums, type ActivityEnums } from "../../api/activityEnums";
 import type { components } from "../../api/schema";
 
@@ -297,15 +297,10 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
   const [form, setForm] = useState(() => makeForm(group));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
-  // Options for the editable relations. `leiters` is Jugendleiter-restricted in
-  // the admin form; the API has no filtered member endpoint, so we offer every
-  // visible member here. BACKEND-GAP: no Jugendleiter-only member endpoint.
-  const membersQuery = useMembers({ enabled: editing });
+  // Options for the editable relations. `leiters` are youth leaders only, as
+  // in the admin form and the API.
+  const leaderOptions = useLeaderOptions(group.leiters, editing);
   const emailsQuery = useEmailAddresses({ enabled: editing });
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
-  );
   const emailOptions = useMemo(
     () => (emailsQuery.data ?? []).map((e) => ({ value: e.id, label: `${e.name} <${e.email}>` })),
     [emailsQuery.data],
@@ -371,7 +366,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
       value: group.leiters.length ? group.leiters.map((l) => l.name).join(", ") : "—",
       edit: (
         <MultiSelect
-          options={memberOptions}
+          options={leaderOptions}
           selected={form.leiter_ids}
           onChange={(ids) => setForm({ ...form, leiter_ids: ids })}
           searchable

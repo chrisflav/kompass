@@ -36,4 +36,22 @@ fi
 # from serving, hence the `|| true`.
 python jdav_web/manage.py importruleset || true
 
+# Optional: register the frontend's OAuth2 redirect URIs, which otherwise is a
+# manual `ensure_frontend_oauth_app` run per frontend domain. Space-separated,
+# e.g. `FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback`. The
+# client is `[oauth] frontend_client_id` from settings.toml, which has to be the
+# id the frontend image was built with (`VITE_OAUTH_CLIENT_ID`). The command
+# only ever adds URIs, so it is safe on every start; a URI dropped here stays
+# registered until it is removed under /o/applications/. A failure is reported
+# but must not stop the container from serving.
+if [ -n "${FRONTEND_OAUTH_REDIRECT_URIS:-}" ]; then
+    read -ra uris <<< "$FRONTEND_OAUTH_REDIRECT_URIS"
+    oauth_args=()
+    for uri in "${uris[@]}"; do
+        oauth_args+=(--redirect-uri "$uri")
+    done
+    python jdav_web/manage.py ensure_frontend_oauth_app "${oauth_args[@]}" \
+        || echo 'Registering the frontend OAuth2 application failed' >&2
+fi
+
 uwsgi --ini docker/production/kompass.uwsgi.ini
