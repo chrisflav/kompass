@@ -25,8 +25,8 @@ class EmergencyContact(ContactWithPhoneNumber):
         verbose_name = _("Emergency contact")
         verbose_name_plural = _("Emergency contacts")
         rules_permissions = {
-            "add_obj": may_change | has_global_perm("members.change_global_member"),
-            "view_obj": may_view | has_global_perm("members.view_global_member"),
-            "change_obj": may_change | has_global_perm("members.change_global_member"),
-            "delete_obj": may_delete | has_global_perm("members.delete_global_member"),
+            "add_obj": has_global_perm("members.change_global_member") | may_change,
+            "view_obj": has_global_perm("members.view_global_member") | may_view,
+            "change_obj": has_global_perm("members.change_global_member") | may_change,
+            "delete_obj": has_global_perm("members.delete_global_member") | may_delete,
         }

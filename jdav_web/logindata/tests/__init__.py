@@ -5,6 +5,7 @@ from .api_admin import *
 from .api_admin_parity import *
 from .api_admin_permissions import *
 from .api_public import *
+from .api_queries import *
 from .api_session import *
 from .api_tokens import *
 from .api_two_factor import *

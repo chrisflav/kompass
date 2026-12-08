@@ -40,7 +40,7 @@ class Contact(CommonModel):
 
     email = models.EmailField(max_length=100, default="")
     confirmed_mail = models.BooleanField(default=False, verbose_name=_("Email confirmed"))
-    confirm_mail_key = models.CharField(max_length=32, default="")
+    confirm_mail_key = models.CharField(max_length=32, default="", db_index=True)
 
     class Meta(CommonModel.Meta):
         abstract = True

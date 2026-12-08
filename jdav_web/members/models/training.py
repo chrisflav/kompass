@@ -64,8 +64,8 @@ class MemberTraining(CommonModel):
         permissions = (("manage_success_trainings", "Can edit the success status of trainings."),)
         rules_permissions = {
             # sine this is used in an inline, the member and not the training is passed
-            "add_obj": is_oneself | has_global_perm("members.add_global_membertraining"),
-            "view_obj": is_oneself | has_global_perm("members.view_global_membertraining"),
-            "change_obj": is_oneself | has_global_perm("members.change_global_membertraining"),
-            "delete_obj": is_oneself | has_global_perm("members.delete_global_membertraining"),
+            "add_obj": has_global_perm("members.add_global_membertraining") | is_oneself,
+            "view_obj": has_global_perm("members.view_global_membertraining") | is_oneself,
+            "change_obj": has_global_perm("members.change_global_membertraining") | is_oneself,
+            "delete_obj": has_global_perm("members.delete_global_membertraining") | is_oneself,
         }

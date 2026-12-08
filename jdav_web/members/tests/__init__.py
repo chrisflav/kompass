@@ -28,3 +28,5 @@ from .api_klettertreff_overview import *
 from .api_validation import *
 from .mail_links import *
 from .key_hardening import *
+from .permission_queries import *
+from .excel_queries import *

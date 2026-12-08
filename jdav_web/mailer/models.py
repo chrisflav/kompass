@@ -336,9 +336,9 @@ class Message(CommonModel):
         verbose_name_plural = _("messages")
         permissions = (("submit_mails", _("Can submit mails")),)
         rules_permissions = {
-            "view_obj": is_creator | has_global_perm("mailer.view_global_message"),
-            "change_obj": is_creator | has_global_perm("mailer.change_global_message"),
-            "delete_obj": is_creator | has_global_perm("mailer.delete_global_message"),
+            "view_obj": has_global_perm("mailer.view_global_message") | is_creator,
+            "change_obj": has_global_perm("mailer.change_global_message") | is_creator,
+            "delete_obj": has_global_perm("mailer.delete_global_message") | is_creator,
         }
 
 
@@ -372,10 +372,10 @@ class Attachment(CommonModel):
         verbose_name = _("attachment")
         verbose_name_plural = _("attachments")
         rules_permissions = {
-            "add_obj": is_creator | has_global_perm("mailer.view_global_message"),
-            "view_obj": is_creator | has_global_perm("mailer.view_global_message"),
-            "change_obj": is_creator | has_global_perm("mailer.change_global_message"),
-            "delete_obj": is_creator | has_global_perm("mailer.delete_global_message"),
+            "add_obj": has_global_perm("mailer.view_global_message") | is_creator,
+            "view_obj": has_global_perm("mailer.view_global_message") | is_creator,
+            "change_obj": has_global_perm("mailer.change_global_message") | is_creator,
+            "delete_obj": has_global_perm("mailer.delete_global_message") | is_creator,
         }
 
 

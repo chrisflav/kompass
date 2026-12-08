@@ -48,7 +48,9 @@ def generate_group_overview(all_groups, limit_to_public=True):
     worksheet.write(row, 5, "JL", bold)
     worksheet.write(row, 6, "Jugendleiter*innen", bold)
 
-    for group in all_groups:
+    # One query each for the groups, their members and their leaders, rather
+    # than one per member of every group.
+    for group in all_groups.prefetch_related("member_set", "leiters"):
         # choose if only official youth groups on the website are shown
         if limit_to_public and not group.show_website:
             continue
@@ -60,10 +62,9 @@ def generate_group_overview(all_groups, limit_to_public=True):
             if group.start_time and group.end_time
             else "keine Zeiten"
         )
-        yl_count = len(
-            [member for member in group.member_set.all() if member in group.leiters.all()]
-        )
-        tn_count = group.member_set.count() - yl_count
+        leiter_ids = {yl.pk for yl in group.leiters.all()}
+        yl_count = len([member for member in group.member_set.all() if member.pk in leiter_ids])
+        tn_count = len(group.member_set.all()) - yl_count
         members = f"JG {group.year_from} - {group.year_to}"
         leaders = f"{', '.join([yl.name for yl in group.leiters.all()])}"
 

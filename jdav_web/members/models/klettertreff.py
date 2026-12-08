@@ -14,7 +14,7 @@ class Klettertreff(models.Model):
     as input.
     """
 
-    date = models.DateField(_("Date"), default=datetime.today)
+    date = models.DateField(_("Date"), default=datetime.today, db_index=True)
     location = models.CharField(_("Location"), default="", max_length=60)
     topic = models.CharField(_("Topic"), default="", max_length=60)
     jugendleiter = models.ManyToManyField(Member)

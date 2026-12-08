@@ -263,6 +263,16 @@ work. Numbers in parentheses are pull requests on
 - Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
   instead of `http://`, which also silences Django's deprecation warning about it.
 - The unused `auditlog3` dependency is removed.
+- **Fewer database queries** on pages that check object permissions and on several lists:
+  - Office and admin accounts holding a global permission (*alle Mitglieder sehen*, …) no longer
+    pay for the per-object checks (group leader, member rights) on members, registrations,
+    excursions, statements, bills and messages. Who may do what is unchanged.
+  - The login account list, the permission group list and an account's detail, the group
+    overview export and a public post's detail now run a fixed number of queries instead of
+    several per row.
+  - `members` 0058 adds indexes on the keys of e-mail confirmation, unsubscribe, echo,
+    registration form, invitation and waiting list links, and on the dates of excursions and
+    Klettertreffs. It only creates indexes.
 - Dead code is removed: the management commands `notify_active` (it could not run) and
   `get_assoc_addr`, some templates and static files nothing rendered or linked, and the
   `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and

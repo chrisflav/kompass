@@ -105,7 +105,7 @@ class LJPProposal(CommonModel):
         verbose_name_plural = _("LJP Proposals")
         rules_permissions = {
             "add_obj": is_leader,
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
             "change_obj": is_leader,
             "delete_obj": is_leader,
         }
@@ -137,7 +137,7 @@ class Intervention(CommonModel):
         verbose_name_plural = _("Interventions")
         rules_permissions = {
             "add_obj": is_leader_of_excursion,
-            "view_obj": is_leader_of_excursion | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader_of_excursion,
             "change_obj": is_leader_of_excursion,
             "delete_obj": is_leader_of_excursion,
         }
