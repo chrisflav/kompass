@@ -724,6 +724,32 @@ To list them:</p>
 </div>
 <p>The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.</p>
+</section>
+<section id="who-sees-uploaded-files">
+<h2>Who sees uploaded files<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#who-sees-uploaded-files" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#who-sees-uploaded-files'">¶</a></h2>
+<p>Uploaded files live in <code class="docutils literal notranslate"><span class="pre">media/</span></code> and are served under <code class="docutils literal notranslate"><span class="pre">/media/</span></code> only after Django has
+decided who may see them; nginx hands them out from its internal <code class="docutils literal notranslate"><span class="pre">/protected</span></code> location, so
+never point a web server directly at <code class="docutils literal notranslate"><span class="pre">media/</span></code>.</p>
+<ul>
+<li><p>Registration forms, extra documents, training certificates, receipts (<code class="docutils literal notranslate"><span class="pre">bill_images/</span></code>) and
+mail attachments go to whoever may see the member, statement or message they belong to, the
+same permission the API checks before it lists the file. Anyone else, staff included, gets
+<code class="docutils literal notranslate"><span class="pre">404</span></code>; visitors who are not signed in are sent to the login.</p></li>
+<li><p>Member photos (<code class="docutils literal notranslate"><span class="pre">people/</span></code>) are public only for the people the public website shows: the
+youth leaders of groups shown on the website, the members of groups a post is about and the
+people credited on a post. Every other photo is treated like a registration form.</p></li>
+<li><p>Post and material images (<code class="docutils literal notranslate"><span class="pre">images/</span></code>) are public. Equipment photos and manuals
+(<code class="docutils literal notranslate"><span class="pre">equipment/</span></code>), link icons (<code class="docutils literal notranslate"><span class="pre">icons/</span></code>) and images in markdown texts (<code class="docutils literal notranslate"><span class="pre">markdownx/</span></code>) need
+Kompass access. Any other directory in <code class="docutils literal notranslate"><span class="pre">media/</span></code> is not served at all.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">memberlists/</span></code> is never served. Generated lists and forms are written there into a
+directory of their own for each request and deleted once they have been sent to the browser
+or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
+programme export (<code class="docutils literal notranslate"><span class="pre">termine.xlsx</span></code>) there; delete those files after upgrading:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">find<span class="w"> </span>media/memberlists<span class="w"> </span>-maxdepth<span class="w"> </span><span class="m">1</span><span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span>-name<span class="w"> </span><span class="s1">'*.xlsx'</span><span class="w"> </span>-delete
+</span></code></pre></div>
+</div>
+</li>
+</ul>
 <p class="rubric">Footnotes</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="ip-address" role="doc-footnote">
@@ -761,6 +787,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#startpage-texts'" class="reference internal" href="#startpage-texts">Startpage texts</a></li>
 <li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
+<li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
 </ul>
 </div>
 </aside>
