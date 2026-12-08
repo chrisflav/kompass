@@ -381,6 +381,20 @@ class FinanceApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual({b["id"] for b in r.json()}, {my_bill.pk})
 
+    def test_list_bills_leaves_out_receipts_the_caller_may_not_open(self):
+        mine = self.make_statement(self.owner)
+        Bill.objects.create(
+            statement=mine, short_description="a", amount=1, proof="bill_images/a.pdf"
+        )
+        lister = grant(self.other_user, "list_global_statement")
+        r = self.client.get("/api/finance/bills", **self.auth(lister))
+        self.assertEqual(r.status_code, 200)
+        [bill] = r.json()
+        self.assertTrue(bill["has_proof"])
+        self.assertIsNone(bill["proof_url"])
+        r = self.client.get("/api/finance/bills", **self.auth(self.owner_user))
+        self.assertTrue(r.json()[0]["proof_url"].endswith("bill_images/a.pdf"))
+
     # --- transactions (read-only) -----------------------------------------
 
     def test_transactions_read_only(self):

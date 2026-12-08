@@ -9,6 +9,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Uploaded files are no longer served to every staff account.** A registration form, receipt,
+  certificate, extra document or mail attachment now needs the view permission on the member,
+  statement or message it belongs to, and member photos are public only for people the public
+  website shows. Links that worked for staff with no such permission now answer `404`. See "Who
+  sees uploaded files" in the deployment docs.
 - **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
   Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
   `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
@@ -71,6 +76,19 @@ work. Numbers in parentheses are pull requests on
   means false.
 - Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
   5.2.20 (LTS, supported until April 2028).
+- Uploaded files are checked per object (M6). Registration forms, extra documents, training
+  certificates, receipts and mail attachments are served only to those who may see the member,
+  statement or message they belong to, not to every staff account; others get `404`. Member
+  photos are public only for people the public website shows (youth leaders of groups shown on
+  the website, members of groups a post is about, people credited on a post); other photos are
+  treated like registration forms. `/media/memberlists/` and directories Kompass does not upload
+  to are not served at all, and `/media/` paths containing `..` are refused. File names are
+  compared exactly, also where the database ignores case or accents. The bill and training lists
+  leave out the receipt or certificate link where the caller may not open it.
+- The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
+  directory of their own per request and deleted once sent, like the PDFs. The programme export
+  used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
+  exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
 - **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
   `4xx` replies (rate limiting), refused envelope senders and refused message content are
   deferred and retried by the MTA, so flooding a list can no longer get its members' addresses

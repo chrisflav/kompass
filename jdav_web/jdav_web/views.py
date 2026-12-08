@@ -17,13 +17,21 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.static import serve
+from finance.models import Bill
 from logindata import two_factor
 from logindata.login_limit import LimitedAuthenticationForm
 from logindata.login_views import begin_second_step
 from logindata.login_views import LOCKED
+from mailer.models import Attachment
 from markdownx.forms import ImageForm
 from markdownx.views import ImageUploadView
+from members.models import Group
+from members.models import Member
+from members.models import MemberDocument
+from members.models import MemberTraining
 from startpage.models import Link
+from startpage.models import MemberOnPost
+from startpage.models import Post
 
 
 class BuiltinLoginView(LoginView):
@@ -161,23 +169,123 @@ def media_unprotected(request, path):
     return media_headers(response, path)
 
 
-def media_protected(request, path):
+def _may_use_kompass(user):
     # The same test ``@staff_member_required`` makes, but redirecting at
     # ``LOGIN_URL`` rather than ``admin:login``. The admin's login lives under
     # ``/kompass``, which the new frontend's router owns on its domain — a
     # protected file requested there would otherwise bounce to a URL that
     # renders that router instead of asking anyone to sign in.
-    user = request.user
-    if not (user.is_authenticated and user.is_active and user.is_staff):
+    return user.is_authenticated and has_kompass_access(user)
+
+
+def media_protected(request, path):
+    """Serve a file that is not personal data to anyone with Kompass access."""
+    if not _may_use_kompass(request.user):
         return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
     return media_unprotected(request, path)
 
 
-def media_access(request, path):
-    if re.match("^(people|images)/", path):
+def _published_member(member):
+    """Whether the public website shows ``member``'s photo.
+
+    These are the portraits ``startpage`` (and its public API) puts on the
+    site: the youth leaders of a group shown on the website, the members of a
+    group a post is about, and the people credited on a post. Like the site,
+    this leaves out unconfirmed registrations.
+    """
+    # A post without a section has no page on the site.
+    posts = Post.objects.filter(section__isnull=False)
+    return member.confirmed and (
+        Group.objects.filter(show_website=True, leiters=member).exists()
+        or posts.filter(groups__member=member).exists()
+        or MemberOnPost.objects.filter(members=member, post__in=posts).exists()
+    )
+
+
+def _member_permissions(member):
+    # An unconfirmed registration is also shown to who manages registrations.
+    if member.confirmed:
+        return [("members.view_obj_member", member)]
+    return [
+        ("members.view_obj_member", member),
+        ("members.view_obj_memberunconfirmedproxy", member),
+    ]
+
+
+# Uploaded personal data, by the directory its field uploads to: the model and
+# field holding the file, and for an object of that model the permissions and
+# objects to check — the same ``view_obj`` permission the API checks before it
+# lists the file. A file is served to whoever holds one of them for one of the
+# objects that hold it, and to nobody when no object does.
+OWNED_MEDIA = {
+    "member_documents": (MemberDocument, "f", lambda d: _member_permissions(d.member)),
+    "registration_forms": (Member, "registration_form", _member_permissions),
+    "training_forms": (
+        MemberTraining,
+        "certificate",
+        # The training's permission is evaluated against the member, like the
+        # inline it was made for; the member's page lists the trainings too.
+        lambda t: [("members.view_obj_membertraining", t.member)] + _member_permissions(t.member),
+    ),
+    "bill_images": (Bill, "proof", lambda b: [("finance.view_obj_statement", b.statement)]),
+    "attachments": (Attachment, "f", lambda a: [("mailer.view_obj_message", a.msg)]),
+    "people": (Member, "image", _member_permissions),
+}
+# Served to anyone: post images and material photos.
+PUBLIC_MEDIA = {"images"}
+# Served to anyone with Kompass access: equipment photos and manuals, link
+# icons and images uploaded into markdown texts. Directories in none of these
+# lists are not served at all; generated documents (``memberlists``, see
+# ``contrib.media``) are handed out in the response that made them.
+STAFF_MEDIA = {"equipment", "icons", "markdownx"}
+
+
+def may_view_file(user, directory, owner):
+    """Whether ``user`` may open the file ``owner`` holds in ``directory``.
+
+    ``directory`` is one of ``OWNED_MEDIA``. ``GET /api/finance/bills`` and
+    ``GET /api/members/trainings`` decide the same for many rows at once.
+    """
+    _model, _field, permissions = OWNED_MEDIA[directory]
+    return any(user.has_perm(*p) for p in permissions(owner))
+
+
+def media_owned(request, path, directory):
+    model, field, _permissions = OWNED_MEDIA[directory]
+    # The base manager: ``Member.objects`` leaves out unconfirmed registrations.
+    owners = [
+        owner
+        for owner in model._base_manager.filter(**{field: path})
+        # The database may compare names ignoring case and accents (MySQL's
+        # usual collations do), the file system does not: ``people/Foto.jpg``
+        # is not ``people/foto.jpg``, and holding one says nothing about the other.
+        if getattr(owner, field).name == path
+    ]
+    if directory == "people" and any(_published_member(m) for m in owners):
         return media_unprotected(request, path)
-    else:
+    user = request.user
+    if not _may_use_kompass(user):
+        return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+    if not any(may_view_file(user, directory, owner) for owner in owners):
+        # Not 403: whether a file of that name exists is none of their business.
+        raise Http404
+    return media_unprotected(request, path)
+
+
+def media_access(request, path):
+    parts = path.split("/")
+    # ``..`` (or an empty or ``.`` part) could lead out of the directory that
+    # was checked, in Django's ``serve`` or in nginx's ``/protected`` alias.
+    if len(parts) < 2 or any(part in ("", ".", "..") for part in parts):
+        raise Http404
+    directory = parts[0]
+    if directory in PUBLIC_MEDIA:
+        return media_unprotected(request, path)
+    if directory in OWNED_MEDIA:
+        return media_owned(request, path, directory)
+    if directory in STAFF_MEDIA:
         return media_protected(request, path)
+    raise Http404
 
 
 class MarkdownxImageForm(ImageForm):

@@ -1,7 +1,15 @@
-"""Uploads for tests: real files of the types ``contrib.uploads`` accepts, and attacks."""
+"""Helpers for tests.
 
+Uploads: real files of the types ``contrib.uploads`` accepts, and attacks. Renders: whether a
+generated document was left on disk.
+"""
+
+import os
 from io import BytesIO
+from unittest import mock
 
+from contrib.media import media_path
+from contrib.media import new_render_dir
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
@@ -44,3 +52,25 @@ def html_upload(name="x.html", content_type="image/png"):
 def svg_upload(name="x.svg", content_type="image/png"):
     """An SVG with script claiming to be ``content_type``."""
     return upload(name, SVG_BYTES, content_type)
+
+
+def spy_render_dirs(target):
+    """Patch the ``new_render_dir`` at ``target`` to record the render directories it hands out.
+
+    Returns the patch and the list it records into.
+    """
+    created = []
+
+    def record():
+        created.append(new_render_dir())
+        return created[-1]
+
+    return mock.patch(target, side_effect=record), created
+
+
+def assert_discarded(test, created, count=1):
+    """Assert that ``count`` render directories were made and none is left on disk."""
+    test.assertEqual(len(created), count)
+    test.assertEqual(len(set(created)), count)
+    for directory in created:
+        test.assertFalse(os.path.exists(media_path(directory)), directory)
