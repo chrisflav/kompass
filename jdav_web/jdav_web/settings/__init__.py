@@ -104,36 +104,87 @@ def as_bool(value):
     return bool(value)
 
 
-# Secret keys anyone can read: the defaults and the examples in this repository.
-# Sessions, password reset links and the other signed values of a deployment
-# using one of them can be forged by anybody.
+def as_int(value, name):
+    """
+    Read a config value as a whole number of zero or more, accepting a TOML
+    integer or a string of digits. Anything else, such as `true` (which `int()`
+    would take for 1) or `"1y"`, stops Kompass with a message naming `name`.
+    """
+    if isinstance(value, str) and value.strip().isdecimal():
+        return int(value)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    raise ImproperlyConfigured(f"{name} must be a whole number of zero or more, not {value!r}.")
+
+
+# Secret keys anyone can read: the defaults and the examples in this repository
+# and its documentation. Sessions, password reset links and the other signed
+# values of an instance using one of them can be forged by anybody.
 PLACEHOLDER_SECRET_KEYS = frozenset(
     {
         "",
+        "...",
         "secret",
         "secret key",
         "6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw",
     }
 )
 
+# The strength Django's own `check --deploy` asks of a secret key (security.W009).
+SECRET_KEY_MIN_LENGTH = 50
+SECRET_KEY_MIN_UNIQUE_CHARACTERS = 5
 
-def check_deployment(deployed, debug, secret_key):
+# Management commands that load the settings but neither serve requests nor sign
+# anything. They run where there is no configuration at all: `compilemessages`
+# while the docker image is built, `makemessages` in the translation check.
+UNSIGNED_COMMANDS = frozenset({"compilemessages", "makemessages"})
+
+
+def secret_key_problem(secret_key):
     """
-    Refuse to run a deployment (`[django] deployed = true`) in debug mode or
-    with a secret key that is not secret. Debug mode shows settings and stack
-    traces to every visitor, and serves the uploaded files without the
-    protection nginx gives them.
+    What is wrong with `secret_key`, or `None` if it is a key of its own.
     """
-    if not deployed:
-        return
-    problems = []
-    if debug:
-        problems.append("`debug` must be false")
+    if not isinstance(secret_key, str):
+        return f"`secret_key` must be a string, not {type(secret_key).__name__}"
     if secret_key in PLACEHOLDER_SECRET_KEYS or secret_key.startswith("django-insecure-"):
-        problems.append("`secret_key` must be set to a random value of your own")
+        return "`secret_key` must be set to a random value of your own"
+    if (
+        len(secret_key) < SECRET_KEY_MIN_LENGTH
+        or len(set(secret_key)) < SECRET_KEY_MIN_UNIQUE_CHARACTERS
+    ):
+        return (
+            f"`secret_key` must be at least {SECRET_KEY_MIN_LENGTH} characters long, "
+            f"with at least {SECRET_KEY_MIN_UNIQUE_CHARACTERS} different ones"
+        )
+    return None
+
+
+def check_deployment(deployed, debug, secret_key, command=None):
+    """
+    Refuse to run without a secret key of its own unless in debug mode, and
+    refuse to run a deployment (`[django] deployed = true`) in debug mode.
+    Debug mode shows settings and stack traces to every visitor, and serves
+    the uploaded files without the protection nginx gives them.
+
+    Not being in debug mode is what counts, not `deployed`: an instance that
+    leaves `deployed` out still serves visitors and signs their sessions.
+    `command` is the management command being run, if any; those in
+    `UNSIGNED_COMMANDS` are not checked.
+    """
+    problems = []
+    if deployed and debug:
+        problems.append("`debug` must be false")
+    if (deployed or not debug) and command not in UNSIGNED_COMMANDS:
+        problem = secret_key_problem(secret_key)
+        if problem:
+            problems.append(problem)
     if problems:
+        setting = "deployed = true" if deployed else "debug = false"
         raise ImproperlyConfigured(
-            "[django] deployed = true, but " + " and ".join(problems) + " in settings.toml."
+            f"[django] {setting}, but "
+            + " and ".join(problems)
+            + " in settings.toml. Generate a key with "
+            "`python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`."
         )
 
 
