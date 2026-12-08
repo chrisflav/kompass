@@ -27,3 +27,4 @@ from .api_selection import *
 from .api_klettertreff_overview import *
 from .api_validation import *
 from .mail_links import *
+from .key_hardening import *

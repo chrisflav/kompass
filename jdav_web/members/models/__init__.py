@@ -13,6 +13,7 @@ from .activity import ActivityCategory
 from .base import Contact
 from .base import ContactWithPhoneNumber
 from .base import gen_key
+from .base import is_blank_key
 from .base import Person
 from .constants import AUSBILDUNGS_TOUR
 from .constants import DIVERSE
@@ -173,6 +174,8 @@ def annotate_activity_score(queryset):
 
 
 def confirm_mail_by_key(key):
+    if is_blank_key(key):
+        return None
     matching_unconfirmed = MemberUnconfirmedProxy.objects.filter(
         confirm_mail_key=key
     ) | MemberUnconfirmedProxy.objects.filter(confirm_alternative_mail_key=key)

@@ -144,6 +144,16 @@ work. Numbers in parentheses are pull requests on
   `{% firstof %}`, `{% cycle %}`, `{% translate %}`, `{% blocktranslate %}` and `{% debug %}`
   escape the values they output, like `{{ value }}` does.
 
+- **Secret links** (L4–L8): registering with a group invitation is refused once the invitation
+  has expired or was rejected, also when the form was opened before. An echo link is locked
+  after 10 wrong passwords (the birth date), on the page and in the API alike; the person then
+  needs a new echo mail. The number is configurable as `[echo] max_password_failures`. Empty
+  or blank keys (`?key=`) are refused by every link page and the API instead of finding
+  somebody without a key. The old newsletter unsubscribe page `/newsletter/unsubscribe` gives
+  the same answer whether or not the address belongs to a member, mails a member at most one
+  unsubscribe link an hour, limits link checks like the API does, and a used unsubscribe link
+  no longer works a second time.
+
 ### Fixes
 
 - Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the

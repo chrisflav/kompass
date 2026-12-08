@@ -17,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from members.models import confirm_mail_by_key
 from members.models import EmergencyContact
 from members.models import InvitationToGroup
+from members.models import is_blank_key
 from members.models import Member
 from members.models import MemberWaitingList
 from members.models import RegistrationPassword
@@ -165,6 +166,10 @@ EmergencyContactsFormSet = inlineformset_factory(
 )
 
 
+# Completes "The key you supplied is ..." on the echo failure page.
+ECHO_LOCKED_REASON = _("locked, because a wrong password was entered too often")
+
+
 def render_echo_password(request, key):
     return render(request, "members/echo_password.html", context={"key": key})
 
@@ -212,6 +217,8 @@ def echo(request):
 
     if request.method == "GET":
         key = request.GET["key"]
+        if is_blank_key(key):
+            return render_echo_failed(request, _("invalid"))
         # try to get a member from the supplied echo key
         try:
             member = Member.objects.get(echo_key=key)
@@ -226,6 +233,8 @@ def echo(request):
 
     key = request.POST["key"]
     password = request.POST["password"]
+    if is_blank_key(key):
+        return render_echo_failed(request, _("invalid"))
     # try to get a member from the supplied echo key
     try:
         member = Member.objects.get(echo_key=key)
@@ -235,9 +244,15 @@ def echo(request):
     # check if echo key is not expired
     if not member.may_echo(key):
         return render_echo_failed(request, _("expired"))
+    # the password is easy to guess, so the key is locked after too many wrong ones
+    if member.echo_locked:
+        return render_echo_failed(request, ECHO_LOCKED_REASON)
     # check password
     if password != member.echo_password:
         PASSWORD_THROTTLE.record(request)
+        member.record_echo_password_failure()
+        if member.echo_locked:
+            return render_echo_failed(request, ECHO_LOCKED_REASON)
         return render_echo_wrong_password(request, key)
     if "save" in request.POST:
         form = MemberForm(request.POST, instance=member)
@@ -347,7 +362,7 @@ def register(request):
         except RegistrationPassword.DoesNotExist:
             PASSWORD_THROTTLE.record(request)
             return render_register_wrong_password(request)
-    elif waiter_key:
+    elif not is_blank_key(waiter_key):
         try:
             invitation = InvitationToGroup.objects.get(key=waiter_key)
             waiter = invitation.waiter
@@ -355,6 +370,9 @@ def register(request):
         except InvitationToGroup.DoesNotExist:
             PASSWORD_THROTTLE.record(request)
             return render_register_failed(request)
+        # the invitation may have expired or been rejected since the form was shown
+        if invitation.is_expired() or invitation.rejected:
+            return render_invited_registration_failed(request, _("expired"))
 
     # group must not be None
     if group is None:
@@ -413,6 +431,8 @@ def download_registration_form(request):
     if request.method != "GET" or "key" not in request.GET:
         return render_upload_registration_form_invalid(request)
     key = request.GET["key"]
+    if is_blank_key(key):
+        return render_upload_registration_form_invalid(request)
     try:
         member = Member.all_objects.get(upload_registration_form_key=key)
         return render_download_registration_form(request, member)
@@ -443,6 +463,8 @@ def upload_registration_form(request):
         if "key" not in request.GET:
             return render_upload_registration_form_invalid(request)
         key = request.GET["key"]
+        if is_blank_key(key):
+            return render_upload_registration_form_invalid(request)
         try:
             member = Member.all_objects.get(upload_registration_form_key=key)
         except Member.DoesNotExist:
@@ -452,6 +474,8 @@ def upload_registration_form(request):
     if "key" not in request.POST:
         return render_upload_registration_form_invalid(request)
     key = request.POST["key"]
+    if is_blank_key(key):
+        return render_upload_registration_form_invalid(request)
     try:
         member = Member.all_objects.get(upload_registration_form_key=key)
     except Member.DoesNotExist:
@@ -524,6 +548,8 @@ def register_waiting_list(request):
 
 def invited_registration(request):
     if request.method == "GET" and "key" in request.GET:
+        if is_blank_key(request.GET["key"]):
+            return render_invited_registration_failed(request, _("invalid"))
         try:
             key = request.GET["key"]
             invitation = InvitationToGroup.objects.get(key=key)
@@ -575,6 +601,8 @@ def render_reject_success(request, invitation, leave_waitinglist=False):
 def reject_invitation(request):
     if request.method == "GET" and "key" in request.GET:
         key = request.GET["key"]
+        if is_blank_key(key):
+            return render_reject_invalid(request)
         try:
             invitation = InvitationToGroup.objects.get(key=key)
             if invitation.rejected or invitation.is_expired():
@@ -585,6 +613,8 @@ def reject_invitation(request):
     if request.method != "POST" or "key" not in request.POST:
         return render_reject_invalid(request)
     key = request.POST["key"]
+    if is_blank_key(key):
+        return render_reject_invalid(request)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
@@ -633,6 +663,8 @@ def render_confirm_success(request, invitation):
 def confirm_invitation(request):
     if request.method == "GET" and "key" in request.GET:
         key = request.GET["key"]
+        if is_blank_key(key):
+            return render_confirm_invalid(request)
         try:
             invitation = InvitationToGroup.objects.get(key=key)
             if invitation.rejected or invitation.is_expired():
@@ -645,6 +677,8 @@ def confirm_invitation(request):
     if request.method != "POST" or "key" not in request.POST:
         return render_confirm_invalid(request)
     key = request.POST["key"]
+    if is_blank_key(key):
+        return render_confirm_invalid(request)
     try:
         invitation = InvitationToGroup.objects.get(key=key)
     except InvitationToGroup.DoesNotExist:
@@ -660,6 +694,8 @@ def confirm_invitation(request):
 def confirm_waiting(request):
     if request.method == "GET" and "key" in request.GET:
         key = request.GET["key"]
+        if is_blank_key(key):
+            return render_waiting_confirmation_invalid(request)
         try:
             waiter = MemberWaitingList.objects.get(wait_confirmation_key=key)
         except MemberWaitingList.DoesNotExist:
@@ -710,6 +746,8 @@ def render_leave_waitinglist_success(request, waiter):
 def leave_waitinglist(request):
     if request.method == "GET" and "key" in request.GET:
         key = request.GET["key"]
+        if is_blank_key(key):
+            raise Http404("Waiter with given leave key does not exist.")
         try:
             waiter = MemberWaitingList.objects.get(leave_key=key)
             return render_leave_waitinglist(request, waiter)
@@ -718,6 +756,8 @@ def leave_waitinglist(request):
     if request.method != "POST" or "key" not in request.POST:
         raise Http404("Waiter with given leave key does not exist.")
     key = request.POST["key"]
+    if is_blank_key(key):
+        raise Http404("Waiter with given leave key does not exist.")
     try:
         waiter = MemberWaitingList.objects.get(leave_key=key)
     except (MemberWaitingList.DoesNotExist, MemberWaitingList.MultipleObjectsReturned):
