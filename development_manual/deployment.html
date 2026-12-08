@@ -519,6 +519,14 @@ pointed at <code class="docutils literal notranslate"><span class="pre">3000</sp
 <p>Two things stay deliberately unchanged while the pilot runs. Notification mails
 still link into the old interface, since that is where everyone is still
 working; <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> switches those links over when the time comes.
+That covers every link Kompass mails: the self-service links for members
+(registration, waiting list, mail confirmation, …) as well as the links for
+youth leaders to a new registration and to an excursion, which then open the
+registration’s or the excursion’s page in the new frontend instead of the old
+administration. Links sent earlier keep working once the new frontend serves
+the main domain: it forwards the addresses of the old administration
+(<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code> and the like, <code class="docutils literal notranslate"><span class="pre">/admin</span></code> and
+<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) to the matching page.
 The exception is the material management, which only exists in the new
 frontend: its mails link there once <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is set, and to the
 start page of the main domain until then (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about this
