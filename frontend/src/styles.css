@@ -4278,3 +4278,11 @@ a.tab {
   margin: 0;
   font-size: 0.85em;
 }
+
+/* A stored JSON value (a ruleset's parameters and manifest), read-only. */
+.code-block {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  font-size: 0.85em;
+}
