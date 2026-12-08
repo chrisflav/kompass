@@ -625,8 +625,9 @@ class MarkdownxTestCase(TestCase):
 
     XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
-    def setUp(self):
-        self.staff = User.objects.create_user("staff", "staff@example.com", "pw", is_staff=True)
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user("staff", "staff@example.com", "pw", is_staff=True)
 
     def _upload(self, upload):
         return self.client.post("/markdownx/upload/", {"image": upload}, **self.XHR)
@@ -836,12 +837,13 @@ class OAuthApplicationManagementTestCase(TestCase):
     # configured `SessionRefresh` does not send these GETs to the provider.
     backend = "django.contrib.auth.backends.ModelBackend"
 
-    def setUp(self):
-        self.user = User.objects.create_user("nutzer", password="ein-langes-pw-42")
-        self.superuser = User.objects.create_superuser("chef", password="ein-langes-pw-42")
-        self.application = Application.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("nutzer", password="ein-langes-pw-42")
+        cls.superuser = User.objects.create_superuser("chef", password="ein-langes-pw-42")
+        cls.application = Application.objects.create(
             name="Fremde App",
-            user=self.user,
+            user=cls.user,
             client_type=Application.CLIENT_CONFIDENTIAL,
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
             redirect_uris="https://example.org/callback",
@@ -917,13 +919,14 @@ class FrontendAuthorizationNeedsKompassAccessTestCase(TestCase):
     backend = "django.contrib.auth.backends.ModelBackend"
     redirect_uri = "http://localhost:5173/callback"
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         call_command(
             "ensure_frontend_oauth_app",
             "--client-id",
             settings.FRONTEND_OAUTH_CLIENT_ID,
             "--redirect-uri",
-            self.redirect_uri,
+            cls.redirect_uri,
         )
 
     def params(self):

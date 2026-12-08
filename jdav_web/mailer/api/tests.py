@@ -7,9 +7,9 @@ tested for its state/permission effects without touching a mail server.
 """
 
 import datetime
-import uuid
 from unittest import mock
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -73,22 +73,18 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class MailerApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class MailerApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # Owner has an internal email so it may compose/submit; it becomes the
         # creator of its own messages (the ``is_creator`` predicate).
-        self.owner_user, self.owner = make_member_user("owner", internal_email("owner"))
-        self.owner_user = grant(self.owner_user, "add_global_message")
-        self.other_user, self.other = make_member_user("other")
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+        cls.owner_user, cls.owner = make_member_user("owner", internal_email("owner"))
+        cls.owner_user = grant(cls.owner_user, "add_global_message")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_message",
             "view_global_message",
             "change_global_message",
@@ -100,21 +96,11 @@ class MailerApiTestCase(TestCase):
         )
         # As in the admin, choosing arbitrary members as recipients needs the
         # global member list permission.
-        self.admin_user.user_permissions.add(
+        cls.admin_user.user_permissions.add(
             Permission.objects.get(content_type__app_label="members", codename="list_global_member")
         )
-        self.admin_user = User.objects.get(pk=self.admin_user.pk)
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.admin_user = User.objects.get(pk=cls.admin_user.pk)
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     def make_message(self, creator):
         message = Message.objects.create(subject="Hello", content="Body", created_by=creator)
@@ -1023,7 +1009,7 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(list(address.to_members.all()), [self.other])
 
 
-class DeliveryApiTestCase(TestCase):
+class DeliveryApiTestCase(ApiTestMixin, TestCase):
     """Delivery health (``MailDeliveryState``) and the audit trail (``DeliveryAttempt``).
 
     Ports ``MailDeliveryStateAdminTestCase`` and ``DeliveryAttemptAdminTestCase``.
@@ -1031,18 +1017,14 @@ class DeliveryApiTestCase(TestCase):
 
     auth = MailerApiTestCase.auth
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.other_user, self.other = make_member_user("other")
-        self.suspended = MailDeliveryState.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.other_user, cls.other = make_member_user("other")
+        cls.suspended = MailDeliveryState.objects.create(
             email="gone@foo.com", suspended=True, hard_bounces=5, soft_bounces=2
         )
-        self.healthy = MailDeliveryState.objects.create(email="ok@foo.com", soft_bounces=1)
+        cls.healthy = MailDeliveryState.objects.create(email="ok@foo.com", soft_bounces=1)
 
     def attempt(self, n, **kwargs):
         fields = {

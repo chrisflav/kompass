@@ -20,9 +20,10 @@ from members.models import Member
 class LogindataPublicApiTestCase(TestCase):
     REGISTER = "/api/logindata/register"
 
-    def setUp(self):
-        self.issuer = User.objects.create_user(username="issuer", password="secret")
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.issuer = User.objects.create_user(username="issuer", password="secret")
+        cls.member = Member.objects.create(
             prename="Test",
             lastname="User",
             birth_date=timezone.now().date(),
@@ -30,24 +31,24 @@ class LogindataPublicApiTestCase(TestCase):
             gender=DIVERSE,
             invite_as_user_key="invite_key_new",
             invite_as_user_key_expire=timezone.now() + timedelta(days=1),
-            invite_as_user_key_issuer=self.issuer,
+            invite_as_user_key_issuer=cls.issuer,
         )
-        self.reset_member = Member.objects.create(
+        cls.reset_member = Member.objects.create(
             prename="Reset",
             lastname="Person",
             birth_date=timezone.now().date(),
             email="reset@example.com",
             gender=DIVERSE,
         )
-        self.reset_user = User.objects.create_user(username="reset.person", password="oldpass123")
-        self.reset_member.user = self.reset_user
-        self.reset_member.save()
+        cls.reset_user = User.objects.create_user(username="reset.person", password="oldpass123")
+        cls.reset_member.user = cls.reset_user
+        cls.reset_member.save()
         # Issued for the account now linked, as `request_password_reset` does.
-        self.reset_member.invite_as_user_key = "invite_key_reset"
-        self.reset_member.invite_as_user_key_expire = timezone.now() + timedelta(days=1)
-        self.reset_member.invite_as_user_key_user = self.reset_user
-        self.reset_member.invite_as_user_key_issuer = self.reset_user
-        self.reset_member.save()
+        cls.reset_member.invite_as_user_key = "invite_key_reset"
+        cls.reset_member.invite_as_user_key_expire = timezone.now() + timedelta(days=1)
+        cls.reset_member.invite_as_user_key_user = cls.reset_user
+        cls.reset_member.invite_as_user_key_issuer = cls.reset_user
+        cls.reset_member.save()
         RegistrationPassword.objects.create(password="invite-secret")
         Group.objects.get_or_create(name="Standard")
 

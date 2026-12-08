@@ -33,7 +33,8 @@ from .models import Section
 
 
 class BasicTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         orga = Section.objects.create(
             title="Organisation", urlname="orga", website_text="Section is a about everything."
         )
@@ -56,7 +57,7 @@ class BasicTestCase(TestCase):
         staff_post = Post.objects.create(
             title="Staff", urlname="staff", website_text="This is our staff: Peter.", section=orga
         )
-        self.image_with_file = Image.objects.create(post=staff_post, f=file)
+        cls.image_with_file = Image.objects.create(post=staff_post, f=file)
         file = jpeg_upload("member_image.jpg")
         m = Member.objects.create(
             prename="crazy",
@@ -75,12 +76,11 @@ class BasicTestCase(TestCase):
         )
         crazy_post.groups.add(crazy_group)
         crazy_post.save()
-
-        self.post_no_section = Post.objects.create(
+        cls.post_no_section = Post.objects.create(
             title="No Section", urlname="no-section", section=None
         )
-        self.image_no_file = Image.objects.create(post=staff_post)
-        self.test_link = Link.objects.create(title="Test Link", url="https://example.com")
+        cls.image_no_file = Image.objects.create(post=staff_post)
+        cls.test_link = Link.objects.create(title="Test Link", url="https://example.com")
 
 
 class ModelsTestCase(BasicTestCase):

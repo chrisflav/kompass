@@ -33,8 +33,9 @@ limits = override_settings(
 @local_login
 @limits
 class LoginLimitTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("anmelder", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("anmelder", password=PASSWORD)
 
     def login(self, address, username="anmelder", password="falsch", **kwargs):
         return self.client.post(

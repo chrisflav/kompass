@@ -14,22 +14,23 @@ Application = get_application_model()
 
 
 class CustomOAuth2ValidatorTestCase(TestCase):
-    def setUp(self):
-        self.validator = CustomOAuth2Validator()
+    @classmethod
+    def setUpTestData(cls):
+        cls.validator = CustomOAuth2Validator()
 
         # Create user with member
-        self.user_with_member = User.objects.create_user(username="alice", password="test123")
-        self.member = Member.objects.create(
+        cls.user_with_member = User.objects.create_user(username="alice", password="test123")
+        cls.member = Member.objects.create(
             prename="Alice",
             lastname="Smith",
             birth_date="1990-01-01",
             email=settings.TEST_MAIL,
             gender=MALE,
-            user=self.user_with_member,
+            user=cls.user_with_member,
         )
 
         # Create user without member
-        self.user_without_member = User.objects.create_user(username="bob", password="test123")
+        cls.user_without_member = User.objects.create_user(username="bob", password="test123")
 
     def test_get_additional_claims_with_member(self):
         """Test get_additional_claims when user has a member"""
@@ -63,8 +64,9 @@ class PasswordGrantTestCase(TestCase):
 
     PASSWORD = "ein-gutes-passwort-42"
 
-    def setUp(self):
-        User.objects.create_user("einfach", password=self.PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        User.objects.create_user("einfach", password=cls.PASSWORD)
         Application.objects.create(
             name="Skript",
             client_id="skript",

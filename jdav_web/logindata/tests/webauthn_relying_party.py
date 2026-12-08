@@ -16,7 +16,8 @@ SITE = override_settings(
 
 @SITE
 class RelyingPartyTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         two_factor._warned_origins.clear()
 
     def test_the_rp_id_covers_its_domain_and_subdomains(self):

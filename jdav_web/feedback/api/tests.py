@@ -6,8 +6,8 @@ attributed when a bearer token is presented; reading is gated on
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -30,39 +30,25 @@ Application = get_application_model()
 AccessToken = get_access_token_model()
 
 
-class FeedbackApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.user = User.objects.create_user(username="sender", password="secret", is_staff=True)
-        self.member = Member.objects.create(
+class FeedbackApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user = User.objects.create_user(username="sender", password="secret", is_staff=True)
+        cls.member = Member.objects.create(
             prename="Sender",
             lastname="Test",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=DIVERSE,
         )
-        self.member.user = self.user
-        self.member.save()
-        self.reader = User.objects.create_user(username="reader", password="secret", is_staff=True)
-        self.reader.user_permissions.add(
+        cls.member.user = cls.user
+        cls.member.save()
+        cls.reader = User.objects.create_user(username="reader", password="secret", is_staff=True)
+        cls.reader.user_permissions.add(
             Permission.objects.get(content_type__app_label="feedback", codename="view_feedback")
         )
-        self.reader = User.objects.get(pk=self.reader.pk)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.reader = User.objects.get(pk=cls.reader.pk)
 
     def post(self, body, **extra):
         return self.client.post(

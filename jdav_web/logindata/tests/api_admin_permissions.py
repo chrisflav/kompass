@@ -9,14 +9,13 @@ same ones: an account manager holding them through a group, as in production,
 can use every route, while ``auth.*_user`` and ``auth.*_group`` grant nothing.
 """
 
-import datetime
-import uuid
 from contextlib import nullcontext
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from oauth2_provider.models import get_access_token_model
@@ -45,37 +44,24 @@ def permissions(pairs):
     ]
 
 
-class AccountManagementPermissionsTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="logindata-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.managers = AuthGroup.objects.create(name="Verwaltung")
-        self.managers.permissions.add(*permissions(PROXY_PERMISSIONS))
-        self.manager = self.staff_in_group("verwaltung", self.managers)
-        self.legacy = AuthGroup.objects.create(name="Alte Rechte")
-        self.legacy.permissions.add(*permissions(AUTH_PERMISSIONS))
-        self.legacy_manager = self.staff_in_group("altverwaltung", self.legacy)
-        self.subject = User.objects.create_user("subject", password="secret")
-        self.group = AuthGroup.objects.create(name="Jugendleiter")
+class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.managers = AuthGroup.objects.create(name="Verwaltung")
+        cls.managers.permissions.add(*permissions(PROXY_PERMISSIONS))
+        cls.manager = cls.staff_in_group("verwaltung", cls.managers)
+        cls.legacy = AuthGroup.objects.create(name="Alte Rechte")
+        cls.legacy.permissions.add(*permissions(AUTH_PERMISSIONS))
+        cls.legacy_manager = cls.staff_in_group("altverwaltung", cls.legacy)
+        cls.subject = User.objects.create_user("subject", password="secret")
+        cls.group = AuthGroup.objects.create(name="Jugendleiter")
 
+    @hybridmethod
     def staff_in_group(self, username, group):
         user = User.objects.create_user(username, password="secret", is_staff=True)
         user.groups.add(group)
         return user
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def request(self, method, path, payload=None, **headers):
         if payload is None:

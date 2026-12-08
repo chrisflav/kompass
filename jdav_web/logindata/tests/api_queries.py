@@ -7,6 +7,7 @@ number of queries stays the same.
 import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db import connection
@@ -25,21 +26,17 @@ Application = get_application_model()
 AccessToken = get_access_token_model()
 
 
-class LogindataQueryCountTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="logindata-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.admin = grant(
+class LogindataQueryCountTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin = grant(
             User.objects.create_user("qcadmin", password="secret", is_staff=True),
             "logindata.view_logindatum",
             "logindata.view_authgroup",
         )
-        self.counter = 0
-        self.perms = list(Permission.objects.all()[:3])
+        cls.counter = 0
+        cls.perms = list(Permission.objects.all()[:3])
 
     def count(self, url):
         token = AccessToken.objects.create(

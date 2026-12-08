@@ -15,13 +15,14 @@ from startpage.models import Section
 
 
 class PublicPostDetailQueryCountTestCase(TestCase):
-    def setUp(self):
-        self.counter = 0
+    @classmethod
+    def setUpTestData(cls):
+        cls.counter = 0
         section = Section.objects.create(title="Aktuelles", urlname=settings.RECENT_SECTION)
-        self.post = Post.objects.create(
+        cls.post = Post.objects.create(
             title="Tour", urlname="tour", section=section, date=datetime.date(2026, 1, 1)
         )
-        self.url = "/api/startpage/public/sections/{}/posts/tour".format(settings.RECENT_SECTION)
+        cls.url = "/api/startpage/public/sections/{}/posts/tour".format(settings.RECENT_SECTION)
 
     def make_member(self):
         self.counter += 1

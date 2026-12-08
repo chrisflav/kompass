@@ -195,11 +195,12 @@ def message(sender, results=""):
 
 @override_settings(MAIL_AUTHSERV_ID="mx.club.example")
 class SenderAllowedTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         senders = Group.objects.create(name="Board")
-        self.em.allowed_senders.add(senders)
-        self.paul.group.add(senders)
+        cls.em.allowed_senders.add(senders)
+        cls.paul.group.add(senders)
 
     def test_is_restricted(self):
         self.assertTrue(is_restricted(resolve("foobar")))

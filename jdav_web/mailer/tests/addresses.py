@@ -27,9 +27,10 @@ from .utils import BasicMailerTestCase
 class AddressCollisionTestCase(BasicMailerTestCase):
     """Forwarding addresses and usernames share the local parts of the domain."""
 
-    def setUp(self):
-        super().setUp()
-        self.user = User.objects.create_user(username="Fritz.Wulter", password="secret")
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user = User.objects.create_user(username="Fritz.Wulter", password="secret")
 
     def test_no_conflict_without_a_name(self):
         self.assertIsNone(username_conflict(""))

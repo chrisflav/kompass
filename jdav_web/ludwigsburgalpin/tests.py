@@ -21,7 +21,8 @@ from .models import Termin
 class BasicTerminTestCase(TestCase):
     TERMIN_NO = 10
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         for i in range(BasicTerminTestCase.TERMIN_NO):
             Termin.objects.create(
                 title="Foo {}".format(i),

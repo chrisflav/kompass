@@ -1,10 +1,10 @@
 """End-to-end tests for the material REST API, through real OAuth2 bearer tokens."""
 
 import datetime
-import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import html_upload
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
@@ -67,48 +67,34 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class ApiMixin(MaterialFixture):
+class ApiMixin(ApiTestMixin, MaterialFixture):
     """The fixture, with users and bearer tokens to call the API as each member."""
 
-    def setUp(self):
-        self.setUpMaterial()
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.tag = Tag.objects.create(name="Hochtour")
-        self.crampon_type.tags.add(self.tag)
-        self.users = {}
-        for member in (self.alice, self.bob, self.carol):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.tag = Tag.objects.create(name="Hochtour")
+        cls.crampon_type.tags.add(cls.tag)
+        cls.users = {}
+        for member in (cls.alice, cls.bob, cls.carol):
             user = User.objects.create(username=member.prename.lower(), is_staff=True)
             member.user = user
             member.save()
-            self.users[member.prename.lower()] = user
-        self.inventory = self.make_member("Ida")
-        self.inventory.user = grant(
+            cls.users[member.prename.lower()] = user
+        cls.inventory = cls.make_member("Ida")
+        cls.inventory.user = grant(
             User.objects.create(username="ida", is_staff=True), "manage_inventory"
         )
-        self.inventory.save()
-        self.desk = self.make_member("Dirk")
-        self.desk.user = grant(
-            User.objects.create(username="dirk", is_staff=True), "manage_lending"
-        )
-        self.desk.save()
-        self.users["ida"] = self.inventory.user
-        self.users["dirk"] = self.desk.user
-        self.users["nomember"] = User.objects.create(username="nomember", is_staff=True)
+        cls.inventory.save()
+        cls.desk = cls.make_member("Dirk")
+        cls.desk.user = grant(User.objects.create(username="dirk", is_staff=True), "manage_lending")
+        cls.desk.save()
+        cls.users["ida"] = cls.inventory.user
+        cls.users["dirk"] = cls.desk.user
+        cls.users["nomember"] = User.objects.create(username="nomember", is_staff=True)
 
     def auth(self, name):
-        token = AccessToken.objects.create(
-            user=self.users[name],
-            application=self.application,
-            token="tok-{}-{}".format(name, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        return super().auth(self.users[name])
 
     def get(self, name, path, **params):
         return self.client.get(BASE + path, params, **self.auth(name))

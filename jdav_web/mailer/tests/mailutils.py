@@ -15,11 +15,12 @@ from mailer.mailutils import SENT
 
 
 class MailUtilsTest(TestCase):
-    def setUp(self):
-        self.subject = "Test Subject"
-        self.content = "Test Content"
-        self.sender = "sender@example.com"
-        self.recipient = "recipient@example.com"
+    @classmethod
+    def setUpTestData(cls):
+        cls.subject = "Test Subject"
+        cls.content = "Test Content"
+        cls.sender = "sender@example.com"
+        cls.recipient = "recipient@example.com"
 
     def test_send_with_reply_to(self):
         with patch("mailer.mailutils.mail.get_connection") as mock_connection:

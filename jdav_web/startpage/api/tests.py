@@ -8,6 +8,7 @@ mirroring the structure of ``members/tests/api.py``.
 import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
@@ -61,20 +62,14 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class StartpageApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Short secret: the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.plain_user, self.plain_member = make_member_user("plain")
-        self.editor_user, self.editor_member = make_member_user("editor")
-        self.editor_user = grant(
-            self.editor_user,
+class StartpageApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user, cls.plain_member = make_member_user("plain")
+        cls.editor_user, cls.editor_member = make_member_user("editor")
+        cls.editor_user = grant(
+            cls.editor_user,
             "view_section",
             "add_section",
             "change_section",
@@ -100,18 +95,8 @@ class StartpageApiTestCase(TestCase):
             "change_memberonpost",
             "delete_memberonpost",
         )
-        self.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- permission gating ------------------------------------------------
 

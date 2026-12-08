@@ -24,21 +24,19 @@ own client, and the API's is the token check
 """
 
 import base64
-import datetime
 import hashlib
-import uuid
 from io import StringIO
 from urllib.parse import parse_qs
 from urllib.parse import urlencode
 from urllib.parse import urlsplit
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import override_settings
 from django.test import TestCase
-from django.utils import timezone
 from logindata import two_factor
 from logindata.models import AuthGroup
 from logindata.rights import SUPERUSER_ACCOUNT
@@ -65,24 +63,10 @@ def manager(username, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class LogindataParityTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="logindata-parity",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+class LogindataParityTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
 
     def user_path(self, user):
         return "/api/logindata/users/{}".format(user.pk)
@@ -91,15 +75,16 @@ class LogindataParityTestCase(TestCase):
 class StrongerAccountTestCase(LogindataParityTestCase):
     """An account holding rights the caller lacks can be looked at, not changed."""
 
-    def setUp(self):
-        super().setUp()
-        self.viewer = manager("ansicht", "view_logindatum")
-        self.editor = manager("verwaltung", "view_logindatum", "change_logindatum")
-        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
-        self.stronger = User.objects.create_user("stark", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.viewer = manager("ansicht", "view_logindatum")
+        cls.editor = manager("verwaltung", "view_logindatum", "change_logindatum")
+        cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        cls.stronger = User.objects.create_user("stark", password=PASSWORD)
         group = AuthGroup.objects.create(name="Jugendleiter")
         group.permissions.add(Permission.objects.filter(content_type__app_label="members").first())
-        self.stronger.groups.add(group)
+        cls.stronger.groups.add(group)
 
     def test_a_view_only_manager_looks_at_a_superuser(self):
         r = self.client.get(self.user_path(self.superuser), **self.auth(self.viewer))

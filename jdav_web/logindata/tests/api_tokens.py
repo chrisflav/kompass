@@ -23,17 +23,18 @@ def bearer(token):
 
 
 class PersonalAccessTokenApiTestCase(TestCase):
-    def setUp(self):
-        self.owner = User.objects.create_user("owner", password="secret", is_staff=True)
-        self.owner.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner", password="secret", is_staff=True)
+        cls.owner.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="logindata", codename="create_personalaccesstoken"
             ),
             Permission.objects.get(content_type__app_label="feedback", codename="view_feedback"),
         )
-        self.owner = User.objects.get(pk=self.owner.pk)
-        self.other = User.objects.create_user("other", password="secret", is_staff=True)
-        self.frontend = Application.objects.create(
+        cls.owner = User.objects.get(pk=cls.owner.pk)
+        cls.other = User.objects.create_user("other", password="secret", is_staff=True)
+        cls.frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
             client_type=Application.CLIENT_PUBLIC,
