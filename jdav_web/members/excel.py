@@ -4,6 +4,8 @@ import openpyxl
 import xlsxwriter
 from contrib.media import find_template
 from contrib.media import media_path
+from contrib.spreadsheet import set_text
+from contrib.spreadsheet import XLSXWRITER_OPTIONS
 from django.conf import settings
 from utils import normalize_filename
 
@@ -23,7 +25,7 @@ def generate_group_overview(all_groups, limit_to_public=True):
     """
     today = f"{datetime.today():%d.%m.%Y}"
     filename = f"gruppenuebersicht_jdav_{settings.SEKTION}_{today}.xlsx"
-    workbook = xlsxwriter.Workbook(media_path(filename))
+    workbook = xlsxwriter.Workbook(media_path(filename), XLSXWRITER_OPTIONS)
     default = workbook.add_format({"text_wrap": True, "border": 1})
     bold = workbook.add_format({"bold": True, "border": 1})
     title = workbook.add_format({"bold": True, "font_size": 16, "align": "center"})
@@ -127,12 +129,12 @@ def generate_ljp_vbk(excursion):
         LJP_GOALS[excursion.ljpproposal.goal] if excursion.ljpproposal.goal in LJP_GOALS else ""
     )
     sheet["D19"] = settings.SEKTION
-    sheet["G19"] = title
+    set_text(sheet, "G19", title)
     sheet["I19"] = f"von {excursion.date:%d.%m.%y} bis {excursion.end:%d.%m.%y}"
     sheet["J19"] = excursion.ljp_duration
     sheet["L19"] = f"{excursion.ljp_participant_count}"
     sheet["H19"] = excursion.get_ljp_activity_category()
-    sheet["M19"] = f"{excursion.postcode}, {excursion.place}"
+    set_text(sheet, "M19", f"{excursion.postcode}, {excursion.place}")
     sheet["N19"] = (
         f"{NOT_BW_REASONS[excursion.ljpproposal.not_bw_reason]}"
         if excursion.ljpproposal.not_bw_reason is not None
