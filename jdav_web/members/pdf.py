@@ -10,6 +10,7 @@ from contrib.media import discard_render
 from contrib.media import find_template
 from contrib.media import media_path
 from contrib.media import new_render_dir
+from contrib.media import serve_and_discard
 from contrib.media import serve_media
 from django.conf import settings
 from django.template import engines
@@ -51,18 +52,6 @@ NO_PUBLIC_GROUPS = _(
 
 def serve_pdf(filename_pdf):
     return serve_media(filename_pdf, "application/pdf")
-
-
-def serve_and_discard(filename, content_type):
-    """Serve a generated file, then delete its render directory.
-
-    The response holds the file's content by the time ``serve_media`` returns,
-    so nothing is left on disk afterwards.
-    """
-    try:
-        return serve_media(filename, content_type)
-    finally:
-        discard_render(filename)
 
 
 def render_path(name, date=None):

@@ -73,7 +73,7 @@ class ApiTestCase(TestCase):
             application=application,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def headers(self, user=None):

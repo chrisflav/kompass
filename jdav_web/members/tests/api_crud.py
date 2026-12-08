@@ -71,7 +71,7 @@ class MembersCrudApiTestCase(TestCase):
             application=self.application,
             token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
@@ -345,6 +345,27 @@ class MembersCrudApiTestCase(TestCase):
         )
         self.assertEqual(other.status_code, 200, other.content)
         self.assertEqual(other.json(), [])
+
+    def test_list_trainings_leaves_out_certificates_the_caller_may_not_open(self):
+        category = self._category()
+        MemberTraining.objects.create(
+            member=self.member,
+            title="Eigenes",
+            category=category,
+            certificate="training_forms/e.pdf",
+        )
+        MemberTraining.objects.create(
+            member=self.plain,
+            title="Fremdes",
+            category=category,
+            certificate="training_forms/f.pdf",
+        )
+        # Listing every training does not mean viewing every member's.
+        r = self.client.get("/api/members/trainings", **self.as_admin("list_global_membertraining"))
+        self.assertEqual(r.status_code, 200, r.content)
+        certificates = {t["title"]: t["certificate"] for t in r.json()}
+        self.assertTrue(certificates["Eigenes"].endswith("training_forms/e.pdf"))
+        self.assertIsNone(certificates["Fremdes"])
 
     def test_delete_training(self):
         training = MemberTraining.objects.create(
@@ -762,7 +783,7 @@ class MembersCrudApiTestCase(TestCase):
             application=self.application,
             token="tok-none-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         r = self.client.get(
             "/api/members/registrations",

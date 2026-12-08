@@ -53,15 +53,34 @@ TransactionAdminTestCase
   - ``test_has_{add,change,delete}_permission``: FA ``test_transactions_read_only``
   - ``test_get_readonly_fields_confirmed``: TI ``test_*_rejected_when_confirmed``
 
+``finance/tests/upgrade.py`` drives the admin's overview page as well:
+
+  - ``NobodyMaySignTestCase.test_the_admin_says_why_rather_than_please_try_again``:
+    ``ConfirmFromAnAccountWithoutAMemberTestCase`` — refused and nothing signed,
+    but with 403 "No member is linked to this account." rather than the admin's
+    "Nobody may sign" message, which ``test_confirm_says_nobody_may_sign`` pins
+    as an expected failure
+  - ``ConfirmRefusalTestCase.test_the_admin_tells_a_signer_that_more_signatures_are_due``:
+    ``FirstOfTwoSignaturesTestCase`` — ``/approve`` records the signature and says
+    what is still missing; ``/confirm`` records it too but answers 422 with
+    "not ready" instead of the admin's "recorded" message, which
+    ``test_confirm_says_the_signature_is_recorded`` pins as an expected failure.
+
 The admin-only plumbing (``response_add``/``response_change`` redirects, the
 inline list, rendering of the overview template) has no API counterpart: the
 SPA drives the same actions as separate requests.
 """
 
 import datetime
+import json
 import uuid
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import expectedFailure
 
+from django.contrib.auth.models import Permission
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -69,12 +88,20 @@ from finance.api.tests import AccessToken
 from finance.api.tests import Application
 from finance.api.tests import grant
 from finance.api.tests import make_member_user
+from finance.engine import import_from_directory
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
 from finance.testing import also
 from finance.testing import answer
+from finance.tests.approval import a_user
+from finance.tests.approval import TWO_SIGNATURES
+from finance.tests.upgrade import a_member
+from finance.tests.upgrade import a_payable_statement
+from finance.tests.upgrade import NOBODY
+from finance.tests.upgrade import RECORDED
+from finance.tests.upgrade import says
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -117,7 +144,7 @@ class FinanceAdminParityApiTestCase(TestCase):
             application=self.application,
             token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
@@ -293,3 +320,131 @@ class FinanceAdminParityApiTestCase(TestCase):
         self.assertEqual(statement.status, Statement.SUBMITTED)
         self.assertIsNone(statement.confirmed_by)
         self.assertIsNone(statement.confirmed_date)
+
+
+# ``contrib.api.perms.get_member``'s refusal.
+NO_MEMBER = "No member is linked to this account."
+
+
+class UpgradeParityApiTestCase(TestCase):
+    """Shared plumbing for the two cases from ``finance/tests/upgrade.py``."""
+
+    def setUp(self):
+        self.application = Application.objects.create(
+            name="test-client-upgrade-parity",
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+            client_secret="test-secret",
+        )
+        self.payee = a_member("Anna")
+
+    def auth(self, user):
+        token = AccessToken.objects.create(
+            user=user,
+            application=self.application,
+            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
+            expires=timezone.now() + datetime.timedelta(days=1),
+            scope="read write kompass-api",
+        )
+        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+
+    def post(self, statement, action, user, **data):
+        return self.client.post(
+            "/api/finance/statements/{}/{}".format(statement.pk, action),
+            data=data,
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+
+def detail(response):
+    """The ``detail`` of a refusal as one string, whether it came as a list or not."""
+    value = response.json()["detail"]
+    return " ".join(value) if isinstance(value, list) else value
+
+
+class ConfirmFromAnAccountWithoutAMemberTestCase(UpgradeParityApiTestCase):
+    """The treasurer's account holds every finance permission but has no member record."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("kasse", password="secret", is_staff=True)
+        self.admin.user_permissions.add(
+            *Permission.objects.filter(content_type__app_label="finance")
+        )
+        self.admin = User.objects.get(pk=self.admin.pk)
+        self.statement = a_payable_statement(self.payee)
+
+    def assertNothingSigned(self):
+        statement = Statement.objects.get(pk=self.statement.pk)
+        self.assertFalse(statement.confirmed)
+        self.assertIsNone(statement.confirmed_by)
+        self.assertFalse(statement.approval_set.exists(), "a signature that counts for nothing")
+
+    def test_confirm_is_refused(self):
+        r = self.post(self.statement, "confirm", self.admin)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertTrue(says(r.json()["detail"], NO_MEMBER), r.content)
+        self.assertNothingSigned()
+
+    @expectedFailure
+    def test_confirm_says_nobody_may_sign(self):
+        # The admin says why (NOBODY); the API stops at ``get_member`` with
+        # "No member is linked to this account." before it asks the rules.
+        r = self.post(self.statement, "confirm", self.admin)
+        self.assertNothingSigned()
+        self.assertTrue(says(detail(r), NOBODY, name="Freigabe"), r.content)
+
+
+class FirstOfTwoSignaturesTestCase(UpgradeParityApiTestCase):
+    """Over 1,000 euro the two-signatures rules want a second signature."""
+
+    def setUp(self):
+        super().setUp()
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "__init__.py").write_text(TWO_SIGNATURES, encoding="utf-8")
+            _row, problems = import_from_directory(Path(directory), name="two-signatures")
+        self.assertEqual(problems, [])
+        self.user, self.treasurer = a_user("kasse", permitted=True)
+        self.user.is_staff = True
+        self.user.save()
+        a_user("bernd", permitted=True)
+        self.statement = a_payable_statement(self.payee, Decimal("1200.00"))
+
+    def assertRecordedButUnconfirmed(self):
+        statement = Statement.objects.get(pk=self.statement.pk)
+        self.assertFalse(statement.confirmed)
+        self.assertIsNone(statement.confirmed_by)
+        self.assertEqual(statement.approval_set.get().member, self.treasurer)
+        return statement
+
+    def test_approve_records_the_first_signature(self):
+        r = self.post(self.statement, "approve", self.user, note="Erste")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertRecordedButUnconfirmed()
+        body = r.json()
+        self.assertFalse(body["approved"])
+        self.assertEqual(
+            [(s["member"]["id"], s["note"]) for s in body["signatures"]],
+            [(self.treasurer.pk, "Erste")],
+        )
+        # What the admin's message says in words: more signatures are due.
+        steps = {c["name"]: c for c in body["constraints"]}
+        self.assertTrue(steps["Kasse"]["satisfied"])
+        self.assertFalse(steps["Vorstand"]["satisfied"])
+        self.assertEqual(steps["Vorstand"]["missing"], 1)
+
+    def test_confirm_records_the_first_signature(self):
+        self.post(self.statement, "confirm", self.user)
+        self.assertRecordedButUnconfirmed()
+
+    @expectedFailure
+    def test_confirm_says_the_signature_is_recorded(self):
+        # The admin flashes RECORDED; the API answers 422 "Statement is not
+        # ready to be confirmed." although the signature went in.
+        r = self.post(self.statement, "confirm", self.user)
+        self.assertRecordedButUnconfirmed()
+        self.assertTrue(
+            says(json.dumps(r.json(), ensure_ascii=False), RECORDED, name=str(self.statement)),
+            r.content,
+        )

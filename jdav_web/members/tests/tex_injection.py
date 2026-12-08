@@ -130,7 +130,9 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
             user=self.viewer_user,
             application=self.application,
             token="tok-viewer",
-            defaults=dict(expires=timezone.now() + timezone.timedelta(days=1), scope="read write"),
+            defaults=dict(
+                expires=timezone.now() + timezone.timedelta(days=1), scope="read write kompass-api"
+            ),
         )
         return {"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
 

@@ -106,7 +106,7 @@ class ApiMixin(MaterialFixture):
             application=self.application,
             token="tok-{}-{}".format(name, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 

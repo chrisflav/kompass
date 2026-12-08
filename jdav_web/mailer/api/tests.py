@@ -112,7 +112,7 @@ class MailerApiTestCase(TestCase):
             application=self.application,
             token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
