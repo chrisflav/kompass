@@ -5,10 +5,12 @@ import os
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
+from urllib.parse import quote
 
 import django
 from contrib.testing import html_upload
@@ -777,7 +779,7 @@ class MediaAccessTestCase(TestCase):
     def assertServed(self, path, user=None):
         response = self._get(path, user)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["X-Accel-Redirect"], "/protected/" + path)
+        self.assertEqual(response["X-Accel-Redirect"], "/protected/" + quote(path))
 
     def assertRedirectedToLogin(self, path, user=None):
         response = self._get(path, user)
@@ -885,6 +887,61 @@ class MediaAccessTestCase(TestCase):
             with self.subTest(path=path):
                 self.assertServed(path)
 
+    @contextmanager
+    def _case_insensitive_lookups(self):
+        """Have ``Member`` lookups of a file ignore case, as MySQL's usual collations do.
+
+        SQLite compares exactly; on MySQL the database already does this (and
+        ignores accents too).
+        """
+        real = Member._meta.base_manager
+        manager = Mock()
+        manager.filter = lambda **lookups: real.filter(
+            **{f"{field}__iexact": value for field, value in lookups.items()}
+        )
+        with patch.dict(Member._meta.__dict__, {"base_manager": manager}):
+            yield
+
+    def test_names_differing_in_case_or_accents_are_different_files(self):
+        # MySQL's usual collations find both rows for either name; the file
+        # system serves exactly the one asked for.
+        self.owner.registration_form.name = "registration_forms/anmeldeformular.pdf"
+        self.owner.save()
+        names = ("Anmeldeformular.pdf", "anmeldeformulär.pdf")
+        for name in names:
+            self._member("Sven", registration_form="registration_forms/" + name)
+        with self._case_insensitive_lookups():
+            self.assertServed("registration_forms/anmeldeformular.pdf", self.owner_user)
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertNotFound("registration_forms/" + name, self.owner_user)
+                    self.assertServed("registration_forms/" + name, self.admin)
+
+    def test_photo_named_like_a_published_one_is_not_public(self):
+        leader = self._member("Lea", image="people/foto.jpg")
+        Group.objects.create(name="Gruppe", show_website=True).leiters.add(leader)
+        names = ("Foto.jpg", "fotó.jpg")
+        for name in names:
+            self._member("Kid", image="people/" + name)
+        with self._case_insensitive_lookups():
+            self.assertServed("people/foto.jpg")
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertRedirectedToLogin("people/" + name)
+                    self.assertNotFound("people/" + name, self.other_user)
+
+    def test_people_on_a_post_without_section_are_not_public(self):
+        tagged = self._member("Tom", image="people/tom.jpg")
+        in_group = self._member("Gil", image="people/gil.jpg")
+        group = Group.objects.create(name="Versteckt", show_website=False)
+        in_group.group.add(group)
+        post = Post.objects.create(title="Entwurf", urlname="entwurf", section=None)
+        post.groups.add(group)
+        MemberOnPost.objects.create(post=post).members.add(tagged)
+        for path in ("people/tom.jpg", "people/gil.jpg"):
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+
     def test_leader_of_a_hidden_group_is_not_public(self):
         leader = self._member("Lea", image="people/lea.jpg")
         Group.objects.create(name="Versteckt", show_website=False).leiters.add(leader)
@@ -894,8 +951,15 @@ class MediaAccessTestCase(TestCase):
         self.assertServed("images/tour.jpg")
 
     def test_other_files_need_kompass_access(self):
-        self.assertRedirectedToLogin("equipment/manuals/m.pdf")
-        self.assertServed("equipment/manuals/m.pdf", self.other_user)
+        for path in ("equipment/manuals/m.pdf", "icons/i.png", "markdownx/m.png"):
+            with self.subTest(path=path):
+                self.assertRedirectedToLogin(path)
+                self.assertServed(path, self.other_user)
+
+    def test_unknown_directories_are_not_served(self):
+        for path in ("backup/dump.sql", "Images/tour.jpg", "People/lea.jpg"):
+            with self.subTest(path=path):
+                self.assertNotFound(path, self.admin)
 
     def test_generated_documents_are_never_served(self):
         for path in ("memberlists/termine.xlsx", "memberlists/render-x/Liste.pdf"):

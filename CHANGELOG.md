@@ -52,8 +52,10 @@ work. Numbers in parentheses are pull requests on
   statement or message they belong to, not to every staff account; others get `404`. Member
   photos are public only for people the public website shows (youth leaders of groups shown on
   the website, members of groups a post is about, people credited on a post); other photos are
-  treated like registration forms. `/media/memberlists/` is no longer served at all, and
-  `/media/` paths containing `..` are refused.
+  treated like registration forms. `/media/memberlists/` and directories Kompass does not upload
+  to are not served at all, and `/media/` paths containing `..` are refused. File names are
+  compared exactly, also where the database ignores case or accents. The bill and training lists
+  leave out the receipt or certificate link where the caller may not open it.
 - The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
   directory of their own per request and deleted once sent, like the PDFs. The programme export
   used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old

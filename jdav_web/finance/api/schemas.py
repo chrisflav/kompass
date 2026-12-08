@@ -110,7 +110,8 @@ class BillBrief(ModelSchema):
 
     @staticmethod
     def resolve_proof_url(obj) -> str | None:
-        if obj.proof:
+        # ``GET /bills`` lists bills whose receipt the caller may not open.
+        if obj.proof and not getattr(obj, "hide_proof", False):
             return obj.proof.url
         return None
 

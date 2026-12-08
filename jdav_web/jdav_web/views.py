@@ -193,10 +193,12 @@ def _published_member(member):
     group a post is about, and the people credited on a post. Like the site,
     this leaves out unconfirmed registrations.
     """
+    # A post without a section has no page on the site.
+    posts = Post.objects.filter(section__isnull=False)
     return member.confirmed and (
         Group.objects.filter(show_website=True, leiters=member).exists()
-        or Post.objects.filter(groups__member=member).exists()
-        or MemberOnPost.objects.filter(members=member).exists()
+        or posts.filter(groups__member=member).exists()
+        or MemberOnPost.objects.filter(members=member, post__in=posts).exists()
     )
 
 
@@ -231,21 +233,40 @@ OWNED_MEDIA = {
 }
 # Served to anyone: post images and material photos.
 PUBLIC_MEDIA = {"images"}
-# Never served: generated documents (see ``contrib.media``) are handed out in
-# the response that made them, and nothing links to this directory.
-UNSERVED_MEDIA = {"memberlists"}
+# Served to anyone with Kompass access: equipment photos and manuals, link
+# icons and images uploaded into markdown texts. Directories in none of these
+# lists are not served at all; generated documents (``memberlists``, see
+# ``contrib.media``) are handed out in the response that made them.
+STAFF_MEDIA = {"equipment", "icons", "markdownx"}
+
+
+def may_view_file(user, directory, owner):
+    """Whether ``user`` may open the file ``owner`` holds in ``directory``.
+
+    ``directory`` is one of ``OWNED_MEDIA``. Lists that show such a file to
+    more people than may open it leave the link out with this.
+    """
+    _model, _field, permissions = OWNED_MEDIA[directory]
+    return any(user.has_perm(*p) for p in permissions(owner))
 
 
 def media_owned(request, path, directory):
-    model, field, permissions = OWNED_MEDIA[directory]
+    model, field, _permissions = OWNED_MEDIA[directory]
     # The base manager: ``Member.objects`` leaves out unconfirmed registrations.
-    owners = list(model._base_manager.filter(**{field: path}))
+    owners = [
+        owner
+        for owner in model._base_manager.filter(**{field: path})
+        # The database may compare names ignoring case and accents (MySQL's
+        # usual collations do), the file system does not: ``people/Foto.jpg``
+        # is not ``people/foto.jpg``, and holding one says nothing about the other.
+        if getattr(owner, field).name == path
+    ]
     if directory == "people" and any(_published_member(m) for m in owners):
         return media_unprotected(request, path)
     user = request.user
     if not _may_use_kompass(user):
         return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
-    if not any(user.has_perm(*p) for owner in owners for p in permissions(owner)):
+    if not any(may_view_file(user, directory, owner) for owner in owners):
         # Not 403: whether a file of that name exists is none of their business.
         raise Http404
     return media_unprotected(request, path)
@@ -260,11 +281,11 @@ def media_access(request, path):
     directory = parts[0]
     if directory in PUBLIC_MEDIA:
         return media_unprotected(request, path)
-    if directory in UNSERVED_MEDIA:
-        raise Http404
     if directory in OWNED_MEDIA:
         return media_owned(request, path, directory)
-    return media_protected(request, path)
+    if directory in STAFF_MEDIA:
+        return media_protected(request, path)
+    raise Http404
 
 
 class MarkdownxImageForm(ImageForm):

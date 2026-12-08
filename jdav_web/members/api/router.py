@@ -28,6 +28,8 @@ from members.models import TrainingCategory
 from members.models.group import YouthLeaderGroupProtected
 from ninja import Router
 
+from jdav_web.views import may_view_file
+
 from .choices import activity_choice_options
 from .choices import member_choice_options
 from .schemas import ActivityCategoryOut
@@ -500,7 +502,15 @@ def list_trainings(request, member: int | None = None):
     )
     if member is not None:
         queryset = queryset.filter(member_id=member)
-    return scope_queryset(request.user, queryset, model=MemberTraining)
+    rows = list(scope_queryset(request.user, queryset, model=MemberTraining))
+    # A training may be listed without its certificate being served to the
+    # caller (it answers ``404`` then), so the link is left out.
+    viewable = {}
+    for training in rows:
+        if training.member_id not in viewable:
+            viewable[training.member_id] = may_view_file(request.user, "training_forms", training)
+        training.hide_certificate = not viewable[training.member_id]
+    return rows
 
 
 # The success status of a training. The admin's ``TrainingOnMemberInline`` made

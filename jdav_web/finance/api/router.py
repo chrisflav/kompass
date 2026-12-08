@@ -561,9 +561,22 @@ def unconfirm_statement(request, statement_id: int):
 
 @router.get("/bills", response=list[BillBrief])
 def list_bills(request):
-    """Bills belonging to statements the user may list."""
+    """Bills belonging to statements the user may list.
+
+    A statement may be listed without being viewable; its bills' receipts are
+    then served to the caller as ``404``, so ``proof_url`` is left out.
+    """
     statements = scope_queryset(request.user, Statement.objects.all(), model=Statement)
-    return bills().filter(statement__in=statements).order_by("-id")
+    rows = list(bills().filter(statement__in=statements).order_by("-id"))
+    viewable = {}
+    for bill in rows:
+        if bill.statement_id not in viewable:
+            # What ``jdav_web.views.OWNED_MEDIA`` asks before serving a receipt.
+            viewable[bill.statement_id] = request.user.has_perm(
+                "finance.view_obj_statement", bill.statement
+            )
+        bill.hide_proof = not viewable[bill.statement_id]
+    return rows
 
 
 @router.post("/bills", response=BillOut)
