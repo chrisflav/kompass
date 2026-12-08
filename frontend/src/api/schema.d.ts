@@ -2216,6 +2216,9 @@ export interface paths {
         /**
          * List Bills
          * @description Bills belonging to statements the user may list.
+         *
+         *     A statement may be listed without being viewable; its bills' receipts are
+         *     then served to the caller as ``404``, so ``proof_url`` is left out.
          */
         get: operations["finance_api_router_list_bills"];
         put?: never;

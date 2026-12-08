@@ -243,8 +243,8 @@ STAFF_MEDIA = {"equipment", "icons", "markdownx"}
 def may_view_file(user, directory, owner):
     """Whether ``user`` may open the file ``owner`` holds in ``directory``.
 
-    ``directory`` is one of ``OWNED_MEDIA``. Lists that show such a file to
-    more people than may open it leave the link out with this.
+    ``directory`` is one of ``OWNED_MEDIA``. ``GET /api/finance/bills`` and
+    ``GET /api/members/trainings`` decide the same for many rows at once.
     """
     _model, _field, permissions = OWNED_MEDIA[directory]
     return any(user.has_perm(*p) for p in permissions(owner))

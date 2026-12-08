@@ -28,8 +28,6 @@ from members.models import TrainingCategory
 from members.models.group import YouthLeaderGroupProtected
 from ninja import Router
 
-from jdav_web.views import may_view_file
-
 from .choices import activity_choice_options
 from .choices import member_choice_options
 from .schemas import ActivityCategoryOut
@@ -502,14 +500,29 @@ def list_trainings(request, member: int | None = None):
     )
     if member is not None:
         queryset = queryset.filter(member_id=member)
-    rows = list(scope_queryset(request.user, queryset, model=MemberTraining))
+    user = request.user
+    rows = list(scope_queryset(user, queryset, model=MemberTraining))
     # A training may be listed without its certificate being served to the
-    # caller (it answers ``404`` then), so the link is left out.
-    viewable = {}
-    for training in rows:
-        if training.member_id not in viewable:
-            viewable[training.member_id] = may_view_file(request.user, "training_forms", training)
-        training.hide_certificate = not viewable[training.member_id]
+    # caller (``jdav_web.views.OWNED_MEDIA``: the training's or the member's
+    # ``view_obj``), so the link is left out. Decided in one query, from the
+    # same grants those rules check.
+    if not any(
+        user.has_perm(p)
+        for p in ("members.view_global_membertraining", "members.view_global_member")
+    ):
+        member = getattr(user, "member", None)
+        viewable = set()
+        if member is not None:
+            viewable = set(
+                Member._base_manager.filter(member.member_acl_q("view")).values_list(
+                    "pk", flat=True
+                )
+            )
+        manages_registrations = user.has_perm("members.may_manage_all_registrations")
+        for training in rows:
+            training.hide_certificate = training.member_id not in viewable and not (
+                manages_registrations and not training.member.confirmed
+            )
     return rows
 
 
