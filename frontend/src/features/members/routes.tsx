@@ -810,6 +810,20 @@ function CrisisInterventionListModal({
     end_date: "",
     description: "",
   });
+  // The admin form's "Youth leaders" and "Groups" (CrisisInterventionListForm):
+  // they appear in the list's head as the staff and the groups.
+  const [youthLeaderIds, setYouthLeaderIds] = useState<number[]>([]);
+  const [groupIds, setGroupIds] = useState<number[]>([]);
+  const membersQuery = useMembers();
+  const groupsQuery = useGroups();
+  const memberOptions = useMemo(
+    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [membersQuery.data],
+  );
+  const groupOptions = useMemo(
+    () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
+    [groupsQuery.data],
+  );
   const [busy, setBusy] = useState(false);
 
   const complete = form.activity.trim() && form.place.trim() && form.start_date && form.end_date;
@@ -824,7 +838,12 @@ function CrisisInterventionListModal({
           try {
             await downloadArtifact("/api/members/documents/crisis-intervention-list", {
               method: "POST",
-              body: { ...form, member_ids: members.map((m) => m.id) },
+              body: {
+                ...form,
+                member_ids: members.map((m) => m.id),
+                youth_leader_ids: youthLeaderIds,
+                group_ids: groupIds,
+              },
               filename: `Kriseninterventionsliste_${form.activity || "Aktivitaet"}.pdf`,
             });
             onClose();
@@ -873,6 +892,24 @@ function CrisisInterventionListModal({
           <textarea
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
+        </Field>
+        <Field label="Jugendleiter*innen">
+          <MultiSelect
+            options={memberOptions}
+            selected={youthLeaderIds}
+            onChange={setYouthLeaderIds}
+            placeholder="Jugendleiter*in hinzufügen…"
+            searchable
+          />
+        </Field>
+        <Field label="Gruppen">
+          <MultiSelect
+            options={groupOptions}
+            selected={groupIds}
+            onChange={setGroupIds}
+            placeholder="Gruppe hinzufügen…"
+            searchable
           />
         </Field>
         <div className="row-actions">

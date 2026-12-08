@@ -228,13 +228,16 @@ def delete_faq(request, faq_id: int):
 def list_links(request, include_hidden: bool = False):
     """List links, visible-only unless ``include_hidden`` is set.
 
-    The dashboard only ever shows visible links, so it takes the default. The
-    CMS editor passes ``include_hidden=true`` since it manages hidden links
-    too (e.g. to find one and flip it back to visible).
+    The dashboard only ever shows visible links, so it takes the default. Like
+    the admin index (``custom_admin_view``), which showed the visible links to
+    everyone signed in, that needs no permission. The CMS editor passes
+    ``include_hidden=true`` since it manages hidden links too (e.g. to find one
+    and flip it back to visible); that needs ``startpage.view_link``.
     """
+    if not include_hidden:
+        return Link.objects.filter(visible=True).order_by("title")
     authorize(request, "startpage.view_link")
-    links = Link.objects.all() if include_hidden else Link.objects.filter(visible=True)
-    return links.order_by("title")
+    return Link.objects.all().order_by("title")
 
 
 @router.post("/links", response=LinkOut)

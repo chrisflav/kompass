@@ -330,6 +330,21 @@ class StartpageApiTestCase(TestCase):
         self.assertIn(visible.pk, ids)
         self.assertNotIn(hidden.pk, ids)
 
+    def test_link_list_needs_no_permission_for_the_dashboard(self):
+        """The admin index showed the visible links to everyone signed in."""
+        visible = Link.objects.create(title="DAV", url="https://dav.de", visible=True)
+        hidden = Link.objects.create(title="Intern", url="https://intern.de", visible=False)
+
+        r = self.client.get("/api/startpage/links", **self.auth(self.plain_user))
+        self.assertEqual(r.status_code, 200)
+        ids = {row["id"] for row in r.json()}
+        self.assertIn(visible.pk, ids)
+        self.assertNotIn(hidden.pk, ids)
+        r = self.client.get(
+            "/api/startpage/links?include_hidden=true", **self.auth(self.plain_user)
+        )
+        self.assertEqual(r.status_code, 403)
+
     def test_link_list_include_hidden_shows_invisible_links(self):
         """The CMS editor passes include_hidden=true to manage hidden links too."""
         visible = Link.objects.create(title="DAV", url="https://dav.de", visible=True)
