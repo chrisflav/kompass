@@ -730,6 +730,68 @@ a rule that excludes everyone, for example „nobody who is paid by this stateme
 anybody sign instead.</p>
 </section>
 </section>
+<section id="migrating-old-material-data">
+<h2>Migrating old material data<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#migrating-old-material-data" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#migrating-old-material-data'">¶</a></h2>
+<p>Kompass has two material managements. The old one (the <code class="docutils literal notranslate"><span class="pre">material</span></code> app: categories, material
+parts and their owners) is only reachable through the Django admin and is removed in 3.0. The
+new one (the <code class="docutils literal notranslate"><span class="pre">equipment</span></code> app) is what the frontend shows. Upgrading does not touch either: the
+old data stays where it is, and the new material management starts empty.</p>
+<p>To carry the old data over, run <code class="docutils literal notranslate"><span class="pre">migrate_material_to_equipment</span></code>. This is optional, and nothing
+runs it on its own. Run it <strong>before upgrading to 3.0</strong>, since 3.0 no longer has the old tables.
+Without <code class="docutils literal notranslate"><span class="pre">--apply</span></code> the command only prints what it would create, and the warnings below:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py migrate_material_to_equipment</span>
+</span><span id="line-2"><span class="go">docker compose exec master python jdav_web/manage.py migrate_material_to_equipment --apply</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--apply</span></code> writes everything in one transaction. Every created row remembers the id of the old
+row it came from (<code class="docutils literal notranslate"><span class="pre">legacy_category_id</span></code> on tags, <code class="docutils literal notranslate"><span class="pre">legacy_material_id</span></code> on product types and
+pieces), so a second run skips what it migrated before and only adds material parts created
+since. A material part is migrated once: later changes to it are not carried over. If the new
+material management already has tags, product types, pieces, sizes or locations that did not come
+from the old one, <code class="docutils literal notranslate"><span class="pre">--apply</span></code> refuses, so the same rope does not end up there twice. Pass
+<code class="docutils literal notranslate"><span class="pre">--allow-existing</span></code> to migrate anyway.</p>
+<p>The old data maps as follows:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Old (<code class="docutils literal notranslate"><span class="pre">material</span></code>)</p></th>
+<th class="head"><p>New (<code class="docutils literal notranslate"><span class="pre">equipment</span></code>)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Material category, its name</p></td>
+<td><p>Tag, its name</p></td>
+</tr>
+<tr class="row-odd"><td><p>Material part: name, description, photo</p></td>
+<td><p>Product type: name, description, photo (the same file)</p></td>
+</tr>
+<tr class="row-even"><td><p>Material part: lifetime (years)</p></td>
+<td><p>Product type: usage period (years); a lifetime of 0 gives none</p></td>
+</tr>
+<tr class="row-odd"><td><p>Material part: categories</p></td>
+<td><p>Product type: tags</p></td>
+</tr>
+<tr class="row-even"><td><p>Material part: quantity</p></td>
+<td><p>That many pieces of the product type, each with the part’s purchase date</p></td>
+</tr>
+<tr class="row-odd"><td><p>Ownership: member and count</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">count</span></code> of these pieces get the member as holder, each recorded as a transfer to the
+member in the piece’s custody history. The remaining pieces have no holder.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The old material management has no PSA marking, serial numbers, inspections, retirement, owner
+groups, locations, loans or reservations, so these stay empty in the new one: the pieces are
+active, not personal protective equipment, and belong to the whole section. No old field is
+dropped. The command warns about, and handles, rows that do not map cleanly:</p>
+<ul class="simple">
+<li><p>An ownership of a member that no longer exists (possible only where the database did not
+delete it along with the member): its pieces get no holder.</p></li>
+<li><p>An ownership with a count of 0 or less: skipped.</p></li>
+<li><p>Ownerships that add up to more than the part’s quantity: one piece per owned piece is created.</p></li>
+<li><p>A material part without any pieces: the product type is created without pieces.</p></li>
+<li><p>A lifetime of 0 years: the product type gets no usage period.</p></li>
+</ul>
+</section>
 <section id="startpage-texts">
 <h2>Startpage texts<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#startpage-texts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#startpage-texts'">¶</a></h2>
 <p>The text of a startpage post or section is markdown and nothing else. Up to 2.1 it was also
@@ -824,6 +886,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
 </ul>
 </li>
+<li><a :data-current="activeSection === '#migrating-old-material-data'" class="reference internal" href="#migrating-old-material-data">Migrating old material data</a></li>
 <li><a :data-current="activeSection === '#startpage-texts'" class="reference internal" href="#startpage-texts">Startpage texts</a></li>
 <li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
