@@ -220,6 +220,23 @@ work. Numbers in parentheses are pull requests on
   frontend: they could lay a post over the whole page. The previews on the news and report pages
   are cut after 200 characters of text rather than of HTML, which could cut a tag in half.
 
+### Performance
+
+- **Finance statements of excursions** load much faster: saving a statement, adding a bill, the
+  finance overview and every action that answers with a statement no longer read the excursion's
+  participant list one member at a time, and resolve the section's rules once per response instead
+  of once per figure. On a section of realistic size (MariaDB, 1500 members, excursions of 15–40
+  people) editing a statement went from about 2900 database queries and 7 s to about 60 queries,
+  and the overview from about 1300 queries and 3 s to 14. A new index on the participant lists
+  (migration `members.0057`) speeds up every read of an excursion's or note list's participants.
+- The public news and reports pages, the registrations list and the note-list detail no longer
+  run one query per post, registration or member.
+- **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
+  contain math; other posts load a Markdown renderer half the size.
+- **Development:** `manage.py seed_benchmark` fills an empty database with a section of
+  realistic size and `manage.py benchmark_api` measures every API route as a superuser, the
+  office and a youth leader. See "Performance" in the development documentation.
+
 ### Fixes
 
 - **Incoming mail** (follow-ups to #452):
@@ -253,9 +270,14 @@ work. Numbers in parentheses are pull requests on
   - The login account list, the permission group list and an account's detail, the group
     overview export and a public post's detail now run a fixed number of queries instead of
     several per row.
-  - `members` 0057 adds indexes on the keys of e-mail confirmation, unsubscribe, echo,
+  - `members` 0058 adds indexes on the keys of e-mail confirmation, unsubscribe, echo,
     registration form, invitation and waiting list links, and on the dates of excursions and
     Klettertreffs. It only creates indexes.
+- Dead code is removed: the management commands `notify_active` (it could not run) and
+  `get_assoc_addr`, some templates and static files nothing rendered or linked, and the
+  `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and
+  the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
+  `texts.toml` that still sets them works as before; the keys are ignored.
 
 ## 2.1.0
 

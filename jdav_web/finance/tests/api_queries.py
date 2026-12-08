@@ -1,16 +1,22 @@
 """Query-count tests for the finance API statements, bills and transactions."""
 
 import datetime
+import json
 
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
+from members.models import Freizeit
 from members.models import Intervention
 from members.models import LJPProposal
+from members.models import NewMemberOnList
 from members.tests.api import make_member_user
 from members.tests.api_queries import QueryCountMixin
 
@@ -206,3 +212,115 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         expected = list(statement.transaction_set.order_by("id"))
         self.assertEqual([t["id"] for t in body], [t.pk for t in expected])
         self.assertEqual([t["member"]["name"] for t in body], [t.member.name for t in expected])
+
+
+class StatementWriteQueryCountTestCase(QueryCountMixin, TestCase):
+    """Saving a statement and the routes that answer with one, as its excursion grows.
+
+    Each read the rules' result anew per figure, and every read walked the
+    excursion's list one query per participant: a statement of a 40-person
+    excursion cost some 400 queries per save and 1400 per ``PATCH``.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.office, _ = make_member_user("office")
+        for codename in (
+            "view_global_statement",
+            "change_global_statement",
+            "process_statementsubmitted",
+            "may_manage_confirmed_statements",
+        ):
+            self.office.user_permissions.add(
+                Permission.objects.get(content_type__app_label="finance", codename=codename)
+            )
+        self.office = User.objects.get(pk=self.office.pk)
+        self.leaders = [self.make_member("leader"), self.make_member("leader")]
+        self.excursion = self.make_excursion(leaders=self.leaders)
+        self.statement = Statement.objects.create(
+            short_description="Abrechnung",
+            excursion=self.excursion,
+            created_by=self.leaders[0],
+            inputs={
+                "night_cost": "20",
+                "subsidy_to": self.leaders[0].pk,
+                "ljp_to": None,
+                "allowance_to": sorted(leader.pk for leader in self.leaders),
+            },
+        )
+        Bill.objects.create(
+            statement=self.statement,
+            short_description="Beleg",
+            amount=12,
+            paid_by=self.leaders[1],
+            costs_covered=True,
+        )
+
+    def add_participants(self, n):
+        content_type = ContentType.objects.get_for_model(Freizeit)
+        for _ in range(n):
+            NewMemberOnList.objects.create(
+                member=self.make_member(), content_type=content_type, object_id=self.excursion.pk
+            )
+
+    def count(self, method, url, body=None):
+        headers = self.auth(self.office)
+        with CaptureQueriesContext(connection) as ctx:
+            if body is None:
+                r = self.client.generic(method, url, **headers)
+            else:
+                r = self.client.generic(
+                    method, url, json.dumps(body), "application/json", **headers
+                )
+        self.assertEqual(r.status_code, 200, r.content)
+        return len(ctx.captured_queries), r.json()
+
+    def assertConstant(self, measure):
+        """``measure()`` costs the same with 8 and with 24 participants.
+
+        At least 8, so that the rules accept both leaders as recipients of the
+        allowance and the statement may be submitted.
+        """
+        self.add_participants(8)
+        measure()
+        few, _ = measure()
+        self.add_participants(16)
+        many, body = measure()
+        self.assertEqual(few, many, "{} queries with 8 participants, {} with 24".format(few, many))
+        return body
+
+    def test_save_draft(self):
+        def measure():
+            statement = Statement.objects.get(pk=self.statement.pk)
+            with CaptureQueriesContext(connection) as ctx:
+                statement.save()
+            return len(ctx.captured_queries), None
+
+        self.assertConstant(measure)
+
+    def test_overview(self):
+        url = "/api/finance/statements/{}/overview".format(self.statement.pk)
+        body = self.assertConstant(lambda: self.count("GET", url))
+        self.assertEqual(body["old_participant_count"], self.excursion.old_participant_count)
+        self.assertEqual(body["real_staff_count"], Statement.objects.get().real_staff_count)
+
+    def test_update(self):
+        url = "/api/finance/statements/{}".format(self.statement.pk)
+        body = self.assertConstant(lambda: self.count("PATCH", url, {"explanation": "neu"}))
+        statement = Statement.objects.get(pk=self.statement.pk)
+        self.assertEqual(body["explanation"], "neu")
+        self.assertEqual(body["total"], float(statement.total))
+
+    def test_submit_and_reject(self):
+        submit = "/api/finance/statements/{}/submit".format(self.statement.pk)
+        reject = "/api/finance/statements/{}/reject".format(self.statement.pk)
+
+        def measure():
+            submitted, body = self.count("POST", submit)
+            self.assertTrue(body["submitted"])
+            rejected, body = self.count("POST", reject)
+            self.assertFalse(body["submitted"])
+            return submitted + rejected, body
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["total"], float(Statement.objects.get().total))

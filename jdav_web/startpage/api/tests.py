@@ -650,3 +650,40 @@ class StartpageApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertFalse(MemberOnPost.objects.filter(pk=mop.pk).exists())
+
+
+class PublicSectionPostsQueryCountTestCase(TestCase):
+    """The public news and reports pages loaded each post's image and section apiece."""
+
+    def count(self, url):
+        with CaptureQueriesContext(connection) as ctx:
+            r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, r.content)
+        return len(ctx.captured_queries), r.json()
+
+    def test_section_posts(self):
+        for urlname, url in (
+            (settings.RECENT_SECTION, "/api/startpage/public/aktuelles"),
+            (settings.REPORTS_SECTION, "/api/startpage/public/berichte"),
+        ):
+            with self.subTest(url=url):
+                section = Section.objects.create(title=urlname, urlname=urlname)
+
+                def make_rows(n, section=section):
+                    for _ in range(n):
+                        post = Post.objects.create(
+                            title="Bericht",
+                            urlname="bericht-{}".format(uuid.uuid4().hex[:8]),
+                            section=section,
+                        )
+                        Image.objects.create(post=post, f="people/bild.jpg")
+
+                make_rows(3)
+                self.count(url)
+                few, _ = self.count(url)
+                make_rows(6)
+                many, body = self.count(url)
+                self.assertEqual(few, many)
+                self.assertEqual(len(body["posts"]), 9)
+                self.assertTrue(all(p["section_urlname"] == urlname for p in body["posts"]))
+                self.assertTrue(all(p["image"] for p in body["posts"]))

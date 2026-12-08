@@ -105,7 +105,6 @@ INSTALLED_APPS = [
     "finance.apps.FinanceConfig",
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",
-    #'easy_select2',
     "markdownify.apps.MarkdownifyConfig",
     "markdownx",
     "djcelery_email",

@@ -242,13 +242,27 @@ class Freizeit(CommonModel):
     def staff_count(self):
         return self.jugendleiter.count()
 
-    # The helpers below read both relations with ``.all()``, which reuses a
-    # prefetched list (the statement list prefetches them for its totals).
+    def members_on_list(self):
+        """The participant list's entries, each with its member loaded.
+
+        From the prefetch when there is one (the statement list and the
+        statement detail prefetch exactly this), otherwise in one query.
+        ``self.membersonlist.all()`` without a prefetch costs one more query
+        per entry for ``entry.member``, which the helpers below read: a
+        statement of a 40-person excursion paid that a few hundred times over
+        on every save.
+        """
+        if "membersonlist" in getattr(self, "_prefetched_objects_cache", {}):
+            return self.membersonlist.all()
+        return self.membersonlist.select_related("member")
+
+    # The helpers below read the leaders with ``.all()`` and the list through
+    # ``members_on_list``, both of which reuse a prefetched list.
     # ``.distinct()`` never deduplicated anything here: the rows have distinct
     # pks even when a member is on the list twice; the ``set()`` does that.
     @property
     def staff_on_memberlist(self):
-        ps = set(map(lambda x: x.member, self.membersonlist.all()))
+        ps = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         return ps.intersection(jls)
 
@@ -262,7 +276,7 @@ class Freizeit(CommonModel):
 
     @property
     def participants(self):
-        ps = set(map(lambda x: x.member, self.membersonlist.all()))
+        ps = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         return list(ps - jls)
 
@@ -299,7 +313,7 @@ class Freizeit(CommonModel):
         This is the theoretic value, ignoring the cutoff at 5 participants.
         """
         # participants (possibly including youth leaders)
-        ps = {x.member for x in self.membersonlist.all()}
+        ps = {x.member for x in self.members_on_list()}
         # youth leaders
         jls = set(self.jugendleiter.all())
         # non-youth leader participants
@@ -330,7 +344,7 @@ class Freizeit(CommonModel):
         than 5, this is zero, otherwise it is `theoretic_ljp_participant_count`.
         """
         # participants (possibly including youth leaders)
-        ps = {x.member for x in self.membersonlist.all()}
+        ps = {x.member for x in self.members_on_list()}
         # youth leaders
         jls = set(self.jugendleiter.all())
         if len(ps.union(jls)) < 5:
@@ -397,7 +411,7 @@ class Freizeit(CommonModel):
         activities = [a.name for a in self.activity.all()]
         skills = {a: [] for a in activities}
         people = []
-        for memberonlist in self.membersonlist.all():
+        for memberonlist in self.members_on_list():
             m = memberonlist.member
             qualities = []
             for activity, value in m.get_skills().items():
@@ -428,7 +442,7 @@ class Freizeit(CommonModel):
         return (people, sks)
 
     def sjr_application_numbers(self):
-        members = set(map(lambda x: x.member, self.membersonlist.all()))
+        members = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         participants = members - jls
         b27_local = len(
@@ -458,7 +472,7 @@ class Freizeit(CommonModel):
         }
 
     def sjr_application_fields(self):
-        members = set(map(lambda x: x.member, self.membersonlist.all()))
+        members = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         numbers = self.sjr_application_numbers()
         title = self.ljpproposal.title if hasattr(self, "ljpproposal") else self.name
@@ -596,7 +610,7 @@ class Freizeit(CommonModel):
             end_date=self.end,
             tour_type=self.get_tour_type_display(),
             tour_approach=self.get_tour_approach_display(),
-            members=[mol.member for mol in self.membersonlist.all()],
+            members=[mol.member for mol in self.members_on_list()],
             filename_base=f"{self.code}_{self.name}",
             save_only=save_only,
         )
@@ -645,7 +659,7 @@ class Freizeit(CommonModel):
         registered participants and a heads-up that the crisis intervention list
         will be automatically sent on the night of this day.
         """
-        participants = "\n".join([f"- {p.member.name}" for p in self.membersonlist.all()])
+        participants = "\n".join([f"- {p.member.name}" for p in self.members_on_list()])
         if not sending_time:
             sending_time = coming_midnight().strftime("%d.%m.%y %H:%M")
         elif not isinstance(sending_time, str):

@@ -10,7 +10,7 @@ from django.db import models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("members", "0056_echo_password_failures"),
+        ("members", "0057_newmemberonlist_list_index"),
     ]
 
     operations = [

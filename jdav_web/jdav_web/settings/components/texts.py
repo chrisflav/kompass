@@ -188,22 +188,6 @@ UNSUBSCRIBE_CONFIRMATION_TEXT = get_text(
 )
 
 
-NOTIFY_MOST_ACTIVE_TEXT = get_text(
-    "notify_most_active",
-    default="""Hallo {{name}}!
-
-Herzlichen Glückwunsch, du hast im letzten Jahr zu den {{congratulate_max}} aktivsten
-Mitgliedern der JDAV {SEKTION} gehört! Um genau zu sein beträgt dein Aktivitäts Wert
-des letzten Jahres {{score}} Punkte. Das entspricht {{level}} Kletterer:innen. Damit warst du
-im letzten Jahr das {{position}}aktivste Mitglied der JDAV {SEKTION}.
-
-
-Auf ein weiteres aktives Jahr in der JDAV {SEKTION}.
-
-Dein:e Jugendreferent:in""".format(SEKTION=SEKTION),
-)
-
-
 ECHO_TEXT = get_text(
     "echo",
     default="""Hallo {{name}},
@@ -245,21 +229,6 @@ kannst Du unter folgendem Link herunterladen:
 ****************
 
 """.format(REGISTRATION_FORM_DOWNLOAD_LINK=REGISTRATION_FORM_DOWNLOAD_LINK),
-)
-
-
-MAIL_FOOTER = get_text(
-    "mail_footer",
-    default="""
-
-
-****************
-
-Diese Email wurde über die Webseite der JDAV {SEKTION}
-verschickt. Wenn Du in Zukunft keine Emails mehr erhalten möchtest,
-kannst Du hier den Newsletter deabonnieren:
-
-{{link}}""".format(SEKTION=SEKTION),
 )
 
 
