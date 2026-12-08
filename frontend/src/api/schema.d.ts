@@ -7949,6 +7949,123 @@ export interface components {
             /** Sum Days */
             sum_days: number;
         };
+        /**
+         * StatementConfirmOut
+         * @description The statement after a confirm.
+         *
+         *     Under rules that ask for more than one signature a confirm can record a
+         *     signature without paying out: ``confirmed`` is then still false and
+         *     ``message`` says that the signature is in. It is empty after a payout.
+         */
+        StatementConfirmOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Status Display */
+            status_display: string;
+            /** Submitted */
+            submitted: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Is Valid */
+            is_valid: boolean;
+            /** Validity */
+            validity: number;
+            /** Validity Display */
+            validity_display: string;
+            /**
+             * Transaction Issues
+             * @default []
+             */
+            transaction_issues: components["schemas"]["TransactionIssueOut"][];
+            excursion?: components["schemas"]["ExcursionBrief"] | null;
+            created_by?: components["schemas"]["MemberRef"] | null;
+            submitted_by?: components["schemas"]["MemberRef"] | null;
+            confirmed_by?: components["schemas"]["MemberRef"] | null;
+            subsidy_to?: components["schemas"]["MemberRef"] | null;
+            ljp_to?: components["schemas"]["MemberRef"] | null;
+            /**
+             * Allowance To
+             * @default []
+             */
+            allowance_to: components["schemas"]["MemberRef"][];
+            /** Night Cost */
+            night_cost: number;
+            /**
+             * Bills
+             * @default []
+             */
+            bills: components["schemas"]["BillBrief"][];
+            /**
+             * Transfers
+             * @default []
+             */
+            transfers: components["schemas"]["TransferOut"][];
+            /** Total */
+            total: number;
+            /** Total Bills */
+            total_bills: number;
+            /** Total Bills Theoretic */
+            total_bills_theoretic: number;
+            /** Total Bills Not Covered */
+            total_bills_not_covered: number;
+            /** Total Theoretic */
+            total_theoretic: number;
+            /** Total Allowance */
+            total_allowance: number;
+            /** Allowance Per Yl */
+            allowance_per_yl: number;
+            /** Allowances Paid */
+            allowances_paid: number;
+            /** Total Subsidies */
+            total_subsidies: number;
+            /** Subsidies Paid */
+            subsidies_paid: number;
+            /** Total Transportation */
+            total_transportation: number;
+            /** Transportation Per Yl */
+            transportation_per_yl: number;
+            /** Total Nights */
+            total_nights: number;
+            /** Nights Per Yl */
+            nights_per_yl: number;
+            /** Real Night Cost */
+            real_night_cost: number;
+            /** Euro Per Km */
+            euro_per_km: number;
+            /** Total Per Yl */
+            total_per_yl: number;
+            /** Total Staff */
+            total_staff: number;
+            /** Total Staff Paid */
+            total_staff_paid: number;
+            /** Theoretical Total Staff */
+            theoretical_total_staff: number;
+            /** Real Staff Count */
+            real_staff_count: number;
+            /** Total Org Fee */
+            total_org_fee: number;
+            /** Total Org Fee Theoretical */
+            total_org_fee_theoretical: number;
+            /** Paid Ljp Contributions */
+            paid_ljp_contributions: number;
+            /** Short description */
+            short_description: string;
+            /** Explanation */
+            explanation?: string | null;
+            /**
+             * Status
+             * @default 0
+             */
+            status: number;
+            /** Submitted on */
+            submitted_date?: string | null;
+            /** Paid on */
+            confirmed_date?: string | null;
+            /** Message */
+            message?: string | null;
+        };
         /** BillOut */
         BillOut: {
             /** Id */
@@ -14883,7 +15000,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatementOut"];
+                    "application/json": components["schemas"]["StatementConfirmOut"];
                 };
             };
         };

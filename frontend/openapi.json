@@ -5363,7 +5363,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StatementOut"
+                  "$ref": "#/components/schemas/StatementConfirmOut"
                 }
               }
             }
@@ -20227,6 +20227,329 @@
           "sum_days"
         ],
         "title": "OverviewSeminarDay",
+        "type": "object"
+      },
+      "StatementConfirmOut": {
+        "description": "The statement after a confirm.\n\nUnder rules that ask for more than one signature a confirm can record a\nsignature without paying out: ``confirmed`` is then still false and\n``message`` says that the signature is in. It is empty after a payout.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status_display": {
+            "title": "Status Display",
+            "type": "string"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "boolean"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "is_valid": {
+            "title": "Is Valid",
+            "type": "boolean"
+          },
+          "validity": {
+            "title": "Validity",
+            "type": "integer"
+          },
+          "validity_display": {
+            "title": "Validity Display",
+            "type": "string"
+          },
+          "transaction_issues": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TransactionIssueOut"
+            },
+            "title": "Transaction Issues",
+            "type": "array"
+          },
+          "excursion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExcursionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submitted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subsidy_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ljp_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowance_to": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "Allowance To",
+            "type": "array"
+          },
+          "night_cost": {
+            "title": "Night Cost",
+            "type": "number"
+          },
+          "bills": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BillBrief"
+            },
+            "title": "Bills",
+            "type": "array"
+          },
+          "transfers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TransferOut"
+            },
+            "title": "Transfers",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "total_bills": {
+            "title": "Total Bills",
+            "type": "number"
+          },
+          "total_bills_theoretic": {
+            "title": "Total Bills Theoretic",
+            "type": "number"
+          },
+          "total_bills_not_covered": {
+            "title": "Total Bills Not Covered",
+            "type": "number"
+          },
+          "total_theoretic": {
+            "title": "Total Theoretic",
+            "type": "number"
+          },
+          "total_allowance": {
+            "title": "Total Allowance",
+            "type": "number"
+          },
+          "allowance_per_yl": {
+            "title": "Allowance Per Yl",
+            "type": "number"
+          },
+          "allowances_paid": {
+            "title": "Allowances Paid",
+            "type": "integer"
+          },
+          "total_subsidies": {
+            "title": "Total Subsidies",
+            "type": "number"
+          },
+          "subsidies_paid": {
+            "title": "Subsidies Paid",
+            "type": "number"
+          },
+          "total_transportation": {
+            "title": "Total Transportation",
+            "type": "number"
+          },
+          "transportation_per_yl": {
+            "title": "Transportation Per Yl",
+            "type": "number"
+          },
+          "total_nights": {
+            "title": "Total Nights",
+            "type": "number"
+          },
+          "nights_per_yl": {
+            "title": "Nights Per Yl",
+            "type": "number"
+          },
+          "real_night_cost": {
+            "title": "Real Night Cost",
+            "type": "number"
+          },
+          "euro_per_km": {
+            "title": "Euro Per Km",
+            "type": "number"
+          },
+          "total_per_yl": {
+            "title": "Total Per Yl",
+            "type": "number"
+          },
+          "total_staff": {
+            "title": "Total Staff",
+            "type": "number"
+          },
+          "total_staff_paid": {
+            "title": "Total Staff Paid",
+            "type": "number"
+          },
+          "theoretical_total_staff": {
+            "title": "Theoretical Total Staff",
+            "type": "number"
+          },
+          "real_staff_count": {
+            "title": "Real Staff Count",
+            "type": "integer"
+          },
+          "total_org_fee": {
+            "title": "Total Org Fee",
+            "type": "number"
+          },
+          "total_org_fee_theoretical": {
+            "title": "Total Org Fee Theoretical",
+            "type": "number"
+          },
+          "paid_ljp_contributions": {
+            "title": "Paid Ljp Contributions",
+            "type": "number"
+          },
+          "short_description": {
+            "maxLength": 30,
+            "title": "Short description",
+            "type": "string"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "status": {
+            "default": 0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "submitted_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted on"
+          },
+          "confirmed_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid on"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status_display",
+          "submitted",
+          "confirmed",
+          "is_valid",
+          "validity",
+          "validity_display",
+          "night_cost",
+          "total",
+          "total_bills",
+          "total_bills_theoretic",
+          "total_bills_not_covered",
+          "total_theoretic",
+          "total_allowance",
+          "allowance_per_yl",
+          "allowances_paid",
+          "total_subsidies",
+          "subsidies_paid",
+          "total_transportation",
+          "transportation_per_yl",
+          "total_nights",
+          "nights_per_yl",
+          "real_night_cost",
+          "euro_per_km",
+          "total_per_yl",
+          "total_staff",
+          "total_staff_paid",
+          "theoretical_total_staff",
+          "real_staff_count",
+          "total_org_fee",
+          "total_org_fee_theoretical",
+          "paid_ljp_contributions",
+          "short_description"
+        ],
+        "title": "StatementConfirmOut",
         "type": "object"
       },
       "BillOut": {

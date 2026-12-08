@@ -2007,6 +2007,52 @@ describe("review pipeline", () => {
     expect(screen.getByRole("button", { name: "Nur bestätigen" })).toBeEnabled();
   });
 
+  it("says a recorded first signature is recorded and stays on the payout", async () => {
+    let sendQuery: string | null | undefined;
+    server.use(
+      http.post(api("/api/finance/statements/1/confirm"), ({ request }) => {
+        sendQuery = new URL(request.url).searchParams.get("send");
+        return HttpResponse.json({
+          ...statement({ submitted: true, confirmed: false, status: 1 }),
+          message: "Deine Unterschrift auf Seil ist erfasst.",
+        });
+      }),
+    );
+    const { user } = openStage("payout", {}, [TRANSACTION]);
+    await screen.findByText("Mila Nowak");
+    await user.click(screen.getByLabelText(/Ich habe die aufgeführten Überweisungen ausgeführt/));
+    await user.click(screen.getByRole("button", { name: "Nur bestätigen" }));
+
+    expect(await screen.findByText("Deine Unterschrift auf Seil ist erfasst.")).toBeInTheDocument();
+    expect(sendQuery).toBe(null);
+    expect(screen.queryByText("Abrechnung bestätigt.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nur bestätigen" })).toBeInTheDocument();
+  });
+
+  it("says the signature is recorded when confirm-and-send does not pay out yet", async () => {
+    let sendQuery: string | null = null;
+    server.use(
+      http.post(api("/api/finance/statements/1/confirm"), ({ request }) => {
+        sendQuery = new URL(request.url).searchParams.get("send");
+        return HttpResponse.json(statement({ submitted: true, confirmed: false, status: 1 }));
+      }),
+    );
+    const { user } = openStage("payout", {}, [TRANSACTION]);
+    await screen.findByText("Mila Nowak");
+    await user.click(screen.getByLabelText(/Ich habe die aufgeführten Überweisungen ausgeführt/));
+    await user.click(screen.getByRole("button", { name: "Bestätigen & Beleg senden" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Bestätigen & senden" }));
+
+    // Without a ``message`` from the server the SPA says it in its own words.
+    expect(await screen.findByText("Deine Unterschrift ist erfasst.")).toBeInTheDocument();
+    expect(sendQuery).toBe("true");
+    expect(
+      screen.queryByText("Abrechnung bestätigt und Beleg versendet."),
+    ).not.toBeInTheDocument();
+  });
+
   it("reports a refused confirmation", async () => {
     server.use(
       http.post(api("/api/finance/statements/1/confirm"), () =>
