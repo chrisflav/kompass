@@ -45,11 +45,12 @@ sees only themselves; a user with `list_global_member` / `view_group` sees more.
 
 When the backend API changes, re-export the schema and regenerate types. Run
 the export from the host using the project venv (it can see `frontend/`, which
-is not mounted into the dev container):
+is not mounted into the dev container). It loads the test configuration: without
+one, debug mode is off and Kompass refuses the default secret key.
 
 ```bash
 # from repo root: dump the schema to frontend/openapi.json
-cd jdav_web && ../.venv/bin/python export_openapi.py
+cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config ../.venv/bin/python export_openapi.py
 # then regenerate the typed client
 cd ../frontend && npm run gen:api
 ```
