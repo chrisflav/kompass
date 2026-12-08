@@ -15,6 +15,14 @@ These routes reproduce that surface precisely:
 * ``GET /statements/{id}/transactions`` lists a statement's transactions for the
   inline display, authorized through the parent statement's object-level view
   permission (the inline lives inside the statement change view).
+* ``POST /statements/{id}/transactions`` adds a transaction and
+  ``DELETE /statements/{id}/transactions`` / ``DELETE /transactions/{id}``
+  delete them — the inline's add row and delete checkboxes. Saving the inline
+  needs the statement change view, i.e. ``change_obj_statement`` (on a
+  submitted statement only ``change_global_statement`` grants it, and
+  ``StatementAdmin`` refuses changes to a confirmed one), plus Django's
+  ``add_transaction``/``delete_transaction`` inline permission.
+  Deleting the generated transactions is how the admin regenerates them.
 * ``PATCH /transactions/{id}`` edits the four inline fields, gated on the same
   ``process_statementsubmitted`` global permission AND guarded so it only
   succeeds while the parent statement is submitted-and-not-confirmed —
@@ -27,9 +35,16 @@ paths do not collide with that router's operations.
 """
 
 from contrib.api.perms import authorize
+from contrib.api.perms import partial_clean
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext_lazy as _
+from finance.models import Ledger
 from finance.models import Statement
+from finance.models import Transaction
+from members.models import Member
 from ninja import Router
+from ninja import Schema
 
 from .schemas import TransactionOut
 from .schemas import transactions
@@ -54,3 +69,60 @@ def list_statement_transactions(request, statement_id: int):
     statement = get_object_or_404(Statement, pk=statement_id)
     authorize(request, "finance.view_obj_statement", statement)
     return transactions().filter(statement=statement).order_by("id")
+
+
+def authorize_transaction_inline(request, statement, perm):
+    """Reproduce what saving ``TransactionOnSubmittedStatementInline`` needs.
+
+    ``perm`` is the inline's Django permission (``finance.add_transaction`` or
+    ``finance.delete_transaction``). The inline is saved through the statement
+    change view, so the statement's ``change_obj`` is needed too; the inline is
+    only shown on a submitted statement and a confirmed one cannot be changed.
+    """
+    authorize(request, perm)
+    authorize(request, "finance.change_obj_statement", statement)
+    if not statement.submitted or statement.confirmed:
+        raise ValidationError(
+            _("Transactions can only be edited on submitted, unconfirmed statements.")
+        )
+
+
+class TransactionCreate(Schema):
+    """The inline's add row: amount, member, reference and ledger, all required."""
+
+    amount: float
+    reference: str
+    member_id: int
+    ledger_id: int
+
+
+@router.post("/statements/{statement_id}/transactions", response=TransactionOut)
+def create_statement_transaction(request, statement_id: int, payload: TransactionCreate):
+    """Add a transaction to a submitted, unconfirmed statement."""
+    statement = get_object_or_404(Statement, pk=statement_id)
+    authorize_transaction_inline(request, statement, "finance.add_transaction")
+    new = Transaction(
+        statement=statement,
+        amount=payload.amount,
+        reference=payload.reference,
+        member=get_object_or_404(Member, pk=payload.member_id),
+        ledger=get_object_or_404(Ledger, pk=payload.ledger_id),
+    )
+    # Like the inline's form: only its fields are validated (``confirmed_date``
+    # is blank=False but filled in on confirmation only).
+    partial_clean(new, ["amount", "reference", "member", "ledger", "statement"])
+    new.save()
+    return transactions().get(pk=new.pk)
+
+
+@router.delete("/statements/{statement_id}/transactions", response={204: None})
+def delete_statement_transactions(request, statement_id: int):
+    """Delete all transactions of a submitted, unconfirmed statement.
+
+    Ticking every delete box of the inline: afterwards the transactions can be
+    generated again.
+    """
+    statement = get_object_or_404(Statement, pk=statement_id)
+    authorize_transaction_inline(request, statement, "finance.delete_transaction")
+    statement.transaction_set.all().delete()
+    return 204, None

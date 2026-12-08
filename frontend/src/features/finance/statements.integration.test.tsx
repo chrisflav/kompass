@@ -1457,8 +1457,9 @@ describe("review pipeline", () => {
     stage: string,
     overrides: Record<string, unknown> = {},
     transactions: unknown[] = [],
+    permissions: string[] = ["finance.process_statementsubmitted"],
   ) {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ permissions });
     detailReturns({ ...SUBMITTED, ...overrides });
     server.use(
       http.get(api("/api/finance/statements/1/transactions"), () =>
@@ -1748,6 +1749,157 @@ describe("review pipeline", () => {
   it("says the books agree when there are no differences", async () => {
     openStage("bookings", {}, [TRANSACTION]);
     expect(await screen.findByText("Die Buchungen decken die Ausgaben genau.")).toBeInTheDocument();
+  });
+
+  /* --- adding and deleting bookings -------------------------------------- */
+
+  const CHANGERS = [
+    "finance.process_statementsubmitted",
+    "finance.change_global_statement",
+    "finance.add_transaction",
+    "finance.delete_transaction",
+  ];
+
+  it("offers adding and deleting only with the admin's permissions", async () => {
+    openStage("bookings", {}, [TRANSACTION], [
+      "finance.process_statementsubmitted",
+      "finance.add_transaction",
+      "finance.delete_transaction",
+    ]);
+    await screen.findByText("Fahrtkosten");
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Alle löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Buchung hinzufügen" })).not.toBeInTheDocument();
+  });
+
+  it("deletes one booking after asking", async () => {
+    let deleted = 0;
+    server.use(
+      http.delete(api("/api/finance/transactions/20"), () => {
+        deleted += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    expect(deleted).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("42,50 € an Mila Nowak wird gelöscht.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Löschen" }));
+    expect(await screen.findByText("Buchung gelöscht.")).toBeInTheDocument();
+    expect(deleted).toBe(1);
+  });
+
+  it("deletes all bookings so they can be generated again", async () => {
+    let remaining: unknown[] = [TRANSACTION];
+    let generated = false;
+    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    server.use(
+      http.get(api("/api/finance/statements/1/transactions"), () => HttpResponse.json(remaining)),
+      http.delete(api("/api/finance/statements/1/transactions"), () => {
+        remaining = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(api("/api/finance/statements/1/generate-transactions"), () => {
+        generated = true;
+        remaining = [TRANSACTION];
+        return HttpResponse.json(statement(SUBMITTED));
+      }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Alle löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    expect(remaining).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Alle löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Alle löschen" }),
+    );
+    expect(await screen.findByText("Buchungen gelöscht.")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Buchungen erzeugen" }));
+    await waitFor(() => expect(generated).toBe(true));
+    expect(await screen.findByText("Fahrtkosten")).toBeInTheDocument();
+  });
+
+  it("reports a refused delete", async () => {
+    server.use(
+      http.delete(api("/api/finance/statements/1/transactions"), () =>
+        HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 422 }),
+      ),
+    );
+    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    await user.click(await screen.findByRole("button", { name: "Alle löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Alle löschen" }),
+    );
+    expect(await screen.findByText("Nicht erlaubt.")).toBeInTheDocument();
+  });
+
+  it("adds a booking, showing the reference's length and refused fields", async () => {
+    let attempt = 0;
+    let posted: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/finance/statements/1/transactions"), async ({ request }) => {
+        attempt += 1;
+        if (attempt === 1) return djangoValidation({ reference: ["Zu kurz."] });
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(TRANSACTION);
+      }),
+    );
+    const { user } = openStage("bookings", {}, [], CHANGERS);
+
+    await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const anlegen = dialog.getByRole("button", { name: "Anlegen" });
+    expect(anlegen).toBeDisabled();
+
+    const [memberTrigger, ledgerTrigger] = document.querySelectorAll(
+      "[role=dialog] .ss-trigger",
+    ) as unknown as HTMLElement[];
+    await user.click(memberTrigger);
+    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(ledgerTrigger);
+    await user.click(dropdown().getByRole("button", { name: "Sektionskonto" }));
+
+    const reference = dialog.getByLabelText(/^Verwendungszweck/);
+    fireEvent.change(reference, { target: { value: "x".repeat(141) } });
+    expect(dialog.getByText("141/140")).toHaveClass("field-error");
+    await user.clear(reference);
+    await user.type(reference, "Fahrtkosten");
+    expect(dialog.getByText("11/140")).toHaveClass("field-hint");
+    await user.type(dialog.getByLabelText("Betrag"), "12.5");
+
+    await user.click(anlegen);
+    expect(await dialog.findByText("Zu kurz.", { selector: ".field-error" })).toBeInTheDocument();
+
+    await user.click(anlegen);
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted).toEqual({ amount: 12.5, reference: "Fahrtkosten", member_id: 9, ledger_id: 2 });
+    expect(await screen.findByText("Buchung angelegt.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("adds a booking next to existing ones and can be abandoned", async () => {
+    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("counts the reference while editing a booking", async () => {
+    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByText("11/140")).toBeInTheDocument();
   });
 
   /* --- stage 3: paying ---------------------------------------------------- */
