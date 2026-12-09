@@ -103,10 +103,12 @@ def set_actor(entry, actor):
 class Scope:
     """The entries of one request, task run or command run."""
 
-    def __init__(self, request=None, actor=None):
+    def __init__(self, request=None, actor=None, origin=None):
         self.request = request
         self.actor = actor
-        self.request_id = uuid.uuid4().hex
+        # A task started from a request: who started it, and that request's id.
+        self.started_by = origin
+        self.request_id = origin["request_id"] if origin else uuid.uuid4().hex
         self.entries = []
         self.closed = False
         self.ip = None
@@ -139,6 +141,23 @@ class Scope:
         self.flush()
         self.closed = True
 
+    def origin(self):
+        """Who acts in this scope, for a task started from it, or ``None``."""
+        if self.started_by:
+            return self.started_by
+        actor = self.actor if self.request is None else _resolved_user(self.request)
+        if actor is None:
+            return None
+        from .models import AuditEntry
+
+        entry = AuditEntry()
+        set_actor(entry, actor)
+        return {
+            "actor_id": entry.actor_id,
+            "actor_label": entry.actor_label,
+            "request_id": self.request_id,
+        }
+
     def _complete(self, entries):
         """Fill in what the scope knows: who, from where, which request."""
         actor = self.actor
@@ -146,8 +165,14 @@ class Scope:
         if self.request is not None:
             actor = _resolved_user(self.request)
             client = client_of(self.request, actor)
+        elif self.started_by:
+            # The task acts for whoever started it; it is the client.
+            client = str(self.actor)[:100]
         for entry in entries:
-            if not entry.actor_label and actor is not None:
+            if not entry.actor_label and self.started_by:
+                entry.actor_id = self.started_by["actor_id"]
+                entry.actor_label = self.started_by["actor_label"]
+            elif not entry.actor_label and actor is not None:
                 set_actor(entry, actor)
             entry.client = entry.client or client
             entry.ip = entry.ip or self.ip
@@ -162,9 +187,9 @@ def current():
 
 
 @contextlib.contextmanager
-def scope(request=None, actor=None):
+def scope(request=None, actor=None, origin=None):
     """Collect the entries recorded inside the block and write them at its end."""
-    new = Scope(request=request, actor=actor)
+    new = Scope(request=request, actor=actor, origin=origin)
     token = _scope.set(new)
     try:
         yield new

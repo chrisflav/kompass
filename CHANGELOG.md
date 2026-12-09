@@ -311,12 +311,15 @@ work. Numbers in parentheses are pull requests on
 
 - **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
   create, update and delete of every model is recorded with who made it, when, from which address
-  and through which client, with the changed fields (secrets as `***`), whether it came through the
-  API, the remaining Django pages, a Celery task or a management command. Domain events are
-  recorded too: echo requested, answered and failed, registrations, invitations, waiting list,
-  sign-ins and failed sign-ins, password resets, second factors, access tokens, group and
-  permission changes, messages sent, delivery suspended and reactivated, statements submitted,
-  signed, paid out, rejected and reopened. A request writes its entries with one insert at its
+  and through which client, which object, and the *names* of the fields that changed, whether it
+  came through the API, the remaining Django pages, a Celery task (attributed to the user whose
+  request started it) or a management command. **No field values are stored**, old or new, so the
+  trail holds no personal or health data beyond who touched which fields of which record.
+  `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
+  password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
+  group and permission changes, messages sent, delivery suspended and reactivated, statements
+  submitted, signed, paid out, rejected and reopened. A request writes its entries with one insert at its
   end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
   the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
   the development docs.

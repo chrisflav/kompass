@@ -29,8 +29,3 @@ AUDIT_EXCLUDED_MODELS = [
     "oauth2_provider.idtoken",
     "mailer.deliveryattempt",
 ] + list(get_var("audit", "excluded_models", default=[]))
-
-# Fields stored as `***` (only that they changed): these names, and any name
-# ending in one of the suffixes.
-AUDIT_REDACTED_FIELDS = {"key", "iban"} | set(get_var("audit", "redacted_fields", default=[]))
-AUDIT_REDACTED_SUFFIXES = ("password", "secret", "token", "_key", "_hash")

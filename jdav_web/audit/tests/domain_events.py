@@ -143,7 +143,8 @@ class WaitingListEventTestCase(AuditTestMixin, TestCase):
         with self.recorded() as entries:
             confirm_mail_by_key("c" * 32)
         entry = self.assertEvent(entries, "member.email_confirmed", self.waiter)
-        self.assertEqual(entry.data, {"email": settings.TEST_MAIL})
+        # Not the address: only that it was confirmed.
+        self.assertEqual(entry.data, {})
 
     def test_waiting(self):
         with self.recorded() as entries:

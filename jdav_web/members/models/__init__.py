@@ -188,5 +188,5 @@ def confirm_mail_by_key(key):
         return None
     person = matches[0]
     email = person.confirm_mail(key)
-    audit.event("member.email_confirmed", obj=person, email=email)
+    audit.event("member.email_confirmed", obj=person)
     return person, email
