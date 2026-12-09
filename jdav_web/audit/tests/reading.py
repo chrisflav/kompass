@@ -144,18 +144,16 @@ class RedactedPathTestCase(TestCase):
         self.assertEqual(scope.path, "")
 
     def test_a_stored_path_has_no_key(self):
-        from audit.middleware import AuditMiddleware
-        from django.urls import resolve as resolve_path
+        import audit
+        from audit import context
 
-        def view(request):
-            request.resolver_match = resolve_path("/api/members/7")
-            request.resolver_match.kwargs["echo_key"] = "7"
-            import audit
-
+        request = RequestFactory().get("/api/members/7")
+        request.resolver_match = resolve("/api/members/7")
+        request.resolver_match.kwargs["echo_key"] = "7"
+        # Not through a response's close(): that sends request_finished, which
+        # closes the test's database connection on MySQL.
+        with context.scope(request=request):
             audit.event("auth.logout", transactional=False)
-            return HttpResponse()
-
-        AuditMiddleware(view)(RequestFactory().get("/api/members/7")).close()
         self.assertEqual(AuditEntry.objects.get().path, "GET /api/members/***")
 
 
