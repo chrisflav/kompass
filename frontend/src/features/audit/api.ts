@@ -33,8 +33,10 @@ export function actionLabel(actions: AuditAction[] | undefined, name: string): s
  * A page of the audit trail, grown by "Ältere laden" clicks: `queryKey`
  * identifies the first page (the active filters, or the object a "Verlauf" tab
  * belongs to) and `fetchPage` asks the server for one page of it: the newest,
- * or (`beforeId`) the one older than the oldest entry shown, so that paging
- * stays one indexed query however far back it goes.
+ * or (`beforeId`) the one after the server's `next_before_id`, so that paging
+ * stays one indexed query however far back it goes. The cursor is the server's
+ * (the last entry it looked at), not the oldest entry shown: a "Verlauf" leaves
+ * out entries the viewer may not see, and a page of those alone shows nothing.
  *
  * Only the first page goes through TanStack Query's cache, so switching filters
  * away and back shows the previous answer at once; the pages "Ältere laden"
@@ -51,6 +53,7 @@ export function useAuditLog(
   });
   const [older, setOlder] = useState<AuditEntry[]>([]);
   const [olderMore, setOlderMore] = useState<boolean | null>(null);
+  const [olderCursor, setOlderCursor] = useState<number | null | undefined>(undefined);
 
   // A new query key (different filters, a different object) starts over: the
   // extra pages belong to the previous key and must not linger under the new
@@ -63,14 +66,16 @@ export function useAuditLog(
     seenKey.current = keyStr;
     setOlder([]);
     setOlderMore(null);
+    setOlderCursor(undefined);
   }
 
   const items = [...(first.data?.items ?? []), ...older];
-  const oldestId = items.length ? items[items.length - 1].id : undefined;
-  const loadMore = useApiMutation(() => fetchPage(oldestId, AUDIT_PAGE_SIZE), {
+  const cursor = olderCursor === undefined ? first.data?.next_before_id : olderCursor;
+  const loadMore = useApiMutation(() => fetchPage(cursor ?? undefined, AUDIT_PAGE_SIZE), {
     onSuccess: (page) => {
       setOlder((prev) => [...prev, ...page.items]);
       setOlderMore(page.more);
+      setOlderCursor(page.next_before_id ?? null);
     },
   });
 

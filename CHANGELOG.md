@@ -334,7 +334,8 @@ work. Numbers in parentheses are pull requests on
   them: who changed which fields (by their German labels) and when, and the object's events, but
   not the names of fields they may not see on the object's page, nor addresses, paths or request
   ids. The Django admin's history is imported into the trail by a migration (proxy models under
-  their concrete model, once).
+  their concrete model, once), reduced to who, when, which object and the names of the changed
+  fields, without the admin's descriptions of objects.
 =======
   ids it returned (member ids for participant, attendee and youth-leader lists; its count above
   `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET

@@ -61,8 +61,11 @@ class AuditEntryOut(Schema):
 
 class AuditPage(Schema):
     items: list[AuditEntryOut]
-    #: Whether there are older entries (``before_id`` the last item's id).
+    #: Whether there are older entries.
     more: bool
+    #: The ``before_id`` of the next page: the last entry this page looked at,
+    #: which is older than the last one shown where entries were left out.
+    next_before_id: int | None = None
 
 
 class ActionOut(Schema):
@@ -118,18 +121,38 @@ def _changed_fields(entry):
     return [n for n in names if isinstance(n, str)]
 
 
+#: The keys of an entry's details a viewer who is no auditor sees: which fields
+#: changed, of which related rows, how many. Anything else (an event's own
+#: details, a key added later) stays with the auditors.
+HISTORY_KEYS = {
+    "fields",
+    "relations",
+    "inlines",
+    "rows",
+    "proxy",
+    "field",
+    "added",
+    "removed",
+    "reason",
+    "count",
+}
+
+
 def _hide_fields(entry, hidden):
     """Leave out the names of ``hidden`` fields; ``False`` if nothing is left to show."""
     data = entry.data if isinstance(entry.data, dict) else {}
+    data = {key: value for key, value in data.items() if key in HISTORY_KEYS}
+    entry.data = data
     if not hidden or not _changed_fields(entry):
         return True
-    data = dict(data)
     if "fields" in data:
         data["fields"] = [f for f in data["fields"] if f not in hidden]
         if not data["fields"]:
             return False
     relation = data.get("relations")
     if isinstance(relation, dict) and relation.get("field") in hidden:
+        return False
+    if data.get("field") in hidden:
         return False
     entry.data = data
     return True
@@ -146,6 +169,9 @@ def _page(queryset, filters, user=None):
         offset = max(0, min(filters.offset, MAX_OFFSET))
     rows = list(queryset.order_by("-id")[offset : offset + limit + 1])
     items = rows[:limit]
+    # Filtering below may leave a page short, or empty: the next page starts
+    # after the last entry looked at, not after the last one shown.
+    next_before_id = items[-1].id if len(rows) > limit else None
     if user is not None:
         hidden = {}
         shown = []
@@ -160,7 +186,7 @@ def _page(queryset, filters, user=None):
         items = shown
     for entry in items:
         entry.field_labels = _labels(entry.model, _changed_fields(entry))
-    return {"items": items, "more": len(rows) > limit}
+    return {"items": items, "more": len(rows) > limit, "next_before_id": next_before_id}
 
 
 def _filtered(filters):

@@ -59,8 +59,8 @@ describe("Protokoll — list and paging", () => {
         requests.push(params);
         return HttpResponse.json(
           !params.get("before_id")
-            ? { items: [entry(1)], more: true }
-            : { items: [entry(2, { object_repr: "Mila Nowak" })], more: false },
+            ? { items: [entry(1)], more: true, next_before_id: 1 }
+            : { items: [entry(2, { object_repr: "Mila Nowak" })], more: false, next_before_id: null },
         );
       }),
     );
@@ -74,7 +74,7 @@ describe("Protokoll — list and paging", () => {
     const loadMore = screen.getByRole("button", { name: "Ältere laden" });
     await user.click(loadMore);
     expect(await screen.findByText(/Mila Nowak/)).toBeInTheDocument();
-    // The second request picks up older than the oldest entry shown (keyset paging).
+    // The second request picks up at the server's cursor (keyset paging).
     expect(requests[1].get("before_id")).toBe("1");
     // Nothing more after the second page: the button goes away.
     expect(screen.queryByRole("button", { name: "Ältere laden" })).not.toBeInTheDocument();

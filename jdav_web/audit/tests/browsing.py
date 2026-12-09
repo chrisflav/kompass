@@ -1,4 +1,5 @@
 import datetime
+import json
 from importlib import import_module
 
 from audit.models import AuditEntry
@@ -126,6 +127,31 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
         items = {i["id"] for i in self.get(url, self.editor).json()["items"]}
         self.assertNotIn(relation.pk, items)
 
+    def test_only_known_keys_reach_a_viewer_who_is_no_auditor(self):
+        key = {"model": "members.member", "object_id": str(self.member.pk)}
+        url = f"/api/audit/history/members.member/{self.member.pk}"
+        made = entry(
+            data={"fields": ["email"], "message": "has_key geändert", "has_key": True}, **key
+        )
+        (item,) = self.get(url, self.editor).json()["items"]
+        self.assertEqual(item["data"], {"fields": ["email"]})
+        (item,) = self.get(url, self.auditor).json()["items"]
+        self.assertEqual(item["id"], made.pk)
+        self.assertEqual(item["data"]["message"], "has_key geändert")
+
+    def test_a_page_of_hidden_entries_does_not_stop_paging(self):
+        key = {"model": "members.member", "object_id": str(self.member.pk)}
+        url = f"/api/audit/history/members.member/{self.member.pk}"
+        oldest = entry(data={"fields": ["email"]}, **key)
+        hidden = [entry(data={"fields": ["has_key"]}, **key) for _ in range(2)]
+        page = self.get(url, self.editor, limit=2).json()
+        # Nothing to show, but the next page starts past what was looked at.
+        self.assertEqual(page["items"], [])
+        self.assertEqual((page["more"], page["next_before_id"]), (True, hidden[0].pk))
+        page = self.get(url, self.editor, limit=2, before_id=page["next_before_id"]).json()
+        self.assertEqual([i["id"] for i in page["items"]], [oldest.pk])
+        self.assertEqual((page["more"], page["next_before_id"]), (False, None))
+
     def test_hidden_fields_of_excursions_and_transactions(self):
         from audit.api import _hide_fields
         from contrib.api.field_permissions import hidden_fields
@@ -156,7 +182,9 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
                 self.assertFalse(_hide_fields(only, hidden_fields(self.editor, model)))
                 self.assertTrue(_hide_fields(only, hidden_fields(approver, model)))
         event = AuditEntry(model="members.freizeit", data={"field": "approved"})
-        self.assertTrue(_hide_fields(event, {"approved"}))
+        # An m2m event naming a hidden field is left out like a change of it.
+        self.assertFalse(_hide_fields(event, {"approved"}))
+        self.assertTrue(_hide_fields(event, {"iban"}))
         odd = AuditEntry(model="members.freizeit", data=[1])
         self.assertTrue(_hide_fields(odd, {"approved"}))
 
@@ -175,6 +203,7 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
         url = f"/api/audit/history/members.member/{self.member.pk}"
         page = self.get(url, self.auditor, limit=2).json()
         self.assertEqual([i["id"] for i in page["items"]], [made[4].pk, made[3].pk])
+        self.assertEqual(page["next_before_id"], made[3].pk)
         page = self.get(url, self.auditor, limit=2, before_id=made[3].pk).json()
         self.assertEqual([i["id"] for i in page["items"]], [made[2].pk, made[1].pk])
         self.assertTrue(page["more"])
@@ -256,7 +285,38 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
         self.assertTrue(AuditEntry.objects.filter(pk=target.pk).exists())
 
 
+def admin_message():
+    """A ``change_message`` as the German admin logged it: field labels, and
+    inline objects by their model's name and their own description."""
+    from members.models import EmergencyContact
+
+    with translation.override("de"):
+        prename = str(Member._meta.get_field("prename").verbose_name).capitalize()
+        contact = str(EmergencyContact._meta.verbose_name)
+    return json.dumps(
+        [
+            {"changed": {"fields": [prename, "Email", "Ein Formularfeld"]}},
+            {"added": {"name": contact, "object": "Hans Müller"}},
+            {"deleted": {"name": contact, "object": "Erika Muster"}},
+            {"changed": {"name": contact, "object": "Hans Müller", "fields": ["Phone number"]}},
+            {"added": {"name": "Unbekanntes Ding", "object": "Hans"}},
+            {"changed": "kaputt"},
+            "kaputt",
+        ]
+    )
+
+
 class ImportAdminLogTestCase(TestCase):
+    def test_messages_are_reduced(self):
+        migration = import_module("audit.migrations.0004_import_admin_log")
+        fields = migration.field_names("members.member")
+        related = migration.related_models("members.member")
+        # Not JSON, or not the admin's list: a text of its own, not kept.
+        self.assertEqual(migration.reduced("Changed Hans Müller.", fields, related), {})
+        self.assertEqual(migration.reduced('{"a": 1}', fields, related), {})
+        self.assertEqual(migration.field_names("gone.old"), {})
+        self.assertEqual(migration.related_models("gone.old"), {})
+
     def test_forwards_and_back(self):
         migration = import_module("audit.migrations.0004_import_admin_log")
         user = User.objects.create_user("altadmin", password="x")
@@ -274,7 +334,7 @@ class ImportAdminLogTestCase(TestCase):
             object_id="5",
             object_repr="Hans",
             action_flag=CHANGE,
-            change_message='[{"changed": {"fields": ["Name"]}}]',
+            change_message=admin_message(),
         )
         # A proxy's entry joins its concrete model's history; a model gone keeps its name.
         LogEntry.objects.create(
@@ -305,7 +365,22 @@ class ImportAdminLogTestCase(TestCase):
         )
         self.assertEqual((imported[0].model, imported[0].object_id), ("members.member", "5"))
         self.assertEqual((imported[1].actor_id, imported[1].actor_label), (user.pk, "altadmin"))
-        self.assertEqual(imported[1].data, {"message": '[{"changed": {"fields": ["Name"]}}]'})
+        # Field names and inline models only: no labels, names or descriptions.
+        self.assertEqual(
+            imported[1].data,
+            {
+                "fields": ["prename", "email"],
+                "inlines": [
+                    {"action": "added", "model": "members.emergencycontact"},
+                    {"action": "deleted", "model": "members.emergencycontact"},
+                    {"action": "changed", "model": "members.emergencycontact"},
+                ],
+            },
+        )
+        for imported_entry in imported:
+            self.assertEqual(imported_entry.object_repr, "")
+            for value in ("Hans", "Erika", "Müller", "Notfall", "Formularfeld"):
+                self.assertNotIn(value, str(imported_entry.data))
         migration.remove_imported(apps, None)
         self.assertFalse(AuditEntry.objects.filter(client="admin").exists())
 

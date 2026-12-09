@@ -303,7 +303,10 @@ describe("member detail", () => {
         const before = new URL(request.url).searchParams.get("before_id");
         asked.push(before);
         return HttpResponse.json(
-          before ? { items: [item(5)], more: false } : { items: [item(9)], more: true },
+          before
+            ? { items: [item(5)], more: false, next_before_id: null }
+            : // The server looked past entry 9 (at ones the viewer may not see).
+              { items: [item(9)], more: true, next_before_id: 7 },
         );
       }),
     );
@@ -312,7 +315,8 @@ describe("member detail", () => {
     await user.click(screen.getByRole("tab", { name: "Verlauf" }));
     await user.click(await screen.findByRole("button", { name: "Ältere laden" }));
     expect(await screen.findByText(/Eintrag 5/)).toBeInTheDocument();
-    expect(asked).toEqual([null, "9"]);
+    // The next page starts at the server's cursor, not at the oldest entry shown.
+    expect(asked).toEqual([null, "7"]);
     expect(screen.queryByRole("button", { name: "Ältere laden" })).not.toBeInTheDocument();
   });
 

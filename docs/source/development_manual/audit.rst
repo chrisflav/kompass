@@ -182,7 +182,9 @@ Reading the trail
 The API is read-only (``audit/api.py``): ``GET /api/audit/entries`` (filters ``model``,
 ``object_id``, ``actor``, ``action``, ``kind``, ``request_id``, ``since``, ``until``; newest
 first, ``limit`` with a ``more`` flag rather than a count, which would scan the table; the next
-page is ``before_id`` the oldest id shown, keyset paging that stays one indexed query however far
+page is ``before_id`` the page's ``next_before_id``, the last entry the server looked at (a
+*Verlauf* leaves out entries the viewer may not see, so a page can show fewer, or none, and
+paging still moves on), keyset paging that stays one indexed query however far
 back; ``offset`` works for the first ``MAX_OFFSET`` (1000) entries only) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
 
 ``GET /api/audit/history/{model}/{object_id}`` is an object's *Verlauf*, a tab on the pages of
@@ -202,15 +204,24 @@ in ``audit/permissions.py`` alone, so that the coming permission model can map i
   ``members.may_change_organizationals``; an excursion's ``approved`` and
   ``approval_comments`` ``members.view_approval_excursion``; a transaction's ``code`` and
   ``iban`` ``finance.process_statementsubmitted``). An entry that changed only such fields is
-  left out.
+  left out. Of an entry's details they get the known keys only (``HISTORY_KEYS``: ``fields``,
+  ``relations``, ``inlines``, ``rows``, ``proxy``, ``field``, ``added``, ``removed``,
+  ``reason``, ``count``); anything else stays with the auditors.
 
 The detail objects carry a ``view_history`` flag (``permissions.view_history``), computed by
 the endpoint's own ``may_view_history``; the SPA shows the *Verlauf* tab by it. An entry's
 ``field_labels`` give the changed fields' ``verbose_name`` in the request's language.
 
 The Django admin's own history (``django_admin_log``) is imported by the migration
-``audit.0004_import_admin_log``, as ``write`` entries with the client ``admin`` and the admin's
-message, so an object's history reaches back before the trail and survives the admin's removal.
+``audit.0005_import_admin_log``, as ``write`` entries with the client ``admin``, so an object's
+history reaches back before the trail and survives the admin's removal. They keep what any entry
+keeps, nothing more: the admin's ``change_message`` (``[{"changed": {"fields": ["E-Mail"]}},
+{"added": {"name": "Notfallkontakt", "object": "Hans Müller"}}]``) is reduced to the names of the
+changed fields (``{"fields": ["email"]}``: the admin logged the fields' labels, which are mapped
+back to the model's fields in German and English; a label that names no field is dropped) and,
+for inline objects added, changed or deleted, their model only (``{"inlines": [{"action":
+"added", "model": "members.emergencycontact"}]}``). Neither the admin's ``object_repr`` nor an
+inline object's description nor a message that is no such JSON is kept.
 
 Privacy
 =======
