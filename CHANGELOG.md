@@ -320,6 +320,10 @@ work. Numbers in parentheses are pull requests on
   end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
   the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
   the development docs.
+- **Reads are in the audit trail too.** Every API read records who saw which object, a list the
+  ids it returned (or its count, above `[audit] max_list_ids`), a document or export download its
+  file name, and serving a protected uploaded file the object it belongs to. Reads are kept for
+  `[audit] read_retention_days` (90). The trail is written after the response is sent.
 
 ### Fixes
 

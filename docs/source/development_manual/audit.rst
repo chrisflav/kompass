@@ -38,6 +38,20 @@ Changes (``write``)
     the mail forwarding (``mailer.DeliveryAttempt``, a log of its own). A change of
     ``last_login`` alone is not recorded either, as the sign-in event says the same.
 
+Reads (``read``)
+    Every successful ``GET`` of the API (``audit/reads.py``): a route answering one object records
+    a ``read`` of it; a route answering a list records a ``list`` with the ids of the rows it
+    returned, read off the rows the answer was built from (no query, nothing per row but taking
+    its id), and the query string (the filter). A list of more than ``[audit] max_list_ids``
+    (1000) rows records its count instead of the ids. Anything else (a figure, a summary)
+    records a ``read`` of the route, with the object its path names (``/members/{member_id}``
+    reads that member). A route answering a file (a document, a PDF, an Excel export) records the
+    event ``export.downloaded`` with the file name. A protected uploaded file served under
+    ``/media/`` (a registration form, a receipt, a certificate, an attachment) records a
+    ``media`` read with the object it belongs to. The public website's routes
+    (``/api/startpage/public/``) are not recorded: they answer every visitor alike. Downloads
+    from the Django admin are not recorded either; it is about to be removed.
+
 Events (``event``)
     Things that happen beyond a plain change, each recorded where it happens. The registry is
     ``audit/events.py``:
@@ -68,9 +82,11 @@ Events (``event``)
 How it is written
 =================
 
-Entries are collected in memory while a request runs and written with **one bulk insert** when
+Entries are collected in memory while a request runs and written with **one bulk insert** once
 it is answered (``audit.middleware.AuditMiddleware``), so a request costs one ``INSERT`` however
-many rows it touched, and a request that recorded nothing costs none. A Celery task run and a
+many rows it touched or read, and a request that recorded nothing costs none. The insert runs
+when the response is closed, which the WSGI server does after sending it: the client does not
+wait for it. A Celery task run and a
 management command run are scopes of their own (a long command writes every 1000 entries).
 Outside any scope, in a shell, an entry is written at once.
 

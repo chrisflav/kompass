@@ -8,5 +8,7 @@ class AuditConfig(AppConfig):
 
     def ready(self):
         from . import capture
+        from . import reads
 
         capture.install()
+        reads.install()
