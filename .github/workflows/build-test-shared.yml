@@ -126,11 +126,15 @@ jobs:
             echo "version=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build application image
+      # The suite runs in the `test` stage: the production image plus
+      # `coverage`. The image that is published is the `production` stage,
+      # built in the next step from the same layers, without it.
+      - name: Build test image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/production/Dockerfile
+          target: test
           load: true
           tags: kompass:test
           # The layer cache lives in GHCR, under the `buildcache` tag, not in
@@ -148,6 +152,63 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
             KOMPASS_VERSION=${{ steps.version.outputs.version }}
             KOMPASS_BUILD_SHA=${{ inputs.ref }}
+
+      # Every layer but the last comes from the build above, so this costs
+      # seconds. Built for every run, so a pull request learns whether the
+      # published image builds.
+      - name: Build application image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/production/Dockerfile
+          target: production
+          load: true
+          tags: kompass:production
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:buildcache
+            type=registry,ref=ghcr.io/${{ github.repository }}:latest
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
+            KOMPASS_VERSION=${{ steps.version.outputs.version }}
+            KOMPASS_BUILD_SHA=${{ inputs.ref }}
+
+      # The suite never runs the image's own entrypoint, so this does: the
+      # master container's first start, as a fresh deployment's, against a
+      # throwaway SQLite database, until uwsgi is up. A tool the image leaves
+      # out that the start still needs (it once ran Sphinx) stops it here.
+      - name: Start application image
+        run: |
+          mkdir -p "$RUNNER_TEMP/kompass-config"
+          cat > "$RUNNER_TEMP/kompass-config/settings.toml" <<EOF
+          [django]
+          secret_key = "$(openssl rand -hex 32)"
+
+          [database]
+          engine = "django.db.backends.sqlite3"
+          database = "/tmp/kompass.sqlite3"
+          EOF
+          docker run -d --name kompass-start \
+            -v "$RUNNER_TEMP/kompass-config:/app/config:ro" \
+            -e KOMPASS_CONFIG_DIR_PATH=/app/config/ \
+            kompass:production /app/docker/production/entrypoint-master.sh
+          for _ in $(seq 150); do
+            if [ "$(docker inspect -f '{{.State.Running}}' kompass-start)" != true ]; then
+              docker logs kompass-start
+              echo "::error::The entrypoint exited before uwsgi started"
+              exit 1
+            fi
+            docker exec kompass-start test -S /tmp/uwsgi/kompass.sock && break
+            sleep 2
+          done
+          docker logs kompass-start
+          docker exec kompass-start test -S /tmp/uwsgi/kompass.sock
+          # The docs are built into the image and collected with the rest.
+          docker exec kompass-start test -f /var/www/jdav_web/static/docs/index.html
+          if docker exec kompass-start sh -c 'command -v sphinx-build || python -c "import sphinx"'; then
+            echo "::error::Sphinx is in the production image"
+            exit 1
+          fi
+          docker rm -f kompass-start
 
       - name: Comment docker image tags
         if: inputs.is_pr && inputs.publish
@@ -191,7 +252,7 @@ jobs:
         run: |
           # Tag the built image with all required tags
           echo "${{ steps.meta-app.outputs.tags }}" | while read -r tag; do
-            docker tag kompass:test "$tag"
+            docker tag kompass:production "$tag"
             docker push "$tag"
           done
 

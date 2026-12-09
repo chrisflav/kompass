@@ -28,6 +28,7 @@ ENV PATH="/app/.local/bin:$PATH"
 
 # install requirements
 COPY --chown=app:app ./pyproject.toml ./uv.lock /app/
+# with the `dev` group (coverage), which `uv export` includes by default
 RUN pip install uv && uv export -o requirements.txt && pip install -r requirements.txt
 
 COPY --chown=app:app . /app

@@ -273,6 +273,14 @@ work. Numbers in parentheses are pull requests on
   quick local run. Whether `frontend/openapi.json` is the current export is now a CI step,
   `make uv check-openapi`, instead of a test. CI no longer writes the HTML coverage report, which
   it never published; `make test` still does.
+- The application image is about 65 MB smaller: `coverage`, Sphinx and their dependencies
+  (20 packages) moved to the `dev` and `docs` dependency groups and are no longer installed in
+  it. CI runs the tests in a `test` stage of `docker/production/Dockerfile` that adds `coverage`.
+  For a local checkout, `uv sync` still installs `coverage`; build the docs with
+  `uv run --group docs sphinx-build -b html docs/source docs/build/html`.
+  The HTML documentation under `/static/docs/` is built into the image, in a stage of its own,
+  instead of by the master container on its first start, and names the image's version. CI now
+  starts the application image with its entrypoint against a throwaway SQLite database.
 
 ### Fixes
 

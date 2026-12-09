@@ -3,7 +3,9 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import os
 import sys
+import tomllib
 from dataclasses import asdict
 from pathlib import Path
 
@@ -19,7 +21,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "jdav_web"))
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = "Kompass"
-release = "2.1"
+# The version the image was stamped with (see docker/production/Dockerfile,
+# which builds these pages into it), else the one in pyproject.toml -- as
+# `settings.KOMPASS_VERSION` reads it, so the docs name the Kompass they ship with.
+with open(Path(__file__).resolve().parents[2] / "pyproject.toml", "rb") as f:
+    release = os.environ.get("KOMPASS_VERSION", "") or tomllib.load(f)["project"]["version"]
+version = ".".join(release.split(".")[:2])
 author = "The Kompass Team"
 copyright = f"2025, {author}"
 
