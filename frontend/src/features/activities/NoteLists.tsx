@@ -322,6 +322,7 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
               <ParticipantsInline
                 title="Teilnehmende"
                 editing={editing}
+                refsFor={{ notelist_id: list.id }}
                 queryKey={["note-lists", list.id, "participants"]}
                 listFn={() =>
                   unwrap(

@@ -19,8 +19,11 @@ Permissions are the admin's: a kind is offered with its create permission
 ``add_membernotelist`` that ``POST /members/note-lists`` requires, as the
 ``add_global_membernotelist`` the admin asked for does not exist), and the
 entries are those ``filter_queryset_by_change_permissions`` keeps (messages:
-unsent ones only). The members must be ones the caller may list, as the admin
-action ran on the scoped changelist.
+unsent ones only). The members must be ones the caller may list: the admin
+action ran on the selection of the scoped changelist, so the members came from
+the caller's own list. (The participants of a new excursion, ``POST
+/members/excursions``, may be any confirmed members, as the admin's
+participant inline offered every one.)
 """
 
 from typing import Literal

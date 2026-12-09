@@ -15,6 +15,28 @@ def youth_leaders():
     return Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP).distinct()
 
 
+def confirmed_members(ids, field):
+    """The confirmed members ``ids`` names, refusing any other id.
+
+    For the participants of an excursion: the admin's participant inline
+    offered every confirmed member (``Member.objects``), not only those the
+    editor may list.
+    """
+    requested = set(ids)
+    members = Member.objects.filter(pk__in=requested)
+    unknown = requested - set(members.values_list("pk", flat=True))
+    if unknown:
+        raise ValidationError(
+            {
+                field: [
+                    _("Unknown members: %(ids)s")
+                    % {"ids": ", ".join(str(pk) for pk in sorted(unknown))}
+                ]
+            }
+        )
+    return members
+
+
 def check_iban(iban):
     """Refuse an IBAN that is set but invalid (``MemberAdminForm.clean_iban``)."""
     if iban and not IBAN(iban, allow_invalid=True).is_valid:

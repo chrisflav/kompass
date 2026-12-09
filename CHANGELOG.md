@@ -93,6 +93,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **The crisis intervention list for a member selection needs the right to create excursions.**
+  `POST /api/members/documents/crisis-intervention-list` checked only that the caller may view
+  each selected member. The admin offered it among the actions creating something from a
+  selection, to whoever may create excursions (`members.add_global_freizeit`), and the endpoint
+  now requires that too, before the per-member check. The Kompass app offers the button only then.
 - **Importing a ruleset and reactivating mail delivery need the change permission.** Importing
   the finance rules from the configuration (`POST /api/finance/rulesets/import`, and the admin's
   "Import from configuration") stores and activates a version, but accepted anybody who could
@@ -292,6 +297,16 @@ work. Numbers in parentheses are pull requests on
 
 ### API
 
+- **Participant pickers search every member.** `GET /api/members/refs?q=` returns the confirmed
+  members with every word of `q` in their first or last name, at most 20, as names only
+  (`MemberRef`). It is gated like adding the member: with `excursion_id` on changing that
+  excursion, with `notelist_id` on changing note lists, and without either (a new excursion) on
+  `members.add_global_freizeit`. The participant pickers of excursions and note lists and of the
+  new excursion form use it, so they offer every confirmed member, as the admin's participant
+  inline did, and no longer only those you may list. `POST /api/members/excursions` likewise
+  takes any confirmed members as `participant_ids` (unknown ones are refused with "Unbekannte
+  Mitglieder: …"); adding a selection to an existing entry still takes only members from your
+  own list, which the selection comes from.
 - **Responses say which actions the caller may take.** The details of members, registrations,
   groups, excursions, trainings, Klettertreffs, note lists, waiters, statements, bills and messages,
   and the rows of the member, group, training, Klettertreff, note-list, waiter and statement lists,
@@ -309,6 +324,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **The member list counts in the singular too.** Adding one member to an existing entry says
+  "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to a
+  message are "Empfänger*innen", and the prompts and messages for one selected member read
+  "1 Teilnehmer*in einladen …", "Die Bestätigung von 1 Teilnehmer*in aufheben?", "1 Einladung
+  verschickt." and "1 Bestätigung aufgehoben.".
 - **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
   MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
   supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were

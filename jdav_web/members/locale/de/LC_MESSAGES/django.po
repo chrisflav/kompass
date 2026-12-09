@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 11:25+0100\n"
+"POT-Creation-Date: 2026-12-09 18:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -629,6 +629,10 @@ msgstr "Wähle mindestens eine Person aus."
 #, python-format
 msgid "You may not select these members: %(ids)s"
 msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
+
+#, python-format
+msgid "Unknown members: %(ids)s"
+msgstr "Unbekannte Mitglieder: %(ids)s"
 
 #, python-format
 msgid "Only members of the group %(group)s can be selected."

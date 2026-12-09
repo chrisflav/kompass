@@ -112,9 +112,9 @@ export interface paths {
          * Create Excursion
          * @description Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
          *
-         *     ``participant_ids`` must be members the caller may list, as for
-         *     ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
-         *     leaders, as in ``FreizeitAdminForm``.
+         *     ``participant_ids`` may be any confirmed members, as the admin's
+         *     participant inline offered every one, not only those the caller may list.
+         *     ``jugendleiter_ids`` must be youth leaders, as in ``FreizeitAdminForm``.
          *
          *     Approval fields are not settable here (they mirror the admin's
          *     permission-gated Approval fieldset, edited afterwards).
@@ -280,6 +280,38 @@ export interface paths {
          *     ``Member`` (e.g. a pure administrator login).
          */
         get: operations["members_api_router_retrieve_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/refs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Member Refs
+         * @description Search every confirmed member by name, for the participant pickers.
+         *
+         *     Declared before the greedy single-segment ``/{member_id}`` routes (see the
+         *     note below), like :func:`retrieve_me`.
+         *
+         *     The admin's participant inline offered every confirmed member, not only
+         *     those the editor may list, so this searches them all. Each word of ``q``
+         *     must occur in the first or last name. Only names are returned
+         *     (:class:`MemberRef`), at most ``MEMBER_REF_LIMIT``.
+         *
+         *     Gated like adding the member: ``excursion_id`` on changing that excursion
+         *     (``change_obj_freizeit``), ``notelist_id`` on ``change_membernotelist``,
+         *     and neither, for the form of a new excursion, on ``add_global_freizeit``.
+         */
+        get: operations["members_api_router_member_refs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1321,8 +1353,12 @@ export interface paths {
          *
          *     Mirrors ``MemberAdmin.create_crisis_intervention_list_view``: the members are
          *     selected explicitly (``member_ids``) and the remaining activity details come
-         *     from the request body. Every selected member is authorized with
-         *     ``view_obj_member`` because the list exposes their (emergency) data.
+         *     from the request body. The admin offered it, among the actions creating
+         *     something from a selection, to whoever may create an excursion
+         *     (``add_global_freizeit``, the guard of the ``create_excursion``
+         *     capability), so that is required first. Every selected member is then
+         *     authorized with ``view_obj_member`` because the list exposes their
+         *     (emergency) data.
          */
         post: operations["members_api_documents_ad_hoc_crisis_intervention_list"];
         delete?: never;
@@ -12725,6 +12761,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    members_api_router_member_refs: {
+        parameters: {
+            query?: {
+                q?: string;
+                excursion_id?: number | null;
+                notelist_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRef"][];
                 };
             };
         };
