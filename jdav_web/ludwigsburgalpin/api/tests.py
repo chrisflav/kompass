@@ -6,12 +6,11 @@ centrally at ``/api/ludwigsburgalpin`` (mirroring ``/api/members``).
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
-from django.utils import timezone
 from ludwigsburgalpin.models import Termin
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
@@ -44,40 +43,24 @@ def make_termin(title="Zugspitze"):
     )
 
 
-class LudwigsburgalpinApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Provide a short secret; the default 128-char one exceeds bcrypt's
-            # 72-byte limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.plain_user = User.objects.create_user(
+class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user = User.objects.create_user(
             username="plain", password="secret", is_staff=True
         )
-        self.viewer_user = grant(
+        cls.viewer_user = grant(
             User.objects.create_user(username="viewer", password="secret", is_staff=True),
             "view_termin",
         )
-        self.editor_user = grant(
+        cls.editor_user = grant(
             User.objects.create_user(username="editor", password="secret", is_staff=True),
             "view_termin",
             "add_termin",
             "change_termin",
             "delete_termin",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     # --- list -------------------------------------------------------------
 

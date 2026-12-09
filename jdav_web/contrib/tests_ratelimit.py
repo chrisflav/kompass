@@ -157,7 +157,8 @@ def json_post(client, url, payload, **headers):
 
 @override_settings(NUM_PROXIES=1)
 class ApiThrottleTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
         RegistrationPassword.objects.create(group=group, password="letmein")
 
@@ -236,7 +237,8 @@ class ApiThrottleTestCase(TestCase):
 class PasswordPageThrottleTestCase(TestCase):
     """The Django pages checking the same passwords share the API's count."""
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
         RegistrationPassword.objects.create(group=group, password="letmein")
 

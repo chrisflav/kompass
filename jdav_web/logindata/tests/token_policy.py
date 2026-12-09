@@ -10,6 +10,7 @@ from datetime import timedelta
 from importlib import import_module
 
 from contrib.api.auth import is_api_token
+from contrib.testing import hybridmethod
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
@@ -43,15 +44,16 @@ PASSWORD = "noch-ein-langes-pw-7"
 class TokensMixin:
     """An account with Kompass access and the applications that hold tokens for it."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("alice", password="secret", is_staff=True)
-        self.frontend = Application.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("alice", password="secret", is_staff=True)
+        cls.frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
             client_type=Application.CLIENT_PUBLIC,
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
         )
-        self.wiki = Application.objects.create(
+        cls.wiki = Application.objects.create(
             name="Wiki",
             client_id="wiki",
             client_secret="wiki-secret",
@@ -59,6 +61,7 @@ class TokensMixin:
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
         )
 
+    @hybridmethod
     def token(self, application, scope, user=None):
         return AccessToken.objects.create(
             user=user or self.user,
@@ -73,6 +76,7 @@ class TokensMixin:
         PersonalAccessToken.objects.create(access_token=access_token, name="Skript")
         return access_token
 
+    @hybridmethod
     def refresh(self, access_token, application=None):
         return RefreshToken.objects.create(
             user=access_token.user,
@@ -409,10 +413,11 @@ class RevokedAccessTokenTestCase(TokensMixin, TestCase):
 
 
 class SecondFactorRevokesTokensTestCase(TokensMixin, TestCase):
-    def setUp(self):
-        super().setUp()
-        self.orphan = self.refresh(self.token(self.frontend, "profile email"))
-        AccessToken.objects.filter(pk=self.orphan.access_token_id).delete()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.orphan = cls.refresh(cls.token(cls.frontend, "profile email"))
+        AccessToken.objects.filter(pk=cls.orphan.access_token_id).delete()
 
     def test_revoke_other_tokens_ends_orphaned_refresh_tokens(self):
         keep = self.token(self.frontend, "profile email")

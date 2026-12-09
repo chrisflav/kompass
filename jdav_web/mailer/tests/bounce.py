@@ -54,9 +54,10 @@ class ParseStatusTestCase(BasicMailerTestCase):
 
 
 class HandleTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.attempt = DeliveryAttempt.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.attempt = DeliveryAttempt.objects.create(
             token="tok",
             message_id="<m@outside.example>",
             address="foobar@club.example",
@@ -142,9 +143,10 @@ class ModelStrTestCase(BasicMailerTestCase):
 
 
 class RepeatedBounceTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.attempt = DeliveryAttempt.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.attempt = DeliveryAttempt.objects.create(
             token="tok2",
             message_id="<m2@outside.example>",
             address="foobar@club.example",

@@ -8,6 +8,7 @@ The public endpoint is named ``tests_public`` (not ``api_public``) so Django's
 import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -110,29 +111,15 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
         self.assertEqual(self.client.get(self.ENUMS).json(), authenticated.json())
 
 
-class LudwigsburgalpinHardeningApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-hardening",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.editor = grant(
+class LudwigsburgalpinHardeningApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.editor = grant(
             User.objects.create_user(username="lba-editor", password="secret", is_staff=True),
             "add_termin",
             "change_termin",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def test_create_rejects_invalid_choice(self):
         r = self.client.post(

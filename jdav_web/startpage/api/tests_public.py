@@ -7,8 +7,8 @@ which the root API maps to HTTP 422.
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import jpeg_upload
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -68,32 +68,33 @@ def grant(user, *codenames):
 class StartpagePublicReadApiTestCase(TestCase):
     """The unauthenticated ``/public/*`` read surface."""
 
-    def setUp(self):
-        self.recent = Section.objects.create(title="Aktuelles", urlname=settings.RECENT_SECTION)
-        self.reports = Section.objects.create(title="Berichte", urlname=settings.REPORTS_SECTION)
-        self.root = Section.objects.create(title="Verein", urlname=settings.ROOT_SECTION)
-        self.recent_post = Post.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.recent = Section.objects.create(title="Aktuelles", urlname=settings.RECENT_SECTION)
+        cls.reports = Section.objects.create(title="Berichte", urlname=settings.REPORTS_SECTION)
+        cls.root = Section.objects.create(title="Verein", urlname=settings.ROOT_SECTION)
+        cls.recent_post = Post.objects.create(
             title="Neue Tour",
             urlname="neue-tour",
-            section=self.recent,
+            section=cls.recent,
             website_text="Wir waren unterwegs.",
             date=datetime.date(2026, 1, 1),
         )
-        self.report_post = Post.objects.create(
+        cls.report_post = Post.objects.create(
             title="Rückblick",
             urlname="rueckblick",
-            section=self.reports,
+            section=cls.reports,
             website_text="Ein schöner Bericht.",
             date=datetime.date(2026, 2, 1),
         )
-        self.visible_group = Group.objects.create(
+        cls.visible_group = Group.objects.create(
             name="Alpenfuechse", year_from=2010, year_to=2015, show_website=True
         )
-        self.hidden_group = Group.objects.create(
+        cls.hidden_group = Group.objects.create(
             name="Geheim", year_from=2000, year_to=2005, show_website=False
         )
-        self.leiter_user, self.leiter = make_member_user("leiter")
-        self.visible_group.leiters.add(self.leiter)
+        cls.leiter_user, cls.leiter = make_member_user("leiter")
+        cls.visible_group.leiters.add(cls.leiter)
 
     # --- no authentication required ---------------------------------------
 
@@ -340,35 +341,21 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class StartpageWriteHardeningTestCase(TestCase):
+class StartpageWriteHardeningTestCase(ApiTestMixin, TestCase):
     """``full_clean`` on the authenticated create/update endpoints (HTTP 422)."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.editor_user, _ = make_member_user("editor")
-        self.editor_user = grant(
-            self.editor_user,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.editor_user, _ = make_member_user("editor")
+        cls.editor_user = grant(
+            cls.editor_user,
             "add_section",
             "change_section",
             "add_post",
             "add_link",
         )
-        self.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
 
     def test_create_section_rejects_duplicate_urlname(self):
         r = self.client.post(

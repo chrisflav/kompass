@@ -36,48 +36,28 @@ DeliveryAttemptAdminTestCase
   - ``test_attempts_are_a_read_only_audit_trail``: DA ``test_delivery_attempts_are_read_only``
 """
 
-import datetime
-import uuid
 from unittest import mock
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import User
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from mailer.api.tests import AccessToken
-from mailer.api.tests import Application
 from mailer.api.tests import grant
 from mailer.api.tests import internal_email
 from mailer.api.tests import make_member_user
 from mailer.models import Message
 
 
-class MailerAdminParityApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-admin-parity",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.author_user, self.author = make_member_user("aauthor", internal_email("aauthor"))
-        self.author_user = grant(self.author_user, "add_global_message")
-        self.editor_user, self.editor = make_member_user("aeditor", internal_email("aeditor"))
-        self.editor_user = grant(self.editor_user, "view_global_message", "change_global_message")
-        self.message = Message.objects.create(
-            subject="Hallo", content="Text", created_by=self.author
-        )
-        self.message.to_members.add(self.author)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+class MailerAdminParityApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.author_user, cls.author = make_member_user("aauthor", internal_email("aauthor"))
+        cls.author_user = grant(cls.author_user, "add_global_message")
+        cls.editor_user, cls.editor = make_member_user("aeditor", internal_email("aeditor"))
+        cls.editor_user = grant(cls.editor_user, "view_global_message", "change_global_message")
+        cls.message = Message.objects.create(subject="Hallo", content="Text", created_by=cls.author)
+        cls.message.to_members.add(cls.author)
 
     def test_an_update_keeps_the_author(self):
         # Somebody else editing the message does not make it theirs.

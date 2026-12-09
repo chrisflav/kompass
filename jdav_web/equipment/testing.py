@@ -23,7 +23,8 @@ class MaterialFixture:
     - ``harness``: one PSA harness of ``jugend``.
     """
 
-    def make_member(self, prename, **kwargs):
+    @staticmethod
+    def make_member(prename, **kwargs):
         return Member.objects.create(
             prename=prename,
             lastname="Test",
@@ -33,43 +34,53 @@ class MaterialFixture:
             **kwargs,
         )
 
-    def make_part(self, product_type, **kwargs):
+    @staticmethod
+    def make_part(product_type, **kwargs):
         return Part.objects.create(product_type=product_type, **kwargs)
 
-    def setUpMaterial(self):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.setUpMaterial()
+
+    def setUp(self):
+        super().setUp()
         # The assertions read the source-language messages, whatever the catalogues say.
         self.enterContext(translation.override("en"))
-        self.cupboard = Location.objects.create(name="Griffwerk")
-        self.jugend = Group.objects.create(name="Jugend")
-        self.hochtour = Group.objects.create(name="Hochtour")
-        self.alice = self.make_member("Alice")
-        self.alice.group.add(self.jugend)
-        self.bob = self.make_member("Bob")
-        self.jugend.leiters.add(self.bob)
-        self.carol = self.make_member("Carol")
-        self.hochtour.leiters.add(self.carol)
 
-        self.sling_type = ProductType.objects.create(name="Bandschlinge 120 cm")
-        self.slings = [
-            self.make_part(self.sling_type, location=self.cupboard, home_location=self.cupboard),
-            self.make_part(self.sling_type, location=self.cupboard, home_location=self.cupboard),
-            self.make_part(self.sling_type, holder=self.bob, home_location=self.cupboard),
-            self.make_part(self.sling_type, holder=self.carol, home_location=self.cupboard),
+    @classmethod
+    def setUpMaterial(cls):
+        cls.cupboard = Location.objects.create(name="Griffwerk")
+        cls.jugend = Group.objects.create(name="Jugend")
+        cls.hochtour = Group.objects.create(name="Hochtour")
+        cls.alice = cls.make_member("Alice")
+        cls.alice.group.add(cls.jugend)
+        cls.bob = cls.make_member("Bob")
+        cls.jugend.leiters.add(cls.bob)
+        cls.carol = cls.make_member("Carol")
+        cls.hochtour.leiters.add(cls.carol)
+
+        cls.sling_type = ProductType.objects.create(name="Bandschlinge 120 cm")
+        cls.slings = [
+            cls.make_part(cls.sling_type, location=cls.cupboard, home_location=cls.cupboard),
+            cls.make_part(cls.sling_type, location=cls.cupboard, home_location=cls.cupboard),
+            cls.make_part(cls.sling_type, holder=cls.bob, home_location=cls.cupboard),
+            cls.make_part(cls.sling_type, holder=cls.carol, home_location=cls.cupboard),
         ]
-        self.crampon_type = ProductType.objects.create(name="Steigeisen")
-        self.crampons = [
-            self.make_part(self.crampon_type, group=self.hochtour, location=self.cupboard),
-            self.make_part(self.crampon_type, group=self.hochtour, location=self.cupboard),
+        cls.crampon_type = ProductType.objects.create(name="Steigeisen")
+        cls.crampons = [
+            cls.make_part(cls.crampon_type, group=cls.hochtour, location=cls.cupboard),
+            cls.make_part(cls.crampon_type, group=cls.hochtour, location=cls.cupboard),
         ]
-        self.harness_type = ProductType.objects.create(
+        cls.harness_type = ProductType.objects.create(
             name="Gurt", manufacturer="Petzl", is_psa=True
         )
-        self.harness = self.make_part(
-            self.harness_type,
-            group=self.jugend,
+        cls.harness = cls.make_part(
+            cls.harness_type,
+            group=cls.jugend,
             psa_id="G1",
             manufactured_on=date(2024, 1, 1),
-            location=self.cupboard,
+            location=cls.cupboard,
         )
 
     def setUpSizes(self):

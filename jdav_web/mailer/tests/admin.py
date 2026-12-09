@@ -364,18 +364,19 @@ class MessageAdminTestCase(AdminTestCase):
 class MessageChangeListTestCase(TestCase):
     """The recipients column of the message list."""
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         User.objects.create_superuser(username="superuser", password="secret")
-        self.group = Group.objects.create(name="Alpenfuechse")
-        self.freizeit = Freizeit.objects.create(
+        cls.group = Group.objects.create(name="Alpenfuechse")
+        cls.freizeit = Freizeit.objects.create(
             name="Hüttentour",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.notelist = MemberNoteList.objects.create(title="Kletterliste")
-        self.members = [
+        cls.notelist = MemberNoteList.objects.create(title="Kletterliste")
+        cls.members = [
             Member.objects.create(
                 prename="Member{}".format(i),
                 lastname="Test",

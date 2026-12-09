@@ -37,24 +37,25 @@ def equipment_counts():
 
 
 class MigrateMaterialTestCase(TestCase):
-    def setUp(self):
-        self.ropes = MaterialCategory.objects.create(name="Ropes")
-        self.metal = MaterialCategory.objects.create(name="Metal")
-        self.anna = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.ropes = MaterialCategory.objects.create(name="Ropes")
+        cls.metal = MaterialCategory.objects.create(name="Metal")
+        cls.anna = Member.objects.create(
             prename="Anna",
             lastname="Seil",
             birth_date=date(1990, 1, 1),
             email="anna@example.com",
             gender=FEMALE,
         )
-        self.ben = Member.objects.create(
+        cls.ben = Member.objects.create(
             prename="Ben",
             lastname="Haken",
             birth_date=date(1991, 2, 2),
             email="ben@example.com",
             gender=MALE,
         )
-        self.rope = MaterialPart.objects.create(
+        cls.rope = MaterialPart.objects.create(
             name="Rope 60m",
             description="Dynamic rope",
             quantity=5,
@@ -62,10 +63,10 @@ class MigrateMaterialTestCase(TestCase):
             lifetime=Decimal("8"),
             photo="images/rope.jpg",
         )
-        self.rope.material_cat.add(self.ropes, self.metal)
-        Ownership.objects.create(material=self.rope, owner=self.anna, count=2)
-        Ownership.objects.create(material=self.rope, owner=self.ben, count=1)
-        self.biner = MaterialPart.objects.create(
+        cls.rope.material_cat.add(cls.ropes, cls.metal)
+        Ownership.objects.create(material=cls.rope, owner=cls.anna, count=2)
+        Ownership.objects.create(material=cls.rope, owner=cls.ben, count=1)
+        cls.biner = MaterialPart.objects.create(
             name="HMS", quantity=1, buy_date=date(2019, 3, 1), lifetime=Decimal("10")
         )
 

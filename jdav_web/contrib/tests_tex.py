@@ -133,8 +133,9 @@ class TexEngineTestCase(SimpleTestCase):
 class TexModelFieldsTestCase(TestCase):
     """What the models build as LaTeX escapes the user's part of it."""
 
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="Kim",
             lastname="Test",
             street=r"\input{x}",

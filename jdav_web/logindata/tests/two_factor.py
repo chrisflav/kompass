@@ -68,8 +68,9 @@ def add_key(user, authenticator=None, name="Schlüssel"):
 
 
 class TwoFactorModuleTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("zweifach", password=PASSWORD)
 
     def test_secrets_are_stored_encrypted_and_survive_a_key_rotation(self):
         token = two_factor.encrypt_secret("GEHEIM")
@@ -343,9 +344,10 @@ class TwoFactorModuleTestCase(TestCase):
 class SecondStepLoginTestCase(TestCase):
     """After the password, a user with a second factor is not logged in yet."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD)
-        self.secret = add_totp(self.user)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("zweifach", password=PASSWORD)
+        cls.secret = add_totp(cls.user)
 
     def password(self, next_url=""):
         data = {"username": "zweifach", "password": PASSWORD}
@@ -548,10 +550,11 @@ class SecondStepLoginTestCase(TestCase):
 class PasskeyLoginTestCase(TestCase):
     """One tap on a passkey signs in without a password."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("schluessel", password=PASSWORD)
-        self.authenticator = SoftAuthenticator()
-        add_key(self.user, self.authenticator)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("schluessel", password=PASSWORD)
+        cls.authenticator = SoftAuthenticator()
+        add_key(cls.user, cls.authenticator)
 
     def answer(self, authenticator=None):
         options = self.client.post("/accounts/login/passkey/options/").json()["publicKey"]

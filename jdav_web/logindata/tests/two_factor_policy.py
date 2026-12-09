@@ -10,6 +10,7 @@ from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -86,8 +87,9 @@ def lead_a_group(user):
 class PrecedenceTestCase(TestCase):
     """``mandatory_for``: the account, then its groups, then the configured default."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("person", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("person", password=PASSWORD)
 
     def assertRequirement(self, mandatory, source, groups=()):
         self.assertEqual(two_factor.requirement(self.user), (mandatory, source, list(groups)))
@@ -166,8 +168,9 @@ class PrecedenceTestCase(TestCase):
 class ForcedSetupTestCase(TestCase):
     """A correct password of an account that must have a factor leads to setting one up."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD)
 
     def password(self, next_url=""):
         data = {"username": "pflicht", "password": PASSWORD}
@@ -385,14 +388,14 @@ class ForcedSetupTestCase(TestCase):
 class TokenTestCase(TestCase):
     """No token of an account that still has to set up its mandatory factor is accepted."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
-        self.oauth = self.token()
-        self.personal = self.token()
-        PersonalAccessToken.objects.create(
-            access_token=self.personal, name="Skript", read_only=True
-        )
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+        cls.oauth = cls.token()
+        cls.personal = cls.token()
+        PersonalAccessToken.objects.create(access_token=cls.personal, name="Skript", read_only=True)
 
+    @hybridmethod
     def token(self):
         return AccessToken.objects.create(
             user=self.user,
@@ -444,8 +447,9 @@ class TokenTestCase(TestCase):
 
 @local_login
 class LastFactorTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -453,19 +457,20 @@ class LastFactorTestCase(TestCase):
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
             client_secret="test-secret",
         )
-        self.session = AccessToken.objects.create(
-            user=self.user,
+        cls.session = AccessToken.objects.create(
+            user=cls.user,
             application=frontend,
             token="sitzung",
             expires=timezone.now() + datetime.timedelta(hours=1),
             scope="read write kompass-api",
         )
         TwoFactorElevation.objects.create(
-            access_token=self.session, expires=timezone.now() + datetime.timedelta(minutes=10)
+            access_token=cls.session, expires=timezone.now() + datetime.timedelta(minutes=10)
         )
-        self.app = TOTPDevice.objects.get(pk=self.add_app())
-        two_factor.generate_recovery_codes(self.user)
+        cls.app = TOTPDevice.objects.get(pk=cls.add_app())
+        two_factor.generate_recovery_codes(cls.user)
 
+    @hybridmethod
     def add_app(self):
         add_totp(self.user, name="App {}".format(TOTPDevice.objects.count()))
         return TOTPDevice.objects.latest("pk").pk
@@ -535,8 +540,9 @@ class AdminResetTestCase(TestCase):
 class EditRightsTestCase(TestCase):
     """Requiring a factor is open to whoever may change the account; exempting is not."""
 
-    def setUp(self):
-        self.manager = grant(
+    @classmethod
+    def setUpTestData(cls):
+        cls.manager = grant(
             User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True),
             "logindata.change_logindatum",
             "logindata.view_logindatum",
@@ -544,11 +550,11 @@ class EditRightsTestCase(TestCase):
             "logindata.add_authgroup",
             "logindata.view_authgroup",
         )
-        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
-        self.subject = User.objects.create_user("subject", password=PASSWORD)
+        cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        cls.subject = User.objects.create_user("subject", password=PASSWORD)
         # Where a factor is mandatory, the callers' tokens need one to be accepted.
-        add_totp(self.manager)
-        add_totp(self.superuser)
+        add_totp(cls.manager)
+        add_totp(cls.superuser)
 
     def headers(self, user):
         token = AccessToken.objects.create(
@@ -769,9 +775,10 @@ class ClassicAdminTestCase(TestCase):
 class FactorAddedMailTestCase(TestCase):
     """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
-        add_member(self.user)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+        add_member(cls.user)
 
     def pat(self, name):
         token = AccessToken.objects.create(
@@ -863,19 +870,20 @@ class FactorAddedMailTestCase(TestCase):
 class GroupDeletionTestCase(TestCase):
     """Deleting a group that requires a factor exempts its members like "inherit" does."""
 
-    def setUp(self):
-        self.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
-        self.manager.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        cls.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
+        cls.manager.user_permissions.add(
             *Permission.objects.filter(
                 content_type__app_label="logindata",
                 codename__in=("view_authgroup", "delete_authgroup"),
             ),
         )
-        add_totp(self.manager)
-        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
-        add_totp(self.superuser)
-        self.required = group_with("Kasse", REQUIRED, self.superuser)
-        self.plain = group_with("Gäste", None, self.superuser)
+        add_totp(cls.manager)
+        cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        add_totp(cls.superuser)
+        cls.required = group_with("Kasse", REQUIRED, cls.superuser)
+        cls.plain = group_with("Gäste", None, cls.superuser)
 
     def api_delete(self, group, user):
         token = AccessToken.objects.create(

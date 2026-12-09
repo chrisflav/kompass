@@ -33,18 +33,19 @@ STAFF_PERMISSIONS = (
 
 
 class RightsAdminTestCase(TestCase):
-    def setUp(self):
-        self.staff = User.objects.create_user("verwaltung", password="secret", is_staff=True)
-        self.staff.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user("verwaltung", password="secret", is_staff=True)
+        cls.staff.user_permissions.add(
             *Permission.objects.filter(
                 content_type__app_label="logindata", codename__in=STAFF_PERMISSIONS
             )
         )
-        self.superuser = User.objects.create_superuser("chef", password="secret")
-        self.subject = User.objects.create_user("subject", password="secret")
-        self.perm = Permission.objects.filter(content_type__app_label="members").first()
-        self.group = AuthGroup.objects.create(name="Jugendleiter")
-        self.group.permissions.add(self.perm)
+        cls.superuser = User.objects.create_superuser("chef", password="secret")
+        cls.subject = User.objects.create_user("subject", password="secret")
+        cls.perm = Permission.objects.filter(content_type__app_label="members").first()
+        cls.group = AuthGroup.objects.create(name="Jugendleiter")
+        cls.group.permissions.add(cls.perm)
 
     def login(self, user):
         self.client.force_login(user, backend=BACKEND)

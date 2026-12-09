@@ -111,18 +111,19 @@ def concrete(path):
 
 
 class KompassAccessGateTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.application = Application.objects.create(
             name="test-client",
             client_type=Application.CLIENT_PUBLIC,
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
         )
         # Every right there is, but no Kompass access: the admin let them in
         # no more than the API does now.
-        self.outsider = User.objects.create_user(
+        cls.outsider = User.objects.create_user(
             "aussen", password="secret", is_superuser=True, is_staff=False
         )
-        self.staff = User.objects.create_superuser("innen", password="secret")
+        cls.staff = User.objects.create_superuser("innen", password="secret")
         # The material overviews are about one's own loans, so need a member.
         member = Member.objects.create(
             prename="Ina",
@@ -131,7 +132,7 @@ class KompassAccessGateTestCase(TestCase):
             email="ina@example.org",
             gender=DIVERSE,
         )
-        member.user = self.staff
+        member.user = cls.staff
         member.save()
 
     def token(self, user):

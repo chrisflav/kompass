@@ -54,8 +54,9 @@ class CommonModelTestCase(TestCase):
 
 
 class GlobalPermissionRulesTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
             username="testuser", email="test@example.com", password="testpass123"
         )
 
@@ -76,8 +77,9 @@ class GlobalPermissionRulesTestCase(TestCase):
 
 
 class CommonAdminMixinTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(username="testuser", password="testpass")
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="testuser", password="testpass")
 
     def _make_test_admin(self, documentation_url=None):
         class TestModel:
@@ -185,8 +187,9 @@ class CommonAdminMixinTestCase(TestCase):
 
 
 class UtilsTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
             username="testuser", email="test@example.com", password="testpass123"
         )
 

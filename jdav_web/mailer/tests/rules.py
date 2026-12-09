@@ -8,19 +8,19 @@ from members.models import Member
 
 
 class MailerRulesTestCase(TestCase):
-    def setUp(self):
-        self.user1 = User.objects.create_user(username="alice", password="test123")
-        self.member1 = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.user1 = User.objects.create_user(username="alice", password="test123")
+        cls.member1 = Member.objects.create(
             prename="Alice",
             lastname="Smith",
             birth_date="1990-01-01",
             email=settings.TEST_MAIL,
             gender=MALE,
-            user=self.user1,
+            user=cls.user1,
         )
-
-        self.message = Message.objects.create(
-            subject="Test Message", content="Test content", created_by=self.member1
+        cls.message = Message.objects.create(
+            subject="Test Message", content="Test content", created_by=cls.member1
         )
 
     def test_is_creator_returns_true_when_user_created_message(self):

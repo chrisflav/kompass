@@ -31,10 +31,11 @@ class MyOIDCABTestCase(TestCase):
     Test the OpenID Connect authentication backend.
     """
 
-    def setUp(self):
-        self.user = User.objects.create_user(username=CLAIMS[settings.OIDC_CLAIM_USERNAME])
-        OIDCAccount.objects.create(user=self.user, sub=CLAIMS["sub"])
-        self.ab = MyOIDCAB()
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username=CLAIMS[settings.OIDC_CLAIM_USERNAME])
+        OIDCAccount.objects.create(user=cls.user, sub=CLAIMS["sub"])
+        cls.ab = MyOIDCAB()
 
     def login(self, claims):
         """Run the backend's user lookup as a login with these user info claims would."""
@@ -136,8 +137,9 @@ class MyOIDCABTestCase(TestCase):
 
 
 class LinkOIDCAccountCommandTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(username="foo")
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="foo")
 
     def call(self, *args):
         out = StringIO()

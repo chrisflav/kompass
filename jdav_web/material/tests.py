@@ -18,8 +18,9 @@ from members.models import Member
 
 
 class MaterialCategoryTestCase(TestCase):
-    def setUp(self):
-        self.category = MaterialCategory.objects.create(name="Climbing Gear")
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = MaterialCategory.objects.create(name="Climbing Gear")
 
     def test_str(self):
         """Test string representation of MaterialCategory"""
@@ -27,18 +28,18 @@ class MaterialCategoryTestCase(TestCase):
 
 
 class MaterialPartTestCase(TestCase):
-    def setUp(self):
-        self.category = MaterialCategory.objects.create(name="Ropes")
-        self.material_part = MaterialPart.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = MaterialCategory.objects.create(name="Ropes")
+        cls.material_part = MaterialPart.objects.create(
             name="Dynamic Rope 10mm",
             description="60m dynamic climbing rope",
             quantity=5,
             buy_date=date(2020, 1, 15),
             lifetime=Decimal("8"),
         )
-        self.material_part.material_cat.add(self.category)
-
-        self.member = Member.objects.create(
+        cls.material_part.material_cat.add(cls.category)
+        cls.member = Member.objects.create(
             prename="John",
             lastname="Doe",
             birth_date=date(1990, 1, 1),
@@ -95,26 +96,25 @@ class MaterialPartTestCase(TestCase):
 
 
 class OwnershipTestCase(TestCase):
-    def setUp(self):
-        self.category = MaterialCategory.objects.create(name="Hardware")
-        self.material_part = MaterialPart.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = MaterialCategory.objects.create(name="Hardware")
+        cls.material_part = MaterialPart.objects.create(
             name="Carabiner Set",
             description="Lightweight aluminum carabiners",
             quantity=10,
             buy_date=date(2021, 6, 1),
             lifetime=Decimal("10"),
         )
-
-        self.member = Member.objects.create(
+        cls.member = Member.objects.create(
             prename="Alice",
             lastname="Smith",
             birth_date=date(1985, 3, 15),
             email="alice@example.com",
             gender=FEMALE,
         )
-
-        self.ownership = Ownership.objects.create(
-            material=self.material_part, owner=self.member, count=6
+        cls.ownership = Ownership.objects.create(
+            material=cls.material_part, owner=cls.member, count=6
         )
 
     def test_ownership_creation(self):

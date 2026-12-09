@@ -43,9 +43,6 @@ def days(n):
 
 
 class ModelTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_str(self):
         self.assertEqual(str(Tag(name="Hochtour")), "Hochtour")
         self.assertEqual(str(self.cupboard), "Griffwerk")
@@ -131,9 +128,6 @@ class ModelTestCase(MaterialFixture, TestCase):
 
 
 class AvailabilityTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_group_ids_include_led_groups(self):
         self.assertEqual(services.member_group_ids(self.alice), {self.jugend.pk})
         self.assertEqual(services.member_group_ids(self.bob), {self.jugend.pk})
@@ -183,9 +177,6 @@ class AvailabilityTestCase(MaterialFixture, TestCase):
 
 
 class AllocationTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_prefers_own_pieces_then_the_cupboard_then_few_holders(self):
         parts, pinned, _sizes, problems = services.allocate(
             [Line(self.sling_type, 3)], days(1), days(2), self.bob
@@ -227,9 +218,6 @@ class AllocationTestCase(MaterialFixture, TestCase):
 
 
 class ReservationTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_check(self):
         parts, _sizes, problems, groups = services.check_reservation(
             self.alice, days(1), days(2), [Line(self.crampon_type, 1)]
@@ -315,9 +303,6 @@ class ReservationTestCase(MaterialFixture, TestCase):
 
 
 class LendingTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_take_for_good(self):
         reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 1)])
         self.assertIsNone(
@@ -466,9 +451,6 @@ class LendingTestCase(MaterialFixture, TestCase):
 
 
 class TransferTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_transfer(self):
         warnings = services.transfer(
             [self.slings[0], self.slings[0], self.slings[1]], self.bob, member=self.carol
@@ -520,9 +502,6 @@ class TransferTestCase(MaterialFixture, TestCase):
 
 
 class InspectionTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_ok_clears_a_flag(self):
         self.harness.status = Part.INSPECTION_DUE
         self.harness.save()
@@ -575,9 +554,6 @@ class InspectionTestCase(MaterialFixture, TestCase):
 
 
 class DeletePartTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_deletes_the_history_with_the_piece(self):
         services.lend(self.alice, [self.harness], self.bob, due=days(3))
         services.lend(self.alice, [self.slings[0], self.slings[1]], self.bob, due=days(3))
@@ -622,9 +598,6 @@ class DeletePartTestCase(MaterialFixture, TestCase):
 
 
 class NoticeTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_links(self):
         with self.settings(FRONTEND_BASE_URL="https://app.example.com/"):
             self.assertEqual(services.material_link(), "https://app.example.com/kompass/material")
@@ -703,7 +676,7 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
     """Feedback #32: whoever holds PSA due for inspection is asked to hand it in."""
 
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.cupboard.address = "Hauptstraße 1"
         self.cupboard.opening_hours = "Do 18-20 Uhr"
         self.cupboard.save()
@@ -873,9 +846,6 @@ class InspectionReminderTestCase(MaterialFixture, TestCase):
 
 
 class ReservedPartTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_approval_and_allocation_rows(self):
         reservation = services.reserve(self.alice, days(1), days(1), [Line(part=self.crampons[0])])
         self.assertTrue(ReservedPart.objects.get(reservation=reservation).pinned)
@@ -884,7 +854,7 @@ class ReservedPartTestCase(MaterialFixture, TestCase):
 
 class SizeTestCase(MaterialFixture, TestCase):
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.setUpSizes()
 
     def test_str(self):
@@ -972,7 +942,7 @@ class SetTestCase(MaterialFixture, TestCase):
     """A set of types whose pieces have IDs, each type also lent on its own."""
 
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.setUpSet()
 
     def test_str_and_is_set(self):
@@ -1058,7 +1028,7 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
     """Taking another group's material needs its approval, through a confirmed reservation."""
 
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.setUpSizes()
 
     def test_another_groups_piece_needs_a_reservation(self):
@@ -1123,9 +1093,6 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
 
 
 class ClaimTestCase(MaterialFixture, TestCase):
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_taking_for_good_respects_reservations(self):
         services.reserve(self.bob, days(1), days(2), [Line(part=self.slings[0])])
         with self.assertRaisesMessage(Conflict, "reserved by Bob Test"):
@@ -1149,7 +1116,7 @@ class OverdueTestCase(MaterialFixture, TestCase):
     """What is overdue is not back, so it stays taken until it is."""
 
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.setUpSizes()
 
     def test_overdue_sizes_stay_taken(self):
@@ -1175,9 +1142,6 @@ class OverdueTestCase(MaterialFixture, TestCase):
 
 class PassingOnTestCase(MaterialFixture, TestCase):
     """Passing on a lent piece without a date keeps it on loan."""
-
-    def setUp(self):
-        self.setUpMaterial()
 
     def test_the_loan_goes_with_the_piece(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=days(3))
@@ -1207,7 +1171,7 @@ class PassingOnTestCase(MaterialFixture, TestCase):
 
 class ReturnTestCase(MaterialFixture, TestCase):
     def setUp(self):
-        self.setUpMaterial()
+        super().setUp()
         self.setUpSizes()
 
     def test_a_piece_without_home_needs_a_place(self):
@@ -1239,9 +1203,6 @@ class ReturnTestCase(MaterialFixture, TestCase):
 class LockingTestCase(MaterialFixture, TestCase):
     """Decisions act on the reservation as it is now, not as it was read."""
 
-    def setUp(self):
-        self.setUpMaterial()
-
     def test_decide_reads_the_reservation_again(self):
         reservation = services.reserve(self.alice, days(1), days(2), [Line(self.crampon_type, 1)])
         stale = Reservation.objects.get(pk=reservation.pk)
@@ -1254,9 +1215,6 @@ class LockingTestCase(MaterialFixture, TestCase):
 
 class DeletedBorrowerTestCase(MaterialFixture, TestCase):
     """Deleting a member keeps their loans on record, and their pieces blocked."""
-
-    def setUp(self):
-        self.setUpMaterial()
 
     def test_the_loan_stays(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=days(1))

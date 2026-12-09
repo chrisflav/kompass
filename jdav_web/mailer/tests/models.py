@@ -108,29 +108,30 @@ class MessageFormTestCase(BasicMailerTestCase):
 
 
 class MessageTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.message = Message.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.message = Message.objects.create(
             subject="Test Message", content="This is a test message"
         )
-        self.freizeit = Freizeit.objects.create(
+        cls.freizeit = Freizeit.objects.create(
             name="Test Freizeit",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.notelist = MemberNoteList.objects.create(title="Test Note List")
+        cls.notelist = MemberNoteList.objects.create(title="Test Note List")
 
         # Set up message with multiple recipient types
-        self.message.to_groups.add(self.mygroup)
-        self.message.to_freizeit = self.freizeit
-        self.message.to_notelist = self.notelist
-        self.message.to_members.add(self.fritz)
-        self.message.save()
+        cls.message.to_groups.add(cls.mygroup)
+        cls.message.to_freizeit = cls.freizeit
+        cls.message.to_notelist = cls.notelist
+        cls.message.to_members.add(cls.fritz)
+        cls.message.save()
 
         # Create a sender member for submit tests
-        self.sender = Member.objects.create(
+        cls.sender = Member.objects.create(
             prename="Sender",
             lastname="Test",
             birth_date=timezone.now().date(),
@@ -347,10 +348,11 @@ class MessageTestCase(BasicMailerTestCase):
 
 
 class AttachmentTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.message = Message.objects.create(subject="Test Message", content="Test content")
-        self.attachment = Attachment.objects.create(msg=self.message)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.message = Message.objects.create(subject="Test Message", content="Test content")
+        cls.attachment = Attachment.objects.create(msg=cls.message)
 
     def test_str_with_file(self):
         # Simulate a file name

@@ -438,13 +438,14 @@ AUTHENTICATED = (
 class RestrictedListTestCase(BasicMailerTestCase):
     """H3: a restricted list must not trust the claimed envelope sender."""
 
-    def setUp(self):
-        super().setUp()
-        self.board = Group.objects.create(name="Board")
-        self.em.allowed_senders.add(self.board)
-        self.paul.alternative_email = "vorsitz@foo.com"
-        self.paul.save()
-        self.paul.group.add(self.board)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.board = Group.objects.create(name="Board")
+        cls.em.allowed_senders.add(cls.board)
+        cls.paul.alternative_email = "vorsitz@foo.com"
+        cls.paul.save()
+        cls.paul.group.add(cls.board)
 
     def deliver(self, raw, sender="vorsitz@foo.com"):
         with mock.patch("mailer.delivery.Relay.send") as send_raw:
@@ -563,9 +564,10 @@ class Envelope:
 class HandlerTestCase(BasicMailerTestCase):
     """The aiosmtpd entry points, exercised the way the server calls them."""
 
-    def setUp(self):
-        super().setUp()
-        self.handler = RouterHandler()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.handler = RouterHandler()
 
     def rcpt(self, address, envelope=None):
         envelope = envelope or Envelope()
