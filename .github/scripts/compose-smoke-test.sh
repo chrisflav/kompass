@@ -109,35 +109,40 @@ EOF
 cd "$WORK"
 compose() { docker compose -p "$PROJECT" "$@"; }
 
-# Waits until the uwsgi socket of a service exists, i.e. its entrypoint got
-# through collectstatic, compilemessages and migrate (the master's) and started
-# serving. `restart: on-failure` restarts a master that came up before MariaDB
-# accepted connections, so an exit along the way is not a failure yet.
-wait_for_socket() {
-    local service="$1" socket="$2"
+# Waits until Django answers through the nginx published on `port`, i.e. the
+# entrypoint got through collectstatic, compilemessages and migrate (the
+# master's) and uwsgi serves. Not the socket file: one left on the volume by the
+# previous master exists before the new one listens. `restart: on-failure`
+# restarts a master that came up before MariaDB accepted connections, so an exit
+# along the way is not a failure yet.
+wait_for_django() {
+    local port="$1" host="$2" status
     for _ in $(seq 180); do
-        if compose exec -T "$service" test -S "$socket" 2>/dev/null; then
+        status="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" \
+            "http://127.0.0.1:$port/accounts/login/" || true)"
+        if [ "$status" = 200 ]; then
             return 0
         fi
         sleep 2
     done
-    fail "$service did not start serving ($socket)"
+    fail "Django did not answer on port $port (last status $status)"
 }
 
 # --- the release being upgraded from ----------------------------------------
 
 if [ -n "$UPGRADE_FROM" ]; then
     echo "Creating the database with $UPGRADE_FROM"
-    KOMPASS_APP_IMAGE="$UPGRADE_FROM" compose up -d --quiet-pull db master
-    KOMPASS_APP_IMAGE="$UPGRADE_FROM" wait_for_socket master /tmp/uwsgi/kompass.sock
+    KOMPASS_APP_IMAGE="$UPGRADE_FROM" compose up -d --quiet-pull db master nginx
+    wait_for_django 3001 admin.localhost
     compose stop master
 fi
 
 # --- the images under test ---------------------------------------------------
 
 compose up -d --quiet-pull --pull missing
-wait_for_socket master /tmp/uwsgi/kompass.sock
-wait_for_socket spa_master /tmp/uwsgi-spa/kompass.sock
+# The master first: it runs the migrations, which spa_master does not wait for.
+wait_for_django 3001 admin.localhost
+wait_for_django 3000 localhost
 
 manage() { compose exec -T master python jdav_web/manage.py "$@"; }
 
