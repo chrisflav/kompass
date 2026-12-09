@@ -25,6 +25,10 @@ def test_settings(media_root):
         # one test requested a moment before got that test's page, whatever the
         # database now holds.
         "CACHE_MIDDLEWARE_SECONDS": 0,
+        # The same for the public API's cache, which memcached even shares
+        # between the parallel workers and their databases. Its own tests
+        # turn it on.
+        "PUBLIC_API_CACHE_SECONDS": 0,
         # Uploads and generated documents go to a directory of the run's own,
         # removed when it ends, not to the media directory of the checkout.
         "MEDIA_ROOT": media_root,

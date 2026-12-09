@@ -4278,7 +4278,7 @@ export interface paths {
         };
         /**
          * Public Aktuelles
-         * @description News section with all its posts (``views.aktuelles``).
+         * @description News section with one page of its posts (``views.aktuelles``).
          */
         get: operations["startpage_api_router_public_aktuelles"];
         put?: never;
@@ -4298,7 +4298,7 @@ export interface paths {
         };
         /**
          * Public Berichte
-         * @description Reports section with all its posts (``views.berichte``).
+         * @description Reports section with one page of its posts (``views.berichte``).
          */
         get: operations["startpage_api_router_public_berichte"];
         put?: never;
@@ -10666,12 +10666,16 @@ export interface components {
         };
         /**
          * SectionPostsOut
-         * @description A section together with all of its posts (aktuelles / berichte pages).
+         * @description A section with one page of its posts, newest first (aktuelles / berichte pages).
+         *
+         *     ``total`` counts every post of the section, so the page can offer the older ones.
          */
         SectionPostsOut: {
             section: components["schemas"]["SectionOut"];
             /** Posts */
             posts: components["schemas"]["PublicPostBrief"][];
+            /** Total */
+            total: number;
         };
         /**
          * PublicGroupDetail
@@ -18484,7 +18488,10 @@ export interface operations {
     };
     startpage_api_router_public_aktuelles: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -18504,7 +18511,10 @@ export interface operations {
     };
     startpage_api_router_public_berichte: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

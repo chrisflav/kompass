@@ -610,9 +610,11 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.change_klettertreff") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

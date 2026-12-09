@@ -20,6 +20,11 @@ MIDDLEWARE.insert(
     "jdav_web.middleware.ApiNoCacheMiddleware",
 )
 
+# Answer the public website's routes (/api/startpage/public/) from a short
+# cache. Last, right before the view, so every middleware above still runs on a
+# cached answer and adds what depends on the request.
+MIDDLEWARE.append("jdav_web.middleware.PublicApiCacheMiddleware")
+
 # Pin /api/ to the site language. Must run after LocaleMiddleware, whose
 # choice (cookie, then Accept-Language) it deliberately overrides.
 MIDDLEWARE.insert(

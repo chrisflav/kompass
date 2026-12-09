@@ -94,6 +94,15 @@ def assert_discarded(test, created, count=1):
         test.assertFalse(os.path.exists(media_path(directory)), directory)
 
 
+def body(response):
+    """``response``'s body as the message of a failing assertion.
+
+    A served file is streamed (``FileResponse``) and has no ``content``; it is
+    left unread, so the test can still read the file afterwards.
+    """
+    return "<streamed file>" if response.streaming else response.content
+
+
 def blank_pdf():
     """A PDF of one empty A4 page, which pypdf reads like any other."""
     writer = PdfWriter()

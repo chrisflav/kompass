@@ -19,6 +19,7 @@ from io import BytesIO
 from unittest import mock
 
 from contrib.media import media_path
+from contrib.testing import body
 from contrib.tex import TexSafe
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -140,8 +141,8 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
         started = time.monotonic()
         response = self.client.post(path, **kwargs, **self.auth())
         self.assertLess(time.monotonic() - started, RENDER_TIMEOUT)
-        self.assertEqual(response.status_code, 200, response.content)
-        return response.content
+        self.assertEqual(response.status_code, 200, body(response))
+        return response.getvalue()
 
     def excursion(self):
         excursion = Freizeit.objects.create(

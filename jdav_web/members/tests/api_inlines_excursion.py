@@ -107,6 +107,17 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertFalse(NewMemberOnList.objects.filter(object_id=self.excursion.pk).exists())
 
+    def test_adding_members_already_on_the_list_lists_them_once(self):
+        self.excursion.add_members([self.participant])
+        self.excursion.add_members(
+            Member.objects.filter(pk__in=[self.participant.pk, self.other.pk])
+        )
+        entries = NewMemberOnList.objects.filter(object_id=self.excursion.pk)
+        self.assertEqual(
+            sorted(entries.values_list("member_id", flat=True)),
+            sorted([self.participant.pk, self.other.pk]),
+        )
+
     def test_list_excursion_participants_authorized(self):
         self.excursion.add_members([self.participant])
         r = self.client.get(

@@ -303,9 +303,11 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.change_membernotelist") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

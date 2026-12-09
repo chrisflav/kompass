@@ -3,6 +3,7 @@
 from io import BytesIO
 
 import openpyxl
+from contrib.testing import body
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -36,7 +37,7 @@ class GroupOverviewQueryCountTestCase(QueryCountMixin, TestCase):
         headers = self.auth(self.user)
         with CaptureQueriesContext(connection) as ctx:
             r = self.client.post(URL, **headers)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         sheet = openpyxl.load_workbook(BytesIO(r.getvalue())).active
         rows = [
             [cell.value for cell in row]

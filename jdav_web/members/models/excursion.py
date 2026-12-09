@@ -689,11 +689,14 @@ class Freizeit(CommonModel):
     def add_members(self, queryset):
         content_type = ContentType.objects.get_for_model(Freizeit)
 
-        # Add selected members to the excursion
-        for member in queryset:
-            NewMemberOnList.objects.get_or_create(
-                member=member, content_type=content_type, object_id=self.pk
-            )
+        # Add selected members to the excursion, the ones not on it yet.
+        entries = NewMemberOnList.objects.filter(content_type=content_type, object_id=self.pk)
+        present = set(entries.values_list("member_id", flat=True))
+        new = sorted({member.pk for member in queryset} - present)
+        NewMemberOnList.objects.bulk_create(
+            NewMemberOnList(member_id=pk, content_type=content_type, object_id=self.pk)
+            for pk in new
+        )
 
 
 def skills_of(members):

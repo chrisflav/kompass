@@ -18,6 +18,7 @@ from unittest import skipUnless
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
+from contrib.testing import body
 from contrib.testing import fake_renderer
 from contrib.testing import spy_render_dirs
 from django.conf import settings
@@ -126,7 +127,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             r = self.client.post(
                 "/api/members/documents/groups/overview", **self.auth(self.viewer_user)
             )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/xlsx")
         self.assertTrue(r.getvalue())
         # Written apart from any other request's, and deleted once served.
@@ -161,12 +162,13 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         r = self.client.post(
             "/api/members/documents/groups/checklist", **self.auth(self.viewer_user)
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
         # A status code says nothing about the file: check it really is a PDF
         # and that it carries the page the group should have produced.
-        self.assertTrue(r.content.startswith(b"%PDF"), r.content[:64])
-        self.assertGreaterEqual(len(PdfReader(BytesIO(r.content)).pages), 1)
+        content = r.getvalue()
+        self.assertTrue(content.startswith(b"%PDF"), content[:64])
+        self.assertGreaterEqual(len(PdfReader(BytesIO(content)).pages), 1)
 
     # --- excursion crisis intervention list (pdflatex) --------------------
 
@@ -186,7 +188,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/crisis-intervention-list".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     # --- excursion notes list (pdflatex) ----------------------------------
@@ -207,7 +209,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/notes-list".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     # --- note-list summary (pdflatex) -------------------------------------
@@ -227,7 +229,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/note-lists/{}/summary".format(notelist.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     # --- ad-hoc crisis intervention list (pdflatex) -----------------------
@@ -271,7 +273,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             content_type="application/json",
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     # --- LJP / seminar documents (require an LJP proposal) ----------------
@@ -385,7 +387,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
                 "/api/members/documents/excursions/{}/seminar-vbk".format(excursion.pk),
                 **self.auth(self.viewer_user),
             )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/xlsx")
         self.assertTrue(r.getvalue())
         assert_discarded(self, created)
@@ -397,7 +399,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/seminar-report-docx".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
 
     @skipUnless(shutil.which("pandoc") is not None, "pandoc not available")
     def test_seminar_report_docx_methods_and_goals(self):
@@ -411,8 +413,8 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/seminar-report-docx".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
-        with zipfile.ZipFile(BytesIO(r.content)) as docx:
+        self.assertEqual(r.status_code, 200, body(r))
+        with zipfile.ZipFile(BytesIO(r.getvalue())) as docx:
             document = docx.read("word/document.xml").decode()
         self.assertIn("Methoden", document)
         self.assertIn("Vormachen und Ueben", document)
@@ -428,7 +430,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/seminar-report-costs".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     def test_ljp_proofs_without_a_statement_rejected(self):
@@ -457,7 +459,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "/api/members/documents/excursions/{}/ljp-proofs".format(excursion.pk),
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     def test_sjr_application_allowed(self):
@@ -468,7 +470,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             content_type="application/json",
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     def test_sjr_application_with_a_selected_invoice(self):
@@ -488,7 +490,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             content_type="application/json",
             **self.auth(self.viewer_user),
         )
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
 
     def test_sjr_application_rejects_a_bill_from_another_excursion(self):
         excursion = self._seminar_excursion()
@@ -511,7 +513,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         excursion = self.make_excursion()
         url = "/api/members/documents/excursions/{}/sjr-application/invoices".format(excursion.pk)
         r = self.client.get(url, **self.auth(self.viewer_user))
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r.json(), [])
         statement = Statement.objects.create(
             short_description="Abrechnung", explanation="", excursion=excursion
@@ -525,7 +527,7 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         )
         Bill.objects.create(statement=statement, short_description="Ohne Beleg", amount=5)
         r = self.client.get(url, **self.auth(self.viewer_user))
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r.json(), [{"id": bill.pk, "label": "Hütte: Zwei Nächte (10.00€)"}])
 
     def test_sjr_invoices_forbidden_like_the_application(self):

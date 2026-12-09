@@ -520,7 +520,7 @@ describe("activities — Notizlisten: remaining paths", () => {
 
 describe("activities — Kategorien: remaining paths", () => {
   it("opens an activity category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ permissions: ["members.add_activitycategory", "members.change_activitycategory"] });
     server.use(
       http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
       http.get(api("/api/members/activity-categories/1"), () => HttpResponse.json(ACTIVITY)),
@@ -538,7 +538,7 @@ describe("activities — Kategorien: remaining paths", () => {
   });
 
   it("opens a training category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_trainingcategory"] });
+    useMe({ permissions: ["members.add_trainingcategory", "members.change_trainingcategory"] });
     server.use(
       http.get(api("/api/members/training-categories"), () => HttpResponse.json([TRAINING_CAT])),
       http.get(api("/api/members/training-categories/2"), () => HttpResponse.json(TRAINING_CAT)),

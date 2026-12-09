@@ -21,6 +21,7 @@ from django.core.management.base import CommandError
 from finance.engine import verify
 from finance.models import Statement
 from finance.store import RuleSet
+from finance.tasks import statements_to_verify
 
 
 class Command(BaseCommand):
@@ -35,14 +36,13 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        statements = Statement.objects.all().order_by("-pk")
-        problems = verify(statements, sample=options["sample"])
+        problems = verify(statements_to_verify(), sample=options["sample"])
         if problems:
             for problem in problems:
                 self.stderr.write(f"  {problem}")
             raise CommandError(f"{len(problems)} problems with what is stored")
         self.stdout.write(
             self.style.SUCCESS(
-                f"{RuleSet.objects.count()} versions and {statements.count()} statements verified"
+                f"{RuleSet.objects.count()} versions and {Statement.objects.count()} statements verified"
             )
         )

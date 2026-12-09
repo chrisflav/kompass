@@ -876,7 +876,7 @@ class PDFTestCase(TestCase):
         self.assertEqual(docx["Content-Disposition"], f'attachment; filename="{name}.docx"')
         for response in (form, merged, with_attachments):
             self.assertEqual(response["Content-Disposition"], f'inline; filename="{name}.pdf"')
-        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
 
         self.assertEqual(len(created), 6)
         # all but the save_only render (whose caller owns it) are gone
@@ -3996,8 +3996,9 @@ class GroupAdminTestCase(AdminTestCase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
         # A header alone is no document: parse it, so a truncated file fails.
-        self.assertTrue(response.content.startswith(b"%PDF"), response.content[:64])
-        self.assertGreaterEqual(len(PdfReader(BytesIO(response.content)).pages), 1)
+        content = response.getvalue()
+        self.assertTrue(content.startswith(b"%PDF"), content[:64])
+        self.assertGreaterEqual(len(PdfReader(BytesIO(content)).pages), 1)
 
     def test_group_checklist_without_public_groups(self):
         """Without a public group there is nothing to typeset — say so.

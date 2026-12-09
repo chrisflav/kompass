@@ -81,7 +81,7 @@ class TerminOverviewFormulaTestCase(TestCase):
             HTTP_AUTHORIZATION="Bearer {}".format(self.token.token),
         )
         self.assertEqual(response.status_code, 200)
-        return openpyxl.load_workbook(io.BytesIO(response.content)).active
+        return openpyxl.load_workbook(io.BytesIO(response.getvalue())).active
 
     def test_submitted_formulas_are_exported_as_text(self):
         self.submit(
