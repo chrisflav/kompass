@@ -3,6 +3,7 @@ import json
 from importlib import import_module
 
 from audit.models import AuditEntry
+from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
 from contrib.testing import grant_permissions
 from contrib.testing import make_member_user
@@ -208,8 +209,11 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual([i["id"] for i in page["items"]], [made[2].pk, made[1].pk])
         self.assertTrue(page["more"])
         # An offset is bounded: further back, page by before_id.
-        page = self.get("/api/audit/entries", self.auditor, offset=10**9).json()
-        self.assertEqual(page["items"], [])
+        page = self.get("/api/audit/entries", self.auditor, offset=1000)
+        self.assertEqual(page.status_code, 200)
+        for offset in (1001, 10**9, -1):
+            response = self.get("/api/audit/entries", self.auditor, offset=offset)
+            self.assertEqual(response.status_code, 422)
 
     def test_query_counts_do_not_grow_with_the_entries(self):
         key = {"model": "members.member", "object_id": str(self.member.pk)}
@@ -306,7 +310,7 @@ def admin_message():
     )
 
 
-class ImportAdminLogTestCase(TestCase):
+class ImportAdminLogTestCase(AuditTestMixin, TestCase):
     def test_messages_are_reduced(self):
         migration = import_module("audit.migrations.0005_import_admin_log")
         fields = migration.field_names("members.member")
@@ -378,9 +382,9 @@ class ImportAdminLogTestCase(TestCase):
             },
         )
         for imported_entry in imported:
-            self.assertEqual(imported_entry.object_repr, "")
-            for value in ("Hans", "Erika", "Müller", "Notfall", "Formularfeld"):
-                self.assertNotIn(value, str(imported_entry.data))
+            self.assertNotStored(
+                imported_entry, "Hans", "Erika", "Müller", "Notfall", "Formularfeld"
+            )
         migration.remove_imported(apps, None)
         self.assertFalse(AuditEntry.objects.filter(client="admin").exists())
 

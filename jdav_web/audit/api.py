@@ -12,6 +12,7 @@ from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
+from ninja import Field
 from ninja import Query
 from ninja import Router
 from ninja import Schema
@@ -46,7 +47,6 @@ class AuditEntryOut(Schema):
     action: str
     model: str
     object_id: str
-    object_repr: str
     actor_id: int | None
     actor_label: str
     client: str
@@ -74,6 +74,10 @@ class ActionOut(Schema):
     kind: str
 
 
+#: The deepest offset: further back, page with ``before_id``.
+MAX_OFFSET = 1000
+
+
 class AuditFilters(Schema):
     model: str = ""
     object_id: str = ""
@@ -85,13 +89,10 @@ class AuditFilters(Schema):
     until: datetime.datetime | None = None
     #: The next page: entries older than this one (keyset paging, any depth).
     before_id: int | None = None
-    #: Paging by offset, for the first pages only (``MAX_OFFSET``).
-    offset: int = 0
+    #: Paging by offset, for the first pages only: a deeper offset is
+    #: refused (422), page with ``before_id`` instead.
+    offset: int = Field(0, ge=0, le=MAX_OFFSET)
     limit: int = 50
-
-
-#: The deepest offset: further back, page with ``before_id``.
-MAX_OFFSET = 1000
 
 
 def _labels(model, names):
@@ -166,7 +167,7 @@ def _page(queryset, filters, user=None):
         queryset = queryset.filter(id__lt=filters.before_id)
         offset = 0
     else:
-        offset = max(0, min(filters.offset, MAX_OFFSET))
+        offset = filters.offset
     rows = list(queryset.order_by("-id")[offset : offset + limit + 1])
     items = rows[:limit]
     # Filtering below may leave a page short, or empty: the next page starts

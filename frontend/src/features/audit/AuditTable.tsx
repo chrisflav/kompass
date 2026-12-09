@@ -78,14 +78,12 @@ export function AuditDataSummary({ entry }: { entry: Pick<AuditEntry, "data" | "
   return <>{fieldLines(data)}</>;
 }
 
-/** `model` plus whatever the entry can show of the object: its description
- *  where the action recorded one, its id otherwise. */
+/** `model` plus the object's id: the trail names an object by nothing else. */
 function objectLabel(entry: AuditEntry): ReactNode {
-  const detail = entry.object_repr || entry.object_id;
   return (
     <>
       {entry.model}
-      {detail ? ` · ${detail}` : ""}
+      {entry.object_id ? ` · ${entry.object_id}` : ""}
     </>
   );
 }

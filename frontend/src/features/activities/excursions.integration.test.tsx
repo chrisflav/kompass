@@ -1096,7 +1096,6 @@ describe("activities — Ausfahrt detail", () => {
               action: "create",
               model: "members.freizeit",
               object_id: "3",
-              object_repr: "F26-01",
               actor_id: 7,
               actor_label: "Hannah Beckers",
               client: "kompass",

@@ -1458,7 +1458,6 @@ describe("mailer — Nachrichten", () => {
               action: "mailer.message.submitted",
               model: "mailer.message",
               object_id: "4",
-              object_repr: "Sommerfahrt",
               actor_id: 7,
               actor_label: "Hannah Beckers",
               client: "kompass",

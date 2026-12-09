@@ -244,7 +244,6 @@ describe("member detail", () => {
               action: "update",
               model: "members.member",
               object_id: "42",
-              object_repr: "Anna Ärmel",
               actor_id: 7,
               actor_label: "Hannah Beckers",
               client: "kompass",
@@ -286,9 +285,8 @@ describe("member detail", () => {
       action: "update",
       model: "members.member",
       object_id: "42",
-      object_repr: `Eintrag ${id}`,
       actor_id: null,
-      actor_label: "",
+      actor_label: `Person ${id}`,
       client: "",
       ip: null,
       user_agent: "",
@@ -314,10 +312,27 @@ describe("member detail", () => {
     await screen.findByText("anna@example.org");
     await user.click(screen.getByRole("tab", { name: "Verlauf" }));
     await user.click(await screen.findByRole("button", { name: "Ältere laden" }));
-    expect(await screen.findByText(/Eintrag 5/)).toBeInTheDocument();
+    expect(await screen.findByText(/Person 5/)).toBeInTheDocument();
     // The next page starts at the server's cursor, not at the oldest entry shown.
     expect(asked).toEqual([null, "7"]);
     expect(screen.queryByRole("button", { name: "Ältere laden" })).not.toBeInTheDocument();
+  });
+
+  it("offers older entries when a page holds none the viewer may see", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/members.member/42"), () =>
+        // The server left out every entry of this page (fields the viewer may not see).
+        HttpResponse.json({ items: [], more: true, next_before_id: 7 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    const panel = within(screen.getByRole("tabpanel"));
+    expect(await panel.findByRole("button", { name: "Ältere laden" })).toBeInTheDocument();
+    expect(panel.queryByText("Keine Einträge.")).not.toBeInTheDocument();
   });
 
   it("shows the Verlauf tab via the view_history flag alone", async () => {

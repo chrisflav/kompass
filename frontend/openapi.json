@@ -11806,6 +11806,8 @@
             "name": "offset",
             "schema": {
               "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
               "title": "Offset",
               "type": "integer"
             },
@@ -11989,6 +11991,8 @@
             "name": "offset",
             "schema": {
               "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
               "title": "Offset",
               "type": "integer"
             },
@@ -28662,6 +28666,8 @@
           },
           "offset": {
             "default": 0,
+            "maximum": 1000,
+            "minimum": 0,
             "title": "Offset",
             "type": "integer"
           },
@@ -28699,10 +28705,6 @@
           },
           "object_id": {
             "title": "Object Id",
-            "type": "string"
-          },
-          "object_repr": {
-            "title": "Object Repr",
             "type": "string"
           },
           "actor_id": {
@@ -28768,7 +28770,6 @@
           "action",
           "model",
           "object_id",
-          "object_repr",
           "actor_id",
           "actor_label",
           "client",

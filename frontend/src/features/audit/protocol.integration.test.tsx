@@ -24,7 +24,6 @@ function entry(id: number, overrides: Record<string, unknown> = {}) {
     action: "update",
     model: "members.member",
     object_id: "42",
-    object_repr: "Anna Ärmel",
     actor_id: 7,
     actor_label: "Hannah Beckers",
     client: "kompass",
@@ -60,20 +59,20 @@ describe("Protokoll — list and paging", () => {
         return HttpResponse.json(
           !params.get("before_id")
             ? { items: [entry(1)], more: true, next_before_id: 1 }
-            : { items: [entry(2, { object_repr: "Mila Nowak" })], more: false, next_before_id: null },
+            : { items: [entry(2, { object_id: "4711" })], more: false, next_before_id: null },
         );
       }),
     );
     const { user } = renderRoute("/kompass/protokoll");
 
     expect(await screen.findByText("Geändert")).toBeInTheDocument();
-    expect(screen.getByText(/Anna Ärmel/)).toBeInTheDocument();
+    expect(screen.getByText(/members\.member · 42/)).toBeInTheDocument();
     expect(requests[0].get("before_id")).toBeNull();
     expect(requests[0].get("limit")).toBe("50");
 
     const loadMore = screen.getByRole("button", { name: "Ältere laden" });
     await user.click(loadMore);
-    expect(await screen.findByText(/Mila Nowak/)).toBeInTheDocument();
+    expect(await screen.findByText(/members\.member · 4711/)).toBeInTheDocument();
     // The second request picks up at the server's cursor (keyset paging).
     expect(requests[1].get("before_id")).toBe("1");
     // Nothing more after the second page: the button goes away.

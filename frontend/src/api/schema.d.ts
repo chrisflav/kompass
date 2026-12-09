@@ -11460,8 +11460,6 @@ export interface components {
             model: string;
             /** Object Id */
             object_id: string;
-            /** Object Repr */
-            object_repr: string;
             /** Actor Id */
             actor_id: number | null;
             /** Actor Label */

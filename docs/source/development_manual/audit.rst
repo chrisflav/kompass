@@ -200,7 +200,7 @@ first, ``limit`` with a ``more`` flag rather than a count, which would scan the 
 page is ``before_id`` the page's ``next_before_id``, the last entry the server looked at (a
 *Verlauf* leaves out entries the viewer may not see, so a page can show fewer, or none, and
 paging still moves on), keyset paging that stays one indexed query however far
-back; ``offset`` works for the first ``MAX_OFFSET`` (1000) entries only) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
+back; ``offset`` works for the first ``MAX_OFFSET`` (1000) entries only, a deeper one is refused with 422) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
 
 ``GET /api/audit/history/{model}/{object_id}`` is an object's *Verlauf*, a tab on the pages of
 members (registrations included), excursions, statements and messages. Who may see it is decided

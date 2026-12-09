@@ -15,7 +15,6 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
     action: "update",
     model: "members.member",
     object_id: "42",
-    object_repr: "Anna Ärmel",
     actor_id: 7,
     actor_label: "Hannah Beckers",
     client: "kompass",
@@ -69,20 +68,13 @@ describe("AuditTable", () => {
     expect(screen.getByText("anonym")).toBeInTheDocument();
   });
 
-  it("shows the object's description, or its id when there is none", () => {
+  it("shows the object's model and id", () => {
     renderWithApp(
-      <AuditTable
-        entries={[
-          entry({ object_repr: "Anna Ärmel" }),
-          entry({ id: 2, object_repr: "", object_id: "43" }),
-          entry({ id: 3, object_repr: "", object_id: "" }),
-        ]}
-      />,
+      <AuditTable entries={[entry({ object_id: "43" }), entry({ id: 3, object_id: "" })]} />,
       { authenticated: false },
     );
-    expect(screen.getByText(/members\.member · Anna Ärmel/)).toBeInTheDocument();
     expect(screen.getByText(/members\.member · 43/)).toBeInTheDocument();
-    // Neither a description nor an id: just the model, nothing after it.
+    // No id: just the model, nothing after it.
     expect(screen.getAllByText("members.member").length).toBeGreaterThan(0);
   });
 

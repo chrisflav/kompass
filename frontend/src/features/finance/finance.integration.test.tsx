@@ -111,7 +111,6 @@ describe("finance — Abrechnung Verlauf", () => {
               action: "update",
               model: "finance.statement",
               object_id: "1",
-              object_repr: "F26-01 Skifreizeit",
               actor_id: 7,
               actor_label: "Hannah Beckers",
               client: "kompass",
