@@ -1,4 +1,3 @@
-import logging
 import unicodedata
 from datetime import datetime
 from datetime import timedelta
@@ -10,8 +9,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-
-logger = logging.getLogger(__name__)
 
 
 def file_size_validator(max_upload_size):
@@ -57,16 +54,6 @@ class RestrictedFileField(models.FileField):
         if self.content_types is not None and not data._committed:
             # Raises a ``ValidationError`` for the form; ``pre_save`` renames.
             safe_name(data.file, self.content_types)
-        f = data.file
-        try:
-            if self.max_upload_size is not None and f._size > self.max_upload_size:
-                raise ValidationError(
-                    _("Please keep filesize under {}. Current filesize: {}").format(
-                        self.max_upload_size, f._size
-                    )
-                )
-        except AttributeError as e:
-            logger.warning(e)
         return data
 
     def pre_save(self, model_instance, add):

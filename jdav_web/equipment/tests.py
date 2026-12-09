@@ -30,6 +30,7 @@ from .models import Tag
 from .services import Conflict
 from .services import Line
 from .tasks import send_material_notices
+from .testing import is_open
 from .testing import MaterialFixture
 
 
@@ -116,15 +117,11 @@ class ModelTestCase(MaterialFixture, TestCase):
         with self.assertRaises(ValidationError):
             CustodyEvent.objects.all().delete()
 
-    def test_reservation_and_loan_state(self):
-        reservation = Reservation(status=Reservation.REQUESTED)
-        self.assertTrue(reservation.is_blocking)
-        reservation.status = Reservation.DECLINED
-        self.assertFalse(reservation.is_blocking)
+    def test_loan_state(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=days(1))
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         services.return_parts([self.slings[0]], self.alice)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
 
 
 class AvailabilityTestCase(MaterialFixture, TestCase):
@@ -469,7 +466,7 @@ class TransferTestCase(MaterialFixture, TestCase):
     def test_a_lent_piece_is_returned_on_the_way(self):
         loan = services.lend(self.alice, self.slings[:2], self.alice, due=days(3))
         services.transfer(self.slings[:2], self.alice, member=self.bob)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertFalse(Loan.objects.filter(borrower=self.bob).exists())
         self.slings[0].refresh_from_db()
         self.assertEqual(self.slings[0].holder, self.bob)
@@ -478,7 +475,7 @@ class TransferTestCase(MaterialFixture, TestCase):
         loan = services.lend(self.alice, self.slings[:1], self.alice, due=days(1))
         warnings = services.hand_over(self.slings[:1], self.alice, member=self.bob, due=days(4))
         self.assertEqual(warnings, [])
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         handed = Loan.objects.get(borrower=self.bob)
         self.assertEqual((handed.due, handed.lines.get().part), (days(4), self.slings[0]))
 
@@ -917,7 +914,7 @@ class SizeTestCase(MaterialFixture, TestCase):
         )
         lent = loan.lent_sizes.get()
         self.assertEqual((lent.size, lent.quantity), (self.size1, 2))
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         entry = services.availability([self.friends_type], today(), days(1))[self.friends_type.pk]
         self.assertEqual(entry["sizes"][self.size1.pk], 0)
         with self.assertRaisesMessage(Conflict, "Only 0 of Friends 1 are free in this period."):
@@ -930,7 +927,7 @@ class SizeTestCase(MaterialFixture, TestCase):
         self.assertEqual(lent.returned, 2)
         self.assertIsNotNone(lent.returned_at)
         self.assertEqual(services.return_sizes([(lent, 1)]), [])
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
 
     def test_return_reminder_lists_sizes(self):
         services.lend(self.alice, [], self.alice, due=days(1), sizes=[(self.size2, 2)])
@@ -1149,7 +1146,7 @@ class PassingOnTestCase(MaterialFixture, TestCase):
             [self.slings[0], self.slings[1]], self.alice, member=self.bob, keep_loans=True
         )
         self.assertEqual(warnings, ["{} stays on loan until {}.".format(self.slings[0], days(3))])
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         passed = Loan.objects.get(borrower=self.bob)
         self.assertEqual((passed.due, passed.lines.get().part), (days(3), self.slings[0]))
         self.slings[1].refresh_from_db()
@@ -1165,7 +1162,7 @@ class PassingOnTestCase(MaterialFixture, TestCase):
     def test_a_place_takes_it_back(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=days(3))
         services.hand_over([self.slings[0]], self.alice, location=self.cupboard, keep_loans=True)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertFalse(Loan.objects.filter(borrower=self.bob).exists())
 
 
@@ -1221,7 +1218,7 @@ class DeletedBorrowerTestCase(MaterialFixture, TestCase):
         self.alice.delete()
         loan.refresh_from_db()
         self.assertIsNone(loan.borrower)
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         self.assertEqual(loan.borrower_name, "a deleted member")
         self.assertIn("a deleted member", str(loan))
         self.assertIn(self.slings[0].pk, services.blocked_part_ids(today(), days(1)))

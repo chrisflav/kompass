@@ -32,13 +32,6 @@ def may_delete(self, other):
 
 @predicate
 @memberize_user
-def is_own_training(self, training):
-    assert training is not None
-    return training.member == self
-
-
-@predicate
-@memberize_user
 def is_leader_of_excursion(self, ljpproposal):
     assert ljpproposal is not None
     if not hasattr(ljpproposal, "excursion"):

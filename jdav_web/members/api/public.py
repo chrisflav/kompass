@@ -3,8 +3,8 @@
 Every endpoint here is the JSON counterpart of a view in ``members/views.py``
 and is keyed by one of the secret tokens on the models (``echo_key``,
 ``upload_registration_form_key``, ``confirm_mail_key`` /
-``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``,
-``registration_key`` and the ``InvitationToGroup.key``). They carry no OAuth
+``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``
+and the ``InvitationToGroup.key``). They carry no OAuth
 requirement (``auth=None``) because the bearer of a valid secret is the
 authorization — exactly as the corresponding views operate.
 

@@ -11,7 +11,6 @@ from contrib.media import find_template
 from contrib.media import media_path
 from contrib.media import new_render_dir
 from contrib.media import serve_and_discard
-from contrib.media import serve_media
 from contrib.uploads import IMAGE_FORMATS
 from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
@@ -51,10 +50,6 @@ NO_PUBLIC_GROUPS = _(
     "No group is marked as shown on the website, so the checklist would be empty. "
     "Mark the groups it should cover as shown on the website and try again."
 )
-
-
-def serve_pdf(filename_pdf):
-    return serve_media(filename_pdf, "application/pdf")
 
 
 def render_path(name, date=None):
@@ -328,21 +323,6 @@ def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_o
 
     with open(media_path(filename_pdf), "wb") as output_stream:
         writer.write(output_stream)
-
-    if save_only:
-        return filename_pdf
-    return serve_and_discard(filename_pdf, "application/pdf")
-
-
-def merge_pdfs(name, filenames, date=None, save_only=False):
-    merger = PdfWriter()
-
-    for pdf in filenames:
-        merger.append(media_path(pdf))
-
-    filename_pdf = render_path(name, date=date) + ".pdf"
-    merger.write(media_path(filename_pdf))
-    merger.close()
 
     if save_only:
         return filename_pdf

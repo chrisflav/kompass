@@ -1,6 +1,6 @@
 """Read schemas for the members API.
 
-The ``may_list`` vs ``may_view`` distinction of the permission model is honored
+The list vs view distinction of the permission model is honored
 structurally: list endpoints return the brief identity representation (what
 "listing" exposes), while full detail is only served by retrieve endpoints that
 are gated on ``view_obj_<model>``.

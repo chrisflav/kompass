@@ -13,6 +13,7 @@ from django.test import tag
 from django.utils import timezone
 from finance.engine.versions import version_hash
 from finance.store import RuleSet
+from finance.testing import org_fee_payant
 
 
 @contextmanager
@@ -761,7 +762,7 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
             self.assertEqual(getattr(statement, figure), getattr(legacy, figure)(statement))
         self.assertEqual(statement.paid_ljp_contributions, legacy.paid_ljp_contributions(statement))
         self.assertEqual(statement.total_org_fee, legacy.total_org_fee(statement))
-        self.assertEqual(statement.org_fee_payant.pk, self.anna.pk)
+        self.assertEqual(org_fee_payant(statement).pk, self.anna.pk)
         self.assertEqual(statement.transaction_issues, [])
         # The receipt is listed once, as a receipt, not again as a payout line.
         self.assertEqual(
@@ -859,7 +860,7 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
 
         statement = Statement.objects.get(pk=self.org_fee.pk)
         self.assertEqual(statement.total_org_fee, Decimal("10.00"))
-        self.assertEqual(statement.org_fee_payant.pk, self.fee_first.pk)
+        self.assertEqual(org_fee_payant(statement).pk, self.fee_first.pk)
         self.assertEqual(legacy.org_fee_payant(statement).pk, self.fee_first.pk)
         self.assertEqual(
             self._live(statement),

@@ -83,11 +83,6 @@ class TransactionIssue:
         return self.target - self.current
 
 
-class StatementManager(models.Manager):
-    def get_queryset(self):
-        return super().get_queryset().filter(status=Statement.UNSUBMITTED)
-
-
 class Statement(CommonModel):
     (
         MISSING_LEDGER,
@@ -1150,13 +1145,6 @@ class Statement(CommonModel):
         return self.transportation_per_yl + self.allowance_per_yl + self.nights_per_yl
 
     @property
-    def real_per_yl(self):
-        if self.excursion is None:
-            return 0
-
-        return cvt_to_decimal(self.total_staff / self.excursion.staff_count)
-
-    @property
     def total_org_fee_theoretical(self):
         """participants older than 26.99 years need to pay a specified organisation fee per person per day."""
         if self.excursion is None:
@@ -1171,14 +1159,6 @@ class Statement(CommonModel):
     def total_org_fee(self):
         """The organisation fee actually charged against this statement."""
         return self.rule_result.total_of("org_fee")
-
-    @property
-    def org_fee_payant(self):
-        """Whose reimbursement the organisation fee is charged against."""
-        for transfer in self.rule_result.of_category("org_fee"):
-            if isinstance(transfer.source, RuleMember):
-                return Member.objects.filter(pk=transfer.source.id).first()
-        return None
 
     @property
     def total_subsidies(self):
@@ -1593,12 +1573,3 @@ EUR{self.amount}
     class Meta:
         verbose_name = _("Transaction")
         verbose_name_plural = _("Transactions")
-
-
-class Receipt(models.Model):
-    short_description = models.CharField(verbose_name=_("Short description"), max_length=30)
-    ledger = models.ForeignKey(
-        Ledger, blank=False, null=False, verbose_name=_("Ledger"), on_delete=models.CASCADE
-    )
-    amount = models.DecimalField(max_digits=6, decimal_places=2)
-    comments = models.TextField()

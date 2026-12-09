@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 06:37+0100\n"
+"POT-Creation-Date: 2026-12-09 04:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -54,9 +54,6 @@ msgstr "Maximale Dateigröße {} MiB. Aktuelle Dateigröße: {:10.2f} MiB."
 
 msgid "Filetype not supported."
 msgstr "Dateityp nicht unterstützt."
-
-msgid "Please keep filesize under {}. Current filesize: {}"
-msgstr "Maximale Dateigröße {}. Aktuelle Dateigröße: {}."
 
 msgid "Too many attempts. Please wait a while and try again."
 msgstr "Zu viele Versuche. Bitte warte eine Weile und versuche es dann erneut."

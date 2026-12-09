@@ -293,11 +293,8 @@ def create_member_document(request, member_id: int, f: UploadedFile = File(...))
     member = get_authorized(request, Member, member_id, "members.change_obj_member")
     _validate_document(f)
     document = MemberDocument(member=member, f=f)
-    # The upload constraints are enforced by ``_validate_document`` above:
-    # ``RestrictedFileField.clean`` compares the size against ``max_upload_size``
-    # as raw *bytes* (while its own validator treats it as MB), so running it via
-    # ``full_clean`` would reject any real file. Validate the rest of the model
-    # but skip that field's buggy ``clean``.
+    # The upload constraints are enforced by ``_validate_document`` above, so
+    # validate the rest of the model only.
     document.full_clean(exclude=["f"])
     document.save()
     return 201, document
