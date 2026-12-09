@@ -276,6 +276,46 @@ describe("member detail", () => {
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
   });
 
+  it("loads older history entries by the oldest id shown", async () => {
+    detailReturns();
+    const asked: (string | null)[] = [];
+    const item = (id: number) => ({
+      id,
+      timestamp: "2026-01-02T10:00:00Z",
+      kind: "write",
+      action: "update",
+      model: "members.member",
+      object_id: "42",
+      object_repr: `Eintrag ${id}`,
+      actor_id: null,
+      actor_label: "",
+      client: "",
+      ip: null,
+      user_agent: "",
+      request_id: "",
+      path: "",
+      data: { fields: ["email"] },
+      field_labels: {},
+    });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/members.member/42"), ({ request }) => {
+        const before = new URL(request.url).searchParams.get("before_id");
+        asked.push(before);
+        return HttpResponse.json(
+          before ? { items: [item(5)], more: false } : { items: [item(9)], more: true },
+        );
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    await user.click(await screen.findByRole("button", { name: "Ältere laden" }));
+    expect(await screen.findByText(/Eintrag 5/)).toBeInTheDocument();
+    expect(asked).toEqual([null, "9"]);
+    expect(screen.queryByRole("button", { name: "Ältere laden" })).not.toBeInTheDocument();
+  });
+
   it("shows the Verlauf tab via the view_history flag alone", async () => {
     // Without the change permission and without the audit capability.
     detailReturns({ permissions: denying("change") });
