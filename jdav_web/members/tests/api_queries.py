@@ -9,6 +9,7 @@ import datetime
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -34,14 +35,8 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 from members.models import RegistrationPassword
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api import grant
-from .api import make_member_user
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
 class QueryCountMixin(ApiTestMixin):

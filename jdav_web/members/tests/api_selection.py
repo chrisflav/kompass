@@ -7,9 +7,10 @@ and the excursion create route's ``participant_ids``.
 import datetime
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions as grant
 from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
@@ -22,25 +23,10 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
-
-from .api import make_member_user
-
-AccessToken = get_access_token_model()
 
 TARGETS = "/api/members/selection/targets"
 ADD = "/api/members/selection/add"
 EXCURSIONS = "/api/members/excursions"
-
-
-def grant(user, *perms):
-    """Grant ``app.codename`` permissions; returns a fresh user (clean perm cache)."""
-    for perm in perms:
-        app_label, codename = perm.split(".")
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label=app_label, codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
 
 
 class SelectionApiTestCase(ApiTestMixin, TestCase):

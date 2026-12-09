@@ -11,11 +11,11 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 """
 
 import os
+import tomllib
 from urllib.parse import quote
 from urllib.parse import urlsplit
 from urllib.parse import urlunsplit
 
-import tomli
 from django.core.exceptions import ImproperlyConfigured
 from split_settings.tools import include
 
@@ -30,7 +30,7 @@ SECRETS_FILE = os.environ.get("KOMPASS_SECRETS_FILE", "")
 def _load_toml(path):
     if os.path.exists(path):
         with open(path, "rb") as f:
-            return tomli.load(f)
+            return tomllib.load(f)
     return {}
 
 

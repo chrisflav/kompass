@@ -7,27 +7,23 @@ mirroring the structure of ``members/tests/api.py``.
 
 import datetime
 import uuid
+from functools import partial
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
+from contrib.testing import make_member_user
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
 from django.conf import settings
-from django.contrib.auth.models import Permission
-from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
-from members.models import DIVERSE
 from members.models import Group
-from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 from startpage.models import FAQ
 from startpage.models import Image
 from startpage.models import Link
@@ -35,31 +31,7 @@ from startpage.models import MemberOnPost
 from startpage.models import Post
 from startpage.models import Section
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="startpage", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="startpage")
 
 
 class StartpageApiTestCase(ApiTestMixin, TestCase):

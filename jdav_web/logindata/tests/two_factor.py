@@ -26,15 +26,11 @@ from logindata.models import TwoFactorAttempts
 from logindata.models import WebAuthnCredential
 from members.models import MALE
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 from webauthn.helpers.structs import UserVerificationRequirement
 
 from .authenticator import b64
 from .authenticator import SoftAuthenticator
 
-AccessToken = get_access_token_model()
-Application = get_application_model()
 PASSWORD = "ein-langes-pw-42"
 
 # Kompass checking passwords itself, whatever the configuration the tests run

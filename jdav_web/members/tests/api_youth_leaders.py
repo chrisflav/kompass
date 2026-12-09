@@ -5,6 +5,7 @@ from unittest import mock
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -17,12 +18,8 @@ from members.models import Group
 from members.models import Member
 from members.models import MemberTraining
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
-
-AccessToken = get_access_token_model()
 
 SEARCH = "/api/members/youth-leaders/search"
 OPTIONS = "/api/members/youth-leaders/search-options"

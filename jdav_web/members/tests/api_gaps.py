@@ -15,6 +15,7 @@ from :mod:`members.tests.api`.
 """
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.test import TestCase
 from django.utils import timezone
@@ -29,12 +30,8 @@ from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
-
-AccessToken = get_access_token_model()
 
 
 class ApiGapsTestCase(ApiTestMixin, TestCase):

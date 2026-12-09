@@ -15,8 +15,13 @@ from unittest import mock
 
 from contrib.media import media_path
 from contrib.media import new_render_dir
+from django.conf import settings
+from django.contrib.auth.models import Permission
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from members.models import DIVERSE
+from members.models import Member
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 from PIL import Image
@@ -170,3 +175,31 @@ class hybridmethod:
 
     def __get__(self, instance, owner):
         return types.MethodType(self.function, owner if instance is None else instance)
+
+
+def make_member_user(username, email=None):
+    """A staff user with a member of the same name; returns ``(user, member)``."""
+    user = User.objects.create_user(username=username, password="secret", is_staff=True)
+    member = Member.objects.create(
+        prename=username.title(),
+        lastname="Test",
+        birth_date=timezone.now().date(),
+        email=email or settings.TEST_MAIL,
+        gender=DIVERSE,
+    )
+    member.user = user
+    member.save()
+    return user, member
+
+
+def grant_permissions(user, *perms, app_label=None):
+    """Grant ``app_label.codename`` permissions, or bare codenames of ``app_label``.
+
+    Returns a fresh instance of ``user``, so the permission cache is clear.
+    """
+    for perm in perms:
+        label, codename = (app_label, perm) if app_label else perm.split(".")
+        user.user_permissions.add(
+            Permission.objects.get(content_type__app_label=label, codename=codename)
+        )
+    return User.objects.get(pk=user.pk)

@@ -6,27 +6,18 @@ OAuth2 bearer-token auth path and permission gating mirror ``tests.py``.
 """
 
 import datetime
+from functools import partial
 
 from contrib.testing import ApiTestMixin
-from django.contrib.auth.models import Permission
+from contrib.testing import grant_permissions
 from django.contrib.auth.models import User
 from django.test import TestCase
 from ludwigsburgalpin.models import Termin
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 BASE = "/api/ludwigsburgalpin"
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="ludwigsburgalpin", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="ludwigsburgalpin")
 
 
 def make_termin(title="Zugspitze"):

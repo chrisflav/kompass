@@ -23,11 +23,6 @@ from feedback.models import FeedbackResponse
 from members.models import DIVERSE
 from members.models import Group
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
 class FeedbackApiTestCase(ApiTestMixin, TestCase):

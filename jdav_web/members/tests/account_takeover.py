@@ -15,6 +15,7 @@ email or the account they were issued for.
 import datetime
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.contrib import admin
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
@@ -42,14 +43,10 @@ from members.models import MemberWaitingList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionGroup
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
 from .basic import EMERGENCY_CONTACT_DATA
 from .utils import ECHO_DATA
-
-AccessToken = get_access_token_model()
 
 DOMAIN = "test-organization.org"
 

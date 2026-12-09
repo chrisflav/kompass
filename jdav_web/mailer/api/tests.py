@@ -7,9 +7,12 @@ tested for its state/permission effects without touching a mail server.
 """
 
 import datetime
+from functools import partial
 from unittest import mock
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -36,11 +39,6 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
 def internal_email(local_part):
@@ -50,27 +48,7 @@ def internal_email(local_part):
     return "{}@{}".format(local_part, domain)
 
 
-def make_member_user(username, email=None):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=email or settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="mailer", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="mailer")
 
 
 class MailerApiTestCase(ApiTestMixin, TestCase):

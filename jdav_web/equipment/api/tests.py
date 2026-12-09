@@ -2,14 +2,15 @@
 
 import datetime
 from datetime import timedelta
+from functools import partial
 from unittest.mock import patch
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db import connection
 from django.http import HttpResponse
@@ -31,11 +32,6 @@ from equipment.models import Tag
 from equipment.services import Line
 from equipment.testing import MaterialFixture
 from members.models import Group
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 BASE = "/api/material"
 
@@ -59,12 +55,7 @@ def days(n):
     return day(n).isoformat()
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="equipment", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="equipment")
 
 
 class ApiMixin(ApiTestMixin, MaterialFixture):
