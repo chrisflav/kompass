@@ -54,7 +54,7 @@ function kindFromParam(value: string | null): CategoryKind {
 }
 
 /** The list URL for a kind — also where a detail page's breadcrumb returns to. */
-export function categoriesPath(kind: CategoryKind): string {
+function categoriesPath(kind: CategoryKind): string {
   return kind === DEFAULT_KIND ? "/kompass/categories" : `/kompass/categories?type=${kind}`;
 }
 

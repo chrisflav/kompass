@@ -21,6 +21,7 @@ import {
   useToast,
   type Crumb,
   euro,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -32,11 +33,6 @@ type MemberRef = components["schemas"]["MemberRef"];
 function StatusBadge({ statement }: { statement: { confirmed: boolean; submitted: boolean; status_display: string } }) {
   const tone = statement.confirmed ? "success" : statement.submitted ? "info" : "warning";
   return <Badge tone={tone}>{statement.status_display}</Badge>;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("de-DE");
 }
 
 /* --- list ---------------------------------------------------------------- */

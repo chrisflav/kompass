@@ -192,7 +192,7 @@ const activityChoices = <V extends string | number>(
 ): EnumChoice[] =>
   options.map(([value, label]) => ({ value, label, default: value === defaultValue }));
 
-export const ACTIVITY_ENUMS: ActivityEnums = {
+const ACTIVITY_ENUMS: ActivityEnums = {
   // `weekday` has no model default, so nothing in its list is marked.
   weekday: activityChoices([
     [0, "Montag"],
@@ -263,7 +263,7 @@ export const ACTIVITY_ENUMS: ActivityEnums = {
  * `Member.gender_choices` (0/1/2) so `GenderSelect` renders without a mock in
  * every test that opens one of the public flows.
  */
-export const MEMBER_ENUMS: MemberEnums = {
+const MEMBER_ENUMS: MemberEnums = {
   // `gender` has no model default, so nothing in its list is marked.
   gender: activityChoices([
     [0, "Männlich"],
@@ -316,13 +316,6 @@ export function useSite(overrides: Partial<Site>) {
     http.get(api("/api/startpage/public/site"), () =>
       HttpResponse.json({ ...DEFAULT_SITE, ...overrides }),
     ),
-  );
-}
-
-/** A 403 shaped exactly like the permission layer's: a bare codename. */
-export function forbidden(path: string, codename: string) {
-  server.use(
-    http.get(api(path), () => HttpResponse.json({ detail: codename }, { status: 403 })),
   );
 }
 

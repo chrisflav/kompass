@@ -28,7 +28,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
  * thing the API still lets the account do, so another account can sign in.
  * Nothing here asks the API again, so it does not loop.
  */
-export function NoAccess({ message }: { message: string }) {
+function NoAccess({ message }: { message: string }) {
   const { logout } = useAuth();
   return (
     <div className="site">
