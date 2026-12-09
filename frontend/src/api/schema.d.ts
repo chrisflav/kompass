@@ -11490,6 +11490,8 @@ export interface components {
             items: components["schemas"]["AuditEntryOut"][];
             /** More */
             more: boolean;
+            /** Next Before Id */
+            next_before_id?: number | null;
         };
         /** ActionOut */
         ActionOut: {
