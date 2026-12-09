@@ -41,7 +41,6 @@ from logindata import two_factor
 from logindata.models import AuthGroup
 from logindata.rights import SUPERUSER_ACCOUNT
 from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 from oauth2_provider.models import get_grant_model
 
 from .two_factor import add_totp
@@ -51,7 +50,6 @@ from .two_factor_policy import mandatory
 from .two_factor_policy import PASSWORD
 
 AccessToken = get_access_token_model()
-Application = get_application_model()
 Grant = get_grant_model()
 
 

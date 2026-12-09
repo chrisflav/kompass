@@ -77,13 +77,13 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from finance.api.tests import grant
-from finance.api.tests import make_member_user
 from finance.engine import import_from_directory
 from finance.models import Bill
 from finance.models import Ledger

@@ -11,6 +11,7 @@ import datetime
 import uuid
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.utils import timezone
@@ -21,7 +22,6 @@ from members.models import GEMEINSCHAFTS_TOUR
 
 from .api import AccessToken
 from .api import grant
-from .api import make_member_user
 
 # Every value the admin hides from a MemberAdmin change form without the field
 # permission, as the API names it.

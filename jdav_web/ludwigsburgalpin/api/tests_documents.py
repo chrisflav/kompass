@@ -7,31 +7,21 @@ which reuses ``TerminAdmin.make_overview``. The router is mounted centrally at
 """
 
 import datetime
+from functools import partial
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
 from contrib.testing import body
+from contrib.testing import grant_permissions
 from contrib.testing import spy_render_dirs
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from ludwigsburgalpin.models import Termin
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 BASE = "/api/ludwigsburgalpin/documents"
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="ludwigsburgalpin", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="ludwigsburgalpin")
 
 
 def make_termin(title="Zugspitze"):

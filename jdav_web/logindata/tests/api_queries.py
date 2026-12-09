@@ -18,11 +18,9 @@ from logindata.models import AuthGroup
 from members.models import DIVERSE
 from members.models import Member
 from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api_admin import grant
 
-Application = get_application_model()
 AccessToken = get_access_token_model()
 
 

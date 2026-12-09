@@ -10,6 +10,7 @@ from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
+from contrib.testing import grant_permissions as grant
 from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -65,15 +66,6 @@ def group_with(name, setting=None, *users):
     for user in users:
         user.groups.add(group)
     return group
-
-
-def grant(user, *perms):
-    for perm in perms:
-        app_label, codename = perm.split(".")
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label=app_label, codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
 
 
 def lead_a_group(user):

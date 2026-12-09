@@ -20,6 +20,7 @@ from unittest import mock
 
 from contrib.media import media_path
 from contrib.testing import body
+from contrib.testing import make_member_user
 from contrib.tex import TexSafe
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -42,7 +43,6 @@ from members.pdf import SOURCE
 from members.pdf import TexRenderError
 from members.pdf import without_images
 from members.tests.api_documents import grant
-from members.tests.api_documents import make_member_user
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 from pypdf import PdfReader

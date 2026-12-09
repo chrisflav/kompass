@@ -19,6 +19,7 @@ rights group) can only be handed out by someone who holds it.
 
 from contrib.api.auth import NO_ACCESS
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions as grant
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -32,21 +33,6 @@ from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Group as MemberGroup
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def grant(user, *perms):
-    """Grant ``app_label.codename`` permissions and return a cache-free user."""
-    for perm in perms:
-        app_label, codename = perm.split(".")
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label=app_label, codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
 
 
 class LogindataAdminApiTestCase(ApiTestMixin, TestCase):

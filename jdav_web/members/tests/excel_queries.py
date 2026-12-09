@@ -4,12 +4,12 @@ from io import BytesIO
 
 import openpyxl
 from contrib.testing import body
+from contrib.testing import make_member_user
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from .api import grant
-from .api import make_member_user
 from .api_queries import QueryCountMixin
 
 URL = "/api/members/documents/groups/overview"

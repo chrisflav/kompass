@@ -9,58 +9,30 @@ The finance router is mounted centrally at ``/api/finance``.
 """
 
 from decimal import Decimal
+from functools import partial
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
+from contrib.testing import make_member_user
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
-from django.conf import settings
 from django.contrib.auth.models import Group
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from finance.testing import also
 from finance.testing import answer
-from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
-from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="finance", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="finance")
 
 
 class FinanceApiTestCase(ApiTestMixin, TestCase):

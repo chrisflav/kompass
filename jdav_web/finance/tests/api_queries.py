@@ -4,6 +4,7 @@ import datetime
 import json
 from unittest.mock import patch
 
+from contrib.testing import make_member_user
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -18,7 +19,6 @@ from members.models import Freizeit
 from members.models import Intervention
 from members.models import LJPProposal
 from members.models import NewMemberOnList
-from members.tests.api import make_member_user
 from members.tests.api_queries import QueryCountMixin
 
 
