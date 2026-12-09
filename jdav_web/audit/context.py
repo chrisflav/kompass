@@ -86,7 +86,9 @@ class ReadBuffer:
         self.lock = threading.Lock()
         self.entries = []
         self.since = None
-        # The process the timer runs in: a forked worker starts its own.
+        # The timer thread, and the process it runs in: a forked worker
+        # starts its own.
+        self.timer = None
         self.timer_pid = None
 
     def add(self, entries):
@@ -99,9 +101,11 @@ class ReadBuffer:
             if self.since is None:
                 self.since = time.monotonic()
             due = len(self.entries) >= size
-            if self.timer_pid != os.getpid():
+            if self.timer is None or self.timer_pid != os.getpid() or not self.timer.is_alive():
+                # The first read of this process, or the timer died.
                 self.timer_pid = os.getpid()
-                threading.Thread(target=self.tick, name="audit-reads", daemon=True).start()
+                self.timer = threading.Thread(target=self.tick, name="audit-reads", daemon=True)
+                self.timer.start()
         if due:
             self.flush()
 
@@ -110,9 +114,16 @@ class ReadBuffer:
         while self.timer_pid == os.getpid():
             # At least a second: 0 seconds would spin.
             time.sleep(max(1, settings.AUDIT_READ_BUFFER_SECONDS))
-            self.flush_if_due()
-            # The thread's own database connection: closed between writes.
-            connections.close_all()
+            try:
+                try:
+                    self.flush_if_due()
+                finally:
+                    # The thread's own database connection: closed between writes.
+                    connections.close_all()
+            except Exception:
+                # Whatever failed (a lost connection is an ``InterfaceError``,
+                # which ``write`` does not catch), the timer keeps running.
+                logger.exception("The audit read timer could not write.")
 
     def flush_if_due(self):
         since = self.since

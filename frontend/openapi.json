@@ -20626,6 +20626,17 @@
           "permissions": {
             "$ref": "#/components/schemas/StatementPermissions"
           },
+          "confirm_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Refusal"
+          },
           "short_description": {
             "maxLength": 30,
             "title": "Short description",
@@ -21470,6 +21481,17 @@
           },
           "permissions": {
             "$ref": "#/components/schemas/StatementPermissions"
+          },
+          "confirm_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Refusal"
           },
           "short_description": {
             "maxLength": 30,

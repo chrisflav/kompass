@@ -2103,6 +2103,60 @@ describe("review pipeline", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says why the payout cannot be confirmed", async () => {
+    openStage(
+      "payout",
+      {
+        permissions: denying("confirm"),
+        confirm_refusal:
+          "Niemand darf den Freigabeschritt Freigabe unterschreiben: Unterschreiben dürfen nur Mitglieder.",
+      },
+      [TRANSACTION],
+    );
+    await screen.findByText("Mila Nowak");
+    expect(
+      screen.getByText(
+        "Bestätigen ist nicht möglich: Niemand darf den Freigabeschritt Freigabe unterschreiben: Unterschreiben dürfen nur Mitglieder.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nur bestätigen" })).not.toBeInTheDocument();
+  });
+
+  it("says the caller may not confirm when the API gives no reason", async () => {
+    openStage("payout", { permissions: denying("confirm"), confirm_refusal: null }, [TRANSACTION]);
+    await screen.findByText("Mila Nowak");
+    expect(
+      screen.getByText("Du darfst diese Abrechnung nicht bestätigen."),
+    ).toBeInTheDocument();
+  });
+
+  it("gives no refusal hint while the payout can be confirmed", async () => {
+    openStage("payout", { confirm_refusal: null }, [TRANSACTION]);
+    await screen.findByText("Mila Nowak");
+    expect(screen.queryByText(/Bestätigen ist nicht möglich/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Du darfst diese Abrechnung nicht bestätigen."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives no refusal hint on a statement that is already paid out", async () => {
+    openStage(
+      "payout",
+      {
+        confirmed: true,
+        status: 2,
+        status_display: "Bezahlt",
+        permissions: denying("confirm"),
+        confirm_refusal: "Nur eingereichte, unbestätigte Abrechnungen können bestätigt werden.",
+      },
+      [TRANSACTION],
+    );
+    expect(
+      await screen.findByText("Diese Abrechnung ist bereits ausgezahlt."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Bestätigen ist nicht möglich/)).not.toBeInTheDocument();
+  });
+
   it("says a recorded first signature is recorded and stays on the payout", async () => {
     let sendQuery: string | null | undefined;
     server.use(

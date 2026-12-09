@@ -11,6 +11,7 @@ from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import get_member
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from finance.models import Statement
@@ -171,6 +172,30 @@ def guard_confirm_statement(request, statement):
     if refusal is not None:
         raise ValidationError(refusal)
     get_member(request)
+
+
+def confirm_refusal(request, statement):
+    """Why ``request`` cannot confirm ``statement``, in words, or ``None``.
+
+    The message the confirm endpoint would answer with, from
+    :func:`guard_confirm_statement` itself: a stage, the rules' validity or an
+    approval step nobody may sign, or the missing member record. It is only
+    told to a caller who may view the statement and process submitted
+    statements; for anybody else, and when the confirm would go ahead, it is
+    ``None``. A missing permission is the ``confirm`` flag's business.
+    """
+    if not allowed(guard_view_statement, request, statement) or not request.user.has_perm(
+        "finance.process_statementsubmitted"
+    ):
+        return None
+    try:
+        guard_confirm_statement(request, statement)
+    except ValidationError as e:
+        return e.messages[0]
+    except PermissionDenied as e:
+        # Only get_member is left to refuse: a ``Forbidden`` written for the user.
+        return str(e)
+    return None
 
 
 def guard_confirmed_statement(request, statement, refusal=None):
