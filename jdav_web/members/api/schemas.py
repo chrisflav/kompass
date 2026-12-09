@@ -12,6 +12,7 @@ from datetime import time
 from typing import Any
 from typing import Literal
 
+from contrib.api.flags import flags
 from django.db.models import Prefetch
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
@@ -28,6 +29,26 @@ from members.models import NewMemberOnList
 from members.models import TrainingCategory
 from ninja import ModelSchema
 from ninja import Schema
+
+from .capabilities import Capabilities
+from .guards import excursion_permissions
+from .guards import ExcursionPermissions
+from .guards import group_permissions
+from .guards import GroupPermissions
+from .guards import klettertreff_permissions
+from .guards import KlettertreffPermissions
+from .guards import member_permissions
+from .guards import member_row_permissions
+from .guards import MemberPermissions
+from .guards import MemberRowPermissions
+from .guards import note_list_permissions
+from .guards import note_list_row_permissions
+from .guards import NoteListPermissions
+from .guards import NoteListRowPermissions
+from .guards import training_permissions
+from .guards import TrainingPermissions
+from .guards import waiter_permissions
+from .guards import WaiterPermissions
 
 
 class ConflictOut(Schema):
@@ -56,6 +77,9 @@ class MeOut(Schema):
     # hid buttons the user had no permission for. Object-level rules still
     # decide per row, and the backend re-checks everything.
     permissions: list[str] = []
+    # What the caller may do beyond single objects, each answered by the
+    # endpoint's own guard (navigation entries and "new" buttons).
+    capabilities: Capabilities
 
 
 def may_view_field(context, perm) -> bool:
@@ -98,6 +122,7 @@ class MemberBrief(ModelSchema):
     age: int | None = None
     groups: list[str] = []
     activity_score: int | None = None
+    permissions: MemberRowPermissions
 
     class Meta:
         model = Member
@@ -128,6 +153,10 @@ class MemberBrief(ModelSchema):
         # Present only when the queryset was annotated (list endpoints);
         # absent for members nested in other schemas (jugendleiter, attendees).
         return getattr(obj, "_activity_score", None)
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> MemberRowPermissions:
+        return flags(context, member_row_permissions, obj, MemberRowPermissions)
 
 
 class AuthUserBrief(Schema):
@@ -178,6 +207,7 @@ class MemberOut(ModelSchema):
     has_free_ticket_gym: bool | None = None
     skills: dict[str, int] = {}
     activities: list["ExcursionBrief"] = []
+    permissions: MemberPermissions
 
     class Meta:
         model = Member
@@ -293,6 +323,10 @@ class MemberOut(ModelSchema):
             "groups", prefetch_excursion_leaders(), "membersonlist"
         )
 
+    @staticmethod
+    def resolve_permissions(obj, context) -> MemberPermissions:
+        return flags(context, member_permissions, obj, MemberPermissions)
+
 
 class GroupOut(ModelSchema):
     id: int
@@ -305,6 +339,7 @@ class GroupOut(ModelSchema):
     # Prefill for the waiting-list invite dialog's editable text (the admin form's
     # initial value).
     invitation_text_template: str = ""
+    permissions: GroupPermissions
 
     class Meta:
         model = Group
@@ -354,6 +389,10 @@ class GroupOut(ModelSchema):
     @staticmethod
     def resolve_leiters(obj):
         return obj.leiters.all()
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> GroupPermissions:
+        return flags(context, group_permissions, obj, GroupPermissions)
 
 
 def waiters():
@@ -457,6 +496,7 @@ class ExcursionOut(ModelSchema):
     # shares the fieldset but was never hidden.
     approved: bool | None = None
     approval_comments: str | None = None
+    permissions: ExcursionPermissions
 
     class Meta:
         model = Freizeit
@@ -518,6 +558,10 @@ class ExcursionOut(ModelSchema):
     @staticmethod
     def resolve_activity(obj):
         return obj.activity.all()
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> ExcursionPermissions:
+        return flags(context, excursion_permissions, obj, ExcursionPermissions)
 
 
 class ExcursionUpdate(Schema):
@@ -737,6 +781,7 @@ class TrainingBrief(ModelSchema):
     category_name: str
     activities: list[str] = []
     certificate: str | None = None
+    permissions: TrainingPermissions
 
     class Meta:
         model = MemberTraining
@@ -761,6 +806,10 @@ class TrainingBrief(ModelSchema):
             return None
         return obj.certificate.url if obj.certificate else None
 
+    @staticmethod
+    def resolve_permissions(obj, context) -> TrainingPermissions:
+        return flags(context, training_permissions, obj, TrainingPermissions)
+
 
 class TrainingOut(ModelSchema):
     id: int
@@ -770,6 +819,7 @@ class TrainingOut(ModelSchema):
     activities: list[str]
     activity_ids: list[int] = []
     certificate: str | None = None
+    permissions: TrainingPermissions
 
     class Meta:
         model = MemberTraining
@@ -790,6 +840,10 @@ class TrainingOut(ModelSchema):
     @staticmethod
     def resolve_certificate(obj) -> str | None:
         return obj.certificate.url if obj.certificate else None
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> TrainingPermissions:
+        return flags(context, training_permissions, obj, TrainingPermissions)
 
 
 class MemberTrainingUpdate(Schema):
@@ -929,6 +983,7 @@ class KlettertreffBrief(ModelSchema):
     id: int
     group: GroupBrief
     jugendleiter: list[str] = []
+    permissions: KlettertreffPermissions
 
     class Meta:
         model = Klettertreff
@@ -937,6 +992,10 @@ class KlettertreffBrief(ModelSchema):
     @staticmethod
     def resolve_jugendleiter(obj) -> list[str]:
         return [jl.name for jl in obj.jugendleiter.all()]
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> KlettertreffPermissions:
+        return flags(context, klettertreff_permissions, obj, KlettertreffPermissions)
 
 
 class KlettertreffOverviewRow(Schema):
@@ -964,6 +1023,7 @@ class KlettertreffOut(ModelSchema):
     group: GroupBrief
     jugendleiter: list[MemberRef]
     attendees: list[KlettertreffAttendeeOut]
+    permissions: KlettertreffPermissions
 
     class Meta:
         model = Klettertreff
@@ -976,6 +1036,10 @@ class KlettertreffOut(ModelSchema):
     @staticmethod
     def resolve_attendees(obj):
         return obj.klettertreffattendee_set.all()
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> KlettertreffPermissions:
+        return flags(context, klettertreff_permissions, obj, KlettertreffPermissions)
 
 
 class KlettertreffUpdate(Schema):
@@ -1004,10 +1068,15 @@ class KlettertreffCreate(Schema):
 
 class MemberNoteListBrief(ModelSchema):
     id: int
+    permissions: NoteListRowPermissions
 
     class Meta:
         model = MemberNoteList
         fields = ["title", "date"]
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> NoteListRowPermissions:
+        return flags(context, note_list_row_permissions, obj, NoteListRowPermissions)
 
 
 class MemberNoteListOut(ModelSchema):
@@ -1019,6 +1088,7 @@ class MemberNoteListOut(ModelSchema):
 
     id: int
     members: list[MemberRef]
+    permissions: NoteListPermissions
 
     class Meta:
         model = MemberNoteList
@@ -1027,6 +1097,10 @@ class MemberNoteListOut(ModelSchema):
     @staticmethod
     def resolve_members(obj):
         return [mol.member for mol in obj.membersonlist.all()]
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> NoteListPermissions:
+        return flags(context, note_list_permissions, obj, NoteListPermissions)
 
 
 class MemberNoteListUpdate(Schema):
@@ -1123,6 +1197,7 @@ class WaiterBrief(ModelSchema):
     latest_group_invitation: str
     latest_group_invitation_status: InvitationStatus | None = None
     waiting_confirmed: bool | None = None
+    permissions: WaiterPermissions
 
     class Meta:
         model = MemberWaitingList
@@ -1155,6 +1230,10 @@ class WaiterBrief(ModelSchema):
     def resolve_waiting_confirmed(obj) -> bool | None:
         return obj.waiting_confirmed()
 
+    @staticmethod
+    def resolve_permissions(obj, context) -> WaiterPermissions:
+        return flags(context, waiter_permissions, obj, WaiterPermissions)
+
 
 class WaiterOut(ModelSchema):
     id: int
@@ -1165,6 +1244,7 @@ class WaiterOut(ModelSchema):
     latest_group_invitation: str
     latest_group_invitation_status: InvitationStatus | None = None
     invitations: list[InvitationBrief] = []
+    permissions: WaiterPermissions
 
     class Meta:
         model = MemberWaitingList
@@ -1204,6 +1284,10 @@ class WaiterOut(ModelSchema):
     @staticmethod
     def resolve_invitations(obj):
         return sorted(obj.invitationtogroup_set.all(), key=lambda inv: inv.pk, reverse=True)
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> WaiterPermissions:
+        return flags(context, waiter_permissions, obj, WaiterPermissions)
 
 
 class WaiterUpdate(Schema):

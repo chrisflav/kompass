@@ -36,9 +36,7 @@ paths do not collide with that router's operations.
 
 from contrib.api.perms import authorize
 from contrib.api.perms import partial_clean
-from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
-from django.utils.translation import gettext_lazy as _
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
@@ -46,6 +44,7 @@ from members.models import Member
 from ninja import Router
 from ninja import Schema
 
+from .guards import guard_transaction_inline
 from .schemas import TransactionOut
 from .schemas import transactions
 
@@ -71,22 +70,6 @@ def list_statement_transactions(request, statement_id: int):
     return transactions().filter(statement=statement).order_by("id")
 
 
-def authorize_transaction_inline(request, statement, perm):
-    """Reproduce what saving ``TransactionOnSubmittedStatementInline`` needs.
-
-    ``perm`` is the inline's Django permission (``finance.add_transaction`` or
-    ``finance.delete_transaction``). The inline is saved through the statement
-    change view, so the statement's ``change_obj`` is needed too; the inline is
-    only shown on a submitted statement and a confirmed one cannot be changed.
-    """
-    authorize(request, perm)
-    authorize(request, "finance.change_obj_statement", statement)
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(
-            _("Transactions can only be edited on submitted, unconfirmed statements.")
-        )
-
-
 class TransactionCreate(Schema):
     """The inline's add row: amount, member, reference and ledger, all required."""
 
@@ -100,7 +83,7 @@ class TransactionCreate(Schema):
 def create_statement_transaction(request, statement_id: int, payload: TransactionCreate):
     """Add a transaction to a submitted, unconfirmed statement."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize_transaction_inline(request, statement, "finance.add_transaction")
+    guard_transaction_inline(request, statement, "finance.add_transaction")
     new = Transaction(
         statement=statement,
         amount=payload.amount,
@@ -123,6 +106,6 @@ def delete_statement_transactions(request, statement_id: int):
     generated again.
     """
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize_transaction_inline(request, statement, "finance.delete_transaction")
+    guard_transaction_inline(request, statement, "finance.delete_transaction")
     statement.transaction_set.all().delete()
     return 204, None

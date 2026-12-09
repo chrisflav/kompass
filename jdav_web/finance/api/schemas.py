@@ -14,6 +14,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from contrib.api.flags import flags
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
@@ -22,6 +23,13 @@ from members.api.schemas import may_view_field
 from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema
+
+from .guards import bill_permissions
+from .guards import BillPermissions
+from .guards import statement_permissions
+from .guards import statement_row_permissions
+from .guards import StatementPermissions
+from .guards import StatementRowPermissions
 
 
 class LedgerBrief(Schema):
@@ -127,10 +135,15 @@ class BillOut(ModelSchema):
     paid_by: MemberRef | None = None
     proof_url: str | None = None
     has_proof: bool
+    permissions: BillPermissions
 
     class Meta:
         model = Bill
         fields = ["short_description", "explanation", "costs_covered", "refunded"]
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> BillPermissions:
+        return flags(context, bill_permissions, obj, BillPermissions)
 
     @staticmethod
     def resolve_proof_url(obj) -> str | None:
@@ -155,10 +168,15 @@ class StatementBrief(ModelSchema):
     created_by: MemberRef | None = None
     total: float
     total_pretty: str
+    permissions: StatementRowPermissions
 
     class Meta:
         model = Statement
         fields = ["short_description", "status", "submitted_date", "confirmed_date"]
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> StatementRowPermissions:
+        return flags(context, statement_row_permissions, obj, StatementRowPermissions)
 
     @staticmethod
     def resolve_status_display(obj) -> str:
@@ -226,6 +244,7 @@ class StatementOut(ModelSchema):
     total_org_fee: float
     total_org_fee_theoretical: float
     paid_ljp_contributions: float
+    permissions: StatementPermissions
 
     class Meta:
         model = Statement
@@ -268,6 +287,10 @@ class StatementOut(ModelSchema):
     @staticmethod
     def resolve_transfers(obj):
         return obj.transfer_payload()
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> StatementPermissions:
+        return flags(context, statement_permissions, obj, StatementPermissions)
 
 
 class StatementConfirmOut(StatementOut):

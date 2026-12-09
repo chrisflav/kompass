@@ -596,7 +596,7 @@
             "description": "No Content"
           }
         },
-        "description": "Delete an unconfirmed registration, authorized per object.\n\nLike :func:`delete_member` this is a takeover check: an unconfirmed record\ncan still carry a linked account and member rights (a confirmed member can\nbe unconfirmed), and deleting it strips the account of what protects it.",
+        "description": "Delete an unconfirmed registration, authorized per object.\n\nLike :func:`delete_member` this is a takeover check (see\n:func:`~members.api.guards.guard_delete_registration`).",
         "tags": [
           "members"
         ],
@@ -5891,7 +5891,7 @@
             "description": "No Content"
           }
         },
-        "description": "Delete one transaction of a submitted, unconfirmed statement.\n\nThe inline's delete checkbox; gated like it (see\n``finance.api.inlines.authorize_transaction_inline``).",
+        "description": "Delete one transaction of a submitted, unconfirmed statement.\n\nThe inline's delete checkbox; gated like it (see\n``finance.api.guards.guard_transaction_inline``).",
         "tags": [
           "finance"
         ],
@@ -13972,6 +13972,9 @@
             "title": "Invitation Text Template",
             "type": "string"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/GroupPermissions"
+          },
           "name": {
             "maxLength": 50,
             "title": "Name",
@@ -14082,9 +14085,32 @@
           "time_info",
           "age_info",
           "leiters",
+          "permissions",
           "name"
         ],
         "title": "GroupOut",
+        "type": "object"
+      },
+      "GroupPermissions": {
+        "description": "``view``: the detail opens. The list also names the groups one leads.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "view": {
+            "default": false,
+            "title": "View",
+            "type": "boolean"
+          }
+        },
+        "title": "GroupPermissions",
         "type": "object"
       },
       "MemberRef": {
@@ -14616,6 +14642,9 @@
             ],
             "title": "Approval Comments"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/ExcursionPermissions"
+          },
           "name": {
             "default": "",
             "maxLength": 50,
@@ -14710,10 +14739,48 @@
           "groups",
           "jugendleiter",
           "activity",
+          "permissions",
           "tour_type",
           "difficulty"
         ],
         "title": "ExcursionOut",
+        "type": "object"
+      },
+      "ExcursionPermissions": {
+        "description": "``documents``: the crisis intervention list, the notes list and the\nseminar documents, which need every participant in view. ``ljp_documents``:\nthose that also need an LJP proposal, and ``ljp_proofs`` the LJP proofs,\nwhich need the statement too. ``create_statement``: start the excursion's\nstatement.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "documents": {
+            "default": false,
+            "title": "Documents",
+            "type": "boolean"
+          },
+          "ljp_documents": {
+            "default": false,
+            "title": "Ljp Documents",
+            "type": "boolean"
+          },
+          "ljp_proofs": {
+            "default": false,
+            "title": "Ljp Proofs",
+            "type": "boolean"
+          },
+          "create_statement": {
+            "default": false,
+            "title": "Create Statement",
+            "type": "boolean"
+          }
+        },
+        "title": "ExcursionPermissions",
         "type": "object"
       },
       "ExcursionCreate": {
@@ -15113,6 +15180,9 @@
             ],
             "title": "Activity Score"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/MemberRowPermissions"
+          },
           "prename": {
             "maxLength": 20,
             "title": "Prename",
@@ -15180,10 +15250,23 @@
         "required": [
           "id",
           "name",
+          "permissions",
           "prename",
           "lastname"
         ],
         "title": "MemberBrief",
+        "type": "object"
+      },
+      "MemberRowPermissions": {
+        "description": "``view``: the member's detail opens; the list also names members one may only list.",
+        "properties": {
+          "view": {
+            "default": false,
+            "title": "View",
+            "type": "boolean"
+          }
+        },
+        "title": "MemberRowPermissions",
         "type": "object"
       },
       "MemberOut": {
@@ -15349,6 +15432,9 @@
             },
             "title": "Activities",
             "type": "array"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/MemberPermissions"
           },
           "prename": {
             "maxLength": 20,
@@ -15687,11 +15773,64 @@
           "iban_valid",
           "groups",
           "gender_display",
+          "permissions",
           "prename",
           "lastname",
           "gender"
         ],
         "title": "MemberOut",
+        "type": "object"
+      },
+      "MemberPermissions": {
+        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for\nconfirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "request_echo": {
+            "default": false,
+            "title": "Request Echo",
+            "type": "boolean"
+          },
+          "unconfirm": {
+            "default": false,
+            "title": "Unconfirm",
+            "type": "boolean"
+          },
+          "invite_as_user": {
+            "default": false,
+            "title": "Invite As User",
+            "type": "boolean"
+          },
+          "request_password_reset": {
+            "default": false,
+            "title": "Request Password Reset",
+            "type": "boolean"
+          },
+          "request_registration_form": {
+            "default": false,
+            "title": "Request Registration Form",
+            "type": "boolean"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "demote_to_waiter": {
+            "default": false,
+            "title": "Demote To Waiter",
+            "type": "boolean"
+          }
+        },
+        "title": "MemberPermissions",
         "type": "object"
       },
       "MemberCreate": {
@@ -16243,6 +16382,88 @@
         "title": "MemberUpdate",
         "type": "object"
       },
+      "Capabilities": {
+        "description": "``has_member``: the account is linked to a member, which every personal\nview (the own material, statements and messages) needs. ``send_messages``:\nthe member may send messages (an internal e-mail address).",
+        "properties": {
+          "has_member": {
+            "default": false,
+            "title": "Has Member",
+            "type": "boolean"
+          },
+          "send_messages": {
+            "default": false,
+            "title": "Send Messages",
+            "type": "boolean"
+          },
+          "create_member": {
+            "default": false,
+            "title": "Create Member",
+            "type": "boolean"
+          },
+          "create_group": {
+            "default": false,
+            "title": "Create Group",
+            "type": "boolean"
+          },
+          "create_excursion": {
+            "default": false,
+            "title": "Create Excursion",
+            "type": "boolean"
+          },
+          "create_training": {
+            "default": false,
+            "title": "Create Training",
+            "type": "boolean"
+          },
+          "create_klettertreff": {
+            "default": false,
+            "title": "Create Klettertreff",
+            "type": "boolean"
+          },
+          "create_note_list": {
+            "default": false,
+            "title": "Create Note List",
+            "type": "boolean"
+          },
+          "create_statement": {
+            "default": false,
+            "title": "Create Statement",
+            "type": "boolean"
+          },
+          "create_message": {
+            "default": false,
+            "title": "Create Message",
+            "type": "boolean"
+          },
+          "view_klettertreff": {
+            "default": false,
+            "title": "View Klettertreff",
+            "type": "boolean"
+          },
+          "view_note_lists": {
+            "default": false,
+            "title": "View Note Lists",
+            "type": "boolean"
+          },
+          "view_activity_categories": {
+            "default": false,
+            "title": "View Activity Categories",
+            "type": "boolean"
+          },
+          "view_training_categories": {
+            "default": false,
+            "title": "View Training Categories",
+            "type": "boolean"
+          },
+          "view_transactions": {
+            "default": false,
+            "title": "View Transactions",
+            "type": "boolean"
+          }
+        },
+        "title": "Capabilities",
+        "type": "object"
+      },
       "MeOut": {
         "description": "The authenticated user's own identity.\n\nDrives the SPA's top bar (name → profile link) and the personal (\"Meine …\")\nviews. ``member_id`` is null for accounts without a linked ``Member``; the\nfrontend then falls back to the username for display and hides the personal\nsection.",
         "properties": {
@@ -16286,12 +16507,16 @@
             },
             "title": "Permissions",
             "type": "array"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
           }
         },
         "required": [
           "user_id",
           "username",
-          "name"
+          "name",
+          "capabilities"
         ],
         "title": "MeOut",
         "type": "object"
@@ -16336,6 +16561,9 @@
               }
             ],
             "title": "Certificate"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/TrainingPermissions"
           },
           "title": {
             "maxLength": 150,
@@ -16383,9 +16611,31 @@
           "member_name",
           "category_id",
           "category_name",
+          "permissions",
           "title"
         ],
         "title": "TrainingBrief",
+        "type": "object"
+      },
+      "TrainingPermissions": {
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "view": {
+            "default": false,
+            "title": "View",
+            "type": "boolean"
+          }
+        },
+        "title": "TrainingPermissions",
         "type": "object"
       },
       "TrainingOut": {
@@ -16430,6 +16680,9 @@
               }
             ],
             "title": "Certificate"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/TrainingPermissions"
           },
           "title": {
             "maxLength": 150,
@@ -16488,6 +16741,7 @@
           "category",
           "category_id",
           "activities",
+          "permissions",
           "title"
         ],
         "title": "TrainingOut",
@@ -16686,6 +16940,9 @@
             "title": "Jugendleiter",
             "type": "array"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/KlettertreffPermissions"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -16706,9 +16963,26 @@
         },
         "required": [
           "id",
-          "group"
+          "group",
+          "permissions"
         ],
         "title": "KlettertreffBrief",
+        "type": "object"
+      },
+      "KlettertreffPermissions": {
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "KlettertreffPermissions",
         "type": "object"
       },
       "KlettertreffAttendeeOut": {
@@ -16757,6 +17031,9 @@
             "title": "Attendees",
             "type": "array"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/KlettertreffPermissions"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -16779,7 +17056,8 @@
           "id",
           "group",
           "jugendleiter",
-          "attendees"
+          "attendees",
+          "permissions"
         ],
         "title": "KlettertreffOut",
         "type": "object"
@@ -16966,44 +17244,8 @@
             "title": "Id",
             "type": "integer"
           },
-          "title": {
-            "default": "",
-            "maxLength": 50,
-            "title": "Title",
-            "type": "string"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "title": "MemberNoteListBrief",
-        "type": "object"
-      },
-      "MemberNoteListOut": {
-        "description": "A note list with the members on it, named by :class:`MemberRef` only.\n\nThe global ``view_membernotelist`` does not imply seeing the members'\nrecords; the admin's inline rendered just their names.",
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "members": {
-            "items": {
-              "$ref": "#/components/schemas/MemberRef"
-            },
-            "title": "Members",
-            "type": "array"
+          "permissions": {
+            "$ref": "#/components/schemas/NoteListRowPermissions"
           },
           "title": {
             "default": "",
@@ -17026,9 +17268,92 @@
         },
         "required": [
           "id",
-          "members"
+          "permissions"
+        ],
+        "title": "MemberNoteListBrief",
+        "type": "object"
+      },
+      "NoteListRowPermissions": {
+        "description": "Without ``summary``, which would read the members of every list.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "NoteListRowPermissions",
+        "type": "object"
+      },
+      "MemberNoteListOut": {
+        "description": "A note list with the members on it, named by :class:`MemberRef` only.\n\nThe global ``view_membernotelist`` does not imply seeing the members'\nrecords; the admin's inline rendered just their names.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/NoteListPermissions"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          }
+        },
+        "required": [
+          "id",
+          "members",
+          "permissions"
         ],
         "title": "MemberNoteListOut",
+        "type": "object"
+      },
+      "NoteListPermissions": {
+        "description": "``summary``: the summary PDF, which needs every member on the list in view.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "summary": {
+            "default": false,
+            "title": "Summary",
+            "type": "boolean"
+          }
+        },
+        "title": "NoteListPermissions",
         "type": "object"
       },
       "MemberNoteListCreate": {
@@ -17144,6 +17469,9 @@
             ],
             "title": "Waiting Confirmed"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/WaiterPermissions"
+          },
           "prename": {
             "maxLength": 20,
             "title": "Prename",
@@ -17196,11 +17524,34 @@
           "id",
           "name",
           "latest_group_invitation",
+          "permissions",
           "prename",
           "lastname",
           "gender"
         ],
         "title": "WaiterBrief",
+        "type": "object"
+      },
+      "WaiterPermissions": {
+        "description": "``invite``: invite to a group, and ask for a wait or an e-mail confirmation.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "invite": {
+            "default": false,
+            "title": "Invite",
+            "type": "boolean"
+          }
+        },
+        "title": "WaiterPermissions",
         "type": "object"
       },
       "InvitationBrief": {
@@ -17319,6 +17670,9 @@
             "title": "Invitations",
             "type": "array"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/WaiterPermissions"
+          },
           "prename": {
             "maxLength": 20,
             "title": "Prename",
@@ -17396,6 +17750,7 @@
           "name",
           "gender_str",
           "latest_group_invitation",
+          "permissions",
           "prename",
           "lastname",
           "gender"
@@ -19423,6 +19778,9 @@
             "title": "Total Pretty",
             "type": "string"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/StatementRowPermissions"
+          },
           "short_description": {
             "maxLength": 30,
             "title": "Short description",
@@ -19466,9 +19824,31 @@
           "confirmed",
           "total",
           "total_pretty",
+          "permissions",
           "short_description"
         ],
         "title": "StatementBrief",
+        "type": "object"
+      },
+      "StatementRowPermissions": {
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "view": {
+            "default": false,
+            "title": "View",
+            "type": "boolean"
+          }
+        },
+        "title": "StatementRowPermissions",
         "type": "object"
       },
       "BillBrief": {
@@ -19773,6 +20153,9 @@
             "title": "Paid Ljp Contributions",
             "type": "number"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/StatementPermissions"
+          },
           "short_description": {
             "maxLength": 30,
             "title": "Short description",
@@ -19853,9 +20236,77 @@
           "total_org_fee",
           "total_org_fee_theoretical",
           "paid_ljp_contributions",
+          "permissions",
           "short_description"
         ],
         "title": "StatementOut",
+        "type": "object"
+      },
+      "StatementPermissions": {
+        "description": "The actions on a statement.\n\n``change``: edit the draft (and its trip). ``submit``: hand it in; the\nrules' checks (allowance recipients, proofs) are the preflight's business.\n``add_bill``: add bills and upload proofs. ``process``: generate and\nbundle its transactions, and reject it. ``add_transactions``,\n``delete_transactions`` and ``edit_transactions``: add a transaction, delete\none or all of them, and edit one; these are the admin's transaction inline,\nwith permissions of their own (see :func:`guard_transaction_inline` and\n:func:`guard_edit_transaction`). ``confirm``: pay it out, or add a\nsignature towards that; the approval endpoint says whose is still missing.\n``unconfirm`` and ``summary``: the confirmed statement.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "view": {
+            "default": false,
+            "title": "View",
+            "type": "boolean"
+          },
+          "submit": {
+            "default": false,
+            "title": "Submit",
+            "type": "boolean"
+          },
+          "add_bill": {
+            "default": false,
+            "title": "Add Bill",
+            "type": "boolean"
+          },
+          "process": {
+            "default": false,
+            "title": "Process",
+            "type": "boolean"
+          },
+          "add_transactions": {
+            "default": false,
+            "title": "Add Transactions",
+            "type": "boolean"
+          },
+          "delete_transactions": {
+            "default": false,
+            "title": "Delete Transactions",
+            "type": "boolean"
+          },
+          "edit_transactions": {
+            "default": false,
+            "title": "Edit Transactions",
+            "type": "boolean"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "unconfirm": {
+            "default": false,
+            "title": "Unconfirm",
+            "type": "boolean"
+          },
+          "summary": {
+            "default": false,
+            "title": "Summary",
+            "type": "boolean"
+          }
+        },
+        "title": "StatementPermissions",
         "type": "object"
       },
       "TransactionIssueOut": {
@@ -20542,6 +20993,9 @@
             "title": "Paid Ljp Contributions",
             "type": "number"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/StatementPermissions"
+          },
           "short_description": {
             "maxLength": 30,
             "title": "Short description",
@@ -20633,6 +21087,7 @@
           "total_org_fee",
           "total_org_fee_theoretical",
           "paid_ljp_contributions",
+          "permissions",
           "short_description"
         ],
         "title": "StatementConfirmOut",
@@ -20677,6 +21132,9 @@
             "title": "Has Proof",
             "type": "boolean"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/BillPermissions"
+          },
           "short_description": {
             "maxLength": 30,
             "title": "Short description",
@@ -20709,9 +21167,32 @@
           "amount",
           "statement_id",
           "has_proof",
+          "permissions",
           "short_description"
         ],
         "title": "BillOut",
+        "type": "object"
+      },
+      "BillPermissions": {
+        "description": "``change``: edit the bill; once its statement is submitted only\n``costs_covered`` and ``refunded``. ``upload_proof``: attach a proof.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "upload_proof": {
+            "default": false,
+            "title": "Upload Proof",
+            "type": "boolean"
+          }
+        },
+        "title": "BillPermissions",
         "type": "object"
       },
       "BillCreate": {
@@ -22370,6 +22851,9 @@
             "title": "Attachments",
             "type": "array"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/MessagePermissions"
+          },
           "subject": {
             "maxLength": 50,
             "title": "Subject",
@@ -22393,10 +22877,33 @@
           "reply_to",
           "reply_to_email_address",
           "attachments",
+          "permissions",
           "subject",
           "content"
         ],
         "title": "MessageOut",
+        "type": "object"
+      },
+      "MessagePermissions": {
+        "description": "``change``: edit the unsent message and its attachments. ``send``: send it,\nwhich needs a sender with an internal e-mail address.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "send": {
+            "default": false,
+            "title": "Send",
+            "type": "boolean"
+          }
+        },
+        "title": "MessagePermissions",
         "type": "object"
       },
       "MessageIn": {
@@ -22527,6 +23034,9 @@
             "title": "Attachments",
             "type": "array"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/MessagePermissions"
+          },
           "subject": {
             "maxLength": 50,
             "title": "Subject",
@@ -22559,6 +23069,7 @@
           "reply_to",
           "reply_to_email_address",
           "attachments",
+          "permissions",
           "subject",
           "content",
           "result"

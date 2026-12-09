@@ -49,7 +49,21 @@ from ninja import Schema
 from ninja.files import UploadedFile
 
 from .approval import approval_payload
-from .inlines import authorize_transaction_inline
+from .guards import check_bindable_excursion
+from .guards import guard_change_bill
+from .guards import guard_change_statement
+from .guards import guard_confirm_statement
+from .guards import guard_confirmed_statement
+from .guards import guard_create_statement
+from .guards import guard_delete_bill
+from .guards import guard_delete_statement
+from .guards import guard_edit_transaction
+from .guards import guard_process_statement
+from .guards import guard_submit_statement
+from .guards import guard_transaction_inline
+from .guards import guard_upload_proof
+from .guards import guard_view_statement
+from .guards import guard_view_transactions
 from .schemas import ApprovalCreate
 from .schemas import ApprovalOverride
 from .schemas import BillBrief
@@ -90,26 +104,6 @@ def validate_proof(upload):
 
 # Sentinel distinguishing "field omitted from the PATCH" from "set to null".
 _UNSET = object()
-
-
-def _authorize_bill_change(request, bill):
-    """Authorize editing ``bill`` the way the admin's bill inline did.
-
-    The admin required both the statement's change rule (the parent form) and
-    ``BillOnStatementProxy.change_obj`` (the inline). On a draft the first one
-    already covers whoever files the statement. Once it is submitted the
-    statement rule leaves only ``change_global_statement``, and the inline adds
-    ``process_statementsubmitted``: the finance officer reviewing it, who is
-    the one person ``costs_covered`` and ``refunded`` are for. The inline's
-    third condition, ``creator | leader | change_global_billonstatementproxy``,
-    is not repeated:
-    the default Finance group (``members/migrations/0045``) holds none of
-    them, so in the admin it could not mark a bill covered at all.
-    """
-    statement = bill.statement
-    authorize(request, "finance.change_obj_statement", statement)
-    if statement.submitted:
-        authorize(request, "finance.process_statementsubmitted")
 
 
 # The bill fields still editable on a submitted statement: ``costs_covered``,
@@ -154,9 +148,8 @@ def _guard_costs_covered(request, covered, current=False):
 def _guard_bill_fields(request, bill, data):
     """Refuse bill changes the statement's stage no longer allows.
 
-    Reproduces the admin: a confirmed statement is not editable at all
-    (``StatementAdmin.has_change_permission``), and a submitted one shows its
-    bills with everything but ``costs_covered`` read-only; ``refunded`` stays
+    Reproduces the admin: a submitted statement (one not yet confirmed, see
+    :func:`~finance.api.guards.guard_change_bill`) shows its bills with everything but ``costs_covered`` read-only; ``refunded`` stays
     editable too, until the statement is paid out. Only *changes* are refused,
     so a client sending a bill's unchanged values back is not.
     """
@@ -165,8 +158,6 @@ def _guard_bill_fields(request, bill, data):
         if "costs_covered" in data:
             _guard_costs_covered(request, data["costs_covered"], bill.costs_covered)
         return
-    if statement.confirmed:
-        raise ValidationError(_("Bills of a confirmed statement can no longer be edited."))
     current = {
         "short_description": bill.short_description,
         "explanation": bill.explanation,
@@ -182,38 +173,13 @@ def _guard_bill_fields(request, bill, data):
         raise ValidationError(errors)
 
 
-def _guard_statement_draft(statement):
-    """Refuse adding bills or proofs to a submitted statement.
-
-    The admin adds bills only through the draft inline (``add_obj`` on
-    ``BillOnStatementProxy`` requires ``not_submitted``) and shows ``proof``
-    read-only once submitted. ``change_obj_statement`` alone does not encode
-    this: ``change_global_statement`` grants it in every stage.
-    """
-    if statement.submitted:
-        raise ValidationError(_("Submitted statements can no longer be edited."))
-
-
 def _bindable_excursion(request, excursion_id, statement=None):
     """The excursion ``excursion_id`` names, if the caller may tie a statement to it.
 
-    The admin never lets a statement's ``excursion`` be picked: it is read-only
-    on the statement, and an excursion's statement is created on the excursion
-    itself, by its youth leaders (``StatementOnExcursionProxy.add_obj``). The
-    same rule is checked here, so nobody attaches a draft to somebody else's
-    trip and reads its finance overview through it. ``Statement.excursion`` is
-    unique, so a trip that already has another statement is refused too.
+    See :func:`~finance.api.guards.check_bindable_excursion`.
     """
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    if not request.user.has_perm("finance.add_obj_statementonexcursionproxy", excursion):
-        raise ValidationError(
-            {"excursion": _("You can only file statements for excursions you lead.")}
-        )
-    others = Statement.objects.filter(excursion=excursion)
-    if statement is not None:
-        others = others.exclude(pk=statement.pk)
-    if others.exists():
-        raise ValidationError({"excursion": _("This excursion already has a statement.")})
+    check_bindable_excursion(request, excursion, statement)
     return excursion
 
 
@@ -269,6 +235,8 @@ def list_statements(request):
             # A submitted statement's total is read off its frozen rows.
             "obligation_set",
             "excursion__jugendleiter",
+            # The rows' permissions ask who leads the excursion.
+            "excursion__groups__leiters",
             "excursion__membersonlist__member",
             "excursion__ljpproposal__intervention_set",
         )
@@ -321,7 +289,8 @@ def create_statement(request, payload: StatementCreate):
     authorize(request, "finance.add_global_statement")
     excursion = None
     if payload.excursion_id is not None:
-        excursion = _bindable_excursion(request, payload.excursion_id)
+        excursion = get_object_or_404(Freizeit, pk=payload.excursion_id)
+    guard_create_statement(request, excursion)
     statement = Statement.objects.create(
         short_description=payload.short_description,
         explanation=payload.explanation,
@@ -419,11 +388,8 @@ def statement_finance_overview(request, statement_id: int):
 @router.patch("/statements/{statement_id}", response=StatementOut)
 def update_statement(request, statement_id: int, payload: StatementUpdate):
     """Update the editable subset of a draft statement, authorized per object."""
-    statement = get_authorized(request, Statement, statement_id, "finance.change_obj_statement")
-    # Match the admin, which freezes all fields once a statement is submitted
-    # (StatementAdmin.get_readonly_fields / has_change_permission).
-    if statement.submitted:
-        raise ValidationError(_("Submitted statements can no longer be edited."))
+    statement = get_object_or_404(Statement, pk=statement_id)
+    guard_change_statement(request, statement)
     data = payload.dict(exclude_unset=True)
     excursion_id = data.pop("excursion_id", _UNSET)
     # The answers, by declaration key. There is no second language any more:
@@ -465,7 +431,8 @@ def update_statement(request, statement_id: int, payload: StatementUpdate):
 @router.delete("/statements/{statement_id}", response={204: None})
 def delete_statement(request, statement_id: int):
     """Delete a draft statement (the rules guard forbids submitted ones)."""
-    statement = get_authorized(request, Statement, statement_id, "finance.delete_obj_statement")
+    statement = get_object_or_404(Statement, pk=statement_id)
+    guard_delete_statement(request, statement)
     statement.delete()
     return 204, None
 
@@ -476,9 +443,8 @@ def delete_statement(request, statement_id: int):
 @router.post("/statements/{statement_id}/submit", response=StatementOut)
 def submit_statement(request, statement_id: int):
     """Submit a draft statement to the finance department."""
-    statement = get_authorized(request, Statement, statement_id, "finance.change_obj_statement")
-    if statement.submitted:
-        raise ValidationError(_("Statement is already submitted."))
+    statement = get_object_or_404(Statement, pk=statement_id)
+    guard_submit_statement(request, statement)
     # Reproduce the excursion finance-overview submit guards (FreizeitAdmin.
     # finance_overview): valid allowance recipients, and a proof for every bill
     # when LJP contributions are claimed.
@@ -505,9 +471,7 @@ def submit_statement(request, statement_id: int):
 def generate_transactions(request, statement_id: int):
     """Generate the payout transactions for a submitted statement."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.process_statementsubmitted")
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(_("Only submitted, unconfirmed statements can be processed."))
+    guard_process_statement(request, statement)
     if statement.transaction_set.count() > 0:
         raise ValidationError(_("Statement already has transactions."))
     if not statement.generate_transactions():
@@ -521,9 +485,7 @@ def generate_transactions(request, statement_id: int):
 def reduce_transactions(request, statement_id: int):
     """Bundle transactions to the same member/ledger to reduce bank transfers."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.process_statementsubmitted")
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(_("Only submitted, unconfirmed statements can be processed."))
+    guard_process_statement(request, statement)
     statement.reduce_transactions()
     return _statement_response(statement)
 
@@ -532,18 +494,14 @@ def reduce_transactions(request, statement_id: int):
 def confirm_statement(request, statement_id: int, send: bool = False):
     """Confirm (pay out) a submitted statement, optionally mailing the summary."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.process_statementsubmitted")
-    # The rules are asked before the account is: "nobody may sign this step"
-    # is the answer that tells an administrator without a member record what
-    # to do, and it holds whoever asks. Only then does signing need a member.
-    refusal = statement.confirm_refusal()
-    if refusal is not None:
-        raise ValidationError(refusal)
+    guard_confirm_statement(request, statement)
     member = get_member(request)
     if not statement.confirm(member, user=request.user):
         # The signature is in and the rules ask for more, as with ``/approve``:
         # a 200 with ``confirmed`` still false, and nothing is mailed yet.
-        out = StatementConfirmOut.from_orm(_statement_response(statement))
+        out = StatementConfirmOut.from_orm(
+            _statement_response(statement), context={"request": request}
+        )
         out.message = _(
             "Your signature on %(name)s is recorded. It is paid out once "
             "the remaining signatures are in."
@@ -558,12 +516,12 @@ def confirm_statement(request, statement_id: int, send: bool = False):
 def reject_statement(request, statement_id: int):
     """Reject a submitted statement, returning it to the draft state."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.process_statementsubmitted")
     # A confirmed statement must go back through unconfirm (which requires the
     # stronger may_manage_confirmed_statements gate); reject only reverts drafts
     # that are still in the submitted stage.
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(_("Only submitted, unconfirmed statements can be rejected."))
+    guard_process_statement(
+        request, statement, _("Only submitted, unconfirmed statements can be rejected.")
+    )
     statement.status = Statement.UNSUBMITTED
     statement.save()
     return _statement_response(statement)
@@ -573,9 +531,7 @@ def reject_statement(request, statement_id: int):
 def unconfirm_statement(request, statement_id: int):
     """Revert a confirmed statement back to the submitted state."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.may_manage_confirmed_statements")
-    if not statement.confirmed:
-        raise ValidationError(_("Statement is not confirmed."))
+    guard_confirmed_statement(request, statement)
     statement.status = Statement.SUBMITTED
     statement.confirmed_date = None
     statement.confirmed_by = None
@@ -620,8 +576,7 @@ def create_bill(
 ):
     """Create a bill on a statement the user may change."""
     statement = get_object_or_404(Statement, pk=payload.statement_id)
-    authorize(request, "finance.change_obj_statement", statement)
-    _guard_statement_draft(statement)
+    guard_change_statement(request, statement)
     _guard_costs_covered(request, payload.costs_covered)
     if proof is not None:
         validate_proof(proof)
@@ -646,7 +601,7 @@ def create_bill(
 def retrieve_bill(request, bill_id: int):
     """Bill detail, authorized through its parent statement."""
     bill = get_object_or_404(Bill, pk=bill_id)
-    authorize(request, "finance.view_obj_statement", bill.statement)
+    guard_view_statement(request, bill.statement)
     return bill
 
 
@@ -659,7 +614,7 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
     the remaining fields.
     """
     bill = get_object_or_404(Bill, pk=bill_id)
-    _authorize_bill_change(request, bill)
+    guard_change_bill(request, bill)
     data = payload.dict(exclude_unset=True)
     if "paid_by_id" in data:
         data["paid_by"] = data.pop("paid_by_id")
@@ -677,8 +632,7 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
 def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
     """Attach/replace a bill's proof file on a statement the user may change."""
     bill = get_object_or_404(Bill, pk=bill_id)
-    authorize(request, "finance.change_obj_statement", bill.statement)
-    _guard_statement_draft(bill.statement)
+    guard_upload_proof(request, bill)
     validate_proof(proof)
     bill.proof = proof
     bill.save()
@@ -689,7 +643,7 @@ def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
 def delete_bill(request, bill_id: int):
     """Delete a bill on a statement the user may change."""
     bill = get_object_or_404(Bill, pk=bill_id)
-    authorize(request, "finance.delete_obj_statement", bill.statement)
+    guard_delete_bill(request, bill)
     bill.delete()
     return 204, None
 
@@ -700,14 +654,14 @@ def delete_bill(request, bill_id: int):
 @router.get("/transactions", response=list[TransactionBrief])
 def list_transactions(request):
     """List transactions (read-only; standard ``view_transaction`` perm)."""
-    authorize(request, "finance.view_transaction")
+    guard_view_transactions(request)
     return transactions().order_by("-id")
 
 
 @router.get("/transactions/{transaction_id}", response=TransactionOut)
 def retrieve_transaction(request, transaction_id: int):
     """Transaction detail including its EPC-QR (``code``) payload."""
-    authorize(request, "finance.view_transaction")
+    guard_view_transactions(request)
     return get_object_or_404(transactions(), pk=transaction_id)
 
 
@@ -734,13 +688,8 @@ def update_transaction(request, transaction_id: int, payload: TransactionInlineU
     this router (not the inlines router) so it shares the ``/transactions/{id}``
     path with the GET — a second router on the same path would 405.
     """
-    authorize(request, "finance.process_statementsubmitted")
     transaction = get_object_or_404(Transaction, pk=transaction_id)
-    statement = transaction.statement
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(
-            _("Transactions can only be edited on submitted, unconfirmed statements.")
-        )
+    guard_edit_transaction(request, transaction.statement)
     data = payload.dict(exclude_unset=True)
     changed = []
     if "amount" in data:
@@ -768,10 +717,10 @@ def delete_transaction(request, transaction_id: int):
     """Delete one transaction of a submitted, unconfirmed statement.
 
     The inline's delete checkbox; gated like it (see
-    ``finance.api.inlines.authorize_transaction_inline``).
+    ``finance.api.guards.guard_transaction_inline``).
     """
     transaction = get_object_or_404(Transaction, pk=transaction_id)
-    authorize_transaction_inline(request, transaction.statement, "finance.delete_transaction")
+    guard_transaction_inline(request, transaction.statement, "finance.delete_transaction")
     transaction.delete()
     return 204, None
 

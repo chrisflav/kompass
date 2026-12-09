@@ -246,9 +246,8 @@ export interface paths {
          * Delete Registration
          * @description Delete an unconfirmed registration, authorized per object.
          *
-         *     Like :func:`delete_member` this is a takeover check: an unconfirmed record
-         *     can still carry a linked account and member rights (a confirmed member can
-         *     be unconfirmed), and deleting it strips the account of what protects it.
+         *     Like :func:`delete_member` this is a takeover check (see
+         *     :func:`~members.api.guards.guard_delete_registration`).
          */
         delete: operations["members_api_router_delete_registration"];
         options?: never;
@@ -2407,7 +2406,7 @@ export interface paths {
          * @description Delete one transaction of a submitted, unconfirmed statement.
          *
          *     The inline's delete checkbox; gated like it (see
-         *     ``finance.api.inlines.authorize_transaction_inline``).
+         *     ``finance.api.guards.guard_transaction_inline``).
          */
         delete: operations["finance_api_router_delete_transaction"];
         options?: never;
@@ -5500,6 +5499,7 @@ export interface components {
              * @default
              */
             invitation_text_template: string;
+            permissions: components["schemas"]["GroupPermissions"];
             /** Name */
             name: string;
             /**
@@ -5555,6 +5555,27 @@ export interface components {
              * @default false
              */
             show_website_registration: boolean;
+        };
+        /**
+         * GroupPermissions
+         * @description ``view``: the detail opens. The list also names the groups one leads.
+         */
+        GroupPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * View
+             * @default false
+             */
+            view: boolean;
         };
         /**
          * MemberRef
@@ -5748,6 +5769,7 @@ export interface components {
             approved?: boolean | null;
             /** Approval Comments */
             approval_comments?: string | null;
+            permissions: components["schemas"]["ExcursionPermissions"];
             /**
              * Activity
              * @default
@@ -5796,6 +5818,46 @@ export interface components {
              * @default 0
              */
             approved_extra_youth_leader_count: number;
+        };
+        /**
+         * ExcursionPermissions
+         * @description ``documents``: the crisis intervention list, the notes list and the
+         *     seminar documents, which need every participant in view. ``ljp_documents``:
+         *     those that also need an LJP proposal, and ``ljp_proofs`` the LJP proofs,
+         *     which need the statement too. ``create_statement``: start the excursion's
+         *     statement.
+         */
+        ExcursionPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Documents
+             * @default false
+             */
+            documents: boolean;
+            /**
+             * Ljp Documents
+             * @default false
+             */
+            ljp_documents: boolean;
+            /**
+             * Ljp Proofs
+             * @default false
+             */
+            ljp_proofs: boolean;
+            /**
+             * Create Statement
+             * @default false
+             */
+            create_statement: boolean;
         };
         /**
          * ExcursionCreate
@@ -5916,6 +5978,7 @@ export interface components {
             groups: string[];
             /** Activity Score */
             activity_score?: number | null;
+            permissions: components["schemas"]["MemberRowPermissions"];
             /** Prename */
             prename: string;
             /** Last Name */
@@ -5947,6 +6010,17 @@ export interface components {
              * @default
              */
             comments: string | null;
+        };
+        /**
+         * MemberRowPermissions
+         * @description ``view``: the member's detail opens; the list also names members one may only list.
+         */
+        MemberRowPermissions: {
+            /**
+             * View
+             * @default false
+             */
+            view: boolean;
         };
         /** MemberOut */
         MemberOut: {
@@ -5998,6 +6072,7 @@ export interface components {
              * @default []
              */
             activities: components["schemas"]["ExcursionBrief"][];
+            permissions: components["schemas"]["MemberPermissions"];
             /** Prename */
             prename: string;
             /** Last Name */
@@ -6141,6 +6216,65 @@ export interface components {
              * Format: date
              */
             created?: string;
+        };
+        /**
+         * MemberPermissions
+         * @description The actions on a member or, while it is unconfirmed, a registration.
+         *
+         *     ``change`` and ``delete`` are for the member endpoints or for the
+         *     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
+         *     ``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for
+         *     confirmed members; ``confirm`` (and ``force-confirm``) and
+         *     ``demote_to_waiter`` for registrations. Whether the record holds what the
+         *     action needs (a birth date for the echo, an internal e-mail address for
+         *     an invitation) is not part of the flags; the endpoint still says so.
+         */
+        MemberPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Request Echo
+             * @default false
+             */
+            request_echo: boolean;
+            /**
+             * Unconfirm
+             * @default false
+             */
+            unconfirm: boolean;
+            /**
+             * Invite As User
+             * @default false
+             */
+            invite_as_user: boolean;
+            /**
+             * Request Password Reset
+             * @default false
+             */
+            request_password_reset: boolean;
+            /**
+             * Request Registration Form
+             * @default false
+             */
+            request_registration_form: boolean;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /**
+             * Demote To Waiter
+             * @default false
+             */
+            demote_to_waiter: boolean;
         };
         /**
          * MemberCreate
@@ -6300,6 +6434,89 @@ export interface components {
             has_free_ticket_gym?: boolean | null;
         };
         /**
+         * Capabilities
+         * @description ``has_member``: the account is linked to a member, which every personal
+         *     view (the own material, statements and messages) needs. ``send_messages``:
+         *     the member may send messages (an internal e-mail address).
+         */
+        Capabilities: {
+            /**
+             * Has Member
+             * @default false
+             */
+            has_member: boolean;
+            /**
+             * Send Messages
+             * @default false
+             */
+            send_messages: boolean;
+            /**
+             * Create Member
+             * @default false
+             */
+            create_member: boolean;
+            /**
+             * Create Group
+             * @default false
+             */
+            create_group: boolean;
+            /**
+             * Create Excursion
+             * @default false
+             */
+            create_excursion: boolean;
+            /**
+             * Create Training
+             * @default false
+             */
+            create_training: boolean;
+            /**
+             * Create Klettertreff
+             * @default false
+             */
+            create_klettertreff: boolean;
+            /**
+             * Create Note List
+             * @default false
+             */
+            create_note_list: boolean;
+            /**
+             * Create Statement
+             * @default false
+             */
+            create_statement: boolean;
+            /**
+             * Create Message
+             * @default false
+             */
+            create_message: boolean;
+            /**
+             * View Klettertreff
+             * @default false
+             */
+            view_klettertreff: boolean;
+            /**
+             * View Note Lists
+             * @default false
+             */
+            view_note_lists: boolean;
+            /**
+             * View Activity Categories
+             * @default false
+             */
+            view_activity_categories: boolean;
+            /**
+             * View Training Categories
+             * @default false
+             */
+            view_training_categories: boolean;
+            /**
+             * View Transactions
+             * @default false
+             */
+            view_transactions: boolean;
+        };
+        /**
          * MeOut
          * @description The authenticated user's own identity.
          *
@@ -6332,6 +6549,7 @@ export interface components {
              * @default []
              */
             permissions: string[];
+            capabilities: components["schemas"]["Capabilities"];
         };
         /** TrainingBrief */
         TrainingBrief: {
@@ -6352,6 +6570,7 @@ export interface components {
             activities: string[];
             /** Certificate */
             certificate?: string | null;
+            permissions: components["schemas"]["TrainingPermissions"];
             /** Title */
             title: string;
             /** Date */
@@ -6360,6 +6579,24 @@ export interface components {
             participated?: boolean | null;
             /** Passed */
             passed?: boolean | null;
+        };
+        /** TrainingPermissions */
+        TrainingPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * View
+             * @default false
+             */
+            view: boolean;
         };
         /** TrainingOut */
         TrainingOut: {
@@ -6379,6 +6616,7 @@ export interface components {
             activity_ids: number[];
             /** Certificate */
             certificate?: string | null;
+            permissions: components["schemas"]["TrainingPermissions"];
             /** Title */
             title: string;
             /** Date */
@@ -6455,6 +6693,7 @@ export interface components {
              * @default []
              */
             jugendleiter: string[];
+            permissions: components["schemas"]["KlettertreffPermissions"];
             /**
              * Date
              * Format: date
@@ -6470,6 +6709,19 @@ export interface components {
              * @default
              */
             topic: string;
+        };
+        /** KlettertreffPermissions */
+        KlettertreffPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
         };
         /**
          * KlettertreffAttendeeOut
@@ -6495,6 +6747,7 @@ export interface components {
             jugendleiter: components["schemas"]["MemberRef"][];
             /** Attendees */
             attendees: components["schemas"]["KlettertreffAttendeeOut"][];
+            permissions: components["schemas"]["KlettertreffPermissions"];
             /**
              * Date
              * Format: date
@@ -6578,6 +6831,7 @@ export interface components {
         MemberNoteListBrief: {
             /** Id */
             id: number;
+            permissions: components["schemas"]["NoteListRowPermissions"];
             /**
              * Title
              * @default
@@ -6585,6 +6839,22 @@ export interface components {
             title: string;
             /** Date */
             date?: string | null;
+        };
+        /**
+         * NoteListRowPermissions
+         * @description Without ``summary``, which would read the members of every list.
+         */
+        NoteListRowPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
         };
         /**
          * MemberNoteListOut
@@ -6598,6 +6868,7 @@ export interface components {
             id: number;
             /** Members */
             members: components["schemas"]["MemberRef"][];
+            permissions: components["schemas"]["NoteListPermissions"];
             /**
              * Title
              * @default
@@ -6605,6 +6876,27 @@ export interface components {
             title: string;
             /** Date */
             date?: string | null;
+        };
+        /**
+         * NoteListPermissions
+         * @description ``summary``: the summary PDF, which needs every member on the list in view.
+         */
+        NoteListPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Summary
+             * @default false
+             */
+            summary: boolean;
         };
         /**
          * MemberNoteListCreate
@@ -6642,6 +6934,7 @@ export interface components {
             latest_group_invitation_status?: ("undecided" | "confirmed" | "rejected" | "expired") | null;
             /** Waiting Confirmed */
             waiting_confirmed?: boolean | null;
+            permissions: components["schemas"]["WaiterPermissions"];
             /** Prename */
             prename: string;
             /** Last Name */
@@ -6670,6 +6963,27 @@ export interface components {
              * @default 0
              */
             sent_reminders: number;
+        };
+        /**
+         * WaiterPermissions
+         * @description ``invite``: invite to a group, and ask for a wait or an e-mail confirmation.
+         */
+        WaiterPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Invite
+             * @default false
+             */
+            invite: boolean;
         };
         /**
          * InvitationBrief
@@ -6715,6 +7029,7 @@ export interface components {
              * @default []
              */
             invitations: components["schemas"]["InvitationBrief"][];
+            permissions: components["schemas"]["WaiterPermissions"];
             /** Prename */
             prename: string;
             /** Last Name */
@@ -7597,6 +7912,7 @@ export interface components {
             total: number;
             /** Total Pretty */
             total_pretty: string;
+            permissions: components["schemas"]["StatementRowPermissions"];
             /** Short description */
             short_description: string;
             /**
@@ -7608,6 +7924,24 @@ export interface components {
             submitted_date?: string | null;
             /** Paid on */
             confirmed_date?: string | null;
+        };
+        /** StatementRowPermissions */
+        StatementRowPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * View
+             * @default false
+             */
+            view: boolean;
         };
         /** BillBrief */
         BillBrief: {
@@ -7725,6 +8059,7 @@ export interface components {
             total_org_fee_theoretical: number;
             /** Paid Ljp Contributions */
             paid_ljp_contributions: number;
+            permissions: components["schemas"]["StatementPermissions"];
             /** Short description */
             short_description: string;
             /** Explanation */
@@ -7738,6 +8073,83 @@ export interface components {
             submitted_date?: string | null;
             /** Paid on */
             confirmed_date?: string | null;
+        };
+        /**
+         * StatementPermissions
+         * @description The actions on a statement.
+         *
+         *     ``change``: edit the draft (and its trip). ``submit``: hand it in; the
+         *     rules' checks (allowance recipients, proofs) are the preflight's business.
+         *     ``add_bill``: add bills and upload proofs. ``process``: generate and
+         *     bundle its transactions, and reject it. ``add_transactions``,
+         *     ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
+         *     one or all of them, and edit one; these are the admin's transaction inline,
+         *     with permissions of their own (see :func:`guard_transaction_inline` and
+         *     :func:`guard_edit_transaction`). ``confirm``: pay it out, or add a
+         *     signature towards that; the approval endpoint says whose is still missing.
+         *     ``unconfirm`` and ``summary``: the confirmed statement.
+         */
+        StatementPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * View
+             * @default false
+             */
+            view: boolean;
+            /**
+             * Submit
+             * @default false
+             */
+            submit: boolean;
+            /**
+             * Add Bill
+             * @default false
+             */
+            add_bill: boolean;
+            /**
+             * Process
+             * @default false
+             */
+            process: boolean;
+            /**
+             * Add Transactions
+             * @default false
+             */
+            add_transactions: boolean;
+            /**
+             * Delete Transactions
+             * @default false
+             */
+            delete_transactions: boolean;
+            /**
+             * Edit Transactions
+             * @default false
+             */
+            edit_transactions: boolean;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /**
+             * Unconfirm
+             * @default false
+             */
+            unconfirm: boolean;
+            /**
+             * Summary
+             * @default false
+             */
+            summary: boolean;
         };
         /**
          * TransactionIssueOut
@@ -8075,6 +8487,7 @@ export interface components {
             total_org_fee_theoretical: number;
             /** Paid Ljp Contributions */
             paid_ljp_contributions: number;
+            permissions: components["schemas"]["StatementPermissions"];
             /** Short description */
             short_description: string;
             /** Explanation */
@@ -8104,6 +8517,7 @@ export interface components {
             proof_url?: string | null;
             /** Has Proof */
             has_proof: boolean;
+            permissions: components["schemas"]["BillPermissions"];
             /** Short description */
             short_description: string;
             /** Explanation */
@@ -8118,6 +8532,28 @@ export interface components {
              * @default false
              */
             refunded: boolean;
+        };
+        /**
+         * BillPermissions
+         * @description ``change``: edit the bill; once its statement is submitted only
+         *     ``costs_covered`` and ``refunded``. ``upload_proof``: attach a proof.
+         */
+        BillPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Upload Proof
+             * @default false
+             */
+            upload_proof: boolean;
         };
         /** BillCreate */
         BillCreate: {
@@ -8863,6 +9299,7 @@ export interface components {
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
             attachments: components["schemas"]["AttachmentOut"][];
+            permissions: components["schemas"]["MessagePermissions"];
             /** Subject */
             subject: string;
             /** Content */
@@ -8872,6 +9309,28 @@ export interface components {
              * @default false
              */
             sent: boolean;
+        };
+        /**
+         * MessagePermissions
+         * @description ``change``: edit the unsent message and its attachments. ``send``: send it,
+         *     which needs a sender with an internal e-mail address.
+         */
+        MessagePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Send
+             * @default false
+             */
+            send: boolean;
         };
         /**
          * MessageIn
@@ -8932,6 +9391,7 @@ export interface components {
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
             attachments: components["schemas"]["AttachmentOut"][];
+            permissions: components["schemas"]["MessagePermissions"];
             /** Subject */
             subject: string;
             /** Content */
