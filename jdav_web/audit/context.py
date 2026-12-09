@@ -15,11 +15,16 @@ Outside any scope (a shell, a test calling code directly), an entry is written
 on its own right away.
 """
 
+import atexit
 import contextlib
 import logging
+import re
+import threading
+import time
 import uuid
 from contextvars import ContextVar
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError
 from django.db import transaction
@@ -62,6 +67,51 @@ def write(entries):
         logger.exception("Could not write %d audit entries.", len(entries))
 
 
+class ReadBuffer:
+    """Reads of all requests of this process, written together.
+
+    A read is by far the most frequent entry, and the one a request would
+    otherwise pay its insert for. They are kept here and written with one
+    insert once ``[audit] read_buffer_size`` have come together, once the
+    oldest is ``[audit] read_buffer_seconds`` old (checked whenever a request
+    ends), and when the process exits. The price: reads of a process that is
+    killed (not stopped) are lost, at most one buffer's worth.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries = []
+        self.since = None
+
+    def add(self, entries):
+        size = settings.AUDIT_READ_BUFFER_SIZE
+        if size <= 1:
+            write(entries)
+            return
+        with self.lock:
+            self.entries.extend(entries)
+            if self.since is None:
+                self.since = time.monotonic()
+            due = len(self.entries) >= size
+        if due:
+            self.flush()
+
+    def flush_if_due(self):
+        since = self.since
+        if since is not None and time.monotonic() - since >= settings.AUDIT_READ_BUFFER_SECONDS:
+            self.flush()
+
+    def flush(self):
+        with self.lock:
+            entries, self.entries, self.since = self.entries, [], None
+        if entries:
+            write(entries)
+
+
+reads = ReadBuffer()
+atexit.register(reads.flush)
+
+
 def _resolved_user(request):
     """The request's user if it is known already, without loading the session.
 
@@ -91,6 +141,31 @@ def client_of(request, user):
     return "session" if user is not None else ""
 
 
+#: Names of path and query parameters holding a secret (a link's key).
+SECRET_PARAM = re.compile(r"(^|_)(key|token|secret|password|code)$", re.IGNORECASE)
+
+REDACTED = "***"
+
+
+def redacted_path(request):
+    """``request.path`` with the values of secret path parameters as ``***``."""
+    path = request.path
+    match = getattr(request, "resolver_match", None)
+    for name, value in (getattr(match, "kwargs", None) or {}).items():
+        if SECRET_PARAM.search(name) and value:
+            path = path.replace(str(value), REDACTED)
+    return path
+
+
+def redacted_query(request):
+    """The query string with the values of secret parameters as ``***``."""
+    query = request.GET.copy()
+    for name in query:
+        if SECRET_PARAM.search(name):
+            query.setlist(name, [REDACTED])
+    return query.urlencode()
+
+
 def set_actor(entry, actor):
     """Attribute ``entry`` to ``actor``: a user, or a label such as ``system``."""
     if isinstance(actor, get_user_model()):
@@ -103,21 +178,31 @@ def set_actor(entry, actor):
 class Scope:
     """The entries of one request, task run or command run."""
 
-    def __init__(self, request=None, actor=None):
+    def __init__(self, request=None, actor=None, origin=None):
         self.request = request
         self.actor = actor
-        self.request_id = uuid.uuid4().hex
+        # A task started from a request: who started it, and that request's id.
+        self.started_by = origin
+        self.request_id = origin["request_id"] if origin else uuid.uuid4().hex
         self.entries = []
         self.closed = False
         self.ip = None
         self.user_agent = ""
-        self.path = ""
         if request is not None:
             from contrib.ratelimit import client_ip
 
             self.ip = client_ip(request) or None
             self.user_agent = request.META.get("HTTP_USER_AGENT", "")[:255]
-            self.path = f"{request.method} {request.path}"[:255]
+
+    @property
+    def path(self):
+        """Method and path, a secret in the path (a link's key) as ``***``.
+
+        Asked once the URL is resolved, which knows the path's parameters.
+        """
+        if self.request is None:
+            return ""
+        return f"{self.request.method} {redacted_path(self.request)}"[:255]
 
     def add(self, entry):
         if self.closed:
@@ -132,12 +217,36 @@ class Scope:
     def flush(self):
         entries, self.entries = self.entries, []
         if entries:
+            from .models import AuditEntry
+
             self._complete(entries)
-            write(entries)
+            others = [e for e in entries if e.kind != AuditEntry.READ]
+            if len(others) < len(entries):
+                reads.add([e for e in entries if e.kind == AuditEntry.READ])
+            if others:
+                write(others)
 
     def close(self):
         self.flush()
         self.closed = True
+        reads.flush_if_due()
+
+    def origin(self):
+        """Who acts in this scope, for a task started from it, or ``None``."""
+        if self.started_by:
+            return self.started_by
+        actor = self.actor if self.request is None else _resolved_user(self.request)
+        if actor is None:
+            return None
+        from .models import AuditEntry
+
+        entry = AuditEntry()
+        set_actor(entry, actor)
+        return {
+            "actor_id": entry.actor_id,
+            "actor_label": entry.actor_label,
+            "request_id": self.request_id,
+        }
 
     def _complete(self, entries):
         """Fill in what the scope knows: who, from where, which request."""
@@ -146,14 +255,21 @@ class Scope:
         if self.request is not None:
             actor = _resolved_user(self.request)
             client = client_of(self.request, actor)
+        elif self.started_by:
+            # The task acts for whoever started it; it is the client.
+            client = str(self.actor)[:100]
+        path = self.path
         for entry in entries:
-            if not entry.actor_label and actor is not None:
+            if not entry.actor_label and self.started_by:
+                entry.actor_id = self.started_by["actor_id"]
+                entry.actor_label = self.started_by["actor_label"]
+            elif not entry.actor_label and actor is not None:
                 set_actor(entry, actor)
             entry.client = entry.client or client
             entry.ip = entry.ip or self.ip
             entry.user_agent = self.user_agent
             entry.request_id = self.request_id
-            entry.path = entry.path or self.path
+            entry.path = entry.path or path
 
 
 def current():
@@ -162,9 +278,9 @@ def current():
 
 
 @contextlib.contextmanager
-def scope(request=None, actor=None):
+def scope(request=None, actor=None, origin=None):
     """Collect the entries recorded inside the block and write them at its end."""
-    new = Scope(request=request, actor=actor)
+    new = Scope(request=request, actor=actor, origin=origin)
     token = _scope.set(new)
     try:
         yield new

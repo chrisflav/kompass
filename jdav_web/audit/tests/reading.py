@@ -54,7 +54,24 @@ class RecordTestCase(TestCase):
         queryset = Group.objects.none()
         list(queryset)
         entry = self.recorded(get("/api/ping"), queryset)
-        self.assertEqual((entry.action, entry.model, entry.data), ("list", "", {"ids": []}))
+        self.assertEqual((entry.action, entry.model, entry.data), ("list", "", {"count": 0}))
+
+    def test_rows_naming_a_member_record_the_members(self):
+        from members.models import NewMemberOnList
+
+        member = make_member_user("teilnehmer")[1]
+        row = NewMemberOnList(pk=99, member=member, object_id=1)
+        entry = self.recorded(get("/api/members/7"), [row])
+        self.assertEqual((entry.model, entry.object_id), ("members.member", "7"))
+        self.assertEqual(entry.data, {"ids": [member.pk], "via": "members.newmemberonlist"})
+        # Dicts and schemas: a member_id, or a member with an id.
+        rows = [{"member_id": 3}, {"member": {"id": 4}}, mock.Mock(member_id=None, member=None)]
+        rows[2].member = mock.Mock(id=5)
+        entry = self.recorded(get("/api/ping"), rows)
+        self.assertEqual((entry.model, entry.data), ("members.member", {"ids": [3, 4, 5]}))
+        # Rows naming nobody known record their count.
+        entry = self.recorded(get("/api/ping"), [{"name": "x"}, "y"])
+        self.assertEqual((entry.model, entry.data), ("", {"count": 2}))
 
     def test_anything_else_is_a_read_of_the_object_in_the_path(self):
         entry = self.recorded(get("/api/members/7"), (200, {"name": "x"}))
@@ -70,16 +87,107 @@ class RecordTestCase(TestCase):
         entry = self.recorded(get("/api/members/7"), response, response=response)
         self.assertEqual((entry.kind, entry.action), (AuditEntry.EVENT, "export.downloaded"))
         self.assertEqual((entry.object_id, entry.data), ("7", {"file": "Liste.xlsx"}))
+        # Whatever the method: most documents are made by a POST, and shown inline.
+        response["Content-Disposition"] = "inline; filename*=utf-8''Gr%C3%BC%C3%9Fe.pdf"
+        post = RequestFactory().post("/api/members/7")
+        post.resolver_match = resolve("/api/members/7")
+        entry = self.recorded(post, response, response=response)
+        self.assertEqual((entry.action, entry.data), ("export.downloaded", {"file": "Grüße.pdf"}))
         # A response that is no file is not recorded.
         before = AuditEntry.objects.count()
         self.recorded(get("/api/ping"), HttpResponse())
         self.assertEqual(AuditEntry.objects.count(), before)
+
+    def test_file_names(self):
+        self.assertEqual(reads.file_name('attachment; filename="a b.pdf"'), "a b.pdf")
+        self.assertEqual(reads.file_name("attachment; filename=plain.csv"), "plain.csv")
+        self.assertEqual(
+            reads.file_name("attachment; filename=\"x.pdf\"; filename*=UTF-8''%C3%A4.pdf"), "ä.pdf"
+        )
+        self.assertEqual(reads.file_name("attachment; filename*=''"), "")
+        self.assertEqual(reads.file_name("attachment"), "")
 
     def test_writes_and_failures_are_not_reads(self):
         request = RequestFactory().post("/api/ping")
         self.recorded(request, Group(name="x"))
         self.recorded(get("/api/ping"), Group(name="x"), status=404)
         self.assertFalse(AuditEntry.objects.exists())
+
+    def test_secrets_in_the_query_are_redacted(self):
+        entry = self.recorded(get("/api/ping", key="geheim", q="x"), {"a": 1})
+        self.assertEqual(entry.data["query"], "key=%2A%2A%2A&q=x")
+
+
+class DeniedTestCase(TestCase):
+    def test_a_refusal_for_one_object_is_a_security_event(self):
+        reads.denied(get("/api/members/7"), HttpResponse(status=403))
+        # Not for a route about no object, nor for a 404.
+        reads.denied(get("/api/ping"), HttpResponse(status=403))
+        reads.denied(get("/api/members/8"), HttpResponse(status=404))
+        entry = AuditEntry.objects.get()
+        self.assertEqual(
+            (entry.kind, entry.action, entry.model, entry.object_id),
+            (AuditEntry.EVENT, "access.denied", "members.member", "7"),
+        )
+
+
+class RedactedPathTestCase(TestCase):
+    def test_secret_path_parameters_are_redacted(self):
+        from audit import context
+
+        request = RequestFactory().get("/api/members/public/echo/abc123/")
+        request.resolver_match = mock.Mock(kwargs={"key": "abc123", "member_id": 3})
+        self.assertEqual(context.redacted_path(request), "/api/members/public/echo/***/")
+        request.resolver_match = None
+        self.assertEqual(context.redacted_path(request), "/api/members/public/echo/abc123/")
+        scope = context.Scope()
+        self.assertEqual(scope.path, "")
+
+    def test_a_stored_path_has_no_key(self):
+        from audit.middleware import AuditMiddleware
+        from django.urls import resolve as resolve_path
+
+        def view(request):
+            request.resolver_match = resolve_path("/api/members/7")
+            request.resolver_match.kwargs["echo_key"] = "7"
+            import audit
+
+            audit.event("auth.logout", transactional=False)
+            return HttpResponse()
+
+        AuditMiddleware(view)(RequestFactory().get("/api/members/7")).close()
+        self.assertEqual(AuditEntry.objects.get().path, "GET /api/members/***")
+
+
+class ReadBufferTestCase(TestCase):
+    @override_settings(AUDIT_READ_BUFFER_SIZE=3, AUDIT_READ_BUFFER_SECONDS=60)
+    def test_reads_are_written_in_batches(self):
+        from audit import context
+
+        buffer = context.ReadBuffer()
+        buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")] * 1)
+        buffer.flush_if_due()
+        self.assertFalse(AuditEntry.objects.exists())
+        buffer.add([AuditEntry(kind=AuditEntry.READ, action="read") for _ in range(2)])
+        self.assertEqual(AuditEntry.objects.count(), 3)
+        buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")])
+        with mock.patch.object(context.time, "monotonic", return_value=10**9):
+            buffer.flush_if_due()
+        self.assertEqual(AuditEntry.objects.count(), 4)
+        buffer.flush()
+        buffer.flush_if_due()
+
+    @override_settings(AUDIT_READ_BUFFER_SIZE=100)
+    def test_a_request_with_reads_writes_nothing_itself(self):
+        from audit import context
+
+        group = Group.objects.create(name="Gepuffert")
+        with CaptureQueriesContext(connection) as queries, context.scope():
+            reads.record(get("/api/ping"), group, HttpResponse())
+        self.assertEqual(queries.captured_queries, [])
+        self.assertFalse(AuditEntry.objects.exists())
+        context.reads.flush()
+        self.assertEqual(AuditEntry.objects.get().object_id, str(group.pk))
 
 
 class ApiReadTestCase(ApiTestMixin, TestCase):
@@ -111,7 +219,8 @@ class ApiReadTestCase(ApiTestMixin, TestCase):
         return len(queries.captured_queries)
 
     def test_a_read_costs_one_insert_whatever_the_rows(self):
-        """The performance contract: one INSERT per request, nothing per row."""
+        """The performance contract: one INSERT per request, nothing per row
+        (and with the read buffer of a deployment, none per request)."""
         with mock.patch.object(reads, "record"):
             without = self.count("/api/members/")
         few = self.count("/api/members/")

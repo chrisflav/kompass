@@ -21,36 +21,62 @@ command run) share. Every response carries it as ``X-Request-ID``.
 
 Changes (``write``)
     Every create, update and delete of every model, whatever made it: the API, the remaining
-    Django views and the admin, Celery tasks, management commands, signal handlers. An update
-    stores the fields that changed, with their old and new value; a create stores the values the
-    row was created with; a delete stores what the object was called. Changes to a many-to-many
-    relation store the ids added or removed. ``QuerySet.update()`` is recorded once, with the
-    values and the number of rows, not per row (that would cost a query).
+    Django views and the admin, Celery tasks, management commands, signal handlers. **Only the
+    names of the fields that changed are stored, never a value**, old or new: an update stores
+    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all (a
+    delete keeps what the object was called). So the trail answers *who changed which fields of
+    which object, and when*, and holds no personal data, health data or secrets of its own; the
+    record itself shows the current values. Changes to a many-to-many relation store the field
+    and the ids added or removed (references to other rows, not values).
 
-    Secrets are never stored, only that they changed (``***``): passwords, keys, tokens, hashes
-    and IBANs (``AUDIT_REDACTED_FIELDS`` and ``AUDIT_REDACTED_SUFFIXES`` in
-    ``settings/components/audit.py``). Files are stored by name, binary data by its size, and
-    text longer than 500 characters is cut short.
+    An entry names the concrete model (``auth.user``, ``finance.statement``,
+    ``members.member``), also when the change was made through a proxy (``LoginDatum``,
+    ``StatementSubmitted``, ``MemberUnconfirmedProxy`` …), so that an object's history is one;
+    the proxy is kept as ``proxy`` in the details.
+
+    ``QuerySet.update()`` selects the primary keys of the rows it is about to change first (one
+    query per call, never one per row) and records an update of the changed fields for each, so
+    such a change appears in each object's history too. That includes the ``SET_NULL`` updates
+    of a delete. Above 10 000 rows, it is recorded once, with the fields and the number of rows.
+    ``bulk_update`` and ``bulk_create`` are recorded per object.
 
     Not recorded are the trail itself, sessions, content types, permissions, the admin's own log,
     the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
-    every sign-in; the events below record sign-ins and personal tokens), and the delivery log of
-    the mail forwarding (``mailer.DeliveryAttempt``, a log of its own). A change of
-    ``last_login`` alone is not recorded either, as the sign-in event says the same.
+    every sign-in; the events below record sign-ins, OAuth tokens and personal tokens), and the
+    delivery log of the mail forwarding (``mailer.DeliveryAttempt``, a log of its own). A change
+    of ``last_login`` alone is not recorded either, as the sign-in event says the same, nor one of
+    the counters of a second factor (``last_counter``, ``sign_count``, ``last_used``).
 
 Reads (``read``)
     Every successful ``GET`` of the API (``audit/reads.py``): a route answering one object records
     a ``read`` of it; a route answering a list records a ``list`` with the ids of the rows it
     returned, read off the rows the answer was built from (no query, nothing per row but taking
-    its id), and the query string (the filter). A list of more than ``[audit] max_list_ids``
-    (1000) rows records its count instead of the ids. Anything else (a figure, a summary)
-    records a ``read`` of the route, with the object its path names (``/members/{member_id}``
-    reads that member). A route answering a file (a document, a PDF, an Excel export) records the
-    event ``export.downloaded`` with the file name. A protected uploaded file served under
-    ``/media/`` (a registration form, a receipt, a certificate, an attachment) records a
-    ``media`` read with the object it belongs to. The public website's routes
-    (``/api/startpage/public/``) are not recorded: they answer every visitor alike. Downloads
-    from the Django admin are not recorded either; it is about to be removed.
+    its id), and the query string (the filter). Rows that name a member (participants, attendees,
+    youth leaders, emergency contacts: a ``member`` or ``member_id``) record the *member* ids, as
+    the members are whom the list was about (``via`` names the row model). A list of more than
+    ``[audit] max_list_ids`` (1000) rows records its count instead of the ids, and so does a list
+    whose rows name nobody known. Anything else (a figure, a summary) records a ``read`` of the
+    route, with the object its path names (``/members/{member_id}`` reads that member).
+
+    A response that is a file (``Content-Disposition: attachment`` or ``inline``: a document, a
+    PDF, an Excel export) records the event ``export.downloaded`` with the file name (``filename*``
+    with its UTF-8 name where given), **whatever the HTTP method**: most documents are made by a
+    ``POST``. A protected uploaded file served under ``/media/`` (a registration form, a receipt,
+    a certificate, an attachment) records a ``media`` read with the object it belongs to. The
+    public website's routes (``/api/startpage/public/``) are not recorded: they answer every
+    visitor alike. Downloads from the Django admin are not recorded either; it is about to be
+    removed.
+
+    Secrets in a path or query string (parameters called ``key``, ``…_key``, ``token``,
+    ``secret``, ``password`` or ``code``, such as the key of an echo or confirmation link) are
+    stored as ``***``, for reads and writes alike.
+
+Refusals (``access.denied``)
+    A request refused with 403 for a route about one object (its path names it, as above) records
+    the security event ``access.denied``: someone tried to see or change what they may not. A 404
+    is not recorded: it says nothing about anybody's data, the routes answer it for objects the
+    caller may not even know of, and recording it would mostly fill the trail with typos and
+    crawlers.
 
 Events (``event``)
     Things that happen beyond a plain change, each recorded where it happens. The registry is
@@ -65,30 +91,47 @@ Events (``event``)
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``
     - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
-      passkey), ``auth.password_reset_done``, ``auth.two_factor_added``,
+      passkey), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
+      account's password, also by an administrator), ``auth.two_factor_added``,
       ``auth.two_factor_removed``, ``auth.two_factor_reset``, ``auth.token_created``,
-      ``auth.token_revoked``, ``auth.groups_changed`` and ``auth.permissions_changed`` (an
-      account's groups or permissions, or a group's permissions)
+      ``auth.token_revoked``, ``auth.oauth_authorized`` (an account authorised an OAuth
+      application), ``auth.oauth_token_issued``, ``auth.groups_changed`` (also when made from the
+      group's side, recorded on each account) and ``auth.permissions_changed`` (an account's
+      permissions, or a group's)
     - mail: ``message.sent``, ``delivery.suspended`` (by bounces or by hand),
       ``delivery.reactivated``
     - finance: ``statement.submitted``, ``statement.approved`` (a signature),
       ``statement.confirmed`` (paid out), ``statement.rejected``, ``statement.unconfirmed``
     - documents: ``export.downloaded``
+    - security: ``access.denied``
 
     Code records one with ``audit.event("member.echo_requested", obj=member)``; ``actor``
     defaults to the request's user (or the task or command). A name that is not in the registry
-    is an error, so add new events there, and to this list.
+    is an error, so add new events there, and to this list. Event details hold ids, counts and
+    reasons, never personal values (an event says *that* an address was confirmed, not which).
 
 How it is written
 =================
 
 Entries are collected in memory while a request runs and written with **one bulk insert** once
 it is answered (``audit.middleware.AuditMiddleware``), so a request costs one ``INSERT`` however
-many rows it touched or read, and a request that recorded nothing costs none. The insert runs
-when the response is closed, which the WSGI server does after sending it: the client does not
-wait for it. A Celery task run and a
-management command run are scopes of their own (a long command writes every 1000 entries).
-Outside any scope, in a shell, an entry is written at once.
+many rows it touched, and a request that recorded nothing costs none. The insert runs when the
+response is closed, which the WSGI server does after sending it: the client does not wait for
+it.
+
+Reads, by far the most frequent entries, are not written by their request at all: each process
+keeps them in memory and writes them with one insert once ``[audit] read_buffer_size`` (100) have
+come together, once the oldest is ``[audit] read_buffer_seconds`` (10) old (checked whenever a
+request ends), and when the process stops. So a ``GET`` costs no insert of its own. The price is
+durability: the reads of a worker that is killed rather than stopped (a crash, uWSGI's
+``harakiri``) are lost, at most one buffer's worth; writes and events are never buffered.
+``read_buffer_size = 0`` writes each request's reads at its end instead. Handing reads to Celery
+was not chosen: a broker round trip per request costs about what the insert did, and loses
+entries whenever the broker is down. A Celery task run and a management command run are scopes of their own (a long command
+writes every 1000 entries); the LMTP server (``run_lmtp``) records one scope per message, as
+``command:run_lmtp``. A task queued from a request carries that request's user and request id in
+a message header, and its entries are attributed to that user (client ``task:<name>``) and share
+the request id. Outside any scope, in a shell, an entry is written at once.
 
 A change is only collected once the transaction it was made in commits
 (``transaction.on_commit``): a change that was rolled back leaves no entry. An event follows its
@@ -96,9 +139,10 @@ transaction the same way, except failed attempts (a failed sign-in, a wrong echo
 are kept even when the request fails. The insert happens outside the request's transaction; if
 it fails, the failure is logged and the response goes out regardless.
 
-A diff needs the values a row was loaded with: ``post_init`` keeps a shallow copy of each
-instance's ``__dict__``, connected only for audited models. That is a dictionary copy per loaded
-row and no query. A queue (Celery) was not chosen: it would cost a broker round trip per request
+Knowing which fields changed needs the values a row was loaded with: ``post_init`` keeps a
+shallow copy of each instance's concrete field values in memory (never stored), connected only
+for audited models. That is a small dictionary per loaded row and no query. ``refresh_from_db``
+renews it, and ``save(update_fields=…)`` only marks the fields it saved as saved. A queue (Celery) was not chosen: it would cost a broker round trip per request
 instead of a local insert, and lose entries whenever the broker is down.
 
 The table and its size
@@ -119,10 +163,12 @@ migration ``audit.0002_schedule_prune``) deletes, in batches of 5000 rows:
     retention_days = 365
     # Reads (lists, downloads, files) only this many, as they are the most and the most personal.
     read_retention_days = 90
+    # Reads are written in batches of this many per process, or once the oldest
+    # waited read_buffer_seconds; 0 writes them at the end of each request.
+    read_buffer_size = 100
+    read_buffer_seconds = 10
     # More models or apps to leave out, e.g. "equipment.reservation".
     excluded_models = []
-    # More field names to store as *** only.
-    redacted_fields = []
 
 A large installation can partition the table by month on ``timestamp`` (on MySQL/MariaDB the
 partitioning column has to be part of the primary key, so the key becomes ``(id, timestamp)``;
@@ -157,7 +203,9 @@ message, so an object's history reaches back before the trail and survives the a
 Privacy
 =======
 
-The trail holds personal data itself: who looked at whom, and old values of changed fields. Keep
+The trail holds little personal data itself: who looked at or changed which record, and which of
+its fields, never the values (entries written by earlier versions of this branch are stripped to
+field names by the migration ``audit.0003_field_names_only``). Keep
 the retention periods as short as your section's rules allow, and name the trail in the record of
 processing activities. Access is a permission of its own, ``audit.view_auditentry``, which no
 default group has: give it to the few people who audit, or leave it to superusers.

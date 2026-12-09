@@ -7,10 +7,18 @@ built (``Operation._result_to_response`` is wrapped):
 - a route answering a list records a ``list`` with the ids it returned, read
   off the rows the answer was built from (no query, no work per row beyond
   taking its id); more than ``[audit] max_list_ids`` of them record the count
-  and the query string instead;
-- a route answering a file (a document, PDF or Excel export) records the event
-  ``export.downloaded`` with its file name;
+  and the query string instead. Rows that name a member (a participant, an
+  attendee, a youth leader: a ``member`` or ``member_id``) record the member
+  ids, as the members are whom the list was about;
 - anything else (a figure, a summary) records a ``read`` of the route.
+
+A route answering a file (a document, PDF or Excel export, whatever its HTTP
+method: most documents are made by a ``POST``) records the event
+``export.downloaded`` with its file name.
+
+A refused request (403) for a route about one object records the security
+event ``access.denied`` (see :func:`denied`); a 404 records nothing, as it
+says nothing about anybody's data and would mostly record typos and crawlers.
 
 The public website's routes (``startpage.public_cache.PREFIX``) are left out: they
 answer every visitor alike and hold nobody's data.
@@ -20,6 +28,8 @@ Where the answer holds no model instance, the object is taken from the path
 """
 
 import functools
+import re
+from urllib.parse import unquote
 
 from django.conf import settings
 from django.db.models import Model
@@ -31,6 +41,7 @@ from startpage import public_cache
 
 from . import context
 from .capture import _entry
+from .capture import label
 from .models import AuditEntry
 
 #: Path parameters naming the object a route is about.
@@ -51,15 +62,45 @@ PARAM_MODELS = {
 
 
 def _rows(result):
-    """The model instance, or the list of them, an answer was built from, or ``None``."""
+    """The model instance, or the list of rows, an answer was built from, or ``None``."""
     if isinstance(result, QuerySet):
         # The rows the answer was serialised from: loaded already, no query.
         return result._result_cache
     if isinstance(result, Model):
         return result
-    if isinstance(result, list) and result and all(isinstance(row, Model) for row in result):
+    if isinstance(result, list) and result:
         return result
     return None
+
+
+def _member_id(row):
+    """The id of the member ``row`` names (``member_id``, or a ``member`` with an id), or ``None``."""
+    if isinstance(row, dict):
+        found, member = row.get("member_id"), row.get("member")
+    else:
+        found, member = getattr(row, "member_id", None), getattr(row, "member", None)
+    if found is None and member is not None:
+        found = member.get("id") if isinstance(member, dict) else getattr(member, "id", None)
+    return found if isinstance(found, (int, str)) else None
+
+
+def _subjects(rows):
+    """``(model, ids, via)`` for a list's rows: whom it was about.
+
+    Rows naming a member are about the member (``via`` the row's model); model
+    rows otherwise about themselves; other rows (dicts, schemas) about nobody
+    known, ``(None, [], None)``.
+    """
+    if not rows:
+        return None, [], None
+    members = [_member_id(row) for row in rows]
+    first = rows[0]
+    via = first._meta.label_lower if isinstance(first, Model) else None
+    if all(member is not None for member in members):
+        return "members.member", members, via
+    if all(isinstance(row, Model) for row in rows):
+        return label(type(first)), [row.pk for row in rows], None
+    return None, [], None
 
 
 def _from_path(entry, request):
@@ -71,43 +112,78 @@ def _from_path(entry, request):
             return
 
 
-def _file_name(response):
-    return response["Content-Disposition"].rpartition("filename=")[2].strip('"')[:200]
+_EXTENDED_NAME = re.compile(r"filename\*\s*=\s*([^;]+)", re.IGNORECASE)
+_PLAIN_NAME = re.compile(r'filename\s*=\s*("([^"]*)"|[^;]+)', re.IGNORECASE)
+
+
+def file_name(disposition):
+    """The file name of a ``Content-Disposition`` header: ``filename*`` (RFC 5987,
+    ``utf-8''Gr%C3%BC%C3%9Fe.pdf``) if given, else ``filename``."""
+    extended = _EXTENDED_NAME.search(disposition)
+    if extended:
+        charset, _, value = extended.group(1).strip().partition("''")
+        if value:
+            return unquote(value, encoding=charset or "utf-8", errors="replace")[:200]
+    plain = _PLAIN_NAME.search(disposition)
+    if not plain:
+        return ""
+    return (plain.group(2) if plain.group(2) is not None else plain.group(1).strip())[:200]
+
+
+def is_file(response):
+    """Whether ``response`` is a file: an attachment, or a document shown inline."""
+    disposition = response.get("Content-Disposition", "").lower()
+    return disposition.startswith(("attachment", "inline"))
 
 
 def record(request, result, response):
-    """Record the successful ``GET`` ``request`` answered with ``response``, built from ``result``."""
-    if request.method != "GET" or response.status_code >= 400:
+    """Record the read ``request`` answered with ``response``, built from ``result``.
+
+    A ``GET`` that succeeded, or a file answered to any method.
+    """
+    if response.status_code >= 400:
         return
     if request.path.startswith(public_cache.PREFIX):
         # The public website's pages, the same for everyone: nobody's data.
         return
-    if isinstance(result, HttpResponseBase):
-        if response.has_header("Content-Disposition"):
-            entry = AuditEntry(kind=AuditEntry.EVENT, action="export.downloaded")
-            entry.data = {"file": _file_name(response)}
-            _from_path(entry, request)
-            context.add(entry)
+    if is_file(response):
+        entry = AuditEntry(kind=AuditEntry.EVENT, action="export.downloaded")
+        entry.data = {"file": file_name(response["Content-Disposition"])}
+        _from_path(entry, request)
+        context.add(entry)
+        return
+    if request.method != "GET" or isinstance(result, HttpResponseBase):
         return
     rows = _rows(result)
     if isinstance(rows, Model):
         context.add(_entry("read", rows, kind=AuditEntry.READ))
         return
-    if rows is None:
-        entry = AuditEntry(kind=AuditEntry.READ, action="read")
-        _from_path(entry, request)
-    else:
-        entry = AuditEntry(kind=AuditEntry.READ, action="list")
-        if rows:
-            entry.model = rows[0]._meta.label_lower
-        if len(rows) <= settings.AUDIT_MAX_LIST_IDS:
-            entry.data = {"ids": [row.pk for row in rows]}
+    entry = AuditEntry(kind=AuditEntry.READ, action="read" if rows is None else "list")
+    _from_path(entry, request)
+    if rows is not None:
+        model, ids, via = _subjects(rows)
+        entry.model = model or entry.model
+        if len(ids) > settings.AUDIT_MAX_LIST_IDS:
+            entry.data = {"count": len(ids)}
+        elif ids:
+            entry.data = {"ids": ids}
         else:
             entry.data = {"count": len(rows)}
-        _from_path(entry, request)
+        if via:
+            entry.data["via"] = via
     if request.GET:
-        entry.data["query"] = request.GET.urlencode()[:500]
+        entry.data["query"] = context.redacted_query(request)[:500]
     context.add(entry)
+
+
+def denied(request, response):
+    """Record a request refused (403) for a route about one object as ``access.denied``."""
+    if response.status_code != 403:
+        return
+    entry = AuditEntry(kind=AuditEntry.EVENT, action="access.denied")
+    _from_path(entry, request)
+    if entry.object_id:
+        context.add(entry)
 
 
 def media(request, path, owners):
@@ -115,7 +191,7 @@ def media(request, path, owners):
     entry = AuditEntry(kind=AuditEntry.READ, action="media", data={"file": path[:200]})
     if owners:
         owner = owners[0]
-        entry.model, entry.object_id = owner._meta.label_lower, str(owner.pk)
+        entry.model, entry.object_id = label(type(owner)), str(owner.pk)
     context.add(entry)
 
 

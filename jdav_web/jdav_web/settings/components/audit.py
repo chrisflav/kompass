@@ -14,6 +14,16 @@ AUDIT_READ_RETENTION_DAYS = as_int(
 # records the filter and the count instead.
 AUDIT_MAX_LIST_IDS = as_int(get_var("audit", "max_list_ids", default=1000), "[audit] max_list_ids")
 
+# Reads are written in batches across requests (one insert for this many, or
+# once the oldest waited this many seconds), so a read costs no insert of its
+# own. 0 writes each request's reads at its end.
+AUDIT_READ_BUFFER_SIZE = as_int(
+    get_var("audit", "read_buffer_size", default=100), "[audit] read_buffer_size"
+)
+AUDIT_READ_BUFFER_SECONDS = as_int(
+    get_var("audit", "read_buffer_seconds", default=10), "[audit] read_buffer_seconds"
+)
+
 # Models (`app_label.model_name`) or whole apps not recorded: logs of their
 # own, rows rewritten on every sign-in or beat tick, and the trail itself.
 AUDIT_EXCLUDED_MODELS = [
@@ -29,8 +39,3 @@ AUDIT_EXCLUDED_MODELS = [
     "oauth2_provider.idtoken",
     "mailer.deliveryattempt",
 ] + list(get_var("audit", "excluded_models", default=[]))
-
-# Fields stored as `***` (only that they changed): these names, and any name
-# ending in one of the suffixes.
-AUDIT_REDACTED_FIELDS = {"key", "iban"} | set(get_var("audit", "redacted_fields", default=[]))
-AUDIT_REDACTED_SUFFIXES = ("password", "secret", "token", "_key", "_hash")

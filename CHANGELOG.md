@@ -311,16 +311,20 @@ work. Numbers in parentheses are pull requests on
 
 - **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
   create, update and delete of every model is recorded with who made it, when, from which address
-  and through which client, with the changed fields (secrets as `***`), whether it came through the
-  API, the remaining Django pages, a Celery task or a management command. Domain events are
-  recorded too: echo requested, answered and failed, registrations, invitations, waiting list,
-  sign-ins and failed sign-ins, password resets, second factors, access tokens, group and
-  permission changes, messages sent, delivery suspended and reactivated, statements submitted,
-  signed, paid out, rejected and reopened. A request writes its entries with one insert at its
+  and through which client, which object, and the *names* of the fields that changed, whether it
+  came through the API, the remaining Django pages, a Celery task (attributed to the user whose
+  request started it) or a management command. **No field values are stored**, old or new, so the
+  trail holds no personal or health data beyond who touched which fields of which record.
+  `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
+  password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
+  group and permission changes, messages sent, delivery suspended and reactivated, statements
+  submitted, signed, paid out, rejected and reopened. A request writes its entries with one insert at its
   end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
   the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
   the development docs.
 - **Reads are in the audit trail too.** Every API read records who saw which object, a list the
+<<<<<<< HEAD
   ids it returned (or its count, above `[audit] max_list_ids`), a document or export download its
   file name, and serving a protected uploaded file the object it belongs to. Reads are kept for
   `[audit] read_retention_days` (90). The trail is written after the response is sent.
@@ -329,6 +333,15 @@ work. Numbers in parentheses are pull requests on
   pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
   them: who changed what and when, and the object's events. The Django admin's history is imported
   into the trail by a migration.
+=======
+  ids it returned (member ids for participant, attendee and youth-leader lists; its count above
+  `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET
+  or made by POST), and serving a protected uploaded file the object it belongs to. A refused
+  request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
+  confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
+  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`), so an API
+  read costs no database write of its own.
+>>>>>>> audit/reads
 
 ### Fixes
 

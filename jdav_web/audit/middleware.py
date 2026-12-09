@@ -1,4 +1,5 @@
 from . import context
+from . import reads
 
 
 class AuditMiddleware:
@@ -18,6 +19,7 @@ class AuditMiddleware:
         token = context._scope.set(scope)
         try:
             response = self.get_response(request)
+            reads.denied(request, response)
         except BaseException:
             scope.close()
             raise

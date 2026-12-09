@@ -192,7 +192,7 @@ class PublicEchoApiTestCase(AuditTestMixin, TestCase):
         entry = self.assertEvent(entries, "member.echo_answered", self.member)
         # Anonymous, from the link in the mail.
         self.assertEqual((entry.actor_label, entry.client), ("", ""))
-        self.assertIn("changes", self.assertWrite(entries, self.member).data)
+        self.assertIn("fields", self.assertWrite(entries, self.member).data)
         self.assertFalse(r.json()["needs_registration_form_upload"])
 
     def test_submit_invalid_key(self):

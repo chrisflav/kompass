@@ -45,11 +45,14 @@ EVENTS = {
         Event("auth.logout", _("Signed out")),
         Event("auth.login_failed", _("Sign-in failed")),
         Event("auth.password_reset_done", _("Password set")),
+        Event("auth.password_changed", _("Password changed")),
         Event("auth.two_factor_added", _("Second factor added")),
         Event("auth.two_factor_removed", _("Second factor removed")),
         Event("auth.two_factor_reset", _("Second factors reset")),
         Event("auth.token_created", _("Access token created")),
         Event("auth.token_revoked", _("Access token revoked")),
+        Event("auth.oauth_authorized", _("Application authorised")),
+        Event("auth.oauth_token_issued", _("Application signed in")),
         Event("auth.groups_changed", _("Groups changed")),
         Event("auth.permissions_changed", _("Permissions changed")),
         # Mail.
@@ -64,6 +67,8 @@ EVENTS = {
         Event("statement.unconfirmed", _("Statement confirmation undone")),
         # Documents.
         Event("export.downloaded", _("Export downloaded")),
+        # Security.
+        Event("access.denied", _("Access denied")),
     ]
 }
 
