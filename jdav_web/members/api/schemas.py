@@ -263,13 +263,17 @@ class MemberOut(ModelSchema):
 
     @staticmethod
     def resolve_good_conduct_certificate_presented_date(obj, context) -> Date | None:
-        if not may_view_field(context, field_permission("members.member", "good_conduct_certificate_presented_date")):
+        if not may_view_field(
+            context, field_permission("members.member", "good_conduct_certificate_presented_date")
+        ):
             return None
         return obj.good_conduct_certificate_presented_date
 
     @staticmethod
     def resolve_good_conduct_certificate_valid(obj, context) -> bool | None:
-        if not may_view_field(context, field_permission("members.member", "good_conduct_certificate_presented_date")):
+        if not may_view_field(
+            context, field_permission("members.member", "good_conduct_certificate_presented_date")
+        ):
             return None
         return obj.good_conduct_certificate_valid()
 

@@ -193,10 +193,18 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
             return len(queries)
 
         entry(data={"fields": ["email"]}, **key)
-        few = [count(url, self.editor), count(url, self.auditor), count("/api/audit/entries", self.auditor)]
+        few = [
+            count(url, self.editor),
+            count(url, self.auditor),
+            count("/api/audit/entries", self.auditor),
+        ]
         for _ in range(8):
             entry(data={"fields": ["email", "has_key"]}, **key)
-        many = [count(url, self.editor), count(url, self.auditor), count("/api/audit/entries", self.auditor)]
+        many = [
+            count(url, self.editor),
+            count(url, self.auditor),
+            count("/api/audit/entries", self.auditor),
+        ]
         self.assertEqual(few, many)
 
     def test_history_of_unknown_objects(self):
