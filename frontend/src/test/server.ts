@@ -68,7 +68,87 @@ export const DEFAULT_ME = {
     "logindata.change_logindatum",
     "logindata.delete_logindatum",
   ],
+  // Every capability: tests of a hidden entry or button narrow these.
+  capabilities: {
+    has_member: true,
+    send_messages: true,
+    create_member: true,
+    create_group: true,
+    create_excursion: true,
+    create_training: true,
+    create_klettertreff: true,
+    create_note_list: true,
+    create_statement: true,
+    create_message: true,
+    view_klettertreff: true,
+    view_note_lists: true,
+    view_activity_categories: true,
+    view_training_categories: true,
+    view_transactions: true,
+  },
 };
+
+/** Every per-object flag the API sends, allowed: what a fixture without `permissions` gets. */
+export const ALL_ALLOWED = Object.fromEntries(
+  [
+    "view",
+    "change",
+    "delete",
+    "submit",
+    "add_bill",
+    "process",
+    "add_transactions",
+    "delete_transactions",
+    "edit_transactions",
+    "confirm",
+    "unconfirm",
+    "summary",
+    "upload_proof",
+    "send",
+    "invite",
+    "documents",
+    "ljp_documents",
+    "ljp_proofs",
+    "create_statement",
+    "request_echo",
+    "invite_as_user",
+    "request_password_reset",
+    "request_registration_form",
+    "demote_to_waiter",
+  ].map((flag) => [flag, true]),
+);
+
+/** `/me`'s capabilities with none granted, for a test of a hidden entry or button. */
+export const NO_CAPABILITIES = Object.fromEntries(
+  Object.keys(DEFAULT_ME.capabilities).map((name) => [name, false]),
+) as typeof DEFAULT_ME.capabilities;
+
+/** Per-object `permissions` allowing every action but `flags`. */
+export function denying(...flags: string[]) {
+  return { ...ALL_ALLOWED, ...Object.fromEntries(flags.map((flag) => [flag, false])) };
+}
+
+/**
+ * `body` with `permissions` filled in on every object that has an `id` and no
+ * `permissions` of its own, at any depth: a statement's bills and a list's
+ * rows get them as well as the statement or the list itself.
+ *
+ * Fixtures predate the per-object flags, and they describe what a page shows to
+ * somebody who may act on it; a test of a hidden action states its flags.
+ */
+export function withDefaultPermissions(body: unknown): unknown {
+  if (Array.isArray(body)) return body.map(withDefaultPermissions);
+  if (!body || typeof body !== "object") return body;
+  const filled = Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [
+      key,
+      key === "permissions" ? value : withDefaultPermissions(value),
+    ]),
+  );
+  return "id" in filled && !("permissions" in filled)
+    ? { ...filled, permissions: ALL_ALLOWED }
+    : filled;
+}
 
 /**
  * The deployment every test runs against. The chrome asks for this on every

@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFields,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -628,12 +630,45 @@ describe("finance — Belege", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
-  it("hides the create button without finance.view_statement", async () => {
-    useMe({ permissions: [] });
+  it("hides the create button without a draft the caller may change", async () => {
     listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json(
+          STATEMENT_BRIEFS.map((s) => ({ ...s, permissions: denying("change", "delete") })),
+        ),
+      ),
+    );
     renderRoute("/kompass/finance/bills");
     await screen.findByText("Verpflegung");
     expect(screen.queryByRole("button", { name: "Neuer Beleg" })).not.toBeInTheDocument();
+  });
+
+  it("offers a new bill to an excursion leader by the statement's flag alone", async () => {
+    // No finance codename at all: the leader may change their trip's draft,
+    // and the statement's own `change` flag says so.
+    useMe({ permissions: [], capabilities: NO_CAPABILITIES });
+    listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([
+          { ...STATEMENT_BRIEFS[0], permissions: { change: true, delete: false } },
+          {
+            ...STATEMENT_BRIEFS[0],
+            id: 2,
+            title: "F26-02 Fremde Fahrt",
+            permissions: { change: false, delete: false },
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abrechnung" }));
+    expect(dropdown().getByRole("button", { name: "F26-01 Skifreizeit" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "F26-02 Fremde Fahrt" })).not.toBeInTheDocument();
   });
 
   it("offers only draft statements for a new bill", async () => {
@@ -643,7 +678,13 @@ describe("finance — Belege", () => {
       http.get(api("/api/finance/statements"), () =>
         HttpResponse.json([
           ...STATEMENT_BRIEFS,
-          { ...STATEMENT_BRIEFS[0], id: 2, title: "F26-02 Eingereicht", submitted: true },
+          {
+            ...STATEMENT_BRIEFS[0],
+            id: 2,
+            title: "F26-02 Eingereicht",
+            submitted: true,
+            permissions: denying("change", "delete"),
+          },
         ]),
       ),
     );
@@ -986,7 +1027,9 @@ describe("finance — Belege", () => {
   it("offers nothing to change on a submitted statement's bill but to its reviewer", async () => {
     useMe({ permissions: ["finance.view_statement"] });
     server.use(
-      http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
+      http.get(api("/api/finance/bills/12"), () =>
+        HttpResponse.json({ ...BILL, permissions: denying("change", "delete", "upload_proof") }),
+      ),
       http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
       http.get(api("/api/finance/statements"), () =>
         HttpResponse.json([{ ...STATEMENT_BRIEFS[0], submitted: true }]),
@@ -997,6 +1040,20 @@ describe("finance — Belege", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument(),
     );
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
+  });
+
+  it("offers a draft's bill only the actions its permissions allow", async () => {
+    server.use(
+      http.get(api("/api/finance/bills/12"), () =>
+        HttpResponse.json({ ...BILL, permissions: denying("delete", "upload_proof") }),
+      ),
+      http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+      http.get(api("/api/finance/statements"), () => HttpResponse.json(STATEMENT_BRIEFS)),
+    );
+    renderRoute("/kompass/finance/bills/12");
+    expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
   });

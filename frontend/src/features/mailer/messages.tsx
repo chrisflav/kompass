@@ -3,7 +3,7 @@ import { Fragment, type RefObject, useEffect, useMemo, useRef, useState } from "
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { API_BASE } from "../../api/client";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import {
@@ -74,7 +74,7 @@ function twelveMonthsAgo(): string {
 }
 
 export function MessagesList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   // The list loads the past 12 months (and every draft) unless the user asks
   // for the older messages, so search, filter and sort stay instant on the rows
@@ -143,7 +143,7 @@ export function MessagesList() {
         breadcrumbs={[{ label: "Nachrichten" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("mailer.add_global_message") && (
+          capable("create_message") && (
             <Button onClick={() => navigate("/kompass/mailer/messages/new")}>
               Neue Nachricht
             </Button>
@@ -203,9 +203,9 @@ export function MessagesList() {
  * (create and upload only) and "Abbrechen" (confirms discarding any input).
  */
 export function MessageComposePage() {
-  const { can, loaded } = usePermissions();
+  const { capable, loaded } = usePermissions();
   if (!loaded) return null;
-  if (!can("mailer.add_global_message")) {
+  if (!capable("create_message")) {
     return (
       <div>
         <PageHeader breadcrumbs={COMPOSE_CRUMBS} />
@@ -612,32 +612,36 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {!message.sent && (
-                <>
-                  <Menu label="Aktionen">
-                    <SubmitAction message={message} />
-                    <Button
-                      type="button"
-                      variant="danger"
-                      busy={deletion.isPending}
-                      onClick={async () => {
-                        if (
-                          await confirm({
-                            message: "Nachricht wirklich löschen?",
-                            danger: true,
-                            confirmLabel: "Löschen",
-                          })
-                        )
-                          deletion.mutate(undefined);
-                      }}
-                    >
-                      Löschen
-                    </Button>
-                  </Menu>
-                  <Button type="button" onClick={startEditing}>
-                    Bearbeiten
-                  </Button>
-                </>
+              {/* Offered as the message's `permissions` allow them; a sent
+                  message is not sent again or edited. */}
+              {(allows(message, "delete") || (!message.sent && allows(message, "send"))) && (
+                <Menu label="Aktionen">
+                  {!message.sent && allows(message, "send") && <SubmitAction message={message} />}
+                  {allows(message, "delete") && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        busy={deletion.isPending}
+                        onClick={async () => {
+                          if (
+                            await confirm({
+                              message: "Nachricht wirklich löschen?",
+                              danger: true,
+                              confirmLabel: "Löschen",
+                            })
+                          )
+                            deletion.mutate(undefined);
+                        }}
+                      >
+                        Löschen
+                      </Button>
+                  )}
+                </Menu>
+              )}
+              {allows(message, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
               )}
             </Fragment>
           )

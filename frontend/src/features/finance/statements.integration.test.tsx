@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFields,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -266,8 +268,8 @@ describe("statements list", () => {
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
   });
 
-  it("hides the create button without finance.add_global_statement", async () => {
-    useMe({ permissions: [] });
+  it("hides the create button without the capability to create a statement", async () => {
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/finance/statements");
     await screen.findByText("F26-01 Skifreizeit");
@@ -385,12 +387,12 @@ describe("statements list — remaining paths", () => {
   });
 
   it("offers neither unconfirm nor the summary without managing confirmed statements", async () => {
-    useMe({ permissions: ["finance.view_global_statement"] });
     detailReturns({
       submitted: true,
       confirmed: true,
       status: 2,
       status_display: "Bezahlt",
+      permissions: denying("unconfirm", "summary"),
     });
     renderRoute("/kompass/finance/statements/1");
     await screen.findAllByText("Bezahlt");
@@ -480,6 +482,14 @@ describe("submission flow — Anlass", () => {
 });
 
 describe("submission flow — Belege", () => {
+  it("offers no new receipt without `add_bill`", async () => {
+    flowReturns();
+    detailReturns({ permissions: denying("add_bill") });
+    renderRoute("/kompass/finance/statements/1/edit?stage=receipts");
+    await screen.findByRole("heading", { name: "Belege" });
+    expect(screen.queryByRole("button", { name: "+ Beleg hinzufügen" })).not.toBeInTheDocument();
+  });
+
   it("adds a receipt as multipart and totals what is claimed", async () => {
     flowReturns();
     detailReturns({
@@ -1015,6 +1025,14 @@ describe("submission flow — Abschluss", () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(await screen.findByText("Entwurf gespeichert.")).toBeInTheDocument();
   });
+
+  it("does not hand in a statement its permissions keep from being submitted", async () => {
+    flowReturns();
+    detailReturns({ ...READY, permissions: denying("submit") });
+    renderRoute("/kompass/finance/statements/1/edit?stage=submit");
+    await screen.findByRole("button", { name: "Als Entwurf speichern" });
+    expect(screen.getByRole("button", { name: "Einreichen" })).toBeDisabled();
+  });
 });
 
 describe("submission flow — remaining branches", () => {
@@ -1177,6 +1195,23 @@ describe("submission flow — remaining branches", () => {
     expect(await screen.findByText("Ungültiger Betrag.")).toBeInTheDocument();
   });
 
+  it("locks the purpose of a draft its permissions don't let change", async () => {
+    flowReturns([]);
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/finance/statements/1/edit?stage=purpose");
+    await screen.findByRole("heading", { name: "Wofür ist diese Abrechnung?" });
+    expect(screen.getByRole("radio", { name: /Für eine Fahrt/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Sonstige Ausgabe/ })).toBeDisabled();
+  });
+
+  it("leaves the purpose of a draft open with `change`", async () => {
+    flowReturns([]);
+    detailReturns();
+    renderRoute("/kompass/finance/statements/1/edit?stage=purpose");
+    await screen.findByRole("heading", { name: "Wofür ist diese Abrechnung?" });
+    expect(screen.getByRole("radio", { name: /Sonstige Ausgabe/ })).toBeEnabled();
+  });
+
   it("doesn't crash the preflight check for a statement with no short description", async () => {
     flowReturns([]);
     detailReturns({ short_description: null });
@@ -1271,6 +1306,14 @@ describe("statement detail — draft", () => {
     expect(
       await screen.findByRole("heading", { name: "Wofür ist diese Abrechnung?" }),
     ).toBeInTheDocument();
+  });
+
+  it("offers a draft nothing its permissions refuse", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/finance/statements/1");
+    await screen.findByText("Skifreizeit");
+    expect(screen.queryByRole("button", { name: "Weiter bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("shows the record's own fields without any input", async () => {
@@ -1767,23 +1810,53 @@ describe("review pipeline", () => {
 
   /* --- adding and deleting bookings -------------------------------------- */
 
-  const CHANGERS = [
-    "finance.process_statementsubmitted",
-    "finance.change_global_statement",
-    "finance.add_transaction",
-    "finance.delete_transaction",
-  ];
-
-  it("offers adding and deleting only with the admin's permissions", async () => {
-    openStage("bookings", {}, [TRANSACTION], [
-      "finance.process_statementsubmitted",
-      "finance.add_transaction",
-      "finance.delete_transaction",
-    ]);
+  it("hides adding and deleting without the statement's transaction flags", async () => {
+    openStage(
+      "bookings",
+      { permissions: denying("add_transactions", "delete_transactions") },
+      [TRANSACTION],
+    );
     await screen.findByText("Fahrtkosten");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Alle löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Buchung hinzufügen" })).not.toBeInTheDocument();
+  });
+
+  it("offers adding without deleting by `add_transactions`", async () => {
+    openStage("bookings", { permissions: denying("delete_transactions") }, [TRANSACTION]);
+    expect(await screen.findByRole("button", { name: "Buchung hinzufügen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Alle löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers deleting without adding by `delete_transactions`", async () => {
+    openStage("bookings", { permissions: denying("add_transactions") }, [TRANSACTION]);
+    expect(await screen.findByRole("button", { name: "Löschen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alle löschen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Buchung hinzufügen" })).not.toBeInTheDocument();
+  });
+
+  it("hides adding to an empty statement without `add_transactions`", async () => {
+    openStage("bookings", { permissions: denying("add_transactions") }, []);
+    expect(await screen.findByRole("button", { name: "Buchungen erzeugen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Buchung hinzufügen" })).not.toBeInTheDocument();
+  });
+
+  it("shows bookings read-only without `edit_transactions`", async () => {
+    openStage("bookings", { permissions: denying("edit_transactions") }, [TRANSACTION]);
+    const row = (await screen.findByText("Fahrtkosten")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Jugendetat")).toBeInTheDocument();
+    expect(document.querySelector(".ss-trigger")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("shows a booking without an account read-only without `edit_transactions`", async () => {
+    openStage("bookings", { permissions: denying("edit_transactions") }, [
+      { ...TRANSACTION, ledger: null },
+    ]);
+    const row = (await screen.findByText("Fahrtkosten")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText("Konto wählen…")).not.toBeInTheDocument();
   });
 
   it("deletes one booking after asking", async () => {
@@ -1794,7 +1867,7 @@ describe("review pipeline", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    const { user } = openStage("bookings", {}, [TRANSACTION]);
 
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
     await user.click(
@@ -1813,7 +1886,7 @@ describe("review pipeline", () => {
   it("deletes all bookings so they can be generated again", async () => {
     let remaining: unknown[] = [TRANSACTION];
     let generated = false;
-    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    const { user } = openStage("bookings", {}, [TRANSACTION]);
     server.use(
       http.get(api("/api/finance/statements/1/transactions"), () => HttpResponse.json(remaining)),
       http.delete(api("/api/finance/statements/1/transactions"), () => {
@@ -1850,7 +1923,7 @@ describe("review pipeline", () => {
         HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 422 }),
       ),
     );
-    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    const { user } = openStage("bookings", {}, [TRANSACTION]);
     await user.click(await screen.findByRole("button", { name: "Alle löschen" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Alle löschen" }),
@@ -1869,7 +1942,7 @@ describe("review pipeline", () => {
         return HttpResponse.json(TRANSACTION);
       }),
     );
-    const { user } = openStage("bookings", {}, [], CHANGERS);
+    const { user } = openStage("bookings", {}, []);
 
     await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
     const dialog = within(await screen.findByRole("dialog"));
@@ -1903,7 +1976,7 @@ describe("review pipeline", () => {
   });
 
   it("adds a booking next to existing ones and can be abandoned", async () => {
-    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    const { user } = openStage("bookings", {}, [TRANSACTION]);
     await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
@@ -1911,7 +1984,7 @@ describe("review pipeline", () => {
   });
 
   it("counts the reference while editing a booking", async () => {
-    const { user } = openStage("bookings", {}, [TRANSACTION], CHANGERS);
+    const { user } = openStage("bookings", {}, [TRANSACTION]);
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     expect(screen.getByText("11/140")).toBeInTheDocument();
   });
@@ -2019,6 +2092,15 @@ describe("review pipeline", () => {
 
     await user.click(screen.getByLabelText(/Ich habe die aufgeführten Überweisungen ausgeführt/));
     expect(screen.getByRole("button", { name: "Nur bestätigen" })).toBeEnabled();
+  });
+
+  it("hides confirming the payout without `confirm`", async () => {
+    openStage("payout", { permissions: denying("confirm") }, [TRANSACTION]);
+    await screen.findByText("Mila Nowak");
+    expect(screen.queryByRole("button", { name: "Nur bestätigen" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Bestätigen & Beleg senden" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says a recorded first signature is recorded and stays on the payout", async () => {
@@ -2237,7 +2319,12 @@ describe("statement detail — submitted and confirmed", () => {
   });
 
   it("hides the review pipeline from someone who may not process statements", async () => {
-    detailReturns({ submitted: true, status: 1, status_display: "Eingereicht" });
+    detailReturns({
+      submitted: true,
+      status: 1,
+      status_display: "Eingereicht",
+      permissions: denying("process"),
+    });
     renderRoute("/kompass/finance/statements/1");
 
     expect(await screen.findByText("Eingereicht")).toBeInTheDocument();

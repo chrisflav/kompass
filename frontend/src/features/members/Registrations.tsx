@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useSectionHelp } from "../../api/helpTexts";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
@@ -423,7 +423,7 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
               </Button>
               <RegistrationActions member={member} />
               <ForceConfirmAction member={member} />
-              {can("members.change_memberunconfirmedproxy") && (
+              {allows(member, "change") && (
                 <Button
                   type="button"
                   onClick={() => {
@@ -529,7 +529,8 @@ function ForceConfirmAction({ member }: { member: MemberOut }) {
     },
   );
 
-  if (!member.alternative_email || member.confirmed_alternative_mail) return null;
+  if (!allows(member, "confirm") || !member.alternative_email || member.confirmed_alternative_mail)
+    return null;
 
   return (
     <>
@@ -654,76 +655,91 @@ function RegistrationActions({ member }: { member: MemberOut }) {
     registrationFormMutation.isPending ||
     demoteMutation.isPending;
 
+  // Offered as the registration's `permissions` allow them.
+  const offered = (["confirm", "request_registration_form", "demote_to_waiter"] as const).some(
+    (flag) => allows(member, flag),
+  );
+  if (!offered) return null;
   return (
     <Menu label="Aktionen">
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Registrierung bestätigen",
-              message: `${member.name} als Mitglied bestätigen?`,
-              confirmLabel: "Bestätigen",
-            })
-          )
-            confirmMutation.mutate();
-        }}
-      >
-        Bestätigen
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={() => mailConfirmMutation.mutate(true)}
-      >
-        Bestätigungsmail an alle Adressen senden
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={() => mailConfirmMutation.mutate(false)}
-      >
-        Bestätigungsmail nur an offene Adressen
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Anmeldebogen anfordern",
-              message: `${member.name} per E-Mail auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
-              confirmLabel: "Senden",
-            })
-          )
-            registrationFormMutation.mutate();
-        }}
-      >
-        Anmeldebogen anfordern
-      </Button>
-      <Button
-        type="button"
-        variant="danger"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Auf Warteliste zurückstufen",
-              message: `${member.name} auf die Warteliste zurückstufen?`,
-              confirmLabel: "Zurückstufen",
-              danger: true,
-            })
-          )
-            demoteMutation.mutate();
-        }}
-      >
-        Auf Warteliste zurückstufen
-      </Button>
+      {allows(member, "confirm") && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Registrierung bestätigen",
+                message: `${member.name} als Mitglied bestätigen?`,
+                confirmLabel: "Bestätigen",
+              })
+            )
+              confirmMutation.mutate();
+          }}
+        >
+          Bestätigen
+        </Button>
+      )}
+      {allows(member, "change") && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            busy={busy}
+            onClick={() => mailConfirmMutation.mutate(true)}
+          >
+            Bestätigungsmail an alle Adressen senden
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            busy={busy}
+            onClick={() => mailConfirmMutation.mutate(false)}
+          >
+            Bestätigungsmail nur an offene Adressen
+          </Button>
+        </>
+      )}
+      {allows(member, "request_registration_form") && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Anmeldebogen anfordern",
+                message: `${member.name} per E-Mail auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
+                confirmLabel: "Senden",
+              })
+            )
+              registrationFormMutation.mutate();
+          }}
+        >
+          Anmeldebogen anfordern
+        </Button>
+      )}
+      {allows(member, "demote_to_waiter") && (
+        <Button
+          type="button"
+          variant="danger"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Auf Warteliste zurückstufen",
+                message: `${member.name} auf die Warteliste zurückstufen?`,
+                confirmLabel: "Zurückstufen",
+                danger: true,
+              })
+            )
+              demoteMutation.mutate();
+          }}
+        >
+          Auf Warteliste zurückstufen
+        </Button>
+      )}
     </Menu>
   );
 }

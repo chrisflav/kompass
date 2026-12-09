@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
@@ -207,9 +208,11 @@ describe("group create modal", () => {
 });
 
 describe("group detail — delete", () => {
-  function detailReturns() {
+  function detailReturns(permissions?: Record<string, boolean>) {
     server.use(
-      http.get(api("/api/members/groups/7"), () => HttpResponse.json(GROUP)),
+      http.get(api("/api/members/groups/7"), () =>
+        HttpResponse.json(permissions ? { ...GROUP, permissions } : GROUP),
+      ),
       http.get(api("/api/members/groups/7/registration-passwords"), () => HttpResponse.json([])),
       http.get(api("/api/members/groups/7/permission-groups"), () => HttpResponse.json([])),
       http.get(api("/api/members/groups"), () => HttpResponse.json([GROUP])),
@@ -258,16 +261,14 @@ describe("group detail — delete", () => {
   });
 
   it("offers no edit button without the change permission", async () => {
-    useMe({ permissions: ["members.view_group"] });
-    detailReturns();
+    detailReturns(denying("change"));
     renderRoute("/kompass/groups/7");
     await screen.findByRole("button", { name: "Zurück" });
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("offers no delete button without the permission", async () => {
-    useMe({ permissions: ["members.view_group", "members.change_group"] });
-    detailReturns();
+    detailReturns(denying("delete"));
     renderRoute("/kompass/groups/7");
     await screen.findByRole("button", { name: "Bearbeiten" });
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();

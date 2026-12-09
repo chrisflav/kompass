@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -626,7 +628,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("hides the compose button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/mailer/messages");
     await screen.findByText("Sommerfahrt");
@@ -1169,7 +1171,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("does not offer the compose page without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/mailer/messages/new");
     expect(
@@ -1190,11 +1192,14 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("freezes a sent message", async () => {
-    detailReturns({ sent: true });
-    renderRoute("/kompass/mailer/messages/4");
+    // As the API answers for a sent message: no change, still deletable.
+    detailReturns({ sent: true, permissions: denying("change") });
+    const { user } = renderRoute("/kompass/mailer/messages/4");
     await screen.findByText("Bitte anmelden.");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Versenden" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 
   it("sends an existing draft after confirmation", async () => {
@@ -1218,6 +1223,22 @@ describe("mailer — Nachrichten", () => {
     );
     await waitFor(() => expect(submitted).toBe(true));
     expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+  });
+
+  it("offers a draft only the actions its permissions allow", async () => {
+    detailReturns({ permissions: denying("send") });
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Versenden" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
+  });
+
+  it("offers no actions on a message the permissions refuse them for", async () => {
+    detailReturns({ permissions: denying("change", "delete", "send") });
+    renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it.each([

@@ -5,7 +5,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { mediaUrl } from "../../api/client";
 import { ChunkBoundary } from "../../components/ChunkBoundary";
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers } from "../../api/queries";
 import {
@@ -272,30 +272,32 @@ function StatementReview({ statement }: { statement: StatementOut }) {
         </div>
         <div className="flow-nav-fwd">
           {stage === "payout" ? (
-            <>
-              <Button
-                variant="ghost"
-                busy={actionM.isPending}
-                disabled={!statement.is_valid || !executed}
-                onClick={() => confirmPayout(false)}
-              >
-                Nur bestätigen
-              </Button>
-              <Button
-                busy={actionM.isPending}
-                disabled={!statement.is_valid || !executed}
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: "Auszahlung bestätigen?",
-                    message: `${euro(statement.total)} an ${payeeCount(transactions)} Empfänger*innen. Der Zuschussbeleg geht an die Geschäftsstelle.`,
-                    confirmLabel: "Bestätigen & senden",
-                  });
-                  if (ok) confirmPayout(true);
-                }}
-              >
-                Bestätigen & Beleg senden
-              </Button>
-            </>
+            allows(statement, "confirm") && (
+              <>
+                <Button
+                  variant="ghost"
+                  busy={actionM.isPending}
+                  disabled={!statement.is_valid || !executed}
+                  onClick={() => confirmPayout(false)}
+                >
+                  Nur bestätigen
+                </Button>
+                <Button
+                  busy={actionM.isPending}
+                  disabled={!statement.is_valid || !executed}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: "Auszahlung bestätigen?",
+                      message: `${euro(statement.total)} an ${payeeCount(transactions)} Empfänger*innen. Der Zuschussbeleg geht an die Geschäftsstelle.`,
+                      confirmLabel: "Bestätigen & senden",
+                    });
+                    if (ok) confirmPayout(true);
+                  }}
+                >
+                  Bestätigen & Beleg senden
+                </Button>
+              </>
+            )
           ) : (
             <Button
               disabled={!reachable[stages[stages.indexOf(stage) + 1]]}
@@ -530,12 +532,9 @@ function BuchungenStage({
 }) {
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
-  // Adding and deleting go through the statement's change view in the admin:
-  // the inline's own permission plus changing a submitted statement.
-  const mayChange = can("finance.change_global_statement");
-  const mayAdd = mayChange && can("finance.add_transaction");
-  const mayDelete = mayChange && can("finance.delete_transaction");
+  const mayAdd = allows(statement, "add_transactions");
+  const mayDelete = allows(statement, "delete_transactions");
+  const mayEdit = allows(statement, "edit_transactions");
   const [adding, setAdding] = useState(false);
   const ledgers = useApiQuery(["ledgers"], () =>
     unwrap(client.GET("/api/finance/ledgers/")),
@@ -719,13 +718,15 @@ function BuchungenStage({
             allowEmpty
             emptyLabel="— keins —"
           />
-        ) : (
+        ) : mayEdit ? (
           <Select
             value={t.ledger ? String(t.ledger.id) : ""}
             onChange={(v) => patchM.mutate({ id: t.id, ledger_id: v ? Number(v) : null })}
             options={ledgerOptions.map((l) => ({ value: l.id, label: l.name }))}
             placeholder="Konto wählen…"
           />
+        ) : (
+          (t.ledger?.name ?? "—")
         ),
     },
     {
@@ -746,9 +747,11 @@ function BuchungenStage({
           </span>
         ) : (
           <span className="row-actions">
-            <Button variant="ghost" onClick={() => beginEdit(t)}>
-              Bearbeiten
-            </Button>
+            {mayEdit && (
+              <Button variant="ghost" onClick={() => beginEdit(t)}>
+                Bearbeiten
+              </Button>
+            )}
             {mayDelete && (
               <Button variant="ghost" busy={deleteM.isPending} onClick={() => deleteOne(t)}>
                 Löschen
