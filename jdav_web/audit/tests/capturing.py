@@ -1,47 +1,20 @@
-import datetime
-import decimal
-import uuid
+from importlib import import_module
 from unittest import mock
 
 from audit import capture
 from audit.models import AuditEntry
 from audit.testing import AuditTestMixin
-from audit.values import plain
-from audit.values import REDACTED
-from audit.values import stored
+from django.apps import apps as django_apps
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import models
 from django.db import transaction
 from django.test import TestCase
 from django.utils import timezone
 from mailer.models import Attachment
 from mailer.models import Message
-
-
-class ValuesTestCase(TestCase):
-    def test_plain_values(self):
-        self.assertIsNone(plain(None))
-        self.assertEqual(plain(3), 3)
-        self.assertEqual(plain("short"), "short")
-        self.assertEqual(plain("x" * 600), "x" * 500 + "… (600 characters)")
-        self.assertEqual(plain(b"abc"), "<3 bytes>")
-        self.assertEqual(plain(datetime.date(2026, 1, 2)), "2026-01-02")
-        self.assertEqual(plain(decimal.Decimal("1.50")), "1.50")
-        self.assertEqual(plain(uuid.UUID(int=1)), "00000000-0000-0000-0000-000000000001")
-        self.assertEqual(plain([1, 2]), [1, 2])
-        self.assertEqual(plain({"a": "b" * 600}), "<609 characters>")
-        self.assertEqual(plain(models.F("x")), "F(x)")
-
-    def test_secrets_are_redacted(self):
-        self.assertEqual(stored("password", "pbkdf2$..."), REDACTED)
-        self.assertEqual(stored("echo_key", ""), "")
-        self.assertEqual(stored("code_hash", "abc"), REDACTED)
-        self.assertEqual(stored("iban", "DE00"), REDACTED)
-        self.assertEqual(stored("name", "visible"), "visible")
 
 
 class WriteCaptureTestCase(AuditTestMixin, TestCase):
@@ -51,7 +24,8 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
         (created,) = entries
         self.assertEqual((created.kind, created.action), (AuditEntry.WRITE, "create"))
         self.assertEqual((created.model, created.object_id), ("auth.group", str(group.pk)))
-        self.assertEqual(created.data, {"values": {"id": group.pk, "name": "Kasse"}})
+        # No values, not even of a create.
+        self.assertEqual(created.data, {})
 
         with self.recorded() as entries:
             group.name = "Finanzen"
@@ -59,7 +33,7 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             # Saving without a change records nothing.
             group.save()
         (updated,) = entries
-        self.assertEqual(updated.data, {"changes": {"name": ["Kasse", "Finanzen"]}})
+        self.assertEqual(updated.data, {"fields": ["name"]})
 
         with self.recorded() as entries:
             group.delete()
@@ -72,7 +46,44 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
         group.name = "Neu"
         with self.recorded() as entries:
             group.save(update_fields=["name"])
-        self.assertEqual(entries[0].data, {"changes": {"name": ["Alt", "Neu"]}})
+        self.assertEqual(entries[0].data, {"fields": ["name"]})
+
+    def test_a_field_left_out_of_update_fields_is_still_noticed(self):
+        user = User.objects.create_user("partial", password="x")
+        user.first_name = "First"
+        user.last_name = "Last"
+        with self.recorded() as entries:
+            user.save(update_fields=["first_name"])
+            user.save(update_fields=["first_name"])
+            user.save()
+        self.assertEqual([e.data["fields"] for e in entries], [["first_name"], ["last_name"]])
+
+    def test_refresh_from_db_resets_the_baseline(self):
+        group = Group.objects.create(name="Vorher")
+        Group.objects.filter(pk=group.pk).update(name="Nachher")
+        group.refresh_from_db()
+        with self.recorded() as entries:
+            group.save()
+        self.assertEqual(entries, [])
+        group.name = "Lokal"
+        group.refresh_from_db(fields=["name"])
+        group.name = "Wieder"
+        with self.recorded() as entries:
+            group.save()
+        self.assertEqual(entries[0].data, {"fields": ["name"]})
+
+    def test_a_deferred_field_loaded_later_is_noticed(self):
+        user = User.objects.create_user("lazy", password="x", first_name="A")
+        loaded = User.objects.only("pk").get(pk=user.pk)
+        self.assertEqual(loaded.first_name, "A")
+        loaded.first_name = "B"
+        with self.recorded() as entries:
+            loaded.save(update_fields=["first_name"])
+        self.assertEqual(entries[0].data, {"fields": ["first_name"]})
+
+    def test_the_baseline_holds_field_values_only(self):
+        group = Group.objects.get(pk=Group.objects.create(name="Speicher").pk)
+        self.assertEqual(set(group._audit_initial), {"id", "name"})
 
     def test_deferred_fields_are_not_diffed(self):
         user = User.objects.create_user("deferred", password="x")
@@ -82,7 +93,7 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             loaded.save(update_fields=["first_name"])
         self.assertEqual(entries, [])
 
-    def test_passwords_are_redacted_and_last_login_ignored(self):
+    def test_a_password_change_is_a_field_name_and_an_event(self):
         user = User.objects.create_user("secretive", password="one")
         user = User.objects.get(pk=user.pk)
         with self.recorded() as entries:
@@ -90,9 +101,36 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             user.save()
             user.set_password("two")
             user.save()
-        (entry,) = entries
-        self.assertEqual(entry.data, {"changes": {"password": [REDACTED, REDACTED]}})
+        (entry, event) = entries
+        self.assertEqual(entry.data, {"fields": ["password"]})
         self.assertEqual(entry.actor_label, "")
+        self.assertEqual((event.action, event.object_id), ("auth.password_changed", str(user.pk)))
+
+    def test_proxies_are_recorded_as_their_concrete_model(self):
+        from finance.models import Statement
+        from finance.models import StatementSubmitted
+        from logindata.models import LoginDatum
+
+        with self.recorded() as entries:
+            datum = LoginDatum.objects.create(username="proxied")
+            datum.first_name = "P"
+            datum.save()
+            statement = Statement.objects.create(short_description="S")
+            StatementSubmitted(pk=statement.pk).delete()
+            LoginDatum.objects.filter(pk=datum.pk).update(first_name="Q")
+        entries = [e for e in entries if e.model in ("auth.user", "finance.statement")]
+        self.assertEqual(
+            [(e.action, e.model, e.data.get("proxy")) for e in entries],
+            [
+                ("create", "auth.user", "logindata.logindatum"),
+                ("update", "auth.user", "logindata.logindatum"),
+                ("create", "finance.statement", None),
+                ("delete", "finance.statement", "finance.statementsubmitted"),
+                ("update", "auth.user", "logindata.logindatum"),
+            ],
+        )
+        self.assertEqual(entries[1].object_id, str(datum.pk))
+        self.assertEqual(entries[4].object_id, str(datum.pk))
 
     def test_a_rolled_back_write_leaves_no_entry(self):
         with self.recorded() as entries:
@@ -107,13 +145,13 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             capture.on_save(Group, group, created=True, raw=True, update_fields=None)
         self.assertEqual(entries, [])
 
-    def test_files_are_stored_by_name(self):
+    def test_files_are_not_stored(self):
         message = Message.objects.create(subject="s", content="c")
         with self.recorded() as entries:
             attachment = Attachment.objects.create(
                 msg=message, f=SimpleUploadedFile("plan.pdf", b"%PDF")
             )
-        self.assertEqual(entries[0].data["values"]["f"], attachment.f.name)
+        self.assertEqual(entries[0].data, {})
         attachment.f.delete()
 
     def test_m2m_changes(self):
@@ -123,44 +161,89 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
         with self.recorded() as entries:
             user.groups.add(group)
             user.groups.remove(group)
+            user.groups.add(group)
+            user.groups.clear()
+            # Clearing nothing records nothing.
             user.groups.clear()
             group.permissions.add(permission)
             group.user_set.add(user)
+            group.user_set.clear()
         self.assertEqual(
-            [(e.kind, e.action, e.model) for e in entries],
-            [
-                (AuditEntry.EVENT, "auth.groups_changed", "auth.user"),
-                (AuditEntry.EVENT, "auth.groups_changed", "auth.user"),
-                (AuditEntry.EVENT, "auth.groups_changed", "auth.user"),
-                (AuditEntry.EVENT, "auth.permissions_changed", "auth.group"),
-                (AuditEntry.WRITE, "update", "auth.group"),
-            ],
+            [(e.kind, e.action, e.model, e.object_id) for e in entries],
+            [(AuditEntry.EVENT, "auth.groups_changed", "auth.user", str(user.pk))] * 4
+            + [(AuditEntry.EVENT, "auth.permissions_changed", "auth.group", str(group.pk))]
+            # From the group's side, the event is still about the account.
+            + [(AuditEntry.EVENT, "auth.groups_changed", "auth.user", str(user.pk))] * 2,
         )
         self.assertEqual(entries[0].data, {"field": "groups", "added": [group.pk]})
         self.assertEqual(entries[1].data, {"field": "groups", "removed": [group.pk]})
-        self.assertEqual(entries[2].data, {"field": "groups", "cleared": True})
-        self.assertEqual(entries[4].data, {"relations": {"field": "user_set", "added": [user.pk]}})
+        self.assertEqual(entries[3].data, {"field": "groups", "removed": [group.pk]})
+        self.assertEqual(entries[5].data, {"field": "groups", "added": [group.pk]})
+        self.assertEqual(entries[6].data, {"field": "groups", "removed": [group.pk]})
 
     def test_plain_m2m_relations_are_writes(self):
+        from mailer.models import EmailAddress
+
         message = Message.objects.create(subject="s", content="c")
-        group = Group.objects.create(name="Empfänger")
+        address = EmailAddress.objects.create(name="antwort")
+        message.reply_to_email_address.add(address)
         with self.recorded() as entries:
             message.reply_to_email_address.clear()
+            address.reply_to_email_addr.add(message)
         self.assertEqual(
-            entries[0].data, {"relations": {"field": "reply_to_email_address", "cleared": True}}
+            entries[0].data,
+            {"relations": {"field": "reply_to_email_address", "removed": [address.pk]}},
         )
-        self.assertTrue(group)
+        self.assertEqual(entries[1].data["relations"]["added"], [message.pk])
+
+    def test_a_clear_while_suspended_records_nothing(self):
+        user = User.objects.create_user("quiet", password="x")
+        user.groups.add(Group.objects.create(name="Still"))
+        with self.recorded() as entries, capture.context.suspend():
+            user.groups.clear()
+        self.assertEqual(entries, [])
 
     def test_queryset_update(self):
-        Group.objects.create(name="A")
+        User.objects.bulk_create([User(username="u1"), User(username="u2")])
+        with self.recorded() as entries, self.assertNumQueries(2):
+            # The rows are selected first: one query per call, whatever their number.
+            User.objects.filter(username__startswith="u").update(first_name="B")
+        self.assertEqual(
+            sorted((e.action, e.object_id) for e in entries),
+            sorted(("update", str(pk)) for pk in User.objects.values_list("pk", flat=True)),
+        )
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0].data, {"fields": ["first_name"]})
         with self.recorded() as entries:
-            Group.objects.filter(name="A").update(name="B")
-            # Nothing updated, nothing recorded; nor for a model left out.
+            # Nothing updated, nothing recorded; nor for a model left out,
+            # nor for a field that is ignored.
             Group.objects.filter(name="none").update(name="C")
             Session.objects.all().update(session_data="")
+            User.objects.all().update(last_login=timezone.now())
+        self.assertEqual(entries, [])
+
+    def test_a_huge_queryset_update_is_one_entry(self):
+        User.objects.create_user("h1")
+        User.objects.create_user("h2")
+        with self.recorded() as entries, mock.patch.object(capture, "MAX_UPDATE_IDS", 1):
+            User.objects.filter(username__startswith="h").update(first_name="Z")
         (entry,) = entries
-        self.assertEqual(entry.action, "bulk_update")
-        self.assertEqual(entry.data, {"values": {"name": "B"}, "rows": 1})
+        self.assertEqual((entry.action, entry.object_id), ("bulk_update", ""))
+        self.assertEqual(entry.data, {"fields": ["first_name"], "rows": 2})
+
+    def test_set_null_cascades_are_recorded_per_object(self):
+        from members.models import Member
+
+        member = Member.objects.create(
+            prename="Null", lastname="Kaskade", birth_date=timezone.now().date(), gender=0
+        )
+        message = Message.objects.create(subject="s", content="c", created_by=member)
+        with self.recorded() as entries:
+            member.delete()
+        self.assertIn(
+            ("update", "mailer.message", str(message.pk), ["created_by"]),
+            [(e.action, e.model, e.object_id, e.data.get("fields")) for e in entries],
+        )
 
     def test_bulk_create_and_update(self):
         with self.recorded() as entries:
@@ -173,7 +256,7 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             )
             Session.objects.bulk_update(Session.objects.all(), ["session_data"])
         self.assertEqual([e.action for e in entries], ["create", "create", "update", "update"])
-        self.assertEqual(entries[2].data, {"changes": {"name": ["X", "X!"]}})
+        self.assertEqual(entries[2].data, {"fields": ["name"]})
 
     def test_excluded_models_are_not_recorded(self):
         with self.recorded() as entries:
@@ -204,3 +287,35 @@ class DescribeTestCase(TestCase):
                 raise Group.DoesNotExist
 
         self.assertEqual(capture.describe(Gone()), "")
+
+
+class FieldNamesOnlyMigrationTestCase(TestCase):
+    def test_values_are_stripped(self):
+        migration = import_module("audit.migrations.0003_field_names_only")
+        make = AuditEntry.objects.create
+        update = make(
+            kind="write", action="update", model="auth.group", data={"changes": {"name": [1, 2]}}
+        )
+        create = make(kind="write", action="create", model="auth.group", data={"values": {"a": 1}})
+        bulk = make(kind="write", action="bulk_update", data={"values": {"b": 1}, "rows": 2})
+        relation = make(kind="write", action="update", data={"relations": {"field": "x"}})
+        odd = make(kind="write", action="update", data=[1])
+        email = make(kind="event", action="member.email_confirmed", data={"email": "a@b.de"})
+        login = make(kind="event", action="auth.logout", data={"x": 1})
+        proxied = make(kind="write", action="create", model="logindata.logindatum", data={})
+        gone = make(kind="write", action="create", model="nothing.here", data={})
+        broken = make(kind="write", action="create", model="broken", data={})
+        with mock.patch.object(migration, "BATCH", 3):
+            migration.strip_values(django_apps, None)
+        data = dict(AuditEntry.objects.values_list("id", "data"))
+        self.assertEqual(data[update.id], {"fields": ["name"]})
+        self.assertEqual(data[create.id], {})
+        self.assertEqual(data[bulk.id], {"fields": ["b"], "rows": 2})
+        self.assertEqual(data[relation.id], {"relations": {"field": "x"}})
+        self.assertEqual(data[odd.id], [1])
+        self.assertEqual(data[email.id], {})
+        self.assertEqual(data[login.id], {"x": 1})
+        self.assertEqual(data[proxied.id], {"proxy": "logindata.logindatum"})
+        self.assertEqual(AuditEntry.objects.get(id=proxied.id).model, "auth.user")
+        self.assertEqual(AuditEntry.objects.get(id=gone.id).model, "nothing.here")
+        self.assertEqual(AuditEntry.objects.get(id=broken.id).model, "broken")

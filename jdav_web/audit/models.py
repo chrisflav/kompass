@@ -36,6 +36,8 @@ class AuditEntry(models.Model):
         blank=True,
         on_delete=models.DO_NOTHING,
         db_constraint=False,
+        # The index on (actor, timestamp) serves every lookup by actor.
+        db_index=False,
         related_name="+",
     )
     # The user name at the time, or ``task:…`` / ``command:…`` / ``system``.

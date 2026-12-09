@@ -1,4 +1,5 @@
 from io import StringIO
+from types import SimpleNamespace
 from unittest import mock
 
 import audit
@@ -147,7 +148,7 @@ class CommandScopeTestCase(TestCase):
 
 class TaskScopeTestCase(TestCase):
     def test_a_task_run_is_one_scope(self):
-        task = mock.Mock()
+        task = mock.Mock(request=SimpleNamespace())
         task.name = "members.tasks.ask"
         capture.on_task_start(task_id="1", task=task)
         audit.event("auth.logout", transactional=False)
@@ -155,6 +156,47 @@ class TaskScopeTestCase(TestCase):
         capture.on_task_end(task_id="1")
         capture.on_task_end(task_id="unknown")
         self.assertEqual(AuditEntry.objects.get().actor_label, "task:members.tasks.ask")
+
+    def run_task(self, name, request=None):
+        task = mock.Mock(request=request or SimpleNamespace())
+        task.name = name
+        capture.on_task_start(task_id=name, task=task)
+        audit.event("auth.logout", transactional=False)
+        capture.on_task_end(task_id=name)
+        return AuditEntry.objects.latest("id")
+
+    def test_a_task_queued_from_a_request_acts_for_its_user(self):
+        user = User.objects.create_user("starter", password="x")
+        request = RequestFactory().get("/")
+        request.user = user
+        headers = {}
+        capture.on_task_publish(headers=headers)
+        self.assertEqual(headers, {})
+        with context.scope(request=request) as outer:
+            capture.on_task_publish(headers=headers)
+            capture.on_task_publish(headers=None)
+        origin = {"actor_id": user.pk, "actor_label": "starter", "request_id": outer.request_id}
+        self.assertEqual(headers, {capture.ORIGIN_HEADER: origin})
+        entry = self.run_task("x.queued", SimpleNamespace(**headers))
+        self.assertEqual(
+            (entry.actor_id, entry.actor_label, entry.client, entry.request_id),
+            (user.pk, "starter", "task:x.queued", outer.request_id),
+        )
+
+    def test_an_eager_task_takes_the_scope_it_runs_in(self):
+        with context.scope(actor="command:import") as outer:
+            task = mock.Mock(request=SimpleNamespace())
+            task.name = "x.eager"
+            capture.on_task_start(task_id="e", task=task)
+            # A task started from the task passes the same origin on.
+            self.assertEqual(capture.origin()["request_id"], outer.request_id)
+            audit.event("auth.logout", transactional=False)
+            capture.on_task_end(task_id="e")
+        entry = AuditEntry.objects.get()
+        self.assertEqual((entry.actor_id, entry.actor_label), (None, "command:import"))
+        anonymous = RequestFactory().get("/")
+        with context.scope(request=anonymous):
+            self.assertIsNone(capture.origin())
 
 
 class AuthSignalTestCase(AuditTestMixin, TestCase):
@@ -169,4 +211,25 @@ class AuthSignalTestCase(AuditTestMixin, TestCase):
             [(e.action, e.actor_label) for e in entries],
             [("auth.login", "signer"), ("auth.logout", "signer"), ("auth.login_failed", "signer")],
         )
-        self.assertEqual(entries[2].data, {"username": "signer"})
+        # The name tried is the actor; nothing else is kept.
+        self.assertEqual(entries[2].data, {})
+
+    def test_oauth_authorisation_and_tokens(self):
+        user = User.objects.create_user("oauth", password="x")
+        application = mock.Mock(client_id="spa")
+        with self.recorded() as entries:
+            capture.on_app_authorized(None, None, mock.Mock(user=user, application=application))
+            capture.on_app_authorized(None, None, mock.Mock(user=user, application=None))
+            capture.on_app_authorized(None, None, mock.Mock(user=None))
+            grant = mock.Mock(user=user, application=application)
+            capture.on_grant(None, grant, created=True)
+            capture.on_grant(None, grant, created=False)
+            capture.on_grant(None, grant, created=True, raw=True)
+        self.assertEqual(
+            [(e.action, e.object_id, e.actor_label, e.data) for e in entries],
+            [
+                ("auth.oauth_token_issued", str(user.pk), "oauth", {"client": "spa"}),
+                ("auth.oauth_token_issued", str(user.pk), "oauth", {"client": ""}),
+                ("auth.oauth_authorized", str(user.pk), "oauth", {"client": "spa"}),
+            ],
+        )

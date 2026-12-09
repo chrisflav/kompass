@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 16:07+0100\n"
+"POT-Creation-Date: 2026-12-09 19:04+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -84,6 +84,9 @@ msgstr "Anmeldung fehlgeschlagen"
 msgid "Password set"
 msgstr "Passwort gesetzt"
 
+msgid "Password changed"
+msgstr "Passwort geändert"
+
 msgid "Second factor added"
 msgstr "Zweiter Faktor hinzugefügt"
 
@@ -98,6 +101,12 @@ msgstr "Zugangstoken erstellt"
 
 msgid "Access token revoked"
 msgstr "Zugangstoken widerrufen"
+
+msgid "Application authorised"
+msgstr "Anwendung autorisiert"
+
+msgid "Application signed in"
+msgstr "Anwendung angemeldet"
 
 msgid "Groups changed"
 msgstr "Gruppen geändert"
