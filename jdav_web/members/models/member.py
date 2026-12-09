@@ -307,9 +307,7 @@ class Member(Person):
             and self.unsubscribe_key == key
             and timezone.now() < self.unsubscribe_expire
         ):
-            for member in Member.objects.filter(email=self.email):
-                member.gets_newsletter = False
-                member.save()
+            Member.objects.filter(email=self.email).update(gets_newsletter=False)
             # The key is used up: the link must not work a second time.
             self.unsubscribe_key, self.unsubscribe_expire = "", timezone.now()
             self.save(update_fields=["unsubscribe_key", "unsubscribe_expire"])

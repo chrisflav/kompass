@@ -51,6 +51,22 @@ def import_ruleset():
     return row.hash
 
 
+def statements_to_verify():
+    """Every statement, newest first, read the way ``verify`` reads them.
+
+    ``verify`` looks at each statement's obligation rows, so they are fetched
+    in bulk, but replays only a sample: the snapshots, the largest columns of
+    the table, are deferred and loaded for the sampled statements alone. Read
+    in chunks, so the whole table is never in memory at once.
+    """
+    return (
+        Statement.objects.order_by("-pk")
+        .prefetch_related("obligation_set")
+        .defer("ruleset_snapshot", "settings_snapshot")
+        .iterator(chunk_size=200)
+    )
+
+
 @shared_task
 def verify_rulesets():
     """Re-check what is stored, and complain in the log if it moved.
@@ -62,7 +78,7 @@ def verify_rulesets():
     that no longer reproduces from its own snapshot. §6 of the proposal asks
     for exactly this, from beat; a detector nobody schedules detects nothing.
     """
-    problems = verify(Statement.objects.all().order_by("-pk"))
+    problems = verify(statements_to_verify())
     for problem in problems:
         logger.error("finance: %s", problem)
     return len(problems)

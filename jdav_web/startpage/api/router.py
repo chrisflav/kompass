@@ -23,6 +23,7 @@ from django.utils.translation import gettext_lazy as _
 from members.models import Group
 from ninja import File
 from ninja import Form
+from ninja import Query
 from ninja import Router
 from ninja.files import UploadedFile
 from startpage.models import FAQ
@@ -442,29 +443,47 @@ def public_index(request):
     }
 
 
-def _section_posts(section):
-    """The posts of ``section`` with what ``PublicPostBrief`` reads loaded in bulk.
+#: How many posts the aktuelles / berichte pages list at once, and the most one
+#: request may ask for. The archives grow with every season; a crawler walking
+#: them should not get every post of a section in one response.
+SECTION_POSTS_PAGE = 24
+SECTION_POSTS_MAX = 100
+
+
+def _section_posts(urlname, limit, offset):
+    """One page of the posts of section ``urlname``, newest first.
 
     The brief shows each post's first image and its section's URL name: two
-    queries per post without these, 200 for a section of 100 posts.
+    queries per post without the prefetch, 200 for a page of 100 posts.
     """
-    return (
-        Post.objects.filter(section=section).select_related("section").prefetch_related("image_set")
+    section = get_object_or_404(Section, urlname=urlname)
+    posts = Post.objects.filter(section=section)
+    page = (
+        posts.select_related("section")
+        .prefetch_related("image_set")
+        .order_by("-date", "-pk")[offset : offset + limit]
     )
+    return {"section": section, "posts": page, "total": posts.count()}
 
 
 @router.get("/public/aktuelles", auth=None, response=SectionPostsOut)
-def public_aktuelles(request):
-    """News section with all its posts (``views.aktuelles``)."""
-    section = get_object_or_404(Section, urlname=settings.RECENT_SECTION)
-    return {"section": section, "posts": _section_posts(section)}
+def public_aktuelles(
+    request,
+    limit: int = Query(SECTION_POSTS_PAGE, ge=1, le=SECTION_POSTS_MAX),
+    offset: int = Query(0, ge=0),
+):
+    """News section with one page of its posts (``views.aktuelles``)."""
+    return _section_posts(settings.RECENT_SECTION, limit, offset)
 
 
 @router.get("/public/berichte", auth=None, response=SectionPostsOut)
-def public_berichte(request):
-    """Reports section with all its posts (``views.berichte``)."""
-    section = get_object_or_404(Section, urlname=settings.REPORTS_SECTION)
-    return {"section": section, "posts": _section_posts(section)}
+def public_berichte(
+    request,
+    limit: int = Query(SECTION_POSTS_PAGE, ge=1, le=SECTION_POSTS_MAX),
+    offset: int = Query(0, ge=0),
+):
+    """Reports section with one page of its posts (``views.berichte``)."""
+    return _section_posts(settings.REPORTS_SECTION, limit, offset)
 
 
 @router.get("/public/faqs", auth=None, response=list[FAQOut])

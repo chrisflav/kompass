@@ -444,7 +444,11 @@ class IndexOut(Schema):
 
 
 class SectionPostsOut(Schema):
-    """A section together with all of its posts (aktuelles / berichte pages)."""
+    """A section with one page of its posts, newest first (aktuelles / berichte pages).
+
+    ``total`` counts every post of the section, so the page can offer the older ones.
+    """
 
     section: SectionOut
     posts: list[PublicPostBrief]
+    total: int

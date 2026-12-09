@@ -239,6 +239,20 @@ work. Numbers in parentheses are pull requests on
 - A section's ruleset is checked and loaded once per worker process and source text instead of on
   every evaluation of a statement; a changed text is checked anew. The first signature of a
   statement that needs two answers with far fewer queries.
+- **The public website's API is cached.** The routes under `/api/startpage/public/` answer every
+  visitor alike, so their answers are now kept for 60 seconds (`[startpage]
+  public_cache_seconds`, `0` turns it off) and sent with `Cache-Control: public, max-age=60`
+  instead of `private, no-store`. A change to a post, section, image, FAQ, group or member shows
+  at once; the rest of `/api/` is unchanged.
+- **The news and reports pages list 24 posts at a time,** newest first, with a button for the
+  older ones, instead of every post of the section. `/api/startpage/public/aktuelles` and
+  `/berichte` take `limit` (default 24, at most 100) and `offset`, and answer with `total`.
+- Generated documents (PDFs, spreadsheets) are streamed to the browser instead of being read into
+  memory first; their render directory is still deleted as soon as the download starts.
+- Expired sessions are deleted every night (`logindata: clear expired sessions`, 03:40, created
+  by migration `logindata.0008`), as expired OAuth tokens already are. The daily ruleset audit
+  (`verify_rulesets`) reads the statements in chunks without their snapshots, unsubscribing a
+  newsletter address is one update, and adding members to an excursion or message is one write.
 - **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
   contain math; other posts load a Markdown renderer half the size.
 - **Development:** `manage.py seed_benchmark` fills an empty database with a section of
