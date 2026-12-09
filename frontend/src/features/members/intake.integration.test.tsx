@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -435,11 +437,31 @@ describe("Registrierungen", () => {
   });
 
   it("hides the edit action without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/registrations/50");
     await screen.findAllByText("Nils Neu");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("offers a registration only the actions its permissions allow", async () => {
+    detailReturns({ permissions: denying("confirm", "demote_to_waiter") });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Bestätigen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Auf Warteliste zurückstufen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anmeldebogen anfordern" })).toBeInTheDocument();
+  });
+
+  it("offers no actions on a registration its permissions refuse them for", async () => {
+    detailReturns({
+      alternative_email: "alt@example.org",
+      confirmed_alternative_mail: false,
+      permissions: denying("change", "confirm", "request_registration_form", "demote_to_waiter"),
+    });
+    renderRoute("/kompass/registrations/50");
+    await screen.findAllByText("Nils Neu");
+    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();
   });
 
   it("opens a registration from its row", async () => {
@@ -877,8 +899,7 @@ describe("Warteliste", () => {
   });
 
   it("hides the reminders from an account without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("invite", "delete") });
     renderRoute("/kompass/waiters/60");
     await screen.findAllByText("Wanda Wartend");
     expect(screen.queryByRole("button", { name: /Erinnerungen/ })).not.toBeInTheDocument();
@@ -903,6 +924,14 @@ describe("Warteliste", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Bewerbung gelöscht.")).toBeInTheDocument();
+  });
+
+  it("offers neither inviting nor editing without the permissions", async () => {
+    detailReturns({ permissions: denying("invite", "change") });
+    renderRoute("/kompass/waiters/60");
+    await screen.findAllByText("Wanda Wartend");
+    expect(screen.queryByRole("button", { name: "In Gruppe einladen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("opens an application from its row", async () => {
@@ -1174,7 +1203,7 @@ describe("Ausbildungen", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/trainings");
     await screen.findByText("Trainer C");
@@ -1379,6 +1408,20 @@ describe("Ausbildungen", () => {
 
     await user.click(screen.getByText("Trainer C"));
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
+  });
+
+  it("opens only the trainings whose detail the API allows, and offers what it allows", async () => {
+    listReturns([{ ...TRAINING_BRIEF, permissions: { view: false, change: false, delete: false } }]);
+    renderRoute("/kompass/trainings");
+    expect((await screen.findByText("Trainer C")).closest("tr")).not.toHaveClass("clickable");
+  });
+
+  it("offers no editing or deleting of a training the permissions refuse", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/trainings/70");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("copes with an API that sends null for every optional field", async () => {

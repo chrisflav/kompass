@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { getToken } from "../../auth";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { API_BASE } from "../../api/client";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -59,7 +59,6 @@ export async function postMultipart(path: string, form: FormData): Promise<BillO
 /* --- list ---------------------------------------------------------------- */
 
 export function BillsList() {
-  const { can } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["finance", "bills"], () => unwrap(client.GET("/api/finance/bills")));
@@ -132,7 +131,8 @@ export function BillsList() {
         breadcrumbs={[{ label: "Belege" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("finance.view_statement") && (
+          // A bill goes on a statement whose draft the caller may change.
+          (statements.data ?? []).some((s: StatementBrief) => allows(s, "change")) && (
             <Button onClick={() => setCreating(true)}>Neuer Beleg</Button>
           )
         }
@@ -252,9 +252,9 @@ function BillCreateForm({ onDone }: { onDone: () => void }) {
         <Select
           value={form.statement_id}
           onChange={(v) => setForm({ ...form, statement_id: v })}
-          // A submitted statement takes no more bills (the API refuses them).
+          // Only drafts the caller may change take bills (a submitted one none).
           options={(statements.data ?? [])
-            .filter((s: StatementBrief) => !s.submitted)
+            .filter((s: StatementBrief) => allows(s, "change"))
             .map((s: StatementBrief) => ({
               value: s.id,
               label: s.title,
@@ -367,8 +367,7 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
   // records while reviewing; once confirmed (paid out) nothing changes at all.
   // The API enforces the same.
   const submitted = statement?.submitted ?? false;
-  const confirmed = statement?.confirmed ?? false;
-  const mayEdit = !confirmed && (!submitted || mayCover);
+  const mayEdit = allows(bill, "change");
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState(() => ({
@@ -556,7 +555,7 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {!submitted && <BillActions bill={bill} />}
+              {!submitted && allows(bill, "delete") && <BillActions bill={bill} />}
               {mayEdit && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
@@ -574,7 +573,7 @@ function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
             content: <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />,
           },
           // A submitted statement takes no new scans (the API refuses them).
-          ...(submitted
+          ...(submitted || !allows(bill, "upload_proof")
             ? []
             : [
                 {

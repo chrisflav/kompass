@@ -2,7 +2,16 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Route, Routes } from "react-router-dom";
 
-import { api, http, HttpResponse, server, useMe, useSite } from "../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+  useSite,
+} from "../test/server";
 import { captureNavigations, renderWithApp, restoreNavigations } from "../test/utils";
 import { ContourField, contourSeed, KompassMark } from "./Contour";
 import { AppLayout, ProtectedRoute, PublicLayout } from "./Layout";
@@ -538,8 +547,11 @@ describe("SiteHeader — Aktivitäten", () => {
     return within(document.querySelector(".nav-dropdown") as HTMLElement);
   }
 
-  it("hides Notizlisten with only the change permission, which lists nothing", async () => {
-    useMe({ permissions: ["equipment.manage_lending", "members.change_membernotelist"] });
+  it("hides Notizlisten without the capability to list them", async () => {
+    useMe({
+      permissions: ["equipment.manage_lending", "members.change_membernotelist"],
+      capabilities: { ...DEFAULT_ME.capabilities, view_note_lists: false },
+    });
     const dropdown = await aktivitaetenLinks();
     expect(dropdown.getByRole("link", { name: "Ausfahrten" })).toBeInTheDocument();
     expect(dropdown.queryByRole("link", { name: "Notizlisten" })).not.toBeInTheDocument();
@@ -628,7 +640,7 @@ describe("SiteHeader — mobile drawer", () => {
 
 describe("SiteHeader — entries the API would refuse", () => {
   it("hides the pages a youth leader without permissions cannot open", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ permissions: ["equipment.manage_lending"], capabilities: NO_CAPABILITIES });
     const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
     await user.click(screen.getByRole("button", { name: /Material/ }));
     await screen.findByRole("link", { name: "Ausgabe" });

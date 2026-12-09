@@ -28,7 +28,15 @@ for (const name of ["FormData", "File", "Blob"] as const) {
 import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 
-import { server } from "./server";
+import { HttpResponse } from "msw";
+
+import { server, withDefaultPermissions } from "./server";
+
+// Every JSON fixture without `permissions` allows every action (see
+// `withDefaultPermissions`).
+const json = HttpResponse.json.bind(HttpResponse);
+HttpResponse.json = ((body: unknown, init?: ResponseInit) =>
+  json(withDefaultPermissions(body) as never, init)) as typeof HttpResponse.json;
 
 // testing-library budgets `findBy*`/`waitFor` from its own 1s default, which
 // the generous `testTimeout` in the vitest config does not raise. One scheduler

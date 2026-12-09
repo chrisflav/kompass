@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFields,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -266,8 +268,8 @@ describe("statements list", () => {
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
   });
 
-  it("hides the create button without finance.add_global_statement", async () => {
-    useMe({ permissions: [] });
+  it("hides the create button without the capability to create a statement", async () => {
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/finance/statements");
     await screen.findByText("F26-01 Skifreizeit");
@@ -385,12 +387,12 @@ describe("statements list — remaining paths", () => {
   });
 
   it("offers neither unconfirm nor the summary without managing confirmed statements", async () => {
-    useMe({ permissions: ["finance.view_global_statement"] });
     detailReturns({
       submitted: true,
       confirmed: true,
       status: 2,
       status_display: "Bezahlt",
+      permissions: denying("unconfirm", "summary"),
     });
     renderRoute("/kompass/finance/statements/1");
     await screen.findAllByText("Bezahlt");
@@ -1015,6 +1017,14 @@ describe("submission flow — Abschluss", () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(await screen.findByText("Entwurf gespeichert.")).toBeInTheDocument();
   });
+
+  it("does not hand in a statement its permissions keep from being submitted", async () => {
+    flowReturns();
+    detailReturns({ ...READY, permissions: denying("submit") });
+    renderRoute("/kompass/finance/statements/1/edit?stage=submit");
+    await screen.findByRole("button", { name: "Als Entwurf speichern" });
+    expect(screen.getByRole("button", { name: "Einreichen" })).toBeDisabled();
+  });
 });
 
 describe("submission flow — remaining branches", () => {
@@ -1271,6 +1281,14 @@ describe("statement detail — draft", () => {
     expect(
       await screen.findByRole("heading", { name: "Wofür ist diese Abrechnung?" }),
     ).toBeInTheDocument();
+  });
+
+  it("offers a draft nothing its permissions refuse", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/finance/statements/1");
+    await screen.findByText("Skifreizeit");
+    expect(screen.queryByRole("button", { name: "Weiter bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("shows the record's own fields without any input", async () => {
@@ -2237,7 +2255,12 @@ describe("statement detail — submitted and confirmed", () => {
   });
 
   it("hides the review pipeline from someone who may not process statements", async () => {
-    detailReturns({ submitted: true, status: 1, status_display: "Eingereicht" });
+    detailReturns({
+      submitted: true,
+      status: 1,
+      status_display: "Eingereicht",
+      permissions: denying("process"),
+    });
     renderRoute("/kompass/finance/statements/1");
 
     expect(await screen.findByText("Eingereicht")).toBeInTheDocument();

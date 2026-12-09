@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApiQuery } from "../api/hooks";
 import { client, unwrap } from "../api/http";
-import { useMe, usePermissions } from "../api/me";
+import { type Capability, useMe, usePermissions } from "../api/me";
 import { useSite } from "../api/site";
 import { useAuth } from "../auth";
 import { useThemeChoice, type ThemeChoice } from "../theme";
@@ -18,6 +18,8 @@ interface NavLeaf {
   label: string;
   /** Shown only to those holding one of these permissions ("app.codename"). */
   perms?: string[];
+  /** Shown only with one of these capabilities of `/me` (the list endpoint's own answer). */
+  capabilities?: Capability[];
   /** Further path prefixes that belong to this entry, such as the tabs of a page. */
   match?: string[];
 }
@@ -102,28 +104,19 @@ const ADMIN_NAV: NavArea[] = [
   { label: "Aktivitäten", items: [
     { to: "/kompass/groups", label: "Gruppen" },
     { to: "/kompass/excursions", label: "Ausfahrten" },
-    // The API admits only these permissions; without them the pages are an
-    // error message.
-    {
-      to: "/kompass/klettertreff",
-      label: "Klettertreffs",
-      perms: ["members.view_klettertreff"],
-    },
-    {
-      to: "/kompass/notelists",
-      label: "Notizlisten",
-      perms: ["members.view_membernotelist"],
-    },
+    // Without the capability the pages are an error message.
+    { to: "/kompass/klettertreff", label: "Klettertreffs", capabilities: ["view_klettertreff"] },
+    { to: "/kompass/notelists", label: "Notizlisten", capabilities: ["view_note_lists"] },
     {
       to: "/kompass/categories",
       label: "Kategorien",
-      perms: ["members.view_activitycategory", "members.view_trainingcategory"],
+      capabilities: ["view_activity_categories", "view_training_categories"],
     },
   ] },
   { label: "Finanzen", items: [
     { to: "/kompass/finance/statements", label: "Abrechnungen" },
     { to: "/kompass/finance/bills", label: "Belege" },
-    { to: "/kompass/finance/transactions", label: "Buchungen", perms: ["finance.view_transaction"] },
+    { to: "/kompass/finance/transactions", label: "Buchungen", capabilities: ["view_transactions"] },
     { to: "/kompass/finance/ledgers", label: "Konten", perms: ["finance.view_ledger"] },
     {
       to: "/kompass/finance/roles",
@@ -199,12 +192,16 @@ const ADMIN_NAV: NavArea[] = [
 
 /** {@link ADMIN_NAV} without the entries the user lacks the permission for. */
 function useAdminNav(): NavArea[] {
-  const { canAny, loaded } = usePermissions();
+  const { canAny, capable, loaded } = usePermissions();
   // An area whose every entry needs a permission the user lacks is dropped,
   // once `/me` has answered (before that, the areas would flicker away).
   return ADMIN_NAV.map((area) => ({
     ...area,
-    items: area.items.filter((i) => !i.perms || canAny(...i.perms)),
+    items: area.items.filter(
+      (i) =>
+        (!i.perms || canAny(...i.perms)) &&
+        (!i.capabilities || i.capabilities.some((c) => capable(c))),
+    ),
   })).filter((area) => !loaded || area.items.length > 0);
 }
 

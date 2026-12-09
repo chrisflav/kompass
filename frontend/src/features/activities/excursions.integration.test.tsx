@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -263,7 +265,7 @@ describe("activities — Ausfahrten list", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/excursions");
     await screen.findByText("Skifreizeit");
@@ -371,7 +373,7 @@ describe("activities — Ausfahrten list", () => {
   });
 
   it("ignores a selection without the create permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/excursions?members=42");
     await screen.findByText("F26-01");
@@ -934,6 +936,25 @@ describe("activities — Ausfahrt detail", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("offers the documents its permissions allow", async () => {
+    detailReturns({ permissions: denying("ljp_documents", "ljp_proofs") });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    expect(screen.getByRole("button", { name: "Kriseninterventionsliste" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SJR-Antrag" })).toBeInTheDocument();
+    for (const label of ["Seminar V-BK", "Seminarbericht (docx)", "LJP-Nachweis"]) {
+      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    }
+  });
+
+  it("offers no documents without every participant in view, and no editing", async () => {
+    detailReturns({ permissions: denying("documents", "change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: /Dokumente/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
   it("makes the SJR application without an invoice when no bill has a proof", async () => {
     stubDownloads();
     detailReturns();
@@ -981,8 +1002,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/excursions/3");
     await screen.findByText("Südtirol");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
@@ -1576,8 +1596,7 @@ describe("activities — Ausfahrt Abrechnung", () => {
   });
 
   it("offers no create button without the permission to start a statement", async () => {
-    useMe({ permissions: ["members.view_global_freizeit"] });
-    detailReturns();
+    detailReturns({ permissions: denying("create_statement") });
     renderRoute("/kompass/excursions/3");
     await screen.findByRole("button", { name: "Zurück" });
     expect(screen.queryByRole("button", { name: "Abrechnung anlegen" })).not.toBeInTheDocument();

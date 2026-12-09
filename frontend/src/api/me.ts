@@ -2,6 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getToken, markSignedIn } from "../auth";
 import { API_BASE } from "./client";
+import type { components } from "./schema";
+
+/** What the user may do beyond single objects: navigation and "Neu …" buttons. */
+export type Capabilities = components["schemas"]["Capabilities"];
+export type Capability = Exclude<keyof Capabilities, "has_member">;
 
 /** The authenticated user's identity, from `GET /api/members/me`. */
 export interface Me {
@@ -14,6 +19,11 @@ export interface Me {
   is_superuser: boolean;
   /** Global permission codenames ("app.codename") the user holds. */
   permissions: string[];
+  /**
+   * Each answered by the check of the endpoint it stands for, e.g.
+   * `create_statement` by `POST /finance/statements`'s.
+   */
+  capabilities: Partial<Capabilities>;
 }
 
 /** The fallback wording when the refusal carries no message of its own. */
@@ -56,7 +66,12 @@ async function fetchMe(): Promise<Me> {
   const me = (await res.json()) as Me;
   // Older backends did not send these; treat them as "no extra rights" rather
   // than letting `undefined` blow up a permission check.
-  return { ...me, is_superuser: me.is_superuser ?? false, permissions: me.permissions ?? [] };
+  return {
+    ...me,
+    is_superuser: me.is_superuser ?? false,
+    permissions: me.permissions ?? [],
+    capabilities: me.capabilities ?? {},
+  };
 }
 
 /**
@@ -88,7 +103,14 @@ export function usePermissions() {
   const me = useMe();
   const granted = me.data?.permissions;
   const superuser = me.data?.is_superuser ?? false;
+  const capabilities = me.data?.capabilities;
   return {
+    /**
+     * Whether the API lets the user do `capability` (`GET /members/me`'s
+     * `capabilities`). Prefer this to `can` wherever there is one: it is the
+     * endpoint's own answer, not a guess from a codename.
+     */
+    capable: (capability: Capability) => capabilities?.[capability] ?? false,
     /** Whether the user holds every one of `codenames` ("app.codename"). */
     can: (...codenames: string[]) =>
       superuser || codenames.every((c) => granted?.includes(c) ?? false),
@@ -99,4 +121,20 @@ export function usePermissions() {
     loaded: granted !== undefined,
     isSuperuser: superuser,
   };
+}
+
+/** The per-object flags of an API response (`permissions`, e.g. `{change, delete}`). */
+type WithPermissions = { permissions?: object } | null | undefined;
+
+/**
+ * Whether the API lets the user take `action` on `obj`, read off the object's
+ * own `permissions` (each flag is the answer of the endpoint's check). False
+ * while the object has not loaded.
+ */
+export function allows<T extends WithPermissions>(
+  obj: T,
+  action: T extends { permissions: infer P } ? keyof P & string : string,
+): boolean {
+  const flags = obj?.permissions as Record<string, boolean | undefined> | undefined;
+  return flags?.[action] ?? false;
 }

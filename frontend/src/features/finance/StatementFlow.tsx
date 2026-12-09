@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { mediaUrl } from "../../api/client";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { allows } from "../../api/me";
 import { useExcursions, useMembers } from "../../api/queries";
 import {
   Badge,
@@ -252,7 +253,7 @@ function StatementFlow({ statement }: { statement: StatementOut | null }) {
             excursions={excursions.data ?? []}
             excursion={excursion}
             errors={fieldErrors}
-            locked={statement !== null && statement.submitted}
+            locked={statement !== null && (statement.submitted || !allows(statement, "change"))}
           />
         )}
         {step === "receipts" && statement && (
@@ -287,7 +288,7 @@ function StatementFlow({ statement }: { statement: StatementOut | null }) {
               </Button>
               <Button
                 busy={submitM.isPending}
-                disabled={!ready}
+                disabled={!ready || !allows(statement, "submit")}
                 onClick={async () => {
                   const ok = await confirm({
                     title: "Abrechnung einreichen?",

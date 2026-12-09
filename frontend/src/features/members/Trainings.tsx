@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers, useTrainingCategories } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -41,7 +41,7 @@ const fieldsetTitle = { marginTop: "1.5rem" } as const;
  * headers, default ordering by -date. */
 
 export function TrainingsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["trainings"], () => unwrap(client.GET("/api/members/trainings")));
@@ -112,7 +112,7 @@ export function TrainingsList() {
         breadcrumbs={[{ label: "Ausbildungen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_global_membertraining") && (
+          capable("create_training") && (
             <Button onClick={() => setCreating(true)}>Neue Ausbildung</Button>
           )
         }
@@ -129,6 +129,8 @@ export function TrainingsList() {
             rows={view.rows}
             rowKey={(t) => t.id}
             onRowClick={(t) => navigate(`/kompass/trainings/${t.id}`)}
+            // Listing somebody's training does not imply opening it.
+            rowOpens={(t) => allows(t, "view")}
             sort={view.sort}
             onSort={view.toggleSort}
             columns={[
@@ -489,7 +491,7 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_global_membertraining") && (
+              {allows(training, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -508,9 +510,11 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(training, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

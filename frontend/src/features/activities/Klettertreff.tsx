@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useGroups, useMembers } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -88,7 +88,7 @@ export function dateBucket(value: string | null | undefined, bucket: string): bo
  * -date (API). */
 
 export function KlettertreffList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["klettertreff"], () =>
@@ -162,7 +162,7 @@ export function KlettertreffList() {
                 Übersicht ({selection.count})
               </Button>
             )}
-            {can("members.add_klettertreff") && (
+            {capable("create_klettertreff") && (
               <Button onClick={() => setCreating(true)}>Neuer Klettertreff</Button>
             )}
           </>
@@ -432,7 +432,6 @@ function makeForm(kt: KlettertreffOut) {
 function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -586,7 +585,7 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_klettertreff") && (
+              {allows(kt, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -605,7 +604,7 @@ function KlettertreffDetailBody({ kt }: { kt: KlettertreffOut }) {
                   Löschen
                 </Button>
               )}
-              {can("members.change_klettertreff") && (
+              {allows(kt, "change") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>

@@ -113,7 +113,7 @@ function Row({
 export function Dashboard() {
   useDocumentTitle("Übersicht");
   const me = useMe();
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const site = useSite();
   const memberId = me.data?.member_id ?? null;
   const firstName = me.data?.name?.split(" ")[0];
@@ -157,7 +157,7 @@ export function Dashboard() {
           <p className="dash-hero-sub">Kompass · Verwaltung der {site.display_name}</p>
         </div>
         <div className="dash-hero-side">
-          {can("mailer.add_global_message") && (
+          {capable("create_message") && (
             <Link to="/kompass/mailer/messages/new" className="btn dash-hero-cta">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="14" rx="2" />

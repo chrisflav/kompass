@@ -4,7 +4,14 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE } from "../api/client";
-import { api, http, HttpResponse, server, useMe } from "../test/server";
+import {
+  api,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../test/server";
 import {
   captureNavigations,
   renderRoute,
@@ -606,7 +613,7 @@ describe("Dashboard", () => {
   });
 
   it("hides the compose shortcut from someone who may not send messages", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     dashboardReturns();
     renderWithApp(<Dashboard />, { route: "/kompass" });
 

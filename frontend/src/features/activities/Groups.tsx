@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useEmailAddresses, useGroups, useMembers } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -40,7 +40,7 @@ type PermissionGroupUpdate = components["schemas"]["PermissionGroupUpdate"];
  * we add the name search + sortable name and default to name ascending. */
 
 export function GroupsList() {
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useGroups();
@@ -75,7 +75,7 @@ export function GroupsList() {
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <div className="row-actions">
-            {can("members.add_group") && (
+            {capable("create_group") && (
               <Button onClick={() => setCreating(true)}>Neue Gruppe</Button>
             )}
             {can("members.view_group") && (
@@ -273,7 +273,7 @@ function makeForm(group: GroupOut) {
 function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnums }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, canAny } = usePermissions();
+  const { canAny } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -535,7 +535,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_group") && (
+              {allows(group, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -554,7 +554,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
                   Löschen
                 </Button>
               )}
-              {can("members.change_group") && (
+              {allows(group, "change") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>
@@ -583,7 +583,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
           },
           // Like the admin, the ACL needs the PermissionGroup model permissions
           // on top of being able to change the group.
-          ...(can("members.change_group") &&
+          ...(allows(group, "change") &&
           canAny("members.view_permissiongroup", "members.change_permissiongroup")
             ? [
                 {

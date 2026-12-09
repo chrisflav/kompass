@@ -1,7 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  denying,
+  djangoValidation,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   currentSearch,
   fillEveryField,
@@ -736,7 +745,7 @@ describe("activities — Notizlisten", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/notelists");
     await screen.findByText("Gruppenabend");
@@ -958,16 +967,14 @@ describe("activities — Notizlisten", () => {
   });
 
   it("hides the edit button without the change permission", async () => {
-    useMe({ permissions: ["members.view_membernotelist", "members.delete_membernotelist"] });
-    detailReturns();
+    detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/notelists/8");
     await screen.findByRole("button", { name: "Löschen" });
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/notelists/8");
     await screen.findAllByText("Gruppenabend");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();

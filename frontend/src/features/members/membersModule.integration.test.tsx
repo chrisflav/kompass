@@ -8,6 +8,7 @@ import {
   http,
   HttpResponse,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -482,7 +483,7 @@ describe("members list — extras", () => {
   it("offers the invitation with may_invite_as_user only, as the admin action did", async () => {
     // change_global_member alone is not enough; the admin action's
     // allowed_permissions was may_invite_as_user.
-    useMe({ permissions: ["members.change_global_member"] });
+    useMe({ permissions: ["members.change_global_member"], capabilities: NO_CAPABILITIES });
     membersListReturns();
     const { user } = renderRoute("/kompass/members");
     await user.click(await screen.findByLabelText("Zeile auswählen"));
