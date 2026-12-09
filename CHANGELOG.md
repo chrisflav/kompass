@@ -314,8 +314,9 @@ work. Numbers in parentheses are pull requests on
   and through which client, which object, and the *names* of the fields that changed, whether it
   came through the API, the remaining Django pages, a Celery task (attributed to the user whose
   request started it) or a management command. **No field values are stored**, old or new, so the
-  trail holds no personal or health data beyond who touched which fields of which record.
-  `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  trail holds no personal or health data beyond who touched which fields of which record. An
+  object is named by its model and id only, never by its name, and a failed sign-in does not keep
+  the user name that was tried. `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
   answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
   password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
   group and permission changes, messages sent, delivery suspended and reactivated, statements
