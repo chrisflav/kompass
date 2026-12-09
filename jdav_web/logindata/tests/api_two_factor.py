@@ -341,7 +341,7 @@ class TwoFactorApiTestCase(ApiTestCase):
             r = self.call("post", "/totp/{}/remove".format(device.pk))
         self.assertEqual(r.status_code, 204)
         removed = self.assertEvent(entries, "auth.two_factor_removed", self.user)
-        self.assertEqual(removed.data, {"kind": "totp", "factor": device.name})
+        self.assertEqual(removed.data, {"kind": "totp"})
         self.assertEqual(self.user.recovery_codes.count(), 10)
         # The user hears of it, in case it was not them.
         self.assertEqual(len(mail.outbox), 1)
