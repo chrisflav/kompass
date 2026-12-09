@@ -266,9 +266,7 @@ def render_tex(name, template_path, context, date=None, save_only=False):
 #: and would hand an EPS file (named ``.png``, say) to Ghostscript. WebP is no
 #: longer accepted as a proof, but older proofs were stored as WebP; Pillow
 #: decodes it itself. A phone photo (MPO) is opened by the JPEG reader.
-ATTACHMENT_IMAGE_FORMATS = [
-    IMAGE_FORMATS[content_type][0] for content_type in [*IMAGE_TYPES, WEBP]
-]
+ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in [*IMAGE_TYPES, WEBP]]
 
 
 def pdf_add_attachments(pdf_writer, attachments):
