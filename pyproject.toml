@@ -76,6 +76,7 @@ python_version = "3.13"
 mypy_path = "jdav_web"
 files = [
     "jdav_web/finance/api/approval.py",
+    "jdav_web/finance/api/guards.py",
     "jdav_web/finance/api/inlines.py",
     "jdav_web/finance/api/router.py",
     "jdav_web/finance/api/schemas.py",
@@ -130,7 +131,12 @@ disallow_untyped_decorators = false
 # and cheaper than annotating 40 endpoints for a type checker that cannot see
 # past the decorator anyway.
 [[tool.mypy.overrides]]
-module = ["finance.api.inlines", "finance.api.router", "finance.api.schemas"]
+module = [
+    "finance.api.guards",
+    "finance.api.inlines",
+    "finance.api.router",
+    "finance.api.schemas",
+]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_decorators = false

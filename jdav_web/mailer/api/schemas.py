@@ -8,6 +8,7 @@ otherwise mark the ``AutoField`` optional/nullable.
 
 from typing import Literal
 
+from contrib.api.flags import flags
 from mailer.mailutils import NOT_SENT
 from mailer.mailutils import PARTLY_SENT
 from mailer.models import DeliveryAttempt
@@ -20,6 +21,9 @@ from members.api.schemas import MemberRef
 from members.api.schemas import prefetch_excursion_leaders
 from ninja import ModelSchema
 from ninja import Schema
+
+from .guards import message_permissions
+from .guards import MessagePermissions
 
 
 class UnsubscribeInfo(Schema):
@@ -157,6 +161,7 @@ class MessageOut(ModelSchema):
     reply_to: list[MemberRef]
     reply_to_email_address: list[EmailAddressBrief]
     attachments: list[AttachmentOut]
+    permissions: MessagePermissions
 
     class Meta:
         model = Message
@@ -185,6 +190,10 @@ class MessageOut(ModelSchema):
     @staticmethod
     def resolve_attachments(obj):
         return obj.attachment_set.all()
+
+    @staticmethod
+    def resolve_permissions(obj, context) -> MessagePermissions:
+        return flags(context, message_permissions, obj, MessagePermissions)
 
 
 class MessageIn(Schema):

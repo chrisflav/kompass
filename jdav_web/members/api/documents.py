@@ -123,7 +123,7 @@ def _authorize_view_members(request, member_ids):
         raise PermissionDenied("members.view_obj_member")
 
 
-def _authorize_list_members(request, memberlist):
+def authorize_list_members(request, memberlist):
     """Reproduce the admin's ``may_view_excursion`` / ``may_view_notelist`` gate.
 
     Loads the list with its members once, onto ``memberlist``: every
@@ -138,12 +138,25 @@ def _authorize_list_members(request, memberlist):
     _authorize_view_members(request, (mol.member_id for mol in memberlist.membersonlist.all()))
 
 
-def _require_ljp_proposal(excursion):
+def require_ljp_proposal(excursion):
     """Mirror ``decorate_download``: the LJP downloads need an LJP proposal."""
     if not hasattr(excursion, "ljpproposal"):
         raise ValidationError(
             _("This excursion does not have a LJP proposal. Please add one and try again.")
         )
+
+
+def guard_ljp_documents(request, excursion):
+    """The gate of the seminar documents: the participants, and an LJP proposal."""
+    authorize_list_members(request, excursion)
+    require_ljp_proposal(excursion)
+
+
+def guard_ljp_proofs(request, excursion):
+    """The gate of the LJP proofs, which also need the excursion's statement."""
+    guard_ljp_documents(request, excursion)
+    if not hasattr(excursion, "statement"):
+        raise ValidationError(_("This excursion does not have a statement."))
 
 
 # --- group documents ------------------------------------------------------
@@ -196,7 +209,7 @@ def group_checklist(request):
 def excursion_crisis_intervention_list(request, excursion_id: int):
     """Crisis intervention list PDF for an excursion (``crisis_intervention_list``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    authorize_list_members(request, excursion)
     members = [mol.member for mol in excursion.membersonlist.all()]
     return generate_crisis_intervention_list_pdf(
         name=excursion.name,
@@ -218,7 +231,7 @@ def excursion_crisis_intervention_list(request, excursion_id: int):
 def excursion_notes_list(request, excursion_id: int):
     """Notes / skills overview PDF for an excursion (``notes_list``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    authorize_list_members(request, excursion)
     people, skills = excursion.skill_summary
     context = dict(memberlist=excursion, people=people, skills=skills, settings=settings)
     return render_tex(
@@ -233,8 +246,7 @@ def excursion_notes_list(request, excursion_id: int):
 def excursion_seminar_vbk(request, excursion_id: int):
     """Filled LJP V-BK Excel form for a seminar (``download_seminar_vbk``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
+    guard_ljp_documents(request, excursion)
     filename = generate_ljp_vbk(excursion)
     return serve_and_discard(filename, "application/xlsx")
 
@@ -243,8 +255,7 @@ def excursion_seminar_vbk(request, excursion_id: int):
 def excursion_seminar_report_docx(request, excursion_id: int):
     """Seminar report as a Word document (``download_seminar_report_docx``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
+    guard_ljp_documents(request, excursion)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_docx(
@@ -259,8 +270,7 @@ def excursion_seminar_report_docx(request, excursion_id: int):
 def excursion_seminar_report_costs(request, excursion_id: int):
     """Seminar cost / participant report PDF (``download_seminar_report_costs_and_participants``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
+    guard_ljp_documents(request, excursion)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_tex(
@@ -275,10 +285,7 @@ def excursion_seminar_report_costs(request, excursion_id: int):
 def excursion_ljp_proofs(request, excursion_id: int):
     """LJP proof PDF with the bill scans attached (``download_ljp_proofs``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
-    if not hasattr(excursion, "statement"):
-        raise ValidationError(_("This excursion does not have a statement."))
+    guard_ljp_proofs(request, excursion)
     # Five figures below read the rules' result; resolve the draft once.
     statement = excursion.statement.pin_rule_result()
     all_bills = list(statement.bill_set.all())
@@ -308,7 +315,7 @@ def excursion_sjr_invoices(request, excursion_id: int):
     like the application itself. Empty when the excursion has no statement.
     """
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    authorize_list_members(request, excursion)
     statement = getattr(excursion, "statement", None)
     if statement is None:
         return []
@@ -330,7 +337,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
     the bill must belong to the excursion's statement and carry a proof.
     """
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    authorize_list_members(request, excursion)
     selected_attachments = []
     if payload.bill_id is not None:
         bill = get_object_or_404(Bill, pk=payload.bill_id)
@@ -358,7 +365,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
 def note_list_summary(request, notelist_id: int):
     """PDF summary of a member note list (``MemberNoteListAdmin.summary``)."""
     notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    _authorize_list_members(request, notelist)
+    authorize_list_members(request, notelist)
     context = dict(memberlist=notelist, settings=settings)
     return render_tex(
         f"{notelist.title}_Zusammenfassung",

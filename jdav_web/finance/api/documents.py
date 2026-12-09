@@ -15,14 +15,14 @@ authoritative :func:`members.pdf.render_tex_with_attachments` helper and the
 ``StatementAdmin.statement_summary_view`` does, so the two can never diverge.
 """
 
-from contrib.api.perms import authorize
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from finance.models import Statement
 from members.pdf import render_tex_with_attachments
 from ninja import Router
+
+from .guards import guard_confirmed_statement
 
 router = Router()
 
@@ -38,9 +38,7 @@ def statement_summary(request, statement_id: int):
     served with ``Content-Type: application/pdf``.
     """
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.may_manage_confirmed_statements")
-    if not statement.confirmed:
-        raise ValidationError(_("Statement is not yet confirmed."))
+    guard_confirmed_statement(request, statement, _("Statement is not yet confirmed."))
     excursion = statement.excursion
     context = dict(statement=statement.template_context(), excursion=excursion, settings=settings)
     pdf_filename = (

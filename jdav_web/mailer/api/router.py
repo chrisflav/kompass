@@ -34,7 +34,6 @@ import datetime
 
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
-from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
 from contrib.permissions import scope_queryset
@@ -56,6 +55,10 @@ from ninja import Router
 from ninja.files import UploadedFile
 from utils import file_size_validator
 
+from .guards import guard_change_message
+from .guards import guard_create_message
+from .guards import guard_delete_message
+from .guards import guard_send_message
 from .schemas import AttachmentOut
 from .schemas import DeliveryAttemptPage
 from .schemas import email_address_detail
@@ -208,7 +211,7 @@ def _apply_message(request, message, payload):
 @router.post("/messages", response=MessageOut)
 def create_message(request, payload: MessageIn):
     """Compose a message; ``created_by`` is bound to the authenticated member."""
-    authorize(request, "mailer.add_global_message")
+    guard_create_message(request)
     message = Message(created_by=get_member(request))
     return _apply_message(request, message, payload)
 
@@ -216,16 +219,16 @@ def create_message(request, payload: MessageIn):
 @router.put("/messages/{message_id}", response=MessageOut)
 def update_message(request, message_id: int, payload: MessageIn):
     """Update an unsent message, authorized per object."""
-    message = get_authorized(request, Message, message_id, "mailer.change_obj_message")
-    if message.sent:
-        raise Forbidden(_("A sent message can no longer be edited."))
+    message = get_object_or_404(Message, pk=message_id)
+    guard_change_message(request, message)
     return _apply_message(request, message, payload)
 
 
 @router.delete("/messages/{message_id}", response={204: None})
 def delete_message(request, message_id: int):
     """Delete a message, authorized per object."""
-    message = get_authorized(request, Message, message_id, "mailer.delete_obj_message")
+    message = get_object_or_404(Message, pk=message_id)
+    guard_delete_message(request, message)
     message.delete()
     return 204, None
 
@@ -239,12 +242,8 @@ def submit_message(request, message_id: int):
     deletes the attachments. The email/state logic is never reimplemented here.
     Its outcome is reported as ``result``, as the admin reported it in a message.
     """
-    message = get_authorized(request, Message, message_id, "mailer.change_obj_message")
-    sender = get_member(request)
-    if not sender.has_internal_email():
-        raise Forbidden(
-            _("Your email address is not an internal email address and may not send messages.")
-        )
+    message = get_object_or_404(Message, pk=message_id)
+    sender = guard_send_message(request, message)
     message.submit_result = message.submit(sender)
     return message
 
@@ -266,9 +265,8 @@ def create_attachment(request, message_id: int, f: UploadedFile = File(...)):
     Reproduces ``RestrictedFileField(max_upload_size=10)`` by reusing the shared
     ``file_size_validator`` (10 MiB cap).
     """
-    message = get_authorized(request, Message, message_id, "mailer.change_obj_message")
-    if message.sent:
-        raise Forbidden(_("A sent message can no longer be edited."))
+    message = get_object_or_404(Message, pk=message_id)
+    guard_change_message(request, message)
     file_size_validator(10)(f)
     return Attachment.objects.create(msg=message, f=f)
 

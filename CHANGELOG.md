@@ -282,6 +282,17 @@ work. Numbers in parentheses are pull requests on
   instead of by the master container on its first start, and names the image's version. CI now
   starts the application image with its entrypoint against a throwaway SQLite database.
 
+### API
+
+- **Responses say which actions the caller may take.** The details of members, registrations,
+  groups, excursions, trainings, Klettertreffs, note lists, waiters, statements, bills and messages,
+  and the rows of the member, group, training, Klettertreff, note-list, waiter and statement lists,
+  carry a `permissions` object (`change`, `delete`, and actions such as `submit`, `confirm`,
+  `send`, `invite_as_user` or `documents`). `GET /api/members/me` carries `capabilities` for
+  navigation and "new" buttons (`create_statement`, `view_klettertreff`, `send_messages` and
+  more). Each flag is answered by the check its endpoint runs, so it says exactly what the
+  endpoint will allow. Who may do what is unchanged.
+
 ### Fixes
 
 - **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
