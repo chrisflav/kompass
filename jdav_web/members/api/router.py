@@ -545,6 +545,8 @@ def retrieve_me(request):
 
 #: The most members one ``GET /members/refs`` search returns.
 MEMBER_REF_LIMIT = 20
+#: The most words of ``q`` one search filters on; the rest are ignored.
+MEMBER_REF_MAX_WORDS = 5
 
 
 @router.get("/refs", response=list[MemberRef])
@@ -574,7 +576,8 @@ def member_refs(
     else:
         guard_create_excursion(request)
     members = Member.objects.all()
-    for word in q.split():
+    for word in q.split()[:MEMBER_REF_MAX_WORDS]:
+        word = word[:100]
         members = members.filter(Q(prename__icontains=word) | Q(lastname__icontains=word))
     return members.order_by("prename", "lastname", "pk")[:MEMBER_REF_LIMIT]
 

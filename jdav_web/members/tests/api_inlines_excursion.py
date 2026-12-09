@@ -418,6 +418,31 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(len(r.json()), MEMBER_REF_LIMIT)
         self.assertEqual(r.json()[0]["name"], "Leader Test")
 
+    def test_refs_cost_the_same_queries_for_one_or_many_results(self):
+        self.refs(self.leader_user, excursion_id=self.excursion.pk)  # warm caches
+        with CaptureQueriesContext(connection) as one:
+            self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        for i in range(MEMBER_REF_LIMIT):
+            Member.objects.create(
+                prename="Pat{:02d}".format(i),
+                lastname="Many",
+                birth_date=timezone.now().date(),
+                email=settings.TEST_MAIL,
+                gender=DIVERSE,
+            )
+        with CaptureQueriesContext(connection) as many:
+            r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        self.assertEqual(len(r.json()), MEMBER_REF_LIMIT)
+        self.assertEqual(len(many), len(one))
+
+    def test_refs_filter_on_the_first_words_only(self):
+        q = "pat " + " ".join("x{}".format(i) for i in range(20))
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q=q)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), [])
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat " + "y" * 500)
+        self.assertEqual(r.status_code, 200)
+
     # --- LJP proposal + interventions -------------------------------------
 
     def test_create_ljp_proposal_authorized(self):
