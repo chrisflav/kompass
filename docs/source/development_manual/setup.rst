@@ -84,6 +84,11 @@ project dependencies into a local virtual environment, run:
 
    uv sync
 
+This also installs the ``dev`` dependency group (``coverage``). Sphinx, for building this
+documentation, is in the ``docs`` group: ``uv sync --group docs``, or
+``uv run --group docs sphinx-build -b html docs/source docs/build/html``. Neither group is
+installed in the production image.
+
 After syncing, commands can be run with ``uv run``, for example:
 
 .. code-block:: bash

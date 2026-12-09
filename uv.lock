@@ -816,7 +816,6 @@ dependencies = [
     { name = "aiosmtpd" },
     { name = "bcrypt" },
     { name = "celery" },
-    { name = "coverage" },
     { name = "django" },
     { name = "django-celery-beat" },
     { name = "django-celery-email" },
@@ -839,12 +838,19 @@ dependencies = [
     { name = "rules" },
     { name = "schwifty" },
     { name = "segno" },
-    { name = "sphinx" },
-    { name = "sphinxawesome-theme" },
     { name = "tomli" },
     { name = "uwsgi" },
     { name = "webauthn" },
     { name = "xlsxwriter" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "coverage" },
+]
+docs = [
+    { name = "sphinx" },
+    { name = "sphinxawesome-theme" },
 ]
 
 [package.metadata]
@@ -852,7 +858,6 @@ requires-dist = [
     { name = "aiosmtpd" },
     { name = "bcrypt" },
     { name = "celery" },
-    { name = "coverage" },
     { name = "django", specifier = "==5.2.20" },
     { name = "django-celery-beat" },
     { name = "django-celery-email" },
@@ -875,12 +880,17 @@ requires-dist = [
     { name = "rules" },
     { name = "schwifty" },
     { name = "segno", specifier = ">=1.6.6" },
-    { name = "sphinx" },
-    { name = "sphinxawesome-theme" },
     { name = "tomli" },
     { name = "uwsgi" },
     { name = "webauthn", specifier = ">=3.0.1" },
     { name = "xlsxwriter" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "coverage" }]
+docs = [
+    { name = "sphinx" },
+    { name = "sphinxawesome-theme" },
 ]
 
 [[package]]

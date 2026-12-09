@@ -126,11 +126,15 @@ jobs:
             echo "version=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build application image
+      # The suite runs in the `test` stage: the production image plus
+      # `coverage`. The image that is published is the `production` stage,
+      # built in the next step from the same layers, without it.
+      - name: Build test image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/production/Dockerfile
+          target: test
           load: true
           tags: kompass:test
           # The layer cache lives in GHCR, under the `buildcache` tag, not in
@@ -144,6 +148,25 @@ jobs:
             type=registry,ref=${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:buildcache
             type=registry,ref=ghcr.io/${{ github.repository }}:latest
           cache-to: ${{ github.ref == 'refs/heads/main' && format('type=registry,ref={0}/{1}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.REGISTRY, env.APP_IMAGE_NAME) || '' }}
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
+            KOMPASS_VERSION=${{ steps.version.outputs.version }}
+            KOMPASS_BUILD_SHA=${{ inputs.ref }}
+
+      # Every layer but the last comes from the build above, so this costs
+      # seconds. Built for every run, so a pull request learns whether the
+      # published image builds.
+      - name: Build application image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/production/Dockerfile
+          target: production
+          load: true
+          tags: kompass:production
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:buildcache
+            type=registry,ref=ghcr.io/${{ github.repository }}:latest
           build-args: |
             BUILDKIT_INLINE_CACHE=1
             KOMPASS_VERSION=${{ steps.version.outputs.version }}
@@ -191,7 +214,7 @@ jobs:
         run: |
           # Tag the built image with all required tags
           echo "${{ steps.meta-app.outputs.tags }}" | while read -r tag; do
-            docker tag kompass:test "$tag"
+            docker tag kompass:production "$tag"
             docker push "$tag"
           done
 
