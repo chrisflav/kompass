@@ -102,6 +102,14 @@ work. Numbers in parentheses are pull requests on
   requires `mailer.change_maildeliverystate`. The Kompass app shows both actions only with that
   permission. No default group holds only the view permission, but check custom groups that
   should keep these actions.
+- **Editing a transaction of a submitted statement needs the admin's permissions.**
+  `PATCH /api/finance/transactions/{id}` accepted anybody with
+  `finance.process_statementsubmitted`. Like the admin, which saves the transaction inline through
+  the statement, it now requires `finance.change_transaction` and `finance.change_global_statement`
+  (as adding and deleting transactions already did), and `edit_transactions` follows. The default
+  Finance group holds both. The review page of the Kompass app offers adding, deleting and editing
+  transactions only with these permissions and only while the statement is submitted and not yet
+  paid out.
 - **Internal services** (L12): redis and memcached are reachable only from the Kompass containers,
   on an internal network of the compose files, and redis requires a password: write access to
   memcached meant code execution in the web workers, and to redis sending mail through queued

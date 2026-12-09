@@ -683,8 +683,9 @@ def update_transaction(request, transaction_id: int, payload: TransactionInlineU
     """Edit a transaction's inline fields (amount/member/reference/ledger).
 
     Reproduces ``TransactionOnSubmittedStatementInline`` (only reachable from a
-    submitted statement): gated on ``finance.process_statementsubmitted`` and
-    only while the parent statement is submitted-and-not-confirmed. Declared on
+    submitted statement): gated like the admin saved it, on ``change_transaction``
+    and the statement's ``change_obj``, and only while the parent statement is
+    submitted-and-not-confirmed (see ``finance.api.guards.guard_edit_transaction``). Declared on
     this router (not the inlines router) so it shares the ``/transactions/{id}``
     path with the GET — a second router on the same path would 405.
     """

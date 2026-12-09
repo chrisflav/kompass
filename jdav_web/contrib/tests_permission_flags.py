@@ -114,19 +114,20 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             ),
         )
         # Processing a submitted statement without changing it: generate,
-        # bundle, reject and edit its transactions, but not add or delete them.
+        # bundle and reject, but not add, delete or edit its transactions.
         role(
             "finance_processor",
             "finance.process_statementsubmitted",
             "finance.view_global_statement",
             "finance.view_transaction",
         )
-        # Adding and deleting transactions, which needs the statement's change
-        # permission, without processing it.
+        # Adding, deleting and editing transactions, which needs the
+        # statement's change permission, without processing it.
         role(
             "transaction_clerk",
             "finance.add_transaction",
             "finance.delete_transaction",
+            "finance.change_transaction",
             "finance.change_global_statement",
             "finance.view_global_statement",
         )
