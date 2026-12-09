@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from contrib.api.flags import flags
+from contrib.api.flags import request_of
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
@@ -26,6 +27,7 @@ from ninja import Schema
 
 from .guards import bill_permissions
 from .guards import BillPermissions
+from .guards import confirm_refusal
 from .guards import statement_permissions
 from .guards import statement_row_permissions
 from .guards import StatementPermissions
@@ -245,6 +247,10 @@ class StatementOut(ModelSchema):
     total_org_fee_theoretical: float
     paid_ljp_contributions: float
     permissions: StatementPermissions
+    # Why the caller cannot confirm (``permissions.confirm`` is false), for a
+    # caller who may view the statement and process submitted statements;
+    # ``None`` otherwise. See :func:`finance.api.guards.confirm_refusal`.
+    confirm_refusal: str | None = None
 
     class Meta:
         model = Statement
@@ -291,6 +297,13 @@ class StatementOut(ModelSchema):
     @staticmethod
     def resolve_permissions(obj, context) -> StatementPermissions:
         return flags(context, statement_permissions, obj, StatementPermissions)
+
+    @staticmethod
+    def resolve_confirm_refusal(obj, context) -> str | None:
+        request = request_of(context)
+        if request is None:
+            return None
+        return confirm_refusal(request, obj)
 
 
 class StatementConfirmOut(StatementOut):
