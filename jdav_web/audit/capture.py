@@ -119,7 +119,12 @@ def _snapshot(instance, names=None):
 
 
 def on_init(sender, instance, **kwargs):
-    _snapshot(instance)
+    # Right after loading, ``__dict__`` holds the field values and ``_state``
+    # only: a copy of it (at C speed, as every loaded row pays it) is the
+    # baseline. ``changes`` looks at the tracked fields only.
+    initial = instance.__dict__.copy()
+    initial.pop("_state", None)
+    instance.__dict__["_audit_initial"] = initial
 
 
 def changes(instance, names=None):
