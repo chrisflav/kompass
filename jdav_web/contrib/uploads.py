@@ -31,6 +31,11 @@ IMAGE_FORMATS = {
     WEBP: ("WEBP", "webp"),
 }
 
+# Phones store photos as MPO: a JPEG with further images (a depth map, a
+# preview) appended. Pillow's JPEG reader opens such a file but reports it as
+# format "MPO"; it is a JPEG all the same, and stored and served as one.
+FORMAT_ALIASES = {"MPO": "JPEG"}
+
 IMAGE_TYPES = [JPEG, PNG, GIF]
 DOCUMENT_TYPES = [PDF, *IMAGE_TYPES]
 
@@ -50,7 +55,7 @@ def _image_extension(f, content_types):
     try:
         with Image.open(f, formats=list(formats)) as image:
             image.verify()
-            return formats[image.format]
+            return formats[FORMAT_ALIASES.get(image.format, image.format)]
     # Pillow raises all kinds of errors on content it cannot read; any of them
     # means the file is not an image of an accepted format.
     except Exception:

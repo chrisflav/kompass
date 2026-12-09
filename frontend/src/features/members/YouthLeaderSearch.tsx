@@ -23,7 +23,7 @@ type ContactDraftOut = components["schemas"]["YouthLeaderContactDraftOut"];
 type MemberRef = components["schemas"]["MemberRef"];
 
 /** The API's permission for the search and the contact mail. */
-export const SEARCH_PERMISSION = "members.may_see_qualities";
+const SEARCH_PERMISSION = "members.may_see_qualities";
 
 interface Filters {
   training_category: number[];

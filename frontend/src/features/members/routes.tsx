@@ -36,6 +36,8 @@ import {
   useConfirmDialog,
   useRowSelection,
   useToast,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -84,17 +86,6 @@ const fetchPermissionMembers = (memberId: number) =>
       params: { path: { member_id: memberId } },
     }),
   );
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
 
 /** Raw activity score → level 1–5, matching the admin's thresholds. */
 function activityLevel(score: number): number {

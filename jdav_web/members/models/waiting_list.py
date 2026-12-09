@@ -44,9 +44,6 @@ class MemberWaitingList(Person):
     last_reminder = models.DateTimeField(default=timezone.now, verbose_name=_("Last reminder"))
     sent_reminders = models.IntegerField(default=0, verbose_name=_("Missed reminders"))
 
-    registration_key = models.CharField(max_length=32, default="")
-    registration_expire = models.DateTimeField(default=timezone.now)
-
     class Meta(CommonModel.Meta):
         verbose_name = _("Waiter")
         verbose_name_plural = _("Waiters")
@@ -72,15 +69,6 @@ class MemberWaitingList(Person):
             return "-"
 
     latest_group_invitation.short_description = _("Latest group invitation")
-
-    @property
-    def waiting_confirmation_needed(self):
-        """Returns if person should be asked to confirm waiting status."""
-        return (
-            not self.wait_confirmation_key
-            and self.last_wait_confirmation
-            < timezone.now() - timezone.timedelta(days=settings.WAITING_CONFIRMATION_FREQUENCY)
-        )
 
     def waiting_confirmed(self):
         """Returns if the persons waiting status is considered to be confirmed."""
@@ -146,16 +134,6 @@ class MemberWaitingList(Person):
         )
         self.save()
         return self.wait_confirmation_key
-
-    def may_register(self, key):
-        try:
-            invitation = InvitationToGroup.objects.get(key=key)
-            return (
-                self.pk == invitation.waiter.pk
-                and timezone.now().date() < invitation.date + timezone.timedelta(days=30)
-            )
-        except InvitationToGroup.DoesNotExist:
-            return False
 
     def invite_to_group(self, group, text_template=None, creator=None):
         """

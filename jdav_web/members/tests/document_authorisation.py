@@ -14,6 +14,7 @@ import uuid
 from types import SimpleNamespace
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import body
 from contrib.testing import fake_renderer
 from contrib.testing import make_member_user
 from django.contrib.auth.models import User
@@ -262,7 +263,7 @@ class DocumentQueryCountTestCase(ApiTestMixin, TestCase):
         headers = self.auth()
         with CaptureQueriesContext(connection) as ctx:
             r = self.client.post(url, **headers)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         return len(ctx.captured_queries)
 
     def assertConstant(self, url):

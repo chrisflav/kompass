@@ -12,6 +12,7 @@ import uuid
 from unittest import mock
 from unittest import skipUnless
 
+from contrib.testing import body
 from contrib.testing import html_upload
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
@@ -375,7 +376,7 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         # Without this there is nothing for the member to sign and upload, so
         # the download shares the upload's key rather than needing its own.
         r = self.client.get("{}/registration-form/{}".format(BASE, "uploadkey123"))
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 
     def test_download_the_form_with_an_unknown_key(self):

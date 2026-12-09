@@ -134,7 +134,7 @@ export function useCart(): Cart {
   return cart;
 }
 
-export function CartProvider({ children }: { children: ReactNode }) {
+function CartProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const storageKey = me.data ? cartStorageKey(me.data.user_id) : null;
   const [state, setState] = useState<CartState>(() => load(storageKey));
@@ -262,7 +262,7 @@ function body(cart: Cart, note = "") {
 }
 
 /** The period of the cart, which the availability shown everywhere refers to. */
-export function PeriodPicker() {
+function PeriodPicker() {
   const cart = useCart();
   return (
     <div className="field-pair">
@@ -322,7 +322,7 @@ function groupLines(lines: CartLine[]): { title?: string; isSet?: boolean; lines
 }
 
 /** The cart panel: the period, what is in it, whether it is free, and the two ways to get it. */
-export function CartPanel() {
+function CartPanel() {
   const cart = useCart();
   const toast = useToast();
   const confirm = useConfirmDialog();
@@ -601,7 +601,7 @@ function lineName(line: CartLine): string {
 }
 
 /** Take pieces on the spot: until when, or for good. */
-export function TakeModal({
+function TakeModal({
   partIds,
   sizes = [],
   borrower,

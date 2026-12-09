@@ -15,7 +15,7 @@ gate the retired admin enforced:
   in one query (see :func:`_authorize_view_members`).
 
 The generators return ready-made :class:`~django.http.HttpResponse` objects
-(``serve_media`` / ``serve_pdf``) that already carry the correct ``Content-Type``
+(``serve_and_discard``) that already carry the correct ``Content-Type``
 and ``Content-Disposition``; django-ninja returns such a response verbatim, so
 the routes declare no ``response`` schema.
 """

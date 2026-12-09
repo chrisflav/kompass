@@ -155,6 +155,7 @@ function LedgerDetailBody({ ledger, crumbs }: { ledger: LedgerDetailOut; crumbs:
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
+  const { can } = usePermissions();
 
   const remove = useApiMutation(
     () =>
@@ -234,26 +235,30 @@ function LedgerDetailBody({ ledger, crumbs }: { ledger: LedgerDetailOut; crumbs:
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={remove.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Dieses Konto wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    remove.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("finance.delete_ledger") && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  busy={remove.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        message: "Dieses Konto wirklich löschen?",
+                        danger: true,
+                        confirmLabel: "Löschen",
+                      })
+                    )
+                      remove.mutate(undefined);
+                  }}
+                >
+                  Löschen
+                </Button>
+              )}
+              {can("finance.change_ledger") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

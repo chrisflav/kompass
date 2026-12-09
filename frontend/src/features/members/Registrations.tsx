@@ -21,22 +21,13 @@ import {
   useToast,
   type Crumb,
   type DetailRow,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 type RegistrationBrief = components["schemas"]["RegistrationBrief"];
 type MemberOut = components["schemas"]["MemberOut"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
 
 /* --- list ----------------------------------------------------------------
  * Full parity with MemberUnconfirmedAdmin: all list_display columns (name,

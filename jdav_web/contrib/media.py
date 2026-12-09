@@ -1,12 +1,10 @@
 import os
 import shutil
 import tempfile
-from wsgiref.util import FileWrapper
 
 from django import template
 from django.conf import settings
-from django.http import HttpResponse
-from django.utils.http import content_disposition_header
+from django.http import FileResponse
 
 
 def find_template(template_name):
@@ -33,17 +31,17 @@ def serve_media(filename, content_type):
     `filename` is relative to the media directory and may lie in a render
     directory (see ``new_render_dir``). Only its last component is offered to
     the browser, so the directory name never shows up in the download.
-    """
-    download_name = os.path.basename(filename)
-    with open(media_path(filename), "rb") as f:
-        response = HttpResponse(FileWrapper(f))
-        response["Content-Type"] = content_type
-        # download other files than pdf, show pdfs in the browser
-        response["Content-Disposition"] = content_disposition_header(
-            content_type != "application/pdf", download_name
-        )
 
-    return response
+    The file is streamed from its open handle rather than read into memory: a
+    proof of an excursion with its scanned bills runs to tens of megabytes.
+    """
+    return FileResponse(
+        open(media_path(filename), "rb"),  # closed with the response
+        content_type=content_type,
+        # download other files than pdf, show pdfs in the browser
+        as_attachment=content_type != "application/pdf",
+        filename=os.path.basename(filename),
+    )
 
 
 def ensure_media_dir():
@@ -78,8 +76,9 @@ def discard_render(filename):
 def serve_and_discard(filename, content_type):
     """Serve a generated file, then delete its render directory.
 
-    The response holds the file's content by the time ``serve_media`` returns,
-    so nothing is left on disk afterwards.
+    The directory goes as soon as the file is open: the response streams from
+    that handle, which keeps the content readable until it is sent and closed,
+    so nothing is left on disk even while it is being sent.
     """
     try:
         return serve_media(filename, content_type)

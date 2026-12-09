@@ -234,7 +234,7 @@ export function useOwnerGroups() {
 }
 
 /** Everyone material can be handed over to: every confirmed member, not only those one may see. */
-export function useRecipients() {
+function useRecipients() {
   return useApiQuery(["material", "recipients"], () => unwrap(client.GET("/api/material/recipients")));
 }
 

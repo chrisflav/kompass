@@ -8,7 +8,7 @@ import { useExcursions, useGroups } from "../api/queries";
 import { useMe, usePermissions } from "../api/me";
 import { useSite } from "../api/site";
 import { ContourField, KompassMark } from "../components/Contour";
-import { Badge, useDocumentTitle } from "../components/ui";
+import { Badge, useDocumentTitle, formatDate } from "../components/ui";
 import type { components } from "../api/schema";
 
 type GroupOut = components["schemas"]["GroupOut"];
@@ -17,19 +17,13 @@ type StatementBrief = components["schemas"]["StatementBrief"];
 type LinkBrief = components["schemas"]["LinkBrief"];
 
 /** The user manual's start page, built into the backend's static files. */
-export const DOCUMENTATION_PATH = "/static/docs/user_manual/getstarted.html";
+const DOCUMENTATION_PATH = "/static/docs/user_manual/getstarted.html";
 
 const today = new Date().toLocaleDateString("de-DE", {
   day: "2-digit",
   month: "long",
   year: "numeric",
 });
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("de-DE");
-}
 
 /** Section header: an eyebrow plus an optional "see all" link on the right. */
 function SectionHead({ label, to, seeAll }: { label: string; to?: string; seeAll?: string }) {

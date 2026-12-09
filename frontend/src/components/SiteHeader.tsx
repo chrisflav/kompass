@@ -102,15 +102,29 @@ const ADMIN_NAV: NavArea[] = [
   { label: "Aktivitäten", items: [
     { to: "/kompass/groups", label: "Gruppen" },
     { to: "/kompass/excursions", label: "Ausfahrten" },
-    { to: "/kompass/klettertreff", label: "Klettertreffs" },
-    { to: "/kompass/notelists", label: "Notizlisten" },
-    { to: "/kompass/categories", label: "Kategorien" },
+    // The API admits only these permissions; without them the pages are an
+    // error message.
+    {
+      to: "/kompass/klettertreff",
+      label: "Klettertreffs",
+      perms: ["members.view_klettertreff"],
+    },
+    {
+      to: "/kompass/notelists",
+      label: "Notizlisten",
+      perms: ["members.view_membernotelist", "members.change_membernotelist"],
+    },
+    {
+      to: "/kompass/categories",
+      label: "Kategorien",
+      perms: ["members.view_activitycategory", "members.view_trainingcategory"],
+    },
   ] },
   { label: "Finanzen", items: [
     { to: "/kompass/finance/statements", label: "Abrechnungen" },
     { to: "/kompass/finance/bills", label: "Belege" },
-    { to: "/kompass/finance/transactions", label: "Buchungen" },
-    { to: "/kompass/finance/ledgers", label: "Konten" },
+    { to: "/kompass/finance/transactions", label: "Buchungen", perms: ["finance.view_transaction"] },
+    { to: "/kompass/finance/ledgers", label: "Konten", perms: ["finance.view_ledger"] },
     {
       to: "/kompass/finance/roles",
       label: "Rollen",
@@ -124,7 +138,7 @@ const ADMIN_NAV: NavArea[] = [
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
-    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen" },
+    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen", perms: ["mailer.view_emailaddress"] },
     {
       to: "/kompass/mailer/delivery-states",
       label: "Zustellstatus",
@@ -139,10 +153,10 @@ const ADMIN_NAV: NavArea[] = [
   // The startpage content has its own area again (FRONTEND_ISSUES asked for
   // this; the NAVIGATION.md rework had folded it into a catch-all "Mehr").
   { label: "Website", items: [
-    { to: "/kompass/cms/posts", label: "Beiträge" },
-    { to: "/kompass/cms/sections", label: "Bereiche" },
-    { to: "/kompass/cms/faqs", label: "FAQ" },
-    { to: "/kompass/cms/links", label: "Links" },
+    { to: "/kompass/cms/posts", label: "Beiträge", perms: ["startpage.view_post"] },
+    { to: "/kompass/cms/sections", label: "Bereiche", perms: ["startpage.view_section"] },
+    { to: "/kompass/cms/faqs", label: "FAQ", perms: ["startpage.view_faq"] },
+    { to: "/kompass/cms/links", label: "Links", perms: ["startpage.view_link"] },
   ] },
   { label: "Material", items: [
     { to: "/kompass/material", label: "Materialbrowser" },
@@ -162,7 +176,7 @@ const ADMIN_NAV: NavArea[] = [
     },
   ] },
   { label: "Verwaltung", items: [
-    { to: "/kompass/events", label: "Termine" },
+    { to: "/kompass/events", label: "Termine", perms: ["ludwigsburgalpin.view_termin"] },
     // The API admits view or change, as the admin did.
     {
       to: "/kompass/users",
@@ -179,17 +193,19 @@ const ADMIN_NAV: NavArea[] = [
       label: "Registrierungspasswörter",
       perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
     },
-    { to: "/kompass/feedback", label: "Feedback" },
+    { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
   ] },
 ];
 
 /** {@link ADMIN_NAV} without the entries the user lacks the permission for. */
 function useAdminNav(): NavArea[] {
-  const { canAny } = usePermissions();
+  const { canAny, loaded } = usePermissions();
+  // An area whose every entry needs a permission the user lacks is dropped,
+  // once `/me` has answered (before that, the areas would flicker away).
   return ADMIN_NAV.map((area) => ({
     ...area,
     items: area.items.filter((i) => !i.perms || canAny(...i.perms)),
-  }));
+  })).filter((area) => !loaded || area.items.length > 0);
 }
 
 /**

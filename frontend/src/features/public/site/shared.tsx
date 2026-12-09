@@ -132,7 +132,7 @@ export function initials(person: MemberBrief): string {
  * they are decorative: the name underneath is what a screen reader reads, and
  * it is there either way.
  */
-export function PersonPortrait({ person }: { person: MemberBrief }) {
+function PersonPortrait({ person }: { person: MemberBrief }) {
   return (
     <div className="shortcut-card portrait-card">
       <span className="portrait">

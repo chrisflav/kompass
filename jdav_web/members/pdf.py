@@ -11,9 +11,9 @@ from contrib.media import find_template
 from contrib.media import media_path
 from contrib.media import new_render_dir
 from contrib.media import serve_and_discard
-from contrib.media import serve_media
 from contrib.uploads import IMAGE_FORMATS
 from contrib.uploads import IMAGE_TYPES
+from contrib.uploads import WEBP
 from django.conf import settings
 from django.db.models import prefetch_related_objects
 from django.template import engines
@@ -51,10 +51,6 @@ NO_PUBLIC_GROUPS = _(
     "No group is marked as shown on the website, so the checklist would be empty. "
     "Mark the groups it should cover as shown on the website and try again."
 )
-
-
-def serve_pdf(filename_pdf):
-    return serve_media(filename_pdf, "application/pdf")
 
 
 def render_path(name, date=None):
@@ -262,8 +258,10 @@ def render_tex(name, template_path, context, date=None, save_only=False):
 
 #: The formats Pillow may read an attached image as: the ones a bill's proof can
 #: be uploaded in. Without the list, Pillow guesses the format from the content,
-#: and would hand an EPS file (named ``.png``, say) to Ghostscript.
-ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in IMAGE_TYPES]
+#: and would hand an EPS file (named ``.png``, say) to Ghostscript. WebP is no
+#: longer accepted as a proof, but older proofs were stored as WebP; Pillow
+#: decodes it itself. A phone photo (MPO) is opened by the JPEG reader.
+ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in [*IMAGE_TYPES, WEBP]]
 
 
 def pdf_add_attachments(pdf_writer, attachments):
@@ -328,21 +326,6 @@ def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_o
 
     with open(media_path(filename_pdf), "wb") as output_stream:
         writer.write(output_stream)
-
-    if save_only:
-        return filename_pdf
-    return serve_and_discard(filename_pdf, "application/pdf")
-
-
-def merge_pdfs(name, filenames, date=None, save_only=False):
-    merger = PdfWriter()
-
-    for pdf in filenames:
-        merger.append(media_path(pdf))
-
-    filename_pdf = render_path(name, date=date) + ".pdf"
-    merger.write(media_path(filename_pdf))
-    merger.close()
 
     if save_only:
         return filename_pdf

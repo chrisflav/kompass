@@ -17,6 +17,8 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -25,6 +27,7 @@ from feedback.models import Feedback
 from logindata import two_factor
 from logindata.models import PersonalAccessToken
 from logindata.models import RegistrationPassword
+from logindata.tasks import clear_expired_sessions
 from logindata.tasks import clear_expired_tokens
 from members.models import DIVERSE
 from members.models import Member
@@ -480,5 +483,31 @@ class ScheduleClearTokensMigrationTestCase(TestCase):
         migration.create_schedule(apps, None)
         task = PeriodicTask.objects.get(name=self.NAME)
         self.assertEqual(task.task, "logindata.tasks.clear_expired_tokens")
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
+
+
+class ClearSessionsTestCase(TestCase):
+    """Expired sessions are deleted every night, like expired tokens."""
+
+    NAME = "logindata: clear expired sessions"
+
+    def test_the_task_deletes_expired_sessions_only(self):
+        expired = SessionStore()
+        expired.set_expiry(-1)
+        expired.create()
+        current = SessionStore()
+        current.create()
+        clear_expired_sessions()
+        self.assertFalse(Session.objects.filter(session_key=expired.session_key).exists())
+        self.assertTrue(Session.objects.filter(session_key=current.session_key).exists())
+
+    def test_the_migration_schedules_it(self):
+        migration = import_module("logindata.migrations.0008_schedule_clearsessions")
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
+        migration.create_schedule(apps, None)
+        task = PeriodicTask.objects.get(name=self.NAME)
+        self.assertEqual(task.task, "logindata.tasks.clear_expired_sessions")
         migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())

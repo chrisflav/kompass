@@ -22,6 +22,7 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -30,12 +31,6 @@ type WaiterOut = components["schemas"]["WaiterOut"];
 type WaiterUpdate = components["schemas"]["WaiterUpdate"];
 type GroupOut = components["schemas"]["GroupOut"];
 type EnumChoice = components["schemas"]["EnumChoice"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
 
 type InvitationStatus = components["schemas"]["InvitationBrief"]["status_code"];
 

@@ -12,17 +12,13 @@ import {
   euro,
   PageHeader,
   QueryBoundary,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 type TransactionBrief = components["schemas"]["TransactionBrief"];
 type TransactionOut = components["schemas"]["TransactionOut"];
 type StatementBrief = components["schemas"]["StatementBrief"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("de-DE");
-}
 
 /* --- list (read-only) ----------------------------------------------------
  * Full parity with the Django TransactionAdmin changelist: all list_display

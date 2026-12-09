@@ -10,13 +10,10 @@ from ..models import GEMEINSCHAFTS_TOUR
 from ..models import Group
 from ..models import LJPProposal
 from ..models import Member
-from ..models import MemberTraining
-from ..models import TrainingCategory
 from ..rules import _is_leader
 from ..rules import is_leader
 from ..rules import is_leader_of_excursion
 from ..rules import is_oneself
-from ..rules import is_own_training
 from ..rules import may_change
 from ..rules import may_delete
 from ..rules import may_view
@@ -79,19 +76,6 @@ class RulesTestCase(TestCase):
         cls.excursion.groups.add(cls.group)
         cls.excursion.save()
 
-        # Create training category and training
-        cls.training_category = TrainingCategory.objects.create(
-            name="Test Training", permission_needed=False
-        )
-
-        cls.training = MemberTraining.objects.create(
-            member=cls.member1,
-            title="Test Training",
-            category=cls.training_category,
-            participated=True,
-            passed=True,
-        )
-
         # Create LJP proposal
         cls.ljp_proposal = LJPProposal.objects.create(title="Test LJP", excursion=cls.excursion)
 
@@ -119,13 +103,6 @@ class RulesTestCase(TestCase):
         self.assertTrue(may_view(self.user1, self.member1))
         self.assertTrue(may_change(self.user1, self.member1))
         self.assertTrue(may_delete(self.user1, self.member1))
-
-    def test_is_own_training(self):
-        """Test is_own_training rule - member can access their own training."""
-        # Own training
-        self.assertTrue(is_own_training(self.user1, self.training))
-        # Other member's training
-        self.assertFalse(is_own_training(self.user2, self.training))
 
     def test_is_leader_of_excursion(self):
         """Test is_leader_of_excursion rule for LJP proposals."""

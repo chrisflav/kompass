@@ -13,7 +13,7 @@ import { PublicIndex } from "./Index";
 import { PublicPost } from "./Post";
 import { PublicSection } from "./Section";
 import { FlowShell } from "../flows/shared";
-import { PublicAktuelles, PublicBerichte } from "./SectionPosts";
+import { POSTS_PAGE_SIZE, PublicAktuelles, PublicBerichte } from "./SectionPosts";
 import { excerpt, formatDate, initials, Prose, PostTeaser } from "./shared";
 
 const POST = {
@@ -535,6 +535,7 @@ describe("section listings", () => {
         HttpResponse.json({
           section: { title: "Neues aus der Jugend", website_text: "Einleitung *hier*." },
           posts: [POST],
+          total: 1,
         }),
       ),
     );
@@ -550,12 +551,69 @@ describe("section listings", () => {
   it("falls back to the built-in title when the section has none", async () => {
     server.use(
       http.get(api("/api/startpage/public/berichte"), () =>
-        HttpResponse.json({ section: { title: "", website_text: null }, posts: [] }),
+        HttpResponse.json({ section: { title: "", website_text: null }, posts: [], total: 0 }),
       ),
     );
     renderWithApp(<PublicBerichte />, anon);
     expect(await screen.findByRole("heading", { name: "Berichte" })).toBeInTheDocument();
     expect(screen.getByText("Keine Beiträge vorhanden.")).toBeInTheDocument();
+  });
+});
+
+describe("section listing pages", () => {
+  // The first page is full and two older posts follow on the second.
+  const posts = (offset: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...POST,
+      id: offset + i + 1,
+      urlname: `beitrag-${offset + i + 1}`,
+      title: `Beitrag ${offset + i + 1}`,
+    }));
+  const serve = (older: () => Response) => {
+    const asked: string[] = [];
+    server.use(
+      http.get(api("/api/startpage/public/aktuelles"), ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        asked.push(`${query.get("limit")}+${query.get("offset")}`);
+        if (query.get("offset") !== "0") return older();
+        return HttpResponse.json({
+          section: { title: "Aktuelles", website_text: null },
+          posts: posts(0, POSTS_PAGE_SIZE),
+          total: POSTS_PAGE_SIZE + 2,
+        });
+      }),
+    );
+    return asked;
+  };
+
+  it("loads the older posts below the newest on request", async () => {
+    const asked = serve(() =>
+      HttpResponse.json({
+        section: { title: "Aktuelles", website_text: null },
+        posts: posts(POSTS_PAGE_SIZE, 2),
+        total: POSTS_PAGE_SIZE + 2,
+      }),
+    );
+    const { user } = renderWithApp(<PublicAktuelles />, anon);
+
+    expect(await screen.findByText(`Beitrag ${POSTS_PAGE_SIZE}`)).toBeInTheDocument();
+    expect(screen.queryByText(`Beitrag ${POSTS_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ältere Beiträge" }));
+    expect(await screen.findByText(`Beitrag ${POSTS_PAGE_SIZE + 2}`)).toBeInTheDocument();
+    expect(screen.getByText("Beitrag 1")).toBeInTheDocument();
+    // Everything is shown, so there is nothing older to offer.
+    expect(screen.queryByRole("button", { name: "Ältere Beiträge" })).not.toBeInTheDocument();
+    expect(asked).toEqual([`${POSTS_PAGE_SIZE}+0`, `${POSTS_PAGE_SIZE}+${POSTS_PAGE_SIZE}`]);
+  });
+
+  it("says so when the older posts cannot be loaded", async () => {
+    serve(() => HttpResponse.json({ detail: "Kaputt." }, { status: 500 }));
+    const { user } = renderWithApp(<PublicAktuelles />, anon);
+
+    await user.click(await screen.findByRole("button", { name: "Ältere Beiträge" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("Beitrag 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ältere Beiträge" })).not.toBeInTheDocument();
   });
 });
 

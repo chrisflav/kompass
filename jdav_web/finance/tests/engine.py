@@ -80,6 +80,7 @@ from finance.rules_api import Transfer
 from finance.rulesets.heidelberg import cents
 from finance.rulesets.heidelberg import HeidelbergRules
 from finance.rulesets.heidelberg import ruleset as reference
+from finance.testing import org_fee_payant
 from finance.tests.harness import guard_lifted
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -1286,7 +1287,7 @@ class ContextTestCase(TestCase):
         payload = self.statement.transfer_payload()
         self.assertEqual(payload[-1]["source"], {"kind": "participants", "member": None})
         self.assertEqual(payload[-1]["destination"], {"kind": "section", "member": None})
-        self.assertIsNone(self.statement.org_fee_payant)
+        self.assertIsNone(org_fee_payant(self.statement))
 
     def test_the_reference_ruleset_asks_for_the_approver_permission(self):
         result = evaluate_statement(self.statement)

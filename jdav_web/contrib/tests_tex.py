@@ -170,12 +170,8 @@ class TexModelFieldsTestCase(TestCase):
             end=timezone.now() - timezone.timedelta(days=1),
         )
         excursion.activity.add(activity)
-        on_list = NewMemberOnList.objects.create(
-            member=self.member, memberlist=excursion, comments="{1}"
-        )
+        NewMemberOnList.objects.create(member=self.member, memberlist=excursion, comments="{1}")
         expected = r"\textit{Klettern\_\{x\}:} 3"
-        self.assertEqual(on_list.qualities_tex, expected)
-        self.assertIsInstance(on_list.qualities_tex, TexSafe)
         people, _skills = excursion.skill_summary
         self.assertEqual(people[0]["qualities"], expected)
         self.assertIsInstance(people[0]["qualities"], TexSafe)

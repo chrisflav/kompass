@@ -30,7 +30,6 @@ DIGITAL_MAIL = get_var("section", "digital_mail", default="bar@example.org")
 
 # LJP
 
-V32_HEAD_ORGANISATION = get_var("LJP", "v32_head_organisation", default="not configured")
 LJP_CONTRIBUTION_PER_DAY = get_var("LJP", "contribution_per_day", default=25)
 LJP_TAX = get_var("LJP", "tax", default=0)
 
@@ -132,6 +131,9 @@ STARTPAGE_REDIRECT_URL = get_var("startpage", "redirect_url", default="")
 ROOT_SECTION = get_var("startpage", "root_section", default="about")
 RECENT_SECTION = get_var("startpage", "recent_section", default="recent")
 REPORTS_SECTION = get_var("startpage", "reports_section", default="reports")
+# How long the public website's API answers are kept (and may be kept by
+# browsers and proxies), in seconds. 0 turns the cache off.
+PUBLIC_API_CACHE_SECONDS = int(get_var("startpage", "public_cache_seconds", default=60))
 
 # sidebar
 

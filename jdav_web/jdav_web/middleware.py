@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
 from django.utils import translation
+from startpage import public_cache
 
 
 class ForceLangMiddleware:
@@ -52,6 +53,10 @@ class ApiNoCacheMiddleware:
     different user would leak data. Setting ``_cache_update_cache`` to ``False``
     tells ``UpdateCacheMiddleware`` not to store the response, and the explicit
     ``Cache-Control`` header keeps intermediaries from caching it either.
+
+    The public website's routes are the exception (``startpage.public_cache``):
+    they answer everyone alike, so a successful one may be kept for as long as
+    ``PublicApiCacheMiddleware`` keeps it.
     """
 
     def __init__(self, get_response):
@@ -61,7 +66,33 @@ class ApiNoCacheMiddleware:
         response = self.get_response(request)
         if request.path.startswith("/api/"):
             request._cache_update_cache = False
-            response["Cache-Control"] = "private, no-store"
+            if public_cache.cacheable(request) and response.status_code == 200:
+                seconds = settings.PUBLIC_API_CACHE_SECONDS
+                response["Cache-Control"] = f"public, max-age={seconds}"
+            else:
+                response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class PublicApiCacheMiddleware:
+    """Answer the public website's routes from ``startpage.public_cache``.
+
+    Last in the chain, right before the view, so every other middleware still
+    runs on a cached answer: what depends on the request (CORS, the session,
+    security headers) is added to it afresh, and only the view's own response
+    is kept.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not public_cache.cacheable(request):
+            return self.get_response(request)
+        response = public_cache.get(request)
+        if response is None:
+            response = self.get_response(request)
+            public_cache.store(request, response)
         return response
 
 

@@ -30,6 +30,7 @@ from equipment.models import SetEntry
 from equipment.models import Size
 from equipment.models import Tag
 from equipment.services import Line
+from equipment.testing import is_open
 from equipment.testing import MaterialFixture
 from members.models import Group
 
@@ -942,10 +943,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertEqual(
             self.post("alice", "/parts/transfer", {**body, "due": days(9)}).status_code, 422
         )
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         # The desk may end a loan by handing a piece over for good.
         self.assertEqual(self.post("dirk", "/parts/transfer", body).status_code, 200)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertFalse(Loan.objects.filter(pk__gt=loan.pk).exists())
 
     def test_a_lent_piece_passed_on_stays_on_loan(self):
@@ -957,7 +958,7 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
             r.json()["warnings"],
             [site_text("%(part)s stays on loan until %(due)s.", part=self.slings[0], due=day(3))],
         )
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertEqual([loan["due"] for loan in self.get("carol", "/loans").json()], [days(3)])
         # Passed on with a date, the loan runs until then.
         r = self.post(
@@ -974,10 +975,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         # Bob leads the group that owns it, but Alice has it on loan.
         r = self.post("bob", "/parts/transfer", body)
         self.assertEqual(r.status_code, 403)
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         # The material team may take it back.
         self.assertEqual(self.post("ida", "/parts/transfer", body).status_code, 200)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
 
     def test_returning_needs_a_place(self):
         services.lend(self.carol, [self.crampons[0]], self.carol, due=day(1))

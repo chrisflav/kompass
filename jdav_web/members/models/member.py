@@ -307,9 +307,7 @@ class Member(Person):
             and self.unsubscribe_key == key
             and timezone.now() < self.unsubscribe_expire
         ):
-            for member in Member.objects.filter(email=self.email):
-                member.gets_newsletter = False
-                member.save()
+            Member.objects.filter(email=self.email).update(gets_newsletter=False)
             # The key is used up: the link must not work a second time.
             self.unsubscribe_key, self.unsubscribe_expire = "", timezone.now()
             self.save(update_fields=["unsubscribe_key", "unsubscribe_expire"])
@@ -547,7 +545,8 @@ class Member(Person):
         """A ``Q`` on ``Member`` matching the members ``self`` may ``action``.
 
         ``action`` is ``"list"`` or ``"view"``. The same members
-        :meth:`may_list` / :meth:`may_view` accept: ``self``, the members and
+        :meth:`may_view` accepts (for ``"list"``, read the ``list_*``
+        permissions instead of the ``view_*`` ones): ``self``, the members and
         the members of groups named in ``self.permissions``, and those named in
         the permissions of a group ``self`` belongs to. Each source is a
         subquery, so filtering costs one query whatever the number of groups.
@@ -558,7 +557,7 @@ class Member(Person):
         group: it asks for the given member's own groups, confirmed or not.
         ``unconfirmed`` follows it there as well, so that filtering
         ``Member._base_manager`` with it accepts exactly the members
-        :meth:`may_view` (or :meth:`may_list`) does.
+        :meth:`may_view` does.
         """
         able = "{}able_by".format(action)
         by_group = "group_members_{}able_by".format(action)
@@ -635,27 +634,6 @@ class Member(Person):
         # return waiters that have a pending, expired or rejected group invitation for a group
         # led by the member; once each, however many such invitations they have
         return queryset.filter(invitationtogroup__group__leiters=self).distinct()
-
-    def may_list(self, other):
-        if self.pk == other.pk:
-            return True
-
-        if hasattr(self, "permissions"):
-            if other in self.permissions.list_members.all():
-                return True
-
-            if any([gr in other.group.all() for gr in self.permissions.list_groups.all()]):
-                return True
-
-        for group in self.group.all():
-            if hasattr(group, "permissions"):
-                if other in group.permissions.list_members.all():
-                    return True
-
-                if any([gr in other.group.all() for gr in group.permissions.list_groups.all()]):
-                    return True
-
-        return False
 
     def may_view(self, other):
         if self.pk == other.pk:

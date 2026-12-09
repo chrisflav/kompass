@@ -486,10 +486,6 @@ class Reservation(models.Model):
     def __str__(self):
         return "{} {}–{}".format(self.borrower, self.start, self.end)
 
-    @property
-    def is_blocking(self):
-        return self.status in self.BLOCKING
-
     class Meta:
         verbose_name = _("reservation")
         verbose_name_plural = _("reservations")
@@ -580,13 +576,6 @@ class Loan(models.Model):
 
     def __str__(self):
         return "{} {}".format(self.borrower_name, timezone.localdate(self.out_at))
-
-    @property
-    def is_open(self):
-        return (
-            self.lines.filter(returned_at__isnull=True).exists()
-            or self.lent_sizes.filter(returned_at__isnull=True).exists()
-        )
 
     class Meta:
         verbose_name = _("loan")

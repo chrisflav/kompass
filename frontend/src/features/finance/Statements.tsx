@@ -21,6 +21,7 @@ import {
   useToast,
   type Crumb,
   euro,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -32,11 +33,6 @@ type MemberRef = components["schemas"]["MemberRef"];
 function StatusBadge({ statement }: { statement: { confirmed: boolean; submitted: boolean; status_display: string } }) {
   const tone = statement.confirmed ? "success" : statement.submitted ? "info" : "warning";
   return <Badge tone={tone}>{statement.status_display}</Badge>;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("de-DE");
 }
 
 /* --- list ---------------------------------------------------------------- */
@@ -330,8 +326,9 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   // Submitting is the ending of the submission flow, not a loose button here —
   // a statement is handed in from the screen that shows what is being handed in.
-  // unconfirm only while confirmed
-  if (confirmed) {
+  // unconfirm only while confirmed, and only for those who manage confirmed
+  // statements (the API refuses everybody else)
+  if (confirmed && can("finance.may_manage_confirmed_statements")) {
     actions.push({
       label: "Bestätigung aufheben",
       variant: "ghost",
@@ -379,7 +376,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   return (
     <>
-      {confirmed && (
+      {confirmed && can("finance.may_manage_confirmed_statements") && (
         <DownloadButton
           path={`/api/finance/documents/statements/${statement.id}/summary`}
           filename={`Abrechnung_${statement.id}_Zusammenfassung.pdf`}

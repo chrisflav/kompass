@@ -54,7 +54,7 @@ function kindFromParam(value: string | null): CategoryKind {
 }
 
 /** The list URL for a kind — also where a detail page's breadcrumb returns to. */
-export function categoriesPath(kind: CategoryKind): string {
+function categoriesPath(kind: CategoryKind): string {
   return kind === DEFAULT_KIND ? "/kompass/categories" : `/kompass/categories?type=${kind}`;
 }
 
@@ -272,6 +272,7 @@ function ActivityCategoryDetailBody({
   // Attach recovered model help_text to each row by its backend field name.
   const withHints = useRowHints();
   const confirm = useConfirmDialog();
+  const { can } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -386,26 +387,30 @@ function ActivityCategoryDetailBody({
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={remove.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Diese Aktivitätskategorie wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    remove.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.delete_activitycategory") && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  busy={remove.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        message: "Diese Aktivitätskategorie wirklich löschen?",
+                        danger: true,
+                        confirmLabel: "Löschen",
+                      })
+                    )
+                      remove.mutate(undefined);
+                  }}
+                >
+                  Löschen
+                </Button>
+              )}
+              {can("members.change_activitycategory") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -537,6 +542,7 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
+  const { can } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -639,26 +645,30 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={remove.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Diese Ausbildungskategorie wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    remove.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.delete_trainingcategory") && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  busy={remove.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        message: "Diese Ausbildungskategorie wirklich löschen?",
+                        danger: true,
+                        confirmLabel: "Löschen",
+                      })
+                    )
+                      remove.mutate(undefined);
+                  }}
+                >
+                  Löschen
+                </Button>
+              )}
+              {can("members.change_trainingcategory") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
