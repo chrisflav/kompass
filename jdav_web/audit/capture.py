@@ -360,6 +360,8 @@ def on_task_end(task_id, **kwargs):
     manager = _task_scopes.pop(task_id, None)
     if manager is not None:
         manager.__exit__(None, None, None)
+    # A worker child ends with ``os._exit``, which runs no exit hooks.
+    context.reads.flush()
 
 
 def on_login(sender, request, user, **kwargs):

@@ -56,4 +56,5 @@ if [ "${#uris[@]}" -gt 0 ]; then
         || echo 'Registering the frontend OAuth2 application failed' >&2
 fi
 
-uwsgi --ini docker/production/kompass.uwsgi.ini
+# exec: uwsgi is PID 1 then, and gets docker stop's SIGTERM (die-on-term).
+exec uwsgi --ini docker/production/kompass.uwsgi.ini

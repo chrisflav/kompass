@@ -1048,11 +1048,16 @@ class MediaAccessTestCase(TestCase):
             with self.subTest(path=path):
                 self.assertServed(path, self.owner_user)
                 self.assertServed(path, self.admin)
-        # Every file served is in the audit trail, with the object it belongs to.
-        served = AuditEntry.objects.filter(action="media", data__file="registration_forms/olga.pdf")
-        self.assertEqual(
-            [(e.model, e.object_id) for e in served], [("members.member", str(self.owner.pk))] * 2
+        # Every file served is in the audit trail, as the object it belongs to:
+        # not its path, which can hold a name ("olga"), not even in the endpoint.
+        served = list(AuditEntry.objects.filter(action="media"))
+        self.assertEqual(len(served), 10)
+        self.assertIn(
+            ("members.member", str(self.owner.pk)), {(e.model, e.object_id) for e in served}
         )
+        for entry in served:
+            self.assertEqual(entry.data, {})
+            self.assertNotIn("olga", entry.path)
 
     def test_other_staff_get_not_found(self):
         for path in self._owned_files():

@@ -325,12 +325,16 @@ work. Numbers in parentheses are pull requests on
   the development docs.
 - **Reads are in the audit trail too.** Every API read records who saw which object, a list the
   ids it returned (member ids for participant, attendee and youth-leader lists; its count above
-  `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET
-  or made by POST), and serving a protected uploaded file the object it belongs to. A refused
+  `[audit] max_list_ids`), a document or export download the kind of document (not the file name,
+  whether fetched with GET or made by POST), and serving a protected uploaded file the object it
+  belongs to (not the file's path). Lists record the names of their filters, not the values. A refused
   request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
   confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
-  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`), so an API
-  read costs no database write of its own.
+  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`, also written by a timer, at the end of
+  a Celery task and when a worker stops), so an API read costs no database write of its own.
+  **Operators:** uwsgi now runs with `die-on-term` (and `enable-threads` on the main site) and is
+  started with `exec`, so `docker stop` stops it gracefully; a `SIGKILL` loses the reads a worker
+  still buffers.
 
 ### Fixes
 
