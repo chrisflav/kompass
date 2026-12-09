@@ -47,8 +47,9 @@ HAS_PDFLATEX = shutil.which("pdflatex") is not None
 
 
 class PublicEchoApiTestCase(TestCase):
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="Echo",
             lastname="Test",
             email=settings.TEST_MAIL,
@@ -58,7 +59,7 @@ class PublicEchoApiTestCase(TestCase):
             echo_expire=timezone.now() + datetime.timedelta(days=5),
             confirmed=True,
         )
-        self.password = self.member.echo_password
+        cls.password = cls.member.echo_password
 
     def test_verify_valid_key(self):
         r = self.client.get("{}/echo/{}".format(BASE, self.member.echo_key))
@@ -203,11 +204,10 @@ class PublicEchoApiTestCase(TestCase):
 
 
 class PublicRegisterApiTestCase(TestCase):
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        self.reg_password = RegistrationPassword.objects.create(
-            group=self.group, password="letmein"
-        )
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.reg_password = RegistrationPassword.objects.create(group=cls.group, password="letmein")
 
     def register_payload(self, **overrides):
         payload = {
@@ -254,17 +254,18 @@ class PublicRegisterApiTestCase(TestCase):
 
 
 class PublicInvitedRegistrationApiTestCase(TestCase):
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Invited",
             lastname="Waiter",
             email=settings.TEST_MAIL,
             gender=DIVERSE,
             birth_date=datetime.date(2010, 5, 5),
         )
-        self.invitation = InvitationToGroup.objects.create(
-            waiter=self.waiter, group=self.group, key="invkey123"
+        cls.invitation = InvitationToGroup.objects.create(
+            waiter=cls.waiter, group=cls.group, key="invkey123"
         )
 
     def test_prefill_valid_key(self):
@@ -352,8 +353,9 @@ class PublicInvitedRegistrationApiTestCase(TestCase):
 
 
 class PublicUploadRegistrationFormApiTestCase(TestCase):
-    def setUp(self):
-        self.member = Member.all_objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.all_objects.create(
             prename="Upload",
             lastname="Test",
             email=settings.TEST_MAIL,
@@ -469,8 +471,9 @@ class PublicWaitingListApiTestCase(TestCase):
 
 
 class PublicConfirmWaitingApiTestCase(TestCase):
-    def setUp(self):
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Confirm",
             lastname="Waiter",
             email=settings.TEST_MAIL,
@@ -511,8 +514,9 @@ class PublicConfirmWaitingApiTestCase(TestCase):
 
 
 class PublicLeaveWaitinglistApiTestCase(TestCase):
-    def setUp(self):
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Leave",
             lastname="Waiter",
             email=settings.TEST_MAIL,
@@ -540,13 +544,14 @@ class PublicLeaveWaitinglistApiTestCase(TestCase):
 
 
 class PublicRejectInvitationApiTestCase(TestCase):
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Reject", lastname="Waiter", email=settings.TEST_MAIL, gender=DIVERSE
         )
-        self.invitation = InvitationToGroup.objects.create(
-            waiter=self.waiter, group=self.group, key="rejkey123"
+        cls.invitation = InvitationToGroup.objects.create(
+            waiter=cls.waiter, group=cls.group, key="rejkey123"
         )
 
     def test_verify_valid_key(self):
@@ -620,13 +625,14 @@ class PublicRejectInvitationApiTestCase(TestCase):
 
 
 class PublicConfirmInvitationApiTestCase(TestCase):
-    def setUp(self):
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Confirm", lastname="Waiter", email=settings.TEST_MAIL, gender=DIVERSE
         )
-        self.invitation = InvitationToGroup.objects.create(
-            waiter=self.waiter, group=self.group, key="confkey123"
+        cls.invitation = InvitationToGroup.objects.create(
+            waiter=cls.waiter, group=cls.group, key="confkey123"
         )
 
     def test_verify_valid_key(self):
@@ -718,8 +724,9 @@ class PublicConfirmInvitationApiTestCase(TestCase):
 
 
 class PublicConfirmMailApiTestCase(TestCase):
-    def setUp(self):
-        self.member = Member.all_objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.all_objects.create(
             prename="Mailer",
             lastname="Test",
             email=settings.TEST_MAIL,

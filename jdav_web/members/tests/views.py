@@ -152,11 +152,12 @@ class ConfirmInvitationViewTestCase(TestCase):
 class InvitationMailLinksTestCase(TestCase):
     """The links in the invitation mail lead to the flows that answer it."""
 
-    def setUp(self):
-        self.group = Group.objects.create(name="Test Group")
-        self.group.contact_email = EmailAddress.objects.create(name="testmail")
-        self.group.save()
-        self.waiter = MemberWaitingList.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Test Group")
+        cls.group.contact_email = EmailAddress.objects.create(name="testmail")
+        cls.group.save()
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Waiter",
             lastname="User",
             birth_date=timezone.now().date(),

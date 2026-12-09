@@ -7,8 +7,8 @@ gates (authorized write, unauthorized 403, validation 422).
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -57,42 +57,28 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class ExcursionInlineApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.leader_user, self.leader = make_member_user("leader")
-        self.other_user, self.other = make_member_user("other")
-        self.participant = Member.objects.create(
+class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.leader_user, cls.leader = make_member_user("leader")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.participant = Member.objects.create(
             prename="Pat",
             lastname="Participant",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=DIVERSE,
         )
-        self.excursion = Freizeit.objects.create(
+        cls.excursion = Freizeit.objects.create(
             name="Zugspitze",
             tour_type=GEMEINSCHAFTS_TOUR,
             kilometers_traveled=10,
             difficulty=1,
         )
         # The leader leads the excursion (is_leader -> change_obj_freizeit).
-        self.excursion.jugendleiter.add(self.leader)
-        self.notelist = MemberNoteList.objects.create(title="Notes")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.excursion.jugendleiter.add(cls.leader)
+        cls.notelist = MemberNoteList.objects.create(title="Notes")
 
     # --- excursion participants -------------------------------------------
 

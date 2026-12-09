@@ -37,8 +37,8 @@ forwarding targets): ``ForwardingTargetsTestCase``
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -58,8 +58,6 @@ from members.models import PermissionMember
 
 from .account_takeover import DOMAIN
 from .account_takeover import linked_member
-from .api import AccessToken
-from .api import Application
 from .api import grant
 from .api import make_member_user
 from .utils import create_custom_user
@@ -67,24 +65,10 @@ from .utils import create_custom_user
 NOT_SELECTABLE = "You may not select these members: %(ids)s"
 
 
-class ParityApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="parity-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+class ParityApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
 
     def get(self, path, user):
         return self.client.get(path, **self.auth(user))
@@ -110,18 +94,19 @@ def kid(prename, group):
 class MemberViewScopeTestCase(ParityApiTestCase):
     """Listing a member is not viewing it: the admin's changelist rows without a link."""
 
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # The admin tests' users: the default permission groups, as in production.
-        self.standard = create_custom_user("standard", ["Standard"], "Paul", "Wulter")
-        self.warden = create_custom_user("warden", ["Standard", "Material"], "Loro", "Lutte")
+        cls.standard = create_custom_user("standard", ["Standard"], "Paul", "Wulter")
+        cls.warden = create_custom_user("warden", ["Standard", "Material"], "Loro", "Lutte")
         cool = Group.objects.create(name="cool kids")
         great = Group.objects.create(name="super kids")
         mega = Group.objects.create(name="mega kids")
-        self.cool_kid = kid("Fritz", cool)
-        self.super_kid = kid("Lise", great)
-        self.mega_kid = kid("Peter", mega)
-        scope = PermissionMember.objects.create(member=self.standard.member)
+        cls.cool_kid = kid("Fritz", cool)
+        cls.super_kid = kid("Lise", great)
+        cls.mega_kid = kid("Peter", mega)
+        scope = PermissionMember.objects.create(member=cls.standard.member)
         scope.view_groups.add(cool)
         scope.list_groups.add(great, cool)
 
@@ -178,18 +163,19 @@ class MemberViewScopeTestCase(ParityApiTestCase):
 
 
 class WaiterTestCase(ParityApiTestCase):
-    def setUp(self):
-        super().setUp()
-        self.standard = create_custom_user("standard", ["Standard"], "Paul", "Wulter")
-        self.manager, _member = make_member_user("wlmanager")
-        self.manager = grant(
-            self.manager,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.standard = create_custom_user("standard", ["Standard"], "Paul", "Wulter")
+        cls.manager, _member = make_member_user("wlmanager")
+        cls.manager = grant(
+            cls.manager,
             "list_global_memberwaitinglist",
             "view_global_memberwaitinglist",
             "change_global_memberwaitinglist",
         )
         today = timezone.now().date()
-        self.waiter = MemberWaitingList.objects.create(
+        cls.waiter = MemberWaitingList.objects.create(
             prename="Warte",
             lastname="Person",
             gender=DIVERSE,
@@ -274,19 +260,20 @@ class WaiterTestCase(ParityApiTestCase):
 class ForwardingTargetsTestCase(ParityApiTestCase):
     """An alias forwards only to members its editor may list, as in the admin's form."""
 
-    def setUp(self):
-        super().setUp()
-        self.editor, editor_member = make_member_user("editor")
-        self.editor.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.editor, editor_member = make_member_user("editor")
+        cls.editor.user_permissions.add(
             *Permission.objects.filter(
                 content_type__app_label="mailer",
                 codename__in=("view_emailaddress", "add_emailaddress", "change_emailaddress"),
             )
         )
-        self.editor = User.objects.get(pk=self.editor.pk)
+        cls.editor = User.objects.get(pk=cls.editor.pk)
         listed = Group.objects.create(name="Gemsen")
-        self.listed = kid("Gerda", listed)
-        self.hidden = kid("Hans", Group.objects.create(name="Steinboecke"))
+        cls.listed = kid("Gerda", listed)
+        cls.hidden = kid("Hans", Group.objects.create(name="Steinboecke"))
         scope = PermissionMember.objects.create(member=editor_member)
         scope.list_groups.add(listed)
 
@@ -345,19 +332,20 @@ class ForwardingTargetsTestCase(ParityApiTestCase):
 
 @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[DOMAIN])
 class RegistrationAccountTestCase(ParityApiTestCase):
-    def setUp(self):
-        super().setUp()
-        self.actor, _member = make_member_user("verwalter")
-        self.actor = grant(
-            self.actor,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.actor, _member = make_member_user("verwalter")
+        cls.actor = grant(
+            cls.actor,
             "change_global_member",
             "view_global_member",
             "may_set_auth_user",
             "may_manage_all_registrations",
         )
-        self.superuser = User.objects.create_superuser("root", password="secret")
-        self.chef, self.chef_member = linked_member("chef", is_superuser=True)
-        self.target = Member.objects.create(
+        cls.superuser = User.objects.create_superuser("root", password="secret")
+        cls.chef, cls.chef_member = linked_member("chef", is_superuser=True)
+        cls.target = Member.objects.create(
             prename="Ohne", lastname="Konto", gender=DIVERSE, email="ohne@{}".format(DOMAIN)
         )
 

@@ -13,6 +13,7 @@ import itertools
 import uuid
 from types import SimpleNamespace
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import fake_renderer
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -75,11 +76,12 @@ def new_check(user, members):
 class ListAuthorisationParityTestCase(TestCase):
     """``_authorize_view_members`` against the per-member loop, user by user."""
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         mine, theirs, staff, other_staff = (
             Group.objects.create(name=name) for name in ("Mine", "Theirs", "Staff", "Staff 2")
         )
-        self.members = [
+        cls.members = [
             a_member("Confirmed", groups=[mine]),
             a_member("Unconfirmed", confirmed=False, groups=[mine]),
             a_member("Elsewhere", groups=[theirs]),
@@ -88,55 +90,55 @@ class ListAuthorisationParityTestCase(TestCase):
             a_member("Unnamed", confirmed=False),
             a_member("Nobody"),
         ]
-        confirmed, unconfirmed, elsewhere, pending, named, unnamed, _ = self.members
+        confirmed, unconfirmed, elsewhere, pending, named, unnamed, _ = cls.members
 
         def member_user(name, groups=()):
             user, member = make_member_user(name)
             member.group.set(groups)
             return User.objects.get(pk=user.pk), member
 
-        self.users = {}
-        self.users["global"] = grant(make_member_user("global")[0], "view_global_member")
-        self.users["superuser"] = User.objects.create_superuser("root", password="secret")
-        self.users["no member"] = User.objects.create_user("bare", password="secret")
-        self.users["plain"], _ = member_user("plain")
+        cls.users = {}
+        cls.users["global"] = grant(make_member_user("global")[0], "view_global_member")
+        cls.users["superuser"] = User.objects.create_superuser("root", password="secret")
+        cls.users["no member"] = User.objects.create_user("bare", password="secret")
+        cls.users["plain"], _ = member_user("plain")
 
         user, member = member_user("names")
         permissions = PermissionMember.objects.create(member=member)
         permissions.view_members.set([named, unnamed])
-        self.users["names members"] = user
+        cls.users["names members"] = user
 
         user, member = member_user("groups")
         permissions = PermissionMember.objects.create(member=member)
         permissions.view_groups.set([mine])
-        self.users["names a group"] = user
+        cls.users["names a group"] = user
 
         user, member = member_user("lists", groups=[mine])
         permissions = PermissionMember.objects.create(member=member)
-        permissions.list_members.set(self.members)
+        permissions.list_members.set(cls.members)
         permissions.list_groups.set([mine, theirs])
         permissions.change_groups.set([theirs])
-        self.users["may list and change, not view"] = user
+        cls.users["may list and change, not view"] = user
 
         PermissionGroup.objects.create(group=staff).view_members.set([named, unnamed, elsewhere])
-        self.users["group names members"], _ = member_user("staff", groups=[staff])
+        cls.users["group names members"], _ = member_user("staff", groups=[staff])
 
         PermissionGroup.objects.create(group=other_staff).view_groups.set([theirs])
-        self.users["group names a group"], _ = member_user("staff2", groups=[other_staff])
+        cls.users["group names a group"], _ = member_user("staff2", groups=[other_staff])
 
         user, member = member_user("both", groups=[staff])
         PermissionMember.objects.create(member=member).view_groups.set([mine])
-        self.users["both"] = user
+        cls.users["both"] = user
 
         inactive, _ = member_user("inactive", groups=[other_staff])
         inactive.is_active = False
         inactive.save()
-        self.users["inactive"] = inactive
+        cls.users["inactive"] = inactive
 
         # A member on the list themselves, which is always viewable.
         user, member = member_user("self")
-        self.users["on the list"] = user
-        self.members.append(member)
+        cls.users["on the list"] = user
+        cls.members.append(member)
 
     def test_the_answer_is_the_loops_for_every_user_and_selection(self):
         selections = [
@@ -198,24 +200,20 @@ class SkillsTestCase(TestCase):
         self.assertEqual(bulk[members[3].pk], {"Klettern": 0, "Wandern": 0, "Ski": 0})
 
 
-class DocumentQueryCountTestCase(TestCase):
+class DocumentQueryCountTestCase(ApiTestMixin, TestCase):
     """The list documents cost the same however many members are on the list.
 
     For a user who may view the members through a group's permissions, which
     is what made each of them cost some twenty queries.
     """
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.group = Group.objects.create(name="Gruppe")
-        self.user, self.leader = make_member_user("leader")
-        PermissionMember.objects.create(member=self.leader).view_groups.set([self.group])
-        self.excursion = Freizeit.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.group = Group.objects.create(name="Gruppe")
+        cls.user, cls.leader = make_member_user("leader")
+        PermissionMember.objects.create(member=cls.leader).view_groups.set([cls.group])
+        cls.excursion = Freizeit.objects.create(
             name="Seminar",
             place="Alpen",
             tour_type=GEMEINSCHAFTS_TOUR,
@@ -224,23 +222,23 @@ class DocumentQueryCountTestCase(TestCase):
             date=timezone.now(),
             end=timezone.now() + datetime.timedelta(days=2),
         )
-        self.excursion.activity.add(
+        cls.excursion.activity.add(
             ActivityCategory.objects.create(name="Klettern", ljp_category="Klettern")
         )
-        self.excursion.jugendleiter.add(self.leader)
+        cls.excursion.jugendleiter.add(cls.leader)
         LJPProposal.objects.create(
-            excursion=self.excursion,
+            excursion=cls.excursion,
             title="Kletterkurs",
             category=LJPProposal.LJP_EDUCATIONAL,
             goal=LJPProposal.LJP_PARTICIPATION,
         )
         statement = Statement.objects.create(
-            short_description="Abrechnung", excursion=self.excursion, created_by=self.leader
+            short_description="Abrechnung", excursion=cls.excursion, created_by=cls.leader
         )
         Bill.objects.create(statement=statement, short_description="Hütte", amount=10)
-        self.notelist = MemberNoteList.objects.create(title="Liste")
-        self.lists = [self.excursion, self.notelist]
-        self.count = 0
+        cls.notelist = MemberNoteList.objects.create(title="Liste")
+        cls.lists = [cls.excursion, cls.notelist]
+        cls.count = 0
 
     def add_members(self, n):
         for memberlist in self.lists:

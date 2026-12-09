@@ -1,9 +1,10 @@
 """Tests for the youth leader search by qualification (GitHub issue #105)."""
 
 import datetime
-import uuid
 from unittest import mock
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -18,7 +19,6 @@ from members.models import MemberTraining
 from members.models import TrainingCategory
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
 from .api import make_member_user
 
@@ -32,40 +32,35 @@ def contact_url(member):
     return "/api/members/youth-leaders/{}/contact".format(member.pk)
 
 
-class YouthLeaderSearchTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="youth-leader-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        searcher_user, self.searcher = make_member_user("searcher")
-        self.searcher_user = grant(searcher_user, "may_see_qualities")
-        self.plain_user, _ = make_member_user("plain")
+class YouthLeaderSearchTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        searcher_user, cls.searcher = make_member_user("searcher")
+        cls.searcher_user = grant(searcher_user, "may_see_qualities")
+        cls.plain_user, _ = make_member_user("plain")
 
-        self.basic = TrainingCategory.objects.create(
-            name="Grundausbildung", permission_needed=False
-        )
-        self.module = TrainingCategory.objects.create(name="Aufbaumodul", permission_needed=False)
-        self.climbing = ActivityCategory.objects.create(
+        cls.basic = TrainingCategory.objects.create(name="Grundausbildung", permission_needed=False)
+        cls.module = TrainingCategory.objects.create(name="Aufbaumodul", permission_needed=False)
+        cls.climbing = ActivityCategory.objects.create(
             name="Klettern", ljp_category="Klettern", description=""
         )
-        self.hiking = ActivityCategory.objects.create(
+        cls.hiking = ActivityCategory.objects.create(
             name="Wandern", ljp_category="Wandern", description=""
         )
 
-        self.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
-        self.greta = self._member("Greta", "Berg", leads=True)
-        self._training(self.greta, self.basic, [self.climbing], passed=True)
-        self.hans = self._member("Hans", "Alpin", leads=True)
-        self._training(self.hans, self.module, [self.hiking], passed=True)
+        cls.group = Group.objects.create(name="Gipfelstuermer", year_from=2010, year_to=2015)
+        cls.greta = cls._member("Greta", "Berg", leads=True)
+        cls._training(cls.greta, cls.basic, [cls.climbing], passed=True)
+        cls.hans = cls._member("Hans", "Alpin", leads=True)
+        cls._training(cls.hans, cls.module, [cls.hiking], passed=True)
         # Attended, but not passed: does not count.
-        self._training(self.hans, self.basic, [self.climbing], passed=False)
+        cls._training(cls.hans, cls.basic, [cls.climbing], passed=False)
         # Qualified, but leads no group.
-        self.nora = self._member("Nora", "Ohnegruppe", leads=False)
-        self._training(self.nora, self.basic, [self.climbing], passed=True)
+        cls.nora = cls._member("Nora", "Ohnegruppe", leads=False)
+        cls._training(cls.nora, cls.basic, [cls.climbing], passed=True)
 
+    @hybridmethod
     def _member(self, prename, lastname, leads):
         member = Member.objects.create(
             prename=prename,
@@ -78,6 +73,7 @@ class YouthLeaderSearchTestCase(TestCase):
             self.group.leiters.add(member)
         return member
 
+    @hybridmethod
     def _training(self, member, category, activities, passed):
         training = MemberTraining.objects.create(
             member=member,
@@ -88,16 +84,6 @@ class YouthLeaderSearchTestCase(TestCase):
         )
         training.activity.set(activities)
         return training
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def search(self, **params):
         r = self.client.get(SEARCH, params, **self.auth(self.searcher_user))

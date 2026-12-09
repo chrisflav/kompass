@@ -46,7 +46,8 @@ def cells(filename):
 
 
 class SpreadsheetFormulaTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         ensure_media_dir()
 
     def assertText(self, cells, coordinate, value):

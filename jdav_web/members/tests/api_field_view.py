@@ -10,6 +10,7 @@ with their values for one who has it.
 import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.utils import timezone
@@ -19,7 +20,6 @@ from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 
 from .api import AccessToken
-from .api import Application
 from .api import grant
 from .api import make_member_user
 
@@ -38,26 +38,22 @@ EXCURSION_FIELDS = ("approved", "approval_comments")
 GATES = [codename.split(".")[1] for codename in MEMBER_FIELDS] + ["view_approval_excursion"]
 
 
-class FieldViewFixture:
+class FieldViewFixture(ApiTestMixin):
     """A viewer, and a member and an excursion with every gated field set."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="field-view-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # The viewer may see every member and excursion; only the field
         # permissions vary between the tests.
-        self.viewer_user, self.viewer = make_member_user("viewer")
-        grant(self.viewer_user, "view_global_member", "view_global_freizeit")
-        self.subject_user, self.subject = make_member_user("subject")
-        self.subject.good_conduct_certificate_presented_date = timezone.now().date()
-        self.subject.has_key = True
-        self.subject.has_free_ticket_gym = True
-        self.subject.save()
-        self.excursion = Freizeit.objects.create(
+        cls.viewer_user, cls.viewer = make_member_user("viewer")
+        grant(cls.viewer_user, "view_global_member", "view_global_freizeit")
+        cls.subject_user, cls.subject = make_member_user("subject")
+        cls.subject.good_conduct_certificate_presented_date = timezone.now().date()
+        cls.subject.has_key = True
+        cls.subject.has_free_ticket_gym = True
+        cls.subject.save()
+        cls.excursion = Freizeit.objects.create(
             name="Zugspitze",
             tour_type=GEMEINSCHAFTS_TOUR,
             kilometers_traveled=10,

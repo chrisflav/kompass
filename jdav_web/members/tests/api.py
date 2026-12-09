@@ -6,15 +6,14 @@ object/row-level permission model, mirroring the guarantees of
 """
 
 import base64
-import datetime
 import hashlib
 import secrets
 import time
-import uuid
 from urllib.parse import parse_qs
 from urllib.parse import urlencode
 from urllib.parse import urlparse
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -63,36 +62,20 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class MembersApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Provide a short secret; the default 128-char one exceeds bcrypt's
-            # 72-byte limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+class MembersApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_member",
             "view_global_member",
             "view_group",
         )
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- list scoping -----------------------------------------------------
 

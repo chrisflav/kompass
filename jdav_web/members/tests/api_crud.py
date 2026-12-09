@@ -16,6 +16,7 @@ import datetime
 import uuid
 from types import SimpleNamespace
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -40,40 +41,25 @@ from members.models import TrainingCategory
 from members.tests.utils import INTERNAL_EMAIL
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
 from .api import make_member_user
 
 AccessToken = get_access_token_model()
 
 
-class MembersCrudApiTestCase(TestCase):
+class MembersCrudApiTestCase(ApiTestMixin, TestCase):
     """One authenticated caller, granted exactly the permission under test."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="crud-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.user, self.member = make_member_user("crudadmin")
-        self.plain_user, self.plain = make_member_user("crudplain")
-        self.group = Group.objects.create(name="Steinboecke", year_from=2010, year_to=2015)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user, cls.member = make_member_user("crudadmin")
+        cls.plain_user, cls.plain = make_member_user("crudplain")
+        cls.group = Group.objects.create(name="Steinboecke", year_from=2010, year_to=2015)
         # Leaders must be youth leaders (see ``api_validation``).
         youth_leaders = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
-        self.member.group.add(youth_leaders)
-        self.plain.group.add(youth_leaders)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.member.group.add(youth_leaders)
+        cls.plain.group.add(youth_leaders)
 
     def as_admin(self, *codenames):
         return self.auth(grant(self.user, *codenames))

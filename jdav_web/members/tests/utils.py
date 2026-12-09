@@ -79,71 +79,66 @@ class BasicMemberTestCase(TestCase):
     It creates a few groups and members with different attributes.
     """
 
-    def setUp(self):
-        # The members migrations create the youth leader group.
-        self.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
-        self.jl.year_from = self.jl.year_to = 0
-        self.jl.save()
-        self.alp = Group.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        cls.jl.year_from = cls.jl.year_to = 0
+        cls.jl.save()
+        cls.alp = Group.objects.create(
             name="Alpenfuechse", year_from=1900, year_to=2000, show_website=True
         )
-        self.spiel = Group.objects.create(name="Spielkinder")
-
-        self.fritz = Member.objects.create(
+        cls.spiel = Group.objects.create(name="Spielkinder")
+        cls.fritz = Member.objects.create(
             prename="Fritz",
             lastname="Wulter",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=DIVERSE,
         )
-        self.fritz.group.add(self.jl)
-        self.fritz.group.add(self.alp)
-        self.fritz.save()
-
+        cls.fritz.group.add(cls.jl)
+        cls.fritz.group.add(cls.alp)
+        cls.fritz.save()
         em = EmailAddress.objects.create(name="foobar")
-        self.alp.contact_email = em
-        self.alp.save()
-
-        self.peter = Member.objects.create(
+        cls.alp.contact_email = em
+        cls.alp.save()
+        cls.peter = Member.objects.create(
             prename="Peter",
             lastname="Wulter",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
         )
-        self.peter.group.add(self.jl)
-        self.peter.group.add(self.alp)
-        self.peter.save()
-
-        self.lara = Member.objects.create(
+        cls.peter.group.add(cls.jl)
+        cls.peter.group.add(cls.alp)
+        cls.peter.save()
+        cls.lara = Member.objects.create(
             prename="Lara",
             lastname="Wallis",
             birth_date=timezone.now().date(),
             email=INTERNAL_EMAIL,
             gender=DIVERSE,
         )
-        self.lara.group.add(self.alp)
-        self.lara.save()
-        self.fridolin = Member.objects.create(
+        cls.lara.group.add(cls.alp)
+        cls.lara.save()
+        cls.fridolin = Member.objects.create(
             prename="Fridolin",
             lastname="Spargel",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
         )
-        self.fridolin.group.add(self.alp)
-        self.fridolin.group.add(self.spiel)
-        self.fridolin.save()
-
-        self.lise = Member.objects.create(
+        cls.fridolin.group.add(cls.alp)
+        cls.fridolin.group.add(cls.spiel)
+        cls.fridolin.save()
+        cls.lise = Member.objects.create(
             prename="Lise",
             lastname="Lotte",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=FEMALE,
         )
-        self.alp.leiters.add(self.lise)
-        self.alp.save()
+        cls.alp.leiters.add(cls.lise)
+        cls.alp.save()
 
 
 def add_memberonlist_by_age(excursion, n_yl, n_correct_age, n_too_old):
