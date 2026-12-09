@@ -512,11 +512,6 @@ a.btn {
   max-width: 360px;
 }
 
-.list-filter {
-  width: auto;
-  min-width: 150px;
-}
-
 /* A list that only loads a recent window says so, with a way to load the rest. */
 .list-window {
   display: flex;
@@ -4055,12 +4050,6 @@ a.tab {
   gap: 1rem;
 }
 
-.qty-add {
-  display: inline-flex;
-  gap: 0.35rem;
-}
-
-.qty-add input,
 .cart-qty {
   width: 4rem;
   font-family: var(--font-mono);

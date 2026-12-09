@@ -637,6 +637,12 @@ export function formatDate(value: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
 }
 
+/** A yes/no badge for a boolean, or "—" when it is unknown. */
+export function boolBadge(value: boolean | null | undefined) {
+  if (value === null || value === undefined) return "—";
+  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
+}
+
 /* --- document title ------------------------------------------------------ */
 
 /** Sets the browser tab title to `<title> · Kompass` (or just `Kompass`) for as

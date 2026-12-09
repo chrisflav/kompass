@@ -20,6 +20,7 @@ import {
   useConfirmDialog,
   useRowSelection,
   useToast,
+  formatDate,
 } from "../../components/ui";
 import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
@@ -41,12 +42,6 @@ type KlettertreffOverviewRow = components["schemas"]["KlettertreffOverviewRow"];
 type KlettertreffCreate = components["schemas"]["KlettertreffCreate"];
 type KlettertreffUpdate = components["schemas"]["KlettertreffUpdate"];
 type KlettertreffAttendeeCreate = components["schemas"]["KlettertreffAttendeeCreate"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

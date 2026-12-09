@@ -27,6 +27,7 @@ import {
   useConfirmDialog,
   useToast,
   euro,
+  formatDate,
 } from "../../components/ui";
 import {
   ChoiceSelect,
@@ -55,12 +56,6 @@ type LJPProposalCreate = components["schemas"]["LJPProposalCreate"];
 type LJPProposalUpdate = components["schemas"]["LJPProposalUpdate"];
 type LJPInterventionOut = components["schemas"]["LJPInterventionOut"];
 type FinanceOverviewOut = components["schemas"]["FinanceOverviewOut"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
 
 function approvedBadge(approved: boolean | null | undefined) {
   if (approved === true) return <Badge tone="success">Genehmigt</Badge>;

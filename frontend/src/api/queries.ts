@@ -38,7 +38,7 @@ export const queryKeys = {
  * so refetching them on each navigation only repeats the same answer. Changes
  * made by someone else show up after this long (or on reload).
  */
-export const REFERENCE_STALE_TIME = 5 * 60_000;
+const REFERENCE_STALE_TIME = 5 * 60_000;
 
 type ListOptions<T> = Omit<UseQueryOptions<T, Error>, "queryKey" | "queryFn">;
 
