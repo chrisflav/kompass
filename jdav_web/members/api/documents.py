@@ -384,9 +384,14 @@ def ad_hoc_crisis_intervention_list(request, payload: AdHocCrisisListIn):
 
     Mirrors ``MemberAdmin.create_crisis_intervention_list_view``: the members are
     selected explicitly (``member_ids``) and the remaining activity details come
-    from the request body. Every selected member is authorized with
-    ``view_obj_member`` because the list exposes their (emergency) data.
+    from the request body. The admin offered it, among the actions creating
+    something from a selection, to whoever may create an excursion
+    (``add_global_freizeit``, the guard of the ``create_excursion``
+    capability), so that is required first. Every selected member is then
+    authorized with ``view_obj_member`` because the list exposes their
+    (emergency) data.
     """
+    authorize(request, "members.add_global_freizeit")
     members = list(Member.objects.filter(pk__in=payload.member_ids))
     if not members:
         raise ValidationError(_("Invalid member selection."))

@@ -1,4 +1,5 @@
-import type { UseQueryOptions } from "@tanstack/react-query";
+import { keepPreviousData, type UseQueryOptions } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { useApiQuery } from "./hooks";
 import { client, unwrap } from "./http";
@@ -17,6 +18,7 @@ export const queryKeys = {
   members: () => ["members"],
   youthLeaders: () => ["members", "youth-leaders"],
   member: (id: number) => ["members", id],
+  memberRefs: (forList: MemberRefsFor, q: string) => ["members", "refs", forList, q],
   memberEmergencyContacts: (id: number) => ["members", id, "emergency-contacts"],
   memberDocuments: (id: number) => ["members", id, "documents"],
   memberPermissions: (id: number) => ["members", id, "permission-members"],
@@ -91,4 +93,34 @@ export function useTrainingCategories(options?: ListOptions<TrainingCategories>)
 /** Every managed email address (`GET /api/mailer/email-addresses`). */
 export function useEmailAddresses(options?: ListOptions<EmailAddresses>) {
   return useReferenceList(queryKeys.emailAddresses(), fetchEmailAddresses, options);
+}
+
+/**
+ * The list a member search runs for: an excursion's or a note list's
+ * participants, or (empty) those of a new excursion. The API gates the search
+ * on changing that list, or on creating an excursion.
+ */
+export type MemberRefsFor = { excursion_id: number } | { notelist_id: number } | Record<string, never>;
+
+/** How long typing must pause before the member search asks the server. */
+const MEMBER_SEARCH_DELAY = 200;
+
+/**
+ * Confirmed members with every word of `q` in their name (`GET
+ * /api/members/refs`): names only, and only the first few. The participant
+ * pickers offer every member this way, as the admin's participant inline did,
+ * not only those the user may list. While a new search loads, the last
+ * answer stays.
+ */
+export function useMemberRefs(q: string, forList: MemberRefsFor, options?: { enabled?: boolean }) {
+  const [query, setQuery] = useState(q.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(q.trim()), MEMBER_SEARCH_DELAY);
+    return () => clearTimeout(timer);
+  }, [q]);
+  return useApiQuery(
+    queryKeys.memberRefs(forList, query),
+    () => unwrap(client.GET("/api/members/refs", { params: { query: { q: query, ...forList } } })),
+    { placeholderData: keepPreviousData, staleTime: REFERENCE_STALE_TIME, ...options },
+  );
 }

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
+from finance.tests.upgrade import says
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -243,12 +244,24 @@ class SelectionApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(self.on_list(Freizeit.objects.get(pk=r.json()["id"])), set())
 
-    def test_create_excursion_with_a_member_outside_the_scope_creates_nothing(self):
+    def test_create_excursion_with_a_member_outside_the_scope(self):
+        # The admin's participant inline offered every confirmed member, not
+        # only those the editor may list.
+        user = self.leader_with("members.add_global_freizeit")
+        r = self.create_excursion(user, [self.anna, self.zoe])
+        self.assertEqual(r.status_code, 201, r.content)
+        excursion = Freizeit.objects.get(pk=r.json()["id"])
+        self.assertEqual(self.on_list(excursion), {self.anna.pk, self.zoe.pk})
+
+    def test_create_excursion_with_an_unconfirmed_member_creates_nothing(self):
+        self.zoe.confirmed = False
+        self.zoe.save()
         user = self.leader_with("members.add_global_freizeit")
         before = Freizeit.objects.count()
         r = self.create_excursion(user, [self.anna, self.zoe])
         self.assertEqual(r.status_code, 422, r.content)
-        self.assertIn(str(self.zoe.pk), r.json()["errors"]["participant_ids"][0])
+        (message,) = r.json()["errors"]["participant_ids"]
+        self.assertTrue(says(message, "Unknown members: %(ids)s", ids=self.zoe.pk), message)
         self.assertEqual(Freizeit.objects.count(), before)
 
     def test_create_excursion_with_participants_needs_the_create_permission(self):
