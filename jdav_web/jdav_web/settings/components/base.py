@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     "test_data.apps.TestDataConfig",
     "logindata.apps.LoginDataConfig",
     "contrib.apps.ContribConfig",
+    "audit.apps.AuditConfig",
     "startpage.apps.StartpageConfig",
     "material.apps.MaterialConfig",
     "equipment.apps.EquipmentConfig",
@@ -124,6 +125,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.cache.UpdateCacheMiddleware",
+    # Outermost but for the cache: writes the request's audit trail last.
+    "audit.middleware.AuditMiddleware",
     "jdav_web.middleware.ForceLangMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Before CsrfViewMiddleware, which is what reads the resulting scheme.

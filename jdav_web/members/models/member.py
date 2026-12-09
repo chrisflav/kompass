@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 from datetime import timedelta
 
+import audit
 import rules
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -284,6 +285,7 @@ class Member(Person):
             return False
         self.confirmed = True
         self.save()
+        audit.event("member.confirmed", obj=self)
         return True
 
     def force_confirm(self):
@@ -295,11 +297,13 @@ class Member(Person):
         self.confirmed_alternative_mail = True
         self.confirmed = True
         self.save()
+        audit.event("member.confirmed", obj=self, forced=True)
         return True
 
     def unconfirm(self):
         self.confirmed = False
         self.save()
+        audit.event("member.unconfirmed", obj=self)
 
     def unsubscribe(self, key):
         if (
@@ -311,6 +315,7 @@ class Member(Person):
             # The key is used up: the link must not work a second time.
             self.unsubscribe_key, self.unsubscribe_expire = "", timezone.now()
             self.save(update_fields=["unsubscribe_key", "unsubscribe_expire"])
+            audit.event("member.unsubscribed", obj=self)
             return True
         return False
 
@@ -329,6 +334,7 @@ class Member(Person):
             echo_password_failures=F("echo_password_failures") + 1
         )
         self.refresh_from_db(fields=["echo_password_failures"])
+        audit.event("member.echo_failed", obj=self, transactional=False, reason="wrong_password")
 
     @property
     def echo_password(self):
@@ -411,6 +417,9 @@ class Member(Person):
             self.notify_jugendleiters_about_confirmed_mail()
         if waiter:
             waiter.delete()
+        audit.event(
+            "member.registration_submitted", obj=self, group=group.pk, from_waiter=bool(waiter)
+        )
         return self.request_mail_confirmation(rerequest=False)
 
     def registration_form_uploaded(self):
@@ -788,6 +797,7 @@ class Member(Person):
             return False
         self._issue_login_key(self.INVITE_KEY_VALIDITY, issuer)
         self._send_login_link(_("Set login data for Kompass"), settings.INVITE_AS_USER_TEXT)
+        audit.event("member.account_invited", obj=self)
         return True
 
     def request_password_reset(self, issuer):
@@ -798,6 +808,7 @@ class Member(Person):
             return False
         self._issue_login_key(self.RESET_KEY_VALIDITY, issuer)
         self._send_login_link(_("Reset your Kompass password"), settings.PASSWORD_RESET_TEXT)
+        audit.event("member.password_reset_requested", obj=self)
         return True
 
     def led_groups(self):
@@ -825,6 +836,7 @@ class Member(Person):
         if self.waitinglist_application_date:
             waiter.application_date = self.waitinglist_application_date
         waiter.save()
+        audit.event("member.demoted_to_waiter", obj=self, waiter=waiter.pk)
         self.delete()
 
     def request_echo(self):
@@ -832,3 +844,4 @@ class Member(Person):
             _("Echo required"),
             settings.ECHO_TEXT.format(name=self.prename, link=get_echo_link(self)),
         )
+        audit.event("member.echo_requested", obj=self)

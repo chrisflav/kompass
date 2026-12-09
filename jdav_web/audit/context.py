@@ -1,0 +1,192 @@
+"""Collecting audit entries and writing them, one bulk insert per scope.
+
+A *scope* is one request, one Celery task run or one management command run.
+Entries are collected in memory while it runs and written with a single bulk
+insert when it ends (``Scope.close``), so a request pays one ``INSERT`` for its
+whole trail, however many rows it touched. A long run (a command creating
+thousands of rows) writes every :data:`FLUSH_SIZE` entries.
+
+Writes are recorded with ``transactional=True``: the entry is only collected
+once the transaction it happened in commits (``transaction.on_commit``), so a
+write that was rolled back leaves no entry. Reads and events are collected at
+once, as the attempt is worth keeping even if the request failed later.
+
+Outside any scope (a shell, a test calling code directly), an entry is written
+on its own right away.
+"""
+
+import contextlib
+import logging
+import uuid
+from contextvars import ContextVar
+
+from django.contrib.auth import get_user_model
+from django.db import DatabaseError
+from django.db import transaction
+from django.utils import timezone
+from django.utils.functional import empty
+from django.utils.functional import SimpleLazyObject
+
+logger = logging.getLogger(__name__)
+
+#: Entries collected before a long-running scope writes what it has.
+FLUSH_SIZE = 1000
+
+_scope = ContextVar("audit_scope", default=None)
+_suspended = ContextVar("audit_suspended", default=False)
+
+
+def suspended():
+    """Whether capturing is switched off (while migrating, see ``capture``)."""
+    return _suspended.get()
+
+
+@contextlib.contextmanager
+def suspend():
+    """Record nothing inside the block."""
+    token = _suspended.set(True)
+    try:
+        yield
+    finally:
+        _suspended.reset(token)
+
+
+def write(entries):
+    """Insert ``entries`` in one query. A failure is logged, never raised:
+    the trail must not take the request down with it."""
+    from .models import AuditEntry
+
+    try:
+        AuditEntry.objects.bulk_create(entries)
+    except DatabaseError:
+        logger.exception("Could not write %d audit entries.", len(entries))
+
+
+def _resolved_user(request):
+    """The request's user if it is known already, without loading the session.
+
+    ``AuthenticationMiddleware`` sets a lazy ``request.user``; evaluating it
+    costs a session query that the request may never have made. A user that
+    has not been looked at by the time the request ends counts as unknown.
+    """
+    user = request.__dict__.get("user")
+    if isinstance(user, SimpleLazyObject):
+        user = user._wrapped
+        if user is empty:
+            return None
+    if user is None or not user.is_authenticated:
+        return None
+    return user
+
+
+def client_of(request, user):
+    """How ``request`` was authenticated: its token, or the session."""
+    personal = getattr(request, "personal_token", None)
+    if personal is not None:
+        return f"token:{personal.pk}"
+    access_token = getattr(request, "access_token", None)
+    if access_token is not None:
+        application = access_token.application
+        return f"oauth:{application.client_id}"[:100] if application else "oauth"
+    return "session" if user is not None else ""
+
+
+def set_actor(entry, actor):
+    """Attribute ``entry`` to ``actor``: a user, or a label such as ``system``."""
+    if isinstance(actor, get_user_model()):
+        entry.actor_id = actor.pk
+        entry.actor_label = actor.get_username()[:150]
+    else:
+        entry.actor_label = str(actor)[:150]
+
+
+class Scope:
+    """The entries of one request, task run or command run."""
+
+    def __init__(self, request=None, actor=None):
+        self.request = request
+        self.actor = actor
+        self.request_id = uuid.uuid4().hex
+        self.entries = []
+        self.closed = False
+        self.ip = None
+        self.user_agent = ""
+        self.path = ""
+        if request is not None:
+            from contrib.ratelimit import client_ip
+
+            self.ip = client_ip(request) or None
+            self.user_agent = request.META.get("HTTP_USER_AGENT", "")[:255]
+            self.path = f"{request.method} {request.path}"[:255]
+
+    def add(self, entry):
+        if self.closed:
+            # Committed after its scope ended (an outer transaction).
+            self._complete([entry])
+            write([entry])
+            return
+        self.entries.append(entry)
+        if len(self.entries) >= FLUSH_SIZE:
+            self.flush()
+
+    def flush(self):
+        entries, self.entries = self.entries, []
+        if entries:
+            self._complete(entries)
+            write(entries)
+
+    def close(self):
+        self.flush()
+        self.closed = True
+
+    def _complete(self, entries):
+        """Fill in what the scope knows: who, from where, which request."""
+        actor = self.actor
+        client = ""
+        if self.request is not None:
+            actor = _resolved_user(self.request)
+            client = client_of(self.request, actor)
+        for entry in entries:
+            if not entry.actor_label and actor is not None:
+                set_actor(entry, actor)
+            entry.client = entry.client or client
+            entry.ip = entry.ip or self.ip
+            entry.user_agent = self.user_agent
+            entry.request_id = self.request_id
+            entry.path = entry.path or self.path
+
+
+def current():
+    """The scope entries are collected in, or ``None``."""
+    return _scope.get()
+
+
+@contextlib.contextmanager
+def scope(request=None, actor=None):
+    """Collect the entries recorded inside the block and write them at its end."""
+    new = Scope(request=request, actor=actor)
+    token = _scope.set(new)
+    try:
+        yield new
+    finally:
+        _scope.reset(token)
+        new.close()
+
+
+def _collect(scope, entry):
+    if scope is None:
+        write([entry])
+    else:
+        scope.add(entry)
+
+
+def add(entry, transactional=False):
+    """Collect ``entry``; with ``transactional``, only once its transaction commits."""
+    if suspended():
+        return
+    entry.timestamp = timezone.now()
+    target = current()
+    if transactional:
+        transaction.on_commit(lambda: _collect(target, entry))
+    else:
+        _collect(target, entry)

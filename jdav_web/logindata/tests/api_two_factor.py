@@ -4,6 +4,7 @@ import datetime
 import uuid
 
 import pyotp
+from audit.testing import AuditTestMixin
 from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -55,7 +56,7 @@ def add_member(user):
 
 
 @local_login
-class ApiTestCase(TestCase):
+class ApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.user = User.objects.create_user("zweifach", password=PASSWORD, is_staff=True)
@@ -336,8 +337,11 @@ class TwoFactorApiTestCase(ApiTestCase):
         key = add_key(self.user)
         two_factor.generate_recovery_codes(self.user)
         device = self.user.totp_devices.get()
-        r = self.call("post", "/totp/{}/remove".format(device.pk))
+        with self.recorded() as entries:
+            r = self.call("post", "/totp/{}/remove".format(device.pk))
         self.assertEqual(r.status_code, 204)
+        removed = self.assertEvent(entries, "auth.two_factor_removed", self.user)
+        self.assertEqual(removed.data, {"kind": "totp", "factor": device.name})
         self.assertEqual(self.user.recovery_codes.count(), 10)
         # The user hears of it, in case it was not them.
         self.assertEqual(len(mail.outbox), 1)
@@ -597,9 +601,12 @@ class ResetTwoFactorTestCase(ApiTestCase):
     def test_a_user_manager_resets_the_factors(self):
         add_member(self.user)
         two_factor.set_default(self.user, "totp")
-        with self.assertLogs("logindata.api.admin_router", "WARNING"):
+        with self.assertLogs("logindata.api.admin_router", "WARNING"), self.recorded() as entries:
             r = self.reset(self.user, self.admin)
         self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            self.assertEvent(entries, "auth.two_factor_reset", self.user).actor_id, self.admin.pk
+        )
         self.assertFalse(r.json()["two_factor_enabled"])
         self.assertFalse(two_factor.enabled_for(self.user))
         self.assertFalse(self.user.recovery_codes.exists())

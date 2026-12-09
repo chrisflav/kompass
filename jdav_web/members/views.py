@@ -1,3 +1,4 @@
+import audit
 from contrib.api.throttling import PASSWORD_THROTTLE
 from contrib.api.throttling import PUBLIC_FORM_THROTTLE
 from contrib.api.throttling import throttle_posts
@@ -243,9 +244,11 @@ def echo(request):
         return render_echo_failed(request, _("invalid"))
     # check if echo key is not expired
     if not member.may_echo(key):
+        audit.event("member.echo_failed", obj=member, transactional=False, reason="expired")
         return render_echo_failed(request, _("expired"))
     # the password is easy to guess, so the key is locked after too many wrong ones
     if member.echo_locked:
+        audit.event("member.echo_failed", obj=member, transactional=False, reason="locked")
         return render_echo_failed(request, ECHO_LOCKED_REASON)
     # check password
     if password != member.echo_password:
@@ -267,6 +270,7 @@ def echo(request):
             # member.echo_key, member.echo_expire = "", timezone.now()
             member.echoed = True
             member.save()
+            audit.event("member.echo_answered", obj=member)
             if not member.registration_form:
                 # If the member does not have a registration form, forward them to the upload page.
                 member.request_registration_form()
@@ -538,6 +542,7 @@ def register_waiting_list(request):
             new_waiter = form.save()
             new_waiter.save()
             new_waiter.request_mail_confirmation()
+            audit.event("waiter.registered", obj=new_waiter)
             return render_register_waiting_list_success(request, new_waiter.prename)
         except ValueError:
             # when input is invalid

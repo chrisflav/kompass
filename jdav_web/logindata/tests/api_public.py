@@ -6,6 +6,7 @@ member's login credentials from an emailed invite link (new account + reset).
 
 from datetime import timedelta
 
+from audit.testing import AuditTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
@@ -17,7 +18,7 @@ from members.models import DIVERSE
 from members.models import Member
 
 
-class LogindataPublicApiTestCase(TestCase):
+class LogindataPublicApiTestCase(AuditTestMixin, TestCase):
     REGISTER = "/api/logindata/register"
 
     @classmethod
@@ -192,12 +193,15 @@ class LogindataPublicApiTestCase(TestCase):
     # --- set password: reset mode ----------------------------------------
 
     def test_reset_password_success(self):
-        r = self._post(
-            key=self.reset_member.invite_as_user_key,
-            registration_password="invite-secret",
-            new_password1="Res3tPass!x",
-            new_password2="Res3tPass!x",
-        )
+        with self.recorded() as entries:
+            r = self._post(
+                key=self.reset_member.invite_as_user_key,
+                registration_password="invite-secret",
+                new_password1="Res3tPass!x",
+                new_password2="Res3tPass!x",
+            )
+        entry = self.assertEvent(entries, "auth.password_reset_done", self.reset_user)
+        self.assertEqual(entry.actor_id, self.reset_user.pk)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["is_reset_mode"])
         self.reset_user.refresh_from_db()

@@ -3,6 +3,7 @@
 import datetime
 import uuid
 
+from audit.testing import AuditTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -22,7 +23,7 @@ def bearer(token):
     return {"HTTP_AUTHORIZATION": "Bearer {}".format(token)}
 
 
-class PersonalAccessTokenApiTestCase(TestCase):
+class PersonalAccessTokenApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner = User.objects.create_user("owner", password="secret", is_staff=True)
@@ -152,8 +153,18 @@ class PersonalAccessTokenApiTestCase(TestCase):
         self.assertEqual(self.client.get("/api/feedback", **bearer(token)).status_code, 401)
 
     def test_revoking_a_token_ends_it_at_once(self):
-        created = self.create().json()
-        r = self.client.delete("{}/{}".format(TOKENS, created["id"]), **self.session(self.owner))
+        with self.recorded() as entries:
+            created = self.create().json()
+            r = self.client.delete(
+                "{}/{}".format(TOKENS, created["id"]), **self.session(self.owner)
+            )
+        made = self.assertEvent(entries, "auth.token_created")
+        self.assertEqual(made.object_id, str(created["id"]))
+        self.assertEqual(made.actor_id, self.owner.pk)
+        self.assertTrue(made.client.startswith("oauth:"))
+        self.assertEqual(
+            self.assertEvent(entries, "auth.token_revoked").object_id, str(created["id"])
+        )
         self.assertEqual(r.status_code, 204)
         self.assertFalse(PersonalAccessToken.objects.exists())
         self.assertFalse(AccessToken.objects.filter(token=created["token"]).exists())

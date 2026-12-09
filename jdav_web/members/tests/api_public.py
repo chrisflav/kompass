@@ -12,6 +12,7 @@ import uuid
 from unittest import mock
 from unittest import skipUnless
 
+from audit.testing import AuditTestMixin
 from contrib.testing import body
 from contrib.testing import html_upload
 from contrib.testing import PDF_BYTES
@@ -47,7 +48,7 @@ CONTACTS = [{"prename": "Anna", "lastname": "Contact", "phone_number": "+49 1", 
 HAS_PDFLATEX = shutil.which("pdflatex") is not None
 
 
-class PublicEchoApiTestCase(TestCase):
+class PublicEchoApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.member = Member.objects.create(
@@ -181,12 +182,17 @@ class PublicEchoApiTestCase(TestCase):
         # caller is not pointed at the upload flow.
         self.member.registration_form = pdf_upload("anmeldung.pdf")
         self.member.save()
-        r = json_post(
-            self.client,
-            "{}/echo/{}".format(BASE, self.member.echo_key),
-            self._submit_payload(),
-        )
+        with self.recorded() as entries:
+            r = json_post(
+                self.client,
+                "{}/echo/{}".format(BASE, self.member.echo_key),
+                self._submit_payload(),
+            )
         self.assertEqual(r.status_code, 200, r.content)
+        entry = self.assertEvent(entries, "member.echo_answered", self.member)
+        # Anonymous, from the link in the mail.
+        self.assertEqual((entry.actor_label, entry.client), ("", ""))
+        self.assertIn("changes", self.assertWrite(entries, self.member).data)
         self.assertFalse(r.json()["needs_registration_form_upload"])
 
     def test_submit_invalid_key(self):
@@ -204,7 +210,7 @@ class PublicEchoApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class PublicRegisterApiTestCase(TestCase):
+class PublicRegisterApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
@@ -236,9 +242,12 @@ class PublicRegisterApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422)
 
     def test_submit_creates_member(self):
-        r = json_post(self.client, "{}/register".format(BASE), self.register_payload())
+        with self.recorded() as entries:
+            r = json_post(self.client, "{}/register".format(BASE), self.register_payload())
         self.assertEqual(r.status_code, 200, r.content)
         member = Member.all_objects.get(prename="New", lastname="Member")
+        entry = self.assertEvent(entries, "member.registration_submitted", member)
+        self.assertEqual(entry.data, {"group": self.group.pk, "from_waiter": False})
         self.assertFalse(member.confirmed)
         self.assertIn(self.group, member.group.all())
         self.assertEqual(member.emergencycontact_set.count(), 1)
@@ -451,24 +460,24 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class PublicWaitingListApiTestCase(TestCase):
+class PublicWaitingListApiTestCase(AuditTestMixin, TestCase):
     def test_register_creates_waiter(self):
-        r = json_post(
-            self.client,
-            "{}/waiting-list".format(BASE),
-            {
-                "prename": "Wait",
-                "lastname": "Applicant",
-                "gender": DIVERSE,
-                "email": settings.TEST_MAIL,
-                "birth_date": "2011-02-02",
-                "application_text": "Please add me",
-            },
-        )
+        with self.recorded() as entries:
+            r = json_post(
+                self.client,
+                "{}/waiting-list".format(BASE),
+                {
+                    "prename": "Wait",
+                    "lastname": "Applicant",
+                    "gender": DIVERSE,
+                    "email": settings.TEST_MAIL,
+                    "birth_date": "2011-02-02",
+                    "application_text": "Please add me",
+                },
+            )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(
-            MemberWaitingList.objects.filter(prename="Wait", lastname="Applicant").exists()
-        )
+        waiter = MemberWaitingList.objects.get(prename="Wait", lastname="Applicant")
+        self.assertEvent(entries, "waiter.registered", waiter)
 
 
 class PublicConfirmWaitingApiTestCase(TestCase):

@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import audit
 from django.db.models import Case
 from django.db.models import Count
 from django.db.models import F
@@ -186,4 +187,6 @@ def confirm_mail_by_key(key):
     if len(matches) != 1:
         return None
     person = matches[0]
-    return person, person.confirm_mail(key)
+    email = person.confirm_mail(key)
+    audit.event("member.email_confirmed", obj=person, email=email)
+    return person, email

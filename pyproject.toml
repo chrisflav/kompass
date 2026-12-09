@@ -102,6 +102,8 @@ module = [
     "finance.models",
     "finance.store",
     "contrib.*",
+    "audit",
+    "audit.*",
     "utils",
 ]
 ignore_missing_imports = true
