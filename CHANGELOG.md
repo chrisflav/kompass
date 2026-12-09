@@ -324,9 +324,13 @@ work. Numbers in parentheses are pull requests on
   the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
   the development docs.
 - **Reads are in the audit trail too.** Every API read records who saw which object, a list the
-  ids it returned (or its count, above `[audit] max_list_ids`), a document or export download its
-  file name, and serving a protected uploaded file the object it belongs to. Reads are kept for
-  `[audit] read_retention_days` (90). The trail is written after the response is sent.
+  ids it returned (member ids for participant, attendee and youth-leader lists; its count above
+  `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET
+  or made by POST), and serving a protected uploaded file the object it belongs to. A refused
+  request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
+  confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
+  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`), so an API
+  read costs no database write of its own.
 
 ### Fixes
 

@@ -67,6 +67,8 @@ EVENTS = {
         Event("statement.unconfirmed", _("Statement confirmation undone")),
         # Documents.
         Event("export.downloaded", _("Export downloaded")),
+        # Security.
+        Event("access.denied", _("Access denied")),
     ]
 }
 
