@@ -5891,7 +5891,7 @@
             "description": "No Content"
           }
         },
-        "description": "Delete one transaction of a submitted, unconfirmed statement.\n\nThe inline's delete checkbox; gated like it (see\n``finance.api.inlines.authorize_transaction_inline``).",
+        "description": "Delete one transaction of a submitted, unconfirmed statement.\n\nThe inline's delete checkbox; gated like it (see\n``finance.api.guards.guard_transaction_inline``).",
         "tags": [
           "finance"
         ],
@@ -20243,7 +20243,7 @@
         "type": "object"
       },
       "StatementPermissions": {
-        "description": "The actions on a statement.\n\n``change``: edit the draft (and its trip). ``submit``: hand it in; the\nrules' checks (allowance recipients, proofs) are the preflight's business.\n``add_bill``: add bills and upload proofs. ``process``: generate, bundle\nand edit transactions, and reject it. ``confirm``: pay it out, or add a\nsignature towards that; the approval endpoint says whose is still missing. ``unconfirm`` and ``summary``: the confirmed statement.",
+        "description": "The actions on a statement.\n\n``change``: edit the draft (and its trip). ``submit``: hand it in; the\nrules' checks (allowance recipients, proofs) are the preflight's business.\n``add_bill``: add bills and upload proofs. ``process``: generate and\nbundle its transactions, and reject it. ``add_transactions``,\n``delete_transactions`` and ``edit_transactions``: add a transaction, delete\none or all of them, and edit one; these are the admin's transaction inline,\nwith permissions of their own (see :func:`guard_transaction_inline` and\n:func:`guard_edit_transaction`). ``confirm``: pay it out, or add a\nsignature towards that; the approval endpoint says whose is still missing.\n``unconfirm`` and ``summary``: the confirmed statement.",
         "properties": {
           "change": {
             "default": false,
@@ -20273,6 +20273,21 @@
           "process": {
             "default": false,
             "title": "Process",
+            "type": "boolean"
+          },
+          "add_transactions": {
+            "default": false,
+            "title": "Add Transactions",
+            "type": "boolean"
+          },
+          "delete_transactions": {
+            "default": false,
+            "title": "Delete Transactions",
+            "type": "boolean"
+          },
+          "edit_transactions": {
+            "default": false,
+            "title": "Edit Transactions",
             "type": "boolean"
           },
           "confirm": {

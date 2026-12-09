@@ -2406,7 +2406,7 @@ export interface paths {
          * @description Delete one transaction of a submitted, unconfirmed statement.
          *
          *     The inline's delete checkbox; gated like it (see
-         *     ``finance.api.inlines.authorize_transaction_inline``).
+         *     ``finance.api.guards.guard_transaction_inline``).
          */
         delete: operations["finance_api_router_delete_transaction"];
         options?: never;
@@ -8080,9 +8080,14 @@ export interface components {
          *
          *     ``change``: edit the draft (and its trip). ``submit``: hand it in; the
          *     rules' checks (allowance recipients, proofs) are the preflight's business.
-         *     ``add_bill``: add bills and upload proofs. ``process``: generate, bundle
-         *     and edit transactions, and reject it. ``confirm``: pay it out, or add a
-         *     signature towards that; the approval endpoint says whose is still missing. ``unconfirm`` and ``summary``: the confirmed statement.
+         *     ``add_bill``: add bills and upload proofs. ``process``: generate and
+         *     bundle its transactions, and reject it. ``add_transactions``,
+         *     ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
+         *     one or all of them, and edit one; these are the admin's transaction inline,
+         *     with permissions of their own (see :func:`guard_transaction_inline` and
+         *     :func:`guard_edit_transaction`). ``confirm``: pay it out, or add a
+         *     signature towards that; the approval endpoint says whose is still missing.
+         *     ``unconfirm`` and ``summary``: the confirmed statement.
          */
         StatementPermissions: {
             /**
@@ -8115,6 +8120,21 @@ export interface components {
              * @default false
              */
             process: boolean;
+            /**
+             * Add Transactions
+             * @default false
+             */
+            add_transactions: boolean;
+            /**
+             * Delete Transactions
+             * @default false
+             */
+            delete_transactions: boolean;
+            /**
+             * Edit Transactions
+             * @default false
+             */
+            edit_transactions: boolean;
             /**
              * Confirm
              * @default false

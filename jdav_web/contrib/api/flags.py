@@ -13,7 +13,7 @@ What a flag does not cover is the request body: a field the caller may not set
 needs and the object lacks (an echo request without a birth date) is still
 answered by the endpoint itself.
 
-``tests_permission_parity`` checks every flag against its endpoint.
+``contrib.tests_permission_flags`` checks every flag against its endpoint.
 """
 
 from django.core.exceptions import PermissionDenied
