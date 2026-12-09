@@ -93,6 +93,15 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **Importing a ruleset and reactivating mail delivery need the change permission.** Importing
+  the finance rules from the configuration (`POST /api/finance/rulesets/import`, and the admin's
+  "Import from configuration") stores and activates a version, but accepted anybody who could
+  look at the versions (`finance.view_ruleset`), such as a view-only board account. It now
+  requires `finance.change_ruleset`. Reactivating suspended forwarding targets
+  (`POST /api/mailer/delivery-states/reactivate`, and the admin action) had the same gap and now
+  requires `mailer.change_maildeliverystate`. The Kompass app shows both actions only with that
+  permission. No default group holds only the view permission, but check custom groups that
+  should keep these actions.
 - **Internal services** (L12): redis and memcached are reachable only from the Kompass containers,
   on an internal network of the compose files, and redis requires a password: write access to
   memcached meant code execution in the web workers, and to redis sending mail through queued
@@ -277,6 +286,10 @@ work. Numbers in parentheses are pull requests on
   open them, and drops an area left empty. "Abrechnung anlegen" on an excursion, "Bearbeiten" on
   groups, Klettertreffs, note lists, categories and accounts, and undoing a confirmed statement are
   shown only to those allowed to do them. Nobody loses an action they could perform.
+  Notizlisten is now listed only with the view permission, and the Kategorien page shows only the
+  tab whose list the account may open.
+- **The loan receipt (Leihschein) PDF compiles again.** It always failed with a server error,
+  because the template's header reads the section's settings, which the receipt did not pass.
 
 - **Incoming mail** (follow-ups to #452):
   - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is

@@ -112,7 +112,7 @@ const ADMIN_NAV: NavArea[] = [
     {
       to: "/kompass/notelists",
       label: "Notizlisten",
-      perms: ["members.view_membernotelist", "members.change_membernotelist"],
+      perms: ["members.view_membernotelist"],
     },
     {
       to: "/kompass/categories",

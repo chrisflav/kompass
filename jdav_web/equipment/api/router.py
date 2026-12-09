@@ -23,6 +23,7 @@ from contrib.api.perms import get_member
 from contrib.api.perms import set_scalar_fields
 from contrib.uploads import accept_upload
 from contrib.uploads import PDF
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Exists
@@ -965,7 +966,8 @@ def loan_receipt(request, loan_id: int):
     return render_tex(
         "Leihschein_{}".format(loan.pk),
         "equipment/loan_receipt.tex",
-        {"loan": loan, "rows": rows, "days": rate_days, "total": total},
+        # ``tex_base.tex`` heads every document with the section's name.
+        {"loan": loan, "rows": rows, "days": rate_days, "total": total, "settings": settings},
     )
 
 

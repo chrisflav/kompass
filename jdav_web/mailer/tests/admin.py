@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.contrib.messages.middleware import MessageMiddleware
@@ -451,6 +452,17 @@ class MailDeliveryStateAdminTestCase(TestCase):
         request = self.request()
         self.admin.reactivate(request, MailDeliveryState.objects.all())
         self.assertIn("1", str(list(get_messages(request))[0]))
+
+    def test_reactivate_is_offered_only_with_change(self):
+        viewer = User.objects.create_user("viewer", password="secret")
+        viewer.user_permissions.add(Permission.objects.get(codename="view_maildeliverystate"))
+        request = self.request()
+        request.user = User.objects.get(pk=viewer.pk)
+        self.assertNotIn("reactivate", self.admin.get_actions(request))
+        changer = User.objects.create_user("changer", password="secret")
+        changer.user_permissions.add(Permission.objects.get(codename="change_maildeliverystate"))
+        request.user = User.objects.get(pk=changer.pk)
+        self.assertIn("reactivate", self.admin.get_actions(request))
 
 
 class DeliveryAttemptAdminTestCase(TestCase):

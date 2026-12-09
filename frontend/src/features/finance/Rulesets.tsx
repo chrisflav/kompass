@@ -29,7 +29,8 @@ type DryRunOut = components["schemas"]["DryRunOut"];
 // The stored versions of the section's finance rules (RuleSet), read-only: a
 // version arrives by import, never by hand, and nothing here can change one.
 // The list offers the one action the admin's list did — import from the
-// configuration, the same code the container start runs — and a version offers
+// configuration, the same code the container start runs, for whoever holds
+// `change_ruleset` — and a version offers
 // the dry run: what it would make of a real statement, without writing
 // anything. The dry run asks for `view_ruleset` and, beyond the admin, for the
 // statement's own view permission, which the statement picker already scopes.
@@ -51,6 +52,7 @@ function StateBadge({ ruleset }: { ruleset: RuleSetListOut }) {
 /* --- list ---------------------------------------------------------------- */
 
 export function RulesetsList() {
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [imported, setImported] = useState<RuleSetImportOut | null>(null);
@@ -107,9 +109,13 @@ export function RulesetsList() {
         breadcrumbs={[{ label: "Regelwerke" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          <Button busy={importing.isPending} onClick={() => importing.mutate(undefined)}>
-            Aus der Konfiguration importieren
-          </Button>
+          // Importing stores and activates a version: `change_ruleset`, as the
+          // API asks. Looking at the list is not enough.
+          can("finance.change_ruleset") ? (
+            <Button busy={importing.isPending} onClick={() => importing.mutate(undefined)}>
+              Aus der Konfiguration importieren
+            </Button>
+          ) : undefined
         }
       />
       {configuration.data && (

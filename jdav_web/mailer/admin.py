@@ -176,7 +176,11 @@ class MailDeliveryStateAdmin(admin.ModelAdmin):
     search_fields = ("email",)
     readonly_fields = ("last_bounce_at", "last_bounce_status", "last_bounce_detail")
 
-    @admin.action(description=_("Reactivate forwarding to the selected addresses"))
+    # It writes, so it asks for ``change``: without ``permissions`` the admin
+    # offers an action to anybody who may look at the list.
+    @admin.action(
+        description=_("Reactivate forwarding to the selected addresses"), permissions=["change"]
+    )
     def reactivate(self, request, queryset):
         updated = queryset.update(suspended=False, hard_bounces=0, soft_bounces=0)
         messages.success(request, _("Reactivated %(count)d addresses.") % {"count": updated})

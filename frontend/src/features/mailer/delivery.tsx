@@ -50,7 +50,7 @@ function formatDateTime(value: string | null | undefined): string {
  * permission as well, which the server checks).
  */
 export function DeliveryStatesList() {
-  const { can, canAny } = usePermissions();
+  const { can } = usePermissions();
   const toast = useToast();
   const confirm = useConfirmDialog();
   const selection = useRowSelection<number>();
@@ -131,7 +131,8 @@ export function DeliveryStatesList() {
     },
   );
 
-  const mayReactivate = canAny("mailer.view_maildeliverystate", "mailer.change_maildeliverystate");
+  // Reactivating writes, so it takes the change permission, as the API does.
+  const mayReactivate = can("mailer.change_maildeliverystate");
   const maySuspend = can("mailer.change_maildeliverystate");
 
   return (

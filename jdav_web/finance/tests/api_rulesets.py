@@ -206,6 +206,7 @@ class RuleSetApiTestCase(ApiTestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.viewer_user, cls.viewer = cls.user_with("viewer", "view_ruleset")
+        cls.changer_user, cls.changer = cls.user_with("changer", "change_ruleset")
         cls.row = active_version()
 
     def test_without_a_permission_everything_is_refused(self):
@@ -215,8 +216,14 @@ class RuleSetApiTestCase(ApiTestCase):
         self.assertEqual(self.post(self.plain_user, f"{RULESETS}/import").status_code, 403)
 
     def test_change_admits_the_list_like_the_admin(self):
-        changer, _member = self.user_with("changer", "change_ruleset")
-        self.assertEqual(self.get(changer, RULESETS).status_code, 200)
+        self.assertEqual(self.get(self.changer_user, RULESETS).status_code, 200)
+
+    def test_viewing_is_not_enough_to_import(self):
+        """The import stores and activates a version: ``change_ruleset``."""
+        Statement.objects.all().update(ruleset=None)
+        RuleSet.objects.all().delete()
+        self.assertEqual(self.post(self.viewer_user, f"{RULESETS}/import").status_code, 403)
+        self.assertFalse(RuleSet.objects.exists())
 
     def test_the_version_list(self):
         Statement.objects.create(short_description="Bound")
@@ -263,7 +270,7 @@ class RuleSetApiTestCase(ApiTestCase):
     def test_importing_from_the_configuration(self):
         Statement.objects.all().update(ruleset=None)
         RuleSet.objects.all().delete()
-        response = self.post(self.viewer_user, f"{RULESETS}/import")
+        response = self.post(self.changer_user, f"{RULESETS}/import")
         self.assertEqual(response.status_code, 200, response.content)
         row = active_version()
         self.assertIsNotNone(row)
@@ -275,13 +282,13 @@ class RuleSetApiTestCase(ApiTestCase):
 
     def test_importing_an_unchanged_package_changes_nothing(self):
         count = RuleSet.objects.count()
-        response = self.post(self.viewer_user, f"{RULESETS}/import")
+        response = self.post(self.changer_user, f"{RULESETS}/import")
         self.assertEqual(response.json()["ruleset"]["id"], self.row.pk)
         self.assertEqual(RuleSet.objects.count(), count)
 
     def test_importing_from_a_configuration_that_is_not_there(self):
         with override_settings(FINANCE_RULESET="nowhere", CONFIG_DIR_PATH="/tmp"):
-            response = self.post(self.viewer_user, f"{RULESETS}/import")
+            response = self.post(self.changer_user, f"{RULESETS}/import")
             configuration = self.get(self.viewer_user, f"{RULESETS}/configuration").json()
         self.assertEqual(response.status_code, 422)
         self.assertEqual(
@@ -296,7 +303,7 @@ class RuleSetApiTestCase(ApiTestCase):
             with override_settings(
                 FINANCE_RULESET=Path(directory).name, CONFIG_DIR_PATH=str(Path(directory).parent)
             ):
-                response = self.post(self.viewer_user, f"{RULESETS}/import")
+                response = self.post(self.changer_user, f"{RULESETS}/import")
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertFalse(body["active"])

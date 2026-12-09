@@ -63,14 +63,26 @@ function categoriesPath(kind: CategoryKind): string {
 /* ====================================================================== */
 
 export function CategoriesPage() {
-  const { can } = usePermissions();
+  const { can, loaded } = usePermissions();
   const [params, setParams] = useSearchParams();
-  const kind = kindFromParam(params.get("type"));
+  // Each tab's list asks for its own view permission. With only one of the
+  // two, the other tab is left out rather than shown as a refusal; with
+  // neither both stay, and the API decides. The lists wait for /me, so the
+  // one left out is never asked for.
+  const mayActivity = can("members.view_activitycategory");
+  const mayTraining = can("members.view_trainingcategory");
+  const onlyOne = loaded && mayActivity !== mayTraining;
+  const showActivity = !onlyOne || mayActivity;
+  const showTraining = !onlyOne || mayTraining;
+  const requested = kindFromParam(params.get("type"));
+  const kind: CategoryKind = onlyOne ? (mayActivity ? "activity" : "training") : requested;
 
-  const activityQuery = useApiQuery(["activity-categories"], () =>
-    unwrap(client.GET("/api/members/activity-categories")),
+  const activityQuery = useApiQuery(
+    ["activity-categories"],
+    () => unwrap(client.GET("/api/members/activity-categories")),
+    { enabled: loaded && showActivity },
   );
-  const trainingQuery = useTrainingCategories();
+  const trainingQuery = useTrainingCategories({ enabled: loaded && showTraining });
   // The choice list the activity-category create form's LJP select is built
   // from. Fetched with the lists so it's there by the time anyone opens the
   // modal, which waits on it regardless rather than showing a select with
@@ -118,16 +130,24 @@ export function CategoriesPage() {
           setParams(id === DEFAULT_KIND ? {} : { type: id }, { replace: true });
         }}
         tabs={[
-          {
-            id: "activity",
-            label: "Aktivitäten",
-            content: <ActivityCategoryTable query={activityQuery} />,
-          },
-          {
-            id: "training",
-            label: "Ausbildungen",
-            content: <TrainingCategoryTable query={trainingQuery} />,
-          },
+          ...(showActivity
+            ? [
+                {
+                  id: "activity",
+                  label: "Aktivitäten",
+                  content: <ActivityCategoryTable query={activityQuery} />,
+                },
+              ]
+            : []),
+          ...(showTraining
+            ? [
+                {
+                  id: "training",
+                  label: "Ausbildungen",
+                  content: <TrainingCategoryTable query={trainingQuery} />,
+                },
+              ]
+            : []),
         ]}
       />
     </div>

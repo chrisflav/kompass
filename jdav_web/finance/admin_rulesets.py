@@ -19,6 +19,7 @@ from contrib.admin import extra_button
 from contrib.admin import ExtraButtonsMixin
 from django.contrib import admin
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.translation import gettext_lazy as _
@@ -140,9 +141,13 @@ class RuleSetAdmin(ExtraButtonsMixin, admin.ModelAdmin):
 
         Posting to the changelist is how the button in the template asks for
         it, and the import itself is the same code the container start runs, so
-        that the two can never drift apart.
+        that the two can never drift apart. It stores and activates a version,
+        so it takes ``change_ruleset``; looking at the list is not enough.
         """
+        may_import = request.user.has_perm("finance.change_ruleset")
         if request.method == "POST" and "import_from_configuration" in request.POST:
+            if not may_import:
+                raise PermissionDenied
             directory = configured_directory()
             if not directory.is_dir():
                 messages.error(
@@ -160,7 +165,11 @@ class RuleSetAdmin(ExtraButtonsMixin, admin.ModelAdmin):
                 else:
                     messages.success(request, _("%(name)s is now active.") % {"name": str(row)})
             return HttpResponseRedirect(request.get_full_path())
-        context = dict(extra_context or {}, ruleset_directory=str(configured_directory()))
+        context = dict(
+            extra_context or {},
+            ruleset_directory=str(configured_directory()),
+            may_import=may_import,
+        )
         return super().changelist_view(request, extra_context=context)
 
     # The button's default permission is "may change this object", and nobody

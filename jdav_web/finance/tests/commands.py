@@ -374,6 +374,21 @@ class RulesetAdminTestCase(TestCase):
         self.assertIsNotNone(active_version())
         self.assertContains(response, _("%(name)s is now active.") % {"name": ""})
 
+    def test_viewing_the_versions_is_not_enough_to_import(self):
+        viewer = User.objects.create_user("viewer", "v@localhost", "secret", is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_ruleset"))
+        self.client.logout()
+        self.assertTrue(self.client.login(username="viewer", password="secret"))
+        url = reverse("admin:finance_ruleset_changelist")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "import_from_configuration")
+        Statement.objects.all().update(ruleset=None)
+        RuleSet.objects.all().delete()
+        response = self.client.post(url, data={"import_from_configuration": "1"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(RuleSet.objects.exists())
+
     def test_importing_from_a_configuration_that_is_not_there(self):
         with override_settings(FINANCE_RULESET="nowhere", CONFIG_DIR_PATH="/tmp"):
             response = self.client.post(

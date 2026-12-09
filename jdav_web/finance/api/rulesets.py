@@ -9,10 +9,12 @@ permissions:
   view gate. The member is picked from the confirmed members, which is what
   the admin's select offered (``Member``'s default manager), and is named by
   :class:`MemberRef` only.
-* **Ruleset versions** (``RuleSetAdmin``) are read-only. The list, a version
-  and "Import from configuration" are the admin's changelist, which admits
-  ``view_ruleset`` or ``change_ruleset``; the import runs the code the
-  container start runs, so nothing here can change a stored version.
+* **Ruleset versions** (``RuleSetAdmin``) are read-only. The list and a
+  version are the admin's changelist, which admits ``view_ruleset`` or
+  ``change_ruleset``. "Import from configuration" stores and activates a
+  version, so it takes ``change_ruleset``, as the admin's button does; it runs
+  the code the container start runs, so nothing here can change a stored
+  version.
 * **The dry run** takes ``view_ruleset``, the permission the admin's button
   asks for — and, unlike the admin, which evaluated any statement by its
   number, the statement's own ``view_obj_statement`` as well: what a version
@@ -269,9 +271,10 @@ def import_ruleset(request):
     """Import from the configuration: what the container start runs.
 
     An unchanged package hashes to the version that is already stored, so
-    importing it again changes nothing.
+    importing it again changes nothing. It stores and activates a version, so
+    reading the list is not enough: it takes ``change_ruleset``.
     """
-    _authorize_rulesets(request)
+    authorize(request, "finance.change_ruleset")
     directory = configured_directory()
     if not directory.is_dir():
         raise ValidationError(_("There is no ruleset at %(path)s.") % {"path": str(directory)})

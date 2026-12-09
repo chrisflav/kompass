@@ -352,7 +352,18 @@ describe("finance — Regelwerke", () => {
     expect(await screen.findByText(/dort liegt kein Regelwerk/)).toBeInTheDocument();
   });
 
+  it("offers no import with only the view permission", async () => {
+    useMe({ permissions: ["finance.view_ruleset"] });
+    rulesetsReturn();
+    renderRoute("/kompass/finance/rulesets");
+    expect(await screen.findByText("heidelberg")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Aus der Konfiguration importieren" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("imports from the configuration", async () => {
+    useMe({ permissions: ["finance.change_ruleset"] });
     rulesetsReturn();
     server.use(
       http.post(api("/api/finance/rulesets/import"), () =>
@@ -373,6 +384,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("shows why an import was stored as a draft, and a refused import", async () => {
+    useMe({ permissions: ["finance.change_ruleset"] });
     rulesetsReturn();
     let attempt = 0;
     server.use(

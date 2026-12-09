@@ -1039,7 +1039,7 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual((row["hard_bounces"], row["soft_bounces"]), (5, 2))
 
     def test_reactivate_clears_suspension_and_counters(self):
-        user = grant(self.other_user, "view_maildeliverystate")
+        user = grant(self.other_user, "change_maildeliverystate")
         r = self.reactivate(user, [self.suspended.pk, self.healthy.pk, 999999])
         self.assertEqual(r.status_code, 200, r.content)
         # The admin reported how many it reactivated; unknown ids do not count.
@@ -1059,6 +1059,14 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
 
     def test_reactivate_refused_without_permission(self):
         r = self.reactivate(self.other_user, [self.suspended.pk])
+        self.assertEqual(r.status_code, 403)
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+
+    def test_reactivate_refused_with_view_only(self):
+        # Looking at the list is not enough to write to it.
+        user = grant(self.other_user, "view_maildeliverystate")
+        r = self.reactivate(user, [self.suspended.pk])
         self.assertEqual(r.status_code, 403)
         self.suspended.refresh_from_db()
         self.assertTrue(self.suspended.suspended)

@@ -256,6 +256,15 @@ describe("activities — Aktivitätskategorien", () => {
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["members.view_activitycategory"] });
+    detailReturns();
+    renderRoute("/kompass/categories/activity/1");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/activity/1");
@@ -422,6 +431,15 @@ describe("activities — Ausbildungskategorien", () => {
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["members.view_trainingcategory"] });
+    detailReturns();
+    renderRoute("/kompass/categories/training/2");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/training/2");
@@ -515,6 +533,44 @@ describe("activities — Notizlisten: remaining paths", () => {
     expect(
       await screen.findByText(/Serverfehler — die Aktion konnte nicht ausgeführt werden/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("activities — Kategorien with one of the two view permissions", () => {
+  it("shows only the activity tab, and never asks for the training list", async () => {
+    useMe({ permissions: ["members.view_activitycategory"] });
+    let trainingAsked = false;
+    server.use(
+      http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
+      http.get(api("/api/members/training-categories"), () => {
+        trainingAsked = true;
+        return HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 });
+      }),
+    );
+    // Even a link to the other tab lands on the one this account may see.
+    renderRoute("/kompass/categories?type=training");
+    expect(await screen.findByText("Am Fels und in der Halle")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Aktivitäten" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Ausbildungen" })).not.toBeInTheDocument();
+    expect(trainingAsked).toBe(false);
+  });
+
+  it("shows only the training tab, and never asks for the activity list", async () => {
+    useMe({ permissions: ["members.view_trainingcategory"] });
+    let activityAsked = false;
+    server.use(
+      http.get(api("/api/members/activity-categories"), () => {
+        activityAsked = true;
+        return HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 });
+      }),
+      http.get(api("/api/members/training-categories"), () => HttpResponse.json([TRAINING_CAT])),
+    );
+    renderRoute("/kompass/categories");
+    expect(await screen.findByText("Grundkurs")).toBeInTheDocument();
+    expect(screen.getByText("1 Ausbildungskategorien")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Ausbildungen" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Aktivitäten" })).not.toBeInTheDocument();
+    expect(activityAsked).toBe(false);
   });
 });
 
@@ -899,6 +955,14 @@ describe("activities — Notizlisten", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Notizliste gelöscht.")).toBeInTheDocument();
+  });
+
+  it("hides the edit button without the change permission", async () => {
+    useMe({ permissions: ["members.view_membernotelist", "members.delete_membernotelist"] });
+    detailReturns();
+    renderRoute("/kompass/notelists/8");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("hides the delete button without the permission", async () => {

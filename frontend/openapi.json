@@ -6731,7 +6731,7 @@
             }
           }
         },
-        "description": "Import from the configuration: what the container start runs.\n\nAn unchanged package hashes to the version that is already stored, so\nimporting it again changes nothing.",
+        "description": "Import from the configuration: what the container start runs.\n\nAn unchanged package hashes to the version that is already stored, so\nimporting it again changes nothing. It stores and activates a version, so\nreading the list is not enough: it takes ``change_ruleset``.",
         "tags": [
           "finance"
         ],
@@ -7424,7 +7424,7 @@
             }
           }
         },
-        "description": "Put the selected addresses back into service (the admin's ``reactivate``).\n\nClears the suspension and both bounce counters; the last bounce stays on\nrecord. Unknown ids are skipped, so ``count`` says how many were updated.",
+        "description": "Put the selected addresses back into service (the admin's ``reactivate``).\n\nClears the suspension and both bounce counters; the last bounce stays on\nrecord. Unknown ids are skipped, so ``count`` says how many were updated.\nIt writes, so it takes ``change_maildeliverystate``, as the admin's action does.",
         "tags": [
           "mailer"
         ],

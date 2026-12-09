@@ -214,6 +214,19 @@ describe("finance — Konten", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["finance.view_ledger"] });
+    server.use(
+      http.get(api("/api/finance/ledgers/1"), () =>
+        HttpResponse.json({ id: 1, name: "Jugendetat" }),
+      ),
+    );
+    renderRoute("/kompass/finance/ledgers/1");
+    await screen.findAllByText("Jugendetat");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("leaves edit mode on Abbrechen", async () => {
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>

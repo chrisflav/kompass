@@ -655,6 +655,18 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(str(context["total"]), "3.00")
         self.assertIsNone(context["rows"][1]["amount"])
 
+    def test_receipt_compiles(self):
+        """The receipt through pdflatex, not a stand-in: ``tex_base.tex`` reads ``settings``."""
+        self.sling_type.daily_rate = "1.50"
+        self.sling_type.save()
+        loan = services.lend(
+            self.alice, [self.slings[0], self.harness], self.alice, due=today() + timedelta(days=1)
+        )
+        r = self.get("alice", "/loans/{}/receipt".format(loan.pk))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.getvalue().startswith(b"%PDF"))
+
     # --- overviews -------------------------------------------------------
 
     def test_mine(self):
