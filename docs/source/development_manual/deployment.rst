@@ -120,6 +120,18 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)" > .env
       chmod 600 .env
 
+   The frontend signs in through an OAuth2 application that the ``master`` container registers
+   on every start. Its redirect URIs come from ``FRONTEND_OAUTH_REDIRECT_URIS`` in the same file,
+   separated by spaces. Without it, the main domain's ``<protocol>://<base_url>/callback`` (or
+   ``<frontend_base_url>/callback``, where that is set) is added, which is all a single domain
+   needs. To list them yourself, e.g. for a second domain serving the frontend:
+
+   .. code-block:: console
+
+      echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback" >> .env
+
+   See `The frontend and the old administration`_.
+
    Finally, we can start the docker containers for the first time by running:
 
    .. code-block:: console
@@ -429,6 +441,16 @@ frontend owns ``/kompass`` on the main domain, so the old administration needs a
 hostname of its own, e.g. ``admin.jdav-town.de``; give it one only as long as
 somebody still needs it.
 
+Django answers every request for another host than ``frontend_base_url``'s with
+``X-Robots-Tag: noindex`` (unless ``frontend_base_url`` is empty), so the old
+start page on the administration's hostname is not indexed beside the
+frontend's public site. The administration's "View site" link leads to
+``frontend_base_url``.
+
+With OIDC, the identity provider has to allow the callback on both hostnames:
+``https://jdav-town.de/de/oidc/callback/`` and
+``https://admin.jdav-town.de/de/oidc/callback/``.
+
 The TLS proxy therefore has two virtual hosts. With the Apache configuration of
 the installation guide, the main domain's stays as it is (``127.0.0.1:3000``),
 and the administration's is a copy pointing at ``3001``:
@@ -491,9 +513,15 @@ The entrypoint then resets the application on every start: its redirect URIs
 become exactly the ones listed (``--replace``), so one taken out of the list, or
 added by hand under ``/o/applications/``, is unregistered at the next restart.
 Its client type, grant type, secret and consent setting are set back to what
-the frontend needs as well. An unset or blank variable leaves the application
-alone, and a malformed URI is reported in the container log without changing
-anything. To register it by hand instead:
+the frontend needs as well. A malformed URI is reported in the container log
+without changing anything.
+
+An unset or blank variable registers the main domain's redirect URI:
+``<frontend_base_url>/callback``, which by default is
+``<protocol>://<base_url>/callback`` (``ensure_frontend_oauth_app
+--deployment-default``). That is added to the URIs already registered, so
+nothing registered by hand is lost; to drop a URI, list the ones to keep in
+``FRONTEND_OAUTH_REDIRECT_URIS``. To register one by hand:
 
 .. code-block:: console
 
@@ -551,6 +579,115 @@ installation that pulls the new compose file and changes nothing else serves
 the frontend on its main domain after the next ``docker compose up -d``, so
 make the following changes together.
 
+Before you start, note the relying party ID and the origins security keys and
+passkeys are checked against:
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py shell -c \
+       "from django.conf import settings; print(settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGINS)"
+
+The relying party ID has to be the same afterwards: keys are bound to it, and
+changing it invalidates every registered key.
+
+Recommended: swap the two hostnames
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An installation that ran the frontend's pilot on a hostname of its own reuses
+that hostname for the old administration: the main domain
+(``jdav-town.de``) gets the frontend, the former pilot hostname
+(``neu.jdav-town.de``) the old administration. No new hostname, DNS entry or
+certificate is needed.
+
+1. **The TLS proxy** stays as it is. The main domain's virtual host points at
+   ``127.0.0.1:3000`` and the pilot's at ``127.0.0.1:3001``; the new compose
+   file swaps what is published on these ports. If you keep your own
+   ``docker-compose.yaml``, swap the published ports of ``nginx`` (now
+   ``3001``) and ``spa`` (now ``3000``) yourself.
+
+2. **Update** ``config/settings.toml``:
+
+   .. code-block:: toml
+
+      [django]
+      host = 'jdav-town.de'
+      allowed_hosts = ['jdav-town.de', 'neu.jdav-town.de']
+      csrf_trusted_origins = ['https://jdav-town.de', 'https://neu.jdav-town.de']
+      trust_forwarded_proto_hosts = ['jdav-town.de']
+      # frontend_base_url = 'https://jdav-town.de'
+
+   * ``host`` stays the main domain. Do not change it to the administration's
+     hostname: the relying party ID of security keys and passkeys defaults to
+     its host part.
+   * ``allowed_hosts`` and ``csrf_trusted_origins`` already list both hostnames
+     for the pilot and do not change: both serve the sign-in form.
+   * ``trust_forwarded_proto_hosts`` lists the main domain, which the frontend
+     now serves. Take the former pilot hostname out: the old site has always
+     run without it (see above).
+   * ``frontend_base_url``: if the pilot set it to the pilot's hostname
+     (``'https://neu.jdav-town.de'``) or to ``''``, remove it or set it to the
+     main domain. Otherwise the mails link to the old administration's
+     hostname, or to the old pages.
+
+3. **The frontend's redirect URI** is now the main domain's. Set it in
+   ``.env`` instead of the pilot's:
+
+   .. code-block:: console
+
+      FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback
+
+   This registers exactly this URI on the next start (``--replace``) and drops
+   ``https://neu.jdav-town.de/callback``, which no longer serves the frontend.
+   Without the variable, the main domain's URI is added and the pilot's stays
+   registered. If you put the variable into the ``environment`` list of
+   ``docker-compose.yaml`` before, take it out there: the new compose file
+   passes it on from ``.env``.
+
+4. **Security keys and passkeys**: leave ``[two_factor] webauthn_rp_id`` as it
+   is. Keys registered on the main domain or on the pilot stay valid as long
+   as the relying party ID stays the parent domain of both (``jdav-town.de``,
+   by default the host part of ``host``), and they keep working on both
+   hostnames. Check:
+
+   * the relying party ID printed afterwards (see above) is the one printed
+     before, and is ``jdav-town.de``, not ``neu.jdav-town.de``. An installation
+     that set ``webauthn_rp_id`` to the pilot's hostname has keys that only
+     work there, i.e. now on the old administration; its users register their
+     keys again on the main domain.
+   * if you set ``webauthn_origins``, it lists both ``https://jdav-town.de`` and
+     ``https://neu.jdav-town.de``.
+   * ``manage.py check`` reports no ``logindata.W001`` (an origin outside the
+     relying party ID).
+
+5. **Single sign-on (OIDC)**: the identity provider has to allow the callback
+   on both hostnames, ``https://jdav-town.de/de/oidc/callback/`` for the
+   frontend and ``https://neu.jdav-town.de/de/oidc/callback/`` for the old
+   administration. Both were in use before (the pilot proxied ``/oidc/`` too),
+   but check that the pilot's is registered.
+
+6. **Start** the new release and check the result:
+
+   .. code-block:: console
+
+      docker compose pull
+      docker compose up -d
+      docker compose exec master python jdav_web/manage.py check
+      curl -sI https://jdav-town.de/de/kompass/   # 200, the frontend forwards it
+      curl -sI https://neu.jdav-town.de/de/kompass/   # 302 to the sign-in form
+
+   Sign in on the main domain with a passkey or security key if one is
+   registered, and open an old bookmark of the administration.
+
+To go back, point the main domain at ``3001`` and the pilot's hostname at
+``3000`` (or swap the ports in ``docker-compose.yaml`` back), and restore the
+previous ``frontend_base_url`` and ``FRONTEND_OAUTH_REDIRECT_URIS``.
+
+Alternatively: a new hostname for the administration
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An installation without a pilot, or one that wants to keep the pilot's
+hostname for the frontend for a while, gives the administration a new hostname:
+
 1. **Pick the administration's hostname** (e.g. ``admin.jdav-town.de``), point
    its DNS at the server and add it to the TLS proxy, pointing at
    ``127.0.0.1:3001`` (see above). The main domain stays at ``127.0.0.1:3000``.
@@ -569,11 +706,14 @@ make the following changes together.
       trust_forwarded_proto_hosts = ['jdav-town.de', 'neu.jdav-town.de']
 
    Keep the former pilot domain in all three only while it is still served
-   (not redirected). Remove ``frontend_base_url = ''`` (or set it to the main
-   domain) so that the mails link to the frontend; old links keep working, as
-   the frontend forwards them. Leave ``[two_factor] webauthn_rp_id`` as it is.
-   If you set ``webauthn_origins``, add ``https://admin.jdav-town.de`` and keep
-   the main domain.
+   (not redirected), and leave ``host`` at the main domain. A
+   ``frontend_base_url`` of ``''`` or one set to the pilot's hostname
+   (``'https://neu.jdav-town.de'``) has to go too: remove it or set it to the
+   main domain, so that the mails link to the frontend there; old links keep
+   working, as the frontend forwards them. Leave ``[two_factor]
+   webauthn_rp_id`` as it is (see step 4 above). If you set
+   ``webauthn_origins``, add ``https://admin.jdav-town.de`` and keep the main
+   domain.
 
 3. **Register the main domain's redirect URI** in ``.env``, together with any
    other domain still serving the frontend:
@@ -584,29 +724,15 @@ make the following changes together.
 
    If you put the variable into the ``environment`` list of
    ``docker-compose.yaml`` before, take it out there: the new compose file
-   passes it on from ``.env``.
+   passes it on from ``.env``. With OIDC, register
+   ``https://admin.jdav-town.de/de/oidc/callback/`` with the identity provider.
 
 4. **Replace** ``docker-compose.yaml`` with the one of the new release. If you
    keep your own, swap the published ports of ``nginx`` (now ``3001``) and
    ``spa`` (now ``3000``) yourself.
 
-5. **Start** the new release:
-
-   .. code-block:: console
-
-      docker compose pull
-      docker compose up -d
-
-   and check the result:
-
-   .. code-block:: console
-
-      docker compose exec master python jdav_web/manage.py check
-      curl -sI https://jdav-town.de/de/kompass/   # 200, the frontend forwards it
-      curl -sI https://admin.jdav-town.de/de/kompass/   # 302 to the sign-in form
-
-   Sign in on the main domain with a passkey or security key if one is
-   registered, and open an old bookmark of the administration.
+5. **Start** the new release and check it as in step 6 above, with
+   ``admin.jdav-town.de`` as the administration's hostname.
 
 To go back, point the main domain at ``3001`` and the administration's hostname
 at ``3000`` (or swap the ports in ``docker-compose.yaml`` back), and set
@@ -616,24 +742,27 @@ Kubernetes
 ^^^^^^^^^^
 
 A Kubernetes deployment (with its manifests kept outside this repository) makes
-the same change in its ``Ingress``:
+the same change in its ``Ingress``. Swapping the hostnames, the two rules swap
+their backends, and the hosts and certificates stay:
 
 * The main domain's rule (path ``/``, ``pathType: Prefix``) goes to the
   ``Service`` of the frontend's pods (the ``kompass-spa`` image, port 80, with
   the ``spa_master`` uwsgi sharing its socket), instead of to the old nginx.
-* A new rule for the administration's hostname goes to the ``Service`` of the
-  old nginx, with a certificate for it (e.g. another host in the ``tls``
-  section).
-* The former pilot domain's rule is removed, or kept pointing at the frontend,
-  or replaced by a redirect (with ingress-nginx, the annotation
-  ``nginx.ingress.kubernetes.io/permanent-redirect: https://jdav-town.de``).
+* The former pilot hostname's rule goes to the ``Service`` of the old nginx
+  instead of to the frontend's.
 
-The settings change as in step 2 above, ``FRONTEND_OAUTH_REDIRECT_URIS`` as in
-step 3 goes into the environment of the ``master`` pods. The frontend's nginx
-takes the client's address from ``X-Forwarded-For`` only from private
-addresses, as the old nginx does, which covers an ingress controller inside the
-cluster. A ``NetworkPolicy`` admitting only the ingress controller to the old
-nginx has to admit it to the frontend's pods too.
+With a new hostname for the administration instead, add a rule for it to the
+``Service`` of the old nginx, with a certificate for it (e.g. another host in
+the ``tls`` section), and remove the pilot's rule, keep it pointing at the
+frontend, or replace it by a redirect (with ingress-nginx, the annotation
+``nginx.ingress.kubernetes.io/permanent-redirect: https://jdav-town.de``).
+
+The settings, ``FRONTEND_OAUTH_REDIRECT_URIS`` (in the environment of the
+``master`` pods), security keys and OIDC change as described above. The
+frontend's nginx takes the client's address from ``X-Forwarded-For`` only from
+private addresses, as the old nginx does, which covers an ingress controller
+inside the cluster. A ``NetworkPolicy`` admitting only the ingress controller
+to the old nginx has to admit it to the frontend's pods too.
 
 Local configuration
 ===================

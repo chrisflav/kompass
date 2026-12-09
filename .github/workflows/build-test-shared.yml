@@ -317,7 +317,9 @@ jobs:
       # images of this run: the frontend has to answer on the main domain's
       # port, the old administration on its own, with the API, the sign-in and
       # old bookmarks where the deployment docs say. Once on an empty database,
-      # once on one the published `latest` image created (an upgrade).
+      # once on one the published `latest` image created (an upgrade). The fresh
+      # deploy follows the installation guide, without FRONTEND_OAUTH_REDIRECT_URIS;
+      # the upgrade sets it.
       - name: Start the compose setup (fresh deploy)
         run: .github/scripts/compose-smoke-test.sh
 
@@ -325,6 +327,7 @@ jobs:
         run: .github/scripts/compose-smoke-test.sh
         env:
           UPGRADE_FROM: ${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:latest
+          FRONTEND_OAUTH_REDIRECT_URIS: http://localhost:3000/callback http://localhost/callback
 
       - name: Output image tags
         if: inputs.publish

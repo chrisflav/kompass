@@ -10,6 +10,10 @@
 # created by that image's master container, and the stack is then started on it
 # with the images under test: an upgrade rather than a fresh deploy.
 #
+# FRONTEND_OAUTH_REDIRECT_URIS goes into the deployment's .env if it is set
+# (even to nothing). Unset, the deployment has none, as after the installation
+# guide, and the master registers the main domain's redirect URI by itself.
+#
 # The images under test, by local tag:
 #   KOMPASS_APP_IMAGE    (default kompass:production)
 #   KOMPASS_NGINX_IMAGE  (default kompass-nginx:ci)
@@ -76,10 +80,16 @@ MYSQL_USER=kompass
 MYSQL_DATABASE=kompass
 EOF
 
-cat > "$WORK/.env" <<EOF
-REDIS_PASSWORD=$(openssl rand -hex 16)
-FRONTEND_OAUTH_REDIRECT_URIS=http://localhost:3000/callback
-EOF
+echo "REDIS_PASSWORD=$(openssl rand -hex 16)" > "$WORK/.env"
+if [ -n "${FRONTEND_OAUTH_REDIRECT_URIS+set}" ]; then
+    echo "FRONTEND_OAUTH_REDIRECT_URIS=$FRONTEND_OAUTH_REDIRECT_URIS" >> "$WORK/.env"
+    EXPECTED_REDIRECT_URIS="$FRONTEND_OAUTH_REDIRECT_URIS"
+else
+    # <protocol>://<base_url>/callback, base_url defaulting to host.
+    EXPECTED_REDIRECT_URIS=http://localhost/callback
+fi
+# Not for the compose commands below: the .env file is the deployment's.
+unset FRONTEND_OAUTH_REDIRECT_URIS
 
 # The template's [django] settings for the two domains, on localhost and plain
 # HTTP: `localhost` is the main domain, `admin.localhost` the administration's.
@@ -135,6 +145,12 @@ if [ -n "$UPGRADE_FROM" ]; then
     KOMPASS_APP_IMAGE="$UPGRADE_FROM" compose up -d --quiet-pull db master nginx
     wait_for_django 3001 admin.localhost
     compose stop master
+    # The stopped master leaves its socket on the shared volume, where nginx
+    # finds it before the new master listens. wait_for_django copes with that,
+    # this only spares the first requests a 502.
+    KOMPASS_APP_IMAGE="$UPGRADE_FROM" compose run --rm --no-deps --entrypoint rm master \
+        -f /tmp/uwsgi/kompass.sock \
+        || echo "::warning::Could not remove the old master's socket"
 fi
 
 # --- the images under test ---------------------------------------------------
@@ -150,12 +166,13 @@ manage() { compose exec -T master python jdav_web/manage.py "$@"; }
 manage migrate --check
 manage check
 
-# The entrypoint registered the frontend's redirect URI.
+# The entrypoint registered the frontend's redirect URIs: the ones in
+# FRONTEND_OAUTH_REDIRECT_URIS, or else the main domain's.
 manage shell -c "
 from django.conf import settings
 from oauth2_provider.models import Application
 app = Application.objects.get(client_id=settings.FRONTEND_OAUTH_CLIENT_ID)
-assert app.redirect_uris.split() == ['http://localhost:3000/callback'], app.redirect_uris
+assert app.redirect_uris.split() == '$EXPECTED_REDIRECT_URIS'.split(), app.redirect_uris
 "
 
 # The mails link to the frontend on the main domain unless told otherwise.
@@ -169,11 +186,13 @@ assert settings.WEBAUTHN_RP_ID == 'localhost', settings.WEBAUTHN_RP_ID
 
 # --- HTTP ---------------------------------------------------------------------
 
-# Prints "<status> <content-type>" and leaves the body in $WORK/body.
+# Prints "<status> <content-type>" and leaves the body in $WORK/body and the
+# headers in $WORK/headers. Further arguments go to curl.
 request() {
     local port="$1" host="$2" path="$3"
-    curl -s -o "$WORK/body" -w '%{http_code} %{content_type}' \
-        -H "Host: $host" "http://127.0.0.1:$port$path"
+    shift 3
+    curl -s -o "$WORK/body" -D "$WORK/headers" -w '%{http_code} %{content_type}' \
+        -H "Host: $host" "$@" "http://127.0.0.1:$port$path"
 }
 
 expect() {
@@ -209,6 +228,41 @@ expect "main domain: static files" "$(request 3000 localhost /static/downtime/50
 expect "admin host: the administration" "$(request 3001 admin.localhost /de/kompass/)" "302 *"
 expect "admin host: its sign-in form" "$(request 3001 admin.localhost /accounts/login/)" "200 text/html*"
 body_has "admin host sign-in form" 'csrfmiddlewaretoken'
+grep -qi '^X-Robots-Tag: noindex' "$WORK/headers" \
+    || fail "admin host: the sign-in form is not marked noindex"
 expect "admin host: static files" "$(request 3001 admin.localhost /static/downtime/502.html)" "200 text/html*"
+expect "admin host: the administration's styles" \
+    "$(request 3001 admin.localhost /static/admin/css/base.css)" "200 text/css*"
+expect "admin host: django-jet's styles" \
+    "$(request 3001 admin.localhost /static/jet/css/themes/default/base.css)" "200 text/css*"
+expect "admin host: django-jet's translations" \
+    "$(request 3001 admin.localhost /de/jet/jsi18n/)" "200 text/javascript*"
+expect "admin host: the administration's sign-in" \
+    "$(request 3001 admin.localhost /de/kompass/login/)" "302 *"
+
+# Signing in on the admin host: the password, then the second factor.
+manage shell -c "
+from django.contrib.auth.models import User
+from logindata import two_factor
+from logindata.models import TOTPDevice
+user = User.objects.create_user('smoke', password='smoke-test-password-1', is_staff=True)
+TOTPDevice.objects.create(
+    user=user, name='smoke', encrypted_secret=two_factor.encrypt_secret('JBSWY3DPEHPK3PXP')
+)
+"
+JAR="$WORK/cookies"
+request 3001 admin.localhost /accounts/login/ -c "$JAR" >/dev/null
+CSRF="$(sed -n 's/.*name="csrfmiddlewaretoken" value="\([^"]*\)".*/\1/p' "$WORK/body" | head -n 1)"
+[ -n "$CSRF" ] || fail "admin host: no CSRF token in the sign-in form"
+expect "admin host: the password" \
+    "$(request 3001 admin.localhost /accounts/login/ -b "$JAR" -c "$JAR" \
+        -H 'Origin: http://admin.localhost' -H 'Referer: http://admin.localhost/accounts/login/' \
+        --data-urlencode "csrfmiddlewaretoken=$CSRF" \
+        --data-urlencode username=smoke --data-urlencode password=smoke-test-password-1)" "302 *"
+grep -qi '^Location: /accounts/login/two-factor/' "$WORK/headers" \
+    || fail "admin host: the password does not lead to the second factor"
+expect "admin host: the second factor" \
+    "$(request 3001 admin.localhost /accounts/login/two-factor/ -b "$JAR" -c "$JAR")" "200 text/html*"
+body_has "second factor" 'name="code"'
 
 echo "The compose setup serves the frontend on the main domain and the administration beside it."

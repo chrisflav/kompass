@@ -328,7 +328,10 @@ OIDC Provider Setup
 
 When registering Kompass in your OIDC provider:
 
-- Set the **Redirect URI** to: ``https://your-kompass-domain.com/oidc/callback/``
+- Set the **Redirect URI** to: ``https://your-kompass-domain.com/de/oidc/callback/``, and, as
+  long as the old administration has a hostname of its own (see
+  :ref:`development_manual/deployment/frontend`), also to
+  ``https://<administration-hostname>/de/oidc/callback/``
 - Use **Confidential** client type
 - Enable **Authorization Code** grant type
 - Include scopes: ``openid``, ``email``, ``profile``
