@@ -97,6 +97,9 @@ export const ALL_ALLOWED = Object.fromEntries(
     "submit",
     "add_bill",
     "process",
+    "add_transactions",
+    "delete_transactions",
+    "edit_transactions",
     "confirm",
     "unconfirm",
     "summary",
@@ -127,17 +130,24 @@ export function denying(...flags: string[]) {
 
 /**
  * `body` with `permissions` filled in on every object that has an `id` and no
- * `permissions` of its own, at the top level or in a top-level list.
+ * `permissions` of its own, at any depth: a statement's bills and a list's
+ * rows get them as well as the statement or the list itself.
  *
  * Fixtures predate the per-object flags, and they describe what a page shows to
  * somebody who may act on it; a test of a hidden action states its flags.
  */
 export function withDefaultPermissions(body: unknown): unknown {
-  const fill = (item: unknown) =>
-    item && typeof item === "object" && !Array.isArray(item) && "id" in item && !("permissions" in item)
-      ? { ...item, permissions: ALL_ALLOWED }
-      : item;
-  return Array.isArray(body) ? body.map(fill) : fill(body);
+  if (Array.isArray(body)) return body.map(withDefaultPermissions);
+  if (!body || typeof body !== "object") return body;
+  const filled = Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [
+      key,
+      key === "permissions" ? value : withDefaultPermissions(value),
+    ]),
+  );
+  return "id" in filled && !("permissions" in filled)
+    ? { ...filled, permissions: ALL_ALLOWED }
+    : filled;
 }
 
 /**

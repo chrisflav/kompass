@@ -698,9 +698,11 @@ function BelegeStep({
           />
         </div>
       ) : (
-        <Button variant="ghost" onClick={() => setAdding({ ...emptyBillDraft })}>
-          + Beleg hinzufügen
-        </Button>
+        allows(statement, "add_bill") && (
+          <Button variant="ghost" onClick={() => setAdding({ ...emptyBillDraft })}>
+            + Beleg hinzufügen
+          </Button>
+        )
       )}
 
       <div className="beleg-total">

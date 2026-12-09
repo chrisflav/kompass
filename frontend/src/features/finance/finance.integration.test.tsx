@@ -9,6 +9,7 @@ import {
   HttpResponse,
   multipartFields,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -641,6 +642,33 @@ describe("finance — Belege", () => {
     renderRoute("/kompass/finance/bills");
     await screen.findByText("Verpflegung");
     expect(screen.queryByRole("button", { name: "Neuer Beleg" })).not.toBeInTheDocument();
+  });
+
+  it("offers a new bill to an excursion leader by the statement's flag alone", async () => {
+    // No finance codename at all: the leader may change their trip's draft,
+    // and the statement's own `change` flag says so.
+    useMe({ permissions: [], capabilities: NO_CAPABILITIES });
+    listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([
+          { ...STATEMENT_BRIEFS[0], permissions: { change: true, delete: false } },
+          {
+            ...STATEMENT_BRIEFS[0],
+            id: 2,
+            title: "F26-02 Fremde Fahrt",
+            permissions: { change: false, delete: false },
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abrechnung" }));
+    expect(dropdown().getByRole("button", { name: "F26-01 Skifreizeit" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "F26-02 Fremde Fahrt" })).not.toBeInTheDocument();
   });
 
   it("offers only draft statements for a new bill", async () => {

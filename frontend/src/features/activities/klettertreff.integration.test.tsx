@@ -657,6 +657,15 @@ describe("activities — Klettertreff detail", () => {
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
+  it("offers neither editing nor deleting without `change` and `delete`", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/klettertreff/9");
+    await screen.findByText("Kletterhalle");
+    expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/klettertreff/9");

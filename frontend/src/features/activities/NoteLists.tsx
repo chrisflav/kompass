@@ -269,15 +269,17 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Menu label="Dokumente">
-                <DownloadButton
-                  path={`/api/members/documents/note-lists/${list.id}/summary`}
-                  method="POST"
-                  filename={`Notizliste_${list.id}.pdf`}
-                >
-                  Zusammenfassung (pdf)
-                </DownloadButton>
-              </Menu>
+              {allows(list, "summary") && (
+                <Menu label="Dokumente">
+                  <DownloadButton
+                    path={`/api/members/documents/note-lists/${list.id}/summary`}
+                    method="POST"
+                    filename={`Notizliste_${list.id}.pdf`}
+                  >
+                    Zusammenfassung (pdf)
+                  </DownloadButton>
+                </Menu>
+              )}
               {allows(list, "delete") && (
                 <Button
                   type="button"

@@ -63,14 +63,14 @@ function categoriesPath(kind: CategoryKind): string {
 /* ====================================================================== */
 
 export function CategoriesPage() {
-  const { can, loaded } = usePermissions();
+  const { can, capable, loaded } = usePermissions();
   const [params, setParams] = useSearchParams();
-  // Each tab's list asks for its own view permission. With only one of the
+  // Each tab's list asks for its own view capability. With only one of the
   // two, the other tab is left out rather than shown as a refusal; with
   // neither both stay, and the API decides. The lists wait for /me, so the
   // one left out is never asked for.
-  const mayActivity = can("members.view_activitycategory");
-  const mayTraining = can("members.view_trainingcategory");
+  const mayActivity = capable("view_activity_categories");
+  const mayTraining = capable("view_training_categories");
   const onlyOne = loaded && mayActivity !== mayTraining;
   const showActivity = !onlyOne || mayActivity;
   const showTraining = !onlyOne || mayTraining;
