@@ -2452,8 +2452,9 @@ export interface paths {
          * @description Edit a transaction's inline fields (amount/member/reference/ledger).
          *
          *     Reproduces ``TransactionOnSubmittedStatementInline`` (only reachable from a
-         *     submitted statement): gated on ``finance.process_statementsubmitted`` and
-         *     only while the parent statement is submitted-and-not-confirmed. Declared on
+         *     submitted statement): gated like the admin saved it, on ``change_transaction``
+         *     and the statement's ``change_obj``, and only while the parent statement is
+         *     submitted-and-not-confirmed (see ``finance.api.guards.guard_edit_transaction``). Declared on
          *     this router (not the inlines router) so it shares the ``/transactions/{id}``
          *     path with the GET — a second router on the same path would 405.
          */
@@ -8120,8 +8121,7 @@ export interface components {
          *     bundle its transactions, and reject it. ``add_transactions``,
          *     ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
          *     one or all of them, and edit one; these are the admin's transaction inline,
-         *     with permissions of their own (see :func:`guard_transaction_inline` and
-         *     :func:`guard_edit_transaction`). ``confirm``: pay it out, or add a
+         *     with permissions of their own (see :func:`guard_transaction_inline`). ``confirm``: pay it out, or add a
          *     signature towards that; the approval endpoint says whose is still missing.
          *     ``unconfirm`` and ``summary``: the confirmed statement.
          */

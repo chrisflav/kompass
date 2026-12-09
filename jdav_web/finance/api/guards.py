@@ -24,8 +24,7 @@ class StatementPermissions(ObjectPermissions):
     bundle its transactions, and reject it. ``add_transactions``,
     ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
     one or all of them, and edit one; these are the admin's transaction inline,
-    with permissions of their own (see :func:`guard_transaction_inline` and
-    :func:`guard_edit_transaction`). ``confirm``: pay it out, or add a
+    with permissions of their own (see :func:`guard_transaction_inline`). ``confirm``: pay it out, or add a
     signature towards that; the approval endpoint says whose is still missing.
     ``unconfirm`` and ``summary``: the confirmed statement.
     """
@@ -133,8 +132,9 @@ TRANSACTIONS_STAGE = _("Transactions can only be edited on submitted, unconfirme
 def guard_transaction_inline(request, statement, perm):
     """Reproduce what saving ``TransactionOnSubmittedStatementInline`` needs.
 
-    For adding (``perm`` is ``finance.add_transaction``) and deleting
-    (``finance.delete_transaction``) transactions. The inline is saved through
+    For adding (``perm`` is ``finance.add_transaction``), deleting
+    (``finance.delete_transaction``) and editing (``finance.change_transaction``)
+    transactions. The inline is saved through
     the statement change view, so the statement's ``change_obj`` is needed too
     -- on a submitted statement only ``change_global_statement`` grants it, so
     ``process_statementsubmitted`` alone is not enough. The inline is only
@@ -149,13 +149,12 @@ def guard_transaction_inline(request, statement, perm):
 def guard_edit_transaction(request, statement):
     """Editing a transaction of ``statement`` (``PATCH /transactions/{id}``).
 
-    Gated, unlike adding and deleting, on ``process_statementsubmitted``: the
-    inline's fields are editable in the ``StatementSubmitted`` view, which that
-    permission opens.
+    The inline's fields are saved through the statement change view, like
+    adding and deleting: ``change_transaction`` plus the statement's
+    ``change_obj`` (see :func:`guard_transaction_inline`).
+    ``process_statementsubmitted`` alone does not open that view.
     """
-    authorize(request, "finance.process_statementsubmitted")
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(TRANSACTIONS_STAGE)
+    guard_transaction_inline(request, statement, "finance.change_transaction")
 
 
 def guard_confirm_statement(request, statement):

@@ -5927,7 +5927,7 @@
             }
           }
         },
-        "description": "Edit a transaction's inline fields (amount/member/reference/ledger).\n\nReproduces ``TransactionOnSubmittedStatementInline`` (only reachable from a\nsubmitted statement): gated on ``finance.process_statementsubmitted`` and\nonly while the parent statement is submitted-and-not-confirmed. Declared on\nthis router (not the inlines router) so it shares the ``/transactions/{id}``\npath with the GET — a second router on the same path would 405.",
+        "description": "Edit a transaction's inline fields (amount/member/reference/ledger).\n\nReproduces ``TransactionOnSubmittedStatementInline`` (only reachable from a\nsubmitted statement): gated like the admin saved it, on ``change_transaction``\nand the statement's ``change_obj``, and only while the parent statement is\nsubmitted-and-not-confirmed (see ``finance.api.guards.guard_edit_transaction``). Declared on\nthis router (not the inlines router) so it shares the ``/transactions/{id}``\npath with the GET — a second router on the same path would 405.",
         "tags": [
           "finance"
         ],
@@ -20318,7 +20318,7 @@
         "type": "object"
       },
       "StatementPermissions": {
-        "description": "The actions on a statement.\n\n``change``: edit the draft (and its trip). ``submit``: hand it in; the\nrules' checks (allowance recipients, proofs) are the preflight's business.\n``add_bill``: add bills and upload proofs. ``process``: generate and\nbundle its transactions, and reject it. ``add_transactions``,\n``delete_transactions`` and ``edit_transactions``: add a transaction, delete\none or all of them, and edit one; these are the admin's transaction inline,\nwith permissions of their own (see :func:`guard_transaction_inline` and\n:func:`guard_edit_transaction`). ``confirm``: pay it out, or add a\nsignature towards that; the approval endpoint says whose is still missing.\n``unconfirm`` and ``summary``: the confirmed statement.",
+        "description": "The actions on a statement.\n\n``change``: edit the draft (and its trip). ``submit``: hand it in; the\nrules' checks (allowance recipients, proofs) are the preflight's business.\n``add_bill``: add bills and upload proofs. ``process``: generate and\nbundle its transactions, and reject it. ``add_transactions``,\n``delete_transactions`` and ``edit_transactions``: add a transaction, delete\none or all of them, and edit one; these are the admin's transaction inline,\nwith permissions of their own (see :func:`guard_transaction_inline`). ``confirm``: pay it out, or add a\nsignature towards that; the approval endpoint says whose is still missing.\n``unconfirm`` and ``summary``: the confirmed statement.",
         "properties": {
           "change": {
             "default": false,

@@ -2,9 +2,10 @@
 
 The standalone ``TransactionAdmin`` is fully read-only; transactions are only
 edited through ``TransactionOnSubmittedStatementInline`` on a *submitted*
-statement, reachable from the ``StatementSubmitted`` change view (gated on the
-global ``finance.process_statementsubmitted`` permission, offered only while the
-statement is submitted-and-not-confirmed). These tests exercise the real OAuth2
+statement, saved through the statement change view: that needs
+``change_transaction`` plus the statement's ``change_obj`` (on a submitted
+statement only ``change_global_statement`` grants it), and a confirmed
+statement cannot be changed. These tests exercise the real OAuth2
 bearer authentication path and assert that ``PATCH /api/finance/transactions/{id}``
 and ``GET /api/finance/statements/{id}/transactions`` reproduce exactly that
 surface (authorized 200 / unauthorized 403 / validation 422).
@@ -38,6 +39,13 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
         cls.manager_user = grant(
             cls.manager_user,
             "process_statementsubmitted",
+            "view_global_statement",
+        )
+        cls.editor_user, cls.editor = make_member_user("editor")
+        cls.editor_user = grant(
+            cls.editor_user,
+            "change_global_statement",
+            "change_transaction",
             "view_global_statement",
         )
         cls.ledger = Ledger.objects.create(name="Bank")
@@ -86,16 +94,28 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
 
     # --- edit -------------------------------------------------------------
 
-    def test_update_requires_process_permission(self):
+    def patch(self, transaction, user, data):
+        return self.client.patch(
+            "/api/finance/transactions/{}".format(transaction.pk),
+            data=data,
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def test_update_requires_the_admins_permissions(self):
+        # The admin saved the inline through the statement change view:
+        # change_transaction and change_global_statement, both. Processing
+        # the statement, or having created it, is not enough.
         statement = self.make_statement()
         transaction = self.make_transaction(statement)
-        r = self.client.patch(
-            "/api/finance/transactions/{}".format(transaction.pk),
-            data={"amount": 5},
-            content_type="application/json",
-            **self.auth(self.owner_user),
-        )
-        self.assertEqual(r.status_code, 403)
+        for user in (
+            self.owner_user,
+            self.manager_user,
+            grant(self.owner_user, "change_transaction"),
+            grant(self.manager_user, "change_transaction"),
+            grant(self.other_user, "change_global_statement"),
+        ):
+            self.assertEqual(self.patch(transaction, user, {"amount": 5}).status_code, 403)
         transaction.refresh_from_db()
         self.assertEqual(transaction.amount, Decimal("10.00"))
 
@@ -111,7 +131,7 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
                 "ledger_id": self.ledger.pk,
             },
             content_type="application/json",
-            **self.auth(self.manager_user),
+            **self.auth(self.editor_user),
         )
         self.assertEqual(r.status_code, 200, r.content)
         transaction.refresh_from_db()
@@ -128,7 +148,7 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
             "/api/finance/transactions/{}".format(transaction.pk),
             data={"ledger_id": None},
             content_type="application/json",
-            **self.auth(self.manager_user),
+            **self.auth(self.editor_user),
         )
         self.assertEqual(r.status_code, 422, r.content)
 
@@ -139,7 +159,7 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
             "/api/finance/transactions/{}".format(transaction.pk),
             data={"amount": 5},
             content_type="application/json",
-            **self.auth(self.manager_user),
+            **self.auth(self.editor_user),
         )
         self.assertEqual(r.status_code, 422)
         transaction.refresh_from_db()
@@ -152,7 +172,7 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
             "/api/finance/transactions/{}".format(transaction.pk),
             data={"amount": 5},
             content_type="application/json",
-            **self.auth(self.manager_user),
+            **self.auth(self.editor_user),
         )
         self.assertEqual(r.status_code, 422)
 
@@ -164,7 +184,7 @@ class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):
             "/api/finance/transactions/{}".format(transaction.pk),
             data={"amount": 1234567.89},
             content_type="application/json",
-            **self.auth(self.manager_user),
+            **self.auth(self.editor_user),
         )
         self.assertEqual(r.status_code, 422)
         transaction.refresh_from_db()
@@ -221,6 +241,25 @@ class FinanceTransactionAddDeleteApiTestCase(FinanceTransactionInlineApiTestCase
         self.assertEqual(created.amount, Decimal("12.50"))
         self.assertEqual(created.reference, "Fahrtkosten")
         self.assertFalse(created.confirmed)
+
+    def test_create_hides_bank_details_without_processing(self):
+        # The response carries the bank details only for whoever processes
+        # statements; adding a transaction does not reveal them.
+        self.other.iban = "DE89370400440532013000"
+        self.other.save()
+        statement = self.make_statement()
+        clerk_user, _clerk = make_member_user("clerk")
+        clerk_user = grant(
+            clerk_user, "change_global_statement", "view_global_statement", "add_transaction"
+        )
+        r = self.create(statement, clerk_user)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNone(r.json()["iban"])
+        self.assertIsNone(r.json()["code"])
+        r = self.create(statement, self.treasurer_user)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["iban"], "DE89370400440532013000")
+        self.assertIn("DE89370400440532013000", r.json()["code"])
 
     def test_create_requires_add_transaction(self):
         statement = self.make_statement()
@@ -286,6 +325,14 @@ class FinanceTransactionAddDeleteApiTestCase(FinanceTransactionInlineApiTestCase
         self.assertEqual(self.delete_one(transaction, user).status_code, 403)
         user = grant(self.owner_user, "delete_transaction")
         self.assertEqual(self.delete_one(transaction, user).status_code, 403)
+        self.assertTrue(Transaction.objects.filter(pk=transaction.pk).exists())
+
+    def test_delete_rejected_on_draft(self):
+        statement = self.make_statement(status=Statement.UNSUBMITTED)
+        transaction = self.make_transaction(statement)
+        self.assertEqual(self.delete_one(transaction, self.treasurer_user).status_code, 422)
+        user = grant(self.owner_user, "delete_transaction")
+        self.assertEqual(self.delete_one(transaction, user).status_code, 422)
         self.assertTrue(Transaction.objects.filter(pk=transaction.pk).exists())
 
     def test_delete_rejected_when_confirmed(self):
