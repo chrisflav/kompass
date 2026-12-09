@@ -1467,11 +1467,19 @@ describe("review pipeline", () => {
   }
 
   /** Render one stage of the pipeline for a treasurer. */
+  // Processing the statement, and editing its bookings the way the admin's
+  // inline did: changing a submitted statement and a transaction.
+  const EDITORS = [
+    "finance.process_statementsubmitted",
+    "finance.change_global_statement",
+    "finance.change_transaction",
+  ];
+
   function openStage(
     stage: string,
     overrides: Record<string, unknown> = {},
     transactions: unknown[] = [],
-    permissions: string[] = ["finance.process_statementsubmitted"],
+    permissions: string[] = EDITORS,
   ) {
     useMe({ permissions });
     detailReturns({ ...SUBMITTED, ...overrides });
@@ -1767,12 +1775,7 @@ describe("review pipeline", () => {
 
   /* --- adding and deleting bookings -------------------------------------- */
 
-  const CHANGERS = [
-    "finance.process_statementsubmitted",
-    "finance.change_global_statement",
-    "finance.add_transaction",
-    "finance.delete_transaction",
-  ];
+  const CHANGERS = [...EDITORS, "finance.add_transaction", "finance.delete_transaction"];
 
   it("offers adding and deleting only with the admin's permissions", async () => {
     openStage("bookings", {}, [TRANSACTION], [
@@ -1784,6 +1787,62 @@ describe("review pipeline", () => {
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Alle löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Buchung hinzufügen" })).not.toBeInTheDocument();
+  });
+
+  it("offers editing only with the admin's permissions", async () => {
+    openStage("bookings", {}, [TRANSACTION], [
+      "finance.process_statementsubmitted",
+      "finance.change_transaction",
+    ]);
+    // The account is shown, not offered for change.
+    expect(await screen.findByText("Jugendetat")).toBeInTheDocument();
+    expect(document.querySelector(".ss-trigger")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("shows a booking without an account as such when it cannot be edited", async () => {
+    openStage("bookings", {}, [{ ...TRANSACTION, ledger: null }], [
+      "finance.process_statementsubmitted",
+    ]);
+    expect(await screen.findByText("—")).toBeInTheDocument();
+  });
+
+  it("offers no changes to the bookings of a confirmed statement", async () => {
+    openStage("bookings", { confirmed: true, status: 2 }, [TRANSACTION], CHANGERS);
+    await screen.findByText("Fahrtkosten");
+    for (const name of ["Bearbeiten", "Löschen", "Alle löschen", "Buchung hinzufügen"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(document.querySelector(".ss-trigger")).toBeNull();
+  });
+
+  it("shows only the booking being deleted as busy", async () => {
+    let release: () => void = () => {};
+    server.use(
+      http.delete(
+        api("/api/finance/transactions/20"),
+        () =>
+          new Promise<Response>((resolve) => {
+            release = () => resolve(new HttpResponse(null, { status: 204 }));
+          }),
+      ),
+    );
+    const other = { ...TRANSACTION, id: 21, reference: "Hüttenmiete" };
+    const { user } = openStage("bookings", {}, [TRANSACTION, other], CHANGERS);
+
+    const row = (await screen.findByText("Fahrtkosten")).closest("tr") as HTMLElement;
+    const otherRow = screen.getByText("Hüttenmiete").closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    await waitFor(() =>
+      expect(within(row).getByRole("button", { name: "Löschen" })).toHaveClass("is-busy"),
+    );
+    expect(within(otherRow).getByRole("button", { name: "Löschen" })).not.toHaveClass("is-busy");
+    expect(screen.getByRole("button", { name: "Alle löschen" })).not.toHaveClass("is-busy");
+    release();
+    expect(await screen.findByText("Buchung gelöscht.")).toBeInTheDocument();
   });
 
   it("deletes one booking after asking", async () => {

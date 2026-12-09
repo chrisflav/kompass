@@ -121,12 +121,13 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "finance.view_global_statement",
             "finance.view_transaction",
         )
-        # Adding and deleting transactions, which needs the statement's change
-        # permission, without processing it.
+        # Adding, deleting and editing transactions, which needs the
+        # statement's change permission, without processing it.
         role(
             "transaction_clerk",
             "finance.add_transaction",
             "finance.delete_transaction",
+            "finance.change_transaction",
             "finance.change_global_statement",
             "finance.view_global_statement",
         )
