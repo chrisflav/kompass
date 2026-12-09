@@ -8,6 +8,7 @@ import {
   djangoValidation,
   http,
   HttpResponse,
+  memberRefsFrom,
   NO_CAPABILITIES,
   server,
   useMe,
@@ -96,6 +97,7 @@ function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
     http.get(api("/api/members/excursions"), () => HttpResponse.json(rows)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    memberRefsFrom(MEMBERS),
     http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
   );
@@ -113,7 +115,7 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
         : HttpResponse.json(ljp),
     ),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
-    http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    memberRefsFrom(MEMBERS),
     http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json(ACTIVITY_CATEGORIES),
@@ -343,20 +345,57 @@ describe("activities — Ausfahrten list", () => {
     expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
   });
 
+  it("searches every member for the create form's participants, as the admin's inline did", async () => {
+    listReturns();
+    detailReturns();
+    const searches: URLSearchParams[] = [];
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      // The user may list no one; the search still finds every member.
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      memberRefsFrom([...MEMBERS, { id: 50, name: "Zora Zett" }], searches),
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    // No search before the picker opens.
+    expect(searches).toHaveLength(0);
+    await user.click(participants.getByRole("button", { name: "+ Teilnehmer*in hinzufügen…" }));
+    await user.keyboard("zett");
+    await user.click(await dropdown().findByRole("button", { name: "Zora Zett" }));
+    await user.keyboard("mila");
+    await waitFor(() => expect(dropdown().queryByRole("button", { name: /Zora/ })).toBeNull());
+    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(participants.getByRole("button", { name: "Suche schließen" }));
+
+    // Zora is no longer among the matches, and still named.
+    expect(participants.getByRole("button", { name: "Zora Zett entfernen" })).toBeInTheDocument();
+    expect(searches.map((p) => p.get("q"))).toContain("mila");
+    // A new excursion's search names no list.
+    expect(searches.every((p) => !p.has("excursion_id") && !p.has("notelist_id"))).toBe(true);
+    await user.type(dialog.getByLabelText("Aktivität"), "Für alle");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ participant_ids: [50, 43] });
+  });
+
   it("shows a refused participant on the create form", async () => {
     listReturns();
     server.use(
       http.post(api("/api/members/excursions"), () =>
-        djangoValidation({ participant_ids: ["Diese Mitglieder darfst du nicht auswählen: 43"] }),
+        djangoValidation({ participant_ids: ["Unbekannte Mitglieder: 43"] }),
       ),
     );
     const { user } = renderRoute("/kompass/excursions?members=43");
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Anlegen" }));
     // On the field as well as in the toast.
-    expect(
-      await screen.findAllByText("Diese Mitglieder darfst du nicht auswählen: 43"),
-    ).toHaveLength(2);
+    expect(await screen.findAllByText("Unbekannte Mitglieder: 43")).toHaveLength(2);
   });
 
   it("drops the selection once the pre-filled create form is closed", async () => {
@@ -645,7 +684,7 @@ describe("activities — Ausfahrt detail", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
-    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).toMatchObject({ member_id: 43 }));
@@ -799,14 +838,39 @@ describe("activities — Ausfahrt detail", () => {
     expect(table.getByText("Anna Ärmel")).toBeInTheDocument();
   });
 
-  it("does not reload the member list it just used for the picker on save", async () => {
+  it("offers every member, not only those one may list, as the admin's inline did", async () => {
     detailReturns();
-    let memberRequests = 0;
+    const searches: URLSearchParams[] = [];
+    let created: Record<string, unknown> | null = null;
     server.use(
-      http.get(api("/api/members/"), () => {
-        memberRequests += 1;
-        return HttpResponse.json(MEMBERS);
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      memberRefsFrom([{ id: 50, name: "Zora Zett" }], searches),
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.post(api("/api/members/excursions/3/participants"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 40 });
       }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.keyboard("zora");
+    await user.click(await dropdown().findByRole("button", { name: "Zora Zett" }));
+    // Picked, the only match is on the list already.
+    expect(await dropdown().findByText("Alle Treffer sind bereits eingetragen.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).toMatchObject({ member_id: 50 }));
+    // The search is for this excursion, which the API gates it on.
+    expect(searches.every((p) => p.get("excursion_id") === "3")).toBe(true);
+  });
+
+  it("does not reload the member search it just used for the picker on save", async () => {
+    detailReturns();
+    const searches: URLSearchParams[] = [];
+    server.use(
+      memberRefsFrom(MEMBERS, searches),
       http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
       http.post(api("/api/members/excursions/3/participants"), () =>
         HttpResponse.json({ id: 40 }),
@@ -817,14 +881,14 @@ describe("activities — Ausfahrt detail", () => {
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
-    expect(memberRequests).toBe(1);
+    expect(searches).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
     // The save marks the list stale for the next page instead of refetching it
     // (once per mutation) while the edit-mode picker still observes it.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(memberRequests).toBe(1);
+    expect(searches).toHaveLength(1);
   });
 
   it("saves an inline edit with ids and numbers", async () => {

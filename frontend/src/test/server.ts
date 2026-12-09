@@ -390,6 +390,24 @@ export function useMe(overrides: Partial<typeof DEFAULT_ME>) {
   );
 }
 
+/**
+ * A `/api/members/refs` handler searching `members` as the API does: every
+ * word of `q` in the name. Each request's query lands in `requests`, if given.
+ */
+export function memberRefsFrom(
+  members: { id: number; name: string }[],
+  requests?: URLSearchParams[],
+) {
+  return http.get(api("/api/members/refs"), ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    requests?.push(params);
+    const words = (params.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    return HttpResponse.json(
+      members.filter((m) => words.every((w) => m.name.toLowerCase().includes(w))),
+    );
+  });
+}
+
 /** Replace `/api/startpage/public/site` for one test (e.g. another section). */
 export function useSite(overrides: Partial<Site>) {
   server.use(

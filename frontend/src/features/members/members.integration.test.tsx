@@ -186,7 +186,7 @@ describe("members list — bulk actions", () => {
     await user.click(dialog.getByRole("button", { name: "Echo anfordern" }));
 
     // One succeeded, one failed — the user must be told both.
-    expect(await screen.findByText(/Rückmeldung von 1 Teilnehmenden angefordert/)).toBeInTheDocument();
+    expect(await screen.findByText(/Rückmeldung von 1 Teilnehmer\*in angefordert/)).toBeInTheDocument();
     expect(await screen.findByText(/Nele Braun.*Kein Geburtsdatum/)).toBeInTheDocument();
   });
 });

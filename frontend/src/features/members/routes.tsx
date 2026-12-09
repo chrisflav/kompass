@@ -452,6 +452,11 @@ function MembersList() {
  * A new excursion or message opens its create form pre-filled through
  * ``?members=``, as the admin's add forms were. */
 
+/** "1 Teilnehmer*in" or "2 Teilnehmende". */
+const participants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmende`);
+/** The same after "von": "1 Teilnehmer*in" or "2 Teilnehmenden". */
+const ofParticipants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmenden`);
+
 function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -505,7 +510,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
     async () => {
       const list = await unwrap(
         client.POST("/api/members/note-lists", {
-          body: { title: `Liste (${members.length} Teilnehmende)`, date: null },
+          body: { title: `Liste (${participants(members.length)})`, date: null },
         }),
       );
       await unwrap(
@@ -538,8 +543,8 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Echo anfordern",
-                `${members.length} Teilnehmende per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
-                (n) => `Rückmeldung von ${n} Teilnehmenden angefordert.`,
+                `${participants(members.length)} per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
+                (n) => `Rückmeldung von ${ofParticipants(n)} angefordert.`,
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/request-echo", {
@@ -560,7 +565,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Als Nutzer*in einladen",
-                `${members.length} Teilnehmende einladen, einen Kompass-Zugang anzulegen?`,
+                `${participants(members.length)} einladen, einen Kompass-Zugang anzulegen?`,
                 (n) => (n === 1 ? "1 Einladung verschickt." : `${n} Einladungen verschickt.`),
                 (id) =>
                   unwrap(
@@ -622,7 +627,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Bestätigung aufheben",
-                `Die Bestätigung von ${members.length} Teilnehmenden aufheben? Sie werden wieder zu offenen Registrierungen.`,
+                `Die Bestätigung von ${ofParticipants(members.length)} aufheben? Sie werden wieder zu offenen Registrierungen.`,
                 (n) =>
                   n === 1 ? "1 Bestätigung aufgehoben." : `${n} Bestätigungen aufgehoben.`,
                 (id) =>

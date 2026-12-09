@@ -351,7 +351,7 @@ describe("members list — extras", () => {
     server.use(
       http.post(api("/api/members/note-lists"), async ({ request }) => {
         const body = (await request.json()) as { title: string };
-        expect(body.title).toBe("Liste (1 Teilnehmende)");
+        expect(body.title).toBe("Liste (1 Teilnehmer*in)");
         return HttpResponse.json({ id: 77 });
       }),
       http.post(api("/api/members/selection/add"), async ({ request }) => {
@@ -474,6 +474,9 @@ describe("members list — extras", () => {
     await user.click(screen.getByRole("button", { name: /Aktionen/ }));
     await user.click(screen.getByRole("button", { name: "Als Nutzer*in einladen" }));
     const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      dialog.getByText("1 Teilnehmer*in einladen, einen Kompass-Zugang anzulegen?"),
+    ).toBeInTheDocument();
     await user.click(dialog.getAllByRole("button", { name: "Als Nutzer*in einladen" })[0]);
 
     await waitFor(() => expect(invited).toBe(1));
@@ -686,6 +689,11 @@ describe("members list — extras", () => {
     await user.click(screen.getByRole("button", { name: /Aktionen/ }));
     await user.click(screen.getByRole("button", { name: "Bestätigung aufheben" }));
     const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      dialog.getByText(
+        "Die Bestätigung von 1 Teilnehmer*in aufheben? Sie werden wieder zu offenen Registrierungen.",
+      ),
+    ).toBeInTheDocument();
     await user.click(dialog.getAllByRole("button", { name: "Bestätigung aufheben" })[0]);
 
     await waitFor(() => expect(unconfirmed).toBe(1));

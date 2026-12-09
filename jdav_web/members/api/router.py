@@ -12,6 +12,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
@@ -67,6 +68,7 @@ from .guards import guard_view_klettertreff
 from .guards import guard_view_note_lists
 from .guards import guard_view_training
 from .guards import guard_view_training_categories
+from .inlines_excursion import _authorize_participant_parent
 from .schemas import ActivityCategoryOut
 from .schemas import ActivityCategoryUpdate
 from .schemas import AuthUserBrief
@@ -99,6 +101,7 @@ from .schemas import MemberNoteListCreate
 from .schemas import MemberNoteListOut
 from .schemas import MemberNoteListUpdate
 from .schemas import MemberOut
+from .schemas import MemberRef
 from .schemas import MemberTrainingCreate
 from .schemas import MemberTrainingUpdate
 from .schemas import MemberUpdate
@@ -115,9 +118,9 @@ from .schemas import WaiterInviteIn
 from .schemas import WaiterOut
 from .schemas import waiters
 from .schemas import WaiterUpdate
-from .selection import selected_members
 from .validation import check_iban
 from .validation import check_youth_leaders
+from .validation import confirmed_members
 
 router = Router()
 
@@ -326,9 +329,9 @@ def list_excursions(request):
 def create_excursion(request, payload: ExcursionCreate):
     """Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
 
-    ``participant_ids`` must be members the caller may list, as for
-    ``POST /members/selection/add``. ``jugendleiter_ids`` must be youth
-    leaders, as in ``FreizeitAdminForm``.
+    ``participant_ids`` may be any confirmed members, as the admin's
+    participant inline offered every one, not only those the caller may list.
+    ``jugendleiter_ids`` must be youth leaders, as in ``FreizeitAdminForm``.
 
     Approval fields are not settable here (they mirror the admin's
     permission-gated Approval fieldset, edited afterwards).
@@ -342,9 +345,7 @@ def create_excursion(request, payload: ExcursionCreate):
     check_youth_leaders(jugendleiter_ids, "jugendleiter")
     # Checked before anything is saved, so a refused member creates nothing.
     participants = (
-        selected_members(request, participant_ids, field="participant_ids")
-        if participant_ids
-        else None
+        confirmed_members(participant_ids, "participant_ids") if participant_ids else None
     )
     excursion = _create_instance(
         Freizeit,
@@ -538,6 +539,44 @@ def retrieve_me(request):
         "permissions": [] if user.is_superuser else sorted(user.get_all_permissions()),
         "capabilities": capabilities(request),
     }
+
+
+# --- member search for the participant pickers ----------------------------
+
+#: The most members one ``GET /members/refs`` search returns.
+MEMBER_REF_LIMIT = 20
+
+
+@router.get("/refs", response=list[MemberRef])
+def member_refs(
+    request, q: str = "", excursion_id: int | None = None, notelist_id: int | None = None
+):
+    """Search every confirmed member by name, for the participant pickers.
+
+    Declared before the greedy single-segment ``/{member_id}`` routes (see the
+    note below), like :func:`retrieve_me`.
+
+    The admin's participant inline offered every confirmed member, not only
+    those the editor may list, so this searches them all. Each word of ``q``
+    must occur in the first or last name. Only names are returned
+    (:class:`MemberRef`), at most ``MEMBER_REF_LIMIT``.
+
+    Gated like adding the member: ``excursion_id`` on changing that excursion
+    (``change_obj_freizeit``), ``notelist_id`` on ``change_membernotelist``,
+    and neither, for the form of a new excursion, on ``add_global_freizeit``.
+    """
+    if excursion_id is not None:
+        parent = get_object_or_404(Freizeit, pk=excursion_id)
+        _authorize_participant_parent(request, parent, write=True)
+    elif notelist_id is not None:
+        parent = get_object_or_404(MemberNoteList, pk=notelist_id)
+        _authorize_participant_parent(request, parent, write=True)
+    else:
+        guard_create_excursion(request)
+    members = Member.objects.all()
+    for word in q.split():
+        members = members.filter(Q(prename__icontains=word) | Q(lastname__icontains=word))
+    return members.order_by("prename", "lastname", "pk")[:MEMBER_REF_LIMIT]
 
 
 # NOTE: the single-segment ``/{member_id}`` GET/PATCH routes are declared at the

@@ -110,7 +110,10 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
             client_secret="test-secret",
         )
         self.viewer_user, self.viewer = make_member_user("viewer")
-        self.viewer_user = grant(self.viewer_user, "view_global_member", "view_group")
+        # add_global_freizeit for the ad-hoc crisis intervention list.
+        self.viewer_user = grant(
+            self.viewer_user, "view_global_member", "view_group", "add_global_freizeit"
+        )
         self.other = Member.objects.create(
             prename=self.loop,
             lastname="{ open ^ ~",

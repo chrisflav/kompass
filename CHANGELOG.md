@@ -93,12 +93,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
-- **Excursions and note lists take only members you may list.** Adding a participant
-  (`POST /api/members/excursions/{id}/participants` and `POST /api/members/note-lists/{id}/participants`)
-  accepted any member, while the admin's participant list offered only the members the editor may
-  list. A member outside that scope is now refused with 422 ("Dieses Mitglied darfst du nicht
-  hinzufügen."). The Kompass app now offers the crisis intervention list for a member selection
-  only to accounts that may create excursions, as the admin did.
+- **The crisis intervention list for a member selection needs the right to create excursions.**
+  `POST /api/members/documents/crisis-intervention-list` checked only that the caller may view
+  each selected member. The admin offered it among the actions creating something from a
+  selection, to whoever may create excursions (`members.add_global_freizeit`), and the endpoint
+  now requires that too, before the per-member check. The Kompass app offers the button only then.
 - **Importing a ruleset and reactivating mail delivery need the change permission.** Importing
   the finance rules from the configuration (`POST /api/finance/rulesets/import`, and the admin's
   "Import from configuration") stores and activates a version, but accepted anybody who could
@@ -108,6 +107,14 @@ work. Numbers in parentheses are pull requests on
   requires `mailer.change_maildeliverystate`. The Kompass app shows both actions only with that
   permission. No default group holds only the view permission, but check custom groups that
   should keep these actions.
+- **Editing a transaction of a submitted statement needs the admin's permissions.**
+  `PATCH /api/finance/transactions/{id}` accepted anybody with
+  `finance.process_statementsubmitted`. Like the admin, which saves the transaction inline through
+  the statement, it now requires `finance.change_transaction` and `finance.change_global_statement`
+  (as adding and deleting transactions already did), and `edit_transactions` follows. The default
+  Finance group holds both. The review page of the Kompass app offers adding, deleting and editing
+  transactions only with these permissions and only while the statement is submitted and not yet
+  paid out.
 - **Internal services** (L12): redis and memcached are reachable only from the Kompass containers,
   on an internal network of the compose files, and redis requires a password: write access to
   memcached meant code execution in the web workers, and to redis sending mail through queued
@@ -290,6 +297,16 @@ work. Numbers in parentheses are pull requests on
 
 ### API
 
+- **Participant pickers search every member.** `GET /api/members/refs?q=` returns the confirmed
+  members with every word of `q` in their first or last name, at most 20, as names only
+  (`MemberRef`). It is gated like adding the member: with `excursion_id` on changing that
+  excursion, with `notelist_id` on changing note lists, and without either (a new excursion) on
+  `members.add_global_freizeit`. The participant pickers of excursions and note lists and of the
+  new excursion form use it, so they offer every confirmed member, as the admin's participant
+  inline did, and no longer only those you may list. `POST /api/members/excursions` likewise
+  takes any confirmed members as `participant_ids` (unknown ones are refused with "Unbekannte
+  Mitglieder: …"); adding a selection to an existing entry still takes only members from your
+  own list, which the selection comes from.
 - **Responses say which actions the caller may take.** The details of members, registrations,
   groups, excursions, trainings, Klettertreffs, note lists, waiters, statements, bills and messages,
   and the rows of the member, group, training, Klettertreff, note-list, waiter and statement lists,
@@ -307,10 +324,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
-- **Toasts in the member list count in the singular too.** Adding one member to an existing entry
-  says "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to
-  a message are "Empfänger*innen", and inviting or unconfirming one member says "1 Einladung" and
-  "1 Bestätigung".
+- **The member list counts in the singular too.** Adding one member to an existing entry says
+  "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to a
+  message are "Empfänger*innen", and the prompts and messages for one selected member read
+  "1 Teilnehmer*in einladen …", "Die Bestätigung von 1 Teilnehmer*in aufheben?", "1 Einladung
+  verschickt." and "1 Bestätigung aufgehoben.".
 - **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
   MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
   supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were

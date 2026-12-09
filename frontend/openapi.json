@@ -260,7 +260,7 @@
             }
           }
         },
-        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` must be members the caller may list, as for\n``POST /members/selection/add``. ``jugendleiter_ids`` must be youth\nleaders, as in ``FreizeitAdminForm``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
+        "description": "Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).\n\n``participant_ids`` may be any confirmed members, as the admin's\nparticipant inline offered every one, not only those the caller may list.\n``jugendleiter_ids`` must be youth leaders, as in ``FreizeitAdminForm``.\n\nApproval fields are not settable here (they mirror the admin's\npermission-gated Approval fieldset, edited afterwards).",
         "tags": [
           "members"
         ],
@@ -625,6 +625,81 @@
           }
         },
         "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/refs": {
+      "get": {
+        "operationId": "members_api_router_member_refs",
+        "summary": "Member Refs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "excursion_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Excursion Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "notelist_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notelist Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberRef"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Search every confirmed member by name, for the participant pickers.\n\nDeclared before the greedy single-segment ``/{member_id}`` routes (see the\nnote below), like :func:`retrieve_me`.\n\nThe admin's participant inline offered every confirmed member, not only\nthose the editor may list, so this searches them all. Each word of ``q``\nmust occur in the first or last name. Only names are returned\n(:class:`MemberRef`), at most ``MEMBER_REF_LIMIT``.\n\nGated like adding the member: ``excursion_id`` on changing that excursion\n(``change_obj_freizeit``), ``notelist_id`` on ``change_membernotelist``,\nand neither, for the form of a new excursion, on ``add_global_freizeit``.",
         "tags": [
           "members"
         ],
@@ -2801,7 +2876,7 @@
             "description": "OK"
           }
         },
-        "description": "Crisis intervention list PDF for an ad-hoc activity.\n\nMirrors ``MemberAdmin.create_crisis_intervention_list_view``: the members are\nselected explicitly (``member_ids``) and the remaining activity details come\nfrom the request body. Every selected member is authorized with\n``view_obj_member`` because the list exposes their (emergency) data.",
+        "description": "Crisis intervention list PDF for an ad-hoc activity.\n\nMirrors ``MemberAdmin.create_crisis_intervention_list_view``: the members are\nselected explicitly (``member_ids``) and the remaining activity details come\nfrom the request body. The admin offered it, among the actions creating\nsomething from a selection, to whoever may create an excursion\n(``add_global_freizeit``, the guard of the ``create_excursion``\ncapability), so that is required first. Every selected member is then\nauthorized with ``view_obj_member`` because the list exposes their\n(emergency) data.",
         "tags": [
           "members-documents"
         ],
