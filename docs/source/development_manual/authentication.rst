@@ -170,7 +170,7 @@ it. The defaults usually fit:
     webauthn_rp_id = 'jdav-town.de'
     # Default: "<protocol>://<host>", [django] frontend_base_url and
     # [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.
-    webauthn_origins = ['https://jdav-town.de', 'https://neu.jdav-town.de']
+    webauthn_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
     # The name a browser shows when creating a key, and the issuer in
     # authenticator apps. Default: "Kompass".
     webauthn_rp_name = 'Kompass JDAV Town'
@@ -179,11 +179,12 @@ it. The defaults usually fit:
     # Default: false.
     required = true
 
-In the production setup the frontend and ``/accounts/`` share one origin, so a
-key registered in the frontend's settings works on its login page. If the
-frontend runs on a subdomain of ``host`` (``neu.jdav-town.de`` next to
-``jdav-town.de``), the default relying party ID covers both. If it runs on an
-unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
+In the production setup the frontend and ``/accounts/`` share one origin, the
+main domain, so a key registered in the frontend's settings works on its login
+page. The old administration's hostname until 3.0 (``admin.jdav-town.de`` next
+to ``jdav-town.de``, see :ref:`development_manual/deployment/frontend`) is a
+subdomain, so the default relying party ID covers both. If the frontend runs on
+an unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
 only work there, and the old interface's login falls back to the other factors.
 
 Changing ``webauthn_rp_id`` later invalidates every registered security key.

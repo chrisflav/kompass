@@ -9,6 +9,19 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **The frontend is now the default: it serves the main domain.** The compose files publish the
+  `spa` service on port `3000`, where the old Django site was, and the old site with its
+  administration (`nginx`) on `3001`, for a hostname of its own until 3.0 (e.g.
+  `admin.jdav-town.de`; the frontend owns `/kompass` on the main domain). Old bookmarks and mail
+  links of the administration and the self-service are forwarded by the frontend.
+  `[django] frontend_base_url` now defaults to the main domain (`<protocol>://<base_url>`), so mails
+  link to the frontend; an explicit `''` keeps the old links. Before running `docker compose up -d`
+  with the new compose file: point the administration's hostname at `3001` in the TLS proxy, add it
+  to `allowed_hosts` and `csrf_trusted_origins`, add the main domain to `csrf_trusted_origins` and
+  `trust_forwarded_proto_hosts`, and register `https://<main domain>/callback` through
+  `FRONTEND_OAUTH_REDIRECT_URIS` in `.env`. Leave `[two_factor] webauthn_rp_id` unchanged, and
+  registered security keys and passkeys keep working. Step by step, with a note for Kubernetes
+  ingresses: "Making the SPA the default" in the deployment docs.
 - **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
   application that signs its users in with Kompass and then calls `/api/` with their token gets
   `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.

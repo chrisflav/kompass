@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+#
+# Starts deploy/complete/docker-compose.yaml, the full stack with its own
+# MariaDB, the way an operator does, and checks that the domains are served the
+# way the deployment docs say: the frontend on port 3000 (the main domain), the
+# old Django site with its administration on port 3001 (its own hostname until
+# 3.0).
+#
+# With UPGRADE_FROM set to a published application image, the database is first
+# created by that image's master container, and the stack is then started on it
+# with the images under test: an upgrade rather than a fresh deploy.
+#
+# The images under test, by local tag:
+#   KOMPASS_APP_IMAGE    (default kompass:production)
+#   KOMPASS_NGINX_IMAGE  (default kompass-nginx:ci)
+#   KOMPASS_SPA_IMAGE    (default kompass-spa:ci)
+#
+# Run from the repository root. Needs docker with the compose plugin and curl.
+
+set -euo pipefail
+
+export KOMPASS_APP_IMAGE="${KOMPASS_APP_IMAGE:-kompass:production}"
+export KOMPASS_NGINX_IMAGE="${KOMPASS_NGINX_IMAGE:-kompass-nginx:ci}"
+export KOMPASS_SPA_IMAGE="${KOMPASS_SPA_IMAGE:-kompass-spa:ci}"
+UPGRADE_FROM="${UPGRADE_FROM:-}"
+
+REPO="$(pwd)"
+WORK="$(mktemp -d)"
+PROJECT="kompass-smoke-$$"
+
+cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        (cd "$WORK" && docker compose -p "$PROJECT" ps -a && docker compose -p "$PROJECT" logs --tail 200) || true
+    fi
+    (cd "$WORK" && docker compose -p "$PROJECT" down -v --remove-orphans) >/dev/null 2>&1 || true
+    exit "$status"
+}
+trap cleanup EXIT
+
+fail() {
+    echo "::error::$*"
+    exit 1
+}
+
+# --- the deployment directory, as the installation guide lays it out --------
+
+cp "$REPO/deploy/complete/docker-compose.yaml" "$WORK/docker-compose.yaml"
+mkdir -p "$WORK/config"
+
+# Compose merges this file into docker-compose.yaml on its own; it only swaps
+# the published images for the ones under test.
+cat > "$WORK/docker-compose.override.yaml" <<'EOF'
+services:
+    master:
+        image: ${KOMPASS_APP_IMAGE}
+    spa_master:
+        image: ${KOMPASS_APP_IMAGE}
+    celery_worker:
+        image: ${KOMPASS_APP_IMAGE}
+    celery_beat:
+        image: ${KOMPASS_APP_IMAGE}
+    lmtp:
+        image: ${KOMPASS_APP_IMAGE}
+    nginx:
+        image: ${KOMPASS_NGINX_IMAGE}
+    spa:
+        image: ${KOMPASS_SPA_IMAGE}
+EOF
+
+DB_PASSWORD="$(openssl rand -hex 16)"
+cat > "$WORK/docker.env" <<EOF
+MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
+MYSQL_PASSWORD=$DB_PASSWORD
+MYSQL_USER=kompass
+MYSQL_DATABASE=kompass
+EOF
+
+cat > "$WORK/.env" <<EOF
+REDIS_PASSWORD=$(openssl rand -hex 16)
+FRONTEND_OAUTH_REDIRECT_URIS=http://localhost:3000/callback
+EOF
+
+# The template's [django] settings for the two domains, on localhost and plain
+# HTTP: `localhost` is the main domain, `admin.localhost` the administration's.
+cat > "$WORK/config/settings.toml" <<EOF
+[django]
+deployed = true
+secure_cookies = false
+protocol = 'http'
+secret_key = '$(openssl rand -hex 32)'
+allowed_hosts = ['localhost', 'admin.localhost']
+host = 'localhost'
+csrf_trusted_origins = ['http://localhost', 'http://admin.localhost']
+broker_url = 'redis://redis:6379/0'
+memcached_url = 'cache:11211'
+media_root = '/var/www/jdav_web/media'
+static_root = '/var/www/jdav_web/static'
+
+[database]
+engine = 'django.db.backends.mysql'
+host = 'db'
+port = 3306
+database = 'kompass'
+user = 'kompass'
+password = '$DB_PASSWORD'
+EOF
+
+cd "$WORK"
+compose() { docker compose -p "$PROJECT" "$@"; }
+
+# Waits until the uwsgi socket of a service exists, i.e. its entrypoint got
+# through collectstatic, compilemessages and migrate (the master's) and started
+# serving. `restart: on-failure` restarts a master that came up before MariaDB
+# accepted connections, so an exit along the way is not a failure yet.
+wait_for_socket() {
+    local service="$1" socket="$2"
+    for _ in $(seq 180); do
+        if compose exec -T "$service" test -S "$socket" 2>/dev/null; then
+            return 0
+        fi
+        sleep 2
+    done
+    fail "$service did not start serving ($socket)"
+}
+
+# --- the release being upgraded from ----------------------------------------
+
+if [ -n "$UPGRADE_FROM" ]; then
+    echo "Creating the database with $UPGRADE_FROM"
+    KOMPASS_APP_IMAGE="$UPGRADE_FROM" compose up -d --quiet-pull db master
+    KOMPASS_APP_IMAGE="$UPGRADE_FROM" wait_for_socket master /tmp/uwsgi/kompass.sock
+    compose stop master
+fi
+
+# --- the images under test ---------------------------------------------------
+
+compose up -d --quiet-pull --pull missing
+wait_for_socket master /tmp/uwsgi/kompass.sock
+wait_for_socket spa_master /tmp/uwsgi-spa/kompass.sock
+
+manage() { compose exec -T master python jdav_web/manage.py "$@"; }
+
+# Every migration applied, and the system checks pass on the deployed config.
+manage migrate --check
+manage check
+
+# The entrypoint registered the frontend's redirect URI.
+manage shell -c "
+from django.conf import settings
+from oauth2_provider.models import Application
+app = Application.objects.get(client_id=settings.FRONTEND_OAUTH_CLIENT_ID)
+assert app.redirect_uris.split() == ['http://localhost:3000/callback'], app.redirect_uris
+"
+
+# The mails link to the frontend on the main domain unless told otherwise.
+manage shell -c "
+from django.conf import settings
+assert settings.FRONTEND_BASE_URL == 'http://localhost', settings.FRONTEND_BASE_URL
+assert 'http://localhost' in settings.WEBAUTHN_ORIGINS, settings.WEBAUTHN_ORIGINS
+assert 'http://admin.localhost' in settings.WEBAUTHN_ORIGINS, settings.WEBAUTHN_ORIGINS
+assert settings.WEBAUTHN_RP_ID == 'localhost', settings.WEBAUTHN_RP_ID
+"
+
+# --- HTTP ---------------------------------------------------------------------
+
+# Prints "<status> <content-type>" and leaves the body in $WORK/body.
+request() {
+    local port="$1" host="$2" path="$3"
+    curl -s -o "$WORK/body" -w '%{http_code} %{content_type}' \
+        -H "Host: $host" "http://127.0.0.1:$port$path"
+}
+
+expect() {
+    local what="$1" got="$2" want="$3"
+    case "$got" in
+        $want) echo "ok: $what ($got)" ;;
+        *) fail "$what: expected $want, got $got" ;;
+    esac
+}
+
+body_has() {
+    grep -q "$2" "$WORK/body" || fail "$1: the response does not contain $2"
+}
+
+# The main domain: the frontend, with Django behind it on the same origin.
+expect "main domain: the frontend" "$(request 3000 localhost /)" "200 text/html*"
+body_has "main domain" '<div id="root">'
+# An old bookmark of the administration gets the frontend, whose router
+# forwards it to the matching page (frontend/src/features/public/legacyAdminRoutes.tsx).
+expect "main domain: old admin bookmark" \
+    "$(request 3000 localhost /de/kompass/members/member/1/change/)" "200 text/html*"
+body_has "old admin bookmark" '<div id="root">'
+expect "main domain: /admin" "$(request 3000 localhost /admin/)" "200 text/html*"
+body_has "/admin" '<div id="root">'
+expect "main domain: the API" "$(request 3000 localhost /api/startpage/sections)" "401 application/json*"
+expect "main domain: the sign-in form" "$(request 3000 localhost /accounts/login/)" "200 text/html*"
+body_has "sign-in form" 'csrfmiddlewaretoken'
+expect "main domain: OAuth2 authorization" \
+    "$(request 3000 localhost '/o/authorize/?response_type=code&client_id=kompass-frontend-dev')" "302 *"
+expect "main domain: static files" "$(request 3000 localhost /static/downtime/502.html)" "200 text/html*"
+
+# The administration's hostname: the old Django site, unchanged.
+expect "admin host: the administration" "$(request 3001 admin.localhost /de/kompass/)" "302 *"
+expect "admin host: its sign-in form" "$(request 3001 admin.localhost /accounts/login/)" "200 text/html*"
+body_has "admin host sign-in form" 'csrfmiddlewaretoken'
+expect "admin host: static files" "$(request 3001 admin.localhost /static/downtime/502.html)" "200 text/html*"
+
+echo "The compose setup serves the frontend on the main domain and the administration beside it."

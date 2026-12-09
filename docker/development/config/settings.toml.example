@@ -48,6 +48,9 @@ allowed_hosts = ['*']
 protocol = 'http'
 base_url = 'localhost:8000'
 host = ''
+# The frontend's dev server (`npm run dev` in frontend/), which the links in
+# outgoing mail point to. Defaults to `<protocol>://<base_url>`, i.e. Django.
+frontend_base_url = 'http://localhost:5173'
 static_root = '/var/www/jdav_web/assets'
 broker_url = 'redis://redis:6379/0'
 memcached_url = 'cache:11211'

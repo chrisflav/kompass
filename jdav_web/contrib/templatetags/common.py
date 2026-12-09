@@ -10,6 +10,12 @@ def settings_value(name):
     return getattr(settings, name, "")
 
 
+@register.simple_tag
+def kompass_url():
+    """The start page of the administration: the frontend's, wherever it is served."""
+    return "{}/kompass".format(settings.FRONTEND_BASE_URL.rstrip("/"))
+
+
 _DOCUMENTATION_URL_PREFIX = "/static/docs/"
 
 

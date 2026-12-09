@@ -6,6 +6,10 @@ x-kompass:
       - DJANGO_SETTINGS_MODULE=jdav_web.settings
       - KOMPASS_CONFIG_DIR_PATH=/app/config/
       - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
+      # The frontend's OAuth2 redirect URIs, which the master container
+      # registers on every start, e.g. `https://jdav-town.de/callback`; set it
+      # in .env. Unset leaves the registered ones alone.
+      - FRONTEND_OAUTH_REDIRECT_URIS=${FRONTEND_OAUTH_REDIRECT_URIS:-}
     restart: always
     networks:
       - default
@@ -28,6 +32,9 @@ services:
           - ./media:/var/www/jdav_web/media/
           - ./config:/app/config:ro
 
+    # The old Django site with its administration, on its own hostname until the
+    # administration is removed in 3.0 (see "Making the SPA the default" in the
+    # deployment docs). Bound to localhost, like the SPA container below.
     nginx:
         build: ./nginx/
         restart: always
@@ -36,14 +43,15 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
           - ./media:/var/www/jdav_web/media/:ro
         ports:
-          - "127.0.0.1:3000:80"
+          - "127.0.0.1:3001:80"
         networks:
           - web
         depends_on:
           - master
 
-    # The pilot frontend's own application server. Separate from `master` so its
-    # worker pool cannot queue in front of the requests real users are making.
+    # The application server behind the main domain. Separate from `master`, which
+    # serves the old administration and runs the migrations, so the two worker
+    # pools cannot queue in front of each other.
     spa_master:
         <<: *kompass
         entrypoint: /app/docker/production/entrypoint-spa-master.sh
@@ -57,10 +65,11 @@ services:
         depends_on:
           - master
 
-    # The new frontend, on its own port so a second domain can be pointed at it
-    # while nginx above keeps serving the Django site unchanged. Bound to
-    # localhost: the TLS proxy is the only thing that should reach it, and the
-    # port otherwise offers the API in cleartext to anything on the network.
+    # The frontend, serving the main domain: point its TLS proxy at port 3000. It
+    # proxies the API, the sign-in and the uploaded files through to Django on
+    # the same origin. Bound to localhost: the TLS proxy is the only thing that
+    # should reach it, and the port otherwise offers the API in cleartext to
+    # anything on the network.
     spa:
         build:
             context: ./../../
@@ -71,7 +80,7 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
           - ./media:/var/www/jdav_web/media/:ro
         ports:
-          - "127.0.0.1:3001:80"
+          - "127.0.0.1:3000:80"
         networks:
           - web
         depends_on:
@@ -133,7 +142,7 @@ volumes:
 networks:
   # The Kompass containers, with access to the outside (the mail relay).
   default:
-  # Only for publishing the ports of nginx and the SPA container.
+  # Only for publishing the ports of the SPA container and nginx.
   web:
   # redis and memcached: reachable from the Kompass containers only.
   backend:
