@@ -815,7 +815,7 @@ describe("dateBucket", () => {
 
 describe("activities — Klettertreff: remaining paths", () => {
   it("opens a date from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ permissions: ["members.add_klettertreff", "members.change_klettertreff"] });
     listReturns();
     detailReturns();
     const { user } = renderRoute("/kompass/klettertreff");

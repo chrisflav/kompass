@@ -75,7 +75,7 @@ function approvedBadge(approved: boolean | null | undefined) {
  * approved filter, and sortable date defaulting to newest first. */
 
 export function ExcursionsList() {
-  const { can } = usePermissions();
+  const { can, canAny } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
@@ -180,9 +180,11 @@ export function ExcursionsList() {
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <div className="row-actions">
-            <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
-              Kategorien verwalten
-            </Button>
+            {canAny("members.view_activitycategory", "members.view_trainingcategory") && (
+              <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
+                Kategorien verwalten
+              </Button>
+            )}
             {mayCreate && <Button onClick={() => setCreating(true)}>Neue Ausfahrt</Button>}
           </div>
         }
@@ -1014,19 +1016,23 @@ function ExcursionDetailBody({
               {/* The statement is its own surface with its own flow, so the
                   excursion only points at it — or starts one with this trip
                   already chosen. */}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() =>
-                  navigate(
-                    excursion.statement_id != null
-                      ? `/kompass/finance/statements/${excursion.statement_id}`
-                      : `/kompass/finance/statements/new?excursion=${excursion.id}`,
-                  )
-                }
-              >
-                {excursion.statement_id != null ? "Abrechnung" : "Abrechnung anlegen"}
-              </Button>
+              {/* Starting a statement needs the global add permission; the
+                  API refuses everybody else after the whole flow was filled. */}
+              {(excursion.statement_id != null || can("finance.add_global_statement")) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() =>
+                    navigate(
+                      excursion.statement_id != null
+                        ? `/kompass/finance/statements/${excursion.statement_id}`
+                        : `/kompass/finance/statements/new?excursion=${excursion.id}`,
+                    )
+                  }
+                >
+                  {excursion.statement_id != null ? "Abrechnung" : "Abrechnung anlegen"}
+                </Button>
+              )}
               {excursion.statement_id != null && (
                 <Button type="button" variant="ghost" onClick={() => setShowFinance(true)}>
                   Finanzübersicht

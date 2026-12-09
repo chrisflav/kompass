@@ -253,6 +253,13 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Kompass no longer offers pages and buttons that would only answer "Dazu fehlt dir die
+  Berechtigung."** The navigation hides Klettertreffs, Notizlisten, Kategorien, Buchungen, Konten,
+  E-Mail-Adressen, the Website pages, Termine and Feedback from accounts without the permission to
+  open them, and drops an area left empty. "Abrechnung anlegen" on an excursion, "Bearbeiten" on
+  groups, Klettertreffs, note lists, categories and accounts, and undoing a confirmed statement are
+  shown only to those allowed to do them. Nobody loses an action they could perform.
+
 - **Incoming mail** (follow-ups to #452):
   - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
     given up for that copy instead of being deferred until the MTA gives up. It does not count

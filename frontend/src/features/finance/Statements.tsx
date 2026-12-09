@@ -330,8 +330,9 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   // Submitting is the ending of the submission flow, not a loose button here —
   // a statement is handed in from the screen that shows what is being handed in.
-  // unconfirm only while confirmed
-  if (confirmed) {
+  // unconfirm only while confirmed, and only for those who manage confirmed
+  // statements (the API refuses everybody else)
+  if (confirmed && can("finance.may_manage_confirmed_statements")) {
     actions.push({
       label: "Bestätigung aufheben",
       variant: "ghost",
@@ -379,7 +380,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   return (
     <>
-      {confirmed && (
+      {confirmed && can("finance.may_manage_confirmed_statements") && (
         <DownloadButton
           path={`/api/finance/documents/statements/${statement.id}/summary`}
           filename={`Abrechnung_${statement.id}_Zusammenfassung.pdf`}
