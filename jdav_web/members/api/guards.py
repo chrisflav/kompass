@@ -7,6 +7,7 @@ so the flags cannot drift from the endpoints. See :mod:`contrib.api.flags`.
 """
 
 from contrib.api.flags import allowed
+from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
@@ -61,6 +62,7 @@ class ExcursionPermissions(ObjectPermissions):
     ljp_documents: bool = False
     ljp_proofs: bool = False
     create_statement: bool = False
+    view_history: bool = False
 
 
 class MemberPermissions(ObjectPermissions):
@@ -76,6 +78,7 @@ class MemberPermissions(ObjectPermissions):
     """
 
     request_echo: bool = False
+    view_history: bool = False
     unconfirm: bool = False
     invite_as_user: bool = False
     request_password_reset: bool = False
@@ -239,6 +242,7 @@ def excursion_permissions(request, excursion):
 
     documents = allowed(authorize_list_members, request, excursion)
     return {
+        "view_history": history_flag(request, "members.freizeit", excursion),
         "change": allowed(guard_change_excursion, request, excursion),
         "delete": allowed(guard_delete_excursion, request, excursion),
         "documents": documents,
@@ -312,6 +316,7 @@ def member_permissions(request, member):
     if member.confirmed:
         change = allowed(guard_change_member, request, member)
         return {
+            "view_history": history_flag(request, "members.member", member),
             "change": change,
             "delete": allowed(guard_delete_member, request, member),
             "request_echo": change,
@@ -322,6 +327,7 @@ def member_permissions(request, member):
         }
     change = allowed(guard_change_registration, request, member)
     return {
+        "view_history": history_flag(request, "members.member", member),
         "change": change,
         "delete": allowed(guard_delete_registration, request, member),
         "confirm": change,

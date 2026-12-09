@@ -14,6 +14,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from contrib.api.field_permissions import field_permission
 from contrib.api.flags import flags
 from finance.models import Bill
 from finance.models import Statement
@@ -345,13 +346,13 @@ class TransactionOut(ModelSchema):
 
     @staticmethod
     def resolve_code(obj, context) -> str | None:
-        if not may_view_field(context, "finance.process_statementsubmitted"):
+        if not may_view_field(context, field_permission("finance.transaction", "code")):
             return None
         return obj.code()
 
     @staticmethod
     def resolve_iban(obj, context) -> str | None:
-        if not may_view_field(context, "finance.process_statementsubmitted"):
+        if not may_view_field(context, field_permission("finance.transaction", "iban")):
             return None
         return obj.member.iban or ""
 

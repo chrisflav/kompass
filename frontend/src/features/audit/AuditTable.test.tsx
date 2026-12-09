@@ -24,6 +24,7 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
     request_id: "req-1",
     path: "/api/members/42",
     data: {},
+    field_labels: {},
     ...overrides,
   };
 }
@@ -124,44 +125,34 @@ describe("AuditTable", () => {
     expect(onRequestClick).toHaveBeenCalledWith("req-9");
   });
 
-  it("renders the changes of an update as old → new per field", () => {
+  it("renders the changed fields of an update by their labels", () => {
     renderWithApp(
       <AuditTable
         entries={[
-          entry({
-            data: { changes: { email: ["alt@example.org", "neu@example.org"], active: [false, true] } },
-          }),
+          entry({ data: { fields: ["email", "active"] }, field_labels: { email: "E-Mail-Adresse" } }),
         ]}
       />,
       { authenticated: false },
     );
-    expect(screen.getByText("email: alt@example.org → neu@example.org")).toBeInTheDocument();
-    expect(screen.getByText("active: false → true")).toBeInTheDocument();
+    // A field without a label shows its name; no values, the trail holds none.
+    expect(screen.getByText("E-Mail-Adresse, active")).toBeInTheDocument();
   });
 
-  it("renders a change pair that is not an array as before=undefined", () => {
+  it("renders an m2m change as its field and the counts added and removed", () => {
     renderWithApp(
-      <AuditTable entries={[entry({ data: { changes: { note: "not-a-pair" } } })]} />,
+      <AuditTable
+        entries={[
+          entry({
+            data: { relations: { field: "to_groups", added: [5, 6], removed: [7] } },
+            field_labels: { to_groups: "An Gruppen" },
+          }),
+          entry({ id: 2, data: { relations: { field: "cc", removed: [1] } } }),
+        ]}
+      />,
       { authenticated: false },
     );
-    expect(screen.getByText("note: – → not-a-pair")).toBeInTheDocument();
-  });
-
-  it("renders the fields of a create", () => {
-    renderWithApp(
-      <AuditTable entries={[entry({ data: { values: { subject: "Hallo", sent: false } } })]} />,
-      { authenticated: false },
-    );
-    expect(screen.getByText("subject: Hallo")).toBeInTheDocument();
-    expect(screen.getByText("sent: false")).toBeInTheDocument();
-  });
-
-  it("renders an m2m change's relations as a count", () => {
-    renderWithApp(
-      <AuditTable entries={[entry({ data: { relations: { to_groups: [5, 6, 7] } } })]} />,
-      { authenticated: false },
-    );
-    expect(screen.getByText("to_groups: 3 Einträge")).toBeInTheDocument();
+    expect(screen.getByText("An Gruppen: 2 hinzugefügt, 1 entfernt")).toBeInTheDocument();
+    expect(screen.getByText("cc: 1 entfernt")).toBeInTheDocument();
   });
 
   it("renders a list's ids as a count", () => {
@@ -185,15 +176,10 @@ describe("AuditTable", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
-  it("stringifies a non-primitive changed value", () => {
-    renderWithApp(
-      <AuditTable
-        entries={[entry({ data: { changes: { groups: [null, { id: 5, name: "Klettergruppe" }] } } })]}
-      />,
-      { authenticated: false },
-    );
-    expect(
-      screen.getByText('groups: – → {"id":5,"name":"Klettergruppe"}'),
-    ).toBeInTheDocument();
+  it("stringifies a non-primitive value of an event's payload", () => {
+    renderWithApp(<AuditTable entries={[entry({ data: { group: { id: 5 } } })]} />, {
+      authenticated: false,
+    });
+    expect(screen.getByText('group: {"id":5}')).toBeInTheDocument();
   });
 });

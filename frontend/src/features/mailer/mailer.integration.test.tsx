@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
-  DEFAULT_ME,
   denying,
   djangoValidation,
   http,
@@ -1449,7 +1448,7 @@ describe("mailer — Nachrichten", () => {
         HttpResponse.json([{ name: "mailer.message.submitted", label: "Versendet", kind: "event" }]),
       ),
       http.get(api("/api/audit/history/mailer.message/4"), ({ request }) => {
-        expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
         return HttpResponse.json({
           items: [
             {
@@ -1482,16 +1481,16 @@ describe("mailer — Nachrichten", () => {
     expect(screen.queryByText("IP")).not.toBeInTheDocument();
   });
 
-  it("hides the Verlauf tab without the change permission or the audit capability", async () => {
-    detailReturns({ permissions: denying("change") });
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
     renderRoute("/kompass/mailer/messages/4");
     await screen.findByText("Bitte anmelden.");
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
   });
 
-  it("shows the Verlauf tab via the audit capability alone", async () => {
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
     detailReturns({ permissions: denying("change") });
-    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_audit: true } });
     server.use(
       http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
       http.get(api("/api/audit/history/mailer.message/4"), () =>

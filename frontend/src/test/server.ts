@@ -116,6 +116,7 @@ export const ALL_ALLOWED = Object.fromEntries(
     "request_password_reset",
     "request_registration_form",
     "demote_to_waiter",
+    "view_history",
   ].map((flag) => [flag, true]),
 );
 

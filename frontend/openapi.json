@@ -11712,6 +11712,22 @@
           },
           {
             "in": "query",
+            "name": "before_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
             "name": "offset",
             "schema": {
               "default": 0,
@@ -11879,6 +11895,22 @@
           },
           {
             "in": "query",
+            "name": "before_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
             "name": "offset",
             "schema": {
               "default": 0,
@@ -11910,7 +11942,7 @@
             }
           }
         },
-        "description": "The changes and events of one object, newest first.\n\nAuditors see everything, reads included; whoever may change the object\nsees its changes and events, without addresses and clients.",
+        "description": "The changes and events of one object, newest first.\n\nAuditors see everything, reads included; whoever may see the history\n(``may_view_history``) sees its changes and events, without addresses,\nclients, paths and request ids, and without the names of fields the\nobject's schema hides from them (``contrib.api.field_permissions``).",
         "tags": [
           "audit"
         ],
@@ -15126,6 +15158,11 @@
             "default": false,
             "title": "Create Statement",
             "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
+            "type": "boolean"
           }
         },
         "title": "ExcursionPermissions",
@@ -16145,6 +16182,11 @@
           "request_echo": {
             "default": false,
             "title": "Request Echo",
+            "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
             "type": "boolean"
           },
           "unconfirm": {
@@ -20657,6 +20699,11 @@
             "default": false,
             "title": "Summary",
             "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
+            "type": "boolean"
           }
         },
         "title": "StatementPermissions",
@@ -23253,6 +23300,11 @@
           "send": {
             "default": false,
             "title": "Send",
+            "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
             "type": "boolean"
           }
         },
@@ -28500,6 +28552,17 @@
             ],
             "title": "Until"
           },
+          "before_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Id"
+          },
           "offset": {
             "default": 0,
             "title": "Offset",
@@ -28590,6 +28653,14 @@
           "data": {
             "additionalProperties": true,
             "title": "Data",
+            "type": "object"
+          },
+          "field_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Field Labels",
             "type": "object"
           }
         },

@@ -331,8 +331,10 @@ work. Numbers in parentheses are pull requests on
 - **New "Protokoll" page and "Verlauf" tabs.** Auditors (superusers and the new permission
   `audit.view_auditentry`, which no default group has) browse and filter the whole trail. The
   pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
-  them: who changed what and when, and the object's events. The Django admin's history is imported
-  into the trail by a migration.
+  them: who changed which fields (by their German labels) and when, and the object's events, but
+  not the names of fields they may not see on the object's page, nor addresses, paths or request
+  ids. The Django admin's history is imported into the trail by a migration (proxy models under
+  their concrete model, once).
 =======
   ids it returned (member ids for participant, attendee and youth-leader lists; its count above
   `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET

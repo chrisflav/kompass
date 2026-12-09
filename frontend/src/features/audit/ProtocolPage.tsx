@@ -67,10 +67,10 @@ export function ProtocolPage() {
 
   const { query, items, more, loadMore } = useAuditLog(
     ["audit", "entries", filters],
-    (offset, limit) =>
+    (beforeId, limit) =>
       unwrap(
         client.GET("/api/audit/entries", {
-          params: { query: { ...buildQuery(filters), offset, limit } },
+          params: { query: { ...buildQuery(filters), before_id: beforeId, limit } },
         }),
       ),
     allowed,

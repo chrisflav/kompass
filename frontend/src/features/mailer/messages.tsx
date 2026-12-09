@@ -535,7 +535,6 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { capable } = usePermissions();
 
   const { getRegistrar, runFlushes } = useFlushRegistry();
   const [saving, setSaving] = useState(false);
@@ -661,9 +660,9 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
             label: "Anhänge",
             content: <Attachments message={message.id} editing={editing} registerFlush={getRegistrar("attachments")} />,
           },
-          // The same rule as the other detail pages: whoever may change the
-          // message sees its own history, auditors see every one.
-          ...(allows(message, "change") || capable("view_audit")
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(message, "view_history")
             ? [
                 {
                   id: "verlauf",

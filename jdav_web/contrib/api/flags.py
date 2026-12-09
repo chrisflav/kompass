@@ -46,6 +46,13 @@ def flags(context, compute, obj, schema):
     return compute(request, obj)
 
 
+def history_flag(request, model, obj):
+    """``view_history``: what ``GET /api/audit/history/{model}/{id}`` lets through."""
+    from audit.permissions import may_view_history
+
+    return may_view_history(request, model, obj)
+
+
 class ObjectPermissions(Schema):
     """Whether the caller may change or delete the object."""
 

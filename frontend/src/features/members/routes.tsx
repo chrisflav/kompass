@@ -1159,7 +1159,7 @@ function MembersOfGroup() {
 function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, canAny, capable } = usePermissions();
+  const { can, canAny } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1764,9 +1764,9 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                 },
               ]
             : []),
-          // The same rule as the "Bearbeiten" button: whoever may change the
-          // member sees their own history, auditors see everyone's.
-          ...(allows(member, "change") || capable("view_audit")
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(member, "view_history")
             ? [
                 {
                   id: "verlauf",

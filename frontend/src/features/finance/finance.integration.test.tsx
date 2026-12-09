@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
-  DEFAULT_ME,
   denying,
   djangoValidation,
   http,
@@ -102,7 +101,7 @@ describe("finance — Abrechnung Verlauf", () => {
         HttpResponse.json([{ name: "update", label: "Geändert", kind: "write" }]),
       ),
       http.get(api("/api/audit/history/finance.statement/1"), ({ request }) => {
-        expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
         return HttpResponse.json({
           items: [
             {
@@ -120,7 +119,8 @@ describe("finance — Abrechnung Verlauf", () => {
               user_agent: "",
               request_id: "req-1",
               path: "/api/finance/statements/1",
-              data: { changes: { status: [0, 1] } },
+              data: { fields: ["status"] },
+              field_labels: { status: "Bearbeitungsstand" },
             },
           ],
           more: false,
@@ -131,20 +131,20 @@ describe("finance — Abrechnung Verlauf", () => {
     await screen.findAllByText("F26-01 Skifreizeit");
     await user.click(screen.getByRole("tab", { name: "Verlauf" }));
     expect(await screen.findByText("Geändert")).toBeInTheDocument();
-    expect(screen.getByText("status: 0 → 1")).toBeInTheDocument();
+    expect(screen.getByText("Bearbeitungsstand")).toBeInTheDocument();
     expect(screen.queryByText("IP")).not.toBeInTheDocument();
   });
 
-  it("hides the Verlauf tab without the change permission or the audit capability", async () => {
-    detailReturns({ permissions: denying("change") });
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
     renderRoute("/kompass/finance/statements/1");
     await screen.findAllByText("F26-01 Skifreizeit");
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
   });
 
-  it("shows the Verlauf tab via the audit capability alone", async () => {
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
     detailReturns({ permissions: denying("change") });
-    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_audit: true } });
     server.use(
       http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
       http.get(api("/api/audit/history/finance.statement/1"), () =>

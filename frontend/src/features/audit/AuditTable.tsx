@@ -25,7 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A single changed/created/listed value, rendered compactly. */
+/** A single value of an event's own payload, rendered compactly. */
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "–";
   if (typeof value === "string") return value;
@@ -33,21 +33,8 @@ function formatValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** One line per changed field of an update's `{changes: {field: [old, new]}}`. */
-function changeLines(changes: Record<string, unknown>): ReactNode {
-  return Object.entries(changes).map(([field, pair]) => {
-    const [before, after] = Array.isArray(pair) ? pair : [undefined, pair];
-    return (
-      <div key={field}>
-        {field}: {formatValue(before)} → {formatValue(after)}
-      </div>
-    );
-  });
-}
-
-/** One line per field of a record keyed by field name (creates' `values`, an
- *  m2m change's `relations`, or any other action's own payload): the value
- *  itself, or — for a list of ids, as an m2m relation holds — its count. */
+/** One line per key of an event's own payload: the value itself, or — for a
+ *  list of ids — its count. */
 function fieldLines(fields: Record<string, unknown>): ReactNode {
   return Object.entries(fields).map(([field, value]) => (
     <div key={field}>
@@ -56,17 +43,37 @@ function fieldLines(fields: Record<string, unknown>): ReactNode {
   ));
 }
 
+/** A field's name as the forms show it (the entry's `field_labels`), else the name. */
+function fieldLabel(entry: Pick<AuditEntry, "field_labels">, name: unknown): string {
+  return entry.field_labels?.[String(name)] || String(name);
+}
+
+/** How many related rows an m2m change added and removed. */
+function relationCounts(relation: Record<string, unknown>): string {
+  const parts = [];
+  if (Array.isArray(relation.added)) parts.push(`${relation.added.length} hinzugefügt`);
+  if (Array.isArray(relation.removed)) parts.push(`${relation.removed.length} entfernt`);
+  return parts.join(", ");
+}
+
 /**
- * `entry.data` in the shape its own action gives it: an update's `{changes}`
- * (old → new per field), a create's `{values}`, an m2m change's `{relations}`,
- * or a list's `{ids}` (just the count). Anything else — an event's own payload
- * — falls back to its fields, since there is no one shape to summarise.
+ * `entry.data` in the shape its own action gives it. The trail stores which
+ * fields changed, never their values: an update's `{fields}` shows their
+ * labels, an m2m change's `{relations}` the field and how many rows it added or
+ * removed, a list's `{ids}` the count. Anything else — an event's own payload —
+ * falls back to its keys, since there is no one shape to summarise.
  */
-export function AuditDataSummary({ data }: { data: Record<string, unknown> }) {
+export function AuditDataSummary({ entry }: { entry: Pick<AuditEntry, "data" | "field_labels"> }) {
+  const data = entry.data;
   if (!data || Object.keys(data).length === 0) return <span className="muted">—</span>;
-  if (isRecord(data.changes)) return <>{changeLines(data.changes)}</>;
-  if (isRecord(data.values)) return <>{fieldLines(data.values)}</>;
-  if (isRecord(data.relations)) return <>{fieldLines(data.relations)}</>;
+  if (Array.isArray(data.fields))
+    return <span>{data.fields.map((name) => fieldLabel(entry, name)).join(", ")}</span>;
+  if (isRecord(data.relations))
+    return (
+      <span>
+        {fieldLabel(entry, data.relations.field)}: {relationCounts(data.relations)}
+      </span>
+    );
   if (Array.isArray(data.ids)) return <span>{data.ids.length} Einträge</span>;
   return <>{fieldLines(data)}</>;
 }
@@ -108,7 +115,7 @@ export function AuditTable({
     { header: "Wer", cell: (e) => e.actor_label || "anonym" },
     { header: "Aktion", cell: (e) => actionLabel(actions, e.action) },
     { header: "Objekt", cell: objectLabel },
-    { header: "Details", cell: (e) => <AuditDataSummary data={e.data} /> },
+    { header: "Details", cell: (e) => <AuditDataSummary entry={e} /> },
   ];
   if (showIp) columns.push({ header: "IP", cell: (e) => e.ip || "—" });
   columns.push({

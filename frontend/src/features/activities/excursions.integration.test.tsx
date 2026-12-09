@@ -1022,7 +1022,7 @@ describe("activities — Ausfahrt detail", () => {
         HttpResponse.json([{ name: "create", label: "Angelegt", kind: "write" }]),
       ),
       http.get(api("/api/audit/history/members.freizeit/3"), ({ request }) => {
-        expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
         return HttpResponse.json({
           items: [
             {
@@ -1040,7 +1040,7 @@ describe("activities — Ausfahrt detail", () => {
               user_agent: "",
               request_id: "req-1",
               path: "/api/members/excursions",
-              data: { values: { name: "Skifreizeit" } },
+              data: {},
             },
           ],
           more: false,
@@ -1051,15 +1051,28 @@ describe("activities — Ausfahrt detail", () => {
     await screen.findByText("Südtirol");
     await user.click(screen.getByRole("tab", { name: "Verlauf" }));
     expect(await screen.findByText("Angelegt")).toBeInTheDocument();
-    expect(screen.getByText("name: Skifreizeit")).toBeInTheDocument();
     expect(screen.queryByText("IP")).not.toBeInTheDocument();
   });
 
-  it("hides the Verlauf tab without the change permission or the audit capability", async () => {
-    detailReturns({ permissions: denying("change") });
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
     renderRoute("/kompass/excursions/3");
     await screen.findByText("Südtirol");
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/members.freizeit/3"), () => HttpResponse.json({ items: [], more: false })),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    // Its (empty) history, beside the other tabs' own empty lists.
+    expect((await screen.findAllByText("Keine Einträge.")).length).toBeGreaterThan(0);
   });
 });
 

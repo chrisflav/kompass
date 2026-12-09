@@ -57,9 +57,8 @@ describe("Protokoll — list and paging", () => {
       http.get(api("/api/audit/entries"), ({ request }) => {
         const params = new URL(request.url).searchParams;
         requests.push(params);
-        const offset = Number(params.get("offset"));
         return HttpResponse.json(
-          offset === 0
+          !params.get("before_id")
             ? { items: [entry(1)], more: true }
             : { items: [entry(2, { object_repr: "Mila Nowak" })], more: false },
         );
@@ -69,14 +68,14 @@ describe("Protokoll — list and paging", () => {
 
     expect(await screen.findByText("Geändert")).toBeInTheDocument();
     expect(screen.getByText(/Anna Ärmel/)).toBeInTheDocument();
-    expect(requests[0].get("offset")).toBe("0");
+    expect(requests[0].get("before_id")).toBeNull();
     expect(requests[0].get("limit")).toBe("50");
 
     const loadMore = screen.getByRole("button", { name: "Ältere laden" });
     await user.click(loadMore);
     expect(await screen.findByText(/Mila Nowak/)).toBeInTheDocument();
-    // The second request picks up where the first page left off.
-    expect(requests[1].get("offset")).toBe("50");
+    // The second request picks up older than the oldest entry shown (keyset paging).
+    expect(requests[1].get("before_id")).toBe("1");
     // Nothing more after the second page: the button goes away.
     expect(screen.queryByRole("button", { name: "Ältere laden" })).not.toBeInTheDocument();
   });

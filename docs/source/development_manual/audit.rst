@@ -181,8 +181,9 @@ Reading the trail
 
 The API is read-only (``audit/api.py``): ``GET /api/audit/entries`` (filters ``model``,
 ``object_id``, ``actor``, ``action``, ``kind``, ``request_id``, ``since``, ``until``; newest
-first, ``offset``/``limit`` with a ``more`` flag rather than a count, which would scan the
-table) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
+first, ``limit`` with a ``more`` flag rather than a count, which would scan the table; the next
+page is ``before_id`` the oldest id shown, keyset paging that stays one indexed query however far
+back; ``offset`` works for the first ``MAX_OFFSET`` (1000) entries only) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
 
 ``GET /api/audit/history/{model}/{object_id}`` is an object's *Verlauf*, a tab on the pages of
 members (registrations included), excursions, statements and messages. Who may see it is decided
@@ -192,12 +193,23 @@ in ``audit/permissions.py`` alone, so that the coming permission model can map i
   reads, addresses and clients included;
 - whoever may change the object (the same guard as its edit endpoint; for statements also whoever
   may process or manage it at its current stage, for messages also once sent) sees its changes
-  and events, but not who read it, nor the IP address, user agent and client of an entry. They
-  could see the object's current data anyway, and the changes are what they are responsible for;
-  who looked at a record is the auditors' business.
+  and events, but not who read it, nor the IP address, user agent, client, path and request id
+  of an entry. They could see the object's current data anyway, and the changes are what they are
+  responsible for; who looked at a record is the auditors' business. Nor do they see the *names*
+  of fields the object's API schema hides from them: ``contrib/api/field_permissions.py`` is the
+  one table both use (a member's ``user`` needs ``members.may_set_auth_user``, its
+  ``good_conduct_certificate_presented_date``, ``has_key`` and ``has_free_ticket_gym``
+  ``members.may_change_organizationals``; an excursion's ``approved`` and
+  ``approval_comments`` ``members.view_approval_excursion``; a transaction's ``code`` and
+  ``iban`` ``finance.process_statementsubmitted``). An entry that changed only such fields is
+  left out.
+
+The detail objects carry a ``view_history`` flag (``permissions.view_history``), computed by
+the endpoint's own ``may_view_history``; the SPA shows the *Verlauf* tab by it. An entry's
+``field_labels`` give the changed fields' ``verbose_name`` in the request's language.
 
 The Django admin's own history (``django_admin_log``) is imported by the migration
-``audit.0003_import_admin_log``, as ``write`` entries with the client ``admin`` and the admin's
+``audit.0004_import_admin_log``, as ``write`` entries with the client ``admin`` and the admin's
 message, so an object's history reaches back before the trail and survives the admin's removal.
 
 Privacy

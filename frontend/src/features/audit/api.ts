@@ -32,7 +32,9 @@ export function actionLabel(actions: AuditAction[] | undefined, name: string): s
 /**
  * A page of the audit trail, grown by "Ältere laden" clicks: `queryKey`
  * identifies the first page (the active filters, or the object a "Verlauf" tab
- * belongs to) and `fetchPage` asks the server for one window of it.
+ * belongs to) and `fetchPage` asks the server for one page of it: the newest,
+ * or (`beforeId`) the one older than the oldest entry shown, so that paging
+ * stays one indexed query however far back it goes.
  *
  * Only the first page goes through TanStack Query's cache, so switching filters
  * away and back shows the previous answer at once; the pages "Ältere laden"
@@ -41,10 +43,12 @@ export function actionLabel(actions: AuditAction[] | undefined, name: string): s
  */
 export function useAuditLog(
   queryKey: unknown[],
-  fetchPage: (offset: number, limit: number) => Promise<AuditPage>,
+  fetchPage: (beforeId: number | undefined, limit: number) => Promise<AuditPage>,
   enabled = true,
 ) {
-  const first = useApiQuery(queryKey, () => fetchPage(0, AUDIT_PAGE_SIZE), { enabled });
+  const first = useApiQuery(queryKey, () => fetchPage(undefined, AUDIT_PAGE_SIZE), {
+    enabled,
+  });
   const [older, setOlder] = useState<AuditEntry[]>([]);
   const [olderMore, setOlderMore] = useState<boolean | null>(null);
 
@@ -61,14 +65,15 @@ export function useAuditLog(
     setOlderMore(null);
   }
 
-  const loadMore = useApiMutation(() => fetchPage(AUDIT_PAGE_SIZE + older.length, AUDIT_PAGE_SIZE), {
+  const items = [...(first.data?.items ?? []), ...older];
+  const oldestId = items.length ? items[items.length - 1].id : undefined;
+  const loadMore = useApiMutation(() => fetchPage(oldestId, AUDIT_PAGE_SIZE), {
     onSuccess: (page) => {
       setOlder((prev) => [...prev, ...page.items]);
       setOlderMore(page.more);
     },
   });
 
-  const items = [...(first.data?.items ?? []), ...older];
   const more = olderMore ?? first.data?.more ?? false;
   return { query: first, items, more, loadMore };
 }

@@ -6,7 +6,10 @@ There is no route that changes or deletes an entry.
 
 import datetime
 
+from contrib.api.field_permissions import hidden_fields
 from contrib.api.perms import Forbidden
+from django.apps import apps
+from django.core.exceptions import FieldDoesNotExist
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
 from ninja import Query
@@ -52,11 +55,13 @@ class AuditEntryOut(Schema):
     request_id: str
     path: str
     data: dict
+    #: The changed fields' names as the forms show them (``verbose_name``).
+    field_labels: dict[str, str] = {}
 
 
 class AuditPage(Schema):
     items: list[AuditEntryOut]
-    #: Whether there are older entries (``offset + limit`` onwards).
+    #: Whether there are older entries (``before_id`` the last item's id).
     more: bool
 
 
@@ -75,19 +80,86 @@ class AuditFilters(Schema):
     request_id: str = ""
     since: datetime.datetime | None = None
     until: datetime.datetime | None = None
+    #: The next page: entries older than this one (keyset paging, any depth).
+    before_id: int | None = None
+    #: Paging by offset, for the first pages only (``MAX_OFFSET``).
     offset: int = 0
     limit: int = 50
 
 
-def _page(queryset, filters, private=False):
+#: The deepest offset: further back, page with ``before_id``.
+MAX_OFFSET = 1000
+
+
+def _labels(model, names):
+    """``{name: verbose_name}`` of ``model``'s fields among ``names``."""
+    try:
+        meta = apps.get_model(model)._meta
+    except (LookupError, ValueError):
+        return {}
+    labels = {}
+    for name in names:
+        try:
+            labels[name] = str(meta.get_field(name).verbose_name)
+        except FieldDoesNotExist:
+            continue
+    return labels
+
+
+def _changed_fields(entry):
+    """The field names an entry's details mention."""
+    data = entry.data if isinstance(entry.data, dict) else {}
+    names = list(data.get("fields") or [])
+    relation = data.get("relations") or {}
+    if isinstance(relation, dict) and relation.get("field"):
+        names.append(relation["field"])
+    if data.get("field"):
+        names.append(data["field"])
+    return [n for n in names if isinstance(n, str)]
+
+
+def _hide_fields(entry, hidden):
+    """Leave out the names of ``hidden`` fields; ``False`` if nothing is left to show."""
+    data = entry.data if isinstance(entry.data, dict) else {}
+    if not hidden or not _changed_fields(entry):
+        return True
+    data = dict(data)
+    if "fields" in data:
+        data["fields"] = [f for f in data["fields"] if f not in hidden]
+        if not data["fields"]:
+            return False
+    relation = data.get("relations")
+    if isinstance(relation, dict) and relation.get("field") in hidden:
+        return False
+    entry.data = data
+    return True
+
+
+def _page(queryset, filters, user=None):
+    """A page of ``queryset``, newest first. With ``user``, for a viewer who is
+    no auditor: without where it came from, and without fields they may not see."""
     limit = max(1, min(filters.limit, 200))
-    offset = max(0, filters.offset)
+    if filters.before_id is not None:
+        queryset = queryset.filter(id__lt=filters.before_id)
+        offset = 0
+    else:
+        offset = max(0, min(filters.offset, MAX_OFFSET))
     rows = list(queryset.order_by("-id")[offset : offset + limit + 1])
     items = rows[:limit]
-    if private:
-        # Not the auditors': where the change came from stays with them.
+    if user is not None:
+        hidden = {}
+        shown = []
         for entry in items:
+            # Not the auditors': where and how the change came in stays with them.
             entry.ip, entry.user_agent, entry.client = None, "", ""
+            entry.path, entry.request_id = "", ""
+            if entry.model not in hidden:
+                hidden[entry.model] = hidden_fields(user, entry.model)
+            if _hide_fields(entry, hidden[entry.model]):
+                shown.append(entry)
+        items = shown
+    for entry in items:
+        entry.field_labels = _labels(entry.model, _changed_fields(entry))
     return {"items": items, "more": len(rows) > limit}
 
 
@@ -117,8 +189,10 @@ def list_entries(request, filters: Query[AuditFilters]):
 def object_history(request, model: str, object_id: str, filters: Query[AuditFilters]):
     """The changes and events of one object, newest first.
 
-    Auditors see everything, reads included; whoever may change the object
-    sees its changes and events, without addresses and clients.
+    Auditors see everything, reads included; whoever may see the history
+    (``may_view_history``) sees its changes and events, without addresses,
+    clients, paths and request ids, and without the names of fields the
+    object's schema hides from them (``contrib.api.field_permissions``).
     """
     obj = history_object(model, object_id)
     if obj is None:
@@ -127,10 +201,9 @@ def object_history(request, model: str, object_id: str, filters: Query[AuditFilt
         raise Forbidden(NO_HISTORY)
     filters.model, filters.object_id = model, object_id
     queryset = _filtered(filters)
-    auditor = may_view_audit(request.user)
-    if not auditor:
-        queryset = queryset.exclude(kind=AuditEntry.READ)
-    return _page(queryset, filters, private=not auditor)
+    if may_view_audit(request.user):
+        return _page(queryset, filters)
+    return _page(queryset.exclude(kind=AuditEntry.READ), filters, user=request.user)
 
 
 @router.get("/actions", response=list[ActionOut])

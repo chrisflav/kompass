@@ -155,7 +155,6 @@ export function StatementDetailPage() {
  * meant two different ways to change the same statement.
  */
 function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; crumbs: Crumb[] }) {
-  const { capable } = usePermissions();
   const mainRows: [string, ReactNode][] = [
     ["Titel", statement.title],
     ["Status", <StatusBadge statement={statement} />],
@@ -229,9 +228,9 @@ function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; c
             label: "Belege",
             content: <StatementBills statement={statement} />,
           },
-          // The same rule as the other detail pages: whoever may change the
-          // statement sees its own history, auditors see every one.
-          ...(allows(statement, "change") || capable("view_audit")
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(statement, "view_history")
             ? [
                 {
                   id: "verlauf",

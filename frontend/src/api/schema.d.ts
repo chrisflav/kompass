@@ -4464,8 +4464,10 @@ export interface paths {
          * Object History
          * @description The changes and events of one object, newest first.
          *
-         *     Auditors see everything, reads included; whoever may change the object
-         *     sees its changes and events, without addresses and clients.
+         *     Auditors see everything, reads included; whoever may see the history
+         *     (``may_view_history``) sees its changes and events, without addresses,
+         *     clients, paths and request ids, and without the names of fields the
+         *     object's schema hides from them (``contrib.api.field_permissions``).
          */
         get: operations["audit_api_object_history"];
         put?: never;
@@ -5922,6 +5924,11 @@ export interface components {
              * @default false
              */
             create_statement: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * ExcursionCreate
@@ -6309,6 +6316,11 @@ export interface components {
              * @default false
              */
             request_echo: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
             /**
              * Unconfirm
              * @default false
@@ -8218,6 +8230,11 @@ export interface components {
              * @default false
              */
             summary: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * TransactionIssueOut
@@ -9399,6 +9416,11 @@ export interface components {
              * @default false
              */
             send: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * MessageIn
@@ -11368,6 +11390,8 @@ export interface components {
             since?: string | null;
             /** Until */
             until?: string | null;
+            /** Before Id */
+            before_id?: number | null;
             /**
              * Offset
              * @default 0
@@ -11415,6 +11439,13 @@ export interface components {
             /** Data */
             data: {
                 [key: string]: unknown;
+            };
+            /**
+             * Field Labels
+             * @default {}
+             */
+            field_labels: {
+                [key: string]: string;
             };
         };
         /** AuditPage */
@@ -19298,6 +19329,7 @@ export interface operations {
                 request_id?: string;
                 since?: string | null;
                 until?: string | null;
+                before_id?: number | null;
                 offset?: number;
                 limit?: number;
             };
@@ -19329,6 +19361,7 @@ export interface operations {
                 request_id?: string;
                 since?: string | null;
                 until?: string | null;
+                before_id?: number | null;
                 offset?: number;
                 limit?: number;
             };

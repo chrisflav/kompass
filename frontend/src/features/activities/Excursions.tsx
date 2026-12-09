@@ -455,7 +455,7 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, capable } = usePermissions();
+  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1207,9 +1207,9 @@ function ExcursionDetailBody({
               </>
             ),
           },
-          // The same rule as the "Bearbeiten" button: whoever may change the
-          // excursion sees its own history, auditors see every one.
-          ...(allows(excursion, "change") || capable("view_audit")
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(excursion, "view_history")
             ? [
                 {
                   id: "verlauf",
