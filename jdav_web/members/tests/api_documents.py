@@ -172,9 +172,8 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
         # A document made by a POST is a download in the audit trail all the same,
-        # written once the file is sent (the streamed response closed).
+        # written once the file is sent: consuming the stream closes the response.
         b"".join(r.streaming_content)
-        r.close()
         downloaded = AuditEntry.objects.get(action="export.downloaded")
         self.assertEqual(
             (downloaded.model, downloaded.object_id, downloaded.actor_id),
