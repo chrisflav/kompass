@@ -16,8 +16,8 @@ SITE = override_settings(
 
 @SITE
 class RelyingPartyTestCase(TestCase):
-    @classmethod
-    def setUpTestData(cls):
+    def setUp(self):
+        # Module state, not database data: reset it for every test.
         two_factor._warned_origins.clear()
 
     def test_the_rp_id_covers_its_domain_and_subdomains(self):
