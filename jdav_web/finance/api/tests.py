@@ -8,10 +8,9 @@ through the HTTP API.
 The finance router is mounted centrally at ``/api/finance``.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import html_upload
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
@@ -64,21 +63,15 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class FinanceApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # A short secret; the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.manager_user, self.manager = make_member_user("manager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "add_global_statement",
             "list_global_statement",
             "view_global_statement",
@@ -88,16 +81,6 @@ class FinanceApiTestCase(TestCase):
             "may_manage_confirmed_statements",
             "view_transaction",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def make_statement(self, created_by, short_description="A statement"):
         return Statement.objects.create(

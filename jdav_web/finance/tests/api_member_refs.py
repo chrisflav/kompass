@@ -8,14 +8,10 @@ allowed to read a statement never gave access to the contact data of the people
 on it, nor to their IBAN.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 
+from contrib.testing import ApiTestMixin
 from django.test import TestCase
-from django.utils import timezone
-from finance.api.tests import AccessToken
-from finance.api.tests import Application
 from finance.api.tests import grant
 from finance.api.tests import make_member_user
 from finance.models import Bill
@@ -32,72 +28,58 @@ from members.tests.utils import embedded_member_fields
 IBAN = "DE02120300000000202051"
 
 
-class FinanceMemberRefTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-refs",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class FinanceMemberRefTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # The author reads the statement through ``view_obj_statement`` and
         # holds no member view permission at all.
-        self.owner_user, self.owner = make_member_user("rowner")
-        self.leader_user, self.leader = make_member_user("rleader")
-        self.leader.iban = IBAN
-        self.leader.comments = "Allergie"
-        self.leader.phone_number = "+49 123"
-        self.leader.save()
-        self.manager_user, self.manager = make_member_user("rmanager")
-        self.manager_user = grant(
-            self.manager_user,
+        cls.owner_user, cls.owner = make_member_user("rowner")
+        cls.leader_user, cls.leader = make_member_user("rleader")
+        cls.leader.iban = IBAN
+        cls.leader.comments = "Allergie"
+        cls.leader.phone_number = "+49 123"
+        cls.leader.save()
+        cls.manager_user, cls.manager = make_member_user("rmanager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "view_global_statement",
             "change_global_statement",
             "process_statementsubmitted",
             "view_transaction",
         )
-        self.excursion = Freizeit.objects.create(
+        cls.excursion = Freizeit.objects.create(
             name="Namensfahrt",
             kilometers_traveled=100,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.excursion.jugendleiter.add(self.leader)
+        cls.excursion.jugendleiter.add(cls.leader)
         for index in range(4):
             _user, participant = make_member_user(f"rteil{index}")
-            NewMemberOnList.objects.create(member=participant, memberlist=self.excursion)
-        self.statement = Statement.objects.create(
-            short_description="Namen", excursion=self.excursion, created_by=self.owner
+            NewMemberOnList.objects.create(member=participant, memberlist=cls.excursion)
+        cls.statement = Statement.objects.create(
+            short_description="Namen", excursion=cls.excursion, created_by=cls.owner
         )
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("10.00"),
             costs_covered=True,
-            paid_by=self.leader,
+            paid_by=cls.leader,
         )
         answer(
-            self.statement,
-            ljp_to=self.leader.pk,
-            subsidy_to=self.leader.pk,
-            allowance_to=[self.leader.pk],
+            cls.statement,
+            ljp_to=cls.leader.pk,
+            subsidy_to=cls.leader.pk,
+            allowance_to=[cls.leader.pk],
         )
-        self.statement.save()
-        self.statement.submit(self.owner)
-        self.statement.generate_transactions()
-        self.statement.transaction_set.update(ledger=Ledger.objects.create(name="Konto"))
-        self.people = (self.owner, self.leader, self.manager)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.statement.save()
+        cls.statement.submit(cls.owner)
+        cls.statement.generate_transactions()
+        cls.statement.transaction_set.update(ledger=Ledger.objects.create(name="Konto"))
+        cls.people = (cls.owner, cls.leader, cls.manager)
 
     def get(self, path, user):
         r = self.client.get(path, **self.auth(user))

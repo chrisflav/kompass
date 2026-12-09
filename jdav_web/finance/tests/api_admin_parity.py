@@ -71,20 +71,17 @@ inline list, rendering of the overview template) has no API counterpart: the
 SPA drives the same actions as separate requests.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from finance.api.tests import AccessToken
-from finance.api.tests import Application
 from finance.api.tests import grant
 from finance.api.tests import make_member_user
 from finance.engine import import_from_directory
@@ -108,18 +105,14 @@ from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
 
 
-class FinanceAdminParityApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-admin-parity",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("aowner")
-        self.manager_user, self.manager = make_member_user("amanager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceAdminParityApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("aowner")
+        cls.manager_user, cls.manager = make_member_user("amanager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "list_global_statement",
             "view_global_statement",
             "change_global_statement",
@@ -128,24 +121,14 @@ class FinanceAdminParityApiTestCase(TestCase):
             "may_manage_confirmed_statements",
             "view_transaction",
         )
-        self.ledger = Ledger.objects.create(name="Bank")
-        self.excursion = Freizeit.objects.create(
+        cls.ledger = Ledger.objects.create(name="Bank")
+        cls.excursion = Freizeit.objects.create(
             name="Hochtour",
             kilometers_traveled=100,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def post(self, statement, action, user=None):
         return self.client.post(
@@ -325,27 +308,13 @@ class FinanceAdminParityApiTestCase(TestCase):
 NO_MEMBER = "No member is linked to this account."
 
 
-class UpgradeParityApiTestCase(TestCase):
+class UpgradeParityApiTestCase(ApiTestMixin, TestCase):
     """Shared plumbing for the two cases from ``finance/tests/upgrade.py``."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-upgrade-parity",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.payee = a_member("Anna")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.payee = a_member("Anna")
 
     def post(self, statement, action, user, **data):
         return self.client.post(
@@ -365,14 +334,15 @@ def detail(response):
 class ConfirmFromAnAccountWithoutAMemberTestCase(UpgradeParityApiTestCase):
     """The treasurer's account holds every finance permission but has no member record."""
 
-    def setUp(self):
-        super().setUp()
-        self.admin = User.objects.create_user("kasse", password="secret", is_staff=True)
-        self.admin.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin = User.objects.create_user("kasse", password="secret", is_staff=True)
+        cls.admin.user_permissions.add(
             *Permission.objects.filter(content_type__app_label="finance")
         )
-        self.admin = User.objects.get(pk=self.admin.pk)
-        self.statement = a_payable_statement(self.payee)
+        cls.admin = User.objects.get(pk=cls.admin.pk)
+        cls.statement = a_payable_statement(cls.payee)
 
     def assertNothingSigned(self):
         statement = Statement.objects.get(pk=self.statement.pk)

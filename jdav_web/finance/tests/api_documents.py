@@ -13,10 +13,9 @@ unavailable the body/content-type assertion is skipped, but the permission gate
 reaches the PDF compiler.
 """
 
-import datetime
 import shutil
-import uuid
 
+from contrib.testing import ApiTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -57,37 +56,21 @@ def grant(user, *codenames):
     return User.objects.get(pk=user.pk)
 
 
-class FinanceDocumentsApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # A short secret; the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.manager_user, self.manager = make_member_user("manager")
+class FinanceDocumentsApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.manager_user, cls.manager = make_member_user("manager")
         # `process_statementsubmitted` as well as the document permission: the
         # rules name whoever may approve, and an empty group means nobody may.
         # In production the view checks that capability before `confirm()` is
         # ever called, so the person signing is always in the group; a test
         # that signs without it was relying on an empty group being read as
         # "anybody", which is the fail-open this release closed.
-        self.manager_user = grant(
-            self.manager_user, "may_manage_confirmed_statements", "process_statementsubmitted"
+        cls.manager_user = grant(
+            cls.manager_user, "may_manage_confirmed_statements", "process_statementsubmitted"
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write kompass-api",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def make_confirmed_statement(self):
         stmt = Statement.objects.create(

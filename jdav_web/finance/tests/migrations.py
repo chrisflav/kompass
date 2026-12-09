@@ -428,28 +428,29 @@ class RetiredAtMigrationTestCase(django.test.TestCase):
     the same today as in ``0024``.
     """
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         now = timezone.now()
-        self.replaced = RuleSet.objects.create(
+        cls.replaced = RuleSet.objects.create(
             name="januar",
             hash="a" * 64,
             state=2,
             valid_from=now - timezone.timedelta(days=120),
             valid_to=now - timezone.timedelta(days=60),
         )
-        self.successor = RuleSet.objects.create(
+        cls.successor = RuleSet.objects.create(
             name="maerz",
             hash="b" * 64,
             state=1,
             valid_from=now - timezone.timedelta(days=60),
-            supersedes=self.replaced,
+            supersedes=cls.replaced,
         )
         # `imported_at` is `auto_now_add`, so it is moved afterwards: the
         # point of the fixture is that the two instants differ.
-        self.told_on = now - timezone.timedelta(days=59)
-        RuleSet.objects.filter(pk=self.successor.pk).update(imported_at=self.told_on)
-        self.in_force = RuleSet.objects.create(name="jetzt", hash="c" * 64, state=1)
-        self.orphan = RuleSet.objects.create(
+        cls.told_on = now - timezone.timedelta(days=59)
+        RuleSet.objects.filter(pk=cls.successor.pk).update(imported_at=cls.told_on)
+        cls.in_force = RuleSet.objects.create(name="jetzt", hash="c" * 64, state=1)
+        cls.orphan = RuleSet.objects.create(
             name="ohne-nachfolger",
             hash="d" * 64,
             state=2,

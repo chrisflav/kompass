@@ -1155,22 +1155,22 @@ class StatementTestCase(TestCase):
 
 
 class LedgerTestCase(TestCase):
-    def setUp(self):
-        self.personal_account = Ledger.objects.create(name="personal account")
+    @classmethod
+    def setUpTestData(cls):
+        cls.personal_account = Ledger.objects.create(name="personal account")
 
     def test_str(self):
         self.assertTrue(str(self.personal_account), "personal account")
 
 
 class ManagerTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.st_submitted = Statement.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.st_submitted = Statement.objects.create(
             short_description="A statement", explanation="Important!", status=Statement.SUBMITTED
         )
-        self.st_confirmed = Statement.objects.create(
+        cls.st_confirmed = Statement.objects.create(
             short_description="A statement", explanation="Important!", status=Statement.CONFIRMED
         )
 
@@ -1200,24 +1200,23 @@ class ManagerTestCase(TestCase):
 
 
 class TransactionTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.personal_account = Ledger.objects.create(name="personal account")
-        self.fritz = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.personal_account = Ledger.objects.create(name="personal account")
+        cls.fritz = Member.objects.create(
             prename="Fritz",
             lastname="Wulter",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
         )
-        self.trans = Transaction.objects.create(
+        cls.trans = Transaction.objects.create(
             reference="foobar",
             amount=42,
-            member=self.fritz,
-            ledger=self.personal_account,
-            statement=self.st,
+            member=cls.fritz,
+            ledger=cls.personal_account,
+            statement=cls.st,
         )
 
     def test_str(self):
@@ -1281,11 +1280,10 @@ class TransactionTestCase(TestCase):
 
 
 class BillTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.bill = Bill.objects.create(statement=self.st, short_description="foobar")
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.bill = Bill.objects.create(statement=cls.st, short_description="foobar")
 
     def test_str(self):
         self.assertTrue("€" in str(self.bill))
@@ -1315,8 +1313,9 @@ class BillTestCase(TestCase):
 
 
 class TransactionIssueTestCase(TestCase):
-    def setUp(self):
-        self.issue = TransactionIssue("foo", 42, 26)
+    @classmethod
+    def setUpTestData(cls):
+        cls.issue = TransactionIssue("foo", 42, 26)
 
     def test_difference(self):
         self.assertEqual(self.issue.difference, 26 - 42)
