@@ -74,8 +74,9 @@ To read the documentation build it locally and view it in your browser:
 
 .. code-block:: bash
 
+    uv sync --group docs
     cd docs/
-    make html
+    uv run make html
 
     # MacOS (with firefox)
     open -a firefox $(pwd)/build/html/index.html
