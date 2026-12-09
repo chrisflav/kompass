@@ -9,7 +9,9 @@ from io import BytesIO
 from unittest import mock
 
 from contrib.testing import fake_renderer
+from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
+from contrib.testing import mpo_bytes
 from contrib.testing import pdf_upload
 from dateutil.relativedelta import relativedelta
 from django import template
@@ -708,6 +710,19 @@ class PDFTestCase(TestCase):
 
             # Clean up
             os.unlink(tmp_file.name)
+
+    def test_pdf_add_attachments_with_webp_and_phone_photo(self):
+        """Old WebP proofs and phone (MPO) photos are added as pages."""
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for name, content in (("proof.webp", image_bytes("WEBP")), ("proof.jpg", mpo_bytes())):
+                paths.append(os.path.join(directory, name))
+                with open(paths[-1], "wb") as f:
+                    f.write(content)
+            writer = PdfWriter()
+            with self.assertNoLogs("members.pdf", level="WARNING"):
+                pdf_add_attachments(writer, paths)
+        self.assertEqual(len(writer.pages), 2)
 
     def test_pdf_add_attachments_does_not_read_eps(self):
         """An EPS file uploaded as a picture never reaches Ghostscript."""

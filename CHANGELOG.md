@@ -253,6 +253,10 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
+  MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
+  supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were
+  checked are included in the statement PDF again instead of being left out with a warning.
 - **Incoming mail** (follow-ups to #452):
   - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
     given up for that copy instead of being deferred until the MTA gives up. It does not count

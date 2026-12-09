@@ -14,6 +14,7 @@ from contrib.media import serve_and_discard
 from contrib.media import serve_media
 from contrib.uploads import IMAGE_FORMATS
 from contrib.uploads import IMAGE_TYPES
+from contrib.uploads import WEBP
 from django.conf import settings
 from django.db.models import prefetch_related_objects
 from django.template import engines
@@ -262,8 +263,12 @@ def render_tex(name, template_path, context, date=None, save_only=False):
 
 #: The formats Pillow may read an attached image as: the ones a bill's proof can
 #: be uploaded in. Without the list, Pillow guesses the format from the content,
-#: and would hand an EPS file (named ``.png``, say) to Ghostscript.
-ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in IMAGE_TYPES]
+#: and would hand an EPS file (named ``.png``, say) to Ghostscript. WebP is no
+#: longer accepted as a proof, but older proofs were stored as WebP; Pillow
+#: decodes it itself. A phone photo (MPO) is opened by the JPEG reader.
+ATTACHMENT_IMAGE_FORMATS = [
+    IMAGE_FORMATS[content_type][0] for content_type in [*IMAGE_TYPES, WEBP]
+]
 
 
 def pdf_add_attachments(pdf_writer, attachments):

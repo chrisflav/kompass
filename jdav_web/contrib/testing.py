@@ -37,6 +37,15 @@ def image_bytes(format="PNG"):
     return buffer.getvalue()
 
 
+def mpo_bytes():
+    """A tiny phone photo: a JPEG with a second image appended, which Pillow calls MPO."""
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), (200, 30, 30)).save(
+        buffer, format="MPO", save_all=True, append_images=[Image.new("RGB", (1, 1))]
+    )
+    return buffer.getvalue()
+
+
 def upload(name, content, content_type):
     return SimpleUploadedFile(name, content, content_type=content_type)
 
