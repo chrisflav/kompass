@@ -292,6 +292,12 @@ work. Numbers in parentheses are pull requests on
   `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and
   the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
   `texts.toml` that still sets them works as before; the keys are ignored.
+- The unused V32 form ("Themenorientierte Bildungsmaßnahmen") is removed, together with the
+  setting `[LJP] v32_head_organisation`. Nothing has filled the form since the LJP application
+  moved to the V-BK spreadsheet (#121); a `settings.toml` that still sets the key works as before.
+  Helpers only the tests used are removed as well. Two migrations drop schema nothing used:
+  `finance` 0029 deletes the empty `Receipt` table and `members` 0059 drops the waiting list's
+  `registration_key` and `registration_expire` columns.
 
 ## 2.1.0
 

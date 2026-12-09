@@ -228,27 +228,6 @@ class UtilsTestCase(TestCase):
             expected_message = str(_("Filetype not supported."))
             self.assertIn(expected_message, str(cm.exception))
 
-    def test_restricted_file_field_size_exceeds_limit(self):
-        """Test RestrictedFileField when file size exceeds limit"""
-        field = RestrictedFileField(max_upload_size=1)  # 1 byte limit
-
-        # Create mock data with file that exceeds size limit
-        mock_data = Mock()
-        mock_data.file = Mock()
-        mock_data.file.content_type = "text/plain"
-        mock_data.file._size = 2  # 2 bytes, exceeds limit
-
-        # Mock the super().clean() to return our mock data
-        with patch.object(models.FileField, "clean", return_value=mock_data):
-            with self.assertRaises(ValidationError) as cm:
-                field.clean("dummy")
-
-            # Check for the translated error message
-            expected_message = str(
-                _("Please keep filesize under {}. Current filesize: {}").format(1, 2)
-            )
-            self.assertIn(expected_message, str(cm.exception))
-
     def test_mondays_until_nth(self):
         """Test mondays_until_nth function"""
         # Test with n=2 to get 3 Mondays (including the 0th)

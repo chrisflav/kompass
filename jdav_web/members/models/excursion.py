@@ -510,68 +510,6 @@ class Freizeit(CommonModel):
             )
         return base
 
-    def v32_fields(self):
-        title = self.ljpproposal.title if hasattr(self, "ljpproposal") else self.name
-        base = {
-            # AntragstellerIn
-            "Textfeld 2": settings.ADDRESS,
-            # Dachorganisation
-            "Textfeld 3": settings.V32_HEAD_ORGANISATION,
-            # Datum der Maßnahme am/vom
-            "Textfeld 20": self.date.strftime("%d.%m.%Y"),
-            # bis
-            "Textfeld 28": self.end.strftime("%d.%m.%Y"),
-            # Thema der Maßnahme
-            "Textfeld 22": title,
-            # IBAN
-            "Textfeld 36": settings.SEKTION_IBAN,
-            # Kontoinhaber
-            "Textfeld 37": settings.SEKTION_ACCOUNT_HOLDER,
-            # Zahl der zuwendungsfähigen Teilnehemr
-            "Textfeld 43": str(self.ljp_participant_count),
-            # Teilnahmetage
-            "Textfeld 46": str(round(self.duration * self.ljp_participant_count, 1)).replace(
-                ".", ","
-            ),
-            # Euro Tagessatz
-            "Textfeld 48": str(settings.LJP_CONTRIBUTION_PER_DAY),
-            # Erbetener Zuschuss
-            "Textfeld 50": str(self.maximal_ljp_contributions).replace(".", ","),
-            # Stunden Bildungsprogramm
-            "Textfeld 52": "??",
-            # Tage
-            "Textfeld 53": str(round(self.duration, 1)).replace(".", ","),
-            # Haushaltsjahr
-            "Textfeld 54": str(datetime.now().year),
-            # nicht anrechenbare Teilnahmetage
-            "Textfeld 55": "0",
-            # Gesamt-Teilnahmetage
-            "Textfeld 56": str(round(self.duration * self.ljp_participant_count, 1)).replace(
-                ".", ","
-            ),
-            # Ort, Datum
-            "DatumOrt 2": "{place}, {date}".format(
-                place=settings.SEKTION, date=datetime.now().strftime("%d.%m.%Y")
-            ),
-        }
-        if hasattr(self, "statement"):
-            possible_contributions = self.maximal_ljp_contributions
-            total_contributions = min(self.statement.total_theoretic, possible_contributions)
-            self_participation = max(
-                cvt_to_decimal(0), self.statement.total_theoretic - possible_contributions
-            )
-            # Gesamtkosten von
-            base["Textfeld 62"] = str(self.statement.total_theoretic).replace(".", ",")
-            # Eigenmittel und Teilnahmebeiträge
-            base["Textfeld 59"] = str(self_participation).replace(".", ",")
-            # Drittmittel
-            base["Textfeld 60"] = "0,00"
-            # Erbetener Zuschuss
-            base["Textfeld 61"] = str(total_contributions).replace(".", ",")
-            # Ergibt wieder
-            base["Textfeld 58"] = base["Textfeld 62"]
-        return base
-
     def get_ljp_activity_category(self):
         """
         The official LJP activity category associated with this excursion. This is deduced
