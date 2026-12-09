@@ -1,3 +1,17 @@
+# The HTML documentation, served under /static/docs/ and linked from the
+# startpage. Built here, in a throwaway stage with the `docs` dependency group,
+# so that the image itself needs no Sphinx: none of its containers builds it.
+FROM python:3.13-trixie AS docs
+WORKDIR /src
+COPY ./pyproject.toml ./uv.lock /src/
+RUN pip install uv && uv export --only-group docs -o requirements-docs.txt \
+    && pip install -r requirements-docs.txt
+# All of it: autodoc imports `kompass.rules` from the Django project directory.
+COPY . /src
+# The docs name the version the image is stamped with; see the end of `base`.
+ARG KOMPASS_VERSION=""
+RUN KOMPASS_VERSION=$KOMPASS_VERSION sphinx-build -b html docs/source /docs-html
+
 FROM python:3.13-trixie AS base
 
 # install additional dependencies
@@ -41,6 +55,10 @@ COPY --chown=app:app ./pyproject.toml ./uv.lock /app/
 RUN pip install uv && uv export --no-dev -o requirements.txt && pip install -r requirements.txt
 
 COPY --chown=app:app . /app
+
+# Into the project's static directory, where `collectstatic` (in
+# entrypoint-master.sh) picks them up for /static/docs/.
+COPY --from=docs --chown=app:app /docs-html /app/jdav_web/static/docs
 
 # Compile the German catalogues into the image rather than into one container's
 # filesystem. `.mo` files are gitignored and `.dockerignore`d, so the build

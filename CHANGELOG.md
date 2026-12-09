@@ -269,6 +269,9 @@ work. Numbers in parentheses are pull requests on
   it. CI runs the tests in a `test` stage of `docker/production/Dockerfile` that adds `coverage`.
   For a local checkout, `uv sync` still installs `coverage`; build the docs with
   `uv run --group docs sphinx-build -b html docs/source docs/build/html`.
+  The HTML documentation under `/static/docs/` is built into the image, in a stage of its own,
+  instead of by the master container on its first start, and names the image's version. CI now
+  starts the application image with its entrypoint against a throwaway SQLite database.
 
 ### Fixes
 
