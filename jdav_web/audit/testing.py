@@ -33,6 +33,12 @@ class AuditTestMixin:
         self.assertEqual(len(found), 1, [(e.action, e.object_id) for e in entries])
         return found[0]
 
+    def assertNotStored(self, entry, *values):
+        """None of ``values`` is in any column of ``entry``."""
+        stored = str(AuditEntry.objects.filter(pk=entry.pk).values().get())
+        for value in values:
+            self.assertNotIn(value, stored)
+
     def assertWrite(self, entries, obj, action="update"):
         """The one write ``action`` on ``obj`` among ``entries``."""
         found = [

@@ -39,7 +39,8 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             group.delete()
         (deleted,) = entries
         # Model and id only, not ``str(group)``.
-        self.assertEqual((deleted.action, deleted.object_repr), ("delete", ""))
+        self.assertEqual(deleted.action, "delete")
+        self.assertNotStored(deleted, "Finanzen")
         self.assertEqual(deleted.data, {})
 
     def test_a_loaded_row_is_diffed_against_the_database_values(self):
@@ -315,26 +316,21 @@ class FieldNamesOnlyMigrationTestCase(TestCase):
 
 
 class NoObjectReprMigrationTestCase(TestCase):
-    def test_reprs_and_tried_user_names_are_blanked(self):
+    def test_tried_user_names_are_blanked(self):
         migration = import_module("audit.migrations.0004_no_object_repr")
         user = User.objects.create_user("jemand", password="x")
         make = AuditEntry.objects.create
-        deleted = make(
-            kind="write", action="delete", model="members.member", object_repr="Eva Echo"
-        )
         tried = make(kind="event", action="auth.login_failed", actor_label="eva@example.org")
         factor = make(
             kind="event",
             action="auth.login_failed",
             actor=user,
             actor_label="jemand",
-            object_repr="jemand",
         )
         system = make(kind="event", action="auth.logout", actor_label="system")
         migration.blank(django_apps, None)
-        rows = {e.id: (e.object_repr, e.actor_label) for e in AuditEntry.objects.all()}
-        self.assertEqual(rows[deleted.id], ("", ""))
-        self.assertEqual(rows[tried.id], ("", ""))
+        rows = dict(AuditEntry.objects.values_list("id", "actor_label"))
+        self.assertEqual(rows[tried.id], "")
         # A failed second factor of a known account keeps its account.
-        self.assertEqual(rows[factor.id], ("", "jemand"))
-        self.assertEqual(rows[system.id], ("", "system"))
+        self.assertEqual(rows[factor.id], "jemand")
+        self.assertEqual(rows[system.id], "system")

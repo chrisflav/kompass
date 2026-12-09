@@ -8097,6 +8097,8 @@ export interface components {
             /** Paid Ljp Contributions */
             paid_ljp_contributions: number;
             permissions: components["schemas"]["StatementPermissions"];
+            /** Confirm Refusal */
+            confirm_refusal?: string | null;
             /** Short description */
             short_description: string;
             /** Explanation */
@@ -8524,6 +8526,8 @@ export interface components {
             /** Paid Ljp Contributions */
             paid_ljp_contributions: number;
             permissions: components["schemas"]["StatementPermissions"];
+            /** Confirm Refusal */
+            confirm_refusal?: string | null;
             /** Short description */
             short_description: string;
             /** Explanation */

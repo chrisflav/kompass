@@ -314,6 +314,13 @@ function StatementReview({ statement }: { statement: StatementOut }) {
           Auszahlen ist gesperrt: {statement.validity_display}
         </p>
       )}
+      {stage === "payout" && !statement.confirmed && !allows(statement, "confirm") && (
+        <p className="flow-block">
+          {statement.confirm_refusal
+            ? `Bestätigen ist nicht möglich: ${statement.confirm_refusal}`
+            : "Du darfst diese Abrechnung nicht bestätigen."}
+        </p>
+      )}
     </div>
   );
 }
