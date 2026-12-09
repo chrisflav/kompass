@@ -2784,7 +2784,8 @@ export interface paths {
          * @description Import from the configuration: what the container start runs.
          *
          *     An unchanged package hashes to the version that is already stored, so
-         *     importing it again changes nothing.
+         *     importing it again changes nothing. It stores and activates a version, so
+         *     reading the list is not enough: it takes ``change_ruleset``.
          */
         post: operations["finance_api_rulesets_import_ruleset"];
         delete?: never;
@@ -3051,6 +3052,7 @@ export interface paths {
          *
          *     Clears the suspension and both bounce counters; the last bounce stays on
          *     record. Unknown ids are skipped, so ``count`` says how many were updated.
+         *     It writes, so it takes ``change_maildeliverystate``, as the admin's action does.
          */
         post: operations["mailer_api_router_reactivate_delivery_states"];
         delete?: never;

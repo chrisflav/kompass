@@ -1575,6 +1575,14 @@ describe("activities — Ausfahrt Abrechnung", () => {
     expect(await screen.findByDisplayValue("Skifreizeit")).toBeInTheDocument();
   });
 
+  it("offers no create button without the permission to start a statement", async () => {
+    useMe({ permissions: ["members.view_global_freizeit"] });
+    detailReturns();
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Abrechnung anlegen" })).not.toBeInTheDocument();
+  });
+
   it("offers only the create button while the excursion has no statement", async () => {
     detailReturns();
     renderRoute("/kompass/excursions/3");

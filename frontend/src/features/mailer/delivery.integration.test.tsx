@@ -61,7 +61,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("reactivates the selected addresses after confirmation", async () => {
-    useMe({ permissions: STATE_PERMS });
+    useMe({ permissions: ["mailer.change_maildeliverystate"] });
     statesReturn();
     let body: unknown = null;
     server.use(
@@ -109,8 +109,17 @@ describe("mailer — Zustellstatus", () => {
     expect(await screen.findByText("Gerade nicht möglich.")).toBeInTheDocument();
   });
 
-  it("does not reactivate when the confirmation is declined", async () => {
+  it("offers no selection to reactivate with only the view permission", async () => {
     useMe({ permissions: STATE_PERMS });
+    statesReturn();
+    renderRoute("/kompass/mailer/delivery-states");
+    await screen.findByText("gone@foo.com");
+    expect(screen.queryByRole("checkbox", { name: "Zeile auswählen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Alle auswählen" })).not.toBeInTheDocument();
+  });
+
+  it("does not reactivate when the confirmation is declined", async () => {
+    useMe({ permissions: ["mailer.change_maildeliverystate"] });
     statesReturn();
     let posted = false;
     server.use(

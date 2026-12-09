@@ -23,7 +23,7 @@ same ``change_obj_message`` predicate guards them.
 Django permissions. Their admin change lists opened with ``view`` or ``change``,
 so do the lists here (:func:`authorize_any`). The admin's ``reactivate`` action
 declared no ``allowed_permissions``, so it ran for anyone who could open the
-list; the API keeps that gate. Deleting a delivery state needs
+list; it writes, so both now take ``change_maildeliverystate``. Deleting a delivery state needs
 ``delete_maildeliverystate``, as the admin's bulk delete did. Suspending an
 address by hand was done in the admin's change form (``change_...``), or its add
 form for an address without a record yet (``add_...`` as well). Delivery attempts
@@ -298,8 +298,9 @@ def reactivate_delivery_states(request, payload: ReactivateIn):
 
     Clears the suspension and both bounce counters; the last bounce stays on
     record. Unknown ids are skipped, so ``count`` says how many were updated.
+    It writes, so it takes ``change_maildeliverystate``, as the admin's action does.
     """
-    authorize_any(request, "mailer.view_maildeliverystate", "mailer.change_maildeliverystate")
+    authorize(request, "mailer.change_maildeliverystate")
     count = MailDeliveryState.objects.filter(pk__in=payload.ids).update(
         suspended=False, hard_bounces=0, soft_bounces=0
     )

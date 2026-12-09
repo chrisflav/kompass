@@ -641,6 +641,14 @@ describe("activities — Klettertreff detail", () => {
     expect(await screen.findByText("Klettertreff gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides the edit button without the change permission", async () => {
+    useMe({ permissions: ["members.view_klettertreff", "members.delete_klettertreff"] });
+    detailReturns();
+    renderRoute("/kompass/klettertreff/9");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
   it("hides the delete button without the permission", async () => {
     useMe({ permissions: [] });
     detailReturns();

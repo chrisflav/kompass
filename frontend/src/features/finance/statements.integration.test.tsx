@@ -383,6 +383,20 @@ describe("statements list — remaining paths", () => {
     );
     await waitFor(() => expect(unconfirmed).toBe(true));
   });
+
+  it("offers neither unconfirm nor the summary without managing confirmed statements", async () => {
+    useMe({ permissions: ["finance.view_global_statement"] });
+    detailReturns({
+      submitted: true,
+      confirmed: true,
+      status: 2,
+      status_display: "Bezahlt",
+    });
+    renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("Bezahlt");
+    expect(screen.queryByRole("button", { name: "Bestätigung aufheben" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Zusammenfassung (PDF)")).not.toBeInTheDocument();
+  });
 });
 
 describe("submission flow — Anlass", () => {

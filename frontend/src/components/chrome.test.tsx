@@ -528,6 +528,33 @@ describe("SiteHeader — Kommunikation", () => {
   });
 });
 
+describe("SiteHeader — Aktivitäten", () => {
+  async function aktivitaetenLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Aktivitäten/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides Notizlisten with only the change permission, which lists nothing", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "members.change_membernotelist"] });
+    const dropdown = await aktivitaetenLinks();
+    expect(dropdown.getByRole("link", { name: "Ausfahrten" })).toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Notizlisten" })).not.toBeInTheDocument();
+  });
+
+  it("links Notizlisten with the view permission", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "members.view_membernotelist"] });
+    const dropdown = await aktivitaetenLinks();
+    expect(dropdown.getByRole("link", { name: "Notizlisten" })).toHaveAttribute(
+      "href",
+      "/kompass/notelists",
+    );
+  });
+});
+
 describe("SiteHeader — mobile drawer", () => {
   it("expands the whole navigation and the account actions", async () => {
     const assigned = captureNavigations();
