@@ -477,7 +477,7 @@ describe("members list — extras", () => {
     await user.click(dialog.getAllByRole("button", { name: "Als Nutzer*in einladen" })[0]);
 
     await waitFor(() => expect(invited).toBe(1));
-    expect(await screen.findByText("1 Einladungen verschickt.")).toBeInTheDocument();
+    expect(await screen.findByText("1 Einladung verschickt.")).toBeInTheDocument();
   });
 
   it("offers the invitation with may_invite_as_user only, as the admin action did", async () => {
@@ -498,6 +498,7 @@ describe("members list — extras", () => {
       "Ausfahrt aus Auswahl",
       "Nachricht an Auswahl",
       "Zu Bestehendem hinzufügen",
+      "Kriseninterventionsliste",
     ]) {
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
@@ -590,7 +591,58 @@ describe("members list — extras", () => {
     await waitFor(() =>
       expect(body).toEqual({ kind: "excursion", target_id: 4, member_ids: [42] }),
     );
-    expect(await screen.findByText("1 Teilnehmende zur Ausfahrt hinzugefügt.")).toBeInTheDocument();
+    expect(await screen.findByText("1 Teilnehmer*in zur Ausfahrt hinzugefügt.")).toBeInTheDocument();
+  });
+
+  it("names the recipients added to an existing message", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    membersListReturns([MEMBER_BRIEF, { ...MEMBER_BRIEF, id: 43, name: "Bert Berg" }]);
+    server.use(
+      http.get(api("/api/members/selection/targets"), () => HttpResponse.json([TARGETS[2]])),
+      http.post(api("/api/members/selection/add"), () =>
+        HttpResponse.json({ kind: "message", target_id: 8, count: 2 }),
+      ),
+      http.get(api("/api/mailer/messages/8"), () =>
+        HttpResponse.json({ detail: "nicht hier" }, { status: 404 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Alle auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Nachricht" }));
+    await user.click(dialog.getByRole("button", { name: "Eintrag" }));
+    await user.click(dropdown().getByRole("button", { name: "Treffpunkt" }));
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+    expect(
+      await screen.findByText("2 Empfänger*innen zur Nachricht hinzugefügt."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the crisis list with the right to create excursions only, as the admin did", async () => {
+    // The admin's create_object_from listed it with add_global_freizeit,
+    // the guard of the create_excursion capability.
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, create_excursion: false } });
+    membersListReturns();
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.getByRole("button", { name: "Nachricht an Auswahl" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Kriseninterventionsliste" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the crisis list with no other capability than creating excursions", async () => {
+    useMe({ capabilities: { ...NO_CAPABILITIES, create_excursion: true } });
+    membersListReturns();
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.getByRole("button", { name: "Kriseninterventionsliste" })).toBeInTheDocument();
   });
 
   it("reports a refused addition and closes on Abbrechen", async () => {
@@ -637,7 +689,7 @@ describe("members list — extras", () => {
     await user.click(dialog.getAllByRole("button", { name: "Bestätigung aufheben" })[0]);
 
     await waitFor(() => expect(unconfirmed).toBe(1));
-    expect(await screen.findByText("1 Bestätigungen aufgehoben.")).toBeInTheDocument();
+    expect(await screen.findByText("1 Bestätigung aufgehoben.")).toBeInTheDocument();
   });
 });
 

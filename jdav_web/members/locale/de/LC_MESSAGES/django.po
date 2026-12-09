@@ -553,6 +553,9 @@ msgstr ""
 msgid "Unknown participant list."
 msgstr "Unbekannte Teilnehmendenliste."
 
+msgid "You may not add this member."
+msgstr "Dieses Mitglied darfst du nicht hinzufügen."
+
 msgid "This excursion has no LJP proposal."
 msgstr "Diese Ausfahrt hat noch keinen Seminarbericht."
 

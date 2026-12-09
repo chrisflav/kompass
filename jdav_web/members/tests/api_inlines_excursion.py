@@ -19,11 +19,13 @@ from django.http import Http404
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from finance.tests.upgrade import says
 from members.api.inlines_excursion import _authorize_participant_parent
 from members.api.inlines_excursion import _validate_ljp_combination
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
+from members.models import Group
 from members.models import Intervention
 from members.models import LJPProposal
 from members.models import Member
@@ -60,6 +62,7 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
     # --- excursion participants -------------------------------------------
 
     def test_add_excursion_participant_authorized(self):
+        PermissionMember.objects.create(member=self.leader).list_members.add(self.participant)
         r = self.client.post(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
             data={"member_id": self.participant.pk, "comments": "brings tent"},
@@ -274,6 +277,7 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 403)
 
         granted = grant(self.leader_user, "change_membernotelist")
+        PermissionMember.objects.create(member=self.leader).list_members.add(self.participant)
         r = self.client.post(
             "/api/members/note-lists/{}/participants".format(self.notelist.pk),
             data={"member_id": self.participant.pk},
@@ -286,6 +290,82 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
                 member=self.participant, object_id=self.notelist.pk
             ).exists()
         )
+
+    # --- participant scope -------------------------------------------------
+    # The admin inline's member select offered only the members the editor
+    # may list (``FilteredMemberFieldMixin``); the add endpoints refuse the
+    # others with 422, whatever permission opened the list itself.
+
+    def add_participant(self, user, member, path="excursions", parent=None):
+        parent = parent or self.excursion
+        return self.client.post(
+            "/api/members/{}/{}/participants".format(path, parent.pk),
+            data={"member_id": member.pk},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def assertRefusedOutOfScope(self, r, parent=None):
+        parent = parent or self.excursion
+        self.assertEqual(r.status_code, 422, r.content)
+        (message,) = r.json()["errors"]["member_id"]
+        self.assertTrue(says(message, "You may not add this member."), message)
+        self.assertFalse(NewMemberOnList.objects.filter(object_id=parent.pk).exists())
+
+    def test_an_excursion_leader_may_add_a_member_they_may_list(self):
+        group = Group.objects.create(name="Gipfelstürmer")
+        self.participant.group.add(group)
+        PermissionMember.objects.create(member=self.leader).list_groups.add(group)
+        self.assertEqual(self.add_participant(self.leader_user, self.participant).status_code, 201)
+
+    def test_an_excursion_leader_may_add_themselves(self):
+        self.assertEqual(self.add_participant(self.leader_user, self.leader).status_code, 201)
+
+    def test_an_excursion_leader_may_not_add_a_member_out_of_scope(self):
+        self.assertRefusedOutOfScope(self.add_participant(self.leader_user, self.participant))
+
+    def test_a_global_excursion_editor_may_not_add_a_member_out_of_scope(self):
+        editor = grant(self.other_user, "change_global_freizeit")
+        self.assertRefusedOutOfScope(self.add_participant(editor, self.participant))
+
+    def test_a_global_excursion_editor_may_add_a_member_they_may_list(self):
+        editor = grant(self.other_user, "change_global_freizeit")
+        PermissionMember.objects.create(member=self.other).list_members.add(self.participant)
+        self.assertEqual(self.add_participant(editor, self.participant).status_code, 201)
+
+    def test_listing_every_member_allows_adding_any(self):
+        editor = grant(self.leader_user, "list_global_member")
+        self.assertEqual(self.add_participant(editor, self.participant).status_code, 201)
+
+    def test_an_editor_without_a_member_may_add_no_one(self):
+        account = User.objects.create_user(username="account", password="secret", is_staff=True)
+        editor = grant(account, "change_global_freizeit")
+        self.assertRefusedOutOfScope(self.add_participant(editor, self.participant))
+
+    def test_an_editor_without_a_member_listing_every_member_may_add_any(self):
+        account = User.objects.create_user(username="account", password="secret", is_staff=True)
+        editor = grant(account, "change_global_freizeit", "list_global_member")
+        self.assertEqual(self.add_participant(editor, self.participant).status_code, 201)
+
+    def test_a_note_list_editor_may_not_add_a_member_out_of_scope(self):
+        editor = grant(self.leader_user, "change_membernotelist")
+        r = self.add_participant(editor, self.participant, "note-lists", self.notelist)
+        self.assertRefusedOutOfScope(r, self.notelist)
+
+    def test_a_note_list_editor_may_add_a_member_they_may_list(self):
+        editor = grant(self.leader_user, "change_membernotelist")
+        PermissionMember.objects.create(member=self.leader).list_members.add(self.participant)
+        r = self.add_participant(editor, self.participant, "note-lists", self.notelist)
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_a_note_list_editor_listing_every_member_may_add_any(self):
+        editor = grant(self.leader_user, "change_membernotelist", "list_global_member")
+        r = self.add_participant(editor, self.participant, "note-lists", self.notelist)
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_adding_an_unknown_member_is_not_found(self):
+        missing = Member(pk=Member.objects.order_by("-pk").first().pk + 1)
+        self.assertEqual(self.add_participant(self.leader_user, missing).status_code, 404)
 
     # --- LJP proposal + interventions -------------------------------------
 

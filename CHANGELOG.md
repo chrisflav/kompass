@@ -93,6 +93,12 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **Excursions and note lists take only members you may list.** Adding a participant
+  (`POST /api/members/excursions/{id}/participants` and `POST /api/members/note-lists/{id}/participants`)
+  accepted any member, while the admin's participant list offered only the members the editor may
+  list. A member outside that scope is now refused with 422 ("Dieses Mitglied darfst du nicht
+  hinzufügen."). The Kompass app now offers the crisis intervention list for a member selection
+  only to accounts that may create excursions, as the admin did.
 - **Importing a ruleset and reactivating mail delivery need the change permission.** Importing
   the finance rules from the configuration (`POST /api/finance/rulesets/import`, and the admin's
   "Import from configuration") stores and activates a version, but accepted anybody who could
@@ -301,6 +307,10 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Toasts in the member list count in the singular too.** Adding one member to an existing entry
+  says "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to
+  a message are "Empfänger*innen", and inviting or unconfirming one member says "1 Einladung" and
+  "1 Bestätigung".
 - **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
   MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
   supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were
