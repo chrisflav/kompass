@@ -257,8 +257,16 @@ describe("group detail — delete", () => {
     expect(await screen.findByText("Gruppe gelöscht.")).toBeInTheDocument();
   });
 
-  it("offers no delete button without the permission", async () => {
+  it("offers no edit button without the change permission", async () => {
     useMe({ permissions: ["members.view_group"] });
+    detailReturns();
+    renderRoute("/kompass/groups/7");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("offers no delete button without the permission", async () => {
+    useMe({ permissions: ["members.view_group", "members.change_group"] });
     detailReturns();
     renderRoute("/kompass/groups/7");
     await screen.findByRole("button", { name: "Bearbeiten" });

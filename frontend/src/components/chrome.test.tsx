@@ -225,7 +225,7 @@ describe("SiteHeader — admin variant", () => {
     const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
     const trigger = screen.getByRole("button", { name: /Website/ });
     await user.click(trigger);
-    await user.click(screen.getByRole("link", { name: "Beiträge" }));
+    await user.click(await screen.findByRole("link", { name: "Beiträge" }));
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   });
 
@@ -433,7 +433,12 @@ describe("SiteHeader — Verwaltung", () => {
 
   it("hides the account entries without view or change permission", async () => {
     useMe({
-      permissions: ["equipment.manage_lending", "logindata.add_logindatum", "logindata.add_authgroup"],
+      permissions: [
+        "equipment.manage_lending",
+        "feedback.view_feedback",
+        "logindata.add_logindatum",
+        "logindata.add_authgroup",
+      ],
     });
     const dropdown = await verwaltungLinks();
     expect(dropdown.getByRole("link", { name: "Feedback" })).toBeInTheDocument();
@@ -591,5 +596,33 @@ describe("SiteHeader — mobile drawer", () => {
     expect(inDrawer.getByRole("link", { name: "Impressum" })).toBeInTheDocument();
     expect(inDrawer.getByRole("link", { name: "Anmelden" })).toBeInTheDocument();
     expect(inDrawer.queryByRole("button", { name: "Abmelden" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SiteHeader — entries the API would refuse", () => {
+  it("hides the pages a youth leader without permissions cannot open", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    // Every Website entry needs a startpage view permission: the area goes.
+    expect(screen.queryByRole("button", { name: /Website/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aktivitäten/ }));
+    let dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.getByRole("link", { name: "Ausfahrten" })).toBeInTheDocument();
+    for (const label of ["Klettertreffs", "Notizlisten", "Kategorien"]) {
+      expect(dropdown.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("button", { name: /Finanzen/ }));
+    dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.getByRole("link", { name: "Abrechnungen" })).toBeInTheDocument();
+    for (const label of ["Buchungen", "Konten"]) {
+      expect(dropdown.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("button", { name: /Kommunikation/ }));
+    dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.queryByRole("link", { name: "E-Mail-Adressen" })).not.toBeInTheDocument();
+    // Termine and Feedback are gone, the account entries too: no Verwaltung.
+    expect(screen.queryByRole("button", { name: /Verwaltung/ })).not.toBeInTheDocument();
   });
 });
