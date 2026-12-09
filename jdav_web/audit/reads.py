@@ -8,7 +8,9 @@ built (``Operation._result_to_response`` is wrapped):
   off the rows the answer was built from (no query, no work per row beyond
   taking its id); more than ``[audit] max_list_ids`` of them record the count
   instead. A list's filters are recorded by their names only
-  (``{"filters": ["group", "search"]}``), never what was searched for. Rows that name a member (a participant, an
+  (``{"filters": ["group", "search"]}``), never what was searched for, and
+  only the query parameters the route declares (:func:`filter_names`): a
+  client's other query keys are not kept. Rows that name a member (a participant, an
   attendee, a youth leader: a ``member`` or ``member_id``) record the member
   ids, as the members are whom the list was about;
 - anything else (a figure, a summary) records a ``read`` of the route.
@@ -126,10 +128,30 @@ def is_file(response):
     return disposition.startswith(("attachment", "inline"))
 
 
-def record(request, result, response):
+#: At most this many filter names are kept per list, each cut to this length.
+MAX_FILTERS = 20
+MAX_FILTER_LENGTH = 50
+
+
+def filter_names(operation):
+    """The query parameters ``operation`` (a django-ninja route) declares."""
+    names = getattr(operation, "_audit_filter_names", None)
+    if names is None:
+        names = frozenset(
+            name
+            for model in operation.signature.models
+            if model.__ninja_param_source__ == "query"
+            for name in model.__ninja_flatten_map__
+        )
+        operation._audit_filter_names = names
+    return names
+
+
+def record(request, result, response, filters=frozenset()):
     """Record the read ``request`` answered with ``response``, built from ``result``.
 
-    A ``GET`` that succeeded, or a file answered to any method.
+    A ``GET`` that succeeded, or a file answered to any method. ``filters``
+    are the query parameters the route declares (:func:`filter_names`).
     """
     if response.status_code >= 400:
         return
@@ -161,9 +183,11 @@ def record(request, result, response):
             entry.data = {"count": len(rows)}
         if via:
             entry.data["via"] = via
-    if request.GET:
-        # Which filters, not their values: a search can be a name.
-        entry.data["filters"] = sorted(request.GET)[:20]
+    # Which filters, not their values: a search can be a name. Only the ones
+    # the route declares: any other key is the client's, and could be anything.
+    used = sorted(name[:MAX_FILTER_LENGTH] for name in request.GET if name in filters)
+    if used:
+        entry.data["filters"] = used[:MAX_FILTERS]
     context.add(entry)
 
 
@@ -203,7 +227,7 @@ def _wrap_result_to_response(result_to_response):
     @functools.wraps(result_to_response)
     def wrapper(self, request, result, temporal_response):
         response = result_to_response(self, request, result, temporal_response)
-        record(request, _body(result), response)
+        record(request, _body(result), response, filter_names(self))
         return response
 
     return wrapper

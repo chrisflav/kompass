@@ -347,7 +347,7 @@ work. Numbers in parentheses are pull requests on
   ids it returned (member ids for participant, attendee and youth-leader lists; its count above
   `[audit] max_list_ids`), a document or export download the kind of document (not the file name,
   whether fetched with GET or made by POST), and serving a protected uploaded file the object it
-  belongs to (not the file's path). Lists record the names of their filters, not the values. A refused
+  belongs to (not the file's path). Lists record the names of the filters the route declares, not the values. A refused
   request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
   confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
   written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`, also written by a timer, at the end of

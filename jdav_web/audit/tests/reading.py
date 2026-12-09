@@ -8,6 +8,7 @@ from contrib.testing import make_member_user
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.db import connection
+from django.db import InterfaceError
 from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
@@ -24,8 +25,9 @@ def get(path, **params):
 
 
 class RecordTestCase(TestCase):
-    def recorded(self, request, result, status=200, response=None):
-        reads.record(request, reads._body(result), response or HttpResponse(status=status))
+    def recorded(self, request, result, status=200, response=None, filters=frozenset()):
+        response = response or HttpResponse(status=status)
+        reads.record(request, reads._body(result), response, filters)
         return AuditEntry.objects.order_by("-id").first()
 
     def test_one_object(self):
@@ -38,7 +40,9 @@ class RecordTestCase(TestCase):
         groups = [Group.objects.create(name=n) for n in "ABC"]
         queryset = Group.objects.filter(name__in="ABC").order_by("pk")
         list(queryset)
-        entry = self.recorded(get("/api/ping", q="Olga", group="3"), queryset)
+        entry = self.recorded(
+            get("/api/ping", q="Olga", group="3"), queryset, filters={"q", "group"}
+        )
         self.assertEqual(entry.action, "list")
         # The filters' names, not what was searched for.
         self.assertEqual(entry.data, {"ids": [g.pk for g in groups], "filters": ["group", "q"]})
@@ -113,8 +117,19 @@ class RecordTestCase(TestCase):
         self.assertFalse(AuditEntry.objects.exists())
 
     def test_no_query_values_are_stored(self):
-        entry = self.recorded(get("/api/ping", key="geheim", q="x"), {"a": 1})
+        entry = self.recorded(get("/api/ping", key="geheim", q="x"), {"a": 1}, filters={"q", "key"})
         self.assertEqual(entry.data, {"filters": ["key", "q"]})
+
+    def test_only_declared_filters_are_stored_capped(self):
+        # A key the route does not declare is the client's: not kept.
+        entry = self.recorded(get("/api/ping", **{"Olga Ötzi": "1", "q": "x"}), {}, filters={"q"})
+        self.assertEqual(entry.data, {"filters": ["q"]})
+        entry = self.recorded(get("/api/ping"), {}, filters={"q"})
+        self.assertEqual(entry.data, {})
+        many = {f"{i:02}" + "f" * 60: "1" for i in range(30)}
+        entry = self.recorded(get("/api/ping", **many), {}, filters=set(many))
+        self.assertEqual(len(entry.data["filters"]), reads.MAX_FILTERS)
+        self.assertEqual(entry.data["filters"][0], ("00" + "f" * 60)[: reads.MAX_FILTER_LENGTH])
 
 
 class DeniedTestCase(TestCase):
@@ -188,6 +203,7 @@ class ReadBufferTestCase(TestCase):
 
         buffer = context.ReadBuffer()
         buffer.timer_pid = os.getpid()
+        buffer.timer = mock.Mock()  # running
         buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")])
 
         def later(seconds):
@@ -206,6 +222,44 @@ class ReadBufferTestCase(TestCase):
             buffer.tick()
         close_all.assert_called_once_with()
         self.assertEqual(AuditEntry.objects.count(), 1)
+
+    @override_settings(AUDIT_READ_BUFFER_SIZE=3, AUDIT_READ_BUFFER_SECONDS=5)
+    def test_the_timer_survives_any_error(self):
+        from audit import context
+
+        buffer = context.ReadBuffer()
+        buffer.timer_pid = os.getpid()
+        rounds = iter([InterfaceError("gone"), RuntimeError("odd"), None])
+
+        def flush_if_due():
+            error = next(rounds)
+            if error is None:
+                # The third round; then the process "forks", which ends it.
+                buffer.timer_pid = 0
+            else:
+                raise error
+
+        with (
+            mock.patch.object(context.time, "sleep"),
+            mock.patch.object(buffer, "flush_if_due", side_effect=flush_if_due),
+            mock.patch.object(context.connections, "close_all") as close_all,
+            self.assertLogs("audit.context", "ERROR") as logs,
+        ):
+            buffer.tick()
+        self.assertEqual(close_all.call_count, 3)
+        self.assertEqual(len(logs.records), 2)
+
+    @override_settings(AUDIT_READ_BUFFER_SIZE=3, AUDIT_READ_BUFFER_SECONDS=60)
+    def test_a_dead_timer_is_restarted(self):
+        from audit import context
+
+        buffer = context.ReadBuffer()
+        buffer.timer_pid = os.getpid()
+        buffer.timer = mock.Mock(**{"is_alive.return_value": False})
+        with mock.patch.object(context.threading, "Thread") as thread:
+            buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")])
+        thread.return_value.start.assert_called_once_with()
+        self.assertIs(buffer.timer, thread.return_value)
 
     @override_settings(AUDIT_READ_BUFFER_SIZE=100)
     def test_a_celery_task_writes_its_reads_when_it_ends(self):
@@ -255,6 +309,13 @@ class ApiReadTestCase(ApiTestMixin, TestCase):
             (read.model, read.object_id, read.path),
             ("members.member", str(member.pk), f"GET /api/members/{member.pk}"),
         )
+
+    def test_a_list_keeps_the_filters_the_route_declares(self):
+        headers = self.auth(self.user)
+        member = self.members[0]
+        url = f"/api/members/trainings?member={member.pk}&Olga=1"
+        self.assertEqual(self.client.get(url, **headers).status_code, 200)
+        self.assertEqual(AuditEntry.objects.get().data["filters"], ["member"])
 
     def count(self, url):
         headers = self.auth(self.user)

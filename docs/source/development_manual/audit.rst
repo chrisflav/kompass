@@ -54,7 +54,8 @@ Reads (``read``)
     a ``read`` of it; a route answering a list records a ``list`` with the ids of the rows it
     returned, read off the rows the answer was built from (no query, nothing per row but taking
     its id), and the *names* of its filters (``{"filters": ["group", "search"]}``, never what was
-    searched for: a search can be a name). Rows that name a member (participants, attendees,
+    searched for: a search can be a name). Only the query parameters the route declares are kept
+    (at most 20 names, 50 characters each); any other key a client sends is left out. Rows that name a member (participants, attendees,
     youth leaders, emergency contacts: a ``member`` or ``member_id``) record the *member* ids, as
     the members are whom the list was about (``via`` names the row model). A list of more than
     ``[audit] max_list_ids`` (1000) rows records its count instead of the ids, and so does a list
@@ -130,7 +131,8 @@ Reads, by far the most frequent entries, are not written by their request at all
 keeps them in memory and writes them with one insert once ``[audit] read_buffer_size`` (100) have
 come together, once the oldest is ``[audit] read_buffer_seconds`` (10) old (checked whenever a
 request ends, and by a timer thread every ``read_buffer_seconds``, so that a quiet worker does not
-hold them), at the end of every Celery task (a worker child ends with ``os._exit``, which runs no
+hold them; the timer logs any error and carries on, and the next read restarts it should it have
+died), at the end of every Celery task (a worker child ends with ``os._exit``, which runs no
 exit hooks), and when the process stops. So a ``GET`` costs no insert of its own. uWSGI runs with
 ``die-on-term`` and as PID 1 of its container, so ``docker stop``'s ``SIGTERM`` stops the workers
 gracefully and their exit hooks write what is buffered; ``enable-threads`` lets the timer run. The
