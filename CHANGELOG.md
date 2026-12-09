@@ -267,6 +267,10 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
+  MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
+  supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were
+  checked are included in the statement PDF again instead of being left out with a warning.
 - **Kompass no longer offers pages and buttons that would only answer "Dazu fehlt dir die
   Berechtigung."** The navigation hides Klettertreffs, Notizlisten, Kategorien, Buchungen, Konten,
   E-Mail-Adressen, the Website pages, Termine and Feedback from accounts without the permission to
