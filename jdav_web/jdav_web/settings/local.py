@@ -132,6 +132,9 @@ STARTPAGE_REDIRECT_URL = get_var("startpage", "redirect_url", default="")
 ROOT_SECTION = get_var("startpage", "root_section", default="about")
 RECENT_SECTION = get_var("startpage", "recent_section", default="recent")
 REPORTS_SECTION = get_var("startpage", "reports_section", default="reports")
+# How long the public website's API answers are kept (and may be kept by
+# browsers and proxies), in seconds. 0 turns the cache off.
+PUBLIC_API_CACHE_SECONDS = int(get_var("startpage", "public_cache_seconds", default=60))
 
 # sidebar
 

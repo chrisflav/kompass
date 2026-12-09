@@ -318,8 +318,7 @@ class Message(CommonModel):
         return success
 
     def add_members(self, queryset):
-        for member in queryset:
-            self.to_members.add(member)
+        self.to_members.add(*queryset)
         self.save()
 
     @classmethod

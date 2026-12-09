@@ -11326,7 +11326,31 @@
       "get": {
         "operationId": "startpage_api_router_public_aktuelles",
         "summary": "Public Aktuelles",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 24,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -11339,7 +11363,7 @@
             }
           }
         },
-        "description": "News section with all its posts (``views.aktuelles``).",
+        "description": "News section with one page of its posts (``views.aktuelles``).",
         "tags": [
           "startpage"
         ]
@@ -11349,7 +11373,31 @@
       "get": {
         "operationId": "startpage_api_router_public_berichte",
         "summary": "Public Berichte",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 24,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -11362,7 +11410,7 @@
             }
           }
         },
-        "description": "Reports section with all its posts (``views.berichte``).",
+        "description": "Reports section with one page of its posts (``views.berichte``).",
         "tags": [
           "startpage"
         ]
@@ -27245,7 +27293,7 @@
         "type": "object"
       },
       "SectionPostsOut": {
-        "description": "A section together with all of its posts (aktuelles / berichte pages).",
+        "description": "A section with one page of its posts, newest first (aktuelles / berichte pages).\n\n``total`` counts every post of the section, so the page can offer the older ones.",
         "properties": {
           "section": {
             "$ref": "#/components/schemas/SectionOut"
@@ -27256,11 +27304,16 @@
             },
             "title": "Posts",
             "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
           }
         },
         "required": [
           "section",
-          "posts"
+          "posts",
+          "total"
         ],
         "title": "SectionPostsOut",
         "type": "object"
