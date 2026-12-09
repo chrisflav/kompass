@@ -123,7 +123,7 @@ class MemberEventTestCase(AuditTestMixin, TestCase):
             self.member.demote_to_waiter()
         entry = self.assertEvent(entries, "member.demoted_to_waiter")
         self.assertEqual(entry.object_id, str(pk))
-        self.assertEqual(entry.object_repr, "")
+        self.assertNotStored(entry, str(self.member))
 
 
 class WaitingListEventTestCase(AuditTestMixin, TestCase):
@@ -182,8 +182,8 @@ class AccountEventTestCase(AuditTestMixin, TestCase):
             two_factor.attempt_failed(user, 1)
         added = self.assertEvent(entries, "auth.two_factor_added", device)
         self.assertEqual((added.actor_id, added.data), (user.pk, {"first": True}))
-        # Not the factor's name ("Handy").
-        self.assertEqual(added.object_repr, "")
+        # Not the factor's name.
+        self.assertNotStored(added, "Handy")
         failed = self.assertEvent(entries, "auth.login_failed", user)
         self.assertEqual(failed.data, {"reason": "second_factor"})
 
@@ -205,7 +205,7 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         entry = self.assertEvent(entries, "delivery.suspended", state)
         self.assertEqual(entry.data, {"reason": "bounces", "status": "5.1.1"})
         # Not the address.
-        self.assertEqual(entry.object_repr, "")
+        self.assertNotStored(entry, "weg@example.org")
 
     def test_suspended_and_reactivated_by_hand(self):
         user = grant_permissions(
@@ -324,7 +324,4 @@ class NoValuesTestCase(AuditTestMixin, TestCase):
         deletes = [e for e in entries if e.action == "delete"]
         self.assertEqual(len(deletes), len(objects))
         for entry in entries:
-            self.assertEqual(entry.object_repr, "")
-            stored = str(entry.data)
-            for value in values:
-                self.assertNotIn(value, stored)
+            self.assertNotStored(entry, *values)

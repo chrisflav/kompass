@@ -203,7 +203,8 @@ class AuthSignalTestCase(AuditTestMixin, TestCase):
         )
         # Not the name tried (an address, or a password in the wrong field).
         failed = entries[2]
-        self.assertEqual((failed.actor_id, failed.object_repr, failed.data), (None, "", {}))
+        self.assertEqual((failed.actor_id, failed.data), (None, {}))
+        self.assertNotStored(failed, "eva@example.org")
 
     def test_oauth_authorisation_and_tokens(self):
         user = User.objects.create_user("oauth", password="x")
