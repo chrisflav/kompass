@@ -1014,6 +1014,53 @@ describe("activities — Ausfahrt detail", () => {
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
   });
+
+  it("shows the excursion's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "create", label: "Angelegt", kind: "write" }]),
+      ),
+      http.get(api("/api/audit/history/members.freizeit/3"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "write",
+              action: "create",
+              model: "members.freizeit",
+              object_id: "3",
+              object_repr: "F26-01",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/members/excursions",
+              data: { values: { name: "Skifreizeit" } },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Angelegt")).toBeInTheDocument();
+    expect(screen.getByText("name: Skifreizeit")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the change permission or the audit capability", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
 });
 
 describe("activities — Ausfahrt LJP-Antrag", () => {

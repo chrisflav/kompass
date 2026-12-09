@@ -4433,6 +4433,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Entries
+         * @description The audit log, newest first, filtered (auditors only).
+         */
+        get: operations["audit_api_list_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/history/{model}/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Object History
+         * @description The changes and events of one object, newest first.
+         *
+         *     Auditors see everything, reads included; whoever may change the object
+         *     sees its changes and events, without addresses and clients.
+         */
+        get: operations["audit_api_object_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Actions
+         * @description The names of the actions and events, with their labels, for filters and display.
+         */
+        get: operations["audit_api_list_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/feedback": {
         parameters: {
             query?: never;
@@ -6516,6 +6579,11 @@ export interface components {
              * @default false
              */
             view_transactions: boolean;
+            /**
+             * View Audit
+             * @default false
+             */
+            view_audit: boolean;
         };
         /**
          * MeOut
@@ -11266,6 +11334,104 @@ export interface components {
              * @default false
              */
             detailed: boolean;
+        };
+        /** AuditFilters */
+        AuditFilters: {
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Object Id
+             * @default
+             */
+            object_id: string;
+            /** Actor */
+            actor?: number | null;
+            /**
+             * Action
+             * @default
+             */
+            action: string;
+            /**
+             * Kind
+             * @default
+             */
+            kind: string;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+        };
+        /** AuditEntryOut */
+        AuditEntryOut: {
+            /** Id */
+            id: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Kind */
+            kind: string;
+            /** Action */
+            action: string;
+            /** Model */
+            model: string;
+            /** Object Id */
+            object_id: string;
+            /** Object Repr */
+            object_repr: string;
+            /** Actor Id */
+            actor_id: number | null;
+            /** Actor Label */
+            actor_label: string;
+            /** Client */
+            client: string;
+            /** Ip */
+            ip: string | null;
+            /** User Agent */
+            user_agent: string;
+            /** Request Id */
+            request_id: string;
+            /** Path */
+            path: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditEntryOut"][];
+            /** More */
+            more: boolean;
+        };
+        /** ActionOut */
+        ActionOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Kind */
+            kind: string;
         };
         /**
          * FeedbackOut
@@ -19117,6 +19283,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicPostDetail"];
+                };
+            };
+        };
+    };
+    audit_api_list_entries: {
+        parameters: {
+            query?: {
+                model?: string;
+                object_id?: string;
+                actor?: number | null;
+                action?: string;
+                kind?: string;
+                request_id?: string;
+                since?: string | null;
+                until?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    audit_api_object_history: {
+        parameters: {
+            query?: {
+                model?: string;
+                object_id?: string;
+                actor?: number | null;
+                action?: string;
+                kind?: string;
+                request_id?: string;
+                since?: string | null;
+                until?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                model: string;
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    audit_api_list_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"][];
                 };
             };
         };

@@ -6,6 +6,7 @@ import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -454,7 +455,7 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1206,6 +1207,17 @@ function ExcursionDetailBody({
               </>
             ),
           },
+          // The same rule as the "Bearbeiten" button: whoever may change the
+          // excursion sees its own history, auditors see every one.
+          ...(allows(excursion, "change") || capable("view_audit")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.freizeit" objectId={excursion.id} />,
+                },
+              ]
+            : []),
         ]}
       />
 

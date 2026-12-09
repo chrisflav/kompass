@@ -13,6 +13,7 @@ import {
   useGroups,
   useMembers,
 } from "../../api/queries";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
@@ -534,6 +535,7 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
+  const { capable } = usePermissions();
 
   const { getRegistrar, runFlushes } = useFlushRegistry();
   const [saving, setSaving] = useState(false);
@@ -659,6 +661,17 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
             label: "Anhänge",
             content: <Attachments message={message.id} editing={editing} registerFlush={getRegistrar("attachments")} />,
           },
+          // The same rule as the other detail pages: whoever may change the
+          // message sees its own history, auditors see every one.
+          ...(allows(message, "change") || capable("view_audit")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="mailer.message" objectId={message.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </form>

@@ -130,6 +130,30 @@ on PostgreSQL declarative partitioning works on the table as it is) and drop who
 instead of deleting rows. Kompass does not do this itself: at a club's size the indexed deletes
 are enough.
 
+Reading the trail
+=================
+
+The API is read-only (``audit/api.py``): ``GET /api/audit/entries`` (filters ``model``,
+``object_id``, ``actor``, ``action``, ``kind``, ``request_id``, ``since``, ``until``; newest
+first, ``offset``/``limit`` with a ``more`` flag rather than a count, which would scan the
+table) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
+
+``GET /api/audit/history/{model}/{object_id}`` is an object's *Verlauf*, a tab on the pages of
+members (registrations included), excursions, statements and messages. Who may see it is decided
+in ``audit/permissions.py`` alone, so that the coming permission model can map it:
+
+- auditors (superusers and ``audit.view_auditentry``) see the whole trail and every history,
+  reads, addresses and clients included;
+- whoever may change the object (the same guard as its edit endpoint; for statements also whoever
+  may process or manage it at its current stage, for messages also once sent) sees its changes
+  and events, but not who read it, nor the IP address, user agent and client of an entry. They
+  could see the object's current data anyway, and the changes are what they are responsible for;
+  who looked at a record is the auditors' business.
+
+The Django admin's own history (``django_admin_log``) is imported by the migration
+``audit.0003_import_admin_log``, as ``write`` entries with the client ``admin`` and the admin's
+message, so an object's history reaches back before the trail and survives the admin's removal.
+
 Privacy
 =======
 

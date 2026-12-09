@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { client, unwrap } from "../../api/http";
 import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
   Badge,
@@ -154,6 +155,7 @@ export function StatementDetailPage() {
  * meant two different ways to change the same statement.
  */
 function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; crumbs: Crumb[] }) {
+  const { capable } = usePermissions();
   const mainRows: [string, ReactNode][] = [
     ["Titel", statement.title],
     ["Status", <StatusBadge statement={statement} />],
@@ -227,6 +229,17 @@ function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; c
             label: "Belege",
             content: <StatementBills statement={statement} />,
           },
+          // The same rule as the other detail pages: whoever may change the
+          // statement sees its own history, auditors see every one.
+          ...(allows(statement, "change") || capable("view_audit")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="finance.statement" objectId={statement.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </div>

@@ -18,6 +18,7 @@ erste mal hier bist, schau doch mal :ref:`user_manual/getstarted` an.
    waitinglist
    finance
    training
+   protokoll
 
 
 Was ist der Kompass?

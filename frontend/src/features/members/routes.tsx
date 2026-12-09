@@ -9,6 +9,7 @@ import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useGroups, useMembers, useTrainingCategories } from "../../api/queries";
 import { useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
 import { memberSelectionSearch } from "../../components/memberSelection";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
@@ -1158,7 +1159,7 @@ function MembersOfGroup() {
 function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, canAny } = usePermissions();
+  const { can, canAny, capable } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1760,6 +1761,17 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                       registerFlush={getRegistrar("berechtigungen")}
                     />
                   ),
+                },
+              ]
+            : []),
+          // The same rule as the "Bearbeiten" button: whoever may change the
+          // member sees their own history, auditors see everyone's.
+          ...(allows(member, "change") || capable("view_audit")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.member" objectId={member.id} />,
                 },
               ]
             : []),

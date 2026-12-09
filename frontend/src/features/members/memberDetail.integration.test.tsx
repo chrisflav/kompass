@@ -226,6 +226,54 @@ describe("member detail", () => {
     // The form must not close, or the user loses everything they typed.
     expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
   });
+
+  it("shows the member's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "update", label: "Geändert", kind: "write" }]),
+      ),
+      http.get(api("/api/audit/history/members.member/42"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("offset")).toBe("0");
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "write",
+              action: "update",
+              model: "members.member",
+              object_id: "42",
+              object_repr: "Anna Ärmel",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/members/42",
+              data: { changes: { email: ["alt@example.org", "anna@example.org"] } },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Geändert")).toBeInTheDocument();
+    expect(screen.getByText(/email: alt@example.org → anna@example.org/)).toBeInTheDocument();
+    // The history tab never shows the IP column, change permission or not.
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the change permission or the audit capability", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
 });
 
 describe("member detail — emergency contacts inline", () => {

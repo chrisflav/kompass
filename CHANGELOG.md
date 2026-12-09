@@ -324,6 +324,11 @@ work. Numbers in parentheses are pull requests on
   ids it returned (or its count, above `[audit] max_list_ids`), a document or export download its
   file name, and serving a protected uploaded file the object it belongs to. Reads are kept for
   `[audit] read_retention_days` (90). The trail is written after the response is sent.
+- **New "Protokoll" page and "Verlauf" tabs.** Auditors (superusers and the new permission
+  `audit.view_auditentry`, which no default group has) browse and filter the whole trail. The
+  pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
+  them: who changed what and when, and the object's events. The Django admin's history is imported
+  into the trail by a migration.
 
 ### Fixes
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 16:07+0100\n"
+"POT-Creation-Date: 2026-12-09 16:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Created"
+msgstr "Angelegt"
+
+msgid "Changed"
+msgstr "Geändert"
+
+msgid "Deleted"
+msgstr "Gelöscht"
+
+msgid "Changed in bulk"
+msgstr "Mehrere geändert"
+
+msgid "Read"
+msgstr "Lesen"
+
+msgid "Listed"
+msgstr "Aufgelistet"
+
+msgid "File opened"
+msgstr "Datei geöffnet"
+
+msgid "You may not see the history of this object."
+msgstr "Den Verlauf dieses Objekts darfst du nicht sehen."
 
 msgid "Echo requested"
 msgstr "Echo angefordert"
@@ -135,9 +159,6 @@ msgstr "Export heruntergeladen"
 msgid "Write"
 msgstr "Änderung"
 
-msgid "Read"
-msgstr "Lesen"
-
 msgid "Event"
 msgstr "Ereignis"
 
@@ -188,6 +209,9 @@ msgstr "Protokolleintrag"
 
 msgid "Audit log"
 msgstr "Protokoll"
+
+msgid "Only auditors may read the audit log."
+msgstr "Nur Prüfende dürfen das Protokoll lesen."
 
 #, python-format
 msgid "%(modelname)s not found."

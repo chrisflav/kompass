@@ -85,6 +85,7 @@ export const DEFAULT_ME = {
     view_activity_categories: true,
     view_training_categories: true,
     view_transactions: true,
+    view_audit: false,
   },
 };
 
