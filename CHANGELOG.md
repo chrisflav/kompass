@@ -321,6 +321,10 @@ work. Numbers in parentheses are pull requests on
   die Berechtigung." Some appear where they were hidden although allowed: youth leaders can now
   delete their excursion, and leaders of a statement's excursion can add bills from Belege.
   Member and training rows you may only list no longer open a page that refuses you.
+- **The payout says why a statement can't be confirmed.** Where the confirm buttons are missing,
+  the payout stage now gives the reason: the statement is not valid, an approval step nobody may
+  sign, or an account without a member record. The statement detail carries it as
+  `confirm_refusal`, for those who may view the statement and process submitted statements.
 
 ### Fixes
 
