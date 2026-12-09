@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import climberIcon from "../../assets/climber.png";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
@@ -330,7 +330,7 @@ type MemberBoolKey =
  * default ordering by lastname. This is the reference list for the SPA. */
 
 function MembersList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useMembers();
@@ -389,7 +389,7 @@ function MembersList() {
         breadcrumbs={[{ label: "Teilnehmende" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_global_member") && (
+          capable("create_member") && (
             <Button onClick={() => setCreating(true)}>Neues Mitglied</Button>
           )
         }
@@ -409,6 +409,8 @@ function MembersList() {
             rows={view.rows}
             rowKey={(m) => m.id}
             onRowClick={(m) => navigate(`/kompass/members/${m.id}`)}
+            // Listing a member does not imply opening them.
+            rowOpens={(m) => allows(m, "view")}
             sort={view.sort}
             onSort={view.toggleSort}
             selection={{
@@ -454,7 +456,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
   const [crisisOpen, setCrisisOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const ids = members.map((m) => m.id);
@@ -572,7 +574,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {can("members.add_membernotelist") && can("members.change_membernotelist") && (
+        {capable("create_note_list") && can("members.change_membernotelist") && (
           <Button
             type="button"
             variant="ghost"
@@ -582,7 +584,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Notizliste aus Auswahl
           </Button>
         )}
-        {can("members.add_global_freizeit") && (
+        {capable("create_excursion") && (
           <Button
             type="button"
             variant="ghost"
@@ -591,7 +593,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Ausfahrt aus Auswahl
           </Button>
         )}
-        {can("mailer.add_global_message") && (
+        {capable("create_message") && (
           <Button
             type="button"
             variant="ghost"
@@ -1125,9 +1127,11 @@ function MembersOfGroup() {
             <Button variant="ghost" onClick={() => history.back()}>
               Zurück
             </Button>
-            <Button variant="ghost" onClick={() => navigate(`/kompass/groups/${gid}`)}>
-              Gruppe bearbeiten
-            </Button>
+            {allows(groupQuery.data, "view") && (
+              <Button variant="ghost" onClick={() => navigate(`/kompass/groups/${gid}`)}>
+                Gruppe bearbeiten
+              </Button>
+            )}
           </>
         }
       />
@@ -1137,6 +1141,7 @@ function MembersOfGroup() {
             rows={rows}
             rowKey={(m) => m.id}
             onRowClick={(m) => navigate(`/kompass/members/${m.id}?group=${gid}`)}
+            rowOpens={(m) => allows(m, "view")}
             columns={[
               { header: "Name", cell: (m) => m.name },
               { header: "Vorname", cell: (m) => m.prename },
@@ -1609,7 +1614,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                 Zurück
               </Button>
               <MemberActions member={member} />
-              {can("members.delete_global_member") && (
+              {allows(member, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -1628,9 +1633,11 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(member, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -2533,16 +2540,18 @@ function MemberActions({ member }: { member: MemberOut }) {
   const recipient = member.email || member.name;
 
   const action = (
+    flag: keyof MemberOut["permissions"],
     label: string,
     question: string,
     success: string,
     run: () => Promise<unknown>,
-  ) => ({ label, question, success, run });
+  ) => ({ flag, label, question, success, run });
 
   // Each of these sends an e-mail immediately, so each asks first and then says
   // what was sent and to whom.
   const actions = [
     action(
+      "request_echo",
       "Echo anfordern",
       `${member.name} per E-Mail an ${recipient} auffordern, die eigenen Daten zu prüfen?`,
       `Rückmeldungs-Anfrage an ${recipient} verschickt.`,
@@ -2554,6 +2563,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "invite_as_user",
       "Als Nutzer*in einladen",
       `${member.name} per E-Mail an ${recipient} einladen, einen Kompass-Zugang anzulegen?`,
       `Einladung an ${recipient} verschickt.`,
@@ -2565,6 +2575,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "request_password_reset",
       "Passwort-Reset anfordern",
       `${member.name} per E-Mail an ${recipient} einen Link zum Zurücksetzen des Passworts schicken?`,
       `Passwort-Link an ${recipient} verschickt.`,
@@ -2576,6 +2587,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "request_registration_form",
       "Anmeldebogen anfordern",
       `${member.name} per E-Mail an ${recipient} auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
       `Anfrage an ${recipient} verschickt.`,
@@ -2586,7 +2598,9 @@ function MemberActions({ member }: { member: MemberOut }) {
           }),
         ),
     ),
-  ];
+    // Offered as the member's `permissions` allow them.
+  ].filter((a) => allows(member, a.flag));
+  const mayUnconfirm = allows(member, "unconfirm");
 
   const mutation = useApiMutation((a: (typeof actions)[number]) => a.run(), {
     invalidate: [["members"], ["members", member.id]],
@@ -2616,6 +2630,7 @@ function MemberActions({ member }: { member: MemberOut }) {
 
   const busy = mutation.isPending || unconfirmMutation.isPending;
 
+  if (actions.length === 0 && !mayUnconfirm) return null;
   return (
     <Menu label="Aktionen">
       {actions.map((a) => (
@@ -2632,24 +2647,26 @@ function MemberActions({ member }: { member: MemberOut }) {
           {a.label}
         </Button>
       ))}
-      <Button
-        type="button"
-        variant="danger"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Bestätigung aufheben",
-              message: `Die Bestätigung von ${member.name} aufheben? Der Eintrag wird wieder zu einer offenen Registrierung.`,
-              confirmLabel: "Aufheben",
-              danger: true,
-            })
-          )
-            unconfirmMutation.mutate();
-        }}
-      >
-        Bestätigung aufheben
-      </Button>
+      {mayUnconfirm && (
+        <Button
+          type="button"
+          variant="danger"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Bestätigung aufheben",
+                message: `Die Bestätigung von ${member.name} aufheben? Der Eintrag wird wieder zu einer offenen Registrierung.`,
+                confirmLabel: "Aufheben",
+                danger: true,
+              })
+            )
+              unconfirmMutation.mutate();
+          }}
+        >
+          Bestätigung aufheben
+        </Button>
+      )}
     </Menu>
   );
 }

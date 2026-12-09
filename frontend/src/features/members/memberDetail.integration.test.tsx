@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
@@ -281,12 +282,36 @@ describe("member detail — actions and permissions", () => {
   });
 
   it("hides editing and deleting from a read-only account", async () => {
-    useMe({ permissions: ["members.view_member"] });
-    detailReturns();
+    detailReturns({ permissions: denying("change", "delete") });
     renderRoute("/kompass/members/42");
     await screen.findByText("anna@example.org");
 
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("offers only the actions the member's permissions allow", async () => {
+    detailReturns({ permissions: denying("invite_as_user", "unconfirm") });
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(screen.getByRole("button", { name: "Echo anfordern" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Als Nutzer*in einladen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bestätigung aufheben" })).not.toBeInTheDocument();
+  });
+
+  it("offers no actions menu when the permissions allow none", async () => {
+    detailReturns({
+      permissions: denying(
+        "request_echo",
+        "invite_as_user",
+        "request_password_reset",
+        "request_registration_form",
+        "unconfirm",
+      ),
+    });
+    renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
   });
 });
 

@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -164,7 +166,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/klettertreff");
     await screen.findByText("Kletterhalle");
@@ -642,18 +644,25 @@ describe("activities — Klettertreff detail", () => {
   });
 
   it("hides the edit button without the change permission", async () => {
-    useMe({ permissions: ["members.view_klettertreff", "members.delete_klettertreff"] });
-    detailReturns();
+    detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/klettertreff/9");
     await screen.findByRole("button", { name: "Löschen" });
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/klettertreff/9");
     await screen.findByText("Kletterhalle");
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers neither editing nor deleting without `change` and `delete`", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/klettertreff/9");
+    await screen.findByText("Kletterhalle");
+    expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 

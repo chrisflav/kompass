@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useGroups } from "../../api/queries";
-import { usePermissions } from "../../api/me";
+import { allows } from "../../api/me";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
   Badge,
@@ -243,7 +243,6 @@ function makeDraft(w: WaiterOut) {
 function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -435,7 +434,7 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
               </Button>
               <WaiterInvite waiter={waiter} />
               <WaiterReminders waiter={waiter} />
-              {can("members.delete_global_memberwaitinglist") && (
+              {allows(waiter, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -454,9 +453,11 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(waiter, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -505,7 +506,6 @@ function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
 function WaiterReminders({ waiter }: { waiter: WaiterOut }) {
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
 
   const run = useApiMutation((a: { success: string; call: () => Promise<unknown> }) => a.call(), {
     invalidate: [["waiters"], ["waiters", waiter.id]],
@@ -513,7 +513,7 @@ function WaiterReminders({ waiter }: { waiter: WaiterOut }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (!can("members.change_global_memberwaitinglist")) return null;
+  if (!allows(waiter, "invite")) return null;
 
   const recipient = waiter.email || waiter.name;
   const actions = [
@@ -640,6 +640,9 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
     setServerWarning(null);
   }
 
+
+  // Inviting, like the reminders, is offered as the waiter's `permissions` allow it.
+  if (!allows(waiter, "invite")) return null;
   return (
     <>
       <Button type="button" variant="ghost" onClick={() => setOpen(true)}>

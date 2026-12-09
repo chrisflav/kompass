@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useFlushRegistry } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -36,7 +36,7 @@ type MemberNoteListUpdate = components["schemas"]["MemberNoteListUpdate"];
  * the effective field, title. */
 
 export function NoteListsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["note-lists"], () => unwrap(client.GET("/api/members/note-lists")));
@@ -59,7 +59,7 @@ export function NoteListsList() {
         breadcrumbs={[{ label: "Notizlisten" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_membernotelist") && (
+          capable("create_note_list") && (
             <Button onClick={() => setCreating(true)}>Neue Notizliste</Button>
           )
         }
@@ -166,7 +166,6 @@ export function NoteListDetailPage() {
 function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -270,16 +269,18 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Menu label="Dokumente">
-                <DownloadButton
-                  path={`/api/members/documents/note-lists/${list.id}/summary`}
-                  method="POST"
-                  filename={`Notizliste_${list.id}.pdf`}
-                >
-                  Zusammenfassung (pdf)
-                </DownloadButton>
-              </Menu>
-              {can("members.delete_membernotelist") && (
+              {allows(list, "summary") && (
+                <Menu label="Dokumente">
+                  <DownloadButton
+                    path={`/api/members/documents/note-lists/${list.id}/summary`}
+                    method="POST"
+                    filename={`Notizliste_${list.id}.pdf`}
+                  >
+                    Zusammenfassung (pdf)
+                  </DownloadButton>
+                </Menu>
+              )}
+              {allows(list, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -298,7 +299,7 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
                   Löschen
                 </Button>
               )}
-              {can("members.change_membernotelist") && (
+              {allows(list, "change") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
@@ -70,7 +70,7 @@ function approvedBadge(approved: boolean | null | undefined) {
  * approved filter, and sortable date defaulting to newest first. */
 
 export function ExcursionsList() {
-  const { can, canAny } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
@@ -80,7 +80,7 @@ export function ExcursionsList() {
     () => parseMemberSelection(searchParams.get("members")),
     [searchParams],
   );
-  const mayCreate = can("members.add_global_freizeit");
+  const mayCreate = capable("create_excursion");
   const createOpen = mayCreate && (creating || preselected.length > 0);
   const closeCreate = () => {
     setCreating(false);
@@ -175,7 +175,7 @@ export function ExcursionsList() {
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <div className="row-actions">
-            {canAny("members.view_activitycategory", "members.view_trainingcategory") && (
+            {(capable("view_activity_categories") || capable("view_training_categories")) && (
               <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
                 Kategorien verwalten
               </Button>
@@ -1011,9 +1011,9 @@ function ExcursionDetailBody({
               {/* The statement is its own surface with its own flow, so the
                   excursion only points at it — or starts one with this trip
                   already chosen. */}
-              {/* Starting a statement needs the global add permission; the
-                  API refuses everybody else after the whole flow was filled. */}
-              {(excursion.statement_id != null || can("finance.add_global_statement")) && (
+              {/* Starting one is offered as the API allows it for this trip,
+                  rather than refused after the whole flow was filled. */}
+              {(excursion.statement_id != null || allows(excursion, "create_statement")) && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -1033,55 +1033,65 @@ function ExcursionDetailBody({
                   Finanzübersicht
                 </Button>
               )}
-              <Menu label="Dokumente">
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/crisis-intervention-list`}
-                  method="POST"
-                  filename={`${excursion.code}_Kriseninterventionsliste.pdf`}
-                >
-                  Kriseninterventionsliste
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/notes-list`}
-                  method="POST"
-                  filename={`${excursion.code}_Notizen.pdf`}
-                >
-                  Notizenliste
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-vbk`}
-                  method="POST"
-                  filename={`${excursion.code}_V-BK.xlsx`}
-                >
-                  Seminar V-BK
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-report-docx`}
-                  method="POST"
-                  filename={`${excursion.code}_Seminarbericht.docx`}
-                >
-                  Seminarbericht (docx)
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-report-costs`}
-                  method="POST"
-                  filename={`${excursion.code}_TN_Kosten.pdf`}
-                >
-                  Seminar TN/Kosten
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/ljp-proofs`}
-                  method="POST"
-                  filename={`${excursion.code}_LJP_Nachweis.pdf`}
-                >
-                  LJP-Nachweis
-                </DownloadButton>
-                {/* The admin asks for the invoice to attach first (GenerateSjrForm). */}
-                <Button type="button" variant="ghost" onClick={() => setShowSjr(true)}>
-                  SJR-Antrag
-                </Button>
-              </Menu>
-              {can("members.delete_global_freizeit") && (
+              {/* Every document lists the participants, so it needs each of
+                  them in view; the seminar documents an LJP proposal too. */}
+              {allows(excursion, "documents") && (
+                <Menu label="Dokumente">
+                  <DownloadButton
+                    path={`/api/members/documents/excursions/${excursion.id}/crisis-intervention-list`}
+                    method="POST"
+                    filename={`${excursion.code}_Kriseninterventionsliste.pdf`}
+                  >
+                    Kriseninterventionsliste
+                  </DownloadButton>
+                  <DownloadButton
+                    path={`/api/members/documents/excursions/${excursion.id}/notes-list`}
+                    method="POST"
+                    filename={`${excursion.code}_Notizen.pdf`}
+                  >
+                    Notizenliste
+                  </DownloadButton>
+                  {allows(excursion, "ljp_documents") && (
+                    <>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-vbk`}
+                        method="POST"
+                        filename={`${excursion.code}_V-BK.xlsx`}
+                      >
+                        Seminar V-BK
+                      </DownloadButton>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-report-docx`}
+                        method="POST"
+                        filename={`${excursion.code}_Seminarbericht.docx`}
+                      >
+                        Seminarbericht (docx)
+                      </DownloadButton>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-report-costs`}
+                        method="POST"
+                        filename={`${excursion.code}_TN_Kosten.pdf`}
+                      >
+                        Seminar TN/Kosten
+                      </DownloadButton>
+                    </>
+                  )}
+                  {allows(excursion, "ljp_proofs") && (
+                    <DownloadButton
+                      path={`/api/members/documents/excursions/${excursion.id}/ljp-proofs`}
+                      method="POST"
+                      filename={`${excursion.code}_LJP_Nachweis.pdf`}
+                    >
+                      LJP-Nachweis
+                    </DownloadButton>
+                  )}
+                  {/* The admin asks for the invoice to attach first (GenerateSjrForm). */}
+                  <Button type="button" variant="ghost" onClick={() => setShowSjr(true)}>
+                    SJR-Antrag
+                  </Button>
+                </Menu>
+              )}
+              {allows(excursion, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -1100,9 +1110,11 @@ function ExcursionDetailBody({
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(excursion, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

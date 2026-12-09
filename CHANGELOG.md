@@ -300,6 +300,12 @@ work. Numbers in parentheses are pull requests on
   navigation and "new" buttons (`create_statement`, `view_klettertreff`, `send_messages` and
   more). Each flag is answered by the check its endpoint runs, so it says exactly what the
   endpoint will allow. Who may do what is unchanged.
+- **Kompass offers exactly the actions you may take.** Edit, delete, submit, confirm, send,
+  invite and document buttons, the "new" buttons and the Klettertreffs, Notizlisten, Kategorien
+  and Buchungen navigation entries follow those flags, so they no longer end in "Dazu fehlt dir
+  die Berechtigung." Some appear where they were hidden although allowed: youth leaders can now
+  delete their excursion, and leaders of a statement's excursion can add bills from Belege.
+  Member and training rows you may only list no longer open a page that refuses you.
 
 ### Fixes
 

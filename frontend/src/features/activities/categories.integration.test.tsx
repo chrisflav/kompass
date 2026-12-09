@@ -1,7 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  denying,
+  djangoValidation,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   currentSearch,
   fillEveryField,
@@ -536,9 +546,9 @@ describe("activities — Notizlisten: remaining paths", () => {
   });
 });
 
-describe("activities — Kategorien with one of the two view permissions", () => {
+describe("activities — Kategorien with one of the two view capabilities", () => {
   it("shows only the activity tab, and never asks for the training list", async () => {
-    useMe({ permissions: ["members.view_activitycategory"] });
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_training_categories: false } });
     let trainingAsked = false;
     server.use(
       http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
@@ -556,7 +566,7 @@ describe("activities — Kategorien with one of the two view permissions", () =>
   });
 
   it("shows only the training tab, and never asks for the activity list", async () => {
-    useMe({ permissions: ["members.view_trainingcategory"] });
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_activity_categories: false } });
     let activityAsked = false;
     server.use(
       http.get(api("/api/members/activity-categories"), () => {
@@ -736,7 +746,7 @@ describe("activities — Notizlisten", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/notelists");
     await screen.findByText("Gruppenabend");
@@ -958,19 +968,33 @@ describe("activities — Notizlisten", () => {
   });
 
   it("hides the edit button without the change permission", async () => {
-    useMe({ permissions: ["members.view_membernotelist", "members.delete_membernotelist"] });
-    detailReturns();
+    detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/notelists/8");
     await screen.findByRole("button", { name: "Löschen" });
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/notelists/8");
     await screen.findAllByText("Gruppenabend");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers neither editing nor deleting without `change` and `delete`", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/notelists/8");
+    await screen.findAllByText("Gruppenabend");
+    expect(screen.getByRole("button", { name: /Dokumente/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers the summary PDF only with `summary`", async () => {
+    detailReturns({ permissions: denying("summary") });
+    renderRoute("/kompass/notelists/8");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: /Dokumente/ })).not.toBeInTheDocument();
   });
 
   it("goes back through the browser history", async () => {

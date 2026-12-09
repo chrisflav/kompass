@@ -291,6 +291,7 @@ export function DataTable<T>({
   rows,
   rowKey,
   onRowClick,
+  rowOpens,
   empty = "Keine Einträge.",
   sort,
   onSort,
@@ -300,6 +301,8 @@ export function DataTable<T>({
   rows: T[];
   rowKey: (row: T) => string | number;
   onRowClick?: (row: T) => void;
+  /** Whether `onRowClick` applies to `row`; e.g. a listed record whose detail the API refuses. */
+  rowOpens?: (row: T) => boolean;
   empty?: ReactNode;
   sort?: SortState;
   onSort?: (key: string) => void;
@@ -359,11 +362,12 @@ export function DataTable<T>({
         <tbody>
           {rows.map((row) => {
             const key = rowKey(row);
+            const opens = onRowClick && (!rowOpens || rowOpens(row));
             return (
               <tr
                 key={key}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={onRowClick ? "clickable" : undefined}
+                onClick={opens ? () => onRowClick(row) : undefined}
+                className={opens ? "clickable" : undefined}
               >
                 {selection && (
                   // Stop the click here: selecting a row must not also open it.

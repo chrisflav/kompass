@@ -24,8 +24,9 @@ class StatementPermissions(ObjectPermissions):
     bundle its transactions, and reject it. ``add_transactions``,
     ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
     one or all of them, and edit one; these are the admin's transaction inline,
-    with permissions of their own (see :func:`guard_transaction_inline`). ``confirm``: pay it out, or add a
-    signature towards that; the approval endpoint says whose is still missing.
+    with permissions of their own (see :func:`guard_transaction_inline`).
+    ``confirm``: pay it out, or add a signature towards that; the approval
+    endpoint says whose is still missing.
     ``unconfirm`` and ``summary``: the confirmed statement.
     """
 
