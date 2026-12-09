@@ -108,7 +108,8 @@ class ReadBuffer:
     def tick(self):
         """Write what is due every ``[audit] read_buffer_seconds``, until the process ends."""
         while self.timer_pid == os.getpid():
-            time.sleep(settings.AUDIT_READ_BUFFER_SECONDS)
+            # At least a second: 0 seconds would spin.
+            time.sleep(max(1, settings.AUDIT_READ_BUFFER_SECONDS))
             self.flush_if_due()
             # The thread's own database connection: closed between writes.
             connections.close_all()
