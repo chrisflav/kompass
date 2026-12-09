@@ -309,9 +309,8 @@ def add_excursion_participant(request, excursion_id: int, payload: ExcursionPart
     """Add a member to an excursion (gated on ``change_obj_freizeit``)."""
     excursion = get_object_or_404(Freizeit, pk=excursion_id)
     _authorize_participant_parent(request, excursion, write=True)
-    return 201, _with_viewer_context(request, excursion, [_create_participant(excursion, payload)])[
-        0
-    ]
+    participant = _create_participant(excursion, payload)
+    return 201, _with_viewer_context(request, excursion, [participant])[0]
 
 
 # --- note-list participants ----------------------------------------------
@@ -330,11 +329,18 @@ def add_notelist_participant(request, notelist_id: int, payload: ExcursionPartic
     """Add a member to a note list (gated on ``change_membernotelist``)."""
     notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
     _authorize_participant_parent(request, notelist, write=True)
-    return 201, _with_viewer_context(request, notelist, [_create_participant(notelist, payload)])[0]
+    participant = _create_participant(notelist, payload)
+    return 201, _with_viewer_context(request, notelist, [participant])[0]
 
 
 def _create_participant(parent, payload):
-    """Create a ``NewMemberOnList`` row linking a member to ``parent``."""
+    """Create a ``NewMemberOnList`` row linking a member to ``parent``.
+
+    Any confirmed member may be added, whoever the caller may list: the admin
+    inline's member select offered every member (``Member.objects``) since
+    ``FilteredMemberFieldMixin`` was dropped from it. Unconfirmed and unknown
+    members are a 404.
+    """
     member = get_object_or_404(Member, pk=payload.member_id)
     content_type = ContentType.objects.get_for_model(type(parent))
     participant = NewMemberOnList(

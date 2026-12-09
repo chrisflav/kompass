@@ -8,6 +8,7 @@ import {
   djangoValidation,
   http,
   HttpResponse,
+  memberRefsFrom,
   NO_CAPABILITIES,
   server,
   useMe,
@@ -496,16 +497,19 @@ describe("activities — Notizlisten: remaining paths", () => {
   });
 
   it("closes the participant search with its own button", async () => {
+    const searches: URLSearchParams[] = [];
     server.use(
       http.get(api("/api/members/note-lists/8"), () => HttpResponse.json(NOTELIST)),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
-      http.get(api("/api/members/"), () => HttpResponse.json([{ id: 42, name: "Anna Ärmel" }])),
+      memberRefsFrom([{ id: 42, name: "Anna Ärmel" }], searches),
     );
     const { user } = renderRoute("/kompass/notelists/8");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     expect(await dropdown().findByRole("button", { name: "Anna Ärmel" })).toBeInTheDocument();
+    // The search is for this note list, which the API gates it on.
+    expect(searches.map((p) => p.get("notelist_id"))).toEqual(["8"]);
     await user.click(screen.getByRole("button", { name: "Suche schließen" }));
     expect(document.querySelector(".ms-dropdown")).toBeNull();
   });
@@ -665,12 +669,10 @@ describe("activities — Notizlisten", () => {
         HttpResponse.json({ ...NOTELIST, ...overrides }),
       ),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
-      http.get(api("/api/members/"), () =>
-        HttpResponse.json([
-          { id: 42, name: "Anna Ärmel" },
-          { id: 43, name: "Mila Nowak" },
-        ]),
-      ),
+      memberRefsFrom([
+        { id: 42, name: "Anna Ärmel" },
+        { id: 43, name: "Mila Nowak" },
+      ]),
     );
   }
 
@@ -860,7 +862,7 @@ describe("activities — Notizlisten", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click(await dropdown().findByRole("button", { name: "Anna Ärmel" }));
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
     await user.type(panel.getByRole("textbox"), "kommt später");
 
