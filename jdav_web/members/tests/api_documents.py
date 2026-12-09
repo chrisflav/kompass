@@ -235,35 +235,42 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             "member_ids": [member.pk],
         }
 
-    def test_adhoc_crisis_list_forbidden(self):
-        r = self.client.post(
+    def post_adhoc_crisis_list(self, user, payload):
+        return self.client.post(
             "/api/members/documents/crisis-intervention-list",
-            data=self._adhoc_payload(self.other),
+            data=payload,
             content_type="application/json",
-            **self.auth(self.owner_user),
+            **self.auth(user),
         )
+
+    def test_adhoc_crisis_list_forbidden(self):
+        # Neither may the owner create an excursion nor view the member.
+        r = self.post_adhoc_crisis_list(self.owner_user, self._adhoc_payload(self.other))
+        self.assertEqual(r.status_code, 403)
+
+    def test_adhoc_crisis_list_needs_the_right_to_create_excursions(self):
+        # The admin offered it with add_global_freizeit, the guard of the
+        # create_excursion capability; viewing every member is not enough.
+        r = self.post_adhoc_crisis_list(self.viewer_user, self._adhoc_payload(self.other))
+        self.assertEqual(r.status_code, 403)
+
+    def test_adhoc_crisis_list_needs_the_members_too(self):
+        # Creating excursions does not open the members' emergency data.
+        user = grant(self.owner_user, "add_global_freizeit")
+        r = self.post_adhoc_crisis_list(user, self._adhoc_payload(self.other))
         self.assertEqual(r.status_code, 403)
 
     def test_adhoc_crisis_list_empty_selection_rejected(self):
         payload = self._adhoc_payload(self.other)
         payload["member_ids"] = []
-        r = self.client.post(
-            "/api/members/documents/crisis-intervention-list",
-            data=payload,
-            content_type="application/json",
-            **self.auth(self.viewer_user),
-        )
-        self.assertEqual(r.status_code, 422)
+        user = grant(self.viewer_user, "add_global_freizeit")
+        self.assertEqual(self.post_adhoc_crisis_list(user, payload).status_code, 422)
 
     # Compiled for real in members.tests.basic.PDFTestCase.
     @fake_renderer()
     def test_adhoc_crisis_list_allowed(self):
-        r = self.client.post(
-            "/api/members/documents/crisis-intervention-list",
-            data=self._adhoc_payload(self.other),
-            content_type="application/json",
-            **self.auth(self.viewer_user),
-        )
+        user = grant(self.viewer_user, "add_global_freizeit")
+        r = self.post_adhoc_crisis_list(user, self._adhoc_payload(self.other))
         self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
 

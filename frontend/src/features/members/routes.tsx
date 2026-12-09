@@ -453,6 +453,11 @@ function MembersList() {
  * A new excursion or message opens its create form pre-filled through
  * ``?members=``, as the admin's add forms were. */
 
+/** "1 Teilnehmer*in" or "2 Teilnehmende". */
+const participants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmende`);
+/** The same after "von": "1 Teilnehmer*in" or "2 Teilnehmenden". */
+const ofParticipants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmenden`);
+
 function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -506,7 +511,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
     async () => {
       const list = await unwrap(
         client.POST("/api/members/note-lists", {
-          body: { title: `Liste (${members.length} Teilnehmende)`, date: null },
+          body: { title: `Liste (${participants(members.length)})`, date: null },
         }),
       );
       await unwrap(
@@ -539,8 +544,8 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Echo anfordern",
-                `${members.length} Teilnehmende per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
-                (n) => `Rückmeldung von ${n} Teilnehmenden angefordert.`,
+                `${participants(members.length)} per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
+                (n) => `Rückmeldung von ${ofParticipants(n)} angefordert.`,
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/request-echo", {
@@ -561,8 +566,8 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Als Nutzer*in einladen",
-                `${members.length} Teilnehmende einladen, einen Kompass-Zugang anzulegen?`,
-                (n) => `${n} Einladungen verschickt.`,
+                `${participants(members.length)} einladen, einen Kompass-Zugang anzulegen?`,
+                (n) => (n === 1 ? "1 Einladung verschickt." : `${n} Einladungen verschickt.`),
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/invite-as-user", {
@@ -608,9 +613,13 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Zu Bestehendem hinzufügen
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={() => setCrisisOpen(true)}>
-          Kriseninterventionsliste
-        </Button>
+        {/* The admin offered it with add_global_freizeit, the guard of
+            create_excursion. */}
+        {capable("create_excursion") && (
+          <Button type="button" variant="ghost" onClick={() => setCrisisOpen(true)}>
+            Kriseninterventionsliste
+          </Button>
+        )}
         {can("members.change_global_member") && (
           <Button
             type="button"
@@ -619,8 +628,9 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Bestätigung aufheben",
-                `Die Bestätigung von ${members.length} Teilnehmenden aufheben? Sie werden wieder zu offenen Registrierungen.`,
-                (n) => `${n} Bestätigungen aufgehoben.`,
+                `Die Bestätigung von ${ofParticipants(members.length)} aufheben? Sie werden wieder zu offenen Registrierungen.`,
+                (n) =>
+                  n === 1 ? "1 Bestätigung aufgehoben." : `${n} Bestätigungen aufgehoben.`,
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/unconfirm", {
@@ -656,29 +666,34 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
 }
 
 /** The kinds a selection can be added to, with the permission offering each
- *  (``create_object_from``'s choices) and the page of an entry. */
+ *  (``create_object_from``'s choices), what the added members are called
+ *  there (one, many) and the page of an entry. */
 const SELECTION_KINDS: {
   kind: SelectionKind;
   label: string;
   permission: string;
+  added: [string, string];
   page: (id: number) => string;
 }[] = [
   {
     kind: "note_list",
     label: "Notizliste",
     permission: "members.add_membernotelist",
+    added: ["Teilnehmer*in", "Teilnehmende"],
     page: (id) => `/kompass/notelists/${id}`,
   },
   {
     kind: "excursion",
     label: "Ausfahrt",
     permission: "members.add_global_freizeit",
+    added: ["Teilnehmer*in", "Teilnehmende"],
     page: (id) => `/kompass/excursions/${id}`,
   },
   {
     kind: "message",
     label: "Nachricht",
     permission: "mailer.add_global_message",
+    added: ["Empfänger*in", "Empfänger*innen"],
     page: (id) => `/kompass/mailer/messages/${id}`,
   },
 ];
@@ -718,7 +733,8 @@ function AddToExistingModal({
       markStale: [queryKeys.members()],
       onSuccess: (r: SelectionAddOut) => {
         const meta = SELECTION_KINDS.find((k) => k.kind === r.kind)!;
-        toast.success(`${r.count} Teilnehmende zur ${meta.label} hinzugefügt.`);
+        const [one, many] = meta.added;
+        toast.success(`${r.count} ${r.count === 1 ? one : many} zur ${meta.label} hinzugefügt.`);
         onDone();
         navigate(meta.page(r.target_id));
       },

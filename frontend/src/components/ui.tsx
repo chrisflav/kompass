@@ -767,6 +767,7 @@ function PickerPanel({
   onPick,
   emptyText,
   loading = false,
+  onSearch,
 }: {
   anchorRef: React.RefObject<HTMLElement | null>;
   panelRef: React.RefObject<HTMLDivElement>;
@@ -775,16 +776,21 @@ function PickerPanel({
   onPick: (value: number) => void;
   emptyText: string;
   loading?: boolean;
+  /** Searches on the server: the options are its answer, not filtered here. */
+  onSearch?: (q: string) => void;
 }) {
   const [q, setQ] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const needle = q.trim().toLowerCase();
-  const filtered = needle
-    ? options.filter((o) => o.label.toLowerCase().includes(needle))
-    : options;
+  const filtered =
+    needle && !onSearch ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  const search = (text: string) => {
+    setQ(text);
+    onSearch?.(text);
+  };
 
   const pick = (v: number) => {
-    setQ("");
+    search("");
     inputRef.current?.focus({ preventScroll: true });
     onPick(v);
   };
@@ -797,7 +803,7 @@ function PickerPanel({
         type="search"
         placeholder="Suchen…"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => search(e.target.value)}
       />
       <div className="ms-options">
         {loading ? (
@@ -880,6 +886,9 @@ export function MultiSelect({
   onChange,
   placeholder = "Auswählen…",
   emptyText = "Keine Einträge.",
+  loading = false,
+  onSearch,
+  names,
 }: {
   options: MultiOption[];
   selected: number[];
@@ -887,6 +896,14 @@ export function MultiSelect({
   searchable?: boolean;
   placeholder?: string;
   emptyText?: string;
+  loading?: boolean;
+  /**
+   * Searches on the server instead of filtering `options`, which are then its
+   * answer; called with "" each time the picker opens.
+   */
+  onSearch?: (q: string) => void;
+  /** Labels of selected entries `options` may not hold (a server search's). */
+  names?: Map<number, string>;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -897,7 +914,7 @@ export function MultiSelect({
   const [notice, setNotice] = useState("");
 
   const selectedSet = new Set(selected);
-  const byValue = new Map(options.map((o) => [o.value, o.label]));
+  const byValue = new Map([...(names ?? []), ...options.map((o) => [o.value, o.label] as const)]);
 
   const toggle = (v: number) => {
     const removing = selectedSet.has(v);
@@ -927,7 +944,10 @@ export function MultiSelect({
           type="button"
           className="ms-toggle"
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            if (!open) onSearch?.("");
+            setOpen(!open);
+          }}
         >
           {pickerToggleLabel(open, placeholder)}
         </button>
@@ -940,6 +960,8 @@ export function MultiSelect({
           isSelected={(v) => selectedSet.has(v)}
           onPick={toggle}
           emptyText={emptyText}
+          loading={loading}
+          onSearch={onSearch}
         />
       )}
     </div>
@@ -959,6 +981,7 @@ export function AddPicker({
   onAdd,
   loading = false,
   emptyText = "Keine Einträge.",
+  onSearch,
 }: {
   /** What the button adds, e.g. "Teilnehmende hinzufügen". */
   label: string;
@@ -966,6 +989,11 @@ export function AddPicker({
   onAdd: (option: MultiOption) => void;
   loading?: boolean;
   emptyText?: string;
+  /**
+   * Searches on the server instead of filtering `options`, which are then its
+   * answer; called with "" each time the picker opens.
+   */
+  onSearch?: (q: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState(0);
@@ -992,7 +1020,10 @@ export function AddPicker({
         type="button"
         className="ms-toggle"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) onSearch?.("");
+          setOpen(!open);
+        }}
       >
         {pickerToggleLabel(open, label)}
       </button>
@@ -1011,6 +1042,7 @@ export function AddPicker({
           }}
           emptyText={emptyText}
           loading={loading}
+          onSearch={onSearch}
         />
       )}
     </div>

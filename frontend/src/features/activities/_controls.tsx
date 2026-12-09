@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMe } from "../../api/me";
-import { useMembers, useYouthLeaders } from "../../api/queries";
+import { type MemberRefsFor, useMemberRefs, useYouthLeaders } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
 import { AddPicker, MultiSelect, Select, formatDate } from "../../components/ui";
@@ -96,18 +96,23 @@ export function MemberAddPicker({
   loading,
   excludeIds,
   onAdd,
+  onSearch,
 }: {
   options: Option[];
   /** The member list is still being fetched. */
   loading: boolean;
   excludeIds: (number | null)[];
   onAdd: (member: Option) => void;
+  /** Searches the members on the server; `options` are the matches. */
+  onSearch?: (q: string) => void;
 }) {
   const taken = new Set(excludeIds);
   const available = options.filter((o) => !taken.has(o.value));
   const emptyText =
     available.length === 0 && options.length > 0
-      ? "Alle Mitglieder sind bereits eingetragen."
+      ? onSearch
+        ? "Alle Treffer sind bereits eingetragen."
+        : "Alle Mitglieder sind bereits eingetragen."
       : "Keine Treffer.";
 
   return (
@@ -117,6 +122,7 @@ export function MemberAddPicker({
       onAdd={onAdd}
       loading={loading}
       emptyText={emptyText}
+      onSearch={onSearch}
     />
   );
 }
@@ -187,6 +193,7 @@ function storeBirthColumn(choice: BirthColumn) {
 export function ParticipantsInline({
   title,
   editing,
+  refsFor,
   queryKey,
   listFn,
   createFn,
@@ -196,6 +203,11 @@ export function ParticipantsInline({
 }: {
   title: string;
   editing: boolean;
+  /**
+   * The list the picker searches members for. Like the admin's inline it
+   * offers every confirmed member, not only those the user may list.
+   */
+  refsFor: MemberRefsFor;
   queryKey: unknown[];
   listFn: () => Promise<ExcursionParticipantOut[]>;
   createFn: (body: ExcursionParticipantCreate) => Promise<unknown>;
@@ -205,10 +217,12 @@ export function ParticipantsInline({
   ageLabel?: string;
 }) {
   const listQuery = useApiQuery(queryKey, listFn);
-  const membersQuery = useMembers({ enabled: editing });
+  // Null until the picker first opens: no search before it is needed.
+  const [search, setSearch] = useState<string | null>(null);
+  const refsQuery = useMemberRefs(search ?? "", refsFor, { enabled: search !== null });
   const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
+    () => (refsQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [refsQuery.data],
   );
 
   const createM = useApiMutation((body: ExcursionParticipantCreate) => createFn(body), { invalidate });
@@ -271,9 +285,10 @@ export function ParticipantsInline({
         renderAdd={() => (
           <MemberAddPicker
             options={memberOptions}
-            loading={membersQuery.isLoading}
+            loading={refsQuery.isLoading}
             excludeIds={rows.map((row) => row.data.member_id)}
             onAdd={(m) => addRow({ member_id: m.value, member_name: m.label, comments: "" })}
+            onSearch={setSearch}
           />
         )}
         columns={[

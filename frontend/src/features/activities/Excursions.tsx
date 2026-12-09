@@ -4,7 +4,13 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
 import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
+import {
+  queryKeys,
+  useExcursions,
+  useGroups,
+  useMemberRefs,
+  useMembers,
+} from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
 import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
@@ -248,15 +254,35 @@ function ExcursionCreateForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups();
-  const membersQuery = useMembers();
   const groupOptions: Option[] = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
+  // The picker searches every confirmed member, as the admin's participant
+  // inline offered them all; null until it first opens. The members of a
+  // selection come from the user's own list, which names them.
+  const [memberSearch, setMemberSearch] = useState<string | null>(null);
+  const refsQuery = useMemberRefs(memberSearch ?? "", {}, { enabled: memberSearch !== null });
+  const selectionQuery = useMembers({ enabled: participantIds.length > 0 });
   const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
+    () => (refsQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [refsQuery.data],
   );
+  const [pickedNames, setPickedNames] = useState(new Map<number, string>());
+  const memberNames = useMemo(
+    () =>
+      new Map([
+        ...(selectionQuery.data ?? []).map((m) => [m.id, m.name] as const),
+        ...pickedNames,
+      ]),
+    [selectionQuery.data, pickedNames],
+  );
+  const pickParticipants = (ids: number[]) => {
+    const names = new Map(pickedNames);
+    for (const o of memberOptions) if (ids.includes(o.value)) names.set(o.value, o.label);
+    setPickedNames(names);
+    setForm({ ...form, participant_ids: ids });
+  };
   const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
@@ -354,10 +380,12 @@ function ExcursionCreateForm({
       <Field group label="Teilnehmende">
         <MultiSelect
           options={memberOptions}
+          names={memberNames}
           selected={form.participant_ids}
-          onChange={(ids) => setForm({ ...form, participant_ids: ids })}
+          onChange={pickParticipants}
           placeholder="Teilnehmer*in hinzufügen…"
-          searchable
+          loading={refsQuery.isLoading}
+          onSearch={setMemberSearch}
         />
         {fieldErrors.participant_ids && (
           <div className="field-error">{fieldErrors.participant_ids.join(" ")}</div>
@@ -1161,6 +1189,7 @@ function ExcursionDetailBody({
                   title="Teilnehmer*innen"
                   ageLabel="Alter zu Beginn der Ausfahrt"
                   editing={editing}
+                  refsFor={{ excursion_id: excursion.id }}
                   queryKey={["excursions", excursion.id, "participants"]}
                   listFn={() =>
                     unwrap(
