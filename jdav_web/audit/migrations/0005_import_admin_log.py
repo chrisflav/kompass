@@ -181,7 +181,7 @@ def remove_imported(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("audit", "0003_field_names_only"),
+        ("audit", "0004_no_object_repr"),
         ("contenttypes", "0002_remove_content_type_name"),
         ("auth", "0012_alter_user_first_name_max_length"),
     ]

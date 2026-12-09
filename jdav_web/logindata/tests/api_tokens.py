@@ -161,6 +161,9 @@ class PersonalAccessTokenApiTestCase(AuditTestMixin, TestCase):
         made = self.assertEvent(entries, "auth.token_created")
         self.assertEqual(made.object_id, str(created["id"]))
         self.assertEqual(made.actor_id, self.owner.pk)
+        # Not the name the user gave the token.
+        self.assertEqual(made.object_repr, "")
+        self.assertNotIn(created["name"], str(made.data))
         self.assertTrue(made.client.startswith("oauth:"))
         self.assertEqual(
             self.assertEvent(entries, "auth.token_revoked").object_id, str(created["id"])

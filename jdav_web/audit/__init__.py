@@ -10,13 +10,11 @@ Writes are recorded on their own (``audit.capture``); reads by the API layer.
 
 def _entry(kind, action, obj=None, actor=None, data=None):
     from .capture import _entry as entry
-    from .capture import describe
     from .context import set_actor
     from .models import AuditEntry
 
     if obj is not None:
         made = entry(action, obj, data, kind=kind)
-        made.object_repr = describe(obj)
     else:
         made = AuditEntry(kind=kind, action=action, data=data or {})
     if actor is not None:

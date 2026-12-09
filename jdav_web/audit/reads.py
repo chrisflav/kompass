@@ -7,14 +7,17 @@ built (``Operation._result_to_response`` is wrapped):
 - a route answering a list records a ``list`` with the ids it returned, read
   off the rows the answer was built from (no query, no work per row beyond
   taking its id); more than ``[audit] max_list_ids`` of them record the count
-  and the query string instead. Rows that name a member (a participant, an
+  instead. A list's filters are recorded by their names only
+  (``{"filters": ["group", "search"]}``), never what was searched for. Rows that name a member (a participant, an
   attendee, a youth leader: a ``member`` or ``member_id``) record the member
   ids, as the members are whom the list was about;
 - anything else (a figure, a summary) records a ``read`` of the route.
 
 A route answering a file (a document, PDF or Excel export, whatever its HTTP
 method: most documents are made by a ``POST``) records the event
-``export.downloaded`` with its file name.
+``export.downloaded`` with the kind of document (``{"document": "<route name>"}``,
+the name of the route's function), never the file name: that can hold a
+member's name.
 
 A refused request (403) for a route about one object records the security
 event ``access.denied`` (see :func:`denied`); a 404 records nothing, as it
@@ -28,8 +31,6 @@ Where the answer holds no model instance, the object is taken from the path
 """
 
 import functools
-import re
-from urllib.parse import unquote
 
 from django.conf import settings
 from django.db.models import Model
@@ -112,22 +113,11 @@ def _from_path(entry, request):
             return
 
 
-_EXTENDED_NAME = re.compile(r"filename\*\s*=\s*([^;]+)", re.IGNORECASE)
-_PLAIN_NAME = re.compile(r'filename\s*=\s*("([^"]*)"|[^;]+)', re.IGNORECASE)
-
-
-def file_name(disposition):
-    """The file name of a ``Content-Disposition`` header: ``filename*`` (RFC 5987,
-    ``utf-8''Gr%C3%BC%C3%9Fe.pdf``) if given, else ``filename``."""
-    extended = _EXTENDED_NAME.search(disposition)
-    if extended:
-        charset, _, value = extended.group(1).strip().partition("''")
-        if value:
-            return unquote(value, encoding=charset or "utf-8", errors="replace")[:200]
-    plain = _PLAIN_NAME.search(disposition)
-    if not plain:
-        return ""
-    return (plain.group(2) if plain.group(2) is not None else plain.group(1).strip())[:200]
+def document(request):
+    """The kind of document a route answers: the name of its function
+    (``registration_form``), the same for every member and every file."""
+    match = getattr(request, "resolver_match", None)
+    return (getattr(match, "url_name", None) or getattr(match, "route", None) or "")[:100]
 
 
 def is_file(response):
@@ -148,7 +138,7 @@ def record(request, result, response):
         return
     if is_file(response):
         entry = AuditEntry(kind=AuditEntry.EVENT, action="export.downloaded")
-        entry.data = {"file": file_name(response["Content-Disposition"])}
+        entry.data = {"document": document(request)}
         _from_path(entry, request)
         context.add(entry)
         return
@@ -172,7 +162,8 @@ def record(request, result, response):
         if via:
             entry.data["via"] = via
     if request.GET:
-        entry.data["query"] = context.redacted_query(request)[:500]
+        # Which filters, not their values: a search can be a name.
+        entry.data["filters"] = sorted(request.GET)[:20]
     context.add(entry)
 
 
@@ -187,8 +178,12 @@ def denied(request, response):
 
 
 def media(request, path, owners):
-    """Record that a protected file of ``owners`` (model instances) was served."""
-    entry = AuditEntry(kind=AuditEntry.READ, action="media", data={"file": path[:200]})
+    """Record that a protected file of ``owners`` (model instances) was served.
+
+    The owner names it, by model and id; the file's path is not kept, as it can
+    hold a member's name (and is left out of the entry's endpoint too).
+    """
+    entry = AuditEntry(kind=AuditEntry.READ, action="media")
     if owners:
         owner = owners[0]
         entry.model, entry.object_id = label(type(owner)), str(owner.pk)

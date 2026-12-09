@@ -314,8 +314,9 @@ work. Numbers in parentheses are pull requests on
   and through which client, which object, and the *names* of the fields that changed, whether it
   came through the API, the remaining Django pages, a Celery task (attributed to the user whose
   request started it) or a management command. **No field values are stored**, old or new, so the
-  trail holds no personal or health data beyond who touched which fields of which record.
-  `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  trail holds no personal or health data beyond who touched which fields of which record. An
+  object is named by its model and id only, never by its name, and a failed sign-in does not keep
+  the user name that was tried. `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
   answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
   password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
   group and permission changes, messages sent, delivery suspended and reactivated, statements
@@ -324,10 +325,17 @@ work. Numbers in parentheses are pull requests on
   the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
   the development docs.
 - **Reads are in the audit trail too.** Every API read records who saw which object, a list the
-<<<<<<< HEAD
-  ids it returned (or its count, above `[audit] max_list_ids`), a document or export download its
-  file name, and serving a protected uploaded file the object it belongs to. Reads are kept for
-  `[audit] read_retention_days` (90). The trail is written after the response is sent.
+  ids it returned (member ids for participant, attendee and youth-leader lists; its count above
+  `[audit] max_list_ids`), a document or export download the kind of document (not the file name,
+  whether fetched with GET or made by POST), and serving a protected uploaded file the object it
+  belongs to (not the file's path). Lists record the names of their filters, not the values. A
+  refused request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links
+  (echo, confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90)
+  and written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`; also
+  written by a timer, at the end of a Celery task and when a worker stops), so an API read costs
+  no database write of its own. **Operators:** uwsgi now runs with `die-on-term` (and
+  `enable-threads` on the main site) and is started with `exec`, so `docker stop` stops it
+  gracefully; a `SIGKILL` loses the reads a worker still buffers.
 - **New "Protokoll" page and "Verlauf" tabs.** Auditors (superusers and the new permission
   `audit.view_auditentry`, which no default group has) browse and filter the whole trail. The
   pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
@@ -336,15 +344,6 @@ work. Numbers in parentheses are pull requests on
   ids. The Django admin's history is imported into the trail by a migration (proxy models under
   their concrete model, once), reduced to who, when, which object and the names of the changed
   fields, without the admin's descriptions of objects.
-=======
-  ids it returned (member ids for participant, attendee and youth-leader lists; its count above
-  `[audit] max_list_ids`), a document or export download its file name (whether fetched with GET
-  or made by POST), and serving a protected uploaded file the object it belongs to. A refused
-  request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
-  confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
-  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`), so an API
-  read costs no database write of its own.
->>>>>>> audit/reads
 
 ### Fixes
 

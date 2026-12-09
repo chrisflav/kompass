@@ -18,6 +18,7 @@ on its own right away.
 import atexit
 import contextlib
 import logging
+import os
 import re
 import threading
 import time
@@ -26,6 +27,7 @@ from contextvars import ContextVar
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import connections
 from django.db import DatabaseError
 from django.db import transaction
 from django.utils import timezone
@@ -74,14 +76,18 @@ class ReadBuffer:
     otherwise pay its insert for. They are kept here and written with one
     insert once ``[audit] read_buffer_size`` have come together, once the
     oldest is ``[audit] read_buffer_seconds`` old (checked whenever a request
-    ends), and when the process exits. The price: reads of a process that is
-    killed (not stopped) are lost, at most one buffer's worth.
+    ends, and by a timer thread, so that a quiet worker does not hold them),
+    at the end of a Celery task, and when the process exits. The price: reads
+    of a process that is killed (``SIGKILL``, uwsgi's ``harakiri``, the OOM
+    killer) rather than stopped are lost, at most one buffer's worth.
     """
 
     def __init__(self):
         self.lock = threading.Lock()
         self.entries = []
         self.since = None
+        # The process the timer runs in: a forked worker starts its own.
+        self.timer_pid = None
 
     def add(self, entries):
         size = settings.AUDIT_READ_BUFFER_SIZE
@@ -93,8 +99,19 @@ class ReadBuffer:
             if self.since is None:
                 self.since = time.monotonic()
             due = len(self.entries) >= size
+            if self.timer_pid != os.getpid():
+                self.timer_pid = os.getpid()
+                threading.Thread(target=self.tick, name="audit-reads", daemon=True).start()
         if due:
             self.flush()
+
+    def tick(self):
+        """Write what is due every ``[audit] read_buffer_seconds``, until the process ends."""
+        while self.timer_pid == os.getpid():
+            time.sleep(settings.AUDIT_READ_BUFFER_SECONDS)
+            self.flush_if_due()
+            # The thread's own database connection: closed between writes.
+            connections.close_all()
 
     def flush_if_due(self):
         since = self.since
@@ -141,8 +158,9 @@ def client_of(request, user):
     return "session" if user is not None else ""
 
 
-#: Names of path and query parameters holding a secret (a link's key).
-SECRET_PARAM = re.compile(r"(^|_)(key|token|secret|password|code)$", re.IGNORECASE)
+#: Names of path parameters holding a secret (a link's key), or a file's path
+#: (``/media/<path>``, which can hold a member's name).
+SECRET_PARAM = re.compile(r"(^|_)(key|token|secret|password|code)$|^path$", re.IGNORECASE)
 
 REDACTED = "***"
 
@@ -155,15 +173,6 @@ def redacted_path(request):
         if SECRET_PARAM.search(name) and value:
             path = path.replace(str(value), REDACTED)
     return path
-
-
-def redacted_query(request):
-    """The query string with the values of secret parameters as ``***``."""
-    query = request.GET.copy()
-    for name in query:
-        if SECRET_PARAM.search(name):
-            query.setlist(name, [REDACTED])
-    return query.urlencode()
 
 
 def set_actor(entry, actor):

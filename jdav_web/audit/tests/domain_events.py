@@ -123,7 +123,7 @@ class MemberEventTestCase(AuditTestMixin, TestCase):
             self.member.demote_to_waiter()
         entry = self.assertEvent(entries, "member.demoted_to_waiter")
         self.assertEqual(entry.object_id, str(pk))
-        self.assertEqual(entry.object_repr, "Eva Echo")
+        self.assertEqual(entry.object_repr, "")
 
 
 class WaitingListEventTestCase(AuditTestMixin, TestCase):
@@ -182,6 +182,8 @@ class AccountEventTestCase(AuditTestMixin, TestCase):
             two_factor.attempt_failed(user, 1)
         added = self.assertEvent(entries, "auth.two_factor_added", device)
         self.assertEqual((added.actor_id, added.data), (user.pk, {"first": True}))
+        # Not the factor's name ("Handy").
+        self.assertEqual(added.object_repr, "")
         failed = self.assertEvent(entries, "auth.login_failed", user)
         self.assertEqual(failed.data, {"reason": "second_factor"})
 
@@ -202,6 +204,8 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
                 state.record_bounce(True, status="5.1.1")
         entry = self.assertEvent(entries, "delivery.suspended", state)
         self.assertEqual(entry.data, {"reason": "bounces", "status": "5.1.1"})
+        # Not the address.
+        self.assertEqual(entry.object_repr, "")
 
     def test_suspended_and_reactivated_by_hand(self):
         user = grant_permissions(
@@ -287,3 +291,40 @@ class StatementEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             ["statement.approved", "statement.confirmed", "statement.unconfirmed"],
         )
         self.assertEqual(entries[-1].actor_id, self.manager_user.pk)
+
+
+class NoValuesTestCase(AuditTestMixin, TestCase):
+    """An object is named by its model and id; ``str()`` of it is never stored."""
+
+    def test_deletes_keep_no_repr(self):
+        from logindata.models import OIDCAccount
+        from logindata.models import RegistrationPassword
+        from members.models import RegistrationPassword as GroupPassword
+
+        user = User.objects.create_user("geheim", password="x")
+        objects = [
+            RegistrationPassword.objects.create(password="Sesam-oeffne-dich"),
+            GroupPassword.objects.create(
+                group=Group.objects.create(name="Gemsen"), password="Gemsenpasswort"
+            ),
+            MailDeliveryState.objects.create(email="privat@example.org"),
+            OIDCAccount.objects.create(user=user, sub="extern-sub-4711"),
+            Member.objects.create(
+                prename="Gerda",
+                lastname="Geheim",
+                birth_date=datetime.date(2010, 1, 1),
+                email=settings.TEST_MAIL,
+                gender=DIVERSE,
+            ),
+        ]
+        values = ["Sesam", "Gemsenpasswort", "privat@", "extern-sub", "Gerda", "Geheim"]
+        with self.recorded() as entries:
+            for obj in objects:
+                obj.delete()
+        deletes = [e for e in entries if e.action == "delete"]
+        self.assertEqual(len(deletes), len(objects))
+        for entry in entries:
+            self.assertEqual(entry.object_repr, "")
+            stored = str(entry.data)
+            for value in values:
+                self.assertNotIn(value, stored)

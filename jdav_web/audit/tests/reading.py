@@ -1,3 +1,4 @@
+import os
 from unittest import mock
 
 from audit import reads
@@ -37,9 +38,10 @@ class RecordTestCase(TestCase):
         groups = [Group.objects.create(name=n) for n in "ABC"]
         queryset = Group.objects.filter(name__in="ABC").order_by("pk")
         list(queryset)
-        entry = self.recorded(get("/api/ping", q="x"), queryset)
+        entry = self.recorded(get("/api/ping", q="Olga", group="3"), queryset)
         self.assertEqual(entry.action, "list")
-        self.assertEqual(entry.data, {"ids": [g.pk for g in groups], "query": "q=x"})
+        # The filters' names, not what was searched for.
+        self.assertEqual(entry.data, {"ids": [g.pk for g in groups], "filters": ["group", "q"]})
         entry = self.recorded(get("/api/ping"), Status(200, list(queryset)))
         self.assertEqual(entry.data, {"ids": [g.pk for g in groups]})
 
@@ -83,29 +85,26 @@ class RecordTestCase(TestCase):
 
     def test_downloads(self):
         response = HttpResponse()
-        response["Content-Disposition"] = 'attachment; filename="Liste.xlsx"'
+        response["Content-Disposition"] = 'attachment; filename="Anmeldeformular_Olga.pdf"'
         entry = self.recorded(get("/api/members/7"), response, response=response)
         self.assertEqual((entry.kind, entry.action), (AuditEntry.EVENT, "export.downloaded"))
-        self.assertEqual((entry.object_id, entry.data), ("7", {"file": "Liste.xlsx"}))
+        # The route's name, not the file's (which holds a name).
+        self.assertEqual(entry.object_id, "7")
+        self.assertEqual(entry.data, {"document": resolve("/api/members/7").url_name})
+        self.assertNotIn("Olga", str(entry.data))
         # Whatever the method: most documents are made by a POST, and shown inline.
         response["Content-Disposition"] = "inline; filename*=utf-8''Gr%C3%BC%C3%9Fe.pdf"
         post = RequestFactory().post("/api/members/7")
         post.resolver_match = resolve("/api/members/7")
         entry = self.recorded(post, response, response=response)
-        self.assertEqual((entry.action, entry.data), ("export.downloaded", {"file": "Grüße.pdf"}))
+        self.assertEqual(entry.action, "export.downloaded")
+        self.assertNotIn("Gr", str(entry.data))
+        # Without a resolved route, nothing to name.
+        self.assertEqual(reads.document(RequestFactory().get("/x")), "")
         # A response that is no file is not recorded.
         before = AuditEntry.objects.count()
         self.recorded(get("/api/ping"), HttpResponse())
         self.assertEqual(AuditEntry.objects.count(), before)
-
-    def test_file_names(self):
-        self.assertEqual(reads.file_name('attachment; filename="a b.pdf"'), "a b.pdf")
-        self.assertEqual(reads.file_name("attachment; filename=plain.csv"), "plain.csv")
-        self.assertEqual(
-            reads.file_name("attachment; filename=\"x.pdf\"; filename*=UTF-8''%C3%A4.pdf"), "ä.pdf"
-        )
-        self.assertEqual(reads.file_name("attachment; filename*=''"), "")
-        self.assertEqual(reads.file_name("attachment"), "")
 
     def test_writes_and_failures_are_not_reads(self):
         request = RequestFactory().post("/api/ping")
@@ -113,9 +112,9 @@ class RecordTestCase(TestCase):
         self.recorded(get("/api/ping"), Group(name="x"), status=404)
         self.assertFalse(AuditEntry.objects.exists())
 
-    def test_secrets_in_the_query_are_redacted(self):
+    def test_no_query_values_are_stored(self):
         entry = self.recorded(get("/api/ping", key="geheim", q="x"), {"a": 1})
-        self.assertEqual(entry.data["query"], "key=%2A%2A%2A&q=x")
+        self.assertEqual(entry.data, {"filters": ["key", "q"]})
 
 
 class DeniedTestCase(TestCase):
@@ -140,6 +139,10 @@ class RedactedPathTestCase(TestCase):
         self.assertEqual(context.redacted_path(request), "/api/members/public/echo/***/")
         request.resolver_match = None
         self.assertEqual(context.redacted_path(request), "/api/members/public/echo/abc123/")
+        # A protected file's path, which can hold a name.
+        request = RequestFactory().get("/media/registration_forms/olga.pdf")
+        request.resolver_match = mock.Mock(kwargs={"path": "registration_forms/olga.pdf"})
+        self.assertEqual(context.redacted_path(request), "/media/***")
         scope = context.Scope()
         self.assertEqual(scope.path, "")
 
@@ -163,7 +166,11 @@ class ReadBufferTestCase(TestCase):
         from audit import context
 
         buffer = context.ReadBuffer()
-        buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")] * 1)
+        with mock.patch.object(context.threading, "Thread") as thread:
+            buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")] * 1)
+        # The first read of a process starts its timer.
+        thread.assert_called_once_with(target=buffer.tick, name="audit-reads", daemon=True)
+        thread.return_value.start.assert_called_once_with()
         buffer.flush_if_due()
         self.assertFalse(AuditEntry.objects.exists())
         buffer.add([AuditEntry(kind=AuditEntry.READ, action="read") for _ in range(2)])
@@ -175,12 +182,52 @@ class ReadBufferTestCase(TestCase):
         buffer.flush()
         buffer.flush_if_due()
 
+    @override_settings(AUDIT_READ_BUFFER_SIZE=3, AUDIT_READ_BUFFER_SECONDS=5)
+    def test_the_timer_writes_what_a_quiet_worker_holds(self):
+        from audit import context
+
+        buffer = context.ReadBuffer()
+        buffer.timer_pid = os.getpid()
+        buffer.add([AuditEntry(kind=AuditEntry.READ, action="read")])
+
+        def later(seconds):
+            self.assertEqual(seconds, 5)
+            buffer.since -= seconds
+
+        # One round of the timer; then the process "forks", which ends it.
+        with (
+            mock.patch.object(context.time, "sleep", side_effect=later),
+            mock.patch.object(
+                context.connections,
+                "close_all",
+                side_effect=lambda: setattr(buffer, "timer_pid", 0),
+            ) as close_all,
+        ):
+            buffer.tick()
+        close_all.assert_called_once_with()
+        self.assertEqual(AuditEntry.objects.count(), 1)
+
+    @override_settings(AUDIT_READ_BUFFER_SIZE=100)
+    def test_a_celery_task_writes_its_reads_when_it_ends(self):
+        from audit import capture
+        from audit import context
+
+        with mock.patch.object(context.threading, "Thread"):
+            context.reads.add([AuditEntry(kind=AuditEntry.READ, action="read")])
+        # Its worker child ends with os._exit, without exit hooks.
+        capture.on_task_end(task_id="none")
+        self.assertEqual(AuditEntry.objects.count(), 1)
+
     @override_settings(AUDIT_READ_BUFFER_SIZE=100)
     def test_a_request_with_reads_writes_nothing_itself(self):
         from audit import context
 
         group = Group.objects.create(name="Gepuffert")
-        with CaptureQueriesContext(connection) as queries, context.scope():
+        with (
+            CaptureQueriesContext(connection) as queries,
+            context.scope(),
+            mock.patch.object(context.threading, "Thread"),
+        ):
             reads.record(get("/api/ping"), group, HttpResponse())
         self.assertEqual(queries.captured_queries, [])
         self.assertFalse(AuditEntry.objects.exists())
@@ -227,6 +274,23 @@ class ApiReadTestCase(ApiTestMixin, TestCase):
         many = self.count("/api/members/")
         self.assertEqual(few, without + 1)
         self.assertEqual(many, few)
+
+    @override_settings(AUDIT_READ_BUFFER_SIZE=100)
+    def test_with_the_read_buffer_a_read_costs_no_insert(self):
+        """A deployment's default: the GET itself sends no INSERT at all."""
+        from audit import context
+
+        with mock.patch.object(context.threading, "Thread"):
+            with mock.patch.object(reads, "record"):
+                without = self.count("/api/members/")
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get("/api/members/", **self.auth(self.user))
+            self.assertEqual(self.count("/api/members/"), without)
+        self.assertFalse([q for q in queries.captured_queries if q["sql"].startswith("INSERT")])
+        # They come with the buffer's next write.
+        self.assertFalse(AuditEntry.objects.filter(action="list").exists())
+        context.reads.flush()
+        self.assertEqual(AuditEntry.objects.filter(action="list").count(), 3)
 
 
 class PublicWebsiteTestCase(TestCase):

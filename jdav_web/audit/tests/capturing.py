@@ -38,7 +38,9 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
         with self.recorded() as entries:
             group.delete()
         (deleted,) = entries
-        self.assertEqual((deleted.action, deleted.object_repr), ("delete", "Finanzen"))
+        # Model and id only, not ``str(group)``.
+        self.assertEqual((deleted.action, deleted.object_repr), ("delete", ""))
+        self.assertEqual(deleted.data, {})
 
     def test_a_loaded_row_is_diffed_against_the_database_values(self):
         Group.objects.create(name="Alt")
@@ -280,15 +282,6 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             entry.delete()
 
 
-class DescribeTestCase(TestCase):
-    def test_a_repr_needing_a_deleted_row_is_left_empty(self):
-        class Gone:
-            def __str__(self):
-                raise Group.DoesNotExist
-
-        self.assertEqual(capture.describe(Gone()), "")
-
-
 class FieldNamesOnlyMigrationTestCase(TestCase):
     def test_values_are_stripped(self):
         migration = import_module("audit.migrations.0003_field_names_only")
@@ -319,3 +312,29 @@ class FieldNamesOnlyMigrationTestCase(TestCase):
         self.assertEqual(AuditEntry.objects.get(id=proxied.id).model, "auth.user")
         self.assertEqual(AuditEntry.objects.get(id=gone.id).model, "nothing.here")
         self.assertEqual(AuditEntry.objects.get(id=broken.id).model, "broken")
+
+
+class NoObjectReprMigrationTestCase(TestCase):
+    def test_reprs_and_tried_user_names_are_blanked(self):
+        migration = import_module("audit.migrations.0004_no_object_repr")
+        user = User.objects.create_user("jemand", password="x")
+        make = AuditEntry.objects.create
+        deleted = make(
+            kind="write", action="delete", model="members.member", object_repr="Eva Echo"
+        )
+        tried = make(kind="event", action="auth.login_failed", actor_label="eva@example.org")
+        factor = make(
+            kind="event",
+            action="auth.login_failed",
+            actor=user,
+            actor_label="jemand",
+            object_repr="jemand",
+        )
+        system = make(kind="event", action="auth.logout", actor_label="system")
+        migration.blank(django_apps, None)
+        rows = {e.id: (e.object_repr, e.actor_label) for e in AuditEntry.objects.all()}
+        self.assertEqual(rows[deleted.id], ("", ""))
+        self.assertEqual(rows[tried.id], ("", ""))
+        # A failed second factor of a known account keeps its account.
+        self.assertEqual(rows[factor.id], ("", "jemand"))
+        self.assertEqual(rows[system.id], ("", "system"))

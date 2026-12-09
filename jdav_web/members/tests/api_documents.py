@@ -179,7 +179,8 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             (downloaded.model, downloaded.object_id, downloaded.actor_id),
             ("members.freizeit", str(excursion.pk), self.viewer_user.pk),
         )
-        self.assertTrue(downloaded.data["file"].endswith(".pdf"), downloaded.data)
+        # The kind of document, not the file name (which can hold a name).
+        self.assertEqual(downloaded.data, {"document": "excursion_crisis_intervention_list"})
 
     # --- excursion notes list (pdflatex) ----------------------------------
 

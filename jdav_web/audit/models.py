@@ -27,6 +27,8 @@ class AuditEntry(models.Model):
     # ``app_label.model_name`` rather than a content type: it outlives the model.
     model = models.CharField(_("Model"), max_length=100, blank=True)
     object_id = models.CharField(_("Object ID"), max_length=64, blank=True)
+    # Always empty: ``str(instance)`` can be a name, an address or a secret,
+    # so an object is named by ``model`` and ``object_id`` only.
     object_repr = models.CharField(_("Object"), max_length=200, blank=True)
     # No constraint, so deleting an account leaves its history as it was.
     actor = models.ForeignKey(

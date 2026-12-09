@@ -23,8 +23,10 @@ Changes (``write``)
     Every create, update and delete of every model, whatever made it: the API, the remaining
     Django views and the admin, Celery tasks, management commands, signal handlers. **Only the
     names of the fields that changed are stored, never a value**, old or new: an update stores
-    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all (a
-    delete keeps what the object was called). So the trail answers *who changed which fields of
+    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all. An
+    object is named by its model and id only, never by what ``str()`` of it says (a member's
+    name, an address, a token's or a second factor's name, a registration password); the
+    interface looks up a current name for objects that still exist. So the trail answers *who changed which fields of
     which object, and when*, and holds no personal data, health data or secrets of its own; the
     record itself shows the current values. Changes to a many-to-many relation store the field
     and the ids added or removed (references to other rows, not values).
@@ -51,7 +53,8 @@ Reads (``read``)
     Every successful ``GET`` of the API (``audit/reads.py``): a route answering one object records
     a ``read`` of it; a route answering a list records a ``list`` with the ids of the rows it
     returned, read off the rows the answer was built from (no query, nothing per row but taking
-    its id), and the query string (the filter). Rows that name a member (participants, attendees,
+    its id), and the *names* of its filters (``{"filters": ["group", "search"]}``, never what was
+    searched for: a search can be a name). Rows that name a member (participants, attendees,
     youth leaders, emergency contacts: a ``member`` or ``member_id``) record the *member* ids, as
     the members are whom the list was about (``via`` names the row model). A list of more than
     ``[audit] max_list_ids`` (1000) rows records its count instead of the ids, and so does a list
@@ -59,10 +62,12 @@ Reads (``read``)
     route, with the object its path names (``/members/{member_id}`` reads that member).
 
     A response that is a file (``Content-Disposition: attachment`` or ``inline``: a document, a
-    PDF, an Excel export) records the event ``export.downloaded`` with the file name (``filename*``
-    with its UTF-8 name where given), **whatever the HTTP method**: most documents are made by a
+    PDF, an Excel export) records the event ``export.downloaded`` with the kind of document, the name of the route's
+    function (``{"document": "excursion_crisis_intervention_list"}``), never the file name, which
+    can hold a member's name; this **whatever the HTTP method**: most documents are made by a
     ``POST``. A protected uploaded file served under ``/media/`` (a registration form, a receipt,
-    a certificate, an attachment) records a ``media`` read with the object it belongs to. The
+    a certificate, an attachment) records a ``media`` read of the object it belongs to (model and
+    id), without the file's path, which is ``***`` in the entry's endpoint too. The
     public website's routes (``/api/startpage/public/``) are not recorded: they answer every
     visitor alike. Downloads from the Django admin are not recorded either; it is about to be
     removed.
@@ -91,7 +96,9 @@ Events (``event``)
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``
     - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
-      passkey), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
+      passkey; a failed password sign-in does not keep the user name tried, which may be an
+      e-mail address or a password typed into the wrong field, so it only says that a sign-in
+      failed, from which address and client), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
       account's password, also by an administrator), ``auth.two_factor_added``,
       ``auth.two_factor_removed``, ``auth.two_factor_reset``, ``auth.token_created``,
       ``auth.token_revoked``, ``auth.oauth_authorized`` (an account authorised an OAuth
@@ -122,9 +129,15 @@ it.
 Reads, by far the most frequent entries, are not written by their request at all: each process
 keeps them in memory and writes them with one insert once ``[audit] read_buffer_size`` (100) have
 come together, once the oldest is ``[audit] read_buffer_seconds`` (10) old (checked whenever a
-request ends), and when the process stops. So a ``GET`` costs no insert of its own. The price is
-durability: the reads of a worker that is killed rather than stopped (a crash, uWSGI's
-``harakiri``) are lost, at most one buffer's worth; writes and events are never buffered.
+request ends, and by a timer thread every ``read_buffer_seconds``, so that a quiet worker does not
+hold them), at the end of every Celery task (a worker child ends with ``os._exit``, which runs no
+exit hooks), and when the process stops. So a ``GET`` costs no insert of its own. uWSGI runs with
+``die-on-term`` and as PID 1 of its container, so ``docker stop``'s ``SIGTERM`` stops the workers
+gracefully and their exit hooks write what is buffered; ``enable-threads`` lets the timer run. The
+price is durability: the reads of a worker that is killed rather than stopped (``SIGKILL`` after
+``docker stop``'s timeout, a crash, the OOM killer, uWSGI's ``harakiri``) are lost, at most one
+buffer's worth (``read_buffer_size`` reads, or ``read_buffer_seconds``' worth); writes and events
+are never buffered.
 ``read_buffer_size = 0`` writes each request's reads at its end instead. Handing reads to Celery
 was not chosen: a broker round trip per request costs about what the insert did, and loses
 entries whenever the broker is down. A Celery task run and a management command run are scopes of their own (a long command
