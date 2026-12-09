@@ -23,8 +23,10 @@ Changes (``write``)
     Every create, update and delete of every model, whatever made it: the API, the remaining
     Django views and the admin, Celery tasks, management commands, signal handlers. **Only the
     names of the fields that changed are stored, never a value**, old or new: an update stores
-    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all (a
-    delete keeps what the object was called). So the trail answers *who changed which fields of
+    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all. An
+    object is named by its model and id only, never by what ``str()`` of it says (a member's
+    name, an address, a token's or a second factor's name, a registration password); the
+    interface looks up a current name for objects that still exist. So the trail answers *who changed which fields of
     which object, and when*, and holds no personal data, health data or secrets of its own; the
     record itself shows the current values. Changes to a many-to-many relation store the field
     and the ids added or removed (references to other rows, not values).
@@ -60,7 +62,9 @@ Events (``event``)
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``
     - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
-      passkey), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
+      passkey; a failed password sign-in does not keep the user name tried, which may be an
+      e-mail address or a password typed into the wrong field, so it only says that a sign-in
+      failed, from which address and client), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
       account's password, also by an administrator), ``auth.two_factor_added``,
       ``auth.two_factor_removed``, ``auth.two_factor_reset``, ``auth.token_created``,
       ``auth.token_revoked``, ``auth.oauth_authorized`` (an account authorised an OAuth

@@ -30,7 +30,6 @@ from celery import signals as celery_signals
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import signals as auth_signals
-from django.core.exceptions import ObjectDoesNotExist
 from django.core.management.base import BaseCommand
 from django.db.models import QuerySet
 from django.db.models import signals
@@ -177,19 +176,9 @@ def _wrap_refresh(refresh_from_db):
     return wrapper
 
 
-def describe(instance):
-    """``str(instance)``, or ``""`` where that needs a row already gone (a cascade)."""
-    try:
-        # `__str__()` itself: some return a lazy translation, which `str()` refuses.
-        return str(instance.__str__())[:200]
-    except ObjectDoesNotExist:
-        return ""
-
-
 def on_delete(sender, instance, **kwargs):
-    entry = _entry("delete", instance)
-    entry.object_repr = describe(instance)
-    context.add(entry, transactional=True)
+    # Model and id only: ``str(instance)`` can be a name, an address or a secret.
+    context.add(_entry("delete", instance), transactional=True)
 
 
 #: m2m relations recorded as domain events rather than as plain writes.
@@ -378,8 +367,9 @@ def on_logout(sender, request, user, **kwargs):
 def on_login_failed(sender, credentials, request=None, **kwargs):
     from . import event
 
-    username = str(credentials.get("username", ""))[:150]
-    event("auth.login_failed", actor=username or "", transactional=False)
+    # Not the name tried: it may be an e-mail address, or a password typed
+    # into the wrong field.
+    event("auth.login_failed", transactional=False)
 
 
 def on_app_authorized(sender, request, token, **kwargs):

@@ -195,14 +195,15 @@ class AuthSignalTestCase(AuditTestMixin, TestCase):
         with self.recorded() as entries:
             self.assertTrue(self.client.login(username="signer", password="right"))
             self.client.logout()
-            self.assertFalse(self.client.login(username="signer", password="wrong"))
+            self.assertFalse(self.client.login(username="eva@example.org", password="wrong"))
             capture.on_logout(sender=None, request=None, user=None)
         self.assertEqual(
             [(e.action, e.actor_label) for e in entries],
-            [("auth.login", "signer"), ("auth.logout", "signer"), ("auth.login_failed", "signer")],
+            [("auth.login", "signer"), ("auth.logout", "signer"), ("auth.login_failed", "")],
         )
-        # The name tried is the actor; nothing else is kept.
-        self.assertEqual(entries[2].data, {})
+        # Not the name tried (an address, or a password in the wrong field).
+        failed = entries[2]
+        self.assertEqual((failed.actor_id, failed.object_repr, failed.data), (None, "", {}))
 
     def test_oauth_authorisation_and_tokens(self):
         user = User.objects.create_user("oauth", password="x")
