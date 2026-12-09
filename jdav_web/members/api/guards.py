@@ -115,7 +115,9 @@ def group_permissions(request, group):
     return {
         "view": allowed(guard_view_group, request),
         "change": allowed(guard_change_group, request),
-        # ``Group.delete`` refuses the youth leader group (409).
+        # ``Group.delete`` refuses the youth leader group (409) by the same
+        # ``is_youth_leader_group``; the model refuses it, not the guard, so that
+        # a queryset delete is refused too. ``test_groups`` covers both groups.
         "delete": allowed(guard_delete_group, request) and not group.is_youth_leader_group,
     }
 
@@ -332,7 +334,9 @@ def member_row_permissions(request, member):
     """Read off the list's ``_viewable``, the scope's answer to ``view_obj_member``.
 
     :func:`contrib.permissions.scope_queryset` leaves it out when the caller
-    may view every member.
+    may view every member. Not ``allowed(authorize, ..., "view_obj_member")``: that is
+    one permission query per row, and the scope already answered it in the
+    list's own query. ``test_member_rows`` holds it against ``GET /members/{id}``.
     """
     return {
         "view": getattr(member, "_viewable", True)

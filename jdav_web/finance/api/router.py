@@ -57,12 +57,13 @@ from .guards import guard_confirmed_statement
 from .guards import guard_create_statement
 from .guards import guard_delete_bill
 from .guards import guard_delete_statement
+from .guards import guard_edit_transaction
 from .guards import guard_process_statement
 from .guards import guard_submit_statement
+from .guards import guard_transaction_inline
 from .guards import guard_upload_proof
 from .guards import guard_view_statement
 from .guards import guard_view_transactions
-from .inlines import authorize_transaction_inline
 from .schemas import ApprovalCreate
 from .schemas import ApprovalOverride
 from .schemas import BillBrief
@@ -687,13 +688,8 @@ def update_transaction(request, transaction_id: int, payload: TransactionInlineU
     this router (not the inlines router) so it shares the ``/transactions/{id}``
     path with the GET — a second router on the same path would 405.
     """
-    authorize(request, "finance.process_statementsubmitted")
     transaction = get_object_or_404(Transaction, pk=transaction_id)
-    statement = transaction.statement
-    if not statement.submitted or statement.confirmed:
-        raise ValidationError(
-            _("Transactions can only be edited on submitted, unconfirmed statements.")
-        )
+    guard_edit_transaction(request, transaction.statement)
     data = payload.dict(exclude_unset=True)
     changed = []
     if "amount" in data:
@@ -721,10 +717,10 @@ def delete_transaction(request, transaction_id: int):
     """Delete one transaction of a submitted, unconfirmed statement.
 
     The inline's delete checkbox; gated like it (see
-    ``finance.api.inlines.authorize_transaction_inline``).
+    ``finance.api.guards.guard_transaction_inline``).
     """
     transaction = get_object_or_404(Transaction, pk=transaction_id)
-    authorize_transaction_inline(request, transaction.statement, "finance.delete_transaction")
+    guard_transaction_inline(request, transaction.statement, "finance.delete_transaction")
     transaction.delete()
     return 204, None
 

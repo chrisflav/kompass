@@ -3,9 +3,11 @@
 For a matrix of roles (those of the UX permission audit) and objects, every
 flag a response carries is checked against its endpoint: the action is called,
 in a transaction that is rolled back, and a flag that is true must get a 2xx,
-one that is false a refusal (403, 404, 409 or 422). The same holds for each
-capability of ``GET /members/me``. A flag that drifts from its endpoint fails
-here, whichever of the two changed.
+one that is false a refusal (403, 404, 409 or 422). Where the superuser's flag
+is true, the object's stage and data allow the action, so a role whose flag is
+false must be refused for its permissions: 403 or 404, not 409 or 422. The
+same holds for each capability of ``GET /members/me``. A flag that drifts from
+its endpoint fails here, whichever of the two changed.
 """
 
 import datetime
@@ -25,7 +27,9 @@ from django.db import transaction
 from django.test import TestCase
 from django.utils import timezone
 from finance.models import Bill
+from finance.models import Ledger
 from finance.models import Statement
+from finance.models import Transaction
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -46,6 +50,7 @@ from members.models import TrainingCategory
 
 INTERNAL_EMAIL = "flags@{}".format(settings.ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER[0])
 REFUSED = {403, 404, 409, 422}
+FORBIDDEN = {403, 404}
 
 
 class _Rollback(Exception):
@@ -106,6 +111,30 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "members.may_see_qualities",
             *_all_permissions(
                 "members", "finance", "mailer", "equipment", prefixes=("view_", "list_")
+            ),
+        )
+        # Processing a submitted statement without changing it: generate,
+        # bundle, reject and edit its transactions, but not add or delete them.
+        role(
+            "finance_processor",
+            "finance.process_statementsubmitted",
+            "finance.view_global_statement",
+            "finance.view_transaction",
+        )
+        # Adding and deleting transactions, which needs the statement's change
+        # permission, without processing it.
+        role(
+            "transaction_clerk",
+            "finance.add_transaction",
+            "finance.delete_transaction",
+            "finance.change_global_statement",
+            "finance.view_global_statement",
+        )
+        # Every object, globally, without being a superuser.
+        role(
+            "global_changer",
+            *_all_permissions(
+                "members", "finance", "mailer", prefixes=("change_global_", "view_global_")
             ),
         )
         superuser = role("superuser")
@@ -170,7 +199,12 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             Bill.objects.create(
                 statement=created, short_description="Bahn", amount=10, paid_by=cls.target
             )
+            Transaction.objects.create(
+                statement=created, member=cls.target, ledger=cls.ledger, amount=10, reference="x"
+            )
             return created
+
+        cls.ledger = Ledger.objects.create(name="Konto")
 
         cls.draft = statement(
             "Entwurf", Statement.UNSUBMITTED, excursion=cls.excursion, created_by=excursion_leader
@@ -248,20 +282,32 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             response = self.call(user, method, path, payload, files)
         return response.status_code, response
 
-    def assert_parity(self, role, subject, flag, value, action):
-        status, response = self.attempt(self.roles[role], *action)
-        with self.subTest(role=role, subject=subject, flag=flag):
-            if value:
-                self.assertLess(status, 300, body(response))
-                self.assertGreaterEqual(status, 200, body(response))
-            else:
-                self.assertIn(status, REFUSED, body(response))
+    def assert_parity(self, role, subject, flag, value, actions, permitted=False):
+        """``value`` against the endpoint(s) ``actions`` (one action or a list).
+
+        ``permitted``: the stage and data allow the action (the superuser's flag
+        is true), so a false flag must be a permission refusal.
+        """
+        for action in actions if isinstance(actions, list) else [actions]:
+            status, response = self.attempt(self.roles[role], *action)
+            with self.subTest(role=role, subject=subject, flag=flag, action=action[:2]):
+                if value:
+                    self.assertLess(status, 300, body(response))
+                    self.assertGreaterEqual(status, 200, body(response))
+                else:
+                    self.assertIn(status, FORBIDDEN if permitted else REFUSED, body(response))
+
+    def superuser_flags(self, path):
+        response = self.call(self.roles["superuser"], "get", path)
+        self.assertEqual(response.status_code, 200, path)
+        return response.json()["permissions"]
 
     def check(self, path, actions, row_of=None, readable=None):
         """Every role's flags on ``path`` (or its row in the list ``row_of``) against ``actions``.
 
         ``readable`` collects the roles that could read the flags at all.
         """
+        permitted = self.superuser_flags(path)
         for role, user in self.roles.items():
             response = self.call(user, "get", path)
             if response.status_code == 200:
@@ -281,10 +327,14 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 readable.add(role)
             self.assertEqual(set(flags), set(actions), path)
             for flag, value in flags.items():
-                self.assert_parity(role, path, flag, value, actions[flag])
+                self.assert_parity(role, path, flag, value, actions[flag], permitted[flag])
 
     def check_rows(self, list_path, actions_of):
         """Every role's row flags in ``list_path`` against ``actions_of(id)``."""
+        permitted = {
+            row["id"]: row["permissions"]
+            for row in self.call(self.roles["superuser"], "get", list_path).json()
+        }
         for role, user in self.roles.items():
             response = self.call(user, "get", list_path)
             if response.status_code == 403:
@@ -294,7 +344,9 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 actions = actions_of(row["id"])
                 self.assertEqual(set(row["permissions"]) - set(actions), set())
                 for flag, value in row["permissions"].items():
-                    self.assert_parity(role, list_path, flag, value, actions[flag])
+                    self.assert_parity(
+                        role, list_path, flag, value, actions[flag], permitted[row["id"]][flag]
+                    )
 
     # --- members ------------------------------------------------------------
 
@@ -432,6 +484,9 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
 
     def statement_actions(self, pk):
         path = "/api/finance/statements/{}".format(pk)
+        transaction = "/api/finance/transactions/{}".format(
+            Transaction.objects.get(statement_id=pk).pk
+        )
         return {
             "view": ("get", path),
             "change": ("patch", path, {}),
@@ -443,7 +498,22 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 {"statement_id": pk, "short_description": "Neu"},
                 {},
             ),
-            "process": ("post", path + "/reject"),
+            "process": [
+                ("post", path + "/reject"),
+                ("post", path + "/reduce-transactions"),
+            ],
+            "add_transactions": (
+                "post",
+                path + "/transactions",
+                {
+                    "amount": 5,
+                    "reference": "Neu",
+                    "member_id": self.target.pk,
+                    "ledger_id": self.ledger.pk,
+                },
+            ),
+            "delete_transactions": [("delete", path + "/transactions"), ("delete", transaction)],
+            "edit_transactions": ("patch", transaction, {"amount": 5}),
             "confirm": ("post", path + "/confirm"),
             "unconfirm": ("post", path + "/unconfirm"),
             "summary": ("get", "/api/finance/documents/statements/{}/summary".format(pk)),
@@ -534,6 +604,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         return self.CAPABILITIES[name]
 
     def test_capabilities(self):
+        permitted = self.call(self.roles["superuser"], "get", "/api/members/me").json()
+        permitted = permitted["capabilities"]
         for role, user in self.roles.items():
             response = self.call(user, "get", "/api/members/me")
             capabilities = response.json()["capabilities"]
@@ -541,7 +613,9 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             self.assertEqual(capabilities.pop("has_member"), member is not None)
             send = capabilities.pop("send_messages")
             for name, value in capabilities.items():
-                self.assert_parity(role, "me", name, value, self.capability_action(name))
+                self.assert_parity(
+                    role, "me", name, value, self.capability_action(name), permitted[name]
+                )
             # Sending needs a message the caller may change: their own.
             if member is None:
                 self.assertFalse(send)

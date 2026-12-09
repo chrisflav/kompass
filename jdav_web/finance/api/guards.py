@@ -20,15 +20,23 @@ class StatementPermissions(ObjectPermissions):
 
     ``change``: edit the draft (and its trip). ``submit``: hand it in; the
     rules' checks (allowance recipients, proofs) are the preflight's business.
-    ``add_bill``: add bills and upload proofs. ``process``: generate, bundle
-    and edit transactions, and reject it. ``confirm``: pay it out, or add a
-    signature towards that; the approval endpoint says whose is still missing. ``unconfirm`` and ``summary``: the confirmed statement.
+    ``add_bill``: add bills and upload proofs. ``process``: generate and
+    bundle its transactions, and reject it. ``add_transactions``,
+    ``delete_transactions`` and ``edit_transactions``: add a transaction, delete
+    one or all of them, and edit one; these are the admin's transaction inline,
+    with permissions of their own (see :func:`guard_transaction_inline` and
+    :func:`guard_edit_transaction`). ``confirm``: pay it out, or add a
+    signature towards that; the approval endpoint says whose is still missing.
+    ``unconfirm`` and ``summary``: the confirmed statement.
     """
 
     view: bool = False
     submit: bool = False
     add_bill: bool = False
     process: bool = False
+    add_transactions: bool = False
+    delete_transactions: bool = False
+    edit_transactions: bool = False
     confirm: bool = False
     unconfirm: bool = False
     summary: bool = False
@@ -110,12 +118,44 @@ def guard_submit_statement(request, statement):
 
 
 def guard_process_statement(request, statement, refusal=None):
-    """Processing a submitted statement: its transactions, and rejecting it."""
+    """Processing a submitted statement: generating and bundling its
+    transactions, and rejecting it."""
     authorize(request, "finance.process_statementsubmitted")
     if not statement.submitted or statement.confirmed:
         raise ValidationError(
             refusal or _("Only submitted, unconfirmed statements can be processed.")
         )
+
+
+TRANSACTIONS_STAGE = _("Transactions can only be edited on submitted, unconfirmed statements.")
+
+
+def guard_transaction_inline(request, statement, perm):
+    """Reproduce what saving ``TransactionOnSubmittedStatementInline`` needs.
+
+    For adding (``perm`` is ``finance.add_transaction``) and deleting
+    (``finance.delete_transaction``) transactions. The inline is saved through
+    the statement change view, so the statement's ``change_obj`` is needed too
+    -- on a submitted statement only ``change_global_statement`` grants it, so
+    ``process_statementsubmitted`` alone is not enough. The inline is only
+    shown on a submitted statement and a confirmed one cannot be changed.
+    """
+    authorize(request, perm)
+    authorize(request, "finance.change_obj_statement", statement)
+    if not statement.submitted or statement.confirmed:
+        raise ValidationError(TRANSACTIONS_STAGE)
+
+
+def guard_edit_transaction(request, statement):
+    """Editing a transaction of ``statement`` (``PATCH /transactions/{id}``).
+
+    Gated, unlike adding and deleting, on ``process_statementsubmitted``: the
+    inline's fields are editable in the ``StatementSubmitted`` view, which that
+    permission opens.
+    """
+    authorize(request, "finance.process_statementsubmitted")
+    if not statement.submitted or statement.confirmed:
+        raise ValidationError(TRANSACTIONS_STAGE)
 
 
 def guard_confirm_statement(request, statement):
@@ -150,6 +190,13 @@ def statement_permissions(request, statement):
         # Adding a bill is changing the draft: the same two checks.
         "add_bill": change,
         "process": allowed(guard_process_statement, request, statement),
+        "add_transactions": allowed(
+            guard_transaction_inline, request, statement, "finance.add_transaction"
+        ),
+        "delete_transactions": allowed(
+            guard_transaction_inline, request, statement, "finance.delete_transaction"
+        ),
+        "edit_transactions": allowed(guard_edit_transaction, request, statement),
         "confirm": allowed(guard_confirm_statement, request, statement),
         "unconfirm": confirmed,
         "summary": confirmed,
