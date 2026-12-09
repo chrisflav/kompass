@@ -7,6 +7,7 @@ from members.models import Group
 from members.models import MALE
 from members.models import Member
 
+from . import services
 from .models import Location
 from .models import Part
 from .models import ProductType
@@ -125,3 +126,8 @@ class MaterialFixture:
         self.large_entry = SetEntry.objects.create(
             set_type=self.cam_set, product_type=self.large_type, position=2
         )
+
+
+def is_open(loan):
+    """Whether ``loan`` still has a piece or a size out."""
+    return services.open_loans().filter(pk=loan.pk).exists()

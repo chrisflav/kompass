@@ -11,10 +11,10 @@ plumbing is reused from :mod:`finance.api.tests`.
 from decimal import Decimal
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.test import TestCase
 from django.utils import timezone
 from finance.api.tests import grant
-from finance.api.tests import make_member_user
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement

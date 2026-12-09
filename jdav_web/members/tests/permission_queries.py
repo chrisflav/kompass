@@ -7,6 +7,7 @@ without any of those queries, and one without it must still get the answer
 the per-object predicate gives.
 """
 
+from contrib.testing import make_member_user
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -19,7 +20,6 @@ from members.models import Freizeit
 from members.models import MemberUnconfirmedProxy
 from members.models import NewMemberOnList
 
-from .api import make_member_user
 from .api_queries import QueryCountMixin
 
 GLOBAL_PERMS = [

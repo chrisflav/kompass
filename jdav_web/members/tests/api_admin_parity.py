@@ -39,6 +39,7 @@ forwarding targets): ``ForwardingTargetsTestCase``
 import datetime
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -59,7 +60,6 @@ from members.models import PermissionMember
 from .account_takeover import DOMAIN
 from .account_takeover import linked_member
 from .api import grant
-from .api import make_member_user
 from .utils import create_custom_user
 
 NOT_SELECTABLE = "You may not select these members: %(ids)s"

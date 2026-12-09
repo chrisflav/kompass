@@ -7,9 +7,10 @@ The public endpoint is named ``tests_public`` (not ``api_public``) so Django's
 
 import datetime
 import uuid
+from functools import partial
 
 from contrib.testing import ApiTestMixin
-from django.contrib.auth.models import Permission
+from contrib.testing import grant_permissions
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
@@ -23,13 +24,7 @@ AccessToken = get_access_token_model()
 BASE = "/api/ludwigsburgalpin"
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="ludwigsburgalpin", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinPublicApiTestCase(TestCase):

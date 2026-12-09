@@ -8,8 +8,11 @@ from http import HTTPStatus
 from io import BytesIO
 from unittest import mock
 
+from contrib.media import serve_media
 from contrib.testing import fake_renderer
+from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
+from contrib.testing import mpo_bytes
 from contrib.testing import pdf_upload
 from dateutil.relativedelta import relativedelta
 from django import template
@@ -92,7 +95,6 @@ from members.pdf import discard_render
 from members.pdf import fill_pdf_form
 from members.pdf import find_template
 from members.pdf import media_path
-from members.pdf import merge_pdfs
 from members.pdf import new_render_dir
 from members.pdf import pdf_add_attachments
 from members.pdf import render_docx
@@ -100,7 +102,6 @@ from members.pdf import render_tex
 from members.pdf import render_tex_with_attachments
 from members.pdf import scale_pdf_page_to_a4
 from members.pdf import scale_pdf_to_a4
-from members.pdf import serve_pdf
 from members.pdf import TexRenderError
 from members.tests.api import grant
 from members.tests.api_field_view import EXCURSION_FIELDS
@@ -137,6 +138,26 @@ EMERGENCY_CONTACT_DATA = {
     "emergencycontact_set-0-DELETE": "",
     "emergencycontact_set-0-member": "",
 }
+
+
+def may_list(member, other):
+    """Whether ``member`` may list ``other``, read off the permissions one by one.
+
+    The reference ``filter_queryset_by_permissions`` is compared against.
+    """
+    if member.pk == other.pk:
+        return True
+
+    holders = [member] + list(member.group.all())
+    for holder in holders:
+        if not hasattr(holder, "permissions"):
+            continue
+        if other in holder.permissions.list_members.all():
+            return True
+        if any(gr in other.group.all() for gr in holder.permissions.list_groups.all()):
+            return True
+
+    return False
 
 
 class MemberTestCase(BasicMemberTestCase):
@@ -209,11 +230,11 @@ class MemberTestCase(BasicMemberTestCase):
         p2.delete_groups.add(cls.spiel)
 
     def test_may(self):
-        self.assertTrue(self.fritz.may_list(self.lara))
+        self.assertTrue(may_list(self.fritz, self.lara))
         self.assertTrue(self.fritz.may_view(self.lara))
         self.assertTrue(self.fritz.may_change(self.lara))
         self.assertTrue(self.fritz.may_delete(self.lara))
-        self.assertTrue(self.fritz.may_list(self.fridolin))
+        self.assertTrue(may_list(self.fritz, self.fridolin))
         self.assertTrue(self.fritz.may_view(self.fridolin))
         self.assertTrue(self.fritz.may_change(self.fridolin))
         self.assertTrue(self.fritz.may_delete(self.fridolin))
@@ -221,14 +242,14 @@ class MemberTestCase(BasicMemberTestCase):
 
         # every member should be able to list, view and change themselves
         for member in Member.objects.all():
-            self.assertTrue(member.may_list(member))
+            self.assertTrue(may_list(member, member))
             self.assertTrue(member.may_view(member))
             self.assertTrue(member.may_change(member))
             self.assertTrue(member.may_delete(member))
 
         # every member of Jugendausschuss should be able to view every other member of Jugendausschuss
         for member in self.ja.member_set.all():
-            self.assertTrue(member.may_list(self.fridolin))
+            self.assertTrue(may_list(member, self.fridolin))
             self.assertTrue(member.may_view(self.fridolin))
             self.assertTrue(member.may_view(self.lara))
             self.assertTrue(member.may_change(self.lara))
@@ -236,7 +257,7 @@ class MemberTestCase(BasicMemberTestCase):
             self.assertTrue(member.may_delete(self.lara))
             self.assertTrue(member.may_delete(self.fridolin))
             for other in self.ja.member_set.all():
-                self.assertTrue(member.may_list(other))
+                self.assertTrue(may_list(member, other))
                 if member != other:
                     self.assertFalse(member.may_view(other))
                     self.assertFalse(member.may_change(other))
@@ -312,7 +333,7 @@ class MemberTestCase(BasicMemberTestCase):
         # filter_queryset and filtering manually by may_list should be the same
         for member in Member.objects.all():
             s1 = set(member.filter_queryset_by_permissions(model=Member))
-            s2 = {other for other in Member.objects.all() if member.may_list(other)}
+            s2 = {other for other in Member.objects.all() if may_list(member, other)}
             self.assertEqual(s1, s2)
 
     def test_image_visible(self):
@@ -562,18 +583,7 @@ class PDFTestCase(TestCase):
 
     def test_seminar_report(self):
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
-        fp = self._test_render_tex("members/seminar_report.tex", context)
-
-        # test serving pdf
-        response = serve_pdf(fp)
-        self.assertEqual(response.status_code, 200, "Response code is not 200.")
-        self.assertEqual(
-            response.headers["Content-Type"], "application/pdf", "Response content type is not pdf."
-        )
-
-        # test merging
-        fp = merge_pdfs("foo", [fp, fp], save_only=True)
-        self._assert_file_exists(fp)
+        self._test_render_tex("members/seminar_report.tex", context)
 
     def test_notes_list(self):
         people, skills = self.ex.skill_summary
@@ -651,10 +661,6 @@ class PDFTestCase(TestCase):
         context = self.ex.sjr_application_fields()
         self._test_fill_pdf("members/sjr_template.pdf", context)
 
-    def test_v32(self):
-        context = self.ex.v32_fields()
-        self._test_fill_pdf("members/V32-1_Themenorientierte_Bildungsmassnahmen.pdf", context)
-
     def test_render_docx_save_only(self):
         """Test render_docx with save_only=True"""
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
@@ -709,6 +715,19 @@ class PDFTestCase(TestCase):
             # Clean up
             os.unlink(tmp_file.name)
 
+    def test_pdf_add_attachments_with_webp_and_phone_photo(self):
+        """Old WebP proofs and phone (MPO) photos are added as pages."""
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for name, content in (("proof.webp", image_bytes("WEBP")), ("proof.jpg", mpo_bytes())):
+                paths.append(os.path.join(directory, name))
+                with open(paths[-1], "wb") as f:
+                    f.write(content)
+            writer = PdfWriter()
+            with self.assertNoLogs("members.pdf", level="WARNING"):
+                pdf_add_attachments(writer, paths)
+        self.assertEqual(len(writer.pages), 2)
+
     def test_pdf_add_attachments_does_not_read_eps(self):
         """An EPS file uploaded as a picture never reaches Ghostscript."""
         eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n%%EOF\n"
@@ -762,19 +781,6 @@ class PDFTestCase(TestCase):
             self.assertEqual(float(page.mediabox.height), 842.0)
 
     @fake_renderer()
-    def test_merge_pdfs_serve(self):
-        """Test merge_pdfs with save_only=False"""
-        # First create two PDF files to merge
-        context = dict(memberlist=self.ex, settings=settings, mode="basic")
-        fp1 = render_tex("Test PDF 1", "members/seminar_report.tex", context, save_only=True)
-        fp2 = render_tex("Test PDF 2", "members/seminar_report.tex", context, save_only=True)
-
-        # Test merge with save_only=False (should return HttpResponse)
-        response = merge_pdfs("Merged PDF", [fp1, fp2], save_only=False)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.headers["Content-Type"], "application/pdf")
-
-    @fake_renderer()
     def test_render_tex_same_day_distinct_paths(self):
         """Two renders of the same document on the same day must not collide.
 
@@ -818,7 +824,7 @@ class PDFTestCase(TestCase):
         name = 'a"; filename=x.html; b'
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
         fp = render_tex(name, "members/seminar_report.tex", context, save_only=True)
-        response = serve_pdf(fp)
+        response = serve_media(fp, "application/pdf")
         self.assertEqual(
             response["Content-Disposition"],
             'inline; filename="{}"'.format(os.path.basename(fp).replace('"', '\\"')),
@@ -848,22 +854,21 @@ class PDFTestCase(TestCase):
             docx = render_docx("Foo Bar", "members/seminar_report.tex", context)
             form = fill_pdf_form(
                 "Foo Bar",
-                "members/V32-1_Themenorientierte_Bildungsmassnahmen.pdf",
-                self.ex.v32_fields(),
+                "members/sjr_template.pdf",
+                self.ex.sjr_application_fields(),
             )
             fp = render_tex("Foo Bar", "members/seminar_report.tex", context, save_only=True)
-            merged = merge_pdfs("Foo Bar", [fp, fp])
             with_attachments = render_tex_with_attachments(
                 "Foo Bar", "members/seminar_report.tex", context, []
             )
 
         self.assertEqual(pdf["Content-Disposition"], f'inline; filename="{name}.pdf"')
         self.assertEqual(docx["Content-Disposition"], f'attachment; filename="{name}.docx"')
-        for response in (form, merged, with_attachments):
+        for response in (form, with_attachments):
             self.assertEqual(response["Content-Disposition"], f'inline; filename="{name}.pdf"')
-        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
 
-        self.assertEqual(len(created), 6)
+        self.assertEqual(len(created), 5)
         # all but the save_only render (whose caller owns it) are gone
         save_only_dir = os.path.dirname(fp)
         for directory in created:
@@ -1927,9 +1932,6 @@ class FreizeitTestCase(BasicMemberTestCase):
     def test_filter_queryset_by_permissions(self):
         qs = Freizeit.filter_queryset_by_permissions(self.fritz)
         self.assertIn(self.ex2, qs)
-
-    def test_v32_fields(self):
-        self.assertIn("Textfeld 61", self.ex2.v32_fields().keys())
 
     def test_no_statement(self):
         self.assertEqual(self.ex.total_relative_costs, 0)
@@ -3507,15 +3509,6 @@ class MemberWaitingListTestCase(BasicMemberTestCase):
     def test_latest_group_invitation(self):
         self.assertGreater(len(self.waiter.latest_group_invitation()), 1)
 
-    def test_may_register(self):
-        self.assertTrue(self.waiter.may_register(self.invitation.key))
-
-    def test_may_register_invalid(self):
-        self.assertFalse(self.waiter.may_register("foobar"))
-
-    def test_waiting_confirmation_needed(self):
-        self.assertFalse(self.waiter.waiting_confirmation_needed)
-
     def test_confirm_waiting_invalid(self):
         self.assertEqual(
             self.waiter.confirm_waiting("foobar"), MemberWaitingList.WAITING_CONFIRMATION_INVALID
@@ -3981,8 +3974,9 @@ class GroupAdminTestCase(AdminTestCase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
         # A header alone is no document: parse it, so a truncated file fails.
-        self.assertTrue(response.content.startswith(b"%PDF"), response.content[:64])
-        self.assertGreaterEqual(len(PdfReader(BytesIO(response.content)).pages), 1)
+        content = response.getvalue()
+        self.assertTrue(content.startswith(b"%PDF"), content[:64])
+        self.assertGreaterEqual(len(PdfReader(BytesIO(content)).pages), 1)
 
     def test_group_checklist_without_public_groups(self):
         """Without a public group there is nothing to typeset — say so.
@@ -4229,31 +4223,6 @@ class GroupTestCase(BasicMemberTestCase):
         alp_text = self.alp.get_invitation_text_template()
         self.assertIn(str(WEEKDAYS[self.alp.weekday][1]), alp_text)
         self.assertNotIn("gruppen/", alp_text)
-
-
-class NewMemberOnListTestCase(BasicMemberTestCase):
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        cls.ex = Freizeit.objects.create(
-            name="Wild trip",
-            kilometers_traveled=120,
-            tour_type=GEMEINSCHAFTS_TOUR,
-            tour_approach=MUSKELKRAFT_ANREISE,
-            difficulty=1,
-        )
-        cls.cat = ActivityCategory.objects.create(
-            name="crazy climbing", ljp_category="Klettern", description="foobar"
-        )
-        cls.ex.activity.add(cls.cat)
-        cls.ex.save()
-        cls.mol = NewMemberOnList.objects.create(memberlist=cls.ex, member=cls.fritz)
-
-    def test_skills(self):
-        self.assertGreater(len(self.mol.skills), 0)
-
-    def test_qualities_tex(self):
-        self.assertGreater(len(self.mol.qualities_tex), 0)
 
 
 class TrainingCategoryTestCase(TestCase):

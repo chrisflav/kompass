@@ -9,13 +9,15 @@ import base64
 import hashlib
 import secrets
 import time
+from functools import partial
 from urllib.parse import parse_qs
 from urllib.parse import urlencode
 from urllib.parse import urlparse
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
@@ -39,27 +41,7 @@ OAUTH_BASE = "/de/o"
 REDIRECT_URI = "https://kompass.example.org/callback"
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="members")
 
 
 class MembersApiTestCase(ApiTestMixin, TestCase):

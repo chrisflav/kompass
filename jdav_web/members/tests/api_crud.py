@@ -17,6 +17,7 @@ import uuid
 from types import SimpleNamespace
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -42,7 +43,6 @@ from members.tests.utils import INTERNAL_EMAIL
 from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
 
 AccessToken = get_access_token_model()
 

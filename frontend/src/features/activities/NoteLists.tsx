@@ -20,6 +20,7 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
 } from "../../components/ui";
 import { ParticipantsInline } from "./_controls";
 import type { components } from "../../api/schema";
@@ -28,12 +29,6 @@ type MemberNoteListBrief = components["schemas"]["MemberNoteListBrief"];
 type MemberNoteListOut = components["schemas"]["MemberNoteListOut"];
 type MemberNoteListCreate = components["schemas"]["MemberNoteListCreate"];
 type MemberNoteListUpdate = components["schemas"]["MemberNoteListUpdate"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
 
 /* --- list ----------------------------------------------------------------
  * Admin MemberNoteListAdmin: list_display (title, date), ordering (-date). The
@@ -303,9 +298,11 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.change_membernotelist") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

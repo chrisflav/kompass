@@ -18,11 +18,6 @@ responsible_mail = "responsible@jdav-town.de"
 digital_mail = "digital@jdav-town.de"
 admins = [['Admin', 'admin@jdav-town.de']]
 
-[LJP]
-v32_head_organisation = """
-LJP application recipient header
-"""
-
 [misc]
 allowed_email_domains_for_invite_as_user = ['alpenverein-town.de']
 send_from_association_email = true
@@ -44,6 +39,8 @@ redirect_url = ''
 root_section = 'wir'
 recent_section = 'aktuelles'
 reports_section = 'berichte'
+# How long answers of the public website's API are cached, in seconds (0: off).
+# public_cache_seconds = 60
 
 [sidebar]
 # List of app labels whose admin sidebar sections should be hidden.

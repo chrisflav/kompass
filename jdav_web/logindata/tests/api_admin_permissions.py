@@ -18,11 +18,6 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 ACTIONS = ("view", "add", "change", "delete")
 PROXY_PERMISSIONS = [

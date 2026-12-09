@@ -239,6 +239,20 @@ work. Numbers in parentheses are pull requests on
 - A section's ruleset is checked and loaded once per worker process and source text instead of on
   every evaluation of a statement; a changed text is checked anew. The first signature of a
   statement that needs two answers with far fewer queries.
+- **The public website's API is cached.** The routes under `/api/startpage/public/` answer every
+  visitor alike, so their answers are now kept for 60 seconds (`[startpage]
+  public_cache_seconds`, `0` turns it off) and sent with `Cache-Control: public, max-age=60`
+  instead of `private, no-store`. A change to a post, section, image, FAQ, group or member shows
+  at once; the rest of `/api/` is unchanged.
+- **The news and reports pages list 24 posts at a time,** newest first, with a button for the
+  older ones, instead of every post of the section. `/api/startpage/public/aktuelles` and
+  `/berichte` take `limit` (default 24, at most 100) and `offset`, and answer with `total`.
+- Generated documents (PDFs, spreadsheets) are streamed to the browser instead of being read into
+  memory first; their render directory is still deleted as soon as the download starts.
+- Expired sessions are deleted every night (`logindata: clear expired sessions`, 03:40, created
+  by migration `logindata.0008`), as expired OAuth tokens already are. The daily ruleset audit
+  (`verify_rulesets`) reads the statements in chunks without their snapshots, unsubscribing a
+  newsletter address is one update, and adding members to an excursion or message is one write.
 - **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
   contain math; other posts load a Markdown renderer half the size.
 - **Development:** `manage.py seed_benchmark` fills an empty database with a section of
@@ -257,6 +271,17 @@ work. Numbers in parentheses are pull requests on
   `uv run --group docs sphinx-build -b html docs/source docs/build/html`.
 
 ### Fixes
+
+- **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
+  MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
+  supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were
+  checked are included in the statement PDF again instead of being left out with a warning.
+- **Kompass no longer offers pages and buttons that would only answer "Dazu fehlt dir die
+  Berechtigung."** The navigation hides Klettertreffs, Notizlisten, Kategorien, Buchungen, Konten,
+  E-Mail-Adressen, the Website pages, Termine and Feedback from accounts without the permission to
+  open them, and drops an area left empty. "Abrechnung anlegen" on an excursion, "Bearbeiten" on
+  groups, Klettertreffs, note lists, categories and accounts, and undoing a confirmed statement are
+  shown only to those allowed to do them. Nobody loses an action they could perform.
 
 - **Incoming mail** (follow-ups to #452):
   - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
@@ -297,6 +322,12 @@ work. Numbers in parentheses are pull requests on
   `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and
   the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
   `texts.toml` that still sets them works as before; the keys are ignored.
+- The unused V32 form ("Themenorientierte Bildungsmaßnahmen") is removed, together with the
+  setting `[LJP] v32_head_organisation`. Nothing has filled the form since the LJP application
+  moved to the V-BK spreadsheet (#121); a `settings.toml` that still sets the key works as before.
+  Helpers only the tests used are removed as well. Two migrations drop schema nothing used:
+  `finance` 0029 deletes the empty `Receipt` table and `members` 0059 drops the waiting list's
+  `registration_key` and `registration_expire` columns.
 
 ## 2.1.0
 

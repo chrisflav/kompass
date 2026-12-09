@@ -9,6 +9,7 @@ import uuid
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -21,12 +22,8 @@ from members.models import Klettertreff
 from members.models import Member
 from members.models import MemberUnconfirmedProxy
 from members.models import MUSKELKRAFT_ANREISE
-from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
-
-AccessToken = get_access_token_model()
 
 VALID_IBAN = "DE89370400440532013000"
 INVALID_IBAN = "DE89370400440532013001"

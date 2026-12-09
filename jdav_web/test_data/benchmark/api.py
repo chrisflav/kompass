@@ -280,7 +280,7 @@ def measure(client, method, url, headers, runs, body=None):
         if run:
             times.append(elapsed * 1000)
             queries = len(ctx.captured_queries)
-    return response.status_code, queries, times, len(response.content)
+    return response.status_code, queries, times, len(response.getvalue())
 
 
 def run(roles=None, runs=5, routes=None, with_mutations=True, stdout=None):

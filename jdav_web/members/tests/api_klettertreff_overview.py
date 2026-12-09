@@ -4,6 +4,7 @@ import datetime
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.db import connection
 from django.test import TestCase
@@ -14,12 +15,8 @@ from members.models import Group
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
 
 from .api import grant
-from .api import make_member_user
-
-AccessToken = get_access_token_model()
 
 URL = "/api/members/klettertreff/overview"
 

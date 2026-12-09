@@ -16,13 +16,16 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import override_settings
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django_celery_beat.models import PeriodicTask
 from finance.engine import reference_directory
+from finance.engine import verify
 from finance.engine.versions import active_version
 from finance.models import Bill
 from finance.models import Statement
@@ -31,6 +34,7 @@ from finance.tasks import ensure_poll_task
 from finance.tasks import ensure_verify_task
 from finance.tasks import import_ruleset
 from finance.tasks import POLL_TASK_NAME
+from finance.tasks import statements_to_verify
 from finance.tasks import verify_rulesets
 from finance.tasks import VERIFY_TASK_NAME
 from members.models import MALE
@@ -201,6 +205,22 @@ class VerifyRulesetsCommandTestCase(TestCase):
         self.assertIn("Gone", err.getvalue())
         with self.assertLogs("finance.tasks", level="ERROR"):
             self.assertGreater(verify_rulesets(), 0, "and beat gets an answer at all")
+
+
+class VerifyQueriesTestCase(TestCase):
+    """The daily audit reads the statements in bulk, however many there are."""
+
+    def queries(self, count):
+        Statement.objects.bulk_create(
+            Statement(short_description="Fahrt {}".format(n)) for n in range(count)
+        )
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertEqual(verify(statements_to_verify(), sample=0), [])
+        return len(ctx.captured_queries)
+
+    def test_the_queries_do_not_grow_with_the_statements(self):
+        few = self.queries(2)
+        self.assertEqual(self.queries(6), few)
 
 
 class DumpRulesetCommandTestCase(TestCase):

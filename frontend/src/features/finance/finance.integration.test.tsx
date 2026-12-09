@@ -257,7 +257,7 @@ describe("finance — Konten", () => {
   });
 
   it("closes the create modal with × and opens a ledger from its row", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ permissions: ["finance.add_ledger", "finance.change_ledger"] });
     listReturns();
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>

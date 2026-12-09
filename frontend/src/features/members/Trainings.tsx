@@ -7,7 +7,6 @@ import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers, useTrainingCategories } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
-  Badge,
   Button,
   DataTable,
   EditableDetail,
@@ -21,6 +20,8 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -30,17 +31,6 @@ type TrainingCreate = components["schemas"]["MemberTrainingCreate"];
 type TrainingUpdate = components["schemas"]["MemberTrainingUpdate"];
 type TrainingCategoryOut = components["schemas"]["TrainingCategoryOut"];
 type ActivityCategoryOut = components["schemas"]["ActivityCategoryOut"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
 
 const fieldsetTitle = { marginTop: "1.5rem" } as const;
 

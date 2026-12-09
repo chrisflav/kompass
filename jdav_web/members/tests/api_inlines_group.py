@@ -6,10 +6,12 @@ with an authorized success, an unauthorized 403 and (where writable) a
 validation 422.
 """
 
+from functools import partial
+
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
-from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from members.models import DIVERSE
@@ -17,37 +19,11 @@ from members.models import Group
 from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
-from members.models import Member
 from members.models import MemberWaitingList
 from members.models import PermissionGroup
 from members.models import RegistrationPassword
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="members")
 
 
 class GroupInlineApiTestCase(ApiTestMixin, TestCase):

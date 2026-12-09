@@ -22,7 +22,6 @@ from finance.models import Ledger
 from finance.models import Statement
 from finance.models import StatementConfirmed
 from finance.models import StatementConfirmedManager
-from finance.models import StatementManager
 from finance.models import StatementSubmitted
 from finance.models import StatementSubmittedManager
 from finance.models import StatementUnSubmitted
@@ -33,6 +32,7 @@ from finance.rules_api import Member as RuleMember
 from finance.rulesets.heidelberg import HeidelbergRules
 from finance.testing import also
 from finance.testing import answer
+from finance.testing import org_fee_payant
 from finance.testing import without
 from members.models import DIVERSE
 from members.models import FAHRGEMEINSCHAFT_ANREISE
@@ -311,7 +311,7 @@ class StatementTestCase(TestCase):
             "Paid org fee should be 0 if no allowance and subsidies are paid if there are old people.",
         )
 
-        self.assertIsNone(self.st5.org_fee_payant)
+        self.assertIsNone(org_fee_payant(self.st5))
 
         # now collect subsidies
         answer(self.st5, subsidy_to=self.fritz.pk)
@@ -339,7 +339,7 @@ class StatementTestCase(TestCase):
         )
 
         self.assertEqual(
-            self.st5.org_fee_payant,
+            org_fee_payant(self.st5),
             self.fritz,
             "Org fee payant should be the receiver allowances and subsidies.",
         )
@@ -631,7 +631,6 @@ class StatementTestCase(TestCase):
         self.assertEqual(self.st.admissible_staff_count, 0)
         self.assertEqual(self.st.nights_per_yl, 0)
         self.assertEqual(self.st.allowance_per_yl, 0)
-        self.assertEqual(self.st.real_per_yl, 0)
         self.assertEqual(self.st.transportation_per_yl, 0)
         self.assertEqual(self.st.euro_per_km, 0)
         self.assertEqual(self.st.total_allowance, 0)
@@ -679,7 +678,6 @@ class StatementTestCase(TestCase):
         self.assertTrue(self.st3.allowance_to_valid)
         # and theoretical staff costs are now higher than real staff costs
         self.assertLess(self.st3.total_staff, self.st3.theoretical_total_staff)
-        self.assertLess(self.st3.real_per_yl, self.st3.total_per_yl)
 
         # adding a foreign yl adds the number of allowances_paid
         also(self.st3, "allowance_to", self.fritz)
@@ -1175,11 +1173,6 @@ class ManagerTestCase(TestCase):
         )
 
     def test_get_queryset(self):
-        # TODO: remove this manager, since it is not used
-        mgr = StatementManager()
-        mgr.model = Statement
-        self.assertQuerySetEqual(mgr.get_queryset(), Statement.objects.filter(pk=self.st.pk))
-
         mgr_unsubmitted = StatementUnSubmittedManager()
         mgr_unsubmitted.model = StatementUnSubmitted
         self.assertQuerySetEqual(

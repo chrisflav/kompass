@@ -15,13 +15,13 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django import forms
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 from django.test import TestCase
 from django.utils.translation import gettext as _
 from finance.api.tests import grant
-from finance.api.tests import make_member_user
 from finance.inputs import clean_value
 from finance.inputs import form_field
 from finance.models import Bill

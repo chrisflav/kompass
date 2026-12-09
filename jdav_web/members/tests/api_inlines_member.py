@@ -11,15 +11,14 @@ import uuid
 from contrib.testing import ApiTestMixin
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
+from contrib.testing import make_member_user
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
 from django.conf import settings
-from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from django.utils import timezone
 from members.models import DIVERSE
 from members.models import EmergencyContact
 from members.models import Member
@@ -27,27 +26,8 @@ from members.models import MemberDocument
 from members.models import MemberTraining
 from members.models import PermissionMember
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api import grant
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
 
 
 class MemberInlineApiTestCase(ApiTestMixin, TestCase):

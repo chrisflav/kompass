@@ -7,10 +7,12 @@ gates (authorized write, unauthorized 403, validation 422).
 """
 
 import datetime
+from functools import partial
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db import connection
 from django.http import Http404
@@ -28,33 +30,8 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import NewMemberOnList
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="members")
 
 
 class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
@@ -106,6 +83,17 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 403)
         self.assertFalse(NewMemberOnList.objects.filter(object_id=self.excursion.pk).exists())
+
+    def test_adding_members_already_on_the_list_lists_them_once(self):
+        self.excursion.add_members([self.participant])
+        self.excursion.add_members(
+            Member.objects.filter(pk__in=[self.participant.pk, self.other.pk])
+        )
+        entries = NewMemberOnList.objects.filter(object_id=self.excursion.pk)
+        self.assertEqual(
+            sorted(entries.values_list("member_id", flat=True)),
+            sorted([self.participant.pk, self.other.pk]),
+        )
 
     def test_list_excursion_participants_authorized(self):
         self.excursion.add_members([self.participant])

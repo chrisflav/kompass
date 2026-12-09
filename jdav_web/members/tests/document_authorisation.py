@@ -14,7 +14,9 @@ import uuid
 from types import SimpleNamespace
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import body
 from contrib.testing import fake_renderer
+from contrib.testing import make_member_user
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
@@ -38,12 +40,9 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 from members.models.excursion import skills_of
 from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api import grant
-from .api import make_member_user
 
-Application = get_application_model()
 AccessToken = get_access_token_model()
 
 
@@ -264,7 +263,7 @@ class DocumentQueryCountTestCase(ApiTestMixin, TestCase):
         headers = self.auth()
         with CaptureQueriesContext(connection) as ctx:
             r = self.client.post(url, **headers)
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 200, body(r))
         return len(ctx.captured_queries)
 
     def assertConstant(self, url):
