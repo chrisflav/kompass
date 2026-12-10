@@ -534,7 +534,7 @@ frontend owns <code class="docutils literal notranslate"><span class="pre">/komp
 hostname of its own, e.g. <code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code>; give it one only as long as
 somebody still needs it.</p>
 <p>Django answers every request for another host than <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>’s with
-<code class="docutils literal notranslate"><span class="pre">X-Robots-Tag:</span> <span class="pre">noindex</span></code> (unless <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is empty), so the old
+<code class="docutils literal notranslate"><span class="pre">X-Robots-Tag:</span> <span class="pre">noindex</span></code>, so the old
 start page on the administration’s hostname is not indexed beside the
 frontend’s public site. The administration’s „View site“ link leads to
 <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>.</p>
@@ -575,14 +575,22 @@ serves, and turning it on for the old site, which has always run without it,
 also turns on stricter CSRF <code class="docutils literal notranslate"><span class="pre">Referer</span></code> checking there — which can start
 refusing POSTs that used to be accepted. Only list hosts that cannot reach the
 container except through the TLS proxy.</p>
-<p><code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is where the links in outgoing mail point: the
-self-service links for members (registration, waiting list, mail confirmation,
-…), the links for youth leaders to a new registration and to an excursion, and
-the material management’s. It defaults to the main domain. Set it to <code class="docutils literal notranslate"><span class="pre">''</span></code>
-only for an installation whose main domain still serves the old Django site;
-its mails then link to the old pages, and the material management’s to the
-start page, as the old site has none (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about this as
-<code class="docutils literal notranslate"><span class="pre">equipment.W001</span></code>).</p>
+<p>Every link Kompass mails goes to the new frontend, at <code class="docutils literal notranslate"><span class="pre">[django]</span>
+<span class="pre">frontend_base_url</span></code>, which defaults to the main domain. It must not be empty:
+with <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span> <span class="pre">=</span> <span class="pre">''</span></code>, <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">migrate</span></code> and every
+other management command stop with <code class="docutils literal notranslate"><span class="pre">mailer.E001</span></code>. That covers the
+self-service links for members (registration, waiting list, mail
+confirmation, …), the <code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header of every mail, which leads to
+the unsubscribe page (<code class="docutils literal notranslate"><span class="pre">/abmelden</span></code>, where the recipient asks for a link by
+address), the group page in an invitation, and the links for youth leaders to
+a new registration, an excursion or the material management, which open those
+pages in the new frontend. Links sent earlier keep working on the main domain:
+the frontend forwards the old self-service and website addresses
+(<code class="docutils literal notranslate"><span class="pre">/de/members/echo?key=…</span></code>, <code class="docutils literal notranslate"><span class="pre">/de/newsletter/unsubscribe</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/de/gruppen/&lt;name&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code> and the like) and those of the
+old administration (<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code>, <code class="docutils literal notranslate"><span class="pre">/admin</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) to the matching page, keeping the key. The administration’s hostname
+keeps serving the old pages under their old addresses.</p>
 <p>The frontend signs in with Authorization Code + PKCE, through an OAuth2
 application whose redirect URI is <code class="docutils literal notranslate"><span class="pre">https://&lt;main</span> <span class="pre">domain&gt;/callback</span></code>. The
 <code class="docutils literal notranslate"><span class="pre">master</span></code> container registers it on every start from
@@ -692,7 +700,7 @@ run without it (see above).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>: if the pilot set it to the pilot’s hostname
 (<code class="docutils literal notranslate"><span class="pre">'https://neu.jdav-town.de'</span></code>) or to <code class="docutils literal notranslate"><span class="pre">''</span></code>, remove it or set it to the
 main domain. Otherwise the mails link to the old administration’s
-hostname, or to the old pages.</p></li>
+hostname, or (<code class="docutils literal notranslate"><span class="pre">''</span></code>) Kompass does not start (<code class="docutils literal notranslate"><span class="pre">mailer.E001</span></code>).</p></li>
 </ul>
 </li>
 <li><p><strong>The frontend’s redirect URI</strong> is now the main domain’s. Set it in
@@ -743,7 +751,8 @@ registered, and open an old bookmark of the administration.</p>
 </ol>
 <p>To go back, point the main domain at <code class="docutils literal notranslate"><span class="pre">3001</span></code> and the pilot’s hostname at
 <code class="docutils literal notranslate"><span class="pre">3000</span></code> (or swap the ports in <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> back), and restore the
-previous <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> and <code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>.</p>
+previous <code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>. Set <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> to the
+hostname that serves the frontend then (it cannot be empty, see above).</p>
 </section>
 <section id="alternatively-a-new-hostname-for-the-administration">
 <h4>Alternatively: a new hostname for the administration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#alternatively-a-new-hostname-for-the-administration">¶</a></h4>
@@ -792,7 +801,8 @@ keep your own, swap the published ports of <code class="docutils literal notrans
 </ol>
 <p>To go back, point the main domain at <code class="docutils literal notranslate"><span class="pre">3001</span></code> and the administration’s hostname
 at <code class="docutils literal notranslate"><span class="pre">3000</span></code> (or swap the ports in <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> back), and set
-<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span> <span class="pre">=</span> <span class="pre">''</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> to the administration’s hostname, which then serves the
+frontend (it cannot be empty, see above).</p>
 </section>
 <section id="kubernetes">
 <h4>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kubernetes">¶</a></h4>

@@ -470,7 +470,7 @@ hostname of its own, e.g. ``admin.jdav-town.de``; give it one only as long as
 somebody still needs it.
 
 Django answers every request for another host than ``frontend_base_url``'s with
-``X-Robots-Tag: noindex`` (unless ``frontend_base_url`` is empty), so the old
+``X-Robots-Tag: noindex``, so the old
 start page on the administration's hostname is not indexed beside the
 frontend's public site. The administration's "View site" link leads to
 ``frontend_base_url``.
@@ -518,14 +518,22 @@ also turns on stricter CSRF ``Referer`` checking there — which can start
 refusing POSTs that used to be accepted. Only list hosts that cannot reach the
 container except through the TLS proxy.
 
-``frontend_base_url`` is where the links in outgoing mail point: the
-self-service links for members (registration, waiting list, mail confirmation,
-…), the links for youth leaders to a new registration and to an excursion, and
-the material management's. It defaults to the main domain. Set it to ``''``
-only for an installation whose main domain still serves the old Django site;
-its mails then link to the old pages, and the material management's to the
-start page, as the old site has none (``manage.py check`` warns about this as
-``equipment.W001``).
+Every link Kompass mails goes to the new frontend, at ``[django]
+frontend_base_url``, which defaults to the main domain. It must not be empty:
+with ``frontend_base_url = ''``, ``manage.py check``, ``migrate`` and every
+other management command stop with ``mailer.E001``. That covers the
+self-service links for members (registration, waiting list, mail
+confirmation, …), the ``List-Unsubscribe`` header of every mail, which leads to
+the unsubscribe page (``/abmelden``, where the recipient asks for a link by
+address), the group page in an invitation, and the links for youth leaders to
+a new registration, an excursion or the material management, which open those
+pages in the new frontend. Links sent earlier keep working on the main domain:
+the frontend forwards the old self-service and website addresses
+(``/de/members/echo?key=…``, ``/de/newsletter/unsubscribe``,
+``/de/gruppen/<name>``, ``/LBAlpin/Programm`` and the like) and those of the
+old administration (``/de/kompass/members/freizeit/<id>/change/``, ``/admin``,
+``/jet/``) to the matching page, keeping the key. The administration's hostname
+keeps serving the old pages under their old addresses.
 
 The frontend signs in with Authorization Code + PKCE, through an OAuth2
 application whose redirect URI is ``https://<main domain>/callback``. The
@@ -655,7 +663,7 @@ certificate is needed.
    * ``frontend_base_url``: if the pilot set it to the pilot's hostname
      (``'https://neu.jdav-town.de'``) or to ``''``, remove it or set it to the
      main domain. Otherwise the mails link to the old administration's
-     hostname, or to the old pages.
+     hostname, or (``''``) Kompass does not start (``mailer.E001``).
 
 3. **The frontend's redirect URI** is now the main domain's. Set it in
    ``.env`` instead of the pilot's:
@@ -708,7 +716,8 @@ certificate is needed.
 
 To go back, point the main domain at ``3001`` and the pilot's hostname at
 ``3000`` (or swap the ports in ``docker-compose.yaml`` back), and restore the
-previous ``frontend_base_url`` and ``FRONTEND_OAUTH_REDIRECT_URIS``.
+previous ``FRONTEND_OAUTH_REDIRECT_URIS``. Set ``frontend_base_url`` to the
+hostname that serves the frontend then (it cannot be empty, see above).
 
 Alternatively: a new hostname for the administration
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -764,7 +773,8 @@ hostname for the frontend for a while, gives the administration a new hostname:
 
 To go back, point the main domain at ``3001`` and the administration's hostname
 at ``3000`` (or swap the ports in ``docker-compose.yaml`` back), and set
-``frontend_base_url = ''``.
+``frontend_base_url`` to the administration's hostname, which then serves the
+frontend (it cannot be empty, see above).
 
 Kubernetes
 ^^^^^^^^^^
