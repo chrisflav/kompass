@@ -113,7 +113,11 @@ def create_default_permission_groups(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("auth", "0001_initial"),
+        # ``create_permissions`` below writes names longer than ``auth.0001``'s
+        # 50 characters. Without this, the order ``migrate`` plans in decided
+        # whether MySQL refused them (it did once the ``access`` app came
+        # first in label order).
+        ("auth", "0002_alter_permission_name_max_length"),
         ("contenttypes", "0001_initial"),
         ("material", "0001_initial_squashed_0002_auto_20171011_2045"),
         ("finance", "0003_alter_bill_options_and_more"),
