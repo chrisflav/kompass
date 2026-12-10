@@ -159,6 +159,20 @@ class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
         # Untouched fields are preserved.
         self.assertEqual(termin.group, "ASG")
 
+    def test_update_validates_untouched_fields(self):
+        """The whole Termin is validated, not just the fields the PATCH sends."""
+        termin = make_termin()
+        Termin.objects.filter(pk=termin.pk).update(group="XYZ")
+        r = self.client.patch(
+            "{}/termine/{}".format(BASE, termin.pk),
+            data={"title": "Geaendert"},
+            content_type="application/json",
+            **self.auth(self.editor_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        termin.refresh_from_db()
+        self.assertEqual(termin.title, "Zugspitze")
+
     # --- delete -----------------------------------------------------------
 
     def test_delete_forbidden_without_permission(self):
