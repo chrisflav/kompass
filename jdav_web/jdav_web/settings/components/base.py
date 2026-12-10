@@ -39,11 +39,11 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
 HOST = get_var("django", "host", default="localhost:8000")
 PROTOCOL = get_var("django", "protocol", default="https")
 BASE_URL = get_var("django", "base_url", default=HOST)
-# Where the SPA is served, e.g. "https://kompass.example.org": the links in
-# outgoing mail point at the SPA's own routes there. The SPA serves the main
-# domain by default, so that is the default too; in debug mode, the frontend's
-# dev server (`npm run dev` in frontend/). An explicit empty value keeps the
-# links of the pre-SPA Django views.
+# Where the frontend is served, e.g. "https://kompass.example.org". Every link
+# in outgoing mail goes there (see `mailer.mailutils.frontend_url`). The SPA
+# serves the main domain by default, so that is the default too; in debug mode,
+# the frontend's dev server (`npm run dev` in frontend/). It must not be empty:
+# the system check `mailer.E001` refuses an explicit empty value.
 FRONTEND_BASE_URL = get_var(
     "django",
     "frontend_base_url",

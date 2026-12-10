@@ -7,6 +7,3 @@ class EquipmentConfig(AppConfig):
 
     name = "equipment"
     verbose_name = _("material management")
-
-    def ready(self):
-        from . import checks  # noqa: F401

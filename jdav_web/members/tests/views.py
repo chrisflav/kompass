@@ -177,16 +177,3 @@ class InvitationMailLinksTestCase(TestCase):
             self.assertIn(
                 "https://kompass.example.org/{}?key={}".format(path, invitation.key), body
             )
-
-    @override_settings(FRONTEND_BASE_URL="")
-    def test_legacy_confirm_link_confirms(self):
-        invitation, body = self.invite()
-        path = reverse("members:confirm_invitation").removeprefix("/de")
-        self.assertIn("{}?key={}".format(path, invitation.key), body)
-        # The mailed path has no language prefix; the locale redirect keeps the key.
-        response = self.client.get(path, {"key": invitation.key}, follow=True)
-        self.assertContains(response, _("Confirm trial group meeting invitation"))
-        response = self.client.post(response.redirect_chain[-1][0], {"key": invitation.key})
-        self.assertContains(response, _("Invitation confirmed"))
-        invitation.refresh_from_db()
-        self.assertTrue(invitation.is_confirmed())
