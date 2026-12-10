@@ -39,6 +39,8 @@ def prune_audit_log():
     if settings.AUDIT_RETENTION_DAYS:
         cutoff = now - datetime.timedelta(days=settings.AUDIT_RETENTION_DAYS)
         deleted += _delete(
-            AuditEntry.objects.filter(timestamp__lt=cutoff).exclude(kind=AuditEntry.WRITE, client=IMPORTED)
+            AuditEntry.objects.filter(timestamp__lt=cutoff).exclude(
+                kind=AuditEntry.WRITE, client=IMPORTED
+            )
         )
     return deleted
