@@ -6,6 +6,7 @@ The endpoint calls it, and :func:`message_permissions` asks it through
 """
 
 from contrib.api.flags import allowed
+from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
@@ -18,6 +19,7 @@ class MessagePermissions(ObjectPermissions):
     which needs a sender with an internal e-mail address."""
 
     send: bool = False
+    view_history: bool = False
 
 
 def guard_create_message(request):
@@ -53,6 +55,7 @@ def guard_send_message(request, message):
 
 def message_permissions(request, message):
     return {
+        "view_history": history_flag(request, "mailer.message", message),
         "change": allowed(guard_change_message, request, message),
         "delete": allowed(guard_delete_message, request, message),
         "send": allowed(guard_send_message, request, message),

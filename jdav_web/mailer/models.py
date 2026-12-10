@@ -2,6 +2,7 @@ import logging
 import os
 import secrets
 
+import audit
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django import forms
@@ -315,6 +316,7 @@ class Message(CommonModel):
             success = NOT_SENT
         finally:
             self.save()
+        audit.event("message.sent", obj=self, result=success, recipients=len(emails))
         return success
 
     def add_members(self, queryset):
@@ -403,8 +405,9 @@ class MailDeliveryState(models.Model):
         """Note a bounce and suspend the address once it is clearly gone."""
         if permanent:
             self.hard_bounces += 1
-            if self.hard_bounces >= settings.MAIL_HARD_BOUNCE_LIMIT:
+            if self.hard_bounces >= settings.MAIL_HARD_BOUNCE_LIMIT and not self.suspended:
                 self.suspended = True
+                audit.event("delivery.suspended", obj=self, reason="bounces")
         else:
             self.soft_bounces += 1
         self.last_bounce_at = timezone.now()

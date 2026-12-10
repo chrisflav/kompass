@@ -1,5 +1,5 @@
 {% extends "members/base.html" %}
-{% load i18n %}
+{% load i18n common %}
 
 {% block title %}
 {% if is_reset_mode %}{% trans "Password reset successful" %}{% else %}{% trans "Registration successful" %}{% endif %}
@@ -15,6 +15,6 @@
 {% else %}
 {% blocktrans %}You successfully set your login data. You can now proceed to{% endblocktrans%}
 {% endif %}
-<a href="/kompass">login</a>.</p>
+<a href="{% kompass_url %}">login</a>.</p>
 
 {% endblock %}

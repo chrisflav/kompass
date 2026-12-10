@@ -1,3 +1,4 @@
+import audit
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.conf import settings
@@ -140,6 +141,7 @@ class InvitationToGroup(CommonModel):
         self.rejected = True
         self.confirmed_at = None
         self.save()
+        audit.event("invitation.rejected", obj=self)
         # send notifications
         if self.created_by:
             self.send_reject_notification_to(self.created_by)
@@ -166,6 +168,7 @@ class InvitationToGroup(CommonModel):
             self.refresh_from_db(fields=["rejected", "confirmed_at"])
             return False
         self.confirmed_at = now
+        audit.event("invitation.accepted", obj=self)
         # confirm the confirmation
         self.send_confirm_confirmation()
         # send notifications

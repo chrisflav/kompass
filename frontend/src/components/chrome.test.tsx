@@ -382,6 +382,10 @@ describe("SiteHeader — public variant", () => {
     await user.click(await screen.findByRole("button", { name: /Gruppen/ }));
 
     expect(screen.getByRole("link", { name: "Alle Gruppen" })).toHaveAttribute("href", "/gruppen");
+    expect(screen.getByRole("link", { name: "Stundenplan" })).toHaveAttribute(
+      "href",
+      "/gruppen/stundenplan",
+    );
     expect(screen.getByRole("link", { name: "Klettergruppe" })).toHaveAttribute(
       "href",
       "/gruppe/Klettergruppe",
@@ -467,6 +471,24 @@ describe("SiteHeader — Verwaltung", () => {
     for (const label of ACCOUNT_ENTRIES) {
       expect(dropdown.getByRole("link", { name: label })).toBeInTheDocument();
     }
+  });
+
+  it("hides Protokoll without the view_audit capability", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "feedback.view_feedback"] });
+    const dropdown = await verwaltungLinks();
+    expect(dropdown.queryByRole("link", { name: "Protokoll" })).not.toBeInTheDocument();
+  });
+
+  it("links Protokoll with the view_audit capability", async () => {
+    useMe({
+      permissions: ["equipment.manage_lending"],
+      capabilities: { ...DEFAULT_ME.capabilities, view_audit: true },
+    });
+    const dropdown = await verwaltungLinks();
+    expect(dropdown.getByRole("link", { name: "Protokoll" })).toHaveAttribute(
+      "href",
+      "/kompass/protokoll",
+    );
   });
 });
 

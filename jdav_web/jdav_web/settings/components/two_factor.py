@@ -13,16 +13,19 @@
 # check logindata.W001 names the origins that do not fit.
 WEBAUTHN_RP_ID = get_var("two_factor", "webauthn_rp_id", default=HOST.split(":")[0])
 WEBAUTHN_RP_NAME = get_var("two_factor", "webauthn_rp_name", default="Kompass")
+# By default the frontend is served on Django's host, which is then listed once.
 WEBAUTHN_ORIGINS = list(
     get_var(
         "two_factor",
         "webauthn_origins",
-        default=[
-            origin.rstrip("/")
-            for origin in ["{}://{}".format(PROTOCOL, HOST), FRONTEND_BASE_URL]
-            + CSRF_TRUSTED_ORIGINS
-            if origin
-        ],
+        default=list(
+            dict.fromkeys(
+                origin.rstrip("/")
+                for origin in ["{}://{}".format(PROTOCOL, HOST), FRONTEND_BASE_URL]
+                + CSRF_TRUSTED_ORIGINS
+                if origin
+            )
+        ),
     )
 )
 

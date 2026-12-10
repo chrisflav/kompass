@@ -25,6 +25,7 @@ import hashlib
 import logging
 
 from asgiref.sync import sync_to_async
+from audit import context as audit_context
 from django.conf import settings
 from django.db import close_old_connections
 
@@ -83,7 +84,9 @@ def _with_connection(work):
     """
     close_old_connections()
     try:
-        return work()
+        # One audit scope per message (or recipient check), written when it is done.
+        with audit_context.scope(actor="command:run_lmtp"):
+            return work()
     finally:
         close_old_connections()
 

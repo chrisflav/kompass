@@ -19,6 +19,8 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import models
+from django.template import Context
+from django.template import Template
 from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import translation
@@ -397,3 +399,18 @@ class EnsureSuperuserTestCase(TestCase):
         self.assertFalse(Member.objects.exists())
         self.run_it()
         self.assertEqual(Member.objects.get(user__username="kompass").lastname, "(Administration)")
+
+
+class KompassUrlTagTestCase(TestCase):
+    """The public pages' link to the administration, through ``{% kompass_url %}``."""
+
+    def render(self):
+        return Template("{% load common %}{% kompass_url %}").render(Context())
+
+    def test_points_at_the_frontend(self):
+        with self.settings(FRONTEND_BASE_URL="https://jdav-town.de/"):
+            self.assertEqual(self.render(), "https://jdav-town.de/kompass")
+
+    def test_stays_on_this_host_without_a_frontend(self):
+        with self.settings(FRONTEND_BASE_URL=""):
+            self.assertEqual(self.render(), "/kompass")

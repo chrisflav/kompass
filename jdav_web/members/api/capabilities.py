@@ -6,6 +6,7 @@ Each capability is answered by the guard of the endpoint it stands for (see
 ``view_klettertreff`` whether ``GET /members/klettertreff`` does.
 """
 
+from audit.permissions import guard_view_audit
 from contrib.api.flags import allowed
 from finance.api.guards import guard_create_statement
 from finance.api.guards import guard_view_transactions
@@ -36,6 +37,7 @@ class Capabilities(Schema):
     view_activity_categories: bool = False
     view_training_categories: bool = False
     view_transactions: bool = False
+    view_audit: bool = False
 
 
 CAPABILITIES = {
@@ -53,6 +55,7 @@ CAPABILITIES = {
     "view_activity_categories": guards.guard_view_activity_categories,
     "view_training_categories": guards.guard_view_training_categories,
     "view_transactions": guard_view_transactions,
+    "view_audit": guard_view_audit,
 }
 
 

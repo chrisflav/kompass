@@ -1,6 +1,6 @@
 {% extends "general/base.html" %}
 {% load i18n %}
-{% load static %}
+{% load static common %}
 
 {% block title %}
 Ludwigsburg Alpin Terminverwaltung
@@ -9,5 +9,5 @@ Ludwigsburg Alpin Terminverwaltung
 {% block navbar %}
 <li><a href="/">Jugendgruppen</a></li>
 <li class="current"><a href="{% url "ludwigsburgalpin:index" %}">Ludwigsburg Alpin</a></li>
-<li><a href="/kompass">Kompass</a></li>
+<li><a href="{% kompass_url %}">Kompass</a></li>
 {% endblock %}
