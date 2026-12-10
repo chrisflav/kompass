@@ -16,7 +16,12 @@ Permission model redesign (proposal)
    approval mapping, stage locks, registrations, the escalation check, the
    parts of today's model the first draft missed (1.8), the finance ruleset API
    (2.9), two more alternatives (2.11) and a full codename reconciliation
-   (appendix A).
+   (appendix A). Third revision (2026-12-10), after a re-review of the
+   decided version: the categories and trainings are split so that the
+   default groups import without partial sets, the migration-time import only
+   reports, ``statements.move_excursion`` stays separate (D10), the finance
+   role assignments get a migration step (D5), and superusers without
+   ``is_staff`` keep having no Kompass access.
 
 Permissions in Kompass come from four places: Django model permissions (with
 two copies of the account permissions), a member-to-member access list, "leads
@@ -564,8 +569,10 @@ Cost
 Account
    ``auth.User``, for authentication only: password, second factor, OIDC
    subject, ``is_active``. It holds **no** permissions itself. ``is_superuser``
-   stays as break-glass (every capability, scope ``all``), set only by OIDC or
-   ``manage.py``.
+   stays as break-glass (every capability except ``kompass.use``, scope
+   ``all``), set by OIDC, ``manage.py`` or another superuser in the SPA (D14).
+   A superuser still needs the base role to use Kompass, as today a superuser
+   still needs ``is_staff`` (2.10).
 
 Capability
    A verb on an area, defined **in code** in one registry
@@ -618,11 +625,20 @@ Role
    and a ``key`` for the finance rules (D5).
 
 Role assignment
-   ``(role, subject, valid_from, valid_to, source)``, where ``subject`` is an
-   **account** or a **member group** (everyone in the Jugendgruppe gets the role).
-   ``source`` is ``manual``, ``oidc`` or ``migration``. The dates make rights expire
-   and give the finance rules the history they need ("who was treasurer
-   on 2026-03-01").
+   ``(role, subject, valid_from, valid_to, source, comment)``, where
+   ``subject`` is an **account**, a **member** or a **member group** (everyone
+   in the Jugendgruppe gets the role). ``source`` is ``manual``, ``oidc`` or
+   ``migration``. The dates make rights expire and give the finance rules the
+   history they need ("who was treasurer on 2026-03-01").
+
+   The subject has to be able to be a **member**, not only an account, because
+   the finance role assignments that D5 merges in (3.1, step 9) name members,
+   and past treasurers often have no account (any more). A member assignment
+   grants its capabilities through the member's account if there is one and
+   to nobody otherwise, and it always counts for the ruleset's
+   ``role_holders`` (2.9), which routes by member. Ending an assignment sets
+   ``valid_to`` instead of deleting the row, so the history stays. Phase 1
+   builds the models this way from the start.
 
 Relation
    Facts the scopes are computed from: ``Group.leiters``,
@@ -742,7 +758,9 @@ dropped without replacement (2.4).
    * - ``kompass.use``
      - —
      - ``is_staff`` (API gate, ``rules.is_staff``, ``STAFF_MEDIA`` and the
-       redirect in ``media_owned``). See D2 and 2.10.
+       redirect in ``media_owned``). See D2 and 2.10. Not implied by
+       ``is_superuser``: the API refuses a superuser without ``is_staff``
+       today (``has_kompass_access``, ``contrib/api/auth.py:56-58``).
 
 **Members**
 
@@ -840,15 +858,34 @@ dropped without replacement (2.4).
      - all, self
      - ``view_global_membertraining``; ``is_oneself`` (``view_obj_membertraining``
        on the member, ``guards.py``, ``training_forms`` media)
-   * - ``trainings.edit`` (create, edit, delete)
+   * - ``trainings.edit`` (create, edit)
      - all, self
-     - ``{add,change,delete}_global_membertraining``; ``is_oneself``
+     - ``{add,change}_global_membertraining``; ``is_oneself``
+       (``guard_create_training``, ``change_obj_membertraining``,
+       ``guards.py:188``, ``inlines_member.py:474,489``, ``router.py:652-705``)
+   * - ``trainings.delete``
+     - all, self
+     - ``delete_global_membertraining``; ``is_oneself``
+       (``delete_obj_membertraining``, ``guards.py:192``). Separate from
+       ``edit`` because the default group "Trainings" holds add and change
+       but not delete (3.1, step 6; D7).
    * - ``trainings.record_success``
      - —
      - ``manage_success_trainings``
-   * - ``catalogue.manage`` (training and activity categories)
+   * - ``training_categories.view`` / ``training_categories.manage``
      - —
-     - ``{add,change,delete,view}_{trainingcategory,activitycategory}``
+     - ``view_trainingcategory`` (``guard_view_training_categories``, the
+       pickers) / ``{add,change,delete}_trainingcategory``
+       (``router.py:1279-1309``)
+   * - ``activity_categories.view`` / ``activity_categories.manage``
+     - —
+     - ``view_activitycategory`` (``guard_view_activity_categories``) /
+       ``{add,change,delete}_activitycategory`` (``router.py:1235-1265``).
+       Split from the training categories because the default group
+       "Trainings" holds every training-category codename and no
+       activity-category one (3.1, step 6; D7). ``view`` stays a capability
+       of its own: today the pickers are only for holders of the view
+       codename, which the group "Standard" doesn't have.
    * - ``klettertreff.view`` / ``klettertreff.manage``
      - —
      - ``view_klettertreff`` / ``{add,change,delete}_klettertreff``
@@ -937,11 +974,14 @@ dropped without replacement (2.4).
      - led_excursions
      - ``change_obj_statementonexcursionproxy`` = ``is_leader &
        statement_not_submitted`` on the excursion being left
-       (``finance/api/router.py:200``). Always granted together with
-       ``statements.edit@led_excursions`` in the migration; it is a separate
-       row only because it is asked of the *old* excursion, not the statement.
-       Could be folded into ``statements.edit`` with an adapter that answers
-       for the old excursion (D10).
+       (``finance/api/router.py:200``, ``_guard_excursion_release``). Only
+       scope ``led_excursions``: there is no global grant today, and the guard
+       deliberately refuses office users with ``change_global_statement`` (who
+       would take the statement out of the excursion's finance overview and
+       LJP export). It stays a capability of its own, granted only in the base
+       role (3.1, step 5), and is **not** folded into ``statements.edit``:
+       folded in, ``statements.edit@all`` (the "Finance" group) would gain the
+       move, which is not one of the intended differences X1–X5 (D10).
    * - ``statements.delete``
      - all, own, led_excursions
      - ``delete_global_statement``, ``delete_global_billon*proxy``; same
@@ -987,8 +1027,9 @@ dropped without replacement (2.4).
        statement must be submitted and unconfirmed, which is exactly today's
        ``*_transaction`` + ``change_obj_statement`` on a submitted statement
        (#486). ``statements.process`` alone does not open it, as today. The
-       three codenames merge under the lossy-merge rule (3.1, step 6); D7
-       covers splitting them if the report shows partial grants.
+       three codenames merge under the lossy-merge rule (3.1, step 6); the
+       default group "Finance" holds all three. D7 covers splitting them if the
+       report shows partial grants elsewhere.
    * - ``ledgers.manage``
      - —
      - ``{add,change,delete,view}_ledger`` (``finance/api/ledgers.py``)
@@ -998,7 +1039,12 @@ dropped without replacement (2.4).
    * - ``finance_roles.manage``
      - —
      - ``{add,change,delete,view}_roleassignment`` (``finance/api/rulesets.py:121,128``).
-       Becomes ``roles.manage`` if D5 merges finance roles into roles.
+       With D5 the finance roles become access roles with a ``key`` (3.1,
+       step 9). This capability stays, and lets its holder assign members to
+       those roles and end their assignments, as today. Creating roles or
+       changing their grants needs ``roles.manage``. A keyed role that also
+       grants capabilities is assigned through the escalation check (2.7) like
+       any other.
 
 **Mail**
 
@@ -1072,7 +1118,12 @@ dropped without replacement (2.4).
        ``members.*_permissiongroup`` (the ACL editors become role editors)
    * - ``audit.view``
      - —
-     - new (#661)
+     - ``audit.view_auditentry`` (``AUDIT_PERMISSION``,
+       ``audit/permissions.py``, #488–#490): the whole trail (*Protokoll*) and
+       every object's history (*Verlauf*). No default group holds it. An
+       object's history is also open to whoever may change the object
+       (``history_guards``); that half maps to the object's edit capability
+       and needs no codename.
 
 **Checks outside the endpoints** (1.8). They call the same ``Grants``:
 
@@ -1218,15 +1269,14 @@ leader and excursion edits, which today need no more than the edit right, so
 they are listed as intended difference X4 (3.2) and only switched on in
 phase 5.
 
-**Audit (#661, PRs #488–#490).** Once the audit trail is merged, the
-``access`` models are captured like any other model, and three domain events
-make the log readable: ``access.role_changed`` (the grant diff: capability,
-scope before → after), ``access.assigned`` / ``access.unassigned`` (subject,
-role, source, validity). The import (3.1) records one ``access.migrated``
-event per role with its origin (the ``auth.Group``, the per-user set, or the
-ACL row). Nothing in phases 0–4 depends on the audit: until it is merged, the
-same events are written to the plain log (logger ``kompass.access``, one
-JSON line each). A read-only ``GET /api/access/holders?capability=…``
+**Audit (#661, PRs #488–#490, merged).** The ``access`` models are captured
+by the audit trail like any other model, and three domain events make the log
+readable: ``access.role_changed`` (the grant diff: capability, scope before →
+after), ``access.assigned`` / ``access.unassigned`` (subject, role, source,
+validity). The import (3.1) records one ``access.migrated`` event per role
+with its origin (the ``auth.Group``, the per-user set, the ACL row or the
+finance role assignment). Reading the trail is ``audit.view`` (2.3), which
+replaces ``audit.view_auditentry``. A read-only ``GET /api/access/holders?capability=…``
 answers "who may do X, and through which role". Today that needs a manual join
 over five tables. It also feeds the finance ruleset (2.9).
 
@@ -1324,6 +1374,15 @@ route by, with one set of validity dates.
   This is intended difference X5 and becomes active in phase 5. ``is_staff``
   itself is kept in sync with the base role (for ``authenticate()`` and the
   remaining admin until E1) and stops being read for authorization in phase 3.
+* **Superusers without Kompass access.** Today the API refuses every token of
+  an account without ``is_staff``, superuser or not (``has_kompass_access`` =
+  ``is_active and is_staff``, ``contrib/api/auth.py:56-58``). The target keeps
+  that: the superuser short-cut in ``Grants`` answers every capability
+  *except* ``kompass.use``, which a superuser, like everyone, only has through
+  the base role. The import assigns the base role to ``is_staff`` accounts
+  only (3.1, step 5), so a superuser without ``is_staff`` stays locked out of
+  the API. This is parity, not an intended difference, and the parity fixture
+  has the case (3.2).
 * **Superusers.** ``is_superuser`` stays the break-glass flag. Today the SPA
   lets a superuser set it on others (``admin_router.py:226``). The proposal
   keeps that, superuser-only, and adds an audit event; the first draft said
@@ -1485,12 +1544,24 @@ The import is a function, ``access.importer.import_legacy()``, run in two
 ways:
 
 * once by a ``RunPython`` migration in the new ``access`` app (phase 2), so
-  every database has roles after ``migrate``;
+  every database has roles after ``migrate``. This run is **lenient**: it
+  imports what maps losslessly, **skips** partial sets (step 6) and writes
+  them to the report (logger ``kompass.access``, and as an ``access.migrated``
+  audit event per skipped set). It never fails ``migrate``: nothing reads the
+  new tables before phase 3, and a migration that fails on data would block
+  every deployment of that release, including fresh databases;
 * again, as often as needed, by the management command ``manage.py
   access_import`` (``--dry-run`` prints the report only). A Django migration
   that has been applied is not run again, so re-running "the migration"
   is not an option; the command is the re-runnable path, for the parity runs
-  and for the switch in phase 3 (3.4).
+  and for the switch in phase 3 (3.4). The command is **strict**: it refuses
+  partial sets (step 6) and imports nothing while any remain.
+
+The import that counts is the one by the command at the switch (phase 3),
+which replaces everything with ``source=migration`` anyway. The
+migration-time run is in effect a dry run with a report, which gives every
+installation roles to look at in the SPA (phase 4) and the operator the list
+of what to resolve before the switch.
 
 Each run reads the old tables and replaces every assignment and role with
 ``source=migration`` (identified by the origin it records: ``auth.Group`` id,
@@ -1533,9 +1604,10 @@ at any time.
    right is currently dormant: it's assigned anyway and becomes active when an
    account is linked, which is today's behaviour too.
 5. **A base role "Kompass"** with ``kompass.use``, ``members.{list,view,edit}@self``,
-   ``members.delete@self`` (until D9), ``trainings.{view,edit}@self``,
+   ``members.delete@self`` (until D9), ``trainings.{view,edit,delete}@self``,
    ``statements.{view,edit,delete}@own+led_excursions``,
-   ``statements.move_excursion@led_excursions``,
+   ``statements.move_excursion@led_excursions`` (the only grant of it: no
+   codename maps to it, D10),
    ``excursions.{view,edit,delete}@led_excursions``,
    ``waitinglist.view@led_groups``, ``groups.list@led_groups``,
    ``registrations.list@led_groups`` and ``messages.{view,edit,delete}@own``.
@@ -1551,12 +1623,54 @@ at any time.
    capabilities (2.1). Whether leaders should also *open* them is PQ1, a role
    edit after the switch, and no longer blocks phase 2.
 6. **Lossy merges.** Where several old codenames become one capability
-   (``website.manage``, ``catalogue.manage``, ``mail.delivery.manage``,
-   ``accounts.manage``, ``transactions.edit``, …), a role gets the capability
-   only if it held **every** codename that has an effect. Partial sets are
-   **refused**: the import stops and lists them. Phase 0 runs the report
-   first, so the operator resolves them beforehand (split the capability, or
-   change the group). That way nobody silently gains or loses access.
+   (``website.manage``, ``training_categories.manage``,
+   ``activity_categories.manage``, ``mail.delivery.manage``,
+   ``accounts.manage``, ``transactions.edit``, ``trainings.edit``, …), a role
+   gets the capability only if it held **every** codename that has an effect
+   in the API (codenames only read by the admin's rules or menu, such as
+   ``add_global_memberwaitinglist`` or ``change_global_billon*proxy``, don't
+   count). Partial sets are **skipped and reported** by the migration and
+   **refused** by ``manage.py access_import`` (see above). Phase 0 runs the
+   report first, so the operator resolves them before the switch (split the
+   capability, or change the group). That way nobody silently gains or loses
+   access.
+
+   The six default groups (``members/migrations/0010``, ``0043``, ``0045``,
+   which only ever add) contain no partial set, so a fresh database imports
+   cleanly. That is why ``trainings.delete`` and the two category areas are
+   separate capabilities (D7):
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 18 82
+
+      * - Group
+        - Capabilities after the import (codenames that are dropped, 2.4, are
+          only reported)
+      * - Standard
+        - ``excursions.create``, ``messages.create``, ``statements.create``
+      * - Finance
+        - ``ledgers.manage``, ``statements.{list,view}@all``,
+          ``statements.edit@all``, ``statements.edit_submitted``,
+          ``statements.process``, ``statements.manage_paid``,
+          ``transactions.view``, ``transactions.edit`` (all three codenames),
+          ``excursions.{list,view}@all``
+      * - Waitinglist
+        - ``waitinglist.{list,view}@all``, ``waitinglist.manage``
+          (``change`` and ``delete``; ``add`` has no API effect)
+      * - Trainings
+        - ``members.{list,view,edit}@all``, ``trainings.{list,view}@all``,
+          ``trainings.edit@all`` (add and change; no ``trainings.delete``,
+          as today), ``training_categories.{view,manage}`` (all four
+          codenames; no activity-category capability, as today)
+      * - Registrations
+        - ``registrations.{list,view,manage,delete}@all``
+      * - Material
+        - ``members.list@all`` (the ``material.*`` codenames are admin-only
+          and dropped)
+
+   The parity test (3.2) asserts this table: the migration's report is empty
+   for a database that has only the default groups.
 7. **Combined codenames.** ``change_global_statement`` becomes
    ``statements.edit@all`` **and** ``statements.edit_submitted``;
    ``process_statementsubmitted`` becomes ``statements.process``; the ACL
@@ -1564,6 +1678,22 @@ at any time.
    to several grants, never the other way round.
 8. **Ignored codenames** (2.4) that are granted somewhere are listed in the
    report, not migrated.
+9. **Finance role assignments** (D5). Each distinct ``RoleAssignment.role``
+   (``finance/store.py:320``, e.g. ``kassenwart``) becomes an access role with
+   that ``key`` and **no grants**, because a finance role grants nothing
+   today. Each ``RoleAssignment`` row becomes one role assignment with the
+   **member** as subject (2.1), its ``valid_from``, ``valid_to`` and
+   ``comment``, ``source=migration`` and the row id as origin. Every row is
+   carried over, including ended ones and those of members without an
+   account (past treasurers): the ruleset's ``role_holders`` reads the history
+   by member and date (2.9), and an approval of an old statement must still
+   find who was treasurer then. Nothing is merged or deduplicated, so
+   ``roles_at(day)`` on the old table and ``role_holders`` on the new one
+   answer the same for every day, which the parity test checks for every
+   boundary date in the data. Whether the "Kassenwart*in" role should also
+   grant ``statements.process`` is a role edit after the switch, not part of
+   the import. ``finance.RoleAssignment`` is read-only from phase 3 (its API
+   writes go to the access tables) and deleted in phase 6.
 
 3.2 Parity proof
 ================
@@ -1577,6 +1707,8 @@ filters, ``may_view_file`` and ``_authorize_view_members``, kept as
 **Test (CI).** ``access/tests/parity.py`` builds a fixture with these accounts:
 
 * superuser, no member, plain member, inactive account, OIDC staff account;
+* a superuser **without** ``is_staff``: refused by the API (no
+  ``kompass.use``) before and after, as today (2.10);
 * the six default groups (``Standard``, ``Finance``, ``Waitinglist``,
   ``Trainings``, ``Registrations``, ``Material``) and the benchmark office
   account;
@@ -1594,7 +1726,17 @@ filters, ``may_view_file`` and ``_authorize_view_members``, kept as
 * list-only accounts: ``list_global_member`` only, ``list_global_statement``
   only (bills listed, proofs hidden);
 * a note-list editor (plain ``change_membernotelist``), an account manager
-  with ``change_logindatum`` but no member rights.
+  with ``change_logindatum`` but no member rights;
+* an account in "Finance" and the excursion's ``jugendleiter`` each trying to
+  move a draft statement off its excursion: refused for the first, allowed
+  for the second (``move_excursion``, D10);
+* finance role assignments: a current and an ended ``kassenwart``, one of a
+  member without an account. ``role_holders`` must equal ``roles_at`` on each
+  boundary date (3.1, step 9).
+
+The fixture's default groups are created by the real migrations, and the
+test asserts that the migration-time import reports **no** partial set for
+them (3.1, step 6).
 
 The objects are: members inside and outside the led groups and the ACL groups,
 an unconfirmed registration, waiters with and without an invitation to a led
@@ -1647,7 +1789,9 @@ role edit or a guard change in its own PR, with its own entry in the changelog.
 read-only against the live database (all accounts × a sample of each model,
 and every list in full) and prints the differing triples, grouped by
 intended difference. Christian runs it on Heidelberg and Ludwigsburg before
-the switch. Zero differences outside X1–X3 is the gate for phase 3.
+the switch. Zero differences outside X1–X3, and an empty ``manage.py
+access_import --dry-run`` report (no partial sets left), is the gate for
+phase 3.
 
 3.3 Product questions
 =====================
@@ -1719,16 +1863,21 @@ PQ4, four-eyes on one's own statement
      - none
      - Independent of E1. Run on Heidelberg/Ludwigsburg, then answer D4, D7.
    * - 1
-     - ``access`` app: models (``Role``, ``Grant``, ``RoleAssignment``),
-       capability registry, adapters, ``Grants`` evaluator, ``access/legacy.py``.
+     - ``access`` app: models (``Role`` with ``key``, ``Grant``,
+       ``RoleAssignment`` whose subject is an account, a **member** or a
+       member group, with validity dates and comment, 2.1), capability
+       registry, adapters, ``Grants`` evaluator, ``access/legacy.py``.
        Not wired anywhere. Unit tests.
      - low
      - Independent of E1.
    * - 2
-     - Import (3.1: migration + ``access_import`` command), parity test and
-       ``access_parity`` (3.2). Still not wired.
+     - Import (3.1: migration + ``access_import`` command, including the
+       finance role assignments, step 9), parity test and ``access_parity``
+       (3.2). Still not wired.
      - medium (data)
-     - Needs 0 run and the lossy merges resolved (D4, D7). Independent of E1.
+     - Needs 0. The migration only reports partial sets and never fails
+       ``migrate``, so it does not wait for them to be resolved; the default
+       groups have none (3.1, step 6). Independent of E1.
    * - 3
      - Switch the API: guards call ``check``, lists call ``q``, flags,
        ``/me`` ``capabilities``, media and documents read ``Grants``; ``/me``
@@ -1737,9 +1886,11 @@ PQ4, four-eyes on one's own statement
        evaluates both and answers with legacy. Every mismatch is written to
        the plain log (logger ``kompass.access.shadow``, WARNING, one JSON line:
        user, capability, object type and id, old, new, endpoint, deduplicated
-       per user/check/object per day), and *additionally* as an audit event if
-       #488–#490 are merged by then. Run ``shadow`` for one release, then
-       ``roles``.
+       per user/check/object per day), and *additionally* as an audit event
+       (the audit trail, #488–#490, is merged). Run ``shadow`` for one release,
+       then ``roles``. The switch runs ``manage.py access_import``, which
+       refuses while partial sets remain (3.1). From here the finance role API
+       writes to the access tables (3.1, step 9).
      - **high**, mitigated by shadow mode and the production parity run
      - **After E1**. While the admin still edits groups and ACLs, the new
        tables would go stale. Alternatively, before E1: the admin's and the
@@ -1756,12 +1907,12 @@ PQ4, four-eyes on one's own statement
        (2.7, X4), base-role assignment instead of ``is_staff`` (2.10, X5),
        holders endpoint, ruleset interface version 2 (2.9).
      - medium
-     - After 3. Audit *events* need #488–#490; without them the same events go
-       to the ``kompass.access`` log (2.7).
+     - After 3. The audit events (2.7) go to the audit trail (#488–#490,
+       merged).
    * - 6
      - Removal: ``rules`` dependency, ``rules_permissions``, ``*/rules.py``,
-       ``PermissionMember``/``PermissionGroup``, ``logindata`` and finance
-       proxies, ``Meta.permissions``, ``default_permissions = ()``,
+       ``PermissionMember``/``PermissionGroup``, ``finance.RoleAssignment``,
+       ``logindata`` and finance proxies, ``Meta.permissions``, ``default_permissions = ()``,
        ``access/legacy.py``, the raw ``permissions`` in ``/me``.
      - medium (mechanical, large)
      - After E1 and 3–5. The historic migrations ``members/0010``, ``0043``,
@@ -1788,12 +1939,34 @@ later and separately: PQ1–PQ3 as role edits, PQ4 and D9 as small PRs.
    access; D3 roles only; D4 on the phase-0 report; D5, D6 yes; D7 one
    capability each unless the report shows partial grants; D8 keep; D9
    carry over, then remove as the first role edit; D10 the separate
-   ``statements.edit_submitted``, ``move_excursion`` folded into ``edit``;
-   D11, D12, D13 yes; D14 keep. PQ1: view (not edit) on the led groups'
-   registrations and the group, ``members.view@led_groups`` decided
-   separately; PQ2 and PQ3 keep today's behaviour (no recommendation given);
-   PQ4: forbid approving one's own statement in the ruleset, edits decided
-   later.
+   ``statements.edit_submitted``; D11, D12, D13 yes; D14 keep. PQ1: view (not
+   edit) on the led groups' registrations and the group,
+   ``members.view@led_groups`` decided separately; PQ2 and PQ3 keep today's
+   behaviour (no recommendation given); PQ4: forbid approving one's own
+   statement in the ruleset, edits decided later.
+
+   **Changed after the decision (third revision), because the decided
+   version would have broken phases 1–2:**
+
+   * D10's second half, folding ``statements.move_excursion`` into
+     ``statements.edit``, is **dropped**. It was recommended "if the adapter
+     stays simple", and it doesn't: today the move is for the excursion's
+     youth leaders only, and ``_guard_excursion_release`` deliberately refuses
+     office users with ``change_global_statement``. Folded in, the "Finance"
+     group's ``statements.edit@all`` would gain the move, a parity break that
+     is not one of X1–X5. ``move_excursion`` stays a separate capability.
+   * D7 is applied, because the default group "Trainings" holds partial sets
+     on every installation: training categories without activity
+     categories, and add and change of trainings without delete.
+     ``catalogue.manage`` is split into ``training_categories`` and
+     ``activity_categories`` (each with ``view`` and ``manage``), and
+     ``trainings.delete`` is separate from ``trainings.edit`` (2.3, 3.1
+     step 6).
+   * The migration-time import only reports and skips partial sets instead of
+     failing ``migrate``; only ``manage.py access_import`` at the switch
+     refuses them (3.1).
+   * D5 gets its migration step (3.1, step 9), and role assignments can have
+     a member as subject (2.1).
 
 D1
    Roles with scopes (A) over per-object ACLs (B), Zanzibar-lite (C), built-in
@@ -1816,7 +1989,9 @@ D5
    role both grants ``statements.process`` and is what the ruleset routes
    approvals by? *Recommended: yes*. It removes the "role that grants nothing"
    split, and assignments already have validity dates. It goes together with
-   D13 (the ruleset interface).
+   D13 (the ruleset interface). The rows, with their dates and history and
+   including members without an account, move in 3.1 step 9; this needs
+   assignments to members (2.1, phase 1).
 D6
    Merge ``may_invite_as_user`` and ``may_set_auth_user`` into
    ``members.manage_logins``? *Recommended: yes*, if the report shows they're
@@ -1824,7 +1999,13 @@ D6
 D7
    Granularity of ``website.manage`` (one vs per CMS area),
    ``catalogue.manage``, ``mail.delivery.manage``, ``transactions.edit``.
-   *Recommended: one each, unless the report shows partial grants.*
+   *Recommended: one each, unless the report shows partial grants.* The
+   default group "Trainings" shows them on every installation, so
+   ``catalogue.manage`` is split per category
+   (``training_categories.{view,manage}``,
+   ``activity_categories.{view,manage}``) and ``trainings.delete`` is split
+   from ``trainings.edit``. The other three stay one each unless the phase-0
+   report shows partial grants on a production database.
 D8
    Keep the ``list`` vs ``view`` distinction for members ("einfache" vs
    "normale Anzeigeberechtigung")? *Recommended: keep*, the user manual relies
@@ -1842,9 +2023,12 @@ D10
    reaches submitted statements while ``own``/``led_excursions`` stop at the
    draft? *Recommended: the separate capability* (2.1): it says in the editor
    what it does, and keeps a ``process`` holder out of their own submitted
-   statement unless explicitly given ``edit_submitted``. Also: fold
-   ``statements.move_excursion`` into ``statements.edit``? *Recommended: yes,
-   if the adapter stays simple*.
+   statement unless explicitly given ``edit_submitted``.
+   ``statements.move_excursion`` stays a separate capability (scope
+   ``led_excursions``, base role only). Folding it into ``statements.edit``
+   was recommended "if the adapter stays simple" and is dropped: it would give
+   ``statements.edit@all`` holders the move, which ``_guard_excursion_release``
+   refuses them today (2.3).
 D11
    Treat edits that hand out rights as role assignments in the escalation
    check: member groups (``members.edit_groups``), group leaders
@@ -1926,11 +2110,14 @@ this table doesn't list.
    * - ``members.{view,add,change,delete}_global_membertraining``,
        ``list_global_membertraining``;
        ``{view,change,delete}_obj_membertraining``
-     - ``trainings.list`` / ``.view`` / ``.edit``
+     - ``trainings.list`` / ``.view`` / ``.edit`` (add, change) /
+       ``.delete``
    * - ``members.manage_success_trainings``
      - ``trainings.record_success``
-   * - ``members.{view,add,change,delete}_{trainingcategory,activitycategory}``
-     - ``catalogue.manage`` (view: every account, as the pickers need it)
+   * - ``members.{view,add,change,delete}_trainingcategory``
+     - ``training_categories.view`` / ``.manage``
+   * - ``members.{view,add,change,delete}_activitycategory``
+     - ``activity_categories.view`` / ``.manage``
    * - ``members.{view,add,change,delete}_klettertreff``
      - ``klettertreff.view`` / ``.manage``
    * - ``members.{view,add,change,delete}_membernotelist`` (incl. the plain
@@ -1956,7 +2143,9 @@ this table doesn't list.
        ``change_global_billon*proxy``
      - ``statements.edit`` (drafts) + ``statements.edit_submitted``
    * - ``finance.change_obj_statementonexcursionproxy``
-     - ``statements.move_excursion``
+       (``_guard_excursion_release``)
+     - ``statements.move_excursion``, ``led_excursions`` only, not folded
+       into ``statements.edit`` (D10)
    * - ``finance.delete_global_statement``, ``delete_obj_statement``,
        ``delete_global_billon*proxy``
      - ``statements.delete``
@@ -2001,9 +2190,13 @@ this table doesn't list.
      - ``accounts.tokens``
    * - ``logindata.{view,add,change,delete}_authgroup``
      - ``roles.view`` / ``roles.manage``
+   * - ``audit.view_auditentry`` (``audit/permissions.py``, merged after
+       ``20d9ae74`` in #488–#490)
+     - ``audit.view``
    * - ``is_staff`` (``contrib/api/auth.py:58``, ``rules.is_staff``,
        ``_may_use_kompass``), ``is_superuser``
-     - ``kompass.use`` (D2); break-glass (2.10)
+     - ``kompass.use`` (D2); break-glass (2.10) for every capability except
+       ``kompass.use``, so a superuser without ``is_staff`` stays refused
 
 **Predicates → scopes.**
 
