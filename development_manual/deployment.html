@@ -1166,6 +1166,35 @@ To list them:</p>
 <p>The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.</p>
 </section>
+<section id="reporting-who-holds-which-permission">
+<span id="development-manual-deployment-access-report"></span><h2>Reporting who holds which permission<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#reporting-who-holds-which-permission" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#reporting-who-holds-which-permission'">¶</a></h2>
+<p>Kompass is getting a new permission model (roles of capabilities, see the permission redesign
+proposal, PR #493). Before anything is migrated, <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_report</span></code> lists today’s grants,
+so the merges the new model needs can be decided on the section’s real data:</p>
+<ul class="simple">
+<li><p>the permission groups, their accounts and their permissions;</p></li>
+<li><p>every account’s own permissions, and where the <code class="docutils literal notranslate"><span class="pre">auth</span></code> and <code class="docutils literal notranslate"><span class="pre">logindata</span></code> copies of the
+account permissions disagree (only the <code class="docutils literal notranslate"><span class="pre">logindata</span></code> copy counts);</p></li>
+<li><p>the member access lists (the „Berechtigungen“ of members and groups): rows per field, a few
+examples, and whether the lists by member (<code class="docutils literal notranslate"><span class="pre">*_members</span></code>) are used at all;</p></li>
+<li><p>group leaders, excursion leaders and the finance role assignments with their dates;</p></li>
+<li><p>codenames that the new model merges into one capability, and every holder that has only
+part of them (the import would refuse these), in particular for
+<code class="docutils literal notranslate"><span class="pre">may_invite_as_user</span></code>/<code class="docutils literal notranslate"><span class="pre">may_set_auth_user</span></code> and the website, category, mail delivery and
+transaction rights;</p></li>
+<li><p>granted codenames the new model doesn’t know, and those it drops on purpose;</p></li>
+<li><p>superusers, and accounts with Kompass access with and without any permission that matters.</p></li>
+</ul>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>master<span class="w"> </span>python<span class="w"> </span>jdav_web/manage.py<span class="w"> </span>access_report<span class="w"> </span>&gt;<span class="w"> </span>access-report.txt
+</span><span id="line-2">docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-T<span class="w"> </span>master<span class="w"> </span>python<span class="w"> </span>jdav_web/manage.py<span class="w"> </span>access_report<span class="w"> </span>--json<span class="w"> </span>&gt;<span class="w"> </span>access-report.json
+</span></code></pre></div>
+</div>
+<p>The command only reads the database. Accounts appear by id and members by id (with the id of
+their account), never with names or contact data; <code class="docutils literal notranslate"><span class="pre">--names</span></code> adds usernames, and nothing shows
+more. Permission groups, member groups and finance roles appear by name. <code class="docutils literal notranslate"><span class="pre">--examples</span> <span class="pre">N</span></code> sets
+how many example rows to show per access-list field (default 5). Send the report to the
+maintainers as it is, or with <code class="docutils literal notranslate"><span class="pre">--names</span></code> only if they need to know who an account is.</p>
+</section>
 <section id="who-sees-uploaded-files">
 <h2>Who sees uploaded files<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#who-sees-uploaded-files" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#who-sees-uploaded-files'">¶</a></h2>
 <p>Uploaded files live in <code class="docutils literal notranslate"><span class="pre">media/</span></code> and are served under <code class="docutils literal notranslate"><span class="pre">/media/</span></code> only after Django has
@@ -1301,6 +1330,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#startpage-texts'" class="reference internal" href="#startpage-texts">Startpage texts</a></li>
 <li><a :data-current="activeSection === '#signing-in-through-an-oidc-provider'" class="reference internal" href="#signing-in-through-an-oidc-provider">Signing in through an OIDC provider</a></li>
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
+<li><a :data-current="activeSection === '#reporting-who-holds-which-permission'" class="reference internal" href="#reporting-who-holds-which-permission">Reporting who holds which permission</a></li>
 <li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
 <li><a :data-current="activeSection === '#networks-and-internal-services'" class="reference internal" href="#networks-and-internal-services">Networks and internal services</a><ul>
 <li><a :data-current="activeSection === '#id2'" class="reference internal" href="#id2">Kubernetes</a></li>
