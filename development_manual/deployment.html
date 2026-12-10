@@ -855,6 +855,35 @@ deploys without a ruleset settles its statements under Heidelberg’s rules.</p>
 </li>
 </ul>
 </section>
+<section id="error-reports-to-the-admins">
+<span id="development-manual-deployment-error-reports"></span><h2>Error reports to the admins<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#error-reports-to-the-admins" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#error-reports-to-the-admins'">¶</a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">[logging]</span> <span class="pre">email_admins</span> <span class="pre">=</span> <span class="pre">true</span></code>, Kompass mails errors to the addresses in <code class="docutils literal notranslate"><span class="pre">[section]</span>
+<span class="pre">admins</span></code>: errors in requests, failed Celery tasks (the <code class="docutils literal notranslate"><span class="pre">celery_worker</span></code> container, which sends
+all mail) and errors of the LMTP mail router (the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> container, <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">run_lmtp</span></code>).
+With <code class="docutils literal notranslate"><span class="pre">admins</span></code> empty, nobody is mailed.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[section]</span>
+</span><span id="line-2"><span class="n">admins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[[</span><span class="s1">'Admin'</span><span class="p">,</span><span class="w"> </span><span class="s1">'admin@jdav-town.de'</span><span class="p">]]</span>
+</span><span id="line-3">
+</span><span id="line-4"><span class="k">[logging]</span>
+</span><span id="line-5"><span class="n">email_admins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</span><span id="line-6"><span class="c1"># Failed tasks and LMTP errors; on unless set to false.</span>
+</span><span id="line-7"><span class="n">email_worker_errors</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+</span><span id="line-8"><span class="c1"># The same error is mailed at most once in this many seconds; 0 mails every occurrence.</span>
+</span><span id="line-9"><span class="n">error_email_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600</span>
+</span></code></pre></div>
+</div>
+<p>A report of a failed task names the task, its id, its arguments (shortened; lists and dicts inside
+them show as <code class="docutils literal notranslate"><span class="pre">[...]</span></code> and <code class="docutils literal notranslate"><span class="pre">{...}</span></code>) and the traceback. One of the LMTP router names the recipient
+address it was delivering to; the message itself is not included.</p>
+<p>Reports of tasks and the LMTP router are sent directly through the mail relay (<code class="docutils literal notranslate"><span class="pre">[mail]</span> <span class="pre">host</span></code>),
+not through Celery, so that a failing mail task does not report itself through another one. A
+relay that is down therefore gets no report through either; the errors are still in the logs of
+the containers. Each step of talking to the relay (connecting, logging in, sending) is given up
+after 10 seconds without an answer. Each kind of error (task and type of exception, or the place
+in the code) is mailed once per <code class="docutils literal notranslate"><span class="pre">error_email_interval</span></code>, however often it occurs; the logs have
+every occurrence. <code class="docutils literal notranslate"><span class="pre">error_email_interval</span> <span class="pre">=</span> <span class="pre">0</span></code> mails every occurrence. While memcached is
+unreachable, each process mails each kind of error once per interval.</p>
+</section>
 <section id="oauth2-tokens">
 <span id="development-manual-deployment-oauth-tokens"></span><h2>OAuth2 tokens<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#oauth2-tokens" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#oauth2-tokens'">¶</a></h2>
 <p>Kompass is the OAuth2 provider of its own frontend and can be one for other applications (see
@@ -1193,6 +1222,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 </ul>
 </li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
+<li><a :data-current="activeSection === '#error-reports-to-the-admins'" class="reference internal" href="#error-reports-to-the-admins">Error reports to the admins</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-1'" class="reference internal" href="#upgrading-from-2-1">Upgrading from 2.1</a></li>
