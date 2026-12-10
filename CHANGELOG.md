@@ -7,6 +7,15 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### New features
+
+- **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
+  linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
+  name and years, linking to the group's page. It lists the groups shown on the website that show
+  their weekday there; times and years appear only where the group's page shows them too. Served
+  anonymously by the new `GET /api/startpage/public/timetable`. In the Kompass, the group list
+  has a "Stundenplan" tab with every group the list shows.
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and

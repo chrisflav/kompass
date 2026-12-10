@@ -261,6 +261,77 @@ class StartpagePublicReadApiTestCase(TestCase):
         r = self.client.get("/api/startpage/public/groups/DoesNotExist")
         self.assertEqual(r.status_code, 404)
 
+    # --- timetable --------------------------------------------------------
+
+    def _timetable_group(self, name, weekday, start=None, end=None, **flags):
+        fields = {
+            "show_website": True,
+            "show_website_weekday": True,
+            "show_website_time": True,
+            "show_website_year": True,
+        }
+        fields.update(flags)
+        return Group.objects.create(
+            name=name,
+            year_from=2012,
+            year_to=2014,
+            weekday=weekday,
+            start_time=start,
+            end_time=end,
+            **fields,
+        )
+
+    def test_public_timetable_lists_only_website_groups_with_weekday(self):
+        t = datetime.time
+        shown = self._timetable_group("Montagsgruppe", 0, t(17), t(19))
+        self._timetable_group("Versteckt", 1, t(17), t(19), show_website=False)
+        self._timetable_group("Ohne Wochentag", 2, t(17), t(19), show_website_weekday=False)
+        self._timetable_group("Kein Termin", None)
+        r = self.client.get("/api/startpage/public/timetable")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        # ``visible_group`` has no weekday, ``hidden_group`` is not on the website.
+        self.assertEqual([e["id"] for e in body], [shown.pk])
+        assert_matches_schema(self, schemas.PublicTimetableEntry, body[0])
+        self.assertEqual(
+            body[0],
+            {
+                "id": shown.pk,
+                "name": "Montagsgruppe",
+                "weekday": 0,
+                "weekday_display": shown.get_weekday_display_info(),
+                "start_time": "17:00",
+                "end_time": "19:00",
+                "age_info": str(shown.get_age_info()),
+            },
+        )
+
+    def test_public_timetable_hides_fields_the_group_page_hides(self):
+        t = datetime.time
+        self._timetable_group(
+            "Diskret", 3, t(16, 30), t(18), show_website_time=False, show_website_year=False
+        )
+        halbe = self._timetable_group("Halbe Zeit", 4, t(16, 30))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        for entry in body:
+            self.assertIsNone(entry["start_time"], entry["name"])
+            self.assertIsNone(entry["end_time"], entry["name"])
+        self.assertEqual([e["age_info"] for e in body], [None, str(halbe.get_age_info())])
+
+    def test_public_timetable_is_ordered_by_weekday_time_and_name(self):
+        t = datetime.time
+        self._timetable_group("Sonntag", 6, t(10), t(12))
+        self._timetable_group("Di spät", 1, t(19), t(21))
+        self._timetable_group("Di ohne Zeit", 1)
+        self._timetable_group("Di früh B", 1, t(16), t(18))
+        self._timetable_group("Di früh A", 1, t(16), t(17))
+        self._timetable_group("Montag", 0, t(20), t(22))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        self.assertEqual(
+            [e["name"] for e in body],
+            ["Montag", "Di früh A", "Di früh B", "Di spät", "Di ohne Zeit", "Sonntag"],
+        )
+
     # --- sections ---------------------------------------------------------
 
     def test_public_sections(self):

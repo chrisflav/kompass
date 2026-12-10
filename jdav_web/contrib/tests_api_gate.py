@@ -67,6 +67,7 @@ PUBLIC = {
     "GET /api/startpage/public/faqs",
     "GET /api/startpage/public/groups",
     "GET /api/startpage/public/groups/{group_name}",
+    "GET /api/startpage/public/timetable",
     "GET /api/startpage/public/sections",
     "GET /api/startpage/public/sections/{section_name}",
     "GET /api/startpage/public/sections/{section_name}/posts/{post_name}",

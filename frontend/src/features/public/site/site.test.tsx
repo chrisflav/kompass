@@ -12,6 +12,7 @@ import { PublicImpressum } from "./Impressum";
 import { PublicIndex } from "./Index";
 import { PublicPost } from "./Post";
 import { PublicSection } from "./Section";
+import { PublicStundenplan } from "./Stundenplan";
 import { FlowShell } from "../flows/shared";
 import { POSTS_PAGE_SIZE, PublicAktuelles, PublicBerichte } from "./SectionPosts";
 import { excerpt, formatDate, initials, Prose, PostTeaser } from "./shared";
@@ -662,6 +663,92 @@ describe("Gruppen", () => {
     expect(
       await screen.findByText("Zurzeit sind keine Gruppen öffentlich gelistet."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Stundenplan", () => {
+  const entry = (overrides: Record<string, unknown>) => ({
+    id: 1,
+    name: "Gruppe",
+    weekday: 0,
+    weekday_display: "Montag",
+    start_time: null,
+    end_time: null,
+    age_info: null,
+    ...overrides,
+  });
+
+  function timetableReturns(entries: unknown[]) {
+    server.use(
+      http.get(api("/api/startpage/public/timetable"), () => HttpResponse.json(entries)),
+    );
+  }
+
+  it("lists the groups by weekday and time, each linking to its page", async () => {
+    // Deliberately out of order: the page sorts for itself.
+    timetableReturns([
+      entry({ id: 1, name: "Sonntagsgruppe", weekday: 6, start_time: "10:00", end_time: "12:00" }),
+      entry({ id: 2, name: "Dienstag spät", weekday: 1, start_time: "19:00", end_time: "21:00" }),
+      entry({ id: 3, name: "Dienstag ohne Zeit", weekday: 1 }),
+      entry({
+        id: 4,
+        name: "Dienstag früh",
+        weekday: 1,
+        start_time: "16:30",
+        end_time: "18:00",
+        age_info: "Jahrgang 2012 bis 2014",
+      }),
+      entry({ id: 5, name: "Gämsen & Co", weekday: 0, start_time: "17:00", end_time: "19:00" }),
+    ]);
+    renderWithApp(<PublicStundenplan />, anon);
+
+    const days = await screen.findAllByRole("region");
+    expect(days.map((d) => within(d).getByRole("heading").textContent)).toEqual([
+      "Montag",
+      "Dienstag",
+      "Sonntag",
+    ]);
+    const tuesday = within(days[1]).getAllByRole("listitem");
+    expect(tuesday.map((li) => within(li).getByRole("link").textContent)).toEqual([
+      "Dienstag früh",
+      "Dienstag spät",
+      "Dienstag ohne Zeit",
+    ]);
+    expect(tuesday[0]).toHaveTextContent("16:30–18:00 Uhr");
+    expect(tuesday[0]).toHaveTextContent("Jahrgang 2012 bis 2014");
+    // No time shown where the group's page shows none.
+    expect(tuesday[2]).not.toHaveTextContent("Uhr");
+    expect(screen.getByRole("link", { name: "Gämsen & Co" })).toHaveAttribute(
+      "href",
+      "/gruppe/G%C3%A4msen%20%26%20Co",
+    );
+  });
+
+  it("says so when no group has a published weekday", async () => {
+    timetableReturns([]);
+    renderWithApp(<PublicStundenplan />, anon);
+    expect(
+      await screen.findByText("Zurzeit sind keine Gruppentermine öffentlich gelistet."),
+    ).toBeInTheDocument();
+  });
+
+  it("is linked from the Gruppen page", async () => {
+    server.use(http.get(api("/api/startpage/public/groups"), () => HttpResponse.json([])));
+    timetableReturns([entry({ name: "Klettergruppe", start_time: "17:00", end_time: "19:00" })]);
+    server.use(
+      http.get(api("/api/startpage/public/navigation"), () =>
+        HttpResponse.json({ root_section: null, sections: [], groups: [] }),
+      ),
+    );
+    const { user } = renderRoute("/gruppen", { authenticated: false });
+
+    await user.click(
+      await screen.findByRole("link", { name: "Stundenplan: wann sich welche Gruppe trifft →" }),
+    );
+    expect(await screen.findByRole("link", { name: "Klettergruppe" })).toHaveAttribute(
+      "href",
+      "/gruppe/Klettergruppe",
+    );
   });
 });
 

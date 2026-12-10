@@ -11545,6 +11545,33 @@
         ]
       }
     },
+    "/api/startpage/public/timetable": {
+      "get": {
+        "operationId": "startpage_api_router_public_timetable",
+        "summary": "Public Timetable",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicTimetableEntry"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The weekly timetable (Stundenplan) of the groups on the website.\n\nLists the ``show_website`` groups whose page shows their weekday\n(``show_website_weekday``), ordered by weekday, start time and name. Times\nand years are only filled in where the group's page shows them too\n(``show_website_time`` / ``show_website_year``), so nothing appears here\nthat the group pages hide.",
+        "tags": [
+          "startpage"
+        ]
+      }
+    },
     "/api/startpage/public/groups/{group_name}": {
       "get": {
         "operationId": "startpage_api_router_public_group_detail",
@@ -27924,6 +27951,68 @@
           "total"
         ],
         "title": "SectionPostsOut",
+        "type": "object"
+      },
+      "PublicTimetableEntry": {
+        "description": "One group in the public weekly timetable (Stundenplan).\n\nOnly what the group's own page would show: the weekday places the entry,\nso a group appears only with ``show_website_weekday``; the times and the\nyears are null unless ``show_website_time`` / ``show_website_year`` allow\nthem.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "weekday": {
+            "title": "Weekday",
+            "type": "integer"
+          },
+          "weekday_display": {
+            "title": "Weekday Display",
+            "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "age_info": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "weekday",
+          "weekday_display"
+        ],
+        "title": "PublicTimetableEntry",
         "type": "object"
       },
       "PublicGroupDetail": {
