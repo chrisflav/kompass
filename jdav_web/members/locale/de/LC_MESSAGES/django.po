@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 18:01+0100\n"
+"POT-Creation-Date: 2026-12-10 15:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1259,6 +1259,9 @@ msgstr "Zugangsdaten für Kompass wählen"
 
 msgid "Reset your Kompass password"
 msgstr "Setze dein Kompass-Passwort zurück"
+
+msgid "Application text from the waiting list:"
+msgstr "Bewerbungstext von der Warteliste:"
 
 msgid "Echo required"
 msgstr "Rückmeldung erforderlich"

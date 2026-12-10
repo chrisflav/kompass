@@ -12,6 +12,7 @@ import uuid
 from unittest import mock
 from unittest import skipUnless
 
+from audit.testing import AuditTestMixin
 from contrib.testing import body
 from contrib.testing import html_upload
 from contrib.testing import PDF_BYTES
@@ -47,7 +48,7 @@ CONTACTS = [{"prename": "Anna", "lastname": "Contact", "phone_number": "+49 1", 
 HAS_PDFLATEX = shutil.which("pdflatex") is not None
 
 
-class PublicEchoApiTestCase(TestCase):
+class PublicEchoApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.member = Member.objects.create(
@@ -116,6 +117,7 @@ class PublicEchoApiTestCase(TestCase):
                 "plz": "71634",
                 "town": "Ludwigsburg",
                 "phone_number": "+49 700",
+                "dav_badge_no": "123/00/456789",
                 "photos_may_be_taken": True,
                 "emergency_contacts": CONTACTS,
             },
@@ -139,6 +141,7 @@ class PublicEchoApiTestCase(TestCase):
             "plz": "71634",
             "town": "Ludwigsburg",
             "phone_number": "+49 700",
+            "dav_badge_no": "123/00/456789",
             "photos_may_be_taken": True,
             "emergency_contacts": CONTACTS,
         }
@@ -181,13 +184,47 @@ class PublicEchoApiTestCase(TestCase):
         # caller is not pointed at the upload flow.
         self.member.registration_form = pdf_upload("anmeldung.pdf")
         self.member.save()
+        with self.recorded() as entries:
+            r = json_post(
+                self.client,
+                "{}/echo/{}".format(BASE, self.member.echo_key),
+                self._submit_payload(),
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        entry = self.assertEvent(entries, "member.echo_answered", self.member)
+        # Anonymous, from the link in the mail.
+        self.assertEqual((entry.actor_label, entry.client), ("", ""))
+        self.assertIn("fields", self.assertWrite(entries, self.member).data)
+        self.assertFalse(r.json()["needs_registration_form_upload"])
+
+    def test_submit_requires_the_dav_badge_number(self):
+        # `MemberForm` listed it in `Meta.required`: missing and blank are refused.
+        url = "{}/echo/{}".format(BASE, self.member.echo_key)
+        missing = self._submit_payload()
+        del missing["dav_badge_no"]
+        for payload in (
+            missing,
+            self._submit_payload(dav_badge_no=""),
+            self._submit_payload(dav_badge_no="  "),
+        ):
+            with self.subTest(payload=payload.get("dav_badge_no")):
+                r = json_post(self.client, url, payload)
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertEqual(r.json()["detail"][0]["loc"][-1], "dav_badge_no")
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.town, "")
+        self.assertEqual(self.member.dav_badge_no, "")
+        self.assertEqual(self.member.emergencycontact_set.count(), 0)
+
+    def test_submit_stores_the_dav_badge_number(self):
         r = json_post(
             self.client,
             "{}/echo/{}".format(BASE, self.member.echo_key),
-            self._submit_payload(),
+            self._submit_payload(dav_badge_no=" 123/00/456789 "),
         )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertFalse(r.json()["needs_registration_form_upload"])
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.dav_badge_no, "123/00/456789")
 
     def test_submit_invalid_key(self):
         r = json_post(
@@ -198,13 +235,14 @@ class PublicEchoApiTestCase(TestCase):
                 "prename": "Echo",
                 "lastname": "Test",
                 "gender": DIVERSE,
+                "dav_badge_no": "123",
                 "emergency_contacts": CONTACTS,
             },
         )
         self.assertEqual(r.status_code, 404)
 
 
-class PublicRegisterApiTestCase(TestCase):
+class PublicRegisterApiTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
@@ -236,9 +274,12 @@ class PublicRegisterApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422)
 
     def test_submit_creates_member(self):
-        r = json_post(self.client, "{}/register".format(BASE), self.register_payload())
+        with self.recorded() as entries:
+            r = json_post(self.client, "{}/register".format(BASE), self.register_payload())
         self.assertEqual(r.status_code, 200, r.content)
         member = Member.all_objects.get(prename="New", lastname="Member")
+        entry = self.assertEvent(entries, "member.registration_submitted", member)
+        self.assertEqual(entry.data, {"group": self.group.pk, "from_waiter": False})
         self.assertFalse(member.confirmed)
         self.assertIn(self.group, member.group.all())
         self.assertEqual(member.emergencycontact_set.count(), 1)
@@ -451,24 +492,24 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class PublicWaitingListApiTestCase(TestCase):
+class PublicWaitingListApiTestCase(AuditTestMixin, TestCase):
     def test_register_creates_waiter(self):
-        r = json_post(
-            self.client,
-            "{}/waiting-list".format(BASE),
-            {
-                "prename": "Wait",
-                "lastname": "Applicant",
-                "gender": DIVERSE,
-                "email": settings.TEST_MAIL,
-                "birth_date": "2011-02-02",
-                "application_text": "Please add me",
-            },
-        )
+        with self.recorded() as entries:
+            r = json_post(
+                self.client,
+                "{}/waiting-list".format(BASE),
+                {
+                    "prename": "Wait",
+                    "lastname": "Applicant",
+                    "gender": DIVERSE,
+                    "email": settings.TEST_MAIL,
+                    "birth_date": "2011-02-02",
+                    "application_text": "Please add me",
+                },
+            )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(
-            MemberWaitingList.objects.filter(prename="Wait", lastname="Applicant").exists()
-        )
+        waiter = MemberWaitingList.objects.get(prename="Wait", lastname="Applicant")
+        self.assertEvent(entries, "waiter.registered", waiter)
 
 
 class PublicConfirmWaitingApiTestCase(TestCase):
@@ -785,3 +826,113 @@ class PublicEnumsApiTestCase(TestCase):
         self.assertEqual(
             self.client.get(self.ENUMS).json()["gender"], authenticated.json()["gender"]
         )
+
+
+class PublicFieldValidationApiTestCase(TestCase):
+    """The public forms check the fields as the Django forms they replace did.
+
+    Those were model forms, so every field got the model's own checks: the
+    length of its column, its choices and the format of an address. The API
+    runs the same checks and reports each error under the field's name.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
+        RegistrationPassword.objects.create(group=cls.group, password="letmein")
+        cls.member = Member.objects.create(
+            prename="Echo",
+            lastname="Test",
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+            birth_date=datetime.date(2005, 4, 3),
+            echo_key="echokey123",
+            echo_expire=timezone.now() + datetime.timedelta(days=5),
+            confirmed=True,
+        )
+
+    def register(self, **overrides):
+        payload = {
+            "password": "letmein",
+            "prename": "New",
+            "lastname": "Member",
+            "gender": DIVERSE,
+            "email": settings.TEST_MAIL,
+            "street": "Mainstreet 1",
+            "plz": "71634",
+            "town": "Ludwigsburg",
+            "birth_date": "2010-01-01",
+            "emergency_contacts": CONTACTS,
+        }
+        payload.update(overrides)
+        return json_post(self.client, "{}/register".format(BASE), payload)
+
+    def assertFieldError(self, response, field):
+        self.assertEqual(response.status_code, 422, response.content)
+        self.assertIn(field, response.json()["errors"])
+
+    def test_register_refuses_a_malformed_email(self):
+        self.assertFieldError(self.register(email="not-an-address"), "email")
+        self.assertFieldError(self.register(alternative_email="nope"), "alternative_email")
+        self.assertFalse(Member.all_objects.filter(prename="New").exists())
+
+    def test_register_refuses_an_unknown_gender(self):
+        self.assertFieldError(self.register(gender=7), "gender")
+
+    def test_register_refuses_values_longer_than_their_column(self):
+        self.assertFieldError(self.register(prename="x" * 21), "prename")
+        self.assertFieldError(self.register(plz="1" * 11), "plz")
+        self.assertFalse(Member.all_objects.filter(lastname="Member").exists())
+
+    def test_register_refuses_a_malformed_emergency_contact(self):
+        contacts = CONTACTS + [dict(CONTACTS[0], email="nope")]
+        self.assertFieldError(
+            self.register(emergency_contacts=contacts), "emergency_contacts.1.email"
+        )
+        self.assertFalse(Member.all_objects.filter(prename="New").exists())
+
+    def test_echo_refuses_invalid_fields_and_keeps_the_member(self):
+        payload = {
+            "password": self.member.echo_password,
+            "prename": "Echo",
+            "lastname": "Test",
+            "gender": DIVERSE,
+            "street": "x" * 31,
+            "dav_badge_no": "123",
+            "emergency_contacts": CONTACTS,
+        }
+        url = "{}/echo/{}".format(BASE, self.member.echo_key)
+        self.assertFieldError(json_post(self.client, url, payload), "street")
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.street, "")
+        self.assertEqual(self.member.emergencycontact_set.count(), 0)
+
+    def test_echo_requires_the_dav_badge_number(self):
+        # `MemberForm` listed it in `Meta.required`.
+        payload = {
+            "password": self.member.echo_password,
+            "prename": "Echo",
+            "lastname": "Test",
+            "gender": DIVERSE,
+            "dav_badge_no": "  ",
+            "emergency_contacts": CONTACTS,
+        }
+        r = json_post(self.client, "{}/echo/{}".format(BASE, self.member.echo_key), payload)
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.member.emergencycontact_set.count(), 0)
+
+    def test_waiting_list_refuses_a_malformed_email(self):
+        r = json_post(
+            self.client,
+            "{}/waiting-list".format(BASE),
+            {
+                "prename": "Wait",
+                "lastname": "Applicant",
+                "gender": DIVERSE,
+                "email": "not-an-address",
+                "birth_date": "2011-02-02",
+            },
+        )
+        self.assertFieldError(r, "email")
+        self.assertFalse(MemberWaitingList.objects.filter(prename="Wait").exists())
+        self.assertEqual(len(mail.outbox), 0)

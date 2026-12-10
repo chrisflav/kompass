@@ -12,6 +12,7 @@ import {
   useMembers,
 } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -1235,6 +1236,17 @@ function ExcursionDetailBody({
               </>
             ),
           },
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(excursion, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.freizeit" objectId={excursion.id} />,
+                },
+              ]
+            : []),
         ]}
       />
 

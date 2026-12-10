@@ -18,6 +18,7 @@ erste mal hier bist, schau doch mal :ref:`user_manual/getstarted` an.
    waitinglist
    finance
    training
+   protokoll
 
 
 Was ist der Kompass?
@@ -41,7 +42,10 @@ Aufnahme von neuen Mitgliedern und die Pflege der Daten durch
 Feedback
 --------
 
-Wenn Du Feedback hast, schreibe uns gerne eine E-Mail an: `digitales@jdav-hd.de <mailto:digitales@jdav-hd.de?subject=Kompass Feedback>`_.
+Wenn Du Feedback hast, nutze am einfachsten den Feedback-Knopf, den du oben auf jeder Seite des
+Kompass findest – auch ohne Anmeldung. Dort kannst du optional die aktuelle Seite mitschicken,
+damit dein Anliegen leichter nachvollzogen werden kann. Alternativ wende dich an die
+Kompass-Verantwortlichen deiner Sektion.
 Der Kompass lebt davon, dass er genau unsere Probleme löst und nicht nur ein weiteres Tool ist.
 
 Feedback könnte sein:

@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { api, http, HttpResponse, ninjaValidation, server } from "../../../test/server";
-import { renderWithApp } from "../../../test/utils";
+import { renderWithApp, tickConsents } from "../../../test/utils";
 import { RegisterFlow } from "./Register";
 import { WaitingListFlow } from "./WaitingList";
 import { UploadFormFlow } from "./UploadForm";
@@ -98,6 +98,7 @@ describe("public registration", () => {
     // the form and let the server reject it — which is how a ninja 422 actually
     // reaches this screen.
     await fillRegisterForm(user);
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Anmeldung absenden" }));
 
     const error = await screen.findByRole("alert");
@@ -125,6 +126,7 @@ describe("public registration", () => {
 
     await fillRegisterForm(user);
 
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Anmeldung absenden" }));
 
     expect(await screen.findByText(/Vielen Dank, Neu!/)).toBeInTheDocument();
@@ -154,6 +156,7 @@ describe("public registration", () => {
 
     // A second contact block the user opens but leaves untouched.
     await user.click(screen.getByRole("button", { name: /Weiteren Kontakt hinzufügen/ }));
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Anmeldung absenden" }));
 
     await waitFor(() => expect(submitted).not.toBeNull());
@@ -161,7 +164,45 @@ describe("public registration", () => {
   });
 });
 
+describe("registration declarations", () => {
+  it("asks for the DAV membership as well as the consent", async () => {
+    server.use(
+      http.post(api("/api/members/public/register/verify"), () =>
+        HttpResponse.json({ group: { id: 5, name: "Jugendleiter" } }),
+      ),
+    );
+    const { user } = renderWithApp(<RegisterFlow />, { authenticated: false });
+    await user.type(screen.getByLabelText(/Passwort/), "juleiti");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Ich bin bereits Mitglied des DAV Ludwigsburg, oder beantrage die Mitgliedschaft zeitnah.",
+      }),
+    ).toBeRequired();
+    expect(screen.getByRole("checkbox", { name: /Ich bin einverstanden/ })).toBeRequired();
+  });
+});
+
 describe("waiting-list flow", () => {
+  it("is not sent before the applicant agrees to the data being stored", async () => {
+    let sent = false;
+    server.use(
+      http.post(api("/api/members/public/waiting-list"), () => {
+        sent = true;
+        return HttpResponse.json({ name: "Warte Kandidat" });
+      }),
+    );
+    const { user } = renderWithApp(<WaitingListFlow />, { authenticated: false });
+    const consent = await screen.findByRole("checkbox", {
+      name: "Ich bin einverstanden, dass meine Daten auf dem Server der JDAV Ludwigsburg gespeichert und verarbeitet werden.",
+    });
+    expect(consent).toBeRequired();
+    // The waiting list asks for no DAV membership.
+    expect(screen.queryByRole("checkbox", { name: /Mitglied des DAV/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Eintragen" }));
+    expect(sent).toBe(false);
+  });
+
   it("renders a validation error readably", async () => {
     server.use(
       http.post(api("/api/members/public/waiting-list"), () =>
@@ -175,6 +216,7 @@ describe("waiting-list flow", () => {
       ),
     );
     const { user } = renderWithApp(<WaitingListFlow />, { authenticated: false });
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Eintragen" }));
 
     const error = await screen.findByRole("alert");
@@ -192,6 +234,7 @@ describe("waiting-list flow", () => {
     await user.type(screen.getByLabelText(/^Vorname/), "Warte");
     await user.type(screen.getByLabelText(/^Nachname/), "Kandidat");
     await user.type(screen.getByLabelText(/^E-Mail/), "w@example.org");
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Eintragen" }));
 
     expect(await screen.findByText(/Danke, Warte Kandidat!/)).toBeInTheDocument();

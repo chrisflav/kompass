@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, type RenderResult } from "@testing-library/react";
+import { render, screen, type RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -218,5 +218,12 @@ export async function sortByEveryColumn(user: User): Promise<void> {
   for (const header of headers) {
     await user.click(header);
     await user.click(header);
+  }
+}
+
+/** Tick the declarations a registration form requires before it is sent. */
+export async function tickConsents(user: User): Promise<void> {
+  for (const box of screen.getAllByRole("checkbox", { name: /^Ich bin/ })) {
+    await user.click(box);
   }
 }

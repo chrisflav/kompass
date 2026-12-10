@@ -103,10 +103,10 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
       }}
     >
       <Field label="Titel">
-        <input value={form.title} onChange={(e) => set({ title: e.target.value })} />
+        <input required maxLength={100} value={form.title} onChange={(e) => set({ title: e.target.value })} />
       </Field>
       <Field label="Untertitel">
-        <input value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} />
+        <input required maxLength={100} value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} />
       </Field>
       <Field label="Von">
         <input type="date" value={form.start_date} onChange={(e) => set({ start_date: e.target.value })} />
@@ -129,6 +129,7 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
       <Field label="Höhenmeter">
         <input
           type="number"
+          min={0}
           value={form.anforderung_hoehe}
           onChange={(e) => set({ anforderung_hoehe: Number(e.target.value) })}
         />
@@ -136,6 +137,7 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
       <Field label="Strecke (km)">
         <input
           type="number"
+          min={0}
           value={form.anforderung_strecke}
           onChange={(e) => set({ anforderung_strecke: Number(e.target.value) })}
         />
@@ -143,6 +145,7 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
       <Field label="Dauer (h)">
         <input
           type="number"
+          min={0}
           value={form.anforderung_dauer}
           onChange={(e) => set({ anforderung_dauer: Number(e.target.value) })}
         />
@@ -150,6 +153,7 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
       <Field label="Max. Teilnehmende">
         <input
           type="number"
+          min={1}
           value={form.max_participants}
           onChange={(e) => set({ max_participants: Number(e.target.value) })}
         />
@@ -164,13 +168,13 @@ function SubmitTerminForm({ enums }: { enums: TerminEnums }) {
         <textarea value={form.voraussetzungen} onChange={(e) => set({ voraussetzungen: e.target.value })} rows={2} />
       </Field>
       <Field label="Organisator*in">
-        <input value={form.responsible} onChange={(e) => set({ responsible: e.target.value })} />
+        <input maxLength={100} value={form.responsible} onChange={(e) => set({ responsible: e.target.value })} />
       </Field>
       <Field label="Telefon">
-        <input value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+        <input maxLength={20} value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
       </Field>
       <Field label="E-Mail">
-        <input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
+        <input type="email" maxLength={100} value={form.email} onChange={(e) => set({ email: e.target.value })} />
       </Field>
       {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
       <div className="row-actions">

@@ -72,10 +72,15 @@ class EchoMemberFields(Schema):
 
 
 class EchoMemberData(EchoMemberFields):
-    """Same fields on the way IN, with the form's required ones enforced."""
+    """Same fields on the way IN, with the form's required ones enforced.
+
+    ``dav_badge_no`` is blank-able on the model but listed in the form's
+    ``Meta.required``, so it is required here too.
+    """
 
     prename: RequiredStr
     lastname: RequiredStr
+    dav_badge_no: RequiredStr
 
 
 class EchoPrefillOut(Schema):

@@ -17,6 +17,7 @@ from functools import partial
 from io import BytesIO
 from unittest import skipUnless
 
+from audit.models import AuditEntry
 from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
 from contrib.testing import body
@@ -153,6 +154,12 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             **self.auth(self.owner_user),
         )
         self.assertEqual(r.status_code, 403)
+        # A refusal for one object is a security event in the audit trail.
+        denied = AuditEntry.objects.get(action="access.denied")
+        self.assertEqual(
+            (denied.model, denied.object_id, denied.actor_id),
+            ("members.freizeit", str(excursion.pk), self.owner_user.pk),
+        )
 
     # Compiled for real in members.tests.basic.PDFTestCase.
     @fake_renderer()
@@ -164,6 +171,16 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
+        # A document made by a POST is a download in the audit trail all the same,
+        # written once the file is sent: consuming the stream closes the response.
+        b"".join(r.streaming_content)
+        downloaded = AuditEntry.objects.get(action="export.downloaded")
+        self.assertEqual(
+            (downloaded.model, downloaded.object_id, downloaded.actor_id),
+            ("members.freizeit", str(excursion.pk), self.viewer_user.pk),
+        )
+        # The kind of document, not the file name (which can hold a name).
+        self.assertEqual(downloaded.data, {"document": "excursion_crisis_intervention_list"})
 
     # --- excursion notes list (pdflatex) ----------------------------------
 

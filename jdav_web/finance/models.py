@@ -2,6 +2,7 @@ import re
 from decimal import Decimal
 from itertools import groupby
 
+import audit
 import rules
 from contrib.media import discard_render
 from contrib.media import media_path
@@ -381,6 +382,7 @@ class Statement(CommonModel):
         self.submitted_date = timezone.now()
         self.submitted_by = submitter
         self.save()
+        audit.event("statement.submitted", obj=self)
         # The rows the statement is handed in with are the ones it is settled
         # from: frozen here, read everywhere afterwards, never recomputed.
         freeze_obligations(self)
@@ -790,6 +792,7 @@ class Statement(CommonModel):
             return False
         if not self._has_signed(member, user):
             Approval.objects.create(statement=self, member=member, user=user, note=note)
+            audit.event("statement.approved", obj=self, member=getattr(member, "pk", None))
         self.__dict__.pop("_live_states", None)
         states = self.live_approval_states
         # Only the rows that have not been answered yet, so that the write can
@@ -950,6 +953,7 @@ class Statement(CommonModel):
             trans.confirmed_by = confirmer
             trans.save()
         self.save()
+        audit.event("statement.confirmed", obj=self)
         return True
 
     def confirm(self, confirmer=None, user=None):

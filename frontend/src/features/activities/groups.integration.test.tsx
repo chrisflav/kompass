@@ -75,6 +75,43 @@ describe("groups list", () => {
   });
 });
 
+describe("groups timetable", () => {
+  it("shows every listed group with a weekday by day and time", async () => {
+    groupsReturn([
+      { ...GROUP, id: 1, name: "Spätgruppe", weekday: 1, start_time: "19:00:00", end_time: "21:00:00" },
+      { ...GROUP, id: 2, name: "Frühgruppe", weekday: 1, start_time: "16:30:00", end_time: "18:00:00" },
+      // Not on the website: staff see it all the same.
+      { ...GROUP, id: 3, name: "Intern", weekday: 0, show_website: false },
+      { ...GROUP, id: 4, name: "Ohne Tag" },
+    ]);
+    const { user } = renderRoute("/kompass/groups");
+    await user.click(await screen.findByRole("tab", { name: "Stundenplan" }));
+
+    const days = screen.getAllByRole("region");
+    expect(days.map((d) => within(d).getByRole("heading").textContent)).toEqual([
+      "Montag",
+      "Dienstag",
+    ]);
+    expect(within(days[0]).getByRole("link", { name: "Intern" })).toHaveAttribute(
+      "href",
+      "/kompass/groups/3/members",
+    );
+    expect(within(days[1]).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Frühgruppe",
+      "Spätgruppe",
+    ]);
+    expect(within(days[1]).getByText("16:30")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ohne Tag" })).not.toBeInTheDocument();
+  });
+
+  it("says so when no group has a weekday", async () => {
+    groupsReturn();
+    const { user } = renderRoute("/kompass/groups");
+    await user.click(await screen.findByRole("tab", { name: "Stundenplan" }));
+    expect(screen.getByText("Keine dieser Gruppen hat einen Wochentag.")).toBeVisible();
+  });
+});
+
 describe("group create modal", () => {
   it("keeps the submit disabled until the required fields are filled", async () => {
     groupsReturn();

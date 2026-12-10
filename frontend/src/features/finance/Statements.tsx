@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { client, unwrap } from "../../api/http";
 import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
   Badge,
@@ -227,6 +228,17 @@ function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; c
             label: "Belege",
             content: <StatementBills statement={statement} />,
           },
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(statement, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="finance.statement" objectId={statement.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </div>
