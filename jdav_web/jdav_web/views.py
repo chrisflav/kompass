@@ -4,7 +4,6 @@ from urllib.parse import quote
 
 from audit import reads as audit_reads
 from contrib.api.auth import has_kompass_access
-from contrib.uploads import accept_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import logout
@@ -24,8 +23,6 @@ from logindata.login_limit import LimitedAuthenticationForm
 from logindata.login_views import begin_second_step
 from logindata.login_views import LOCKED
 from mailer.models import Attachment
-from markdownx.forms import ImageForm
-from markdownx.views import ImageUploadView
 from members.models import Group
 from members.models import Member
 from members.models import MemberDocument
@@ -288,23 +285,6 @@ def media_access(request, path):
     if directory in STAFF_MEDIA:
         return media_protected(request, path)
     raise Http404
-
-
-class MarkdownxImageForm(ImageForm):
-    """markdownx's image upload, with the type decided by the file's content.
-
-    markdownx trusts the content type the browser sends and keeps the uploaded
-    file's extension. Here the content has to be of the type claimed, and the
-    file is renamed to that type's extension.
-    """
-
-    def clean(self):
-        upload = super().clean()
-        return accept_upload(upload, [upload.content_type])
-
-
-class MarkdownxImageUploadView(ImageUploadView):
-    form_class = MarkdownxImageForm
 
 
 _APP_DOCUMENTATION_URLS = {

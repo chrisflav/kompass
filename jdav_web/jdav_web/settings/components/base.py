@@ -113,7 +113,6 @@ INSTALLED_APPS = [
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",
     "markdownify.apps.MarkdownifyConfig",
-    "markdownx",
     "djcelery_email",
     "nested_admin",
     "django_celery_beat",
@@ -233,10 +232,6 @@ PASSWORD_HASHERS = [
 
 # Sets what only a test run may have, such as a fast password hasher.
 TEST_RUNNER = "jdav_web.test_runner.KompassTestRunner"
-
-# Raster images only, which markdownx always re-encodes: it stores SVG and GIF
-# as uploaded, and its check of SVGs for script is easily bypassed.
-MARKDOWNX_UPLOAD_CONTENT_TYPES = ["image/jpeg", "image/png"]
 
 MARKDOWNIFY = {
     "default": {
