@@ -40,6 +40,24 @@ work. Numbers in parentheses are pull requests on
   (#241). The comment on `FRONTEND_OAUTH_REDIRECT_URIS` in the compose files now says what an
   unset variable does (adds `<frontend_base_url>/callback`).
 
+### Audit trail
+
+- **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
+  create, update and delete of every model is recorded with who made it, when, from which address
+  and through which client, which object, and the *names* of the fields that changed, whether it
+  came through the API, the remaining Django pages, a Celery task (attributed to the user whose
+  request started it) or a management command. **No field values are stored**, old or new, so the
+  trail holds no personal or health data beyond who touched which fields of which record. An
+  object is named by its model and id only, never by its name, and a failed sign-in does not keep
+  the user name that was tried. `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
+  password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
+  group and permission changes, messages sent, delivery suspended and reactivated, statements
+  submitted, signed, paid out, rejected and reopened. A request writes its entries with one insert at its
+  end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
+  the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
+  the development docs.
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and
@@ -543,24 +561,6 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
   list's `registration_key` and `registration_expire` columns (#481). The backend reads TOML with
   the standard library's `tomllib` and shares its choice options and test helpers (#478).
 - The unused `auditlog3` dependency is removed (#457).
-
-### Audit trail
-
-- **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
-  create, update and delete of every model is recorded with who made it, when, from which address
-  and through which client, which object, and the *names* of the fields that changed, whether it
-  came through the API, the remaining Django pages, a Celery task (attributed to the user whose
-  request started it) or a management command. **No field values are stored**, old or new, so the
-  trail holds no personal or health data beyond who touched which fields of which record. An
-  object is named by its model and id only, never by its name, and a failed sign-in does not keep
-  the user name that was tried. `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
-  answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
-  password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
-  group and permission changes, messages sent, delivery suspended and reactivated, statements
-  submitted, signed, paid out, rejected and reopened. A request writes its entries with one insert at its
-  end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
-  the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
-  the development docs.
 
 ### Fixes
 
