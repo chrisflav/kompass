@@ -676,6 +676,10 @@ msgstr "Dateityp nicht unterstützt."
 msgid "Too many attempts. Please wait a while and try again."
 msgstr "Zu viele Versuche. Bitte warte eine Weile und versuche es dann erneut."
 
+#, python-format
+msgid "Please keep filesize under %(mb)s MiB."
+msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
+
 msgid "Please enter your feedback."
 msgstr "Bitte gib dein Feedback ein."
 

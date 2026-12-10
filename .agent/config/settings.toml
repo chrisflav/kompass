@@ -30,9 +30,8 @@ allowed_hosts = ['*']
 protocol = 'http'
 base_url = 'localhost:8000'
 host = 'localhost'
-# The suite's tests of the pre-frontend links and views rely on this being
-# empty (the default is the main domain); tests of the frontend's links set it.
-frontend_base_url = ''
+# Where the frontend is: every link in a mail goes there (mandatory, mailer.E001).
+frontend_base_url = 'http://localhost:5173'
 static_root = '/tmp/kompass-test-assets'
 cache_backend = 'django.core.cache.backends.locmem.LocMemCache'
 

@@ -658,20 +658,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-markdownx"
-version = "4.0.9"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "markdown" },
-    { name = "pillow" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/80/e4ff7b93b7518efe7fbe9b18ac5735b53fae943063df6fbef53bc454e045/django-markdownx-4.0.9.tar.gz", hash = "sha256:f82949beaddcaf5cbe765f580b1bf062b3aa5eea94633fdbbb6466514311a907", size = 32649, upload-time = "2025-04-23T12:13:32.864Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/76/53574402650befe1ee7b7bb2ddf49b2862a2a080c8042ff3c853922363bb/django_markdownx-4.0.9-py2.py3-none-any.whl", hash = "sha256:0e78759a8701073fee3e4883764a9bf1cdf3fe4c2941747acbe4f093f9285805", size = 42411, upload-time = "2025-04-23T12:13:31.554Z" },
-]
-
-[[package]]
 name = "django-nested-admin"
 version = "4.1.6"
 source = { registry = "https://pypi.org/simple" }
@@ -822,7 +808,6 @@ dependencies = [
     { name = "django-cors-headers" },
     { name = "django-jet-reboot" },
     { name = "django-markdownify" },
-    { name = "django-markdownx" },
     { name = "django-nested-admin" },
     { name = "django-ninja" },
     { name = "django-oauth-toolkit" },
@@ -864,7 +849,6 @@ requires-dist = [
     { name = "django-cors-headers", specifier = ">=4.9.0" },
     { name = "django-jet-reboot" },
     { name = "django-markdownify" },
-    { name = "django-markdownx" },
     { name = "django-nested-admin" },
     { name = "django-ninja", specifier = ">=1.6.2" },
     { name = "django-oauth-toolkit" },

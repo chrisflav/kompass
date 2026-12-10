@@ -5,7 +5,6 @@ from django.urls import NoReverseMatch
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from markdownx.models import MarkdownxField
 from members.models import Group
 from members.models import Member
 from utils import RestrictedFileField
@@ -18,7 +17,7 @@ class Section(models.Model):
 
     title = models.CharField(verbose_name=_("Title"), max_length=50)
     urlname = models.CharField(verbose_name=_("URL"), max_length=25)
-    website_text = MarkdownxField(verbose_name=_("website text"), default="", blank=True)
+    website_text = models.TextField(verbose_name=_("website text"), default="", blank=True)
     show_in_navigation = models.BooleanField(verbose_name=_("Show in navigation"), default=True)
 
     class Meta:
@@ -48,7 +47,7 @@ class Post(models.Model):
     date = models.DateField(
         default=timezone.localdate, verbose_name=_("Date"), null=True, blank=True
     )
-    website_text = MarkdownxField(verbose_name=_("website text"), default="", blank=True)
+    website_text = models.TextField(verbose_name=_("website text"), default="", blank=True)
 
     groups = models.ManyToManyField(Group, verbose_name=_("Groups"), blank=True)
     detailed = models.BooleanField(verbose_name=_("detailed"), default=False)

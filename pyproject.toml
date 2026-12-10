@@ -14,7 +14,6 @@ dependencies = [
     "django-cors-headers>=4.9.0",
     "django-jet-reboot",
     "django-markdownify",
-    "django-markdownx",
     "django-nested-admin",
     "django-ninja>=1.6.2",
     "django-oauth-toolkit",

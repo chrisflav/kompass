@@ -3181,8 +3181,18 @@ class UploadRegistrationFormViewTestCase(BasicMemberTestCase):
         cls.reg = MemberUnconfirmedProxy.objects.create(**REGISTRATION_DATA)
         cls.reg.create_from_registration(None, cls.alp)
 
+    def test_upload_registration_form_link(self):
+        self.assertEqual(
+            self.reg.get_upload_registration_form_link(),
+            "{}/anmeldebogen?key={}".format(
+                settings.FRONTEND_BASE_URL, self.reg.upload_registration_form_key
+            ),
+        )
+
     def test_upload_registration_form_get(self):
-        url = self.reg.get_upload_registration_form_link()
+        url = "{}?key={}".format(
+            reverse("members:upload_registration_form"), self.reg.upload_registration_form_key
+        )
         response = self.client.get(url)
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertContains(
@@ -4204,25 +4214,31 @@ class GroupTestCase(BasicMemberTestCase):
     def test_get_invitation_text_template(self):
         alp_text = self.alp.get_invitation_text_template()
         spiel_text = self.spiel.get_invitation_text_template()
-        url = reverse("startpage:gruppe_detail", args=[self.alp.name])
-        self.assertIn(url, alp_text)
-
-        url = reverse("startpage:gruppe_detail", args=[self.spiel.name])
-        self.assertNotIn(url, spiel_text)
+        # The group's page on the public website, which only a shown group has.
+        self.assertIn("({}/gruppe/{}) ".format(settings.FRONTEND_BASE_URL, self.alp.name), alp_text)
+        self.assertNotIn("/gruppe/", spiel_text)
 
         self.assertIn(str(WEEKDAYS[self.alp.weekday][1]), alp_text)
 
         # check that method does not crash if no age info exists
         self.assertGreater(len(self.jl.get_invitation_text_template()), 0)
 
-    @override_settings(ROOT_URLCONF="members.tests.urls_without_startpage")
+    @override_settings(STARTPAGE_REDIRECT_URL="https://www.example.org")
     def test_get_invitation_text_template_without_public_group_pages(self):
-        # A group shown on the website, while the public pages aren't routed
+        # A group shown on the website, while the website is elsewhere
         # (redirect mode): the text is still built, just without the link.
         self.assertTrue(self.alp.show_website)
         alp_text = self.alp.get_invitation_text_template()
         self.assertIn(str(WEEKDAYS[self.alp.weekday][1]), alp_text)
-        self.assertNotIn("gruppen/", alp_text)
+        self.assertNotIn("/gruppe/", alp_text)
+
+    @override_settings(FRONTEND_BASE_URL="https://jdav-town.de")
+    def test_the_group_link_is_quoted(self):
+        self.alp.name = "Jugend & Familie"
+        self.assertIn(
+            "(https://jdav-town.de/gruppe/Jugend%20%26%20Familie) ",
+            self.alp.get_invitation_text_template(),
+        )
 
 
 class TrainingCategoryTestCase(TestCase):

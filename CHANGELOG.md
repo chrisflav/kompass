@@ -7,6 +7,22 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### Upgrade notes (read first)
+
+- **`[django] frontend_base_url` can no longer be empty, and every link in a mail goes to the
+  new frontend.** It defaults to the main domain (`<protocol>://<base_url>`); an installation
+  that set it to `''` has to remove it or set it to the address the frontend is served from
+  (for example `'https://jdav-town.de'`). Otherwise `manage.py check`, `migrate` and every other
+  management command stop with `mailer.E001`, and the master container does not start. The
+  self-service links (echo, registration, waiting list, invitations, mail confirmation,
+  unsubscribe, login data), the `List-Unsubscribe` header (now `<frontend>/abmelden`), the group
+  page in an invitation (`<frontend>/gruppe/<name>`) and the links to registrations, excursions
+  and the material management no longer fall back to the Django pages or the old admin;
+  `equipment.W001` is gone with that fallback. Links in mails sent earlier keep working on the
+  main domain: the frontend forwards `/de/members/…`, `/de/newsletter/…`, `/login/register`,
+  `/LBAlpin/Programm…`, `/de/gruppen/<name>`, `/<section>` and `/<section>/<post>` to their new
+  pages, keeping the key. The administration's own hostname still serves the old pages.
+
 ### New features
 
 - **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
@@ -24,6 +40,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- `manage.py access_report` lists who holds which permission today (permission groups, per-user
+  permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
+  to the new model), as text or with `--json`. It changes nothing and names accounts by id only
+  (`--names` adds usernames). It is phase 0 of the permission redesign (#493); see "Reporting
+  who holds which permission" in the deployment docs.
 - With `[logging] email_admins = true`, failed Celery tasks (sending mail among them) and errors of
   the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
   directly through the relay, not through Celery, and each kind of error at most once an hour
@@ -34,6 +55,12 @@ work. Numbers in parentheses are pull requests on
   yet**: every permission works exactly as before. `migrate` creates three empty tables
   (`access_role`, `access_grant`, `access_roleassignment`) and no new permissions. See "The
   access app" in the developer docs.
+- django-markdownx is no longer a dependency (part of removing the Django admin for 3.0). The
+  old admin's startpage forms edit sections and posts in a plain text box, without the markdown
+  preview or image upload, and `/markdownx/upload/` and `/markdownx/markdownify/` are gone. The
+  website texts are rendered as before, and images uploaded earlier into `media/markdownx/` are
+  still served to Kompass users. The SPA's editor is unchanged. Migration
+  `startpage.0007_website_text_textfield` changes nothing in the database.
 
 ### Documentation
 

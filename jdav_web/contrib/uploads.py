@@ -85,7 +85,23 @@ def safe_name(f, content_types):
     return f"{uuid.uuid4().hex}.{extension}"
 
 
-def accept_upload(upload, content_types):
-    """Check ``upload`` holds one of ``content_types`` and rename it to a safe name."""
+def accept_upload(upload, content_types, max_mb=None):
+    """Check ``upload`` holds one of ``content_types`` and rename it to a safe name.
+
+    ``max_mb`` is the size limit in MiB of the model field's ``RestrictedFileField``.
+    """
     upload.name = safe_name(upload, content_types)
+    if max_mb is not None and upload.size > max_mb * 1024 * 1024:
+        raise ValidationError(_("Please keep filesize under %(mb)s MiB.") % {"mb": max_mb})
     return upload
+
+
+def store_file(instance, field, upload):
+    """Save ``upload`` (or ``None``, to clear it) as ``instance``'s file ``field``.
+
+    Answers ``{field: url}``, the url ``None`` without a file.
+    """
+    setattr(instance, field, upload)
+    instance.save()
+    file = getattr(instance, field)
+    return {field: file.url if file else None}
