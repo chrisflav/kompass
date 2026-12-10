@@ -690,6 +690,7 @@ describe("Stundenplan", () => {
       entry({ id: 1, name: "Sonntagsgruppe", weekday: 6, start_time: "10:00", end_time: "12:00" }),
       entry({ id: 2, name: "Dienstag spät", weekday: 1, start_time: "19:00", end_time: "21:00" }),
       entry({ id: 3, name: "Dienstag ohne Zeit", weekday: 1 }),
+      entry({ id: 7, name: "Dienstag auch ohne Zeit", weekday: 1 }),
       entry({
         id: 4,
         name: "Dienstag früh",
@@ -699,6 +700,8 @@ describe("Stundenplan", () => {
         age_info: "Jahrgang 2012 bis 2014",
       }),
       entry({ id: 5, name: "Gämsen & Co", weekday: 0, start_time: "17:00", end_time: "19:00" }),
+      // Same day and time: by name.
+      entry({ id: 6, name: "Adler", weekday: 0, start_time: "17:00", end_time: "18:30" }),
     ]);
     renderWithApp(<PublicStundenplan />, anon);
 
@@ -708,16 +711,21 @@ describe("Stundenplan", () => {
       "Dienstag",
       "Sonntag",
     ]);
+    expect(within(days[0]).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Adler",
+      "Gämsen & Co",
+    ]);
     const tuesday = within(days[1]).getAllByRole("listitem");
     expect(tuesday.map((li) => within(li).getByRole("link").textContent)).toEqual([
       "Dienstag früh",
       "Dienstag spät",
+      "Dienstag auch ohne Zeit",
       "Dienstag ohne Zeit",
     ]);
     expect(tuesday[0]).toHaveTextContent("16:30–18:00 Uhr");
     expect(tuesday[0]).toHaveTextContent("Jahrgang 2012 bis 2014");
     // No time shown where the group's page shows none.
-    expect(tuesday[2]).not.toHaveTextContent("Uhr");
+    expect(tuesday[3]).not.toHaveTextContent("Uhr");
     expect(screen.getByRole("link", { name: "Gämsen & Co" })).toHaveAttribute(
       "href",
       "/gruppe/G%C3%A4msen%20%26%20Co",
