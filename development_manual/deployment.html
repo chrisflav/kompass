@@ -132,10 +132,35 @@
 <div id="content" role="main">
 <section id="production-deployment">
 <span id="development-manual-deployment"></span><h1>Production Deployment<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#production-deployment">¶</a></h1>
-<p>The production setup is based on the docker configuration in the <code class="docutils literal notranslate"><span class="pre">production/</span></code> folder of the repository. In
-contrast to the development setup, there is no database service configured in the <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>. This
-is to allow for a more flexible setup with a database service installed on the host, for which it is easier
-to ensure data safety.</p>
+<p>Kompass runs in production as a set of containers started with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span></code>. The images are
+published on <code class="docutils literal notranslate"><span class="pre">ghcr.io</span></code> with every release (see <a class="reference internal" href="releases.html#development-manual-releases"><span class="std std-ref">Releases</span></a>), so a
+deployment needs no checkout of the source code, only a compose file and a configuration directory.
+The <code class="docutils literal notranslate"><span class="pre">deploy/</span></code> directory of the repository contains both:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">deploy/docker-compose.yaml</span></code></dt><dd><p>The recommended setup, which the installation guide below follows. It runs Kompass, the
+frontend, nginx, the background workers, redis and memcached, but <strong>no database</strong>: Kompass
+connects to a MySQL/MariaDB (or PostgreSQL) server on the host, at <code class="docutils literal notranslate"><span class="pre">host</span></code> (<code class="docutils literal notranslate"><span class="pre">10.26.42.1</span></code>).
+A database on the host is easier to back up, upgrade and keep safe than one inside a container.
+Uploaded files are kept in <code class="docutils literal notranslate"><span class="pre">media/</span></code> next to the compose file.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">deploy/complete/docker-compose.yaml</span></code></dt><dd><p>The same services plus a MariaDB container (<code class="docutils literal notranslate"><span class="pre">db</span></code>), which reads its root password, user,
+password and database from a <code class="docutils literal notranslate"><span class="pre">docker.env</span></code> file next to the compose file (<code class="docutils literal notranslate"><span class="pre">MYSQL_ROOT_PASSWORD</span></code>,
+<code class="docutils literal notranslate"><span class="pre">MYSQL_USER</span></code>, <code class="docutils literal notranslate"><span class="pre">MYSQL_PASSWORD</span></code>, <code class="docutils literal notranslate"><span class="pre">MYSQL_DATABASE</span></code>); in <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> the database
+<code class="docutils literal notranslate"><span class="pre">host</span></code> is then <code class="docutils literal notranslate"><span class="pre">'db'</span></code>. It needs nothing on the host but docker, which makes it the quickest way
+to try Kompass or to run a test instance, and CI starts it to check every build. It keeps the
+database and the uploaded files in the containers rather than in directories on the host, so for
+an instance whose data matters, prefer <code class="docutils literal notranslate"><span class="pre">deploy/docker-compose.yaml</span></code>, or add volumes for the
+database and <code class="docutils literal notranslate"><span class="pre">media/</span></code> (as in <code class="docutils literal notranslate"><span class="pre">deploy/docker-compose.yaml</span></code>) and back them up.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">deploy/config/</span></code></dt><dd><p>An example configuration directory with a <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> listing the settings and their
+defaults. Both compose files mount <code class="docutils literal notranslate"><span class="pre">./config</span></code> into the containers.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">deploy/config-template/</span></code></dt><dd><p>A template for the section’s finance rules, see <a class="reference internal" href="#local-configuration">Local configuration</a>.</p>
+</dd>
+</dl>
+<p><code class="docutils literal notranslate"><span class="pre">docker/production/docker-compose.yaml</span></code> is a third compose file, which builds the images from
+the source code instead of pulling them; it is for testing the images locally, not for a
+deployment.</p>
 <section id="initial-installation">
 <span id="user-manual-initial-installation"></span><h2>Initial installation<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#initial-installation" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#initial-installation'">¶</a></h2>
 <p>We give here step-by-step instructions how to set up an initial Kompass installation starting from a fresh
@@ -193,26 +218,17 @@ from the <code class="docutils literal notranslate"><span class="pre">10.26.42.0
 </span><span id="line-2"><span class="go">cd /opt/kompass</span>
 </span></code></pre></div>
 </div>
-<p>Copy the contents of the <code class="docutils literal notranslate"><span class="pre">deploy/</span></code> directory of the Kompass repository into this folder. Afterwards,
-the folder structure should look like this:</p>
+<p>Copy <code class="docutils literal notranslate"><span class="pre">deploy/docker-compose.yaml</span></code> and <code class="docutils literal notranslate"><span class="pre">deploy/config/</span></code> of the <a class="reference external" href="https://github.com/chrisflav/kompass">Kompass repository</a> into this
+folder. Afterwards, the folder structure should look like this:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">.
 </span><span id="line-2">├── config
 </span><span id="line-3">│   └── settings.toml
 </span><span id="line-4">└── docker-compose.yaml
 </span></code></pre></div>
 </div>
-<div class="admonition note">
-<p class="admonition-title">Bemerkung</p>
-<p>As long as the Kompass repository is private, you need to ask the maintainers to add a read-only deploy
-key for your installation to the <a class="reference external" href="https://git.jdav-hd.merten.dev/digitales/kompass">Gitea</a>. Then you can add a <code class="docutils literal notranslate"><span class="pre">.ssh</span></code> config file on your server with a
-section</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">Host git.jdav-hd.merten.dev</span>
-</span><span id="line-2"><span class="go">    HostName git.jdav-hd.merten.dev</span>
-</span><span id="line-3"><span class="go">    User git</span>
-</span><span id="line-4"><span class="go">    IdentityFile ~/.ssh/your_deploy_key</span>
-</span></code></pre></div>
-</div>
-</div>
+<p>The compose file uses the images tagged <code class="docutils literal notranslate"><span class="pre">latest</span></code>, which follow <code class="docutils literal notranslate"><span class="pre">main</span></code>. To run a release
+instead, replace <code class="docutils literal notranslate"><span class="pre">latest</span></code> by its tag (<code class="docutils literal notranslate"><span class="pre">vX.Y.Z</span></code>) for all three images, see
+<a class="reference internal" href="releases.html#development-manual-releases"><span class="std std-ref">Releases</span></a>.</p>
 <p>Now set the password of the MySQL user in the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> by running</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">sed -i "s/kompass-db-user-password/$PASSWORD/g" config/settings.toml</span>
 </span></code></pre></div>
@@ -234,10 +250,10 @@ needs. To list them yourself, e.g. for a second domain serving the frontend:</p>
 </div>
 <p>See <a class="reference internal" href="#the-frontend-and-the-old-administration">The frontend and the old administration</a>.</p>
 <p>Finally, we can start the docker containers for the first time by running:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up --build</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up</span>
 </span></code></pre></div>
 </div>
-<p>This will start building the docker images and then launch the application. If everything
+<p>This will download the images and then launch the application. If everything
 works as expected, there should be no error messages. In this case open a second terminal,
 navigate to <code class="docutils literal notranslate"><span class="pre">/opt/kompass/</span></code> and run</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master bash</span>
@@ -246,8 +262,10 @@ navigate to <code class="docutils literal notranslate"><span class="pre">/opt/ko
 </span></code></pre></div>
 </div>
 <p>This will prompt you for a username and a password for the initial admin user. Use a strong password
-and don’t use the same password as the one for the MySQL user above!</p>
-<p>The webserver will be available on <code class="docutils literal notranslate"><span class="pre">localhost</span></code> on port <code class="docutils literal notranslate"><span class="pre">3000</span></code>. To expose it to the
+and don’t use the same password as the one for the MySQL user above! With this account you
+sign in to Kompass under <code class="docutils literal notranslate"><span class="pre">/kompass</span></code> on your domain.</p>
+<p>The frontend will be available on <code class="docutils literal notranslate"><span class="pre">localhost</span></code> on port <code class="docutils literal notranslate"><span class="pre">3000</span></code>, the old administration on
+port <code class="docutils literal notranslate"><span class="pre">3001</span></code> (see <a class="reference internal" href="#the-frontend-and-the-old-administration">The frontend and the old administration</a>). To expose them to the
 outer world, we need to setup a web server, such as <code class="docutils literal notranslate"><span class="pre">apache2</span></code>.</p>
 </li>
 <li><p>Install a webserver: This is standard and not Kompass specific, but we still include the
@@ -455,12 +473,17 @@ their defaults.</p>
 </div>
 </li>
 <li><p>Run the container in background mode: If everything is working, you can cancel the
-<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">--build</span></code> command from above and run</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up -d --build</span>
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span></code> command from above and run</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up -d</span>
 </span></code></pre></div>
 </div>
-<p>Whenever you change your configuration or want to update to the latest version,
-run this command again.</p>
+<p>Whenever you change your configuration, run this command again. To update to a new version,
+read its upgrade notes in <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> first, change the image tags in
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> if you pinned a release, and run</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose pull</span>
+</span><span id="line-2"><span class="go">docker compose up -d</span>
+</span></code></pre></div>
+</div>
 </li>
 <li><p>Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
 mails on personal mail accounts and on configured forward mail addresses. You can either setup
@@ -468,8 +491,8 @@ a mailserver on your own or use the docker-based <a class="reference external" h
 <p>For receiving mails, no further changes to the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> are needed. For sending mails,
 the <code class="docutils literal notranslate"><span class="pre">[mail]</span></code> sections needs to be updated with authentication details for an SMTP server.</p>
 <p>If you are using (and have already installed) the docker-based mailserver, proceed as follows:
-In the Kompass administrative interface create a new user account (i.e. login data) with
-a strong password and without staff access. Then update the <code class="docutils literal notranslate"><span class="pre">[mail]</span></code> section
+In Kompass, create a new user account under <em>Verwaltung</em> &gt; <em>Benutzer*innen</em>
+(<code class="docutils literal notranslate"><span class="pre">/kompass/users</span></code>) with a strong password and without Kompass access (<code class="docutils literal notranslate"><span class="pre">is_staff</span></code>). Then update the <code class="docutils literal notranslate"><span class="pre">[mail]</span></code> section
 in the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> accordingly with the created user name and password.
 The <code class="docutils literal notranslate"><span class="pre">host</span> <span class="pre">=</span> <span class="pre">'host'</span></code> setting is correct in this case and points to the underlying host.</p>
 <p>That covers sending. Receiving is handled by the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service, which the mailserver
@@ -832,6 +855,48 @@ will be placed in the impressum page.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">templates/startpage/group_introduction</span></code>: introductory text placed above the group listing</p></li>
 </ul>
 </li>
+<li><p>Registration form: New members download a registration form pre-filled with their data during the
+<a class="reference internal" href="../user_manual/waitinglist.html#registration"><span class="std std-ref">registration</span></a>, sign it and upload the scan. The form is the section’s own,
+so Kompass only ships a placeholder that asks for one. Write it as a LaTeX document in
+<code class="docutils literal notranslate"><span class="pre">templates/members/registration_form.tex</span></code> in your config directory, which takes precedence over
+the placeholder. It is a Django template rendered with</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">member</span></code>: the new member, e.g. <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.prename</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.lastname</span> <span class="pre">}}</span></code>,
+<code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.birth_date_str</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.email</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.phone_number</span> <span class="pre">}}</span></code>,
+<code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.street</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.plz</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.town</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.address</span> <span class="pre">}}</span></code>
+and <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">member.legal_guardians</span> <span class="pre">}}</span></code>; the groups are <code class="docutils literal notranslate"><span class="pre">member.group.all</span></code>, the emergency
+contacts <code class="docutils literal notranslate"><span class="pre">member.emergencycontact_set.all</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">settings</span></code>: the Django settings, e.g. <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">settings.SEKTION</span> <span class="pre">}}</span></code>, <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">settings.SEKTION_STREET</span> <span class="pre">}}</span></code>
+and <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">settings.SEKTION_TOWN</span> <span class="pre">}}</span></code> from the <code class="docutils literal notranslate"><span class="pre">[section]</span></code> table of the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">creation_date</span></code>: today’s date (<code class="docutils literal notranslate"><span class="pre">DD.MM.YYYY</span></code>).</p></li>
+</ul>
+<p>Every <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">value</span> <span class="pre">}}</span></code> is escaped for LaTeX, so a value cannot break the document or run LaTeX
+code. <code class="docutils literal notranslate"><span class="pre">pdflatex</span></code> runs sandboxed: it cannot read files by an absolute path, only files relative
+to the render directory and to the static files shipped with Kompass, and nothing in your config
+directory. Include images by a path relative to the static directory, e.g.
+<code class="docutils literal notranslate"><span class="pre">\includegraphics{general/img/dav_logo_sektion.png}</span></code>. The easiest start is to extend
+<code class="docutils literal notranslate"><span class="pre">members/tex_base.tex</span></code>, the base of Kompass’s other documents, which sets up the page and the
+section’s letterhead:</p>
+<div class="highlight-latex notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nb">{</span><span class="c">% extends "members/tex_base.tex" %}</span>
+</span><span id="line-2"><span class="nb">{</span><span class="c">% block title %}Anmeldung zur Jugendgruppe{% endblock title %}</span>
+</span><span id="line-3"><span class="nb">{</span><span class="c">% block content %}</span>
+</span><span id="line-4"><span class="k">\begin</span><span class="nb">{</span>tabular<span class="nb">}{</span>ll<span class="nb">}</span>
+</span><span id="line-5">  Name: <span class="nb">&amp;</span> <span class="nb">{{</span> member.prename <span class="nb">}}</span> <span class="nb">{{</span> member.lastname <span class="nb">}}</span> <span class="k">\\</span>
+</span><span id="line-6">  Geburtsdatum: <span class="nb">&amp;</span> <span class="nb">{{</span> member.birth<span class="nb">_</span>date<span class="nb">_</span>str <span class="nb">}}</span> <span class="k">\\</span>
+</span><span id="line-7">  Anschrift: <span class="nb">&amp;</span> <span class="nb">{{</span> member.address <span class="nb">}}</span> <span class="k">\\</span>
+</span><span id="line-8"><span class="k">\end</span><span class="nb">{</span>tabular<span class="nb">}</span>
+</span><span id="line-9">
+</span><span id="line-10"><span class="k">\vspace</span><span class="nb">{</span>3cm<span class="nb">}</span>
+</span><span id="line-11">Ort, Datum, Unterschrift (bei Minderjährigen der Erziehungsberechtigten)
+</span><span id="line-12"><span class="nb">{</span><span class="c">% endblock content %}</span>
+</span></code></pre></div>
+</div>
+<p>Restart the containers after adding or changing the file (<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">restart</span></code>): templates are read once and cached. To check the result, register
+a test member through the waiting list or with a group’s registration password, and download the
+form on the upload page (<code class="docutils literal notranslate"><span class="pre">/anmeldebogen</span></code>) the registration leads to. A form that does not compile is reported in the
+log of the <code class="docutils literal notranslate"><span class="pre">spa_master</span></code> container; <code class="docutils literal notranslate"><span class="pre">pdflatex</span></code> stops at the first error.</p>
+</li>
 <li><p>Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
 participants contribute, who has to sign — is a Python package in the config directory, named
 from the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>:</p>
@@ -933,16 +998,16 @@ by a migration.</p></li>
 <section id="youth-leader-group">
 <h2>Youth leader group<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#youth-leader-group" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#youth-leader-group'">¶</a></h2>
 <p>Kompass knows who the youth leaders are by membership in one group. Only its members are offered
-as leaders of a group, an excursion or a Klettertreff in the admin. The group is called
+as leaders of a group, an excursion or a Klettertreff. The group is called
 <code class="docutils literal notranslate"><span class="pre">Jugendleiter</span></code> unless the <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code> names another one:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[misc]</span>
 </span><span id="line-2"><span class="n">youth_leader_group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Jugendleiter'</span>
 </span></code></pre></div>
 </div>
 <p>Kompass creates the group during <code class="docutils literal notranslate"><span class="pre">migrate</span></code> (which the <code class="docutils literal notranslate"><span class="pre">master</span></code> container runs when it starts),
-so it always exists. It can’t be deleted or renamed, neither in the admin nor through the API,
+so it always exists. It can’t be deleted or renamed, neither in Kompass nor through the API,
 and no other group can be created with or renamed to its name. If the group is among the groups
-selected for the admin’s „delete selected“ action, the admin reports missing permission and deletes
+selected for the old administration’s „delete selected“ action, the administration reports missing permission and deletes
 none of them; deselect it to delete the others.
 To use a different group, change <code class="docutils literal notranslate"><span class="pre">youth_leader_group</span></code> and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is

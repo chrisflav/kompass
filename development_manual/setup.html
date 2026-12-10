@@ -163,7 +163,9 @@ database.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">make<span class="w"> </span>dev<span class="w"> </span>createsuperuser
 </span></code></pre></div>
 </div>
-<p>This creates an admin user for the administration interface.</p>
+<p>This creates an admin user. The development server serves Django on <code class="docutils literal notranslate"><span class="pre">http://localhost:8000</span></code>;
+the frontend runs separately with <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">dev</span></code> in <code class="docutils literal notranslate"><span class="pre">frontend/</span></code> (see <code class="docutils literal notranslate"><span class="pre">frontend/README.md</span></code>)
+and is reached at <code class="docutils literal notranslate"><span class="pre">http://localhost:5173</span></code>, where you sign in under <code class="docutils literal notranslate"><span class="pre">/kompass</span></code> with this user.</p>
 <section id="alternative-using-docker-compose-directly">
 <h3>Alternative: Using docker compose directly<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#alternative-using-docker-compose-directly" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#alternative-using-docker-compose-directly'">¶</a></h3>
 <p>If you prefer to use <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span></code> commands directly instead of the Make targets, you need to manually

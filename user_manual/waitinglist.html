@@ -136,21 +136,20 @@
 <p>Neben der Verwaltung von bestehenden Teilnehmer*innen, verwaltet und automatisiert der
 Kompass auch möglichst viel der Aufnahme neuer Teilnehmer*innen.</p>
 <p>Grundsätzlich registrieren sich neue Mitglieder als Teilnehmer*in einer Gruppe
-im Kompass selbst. Dazu gibt es ein Registrierungsformular, indem das neue Gruppenkind oder
-auch der*die neue Jugendleiter*in alle Stammdaten selber eingeben kann:</p>
-<img alt="../_images/members_registration_form.png" src="../_images/members_registration_form.png"/>
+im Kompass selbst. Dazu gibt es ein Registrierungsformular, in das das neue Gruppenkind oder
+auch der*die neue Jugendleiter*in alle Stammdaten selber eingeben kann.</p>
 <p>Natürlich soll sich nicht jede Person einfach so registrieren können, daher gibt es zwei Wege
 zur Registrierung und damit zur Aufnahme als Teilnehmer*in im Kompass:</p>
 <ul class="simple">
-<li><p><a class="reference external" href="https://jdav-hd.de/de/members/waitinglist">Anmeldung auf der Warteliste</a> und Einladung zu einem Gruppenplatz sobald einer verfügbar ist:
+<li><p><a class="reference external" href="/warteliste">Anmeldung auf der Warteliste</a> und Einladung zu einem Gruppenplatz sobald einer verfügbar ist:
 Dies betrifft Gruppen, die zur Zeit keine freien Plätze haben, wie zum Beispiel volle Klettergruppen.</p></li>
-<li><p><a class="reference external" href="https://jdav-hd.de/de/members/register">Direkte Registrierung</a> per <a class="reference internal" href="#group-registration-password"><span class="std std-ref">Gruppenpasswort</span></a>: Für Gruppen ohne Warteliste kannst du
+<li><p><a class="reference external" href="/registrierung">Direkte Registrierung</a> per <a class="reference internal" href="#group-registration-password"><span class="std std-ref">Gruppenpasswort</span></a>: Für Gruppen ohne Warteliste kannst du
 als Leiter*in deiner
 Gruppe neuen Mitgliedern das persönliche Gruppenpasswort mitteilen mit dem sie sich direkt
 auf der Webseite für deine Gruppe registrieren können.</p></li>
 </ul>
 <p>Nach Ausfüllen des Registrierungsformulars landen die Daten im Kompass unter
-<a class="reference external" href="https://jdav-hd.de/de/kompassmembers/memberunconfirmedproxy/">Unbestätigte Registrierungen</a>. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
+<a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
 die Registrierung, um die Person in deine Gruppe aufzunehmen.</p>
 <p>Im folgenden werden die verschiedenen Komponenten erläutert. Während du als Gruppenleiter*in in der
 <a class="reference internal" href="#registration"><span class="std std-ref">Registrierung</span></a> selbst die Daten deiner neuen Gruppenmitglieder kontrollierst und bestätigst,
@@ -166,14 +165,14 @@ Scan oder Foto vom Anmeldeformular abgefragt. Ebenso ist mindestens ein Notfallk
 Gruppe darüber benachrichtigt.</p>
 <section id="unbestatigte-registrierungen">
 <h3>Unbestätigte Registrierungen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#unbestatigte-registrierungen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#unbestatigte-registrierungen'">¶</a></h3>
-<p>Nach ausgeführter Registrierung landet der*die Teilnehmer*in unter <a class="reference external" href="https://jdav-hd.de/de/kompassmembers/memberunconfirmedproxy/">Unbestätigte Registrierungen</a>.
+<p>Nach ausgeführter Registrierung landet der*die Teilnehmer*in unter <a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>.
 Hier siehst du alle Teilnehmer*innen, die sich für deine Gruppe registrieren möchten. Möchte
 die Person deiner Gruppe beitreten und hast du alle
 Daten auf Vollständigkeit geprüft? Dann bestätige die Registrierung um den*die neue Teilnehmer*in in
 deine Gruppe aufzunehmen.</p>
 <p>Hat sich die Person dagegen entschieden sich deiner Gruppe anzuschließen, kannst du
-den*die Teilnehmer*in wieder auf die Warteliste zurücksetzen:</p>
-<img alt="../_images/members_unconfirmed_registration_demote.png" src="../_images/members_unconfirmed_registration_demote.png"/>
+den*die Teilnehmer*in über das Menü <em>Aktionen</em> &gt; <em>Auf Warteliste zurückstufen</em> wieder auf
+die Warteliste zurücksetzen.</p>
 </section>
 <section id="neues-mitglied-in-euerer-gruppe">
 <h3>Neues Mitglied in euerer Gruppe<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#neues-mitglied-in-euerer-gruppe" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#neues-mitglied-in-euerer-gruppe'">¶</a></h3>
@@ -188,16 +187,16 @@ zuständig. Bitte ruft die Detailansicht des*der Teilnehmer*in auf. Öffnet das 
 <p>Für Gruppen die keine Warteliste haben, geht die Anmeldung direkt per E-Mail. Damit auch hier
 die Daten nicht manuell eingegeben werden müssen, kann für die Gruppe ein Registrierungspasswort
 angelegt werden.</p>
-<p>Möchtest du für deine Gruppe ein solches Passwort anlegen, dann <a class="reference external" href="mailto:digitales%40jdav-hd.de">melde dich
-bei uns</a>. Du kannst im Anschluss das Passwort deinen neuen Teilnehmenden mitteilen, sodass
-sich diese direkt <a class="reference external" href="https://jdav-hd.de/de/members/register">registrieren</a> können.</p>
+<p>Möchtest du für deine Gruppe ein solches Passwort anlegen, wende dich an die
+Kompass-Verantwortlichen deiner Sektion. Du kannst im Anschluss das Passwort deinen neuen
+Teilnehmenden mitteilen, sodass sich diese direkt <a class="reference external" href="/registrierung">registrieren</a> können.</p>
 </section>
 <section id="warteliste">
 <h2>Warteliste<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#warteliste" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#warteliste'">¶</a></h2>
 <p>Wer gute und engagierte Jugendarbeit macht, stößt meist auf ein (schönes) Problem: Die Nachfrage
 ist höher als es das ehrenamtliche Angebot hergibt. Daher können wir nicht allen
 Interessierten einen Gruppenplatz anbieten und dürfen daher eine Warteliste pflegen.</p>
-<p>Auf der <a class="reference external" href="https://jdav-hd.de/de/members/waitinglist">Anmeldungsseite</a> können sich Interessierte in unsere Warteliste eintragen. Wann immer
+<p>Auf der <a class="reference external" href="/warteliste">Anmeldungsseite</a> können sich Interessierte in unsere Warteliste eintragen. Wann immer
 es wieder Platz in einer Jugendgruppe gibt, werden die Plätze den Personen auf der Liste entsprechend
 ihrer Reihenfolge angeboten.</p>
 <div class="admonition note">
@@ -208,14 +207,14 @@ du manche der Links im Folgenden nicht aufrufen kannst.</p>
 </div>
 <section id="anmeldung">
 <h3>Anmeldung<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#anmeldung" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#anmeldung'">¶</a></h3>
-<p>Interessierte können sich selbst auf der Webseite <a class="reference external" href="https://jdav-hd.de/de/members/waitinglist">anmelden</a>. Die Daten für den Eintrag in die Warteliste
+<p>Interessierte können sich selbst auf der Webseite <a class="reference external" href="/warteliste">anmelden</a>. Die Daten für den Eintrag in die Warteliste
 sind bewusst so gering wie möglich gehalten. Es wird nur der Name, Geburtsdatum, Gender und Mail erfasst.
 Zusätzlich gibt es ein Freitextfeld für eine Nachricht.</p>
 <p>Um sicherzustellen, dass die E-Mail Adresse stimmt, wird zusätzlich eine Bestätigung der E-Mail Adresse abgefragt.</p>
 </section>
 <section id="verwaltung-im-kompass">
 <h3>Verwaltung im Kompass<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#verwaltung-im-kompass" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#verwaltung-im-kompass'">¶</a></h3>
-<p>Eingereichte Anmeldungen landen im Kompass im Bereich <a class="reference external" href="https://jdav-hd.de/de/kompassmembers/memberwaitinglist/">Warteliste</a>. Neben der Übersicht
+<p>Eingereichte Anmeldungen landen im Kompass im Bereich <a class="reference external" href="/kompass/waiters">Warteliste</a>. Neben der Übersicht
 über alle Einträge auf der Warteliste, siehst du in der Detailansicht weitere Felder
 wie zum Beispiel der bei der Anmeldung eingegebene Text.</p>
 <p>Hast du eine Anmerkung zu einer Anmeldung, kannst du das im <em>Kommentare</em> Feld hinterlassen.</p>
@@ -228,13 +227,12 @@ E-Mail Adresse bestätigt wird.</p>
 </section>
 <section id="einladung-zu-einer-gruppe">
 <h3>Einladung zu einer Gruppe<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#einladung-zu-einer-gruppe" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#einladung-zu-einer-gruppe'">¶</a></h3>
-<p>Ist ein Platz frei geworden wird dieser Kindern von der Warteliste angeboten. Dies kann entweder durch
-Auswahl mehrer Kinder in der Liste erfolgen, oder über den Knopf <em>Zu Gruppe einladen</em>, wenn man die
-Detailseite zu einem Kind geöffnet hat.</p>
-<img alt="../_images/members_waitinglist_change_invite_to_group_button.png" src="../_images/members_waitinglist_change_invite_to_group_button.png"/>
-<p>Wenn du auf <em>Zu Gruppe einladen</em> klickst, gelangst du zu einer Seite auf der du
-die Gruppe auswählen kannst zu der du die Person einladen möchtest.</p>
-<img alt="../_images/members_waitinglist_change_invite_to_group_selection.png" src="../_images/members_waitinglist_change_invite_to_group_selection.png"/>
+<p>Ist ein Platz frei geworden, wird dieser einer Person von der Warteliste angeboten. Öffne dazu die
+Detailseite der Person und klicke auf den Button <em>In Gruppe einladen</em>. Wähle im folgenden Dialog die
+Gruppe aus, zu der du die Person einladen möchtest; der Einladungstext wird mit einer Vorlage der
+Gruppe vorausgefüllt und kann vor dem Versenden angepasst werden. Hat die Gruppe keine hinterlegte
+Kontakt-E-Mail-Adresse, weist Kompass dich darauf hin und lässt dich das ausdrücklich bestätigen,
+bevor du trotzdem einlädst.</p>
 <p>Klickst du dann auf <em>Einladen</em> wird das Kind / Eltern über die hinterlegte E-Mail Adresse darüber
 informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und Wochentag der
 Gruppenstunde, wenn diese im Kompass hinterlegt sind. In der Mail ist außerdem ein Downloadlink zu
@@ -244,11 +242,11 @@ der Mail. Die Gruppenleitung und die einladende Person erhalten darüber eine Be
 die Zeit nicht, so kann die eingeladene Person den Platz direkt per Link aus der Mail heraus
 ablehnen, auch nachdem sie die Teilnahme schon bestätigt hat.</p>
 <p>Eine Übersicht über alle Einladungen, die an die Person bereits verschickt wurden,
-siehst du in der Detailansicht im Tab <em>Gruppeneinladungen</em>. Dort siehst du auch, ob die Einladung
+siehst du in der Detailansicht im Tab <em>Einladungen</em>. Dort siehst du auch, ob die Einladung
 noch aussteht, bestätigt (mit Zeitpunkt der Bestätigung), abgelehnt oder abgelaufen ist. Eine
 unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der Liste der Warteliste
 zeigt die Spalte <em>Letzte Gruppeneinladung</em> den Status der jüngsten Einladung, und der Filter
-<em>Bestätigte Gruppeneinladung für Gruppe</em> zeigt alle, die eine Einladung in eine Gruppe bestätigt haben.</p>
+<em>Letzte Einladung</em> lässt dich die Liste danach einschränken.</p>
 <p>Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken…</p>
 </section>
 <section id="pflege-der-warteliste">

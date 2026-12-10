@@ -293,7 +293,7 @@ Add the following section to your ``settings.toml`` file:
     # claim at the first login (default false). Only for migrating, see below.
     link_existing_by_username = false
 
-When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+When OIDC is enabled, signing in to the frontend (and to the old administration) redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
 
 .. _development_manual/oidc_accounts:
 

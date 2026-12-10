@@ -7,10 +7,8 @@ Neben der Verwaltung von bestehenden Teilnehmer\*innen, verwaltet und automatisi
 Kompass auch möglichst viel der Aufnahme neuer Teilnehmer\*innen.
 
 Grundsätzlich registrieren sich neue Mitglieder als Teilnehmer\*in einer Gruppe
-im Kompass selbst. Dazu gibt es ein Registrierungsformular, indem das neue Gruppenkind oder
-auch der*die neue Jugendleiter*in alle Stammdaten selber eingeben kann:
-
-.. image:: images/members_registration_form.png
+im Kompass selbst. Dazu gibt es ein Registrierungsformular, in das das neue Gruppenkind oder
+auch der*die neue Jugendleiter*in alle Stammdaten selber eingeben kann.
 
 Natürlich soll sich nicht jede Person einfach so registrieren können, daher gibt es zwei Wege
 zur Registrierung und damit zur Aufnahme als Teilnehmer\*in im Kompass:
@@ -55,9 +53,8 @@ Daten auf Vollständigkeit geprüft? Dann bestätige die Registrierung um den\*d
 deine Gruppe aufzunehmen.
 
 Hat sich die Person dagegen entschieden sich deiner Gruppe anzuschließen, kannst du
-den\*die Teilnehmer\*in wieder auf die Warteliste zurücksetzen:
-
-.. image:: images/members_unconfirmed_registration_demote.png
+den\*die Teilnehmer\*in über das Menü *Aktionen* > *Auf Warteliste zurückstufen* wieder auf
+die Warteliste zurücksetzen.
 
 Neues Mitglied in euerer Gruppe
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -76,9 +73,9 @@ Für Gruppen die keine Warteliste haben, geht die Anmeldung direkt per E-Mail. D
 die Daten nicht manuell eingegeben werden müssen, kann für die Gruppe ein Registrierungspasswort
 angelegt werden.
 
-Möchtest du für deine Gruppe ein solches Passwort anlegen, dann `melde dich
-bei uns`_. Du kannst im Anschluss das Passwort deinen neuen Teilnehmenden mitteilen, sodass
-sich diese direkt `registrieren`_ können.
+Möchtest du für deine Gruppe ein solches Passwort anlegen, wende dich an die
+Kompass-Verantwortlichen deiner Sektion. Du kannst im Anschluss das Passwort deinen neuen
+Teilnehmenden mitteilen, sodass sich diese direkt `registrieren`_ können.
 
 Warteliste
 ----------
@@ -122,16 +119,12 @@ Hast du eine Anmerkung zu einer Anmeldung, kannst du das im *Kommentare* Feld hi
 Einladung zu einer Gruppe
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Ist ein Platz frei geworden wird dieser Kindern von der Warteliste angeboten. Dies kann entweder durch
-Auswahl mehrer Kinder in der Liste erfolgen, oder über den Knopf *Zu Gruppe einladen*, wenn man die
-Detailseite zu einem Kind geöffnet hat.
-
-.. image:: images/members_waitinglist_change_invite_to_group_button.png
-
-Wenn du auf *Zu Gruppe einladen* klickst, gelangst du zu einer Seite auf der du
-die Gruppe auswählen kannst zu der du die Person einladen möchtest.
-
-.. image:: images/members_waitinglist_change_invite_to_group_selection.png
+Ist ein Platz frei geworden, wird dieser einer Person von der Warteliste angeboten. Öffne dazu die
+Detailseite der Person und klicke auf den Button *In Gruppe einladen*. Wähle im folgenden Dialog die
+Gruppe aus, zu der du die Person einladen möchtest; der Einladungstext wird mit einer Vorlage der
+Gruppe vorausgefüllt und kann vor dem Versenden angepasst werden. Hat die Gruppe keine hinterlegte
+Kontakt-E-Mail-Adresse, weist Kompass dich darauf hin und lässt dich das ausdrücklich bestätigen,
+bevor du trotzdem einlädst.
 
 Klickst du dann auf *Einladen* wird das Kind / Eltern über die hinterlegte E-Mail Adresse darüber
 informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und Wochentag der
@@ -144,11 +137,11 @@ die Zeit nicht, so kann die eingeladene Person den Platz direkt per Link aus der
 ablehnen, auch nachdem sie die Teilnahme schon bestätigt hat.
 
 Eine Übersicht über alle Einladungen, die an die Person bereits verschickt wurden,
-siehst du in der Detailansicht im Tab *Gruppeneinladungen*. Dort siehst du auch, ob die Einladung
+siehst du in der Detailansicht im Tab *Einladungen*. Dort siehst du auch, ob die Einladung
 noch aussteht, bestätigt (mit Zeitpunkt der Bestätigung), abgelehnt oder abgelaufen ist. Eine
 unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der Liste der Warteliste
 zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, und der Filter
-*Bestätigte Gruppeneinladung für Gruppe* zeigt alle, die eine Einladung in eine Gruppe bestätigt haben.
+*Letzte Einladung* lässt dich die Liste danach einschränken.
 
 Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
@@ -167,11 +160,10 @@ Das passiert in regelmäßigen Abständen automatisch: Allen Wartenden wird eine
 einem Link, mit dem sie mit einem Klick ihr Interesse bestätigen können. Falls die Person
 drei Erinnerungen verstreichen lässt, wird sie automatisch von der Warteliste entfernt.
 
-.. _Anmeldungsseite: https://jdav-hd.de/de/members/waitinglist
-.. _`Anmeldung auf der Warteliste`: https://jdav-hd.de/de/members/waitinglist
-.. _`anmelden`: https://jdav-hd.de/de/members/waitinglist
-.. _`Warteliste`: https://jdav-hd.de/de/kompassmembers/memberwaitinglist/
-.. _`Direkte Registrierung`: https://jdav-hd.de/de/members/register
-.. _`registrieren`: https://jdav-hd.de/de/members/register
-.. _`Unbestätigte Registrierungen`: https://jdav-hd.de/de/kompassmembers/memberunconfirmedproxy/
-.. _`melde dich bei uns`: mailto:digitales@jdav-hd.de
+.. _Anmeldungsseite: /warteliste
+.. _`Anmeldung auf der Warteliste`: /warteliste
+.. _`anmelden`: /warteliste
+.. _`Warteliste`: /kompass/waiters
+.. _`Direkte Registrierung`: /registrierung
+.. _`registrieren`: /registrierung
+.. _`Unbestätigte Registrierungen`: /kompass/registrations
