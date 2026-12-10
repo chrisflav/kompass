@@ -45,9 +45,11 @@ class TrainingPermissions(ObjectPermissions):
 
 
 class WaiterPermissions(ObjectPermissions):
-    """``invite``: invite to a group, and ask for a wait or an e-mail confirmation."""
+    """``invite``: invite to a group, and ask for a wait or an e-mail confirmation.
+    ``promote``: turn the entry directly into an unconfirmed registration."""
 
     invite: bool = False
+    promote: bool = False
 
 
 class ExcursionPermissions(ObjectPermissions):
@@ -215,11 +217,18 @@ def guard_invite_waiter(request):
     authorize(request, "members.change_global_memberwaitinglist")
 
 
+def guard_promote_waiter(request, waiter):
+    """Inviting, and deleting the entry, which promoting replaces by the registration."""
+    guard_invite_waiter(request)
+    guard_delete_waiter(request, waiter)
+
+
 def waiter_permissions(request, waiter):
     return {
         "change": allowed(guard_change_waiter, request, waiter),
         "delete": allowed(guard_delete_waiter, request, waiter),
         "invite": allowed(guard_invite_waiter, request),
+        "promote": allowed(guard_promote_waiter, request, waiter),
     }
 
 

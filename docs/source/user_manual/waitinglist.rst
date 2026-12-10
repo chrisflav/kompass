@@ -152,6 +152,19 @@ zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, u
 
 Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
+Direkt als Anmeldung übernehmen
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Kennt ihr die Person schon und soll sie ohne Einladung und ohne eigene Registrierung in eine Gruppe,
+kannst du sie in der Detailansicht über *Direkt als Anmeldung übernehmen* in eine Gruppe deiner Wahl
+übernehmen. Sie landet dann unter `Unbestätigte Registrierungen`_, mit den Daten aus der Warteliste
+(Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
+wird entfernt. Es wird keine E-Mail verschickt.
+
+Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
+unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie
+bestätigst. Dazu brauchst du die Rechte, Wartende einzuladen und zu löschen.
+
 Pflege der Warteliste
 ^^^^^^^^^^^^^^^^^^^^^
 

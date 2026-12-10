@@ -7,6 +7,15 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### Added
+
+- A waiting-list entry can be turned directly into an unconfirmed registration for a group
+  ("Direkt als Anmeldung übernehmen" on the waiter's page, `POST
+  /api/members/waiters/{id}/promote`), skipping the invitation and the registration form; no mail
+  is sent. The registration keeps the waiter's contact data, birth date, comments and application
+  text and has to be completed (address, phone number, registration form) before it is
+  confirmed. It needs the permissions to invite and to delete waiters (`promote` flag) (#265).
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and
