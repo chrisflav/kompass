@@ -15,6 +15,16 @@ work. Numbers in parentheses are pull requests on
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
   "Error reports to the admins" in the deployment docs (#501).
 
+### Documentation
+
+- The user manual links to the pages of the instance it is served by (`/warteliste`,
+  `/kompass/...`) instead of jdav-hd.de and the old administration, and describes the frontend
+  (#240).
+- The deployment guide explains `deploy/docker-compose.yaml` and `deploy/complete`, no longer
+  mentions the private Gitea, and describes how a section writes its own `registration_form.tex`
+  (#241). The comment on `FRONTEND_OAUTH_REDIRECT_URIS` in the compose files now says what an
+  unset variable does (adds `<frontend_base_url>/callback`).
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and
