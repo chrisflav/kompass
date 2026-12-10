@@ -44,8 +44,8 @@ from .public_schemas import ConfirmInvitationOut
 from .public_schemas import ConfirmMailOut
 from .public_schemas import ConfirmWaitingOut
 from .public_schemas import DavConfirmationOut
-from .public_schemas import EchoPasswordIn
 from .public_schemas import EchoMemberFields
+from .public_schemas import EchoPasswordIn
 from .public_schemas import EchoPrefillOut
 from .public_schemas import EchoSubmitIn
 from .public_schemas import EchoSuccessOut

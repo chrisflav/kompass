@@ -25,6 +25,14 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **DAV membership numbers of the section, confirmed by the office** (#47). With `[section]
+  dav_number_prefix` (e.g. `"114/"`), the echo form and the member's page prefill the prefix and
+  refuse a new or changed number that does not start with it; numbers members already have stay
+  valid. With `[section] dav_confirmation_mail`, the office is mailed every new or changed number
+  with a link (valid `dav_confirmation_days`, default 30) to confirm the membership; the member's
+  page shows when it was confirmed. Both are off by default. See "DAV membership numbers" in the
+  deployment documentation.
+
 - **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
   linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
   name and years, linking to the group's page. It lists the groups shown on the website that show

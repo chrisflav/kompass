@@ -41,7 +41,7 @@ def new_member(**fields):
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/")
-class CheckNumberTestCase(TestCase):
+class DavCheckNumberTestCase(TestCase):
     def assertRefused(self, number, previous=""):
         with self.assertRaises(ValidationError) as caught:
             dav.check_number(number, previous)
@@ -77,7 +77,7 @@ class CheckNumberTestCase(TestCase):
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/", SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)
-class EchoTestCase(AuditTestMixin, TestCase):
+class DavEchoTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.member = new_member(
@@ -140,7 +140,7 @@ class EchoTestCase(AuditTestMixin, TestCase):
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/", SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)
-class MemberApiTestCase(ApiTestMixin, TestCase):
+class DavMemberApiTestCase(ApiTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
@@ -203,7 +203,7 @@ class MemberApiTestCase(ApiTestMixin, TestCase):
 
 
 @override_settings(SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)
-class ConfirmationTestCase(AuditTestMixin, TestCase):
+class DavConfirmationTestCase(AuditTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.member = new_member(dav_badge_no="114/00/123456")

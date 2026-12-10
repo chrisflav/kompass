@@ -912,6 +912,29 @@ or texts used in automatically generated emails. Here we will explain how to con
 
 .. _development_manual/deployment/error-reports:
 
+DAV membership numbers
+======================
+
+A DAV membership number starts with the number of the member's section, e.g. ``114/00/123456``.
+With ``dav_number_prefix`` set, the member forms (the echo and the member's page in the
+administration) prefill that start for a member without a number, and refuse a new or changed
+number that does not begin with it. A number a member already has is not checked, so members
+imported earlier keep saving whatever their number looks like.
+
+With ``dav_confirmation_mail`` set as well, every new or changed number is mailed to that address
+(the section's office), with a link to a page on which the office confirms that the number is a
+membership of the section. The member's page then shows the date of the confirmation; a changed
+number clears it again. The link is signed, only good for the number it was sent for, and expires
+after ``dav_confirmation_days``. The mail's text is ``dav_confirmation_request`` in ``texts.toml``
+(placeholders ``{name}``, ``{number}``, ``{link}`` and ``{days}``). Both are off by default.
+
+.. code-block:: toml
+
+   [section]
+   dav_number_prefix = "114/"
+   dav_confirmation_mail = "geschaeftsstelle@dav-town.de"
+   dav_confirmation_days = 30
+
 Error reports to the admins
 ===========================
 
