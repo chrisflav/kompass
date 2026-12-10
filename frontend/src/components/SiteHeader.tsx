@@ -72,6 +72,7 @@ function usePublicNav(enabled: boolean): NavEntry[] {
       to: "/gruppen",
       items: [
         { to: "/gruppen", label: "Alle Gruppen" },
+        { to: "/gruppen/stundenplan", label: "Stundenplan" },
         ...groups.map((g) => ({ to: `/gruppe/${encodeURIComponent(g.name)}`, label: g.name })),
         // Joining is the point of the group pages, so the sign-up sits with
         // them; the route existed but nothing linked to it.
@@ -187,6 +188,7 @@ const ADMIN_NAV: NavArea[] = [
       perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
     },
     { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
+    { to: "/kompass/protokoll", label: "Protokoll", capabilities: ["view_audit"] },
   ] },
 ];
 

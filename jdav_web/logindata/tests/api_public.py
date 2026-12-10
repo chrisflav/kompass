@@ -6,6 +6,7 @@ member's login credentials from an emailed invite link (new account + reset).
 
 from datetime import timedelta
 
+from audit.testing import AuditTestMixin
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
@@ -17,7 +18,7 @@ from members.models import DIVERSE
 from members.models import Member
 
 
-class LogindataPublicApiTestCase(TestCase):
+class LogindataPublicApiTestCase(AuditTestMixin, TestCase):
     REGISTER = "/api/logindata/register"
 
     @classmethod
@@ -60,10 +61,44 @@ class LogindataPublicApiTestCase(TestCase):
     def test_verify_new_key(self):
         r = self.client.get(self.REGISTER, {"key": self.member.invite_as_user_key})
         self.assertEqual(r.status_code, 200, r.content)
-        body = r.json()
-        self.assertEqual(body["name"], self.member.name)
-        self.assertFalse(body["is_reset_mode"])
-        self.assertEqual(body["suggested_username"], self.member.suggested_username())
+        # Only the first name, as the view's first page showed: the key alone
+        # is not the registration password.
+        self.assertEqual(r.json(), {"name": self.member.prename, "is_reset_mode": False})
+
+    def test_verify_registration_password(self):
+        url = self.REGISTER + "/verify"
+        key = self.member.invite_as_user_key
+        r = self.client.post(
+            url,
+            data={"key": key, "registration_password": "wrong"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 422)
+        r = self.client.post(
+            url,
+            data={"key": key, "registration_password": "invite-secret"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json(),
+            {"is_reset_mode": False, "suggested_username": self.member.suggested_username()},
+        )
+        r = self.client.post(
+            url,
+            data={
+                "key": self.reset_member.invite_as_user_key,
+                "registration_password": "invite-secret",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(r.json(), {"is_reset_mode": True, "suggested_username": ""})
+        r = self.client.post(
+            url,
+            data={"key": "nope", "registration_password": "invite-secret"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 404)
 
     def test_verify_reset_key(self):
         r = self.client.get(self.REGISTER, {"key": self.reset_member.invite_as_user_key})
@@ -192,12 +227,15 @@ class LogindataPublicApiTestCase(TestCase):
     # --- set password: reset mode ----------------------------------------
 
     def test_reset_password_success(self):
-        r = self._post(
-            key=self.reset_member.invite_as_user_key,
-            registration_password="invite-secret",
-            new_password1="Res3tPass!x",
-            new_password2="Res3tPass!x",
-        )
+        with self.recorded() as entries:
+            r = self._post(
+                key=self.reset_member.invite_as_user_key,
+                registration_password="invite-secret",
+                new_password1="Res3tPass!x",
+                new_password2="Res3tPass!x",
+            )
+        entry = self.assertEvent(entries, "auth.password_reset_done", self.reset_user)
+        self.assertEqual(entry.actor_id, self.reset_user.pk)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["is_reset_mode"])
         self.reset_user.refresh_from_db()

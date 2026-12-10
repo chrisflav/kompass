@@ -83,6 +83,80 @@ const FULL_STATEMENT: Record<string, unknown> = {
   confirmed_date: null,
 };
 
+/* --- Abrechnung: Verlauf -------------------------------------------------- */
+
+describe("finance — Abrechnung Verlauf", () => {
+  function detailReturns(overrides: Record<string, unknown> = {}) {
+    server.use(
+      http.get(api("/api/finance/statements/1"), () =>
+        HttpResponse.json({ ...FULL_STATEMENT, ...overrides }),
+      ),
+    );
+  }
+
+  it("shows the statement's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "update", label: "Geändert", kind: "write" }]),
+      ),
+      http.get(api("/api/audit/history/finance.statement/1"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "write",
+              action: "update",
+              model: "finance.statement",
+              object_id: "1",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/finance/statements/1",
+              data: { fields: ["status"] },
+              field_labels: { status: "Bearbeitungsstand" },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Geändert")).toBeInTheDocument();
+    expect(screen.getByText("Bearbeitungsstand")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
+    renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/finance.statement/1"), () =>
+        HttpResponse.json({ items: [], more: false }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Keine Einträge.")).toBeInTheDocument();
+  });
+});
+
 /* --- Konten (Ledger) ------------------------------------------------------ */
 
 describe("finance — Konten", () => {

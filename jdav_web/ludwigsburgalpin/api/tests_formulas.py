@@ -89,7 +89,8 @@ class TerminOverviewFormulaTestCase(TestCase):
             subtitle="+1+1",
             responsible="@SUM(1)",
             phone="+49 711 123456",
-            email="https://evil.example/",
+            # An address, as the form insists on, but one starting a formula.
+            email="=1+1@evil.example",
             description="-1+1",
         )
 
@@ -101,7 +102,7 @@ class TerminOverviewFormulaTestCase(TestCase):
             ("P3", "-1+1"),
             ("S3", "@SUM(1)"),
             ("T3", "+49 711 123456"),
-            ("U3", "https://evil.example/"),
+            ("U3", "=1+1@evil.example"),
         ]:
             with self.subTest(coordinate):
                 self.assertEqual(sheet[coordinate].value, value)

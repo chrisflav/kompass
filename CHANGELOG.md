@@ -19,6 +19,100 @@ work. Numbers in parentheses are pull requests on
   keine Abrechnung nötig" (`no_costs` in the API), editable by whoever may edit the excursion.
   Each reminder is recorded before its mails go out, so a crash or two runs at once never mail
   a leader the same reminder twice (#504).
+- **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
+  linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
+  name and years, linking to the group's page. It lists the groups shown on the website that show
+  their weekday there; times and years appear only where the group's page shows them too. Served
+  anonymously by the new `GET /api/startpage/public/timetable`. In the Kompass, the group list
+  has a "Stundenplan" tab with every group the list shows.
+- A waiting-list entry can be turned directly into an unconfirmed registration for a group
+  ("Direkt als Anmeldung übernehmen" on the waiter's page, `POST
+  /api/members/waiters/{id}/promote`), skipping the invitation and the registration form; no mail
+  is sent. The registration keeps the waiter's contact data, birth date, comments and application
+  text and has to be completed (address, phone number, registration form) before it is
+  confirmed. It needs the permissions to invite and to delete waiters (`promote` flag) (#265).
+
+### Changes
+
+- With `[logging] email_admins = true`, failed Celery tasks (sending mail among them) and errors of
+  the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
+  directly through the relay, not through Celery, and each kind of error at most once an hour
+  (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
+  "Error reports to the admins" in the deployment docs (#501).
+
+### Documentation
+
+- The user manual links to the pages of the instance it is served by (`/warteliste`,
+  `/kompass/...`) instead of jdav-hd.de and the old administration, and describes the frontend
+  (#240).
+- The deployment guide explains `deploy/docker-compose.yaml` and `deploy/complete`, no longer
+  mentions the private Gitea, and describes how a section writes its own `registration_form.tex`
+  (#241). The comment on `FRONTEND_OAUTH_REDIRECT_URIS` in the compose files now says what an
+  unset variable does (adds `<frontend_base_url>/callback`).
+
+### Audit trail
+
+- **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
+  create, update and delete of every model is recorded with who made it, when, from which address
+  and through which client, which object, and the *names* of the fields that changed, whether it
+  came through the API, the remaining Django pages, a Celery task (attributed to the user whose
+  request started it) or a management command. **No field values are stored**, old or new, so the
+  trail holds no personal or health data beyond who touched which fields of which record. An
+  object is named by its model and id only, never by its name, and a failed sign-in does not keep
+  the user name that was tried. `QuerySet.update()` is recorded per object. Domain events are recorded too: echo requested,
+  answered and failed, registrations, invitations, waiting list, sign-ins and failed sign-ins,
+  password resets and changes, second factors, access tokens, OAuth authorisations and tokens,
+  group and permission changes, messages sent, delivery suspended and reactivated, statements
+  submitted, signed, paid out, rejected and reopened. A request writes its entries with one insert at its
+  end. Entries are kept for `[audit] retention_days` (365) and pruned every night by a beat task
+  the migration creates. Every response now carries an `X-Request-ID` header. See "Audit trail" in
+  the development docs.
+- **Reads are in the audit trail too.** Every API read records who saw which object, a list the
+  ids it returned (member ids for participant, attendee and youth-leader lists; its count above
+  `[audit] max_list_ids`), a document or export download the kind of document (not the file name,
+  whether fetched with GET or made by POST), and serving a protected uploaded file the object it
+  belongs to (not the file's path). Lists record the names of the filters the route declares, not the
+  values. A refused request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links
+  (echo, confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90)
+  and written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`; also
+  written by a timer, at the end of a Celery task and when a worker stops), so an API read costs
+  no database write of its own. **Operators:** uwsgi now runs with `die-on-term` (and
+  `enable-threads` on the main site) and is started with `exec`, so `docker stop` stops it
+  gracefully; a `SIGKILL` loses the reads a worker still buffers.
+- **New "Protokoll" page and "Verlauf" tabs.** Auditors (superusers and the new permission
+  `audit.view_auditentry`, which no default group has) browse and filter the whole trail. The
+  pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
+  them: who changed which fields (by their German labels) and when, and the object's events, but
+  not the names of fields they may not see on the object's page, nor addresses, paths or request
+  ids. The Django admin's history is imported into the trail by a migration (proxy models under
+  their concrete model, once), reduced to who, when, which object and the names of the changed
+  fields, without the admin's descriptions of objects. The imported history is never pruned:
+  `[audit] retention_days` applies to the trail's own entries only.
+
+### Public pages
+
+- **The public pages of the new frontend do everything the old Django pages did.** The address
+  form behind the `List-Unsubscribe` link: without a key, "Newsletter abbestellen" (`/abmelden`)
+  asks for the address and mails an unsubscribe link (`POST /api/mailer/public/unsubscribe/request`,
+  the same answer for every address, at most one mail an hour per member). The imprint, the FAQ
+  while it has no entries and the group listing show the texts a deployment wrote in
+  `templates/startpage/impressum_content.html`, `faq_content.html` and `group_introduction.html`
+  (`GET /api/startpage/public/content`), and with `[startpage] redirect_url` the public site
+  sends visitors there, as the old one did, except for the imprint (`redirect_url` in
+  `/api/startpage/public/site`). The registration and waiting-list forms ask for the old forms'
+  declarations again (DAV membership, consent to storing the data), and accepting an invitation
+  names the group's times and contact.
+- **The public forms check their fields as the old pages did.** Registration, echo, waiting list
+  and the Ludwigsburg event form refuse what the Django forms refused: a malformed e-mail
+  address, an unknown gender or event choice, a negative distance, fewer than one participant,
+  and text longer than its column (which MySQL used to cut off or answer with an error). The
+  echo requires the DAV membership number again. Each error is reported on its field, emergency
+  contacts as `emergency_contacts.<n>.<field>`.
+- **The login-key page shows only the first name until the registration password is given.**
+  `GET /api/logindata/register` returns the member's first name and whether it is a reset, and
+  the new `POST /api/logindata/register/verify` checks the registration password and returns the
+  suggested username, as the two steps of the old page did. "Passwort setzen" asks for the
+  registration password first.
 
 ## 2.2.0 (2026-12-10)
 
@@ -241,6 +335,12 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
   `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default `false`).
   `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string means
   false.
+- **Public group page** (#506): the anonymous `GET /api/startpage/public/groups/{name}` only
+  returns a group's year range, weekday, time and contact e-mail, and whether it has a
+  registration link, when the matching *show on website* option is set; otherwise these fields
+  are `null` (`has_age_info` and `has_registration_password` are `false`). Before, the endpoint
+  returned them regardless and only the frontend hid them, so anyone could read details a section
+  chose not to publish. Groups not shown on the website still answer `404`.
 - **Django 5.2** (#441): Django is upgraded from 5.1, which no longer gets security fixes since
   December 2025, to 5.2.20 (LTS, supported until April 2028).
 - **OAuth2 token policy** (#440):

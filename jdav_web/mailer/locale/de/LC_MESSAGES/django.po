@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 11:25+0100\n"
+"POT-Creation-Date: 2026-12-10 02:42+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -86,6 +86,12 @@ msgstr ""
 
 msgid "Can't verify this link. Try again!"
 msgstr "Ungültiger Link. Bitte nochmal versuchen!"
+
+msgid "Unsubscription confirmation"
+msgstr "Abmeldebestätigung"
+
+msgid "Please fill in every field"
+msgstr "Bitte jedes Feld ausfüllen!"
 
 #, python-format
 msgid "You may not select these members: %(ids)s"
@@ -335,9 +341,3 @@ msgstr "Newsletter erfolgreich abbestellt für "
 
 msgid "No member is linked to this account."
 msgstr "Diesem Konto ist kein Mitglied zugeordnet."
-
-msgid "Please fill in every field"
-msgstr "Bitte jedes Feld ausfüllen!"
-
-msgid "Unsubscription confirmation"
-msgstr "Abmeldebestätigung"

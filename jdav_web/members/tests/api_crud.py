@@ -30,6 +30,7 @@ from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import MALE
 from members.models import Member
@@ -570,6 +571,89 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+
+    def promote(self, waiter, group, *codenames):
+        return self.post(
+            "/api/members/waiters/{}/promote".format(waiter.pk),
+            {"group_id": group.pk},
+            **self.as_admin(*codenames),
+        )
+
+    def test_promote_waiter(self):
+        waiter = self._waiter()
+        waiter.comments = "Kennt schon Knoten"
+        waiter.application_text = "Ich klettere gern"
+        waiter.confirmed_mail = True
+        waiter.save()
+        applied = waiter.application_date
+        invitation = InvitationToGroup.objects.create(waiter=waiter, group=self.group)
+        mail.outbox = []
+        r = self.promote(
+            waiter, self.group, "change_global_memberwaitinglist", "delete_global_memberwaitinglist"
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        registration = MemberUnconfirmedProxy.objects.get(pk=r.json()["id"])
+        self.assertFalse(registration.confirmed)
+        self.assertEqual(
+            (registration.prename, registration.lastname, registration.email),
+            ("Warte", "Person", settings.TEST_MAIL),
+        )
+        self.assertEqual(registration.birth_date, waiter.birth_date)
+        self.assertEqual(registration.gender, DIVERSE)
+        self.assertTrue(registration.confirmed_mail)
+        self.assertEqual(registration.waitinglist_application_date, applied)
+        self.assertEqual(list(registration.group.all()), [self.group])
+        self.assertTrue(registration.comments.startswith("Kennt schon Knoten\n\n"))
+        self.assertTrue(registration.comments.endswith("\nIch klettere gern"))
+        # What the waiting list does not collect stays for the registration to fill in.
+        self.assertEqual((registration.street, registration.plz, registration.town), ("", "", ""))
+        self.assertFalse(registration.registration_form)
+        self.assertFalse(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+        self.assertFalse(InvitationToGroup.objects.filter(pk=invitation.pk).exists())
+        # Skipping the registration also skips its mails.
+        self.assertEqual(mail.outbox, [])
+        # Demoting it again restores the original application date.
+        registration.demote_to_waiter()
+        self.assertEqual(MemberWaitingList.objects.get(lastname="Person").application_date, applied)
+
+    def test_promote_waiter_application_text_only(self):
+        waiter = self._waiter()
+        waiter.application_text = "Ich klettere gern"
+        waiter.save()
+        r = self.promote(
+            waiter, self.group, "change_global_memberwaitinglist", "delete_global_memberwaitinglist"
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        comments = MemberUnconfirmedProxy.objects.get(pk=r.json()["id"]).comments
+        self.assertTrue(comments.endswith("\nIch klettere gern"))
+        self.assertNotIn("\n\n", comments)
+
+    def test_promote_waiter_refused(self):
+        """Inviting alone is not enough: promoting removes the entry."""
+        waiter = self._waiter()
+        for username, codename in (
+            ("promoinvite", "change_global_memberwaitinglist"),
+            ("promodelete", "delete_global_memberwaitinglist"),
+        ):
+            user, _ = make_member_user(username)
+            r = self.post(
+                "/api/members/waiters/{}/promote".format(waiter.pk),
+                {"group_id": self.group.pk},
+                **self.auth(grant(user, codename)),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+        self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+
+    def test_promote_waiter_unknown_group(self):
+        waiter = self._waiter()
+        r = self.post(
+            "/api/members/waiters/{}/promote".format(waiter.pk),
+            {"group_id": 999999},
+            **self.as_admin("change_global_memberwaitinglist", "delete_global_memberwaitinglist"),
+        )
+        self.assertEqual(r.status_code, 404, r.content)
+        self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
 
     def test_request_wait_confirmation_sends_mail(self):
         waiter = self._waiter()

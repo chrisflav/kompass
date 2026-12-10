@@ -1440,6 +1440,67 @@ describe("mailer — Nachrichten", () => {
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(deleted).toBe(true));
   });
+
+  it("shows the message's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "mailer.message.submitted", label: "Versendet", kind: "event" }]),
+      ),
+      http.get(api("/api/audit/history/mailer.message/4"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "event",
+              action: "mailer.message.submitted",
+              model: "mailer.message",
+              object_id: "4",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/mailer/messages/4/submit",
+              data: { ids: [5, 9] },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Versendet")).toBeInTheDocument();
+    expect(screen.getByText("2 Einträge")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
+    renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/mailer.message/4"), () =>
+        HttpResponse.json({ items: [], more: false }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Keine Einträge.")).toBeInTheDocument();
+  });
 });
 
 /* --- exhaustive field passes ---------------------------------------------- */

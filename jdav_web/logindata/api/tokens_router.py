@@ -17,6 +17,7 @@ from datetime import datetime
 from datetime import timedelta
 from datetime import timezone as dt_timezone
 
+import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
 from django.conf import settings
@@ -154,6 +155,9 @@ def create_token(request, payload: PersonalTokenIn):
             read_only=payload.read_only,
             created_by=request.user,
         )
+        audit.event(
+            "auth.token_created", obj=personal, owner=owner.pk, read_only=personal.read_only
+        )
     return 201, {**_out(personal), "token": access_token.token}
 
 
@@ -162,6 +166,7 @@ def revoke_token(request, token_id: int):
     """Revoke a token the requesting user manages; it stops working at once."""
     require_session(request)
     personal = get_object_or_404(_visible_tokens(request), pk=token_id)
+    audit.event("auth.token_revoked", obj=personal)
     # Deleting the access token takes the personal row with it (CASCADE).
     personal.access_token.delete()
     return 204, None

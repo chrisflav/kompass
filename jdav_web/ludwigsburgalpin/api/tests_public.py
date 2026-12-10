@@ -81,6 +81,28 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
         r = self.client.post(self.SUBMIT, data=payload, content_type="application/json")
         self.assertEqual(r.status_code, 422)
 
+    def assertRefused(self, field, **overrides):
+        r = self.client.post(
+            self.SUBMIT, data=self.valid_payload(**overrides), content_type="application/json"
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        if field:
+            self.assertIn(field, r.json()["errors"])
+        self.assertFalse(Termin.objects.exists())
+
+    def test_submit_checks_the_fields_as_the_form_did(self):
+        # `TerminForm` offered the model's choices, minimum numbers, lengths and
+        # an email field, and required the two titles.
+        self.assertRefused("group", group="XYZ")
+        self.assertRefused("klassifizierung", klassifizierung="Party")
+        self.assertRefused("anforderung_hoehe", anforderung_hoehe=-1)
+        self.assertRefused("max_participants", max_participants=0)
+        self.assertRefused("email", email="not-an-address")
+        self.assertRefused("phone", phone="1" * 21)
+        self.assertRefused("responsible", responsible="x" * 101)
+        self.assertRefused(None, title="  ")
+        self.assertRefused(None, subtitle="")
+
     def test_enums_match_the_authenticated_endpoint(self):
         viewer = grant(
             User.objects.create_user(username="lba-enum-viewer", password="secret", is_staff=True),

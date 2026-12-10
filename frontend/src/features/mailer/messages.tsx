@@ -13,6 +13,7 @@ import {
   useGroups,
   useMembers,
 } from "../../api/queries";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { parseMemberSelection } from "../../components/memberSelection";
 import { InlineTable } from "../../components/inline";
@@ -659,6 +660,17 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
             label: "Anhänge",
             content: <Attachments message={message.id} editing={editing} registerFlush={getRegistrar("attachments")} />,
           },
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(message, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="mailer.message" objectId={message.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </form>

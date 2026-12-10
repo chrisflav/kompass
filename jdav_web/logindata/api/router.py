@@ -14,6 +14,7 @@ identical to the view; their errors surface as 422 via the root API's Django
 ``ValidationError`` handler.
 """
 
+import audit
 from contrib.api.throttling import PASSWORD_THROTTLES
 from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.core.exceptions import ValidationError
@@ -26,6 +27,8 @@ from logindata.models import RegistrationPassword
 from logindata.rights import login_key_member
 from ninja import Router
 
+from .schemas import LoginKeyVerifyIn
+from .schemas import LoginKeyVerifyOut
 from .schemas import RegisterIn
 from .schemas import RegisterInfo
 from .schemas import RegisterResult
@@ -53,13 +56,38 @@ def _form_error_messages(form):
     return messages
 
 
+def _check_registration_password(password):
+    """Refuse a password that is none of the active registration passwords."""
+    if not RegistrationPassword.objects.filter(password=password).exists():
+        raise ValidationError(_("You entered a wrong password."))
+
+
 @router.get("/register", auth=None, response=RegisterInfo, throttle=SECRET_KEY_THROTTLES)
 def verify_register_key(request, key: str):
-    """Verify an invite key and report the member name and reset-mode flag."""
+    """Verify an invite key and report the member's first name and the mode.
+
+    No more than the view's first page showed: until the registration password
+    is checked, the key only greets its member by first name.
+    """
     member = _member_for_invite_key(key)
+    return RegisterInfo(name=member.prename, is_reset_mode=bool(member.user))
+
+
+@router.post(
+    "/register/verify",
+    auth=None,
+    response=LoginKeyVerifyOut,
+    throttle=PASSWORD_THROTTLES,
+)
+def verify_registration_password(request, payload: LoginKeyVerifyIn):
+    """Check the registration password and return what the form is filled with.
+
+    The view's second page: the suggested username, for a new account only.
+    """
+    member = _member_for_invite_key(payload.key)
+    _check_registration_password(payload.registration_password)
     is_reset_mode = bool(member.user)
-    return RegisterInfo(
-        name=member.name,
+    return LoginKeyVerifyOut(
         is_reset_mode=is_reset_mode,
         suggested_username="" if is_reset_mode else member.suggested_username(),
     )
@@ -73,8 +101,7 @@ def set_password(request, payload: RegisterIn):
     """
     member = _member_for_invite_key(payload.key)
     is_reset_mode = bool(member.user)
-    if not RegistrationPassword.objects.filter(password=payload.registration_password).exists():
-        raise ValidationError(_("You entered a wrong password."))
+    _check_registration_password(payload.registration_password)
     if is_reset_mode:
         form = SetPasswordForm(
             member.user,
@@ -88,6 +115,7 @@ def set_password(request, payload: RegisterIn):
         form.save()
         member.clear_login_key()
         member.save()
+        audit.event("auth.password_reset_done", obj=member.user, actor=member.user)
     else:
         form = LoginDatumCreationForm(
             {

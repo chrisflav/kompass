@@ -737,6 +737,79 @@ describe("Warteliste", () => {
     expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
   });
 
+  async function promote(registration: Record<string, unknown>) {
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.get(api("/api/members/waiters"), () => HttpResponse.json([])),
+      http.post(api("/api/members/waiters/60/promote"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(registration, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Es wird keine E-Mail verschickt/)).toBeInTheDocument();
+    // Nothing to take over into before a group is chosen.
+    expect(dialog.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+    await waitFor(() => expect(body).toEqual({ group_id: 5 }));
+    expect(await screen.findByText("Als Registrierung übernommen.")).toBeInTheDocument();
+  }
+
+  it("promotes the applicant to a registration and opens it", async () => {
+    server.use(
+      http.get(api("/api/members/registrations/50"), () => HttpResponse.json(REGISTRATION)),
+      http.get(api("/api/members/registrations/50/emergency-contacts"), () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await promote(REGISTRATION);
+    expect(await screen.findAllByText("Nils Neu")).not.toHaveLength(0);
+  });
+
+  it("returns to the waiting list when the registration is not one's to complete", async () => {
+    await promote({ ...REGISTRATION, permissions: denying("change") });
+    expect(await screen.findByText("Keine Wartelisten-Bewerbungen sichtbar.")).toBeInTheDocument();
+  });
+
+  it("cancels the promotion without a request", async () => {
+    detailReturns();
+    server.use(http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)));
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("reports a failed promotion", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/promote"), () =>
+        HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
   it("sends a null text for a group without a template", async () => {
     detailReturns();
     let body: Record<string, unknown> | null = null;
@@ -927,10 +1000,13 @@ describe("Warteliste", () => {
   });
 
   it("offers neither inviting nor editing without the permissions", async () => {
-    detailReturns({ permissions: denying("invite", "change") });
+    detailReturns({ permissions: denying("invite", "change", "promote") });
     renderRoute("/kompass/waiters/60");
     await screen.findAllByText("Wanda Wartend");
     expect(screen.queryByRole("button", { name: "In Gruppe einladen" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 

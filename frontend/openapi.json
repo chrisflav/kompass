@@ -1520,6 +1520,54 @@
         ]
       }
     },
+    "/api/members/waiters/{waiter_id}/promote": {
+      "post": {
+        "operationId": "members_api_router_promote_waiter",
+        "summary": "Promote Waiter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "waiter_id",
+            "schema": {
+              "title": "Waiter Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Turn a waiting-list applicant directly into an unconfirmed registration.\n\nThe counterpart of :func:`demote_to_waiter` (#265): the applicant skips the\ninvitation and the registration form, and no mail is sent. The registration\ncarries the waiter's data (see ``Member.create_from_waiter``) and lacks what\nthe waiting list does not collect, such as the address and the signed\nregistration form; it is completed and confirmed through the registration\nendpoints. The waiter is removed, so this needs both inviting and deleting\nthe entry (:func:`~members.api.guards.guard_promote_waiter`).",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaiterPromoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/waiters/{waiter_id}/request-wait-confirmation": {
       "post": {
         "operationId": "members_api_router_request_wait_confirmation",
@@ -11351,6 +11399,29 @@
         ]
       }
     },
+    "/api/startpage/public/content": {
+      "get": {
+        "operationId": "startpage_api_router_public_content",
+        "summary": "Public Content",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The texts the deployment wrote for its imprint, FAQ and group listing.\n\nThe old website included these templates in its pages, and the deployment\ndocs tell operators to override them; the SPA shows them in the same places.\nTheir HTML is the operator's own, and the SPA sanitises it as any other.",
+        "tags": [
+          "startpage"
+        ]
+      }
+    },
     "/api/startpage/public/navigation": {
       "get": {
         "operationId": "startpage_api_router_public_navigation",
@@ -11545,6 +11616,33 @@
         ]
       }
     },
+    "/api/startpage/public/timetable": {
+      "get": {
+        "operationId": "startpage_api_router_public_timetable",
+        "summary": "Public Timetable",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicTimetableEntry"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The weekly timetable (Stundenplan) of the groups on the website.\n\nLists the ``show_website`` groups whose page shows their weekday\n(``show_website_weekday``), ordered by weekday, start time and name. Times\nand years are only filled in where the group's page shows them too\n(``show_website_time`` / ``show_website_year``), so nothing appears here\nthat the group pages hide.",
+        "tags": [
+          "startpage"
+        ]
+      }
+    },
     "/api/startpage/public/groups/{group_name}": {
       "get": {
         "operationId": "startpage_api_router_public_group_detail",
@@ -11677,6 +11775,390 @@
         "description": "A single post within a section, with its credited people (``views.post``).",
         "tags": [
           "startpage"
+        ]
+      }
+    },
+    "/api/audit/entries": {
+      "get": {
+        "operationId": "audit_api_list_entries",
+        "summary": "List Entries",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "default": "",
+              "title": "Model",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "schema": {
+              "default": "",
+              "title": "Object Id",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "default": "",
+              "title": "Action",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "schema": {
+              "default": "",
+              "title": "Request Id",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          }
+        },
+        "description": "The audit log, newest first, filtered (auditors only).",
+        "tags": [
+          "audit"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/audit/history/{model}/{object_id}": {
+      "get": {
+        "operationId": "audit_api_object_history",
+        "summary": "Object History",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model",
+            "schema": {
+              "title": "Model",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "schema": {
+              "title": "Object Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "default": "",
+              "title": "Model",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "schema": {
+              "default": "",
+              "title": "Object Id",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "default": "",
+              "title": "Action",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "schema": {
+              "default": "",
+              "title": "Request Id",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          }
+        },
+        "description": "The changes and events of one object, newest first.\n\nAuditors see everything, reads included; whoever may see the history\n(``may_view_history``) sees its changes and events, without addresses,\nclients, paths and request ids, and without the names of fields the\nobject's schema hides from them (``contrib.api.field_permissions``).",
+        "tags": [
+          "audit"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/audit/actions": {
+      "get": {
+        "operationId": "audit_api_list_actions",
+        "summary": "List Actions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActionOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The names of the actions and events, with their labels, for filters and display.",
+        "tags": [
+          "audit"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
         ]
       }
     },
@@ -12699,6 +13181,40 @@
         }
       }
     },
+    "/api/mailer/public/unsubscribe/request": {
+      "post": {
+        "operationId": "mailer_api_public_request_unsubscribe_link",
+        "summary": "Request Unsubscribe Link",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeRequestOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Mail an unsubscribe link to ``email``, answering the same either way.",
+        "tags": [
+          "mailer",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeRequestIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/logindata/register": {
       "get": {
         "operationId": "logindata_api_router_verify_register_key",
@@ -12726,7 +13242,7 @@
             }
           }
         },
-        "description": "Verify an invite key and report the member name and reset-mode flag.",
+        "description": "Verify an invite key and report the member's first name and the mode.\n\nNo more than the view's first page showed: until the registration password\nis checked, the key only greets its member by first name.",
         "tags": [
           "logindata",
           "public"
@@ -12758,6 +13274,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RegisterIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/logindata/register/verify": {
+      "post": {
+        "operationId": "logindata_api_router_verify_registration_password",
+        "summary": "Verify Registration Password",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginKeyVerifyOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check the registration password and return what the form is filled with.\n\nThe view's second page: the suggested username, for a new account only.",
+        "tags": [
+          "logindata",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginKeyVerifyIn"
               }
             }
           },
@@ -13981,7 +14531,7 @@
             }
           }
         },
-        "description": "Create a Termin from a public submission (mirrors the ``TerminForm`` view).",
+        "description": "Create a Termin from a public submission (mirrors the ``TerminForm`` view).\n\n``TerminForm`` checked every field against the model's: one of its choices,\nthe minimum of a number, the length of a text and the format of the\naddress. ``clean_fields`` runs those checks; a field the form had optional\nis only checked when it is given.",
         "tags": [
           "ludwigsburgalpin",
           "public"
@@ -14858,6 +15408,11 @@
           "create_statement": {
             "default": false,
             "title": "Create Statement",
+            "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
             "type": "boolean"
           }
         },
@@ -15902,6 +16457,11 @@
             "title": "Request Echo",
             "type": "boolean"
           },
+          "view_history": {
+            "default": false,
+            "title": "View History",
+            "type": "boolean"
+          },
           "unconfirm": {
             "default": false,
             "title": "Unconfirm",
@@ -16561,6 +17121,11 @@
           "view_transactions": {
             "default": false,
             "title": "View Transactions",
+            "type": "boolean"
+          },
+          "view_audit": {
+            "default": false,
+            "title": "View Audit",
             "type": "boolean"
           }
         },
@@ -17636,7 +18201,7 @@
         "type": "object"
       },
       "WaiterPermissions": {
-        "description": "``invite``: invite to a group, and ask for a wait or an e-mail confirmation.",
+        "description": "``invite``: invite to a group, and ask for a wait or an e-mail confirmation.\n``promote``: turn the entry directly into an unconfirmed registration.",
         "properties": {
           "change": {
             "default": false,
@@ -17651,6 +18216,11 @@
           "invite": {
             "default": false,
             "title": "Invite",
+            "type": "boolean"
+          },
+          "promote": {
+            "default": false,
+            "title": "Promote",
             "type": "boolean"
           }
         },
@@ -17974,6 +18544,20 @@
           "group_id"
         ],
         "title": "WaiterInviteIn",
+        "type": "object"
+      },
+      "WaiterPromoteIn": {
+        "description": "The group of the unconfirmed registration a waiter is promoted to.",
+        "properties": {
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group_id"
+        ],
+        "title": "WaiterPromoteIn",
         "type": "object"
       },
       "ForceConfirmIn": {
@@ -20417,6 +21001,11 @@
           "summary": {
             "default": false,
             "title": "Summary",
+            "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
             "type": "boolean"
           }
         },
@@ -23025,6 +23614,11 @@
           "send": {
             "default": false,
             "title": "Send",
+            "type": "boolean"
+          },
+          "view_history": {
+            "default": false,
+            "title": "View History",
             "type": "boolean"
           }
         },
@@ -27750,6 +28344,10 @@
           "build_sha": {
             "title": "Build Sha",
             "type": "string"
+          },
+          "redirect_url": {
+            "title": "Redirect Url",
+            "type": "string"
           }
         },
         "required": [
@@ -27762,9 +28360,34 @@
           "contact_mail",
           "responsible_mail",
           "version",
-          "build_sha"
+          "build_sha",
+          "redirect_url"
         ],
         "title": "PublicSiteOut",
+        "type": "object"
+      },
+      "PublicContentOut": {
+        "description": "The texts a deployment writes itself, as HTML; empty where it wrote none.\n\nEach is a template in the config directory's ``templates`` (see the\ndeployment docs): the imprint's own text, the FAQ shown while there are no\nentries, and the introduction above the group listing.",
+        "properties": {
+          "impressum": {
+            "title": "Impressum",
+            "type": "string"
+          },
+          "faq": {
+            "title": "Faq",
+            "type": "string"
+          },
+          "group_introduction": {
+            "title": "Group Introduction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "impressum",
+          "faq",
+          "group_introduction"
+        ],
+        "title": "PublicContentOut",
         "type": "object"
       },
       "NavigationOut": {
@@ -27954,28 +28577,111 @@
         "title": "SectionPostsOut",
         "type": "object"
       },
+      "PublicTimetableEntry": {
+        "description": "One group in the public weekly timetable (Stundenplan).\n\nOnly what the group's own page would show: the weekday places the entry,\nso a group appears only with ``show_website_weekday``; the times and the\nyears are null unless ``show_website_time`` / ``show_website_year`` allow\nthem.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "weekday": {
+            "title": "Weekday",
+            "type": "integer"
+          },
+          "weekday_display": {
+            "title": "Weekday Display",
+            "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "age_info": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "weekday",
+          "weekday_display"
+        ],
+        "title": "PublicTimetableEntry",
+        "type": "object"
+      },
       "PublicGroupDetail": {
-        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nThe ``show_website_*`` flags let the SPA reproduce the template's conditional\ndisplay of age / weekday / time / contact-email / registration link exactly.",
+        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nEach detail is only published when the group's ``show_website_*`` flag for\nit is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and\n``contact_email`` are ``null`` (and ``has_age_info`` /\n``has_registration_password`` false), so the anonymous API never reveals\nwhat the section chose not to publish. The flags themselves stay in the\nresponse for the SPA's conditional display.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "age_info": {
-            "title": "Age Info",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
           },
           "has_age_info": {
             "title": "Has Age Info",
             "type": "boolean"
           },
           "weekday_display": {
-            "title": "Weekday Display",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday Display"
           },
           "time_slot": {
-            "title": "Time Slot",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Slot"
           },
           "contact_email": {
             "anyOf": [
@@ -28044,10 +28750,7 @@
         },
         "required": [
           "id",
-          "age_info",
           "has_age_info",
-          "weekday_display",
-          "time_slot",
           "has_registration_password",
           "people",
           "name"
@@ -28208,6 +28911,252 @@
           "people"
         ],
         "title": "PublicPostDetail",
+        "type": "object"
+      },
+      "AuditFilters": {
+        "properties": {
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
+          "object_id": {
+            "default": "",
+            "title": "Object Id",
+            "type": "string"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_id": {
+            "default": "",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "before_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Id"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "AuditFilters",
+        "type": "object"
+      },
+      "AuditEntryOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_label": {
+            "title": "Actor Label",
+            "type": "string"
+          },
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "user_agent": {
+            "title": "User Agent",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "field_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Field Labels",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "timestamp",
+          "kind",
+          "action",
+          "model",
+          "object_id",
+          "actor_id",
+          "actor_label",
+          "client",
+          "ip",
+          "user_agent",
+          "request_id",
+          "path",
+          "data"
+        ],
+        "title": "AuditEntryOut",
+        "type": "object"
+      },
+      "AuditPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "next_before_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Id"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "title": "AuditPage",
+        "type": "object"
+      },
+      "ActionOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind"
+        ],
+        "title": "ActionOut",
         "type": "object"
       },
       "FeedbackOut": {
@@ -29304,8 +30253,36 @@
         "title": "UnsubscribeIn",
         "type": "object"
       },
+      "UnsubscribeRequestOut": {
+        "description": "The address the link was mailed to, if it belongs to a member.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "UnsubscribeRequestOut",
+        "type": "object"
+      },
+      "UnsubscribeRequestIn": {
+        "description": "The address to mail an unsubscribe link to.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "UnsubscribeRequestIn",
+        "type": "object"
+      },
       "RegisterInfo": {
-        "description": "Non-secret context for rendering the registration/reset form.",
+        "description": "What the key alone shows: the member's first name and the mode.",
         "properties": {
           "name": {
             "title": "Name",
@@ -29314,16 +30291,11 @@
           "is_reset_mode": {
             "title": "Is Reset Mode",
             "type": "boolean"
-          },
-          "suggested_username": {
-            "title": "Suggested Username",
-            "type": "string"
           }
         },
         "required": [
           "name",
-          "is_reset_mode",
-          "suggested_username"
+          "is_reset_mode"
         ],
         "title": "RegisterInfo",
         "type": "object"
@@ -29380,6 +30352,44 @@
           "new_password2"
         ],
         "title": "RegisterIn",
+        "type": "object"
+      },
+      "LoginKeyVerifyOut": {
+        "description": "What the form is filled with once the registration password is checked.",
+        "properties": {
+          "is_reset_mode": {
+            "title": "Is Reset Mode",
+            "type": "boolean"
+          },
+          "suggested_username": {
+            "title": "Suggested Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_reset_mode",
+          "suggested_username"
+        ],
+        "title": "LoginKeyVerifyOut",
+        "type": "object"
+      },
+      "LoginKeyVerifyIn": {
+        "description": "The invite key with the shared registration password.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "registration_password": {
+            "title": "Registration Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "registration_password"
+        ],
+        "title": "LoginKeyVerifyIn",
         "type": "object"
       },
       "LoginUserBrief": {
@@ -30514,13 +31524,15 @@
         "type": "object"
       },
       "TerminSubmit": {
-        "description": "Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the choice, date and numeric fields are required while\nthe organizer / contact and free-text fields are optional. Like the view, the\ncreated ``Termin`` is *not* run through ``full_clean`` (that stricter check is\nreserved for the authenticated management router).",
+        "description": "Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the titles, the choice, date and numeric fields are\nrequired while the organizer / contact and free-text fields are optional.\nThe values themselves are checked against the model (see ``submit_termin``).",
         "properties": {
           "title": {
+            "minLength": 1,
             "title": "Title",
             "type": "string"
           },
           "subtitle": {
+            "minLength": 1,
             "title": "Subtitle",
             "type": "string"
           },

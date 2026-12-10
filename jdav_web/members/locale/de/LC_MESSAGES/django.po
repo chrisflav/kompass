@@ -1273,6 +1273,9 @@ msgstr "Zugangsdaten für Kompass wählen"
 msgid "Reset your Kompass password"
 msgstr "Setze dein Kompass-Passwort zurück"
 
+msgid "Application text from the waiting list:"
+msgstr "Bewerbungstext von der Warteliste:"
+
 msgid "Echo required"
 msgstr "Rückmeldung erforderlich"
 
