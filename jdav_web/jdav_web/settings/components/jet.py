@@ -42,6 +42,8 @@ _JET_SIDE_MENU_ITEMS = [
             {"name": "membertraining", "permissions": ["members.view_membertraining"]},
             {"name": "trainingcategory", "permissions": ["members.view_trainingcategory"]},
             {"name": "activitycategory", "permissions": ["members.view_activitycategory"]},
+            {"name": "excursionoption", "permissions": ["members.view_excursionoption"]},
+            {"name": "excursiontextblock", "permissions": ["members.view_excursionoption"]},
         ],
     },
     {

@@ -55,12 +55,13 @@ class ExcursionPermissions(ObjectPermissions):
     seminar documents, which need every participant in view. ``ljp_documents``:
     those that also need an LJP proposal, and ``ljp_proofs`` the LJP proofs,
     which need the statement too. ``create_statement``: start the excursion's
-    statement."""
+    statement. ``duplicate``: start a new excursion from this one."""
 
     documents: bool = False
     ljp_documents: bool = False
     ljp_proofs: bool = False
     create_statement: bool = False
+    duplicate: bool = False
 
 
 class MemberPermissions(ObjectPermissions):
@@ -234,6 +235,12 @@ def guard_delete_excursion(request, excursion):
     authorize(request, "members.delete_obj_freizeit", excursion)
 
 
+def guard_duplicate_excursion(request, excursion):
+    """Creating excursions, and seeing the one that is copied."""
+    guard_create_excursion(request)
+    authorize(request, "members.view_obj_freizeit", excursion)
+
+
 def excursion_permissions(request, excursion):
     from finance.api.guards import guard_create_statement
 
@@ -245,6 +252,7 @@ def excursion_permissions(request, excursion):
         "ljp_documents": documents and allowed(guard_ljp_documents, request, excursion),
         "ljp_proofs": documents and allowed(guard_ljp_proofs, request, excursion),
         "create_statement": allowed(guard_create_statement, request, excursion),
+        "duplicate": allowed(guard_duplicate_excursion, request, excursion),
     }
 
 

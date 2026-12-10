@@ -671,6 +671,33 @@ a.btn {
   background: var(--danger);
 }
 
+/* A tab that has just appeared carries an accent dot until it is opened. */
+.tab.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.4rem;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: var(--accent);
+}
+
+/* The steps of an offered Ausschreibung carry a small lock. */
+.tab-lock {
+  margin-left: 0.35rem;
+}
+
+.tab-lock svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  vertical-align: -0.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
 .tab.has-error.active {
   border-bottom-color: var(--danger);
 }
@@ -2053,7 +2080,8 @@ a:focus-visible,
 .th-sort:focus-visible,
 .ss-trigger:focus-visible,
 .ms-toggle:focus-visible,
-.ms-opt:focus-visible {
+.ms-opt:focus-visible,
+.suggestion-chip:focus-visible {
   outline: 2px solid var(--fels);
   outline-offset: 2px;
   border-radius: 6px;
@@ -4188,6 +4216,72 @@ a.tab {
   cursor: pointer;
 }
 
+/* A field with a value the Kompass proposes: the field, and next to it the
+   proposal; below it when there is no room. */
+.with-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.with-suggestion > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.suggestion-label {
+  color: var(--muted);
+}
+
+/* A button, not a link: framed, on the light accent, stronger on hover. */
+.suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-weak);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.suggestion-chip:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* The text blocks below a long text field, each a button that appends it. */
+.text-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.text-block-required {
+  margin-left: 0.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--nord);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -4291,4 +4385,53 @@ a.tab {
   word-break: break-word;
   margin: 0;
   font-size: 0.85em;
+}
+
+/* --- excursion: day and optional time of day side by side ---------------- */
+
+.tour-type-help {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.plz-ort {
+  display: grid;
+  grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+}
+
+/* Veranstaltungsort or Stützpunkt: the choice, then where it is. */
+.place-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Numbers that are typed: no spin arrows. */
+input.no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input.no-spin::-webkit-outer-spin-button,
+input.no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.termin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 8rem);
+  gap: 0.5rem 0.75rem;
+}
+
+.termin label,
+.plz-ort label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
 }

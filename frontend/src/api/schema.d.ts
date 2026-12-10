@@ -126,6 +126,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/excursions/{excursion_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Excursion
+         * @description Start a new excursion from an existing one (``members.add_global_freizeit``).
+         *
+         *     The copy keeps the description, groups and sports, gets a fresh date like a
+         *     new excursion and leaves place, destination, prices, meeting point and
+         *     travel out. Only the person duplicating leads it, if they may lead one at all
+         *     (a member of the youth leader group, as for any excursion).
+         */
+        post: operations["members_api_router_duplicate_excursion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/excursions/{excursion_id}": {
         parameters: {
             query?: never;
@@ -988,6 +1013,156 @@ export interface paths {
          * @description Update a training category (``members.change_trainingcategory``).
          */
         patch: operations["members_api_router_update_training_category"];
+        trace?: never;
+    };
+    "/api/members/excursion-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Excursion Options
+         * @description All entries, or those of one list, in their order.
+         *
+         *     Open to everyone signed in: whoever describes an excursion chooses from
+         *     these lists. Changing them needs the permissions below.
+         */
+        get: operations["members_api_router_list_excursion_options"];
+        put?: never;
+        /**
+         * Create Excursion Option
+         * @description Add an entry at the end of its list (``members.add_excursionoption``).
+         */
+        post: operations["members_api_router_create_excursion_option"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-options/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order Excursion Options
+         * @description Put the entries of one list into the given order (``members.change_excursionoption``).
+         *
+         *     The ids have to be exactly the entries of that list, so an order sent from
+         *     a stale page cannot drop or swallow an entry someone else just added.
+         */
+        post: operations["members_api_router_order_excursion_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-options/{option_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Excursion Option
+         * @description Delete an entry (``members.delete_excursionoption``).
+         *
+         *     An entry excursions still use stays: it can be deactivated instead.
+         */
+        delete: operations["members_api_router_delete_excursion_option"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Excursion Option
+         * @description Rename an entry, change a venue's place, or switch it on or off.
+         *
+         *     Needs ``members.change_excursionoption``.
+         */
+        patch: operations["members_api_router_update_excursion_option"];
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Excursion Text Blocks
+         * @description All blocks in their order; open to everyone signed in, like the lists.
+         */
+        get: operations["members_api_router_list_excursion_text_blocks"];
+        put?: never;
+        /**
+         * Create Excursion Text Block
+         * @description Add a block at the end of its field's (``members.add_excursionoption``).
+         */
+        post: operations["members_api_router_create_excursion_text_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order Excursion Text Blocks
+         * @description Put the blocks of one field into the given order (``members.change_excursionoption``).
+         *
+         *     As with the lists, the ids have to be exactly that field's blocks.
+         */
+        post: operations["members_api_router_order_excursion_text_blocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-text-blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Excursion Text Block
+         * @description Delete a block (``members.delete_excursionoption``).
+         *
+         *     Excursions keep the text they took over; it was copied, not linked.
+         */
+        delete: operations["members_api_router_delete_excursion_text_block"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Excursion Text Block
+         * @description Change a block (``members.change_excursionoption``).
+         */
+        patch: operations["members_api_router_update_excursion_text_block"];
         trace?: never;
     };
     "/api/members/enums": {
@@ -5738,7 +5913,7 @@ export interface components {
              * Place
              * @default
              */
-            place: string;
+            place: string | null;
             /**
              * Approved
              * @description Choose no in case of rejection or yes in case of approval. Leave empty, if not yet decided.
@@ -5794,6 +5969,8 @@ export interface components {
             participant_count: number;
             /** Head Count */
             head_count: number;
+            /** Booking Status */
+            booking_status: string;
             /** Statement Id */
             statement_id?: number | null;
             /** Groups */
@@ -5802,6 +5979,24 @@ export interface components {
             jugendleiter: components["schemas"]["MemberRef"][];
             /** Activity */
             activity: components["schemas"]["ActivityCategoryBrief"][];
+            /** Course Level Id */
+            course_level_id?: number | null;
+            /** Technique Id */
+            technique_id?: number | null;
+            /** Fitness Id */
+            fitness_id?: number | null;
+            /** Venue Id */
+            venue_id?: number | null;
+            /** Season Id */
+            season_id?: number | null;
+            /** Event Type Id */
+            event_type_id?: number | null;
+            /** Elevation Gain */
+            elevation_gain?: number | null;
+            /** Distance */
+            distance?: number | null;
+            /** Stage Duration */
+            stage_duration?: number | null;
             /** Approved */
             approved?: boolean | null;
             /** Approval Comments */
@@ -5816,7 +6011,7 @@ export interface components {
              * Place
              * @default
              */
-            place: string;
+            place: string | null;
             /**
              * Postcode
              * @description only relevant for a LJP application
@@ -5855,6 +6050,82 @@ export interface components {
              * @default 0
              */
             approved_extra_youth_leader_count: number;
+            /**
+             * Kind
+             * @default
+             */
+            kind: string | null;
+            /**
+             * Subtitle
+             * @default
+             */
+            subtitle: string | null;
+            /**
+             * With time of day
+             * @default true
+             */
+            with_time: boolean;
+            /**
+             * Alternative date text
+             * @description Shown on the website above the dates, e.g. for the school holidays.
+             * @default
+             */
+            date_text: string | null;
+            /**
+             * Other sport
+             * @default
+             */
+            sport_text: string | null;
+            /**
+             * LJP category
+             * @description For the LJP application. Suggested from the sport, can be changed.
+             * @default
+             */
+            ljp_category: string | null;
+            /**
+             * Course goal
+             * @default
+             */
+            course_goal: string | null;
+            /**
+             * Course contents
+             * @default
+             */
+            course_content: string | null;
+            /**
+             * Prerequisites
+             * @default
+             */
+            prerequisites: string | null;
+            /**
+             * Equipment
+             * @default
+             */
+            equipment: string | null;
+            /** Maximum number of participants */
+            max_participants?: number | null;
+            /**
+             * Prices
+             * @default
+             */
+            prices: string | null;
+            /**
+             * Preliminary meeting
+             * @default
+             */
+            pre_meeting: string | null;
+            /**
+             * Meeting point
+             * @default
+             */
+            meeting_point: string | null;
+            /** Reachable by public transport */
+            public_transport?: boolean | null;
+            /**
+             * Travel notes
+             * @default
+             */
+            travel_notes: string | null;
         };
         /**
          * ExcursionPermissions
@@ -5862,7 +6133,7 @@ export interface components {
          *     seminar documents, which need every participant in view. ``ljp_documents``:
          *     those that also need an LJP proposal, and ``ljp_proofs`` the LJP proofs,
          *     which need the statement too. ``create_statement``: start the excursion's
-         *     statement.
+         *     statement. ``duplicate``: start a new excursion from this one.
          */
         ExcursionPermissions: {
             /**
@@ -5895,6 +6166,11 @@ export interface components {
              * @default false
              */
             create_statement: boolean;
+            /**
+             * Duplicate
+             * @default false
+             */
+            duplicate: boolean;
         };
         /**
          * ExcursionCreate
@@ -5951,6 +6227,56 @@ export interface components {
              * @default []
              */
             participant_ids: number[];
+            /** Kind */
+            kind?: string | null;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** With Time */
+            with_time?: boolean | null;
+            /** Date Text */
+            date_text?: string | null;
+            /** Sport Text */
+            sport_text?: string | null;
+            /** Ljp Category */
+            ljp_category?: string | null;
+            /** Elevation Gain */
+            elevation_gain?: number | null;
+            /** Distance */
+            distance?: number | null;
+            /** Stage Duration */
+            stage_duration?: number | null;
+            /** Course Goal */
+            course_goal?: string | null;
+            /** Course Content */
+            course_content?: string | null;
+            /** Prerequisites */
+            prerequisites?: string | null;
+            /** Equipment */
+            equipment?: string | null;
+            /** Max Participants */
+            max_participants?: number | null;
+            /** Prices */
+            prices?: string | null;
+            /** Pre Meeting */
+            pre_meeting?: string | null;
+            /** Meeting Point */
+            meeting_point?: string | null;
+            /** Public Transport */
+            public_transport?: boolean | null;
+            /** Travel Notes */
+            travel_notes?: string | null;
+            /** Course Level Id */
+            course_level_id?: number | null;
+            /** Technique Id */
+            technique_id?: number | null;
+            /** Fitness Id */
+            fitness_id?: number | null;
+            /** Venue Id */
+            venue_id?: number | null;
+            /** Season Id */
+            season_id?: number | null;
+            /** Event Type Id */
+            event_type_id?: number | null;
         };
         /**
          * ExcursionUpdate
@@ -5995,6 +6321,56 @@ export interface components {
             activity_ids?: number[] | null;
             /** Approved Extra Youth Leader Count */
             approved_extra_youth_leader_count?: number | null;
+            /** Kind */
+            kind?: string | null;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** With Time */
+            with_time?: boolean | null;
+            /** Date Text */
+            date_text?: string | null;
+            /** Sport Text */
+            sport_text?: string | null;
+            /** Ljp Category */
+            ljp_category?: string | null;
+            /** Elevation Gain */
+            elevation_gain?: number | null;
+            /** Distance */
+            distance?: number | null;
+            /** Stage Duration */
+            stage_duration?: number | null;
+            /** Course Goal */
+            course_goal?: string | null;
+            /** Course Content */
+            course_content?: string | null;
+            /** Prerequisites */
+            prerequisites?: string | null;
+            /** Equipment */
+            equipment?: string | null;
+            /** Max Participants */
+            max_participants?: number | null;
+            /** Prices */
+            prices?: string | null;
+            /** Pre Meeting */
+            pre_meeting?: string | null;
+            /** Meeting Point */
+            meeting_point?: string | null;
+            /** Public Transport */
+            public_transport?: boolean | null;
+            /** Travel Notes */
+            travel_notes?: string | null;
+            /** Course Level Id */
+            course_level_id?: number | null;
+            /** Technique Id */
+            technique_id?: number | null;
+            /** Fitness Id */
+            fitness_id?: number | null;
+            /** Venue Id */
+            venue_id?: number | null;
+            /** Season Id */
+            season_id?: number | null;
+            /** Event Type Id */
+            event_type_id?: number | null;
             /** Approved */
             approved?: boolean | null;
             /** Approval Comments */
@@ -7201,6 +7577,167 @@ export interface components {
             name?: string | null;
             /** Permission Needed */
             permission_needed?: boolean | null;
+        };
+        /**
+         * ExcursionOptionOut
+         * @description One entry of an excursion selection list (Kursstufe, Technik, …).
+         */
+        ExcursionOptionOut: {
+            /** Id */
+            id: number;
+            /** List */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Place
+             * @default
+             */
+            place: string | null;
+            /**
+             * Postcode
+             * @default
+             */
+            postcode: string | null;
+            /**
+             * Position
+             * @description Entries are offered in this order.
+             * @default 0
+             */
+            position: number;
+            /**
+             * Active
+             * @description Inactive entries are no longer offered, but stay on excursions using them.
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionOptionCreate
+         * @description A new entry; it goes to the end of its list.
+         */
+        ExcursionOptionCreate: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            /**
+             * Postcode
+             * @default
+             */
+            postcode: string;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionOptionOrder
+         * @description The entries of one list, in their new order.
+         */
+        ExcursionOptionOrder: {
+            /** Kind */
+            kind: string;
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * ExcursionOptionUpdate
+         * @description Patch payload; the list an entry belongs to does not change.
+         */
+        ExcursionOptionUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Place */
+            place?: string | null;
+            /** Postcode */
+            postcode?: string | null;
+            /** Active */
+            active?: boolean | null;
+        };
+        /**
+         * ExcursionTextBlockOut
+         * @description A ready-made text for one of an excursion's long text fields.
+         */
+        ExcursionTextBlockOut: {
+            /** Id */
+            id: number;
+            /** Field */
+            field: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Required
+             * @description Has to stand in the field, unchanged, before the excursion is offered.
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Position
+             * @description Blocks are offered in this order.
+             * @default 0
+             */
+            position: number;
+            /**
+             * Active
+             * @description Inactive blocks are no longer offered.
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionTextBlockCreate
+         * @description A new block; it goes to the end of its field's blocks.
+         */
+        ExcursionTextBlockCreate: {
+            /** Field */
+            field: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * ExcursionTextBlockOrder
+         * @description The blocks of one field, in their new order.
+         */
+        ExcursionTextBlockOrder: {
+            /** Field */
+            field: string;
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * ExcursionTextBlockUpdate
+         * @description Patch payload; the field a block belongs to does not change.
+         */
+        ExcursionTextBlockUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Text */
+            text?: string | null;
+            /** Required */
+            required?: boolean | null;
+            /** Active */
+            active?: boolean | null;
         };
         /**
          * EnumChoice
@@ -12550,6 +13087,28 @@ export interface operations {
             };
         };
     };
+    members_api_router_duplicate_excursion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOut"];
+                };
+            };
+        };
+    };
     members_api_router_retrieve_excursion: {
         parameters: {
             query?: never;
@@ -13733,6 +14292,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingCategoryOut"];
+                };
+            };
+        };
+    };
+    members_api_router_list_excursion_options: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOptionOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_create_excursion_option: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionOptionCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOptionOut"];
+                };
+            };
+        };
+    };
+    members_api_router_order_excursion_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionOptionOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOptionOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_delete_excursion_option: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    members_api_router_update_excursion_option: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionOptionUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionOptionOut"];
+                };
+            };
+        };
+    };
+    members_api_router_list_excursion_text_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_create_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"];
+                };
+            };
+        };
+    };
+    members_api_router_order_excursion_text_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"][];
+                };
+            };
+        };
+    };
+    members_api_router_delete_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    members_api_router_update_excursion_text_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionTextBlockUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionTextBlockOut"];
                 };
             };
         };
