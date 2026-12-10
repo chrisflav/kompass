@@ -50,9 +50,9 @@ from .schemas import PostIn
 from .schemas import PostOut
 from .schemas import PublicGroupBrief
 from .schemas import PublicGroupDetail
-from .schemas import PublicTimetableEntry
 from .schemas import PublicPostDetail
 from .schemas import PublicSiteOut
+from .schemas import PublicTimetableEntry
 from .schemas import SectionBrief
 from .schemas import SectionIn
 from .schemas import SectionOut
@@ -531,7 +531,9 @@ def public_timetable(request):
             }
         )
     # Untimed entries go last on their day.
-    entries.sort(key=lambda e: (e["weekday"], e["start_time"] is None, e["start_time"] or "", e["name"]))
+    entries.sort(
+        key=lambda e: (e["weekday"], e["start_time"] is None, e["start_time"] or "", e["name"])
+    )
     return entries
 
 
