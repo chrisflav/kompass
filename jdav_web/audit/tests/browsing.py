@@ -312,7 +312,7 @@ def admin_message():
 
 class ImportAdminLogTestCase(AuditTestMixin, TestCase):
     def test_messages_are_reduced(self):
-        migration = import_module("audit.migrations.0005_import_admin_log")
+        migration = import_module("audit.migrations.0002_import_admin_log")
         fields = migration.field_names("members.member")
         related = migration.related_models("members.member")
         # Not JSON, or not the admin's list: a text of its own, not kept.
@@ -322,7 +322,7 @@ class ImportAdminLogTestCase(AuditTestMixin, TestCase):
         self.assertEqual(migration.related_models("gone.old"), {})
 
     def test_forwards_and_back(self):
-        migration = import_module("audit.migrations.0005_import_admin_log")
+        migration = import_module("audit.migrations.0002_import_admin_log")
         user = User.objects.create_user("altadmin", password="x")
         content_type = ContentType.objects.get_for_model(Member)
         LogEntry.objects.create(
@@ -389,7 +389,7 @@ class ImportAdminLogTestCase(AuditTestMixin, TestCase):
         self.assertFalse(AuditEntry.objects.filter(client="admin").exists())
 
     def test_without_the_admin_there_is_nothing_to_import(self):
-        migration = import_module("audit.migrations.0005_import_admin_log")
+        migration = import_module("audit.migrations.0002_import_admin_log")
 
         class NoAdmin:
             def get_model(self, app_label, model_name):
