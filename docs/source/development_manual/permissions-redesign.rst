@@ -12,6 +12,11 @@ Permission model redesign (proposal)
    :ref:`permissions_redesign/decisions`.
 
    File and line references are to ``main`` at ``20d9ae74`` (2026-12-09).
+   Second revision (2026-12-10), after an independent review: transaction and
+   approval mapping, stage locks, registrations, the escalation check, the
+   parts of today's model the first draft missed (1.8), the finance ruleset API
+   (2.9), two more alternatives (2.11) and a full codename reconciliation
+   (appendix A).
 
 Permissions in Kompass come from four places: Django model permissions (with
 two copies of the account permissions), a member-to-member access list, "leads
@@ -305,11 +310,28 @@ They follow the same pattern, ``has_global_perm("<app>.<action>_global_<model>")
   ignores these model rules and gates the inlines on the parent's
   ``change_obj_freizeit`` (``members/api/inlines_excursion.py:7-16``). The
   model rules and the API disagree, and only the API survives E1.
-* Stage locks are mixed into the permission: ``not_submitted`` /
-  ``statement_not_submitted`` in the statement and bill rules,
-  ``process_statementsubmitted | not_submitted`` for bill changes. The API also
-  has separate stage guards (``guard_statement_draft``,
-  ``finance/api/guards.py:92``), so the same lock is checked in two places.
+* Stage locks are mixed into the permission, and **which right was used
+  decides whether the lock applies**. ``Statement.change_obj``
+  (``finance/models.py:199``) is ``change_global_statement | (not_submitted &
+  (is_creator | leads_excursion))``: the creator and the leaders may change a
+  draft only, and a submitted statement can be changed *only* through the
+  global grant. That is what the transaction endpoints rely on
+  (``guard_transaction_inline``, ``finance/api/guards.py:133-159``, and
+  ``guard_edit_transaction`` for ``PATCH``, #486): ``*_transaction`` plus
+  ``change_obj_statement`` on a submitted statement means
+  ``change_global_statement``, and ``process_statementsubmitted`` alone is
+  not enough. Bills of a submitted statement likewise need
+  ``change_global_statement`` **and** ``process_statementsubmitted``
+  (``guard_change_bill``, ``guards.py:245-265``).
+
+  Where the lock lives differs per action. For *change*, the API repeats it in
+  a guard (``guard_statement_draft``, ``guards.py:92``, called by
+  ``guard_change_statement`` and ``guard_upload_proof``), so there it is
+  checked twice. For *delete*, it lives **only** in the rule:
+  ``delete_obj`` is ``not_submitted & (…)`` (``finance/models.py:202``), and
+  ``guard_delete_statement`` / ``guard_delete_bill`` (``guards.py:109,273``) add
+  no stage check of their own. Removing the rule without moving the lock would
+  make submitted statements deletable.
 
 1.5 How the API enforces them
 =============================
@@ -321,7 +343,12 @@ They follow the same pattern, ``has_global_perm("<app>.<action>_global_<model>")
   sometimes both in sequence (``guard_invite_as_user``: ``may_invite_as_user``
   **and** ``view_obj_member``).
 * ``scope_queryset(user, qs, model)`` (``contrib/permissions.py:11-39``) builds
-  ``list_global_<model>`` / ``view_global_<model>`` from strings. Without them,
+  ``list_global_<model>`` / ``view_global_<model>`` from strings.
+  ``list_global`` **without** ``view_global`` is a list-only right: every row
+  is listed, annotated ``_viewable``, and the detail still asks ``view_obj``.
+  This exists for every model listed through ``scope_queryset``: members,
+  excursions, trainings, waiting list, statements (the bill list then hides
+  the proofs, ``finance/api/router.py:553-567``) and messages. Without them,
   it dispatches by **model class name** through
   ``Member.filter_queryset_by_permissions`` (``member.py:485-541``, a
   17-branch ``if/elif`` that returns the unfiltered queryset for half the
@@ -401,7 +428,87 @@ pages). Only the newer pages use ``capable(...)`` / ``allows(obj, flag)``.
   are only in the production databases, so phase 0 of the migration
   (:ref:`permissions_redesign/phases`) starts by reading them.
 
-1.8 Pain points
+1.8 Other places that decide access
+===================================
+
+The first draft of this proposal only looked at the API's endpoints. These
+places decide access too, and the redesign has to cover them:
+
+**Protected media** (``jdav_web/views.py:204-250``, #446). Uploaded files are
+served by directory. ``OWNED_MEDIA`` maps each directory to the model holding
+the file and the object checks for it, asked with ``user.has_perm``
+(``may_view_file``):
+
+* ``member_documents``, ``registration_forms``, ``people``:
+  ``view_obj_member`` on the member, and for an unconfirmed registration also
+  ``view_obj_memberunconfirmedproxy`` (``_member_permissions``). ``people``
+  images of members published on the website are public;
+* ``training_forms``: ``view_obj_membertraining`` on the *member* (the
+  inline-era rule) or the member checks above;
+* ``bill_images``: ``view_obj_statement`` on the bill's statement;
+* ``attachments``: ``view_obj_message`` on the message.
+
+``STAFF_MEDIA`` (``equipment``, ``icons``, ``markdownx``) is served to anyone
+with Kompass access (``_may_use_kompass``, i.e. ``is_staff``),
+``PUBLIC_MEDIA`` to anyone. The bill and training lists in the API decide the
+same per row (``finance/api/router.py:546-567``,
+``members/api/router.py:611``).
+
+**Document generation** (``members/api/documents.py``). Member lists, crisis
+intervention lists and the other excursion and note-list documents call
+``_authorize_view_members`` (``documents.py:101-123``): ``view_global_member``
+(line 112), or every member on the list matches
+``member_acl_q("view", unconfirmed=True)``. That is ``view_obj_member``,
+including unconfirmed members on a list through the ACL, decided in one
+query. The crisis list from a selection also needs ``add_global_freizeit``
+(``documents.py:394``), the group documents ``members.view_group``
+(``documents.py:171,182``).
+
+**"May change" filters for the selection endpoints**
+(``members/api/selection.py:115,136``). ``CommonModel.filter_queryset_by_change_permissions``
+(``contrib/models.py:29-40``) is ``change_global_<model>`` or a per-model
+member filter: ``Freizeit`` uses the led-excursions filter
+(``excursion.py:531``), ``Message`` the creator filter plus ``sent=False``
+(``mailer/models.py:325-331``). ``MemberNoteList`` overrides the whole method
+(``members/models/member_note_list.py:31-37``) with the **plain** codename
+``members.change_membernotelist``, not a ``*_global_*`` one.
+
+**Account setup** (``initial_user_setup``, ``logindata/models.py:293-303``).
+When a member sets up their login (registration link, ``logindata/views.py:99``
+and ``logindata/api/router.py:102``), the new account gets ``is_staff = True``
+and is added to the ``auth.Group`` **named** ``"Standard"``. If no group has
+that name, the setup fails and no account is created. Renaming the group in
+the SPA breaks every login invitation.
+
+**Account flags in the SPA** (``logindata/api/admin_schemas.py:101-102``,
+``admin_router.py:218-250``). ``PATCH /api/logindata/users/{id}`` edits
+``is_staff`` and ``is_superuser``. ``is_superuser`` may only be changed by a
+superuser (line 226). ``is_staff`` may be changed by anyone with
+``change_logindatum`` who passes ``_guard_account``. No escalation check looks at what
+``is_staff`` brings (sign-in, every relation-based right, ``STAFF_MEDIA``).
+With OIDC, both flags are overwritten at the next login anyway (1.6).
+
+**The finance ruleset API** (``finance/rules_api.py``). A ruleset declares
+``permissions: tuple[str, ...]`` (``rules_api.py:691``), codenames that its
+rules read through ``ctx.permission_holders(codename)``. The engine resolves
+them before evaluation with ``finance.engine.context.permission_holders``
+(``context.py:109-131``): members whose account holds the codename directly,
+through an ``auth.Group``, or as superuser, **as of now**. The Heidelberg
+reference ruleset declares ``APPROVER_PERMISSION =
+"finance.process_statementsubmitted"`` (``finance/rulesets/heidelberg/__init__.py:72,107``)
+and lets anyone holding it sign (line 358, no conflict-of-interest rule). The
+engine imports that constant itself (``finance/engine/statements.py:43,630``)
+and ``finance_upgrade_check`` names the same codename
+(``finance/management/commands/finance_upgrade_check.py:29``). Codenames are
+therefore part of the **published ruleset interface** (``CONTEXT_VERSION =
+1``, ``rules_api.py:85``), next to ``ctx.role_holders(role)``, which reads the
+dated finance ``RoleAssignment`` rows (``finance/store.py:350``).
+
+**Error bodies.** ``authorize`` raises ``PermissionDenied(perm)``, so a 403's
+``detail`` is the codename (``contrib/api/perms.py:80-81``). The SPA's
+"no access" page and tests read it (``frontend/src/components/noAccess.test.tsx``).
+
+1.9 Pain points
 ===============
 
 Duplicates
@@ -463,7 +570,7 @@ Account
 Capability
    A verb on an area, defined **in code** in one registry
    (``access/capabilities.py``), with a German label and help text for the
-   editor. About 45 in total (table in 2.3), instead of 419 codenames. A
+   editor. About 60 in total (table in 2.3), instead of 419 codenames. A
    capability says whether it takes a scope (``members.view`` does,
    ``finance.ledgers.manage`` doesn't).
 
@@ -496,9 +603,13 @@ Scope
         - explicitly named members. This replaces the ``*_members`` ACLs. Only
           if D4 keeps it.
 
-   Scopes are ordered for the escalation check: ``self`` ⊂ ``own`` ⊂
-   ``led_*`` ⊂ ``groups``/``members`` ⊂ ``all``, with ``groups(A) ⊆ groups(B)``
-   if ``A ⊆ B``.
+   Scopes are **not** a chain. ``self`` and ``own`` cover different kinds of
+   object (the member record vs things the member created), ``led_groups``
+   changes whenever leadership changes and is not comparable with
+   ``groups(H)``, and ``led_groups`` vs ``led_excursions`` cover different
+   objects again. The only order used is: ``all`` covers every scope, each scope
+   covers itself, ``groups(A)`` covers ``groups(B)`` if ``A ⊇ B``, and
+   ``members(A)`` covers ``members(B)`` if ``A ⊇ B`` (2.7).
 
 Role
    A named set of *grants* (capability + scope). Examples: "Jugendleiter*in",
@@ -518,11 +629,52 @@ Relation
    ``Freizeit.jugendleiter``, ``created_by``, ``Member.group``. They stay
    domain data. The access module reads them but never copies them.
 
-**Stage locks are not permissions.** "A submitted statement can't be edited",
-"a sent message can't be changed" and "the youth-leader group can't be deleted"
-are state rules of the object. The guard checks them *after* the capability, as
-the #484 guards already do. They raise ``ValidationError`` (422), not 403. The
-permission layer never sees ``not_submitted``.
+List vs view
+   Every area listed through ``scope_queryset`` today has a list-only right
+   (``list_global_<model>``, 1.5). Each such area gets a ``<area>.list``
+   capability next to ``<area>.view``: ``list`` puts the row into the list
+   (brief fields only, ``permissions.view`` false), ``view`` opens the detail and
+   implies ``list``. ``list`` takes the same scopes as ``view``, so the list-only
+   rights of leaders (their groups in ``GET /groups``, their groups'
+   registrations in ``GET /registrations``) are expressible too, and the
+   migration can carry them over exactly (3.1, PQ1).
+
+**Stage locks are not permissions, but statements need two edit rights.** "A sent message can't be changed" and "the youth-leader group can't be
+deleted" are state rules of the object. The guard checks them *after* the
+capability, as the #484 guards already do, and they raise ``ValidationError``
+(422), not 403.
+
+Statements need more than that, because today the lock depends on *how* the
+right was granted (1.4): the creator and the excursion leaders may change a
+draft only, and only ``change_global_statement`` reaches a submitted
+statement. The target keeps that as two capabilities rather than as a rule
+about scopes:
+
+* ``statements.edit`` (scopes ``all``, ``own``, ``led_excursions``) is
+  **drafts only**, whatever the scope. The draft lock is a guard
+  (``guard_statement_draft``), as today.
+* ``statements.edit_submitted`` (no scope, i.e. every statement) is the
+  separate right to change a submitted, unconfirmed statement: its bills'
+  review fields together with ``statements.process``, and its transactions
+  together with ``transactions.edit``. It is what ``change_global_statement``
+  means on a submitted statement today.
+
+So an approver who holds ``statements.process`` but not
+``statements.edit_submitted`` can't touch the bills or transactions of a
+statement they created and submitted. Holding ``process`` and
+``edit@own`` together does not open it either, because ``own`` never reaches a
+submitted statement. That is today's behaviour (four-eyes as far as the
+permissions go). Whether a holder of ``edit_submitted`` should be refused on
+their *own* statements is a new rule, not parity (PQ4). The alternative,
+"scope ``all`` works in every stage, ``own``/``led_*`` only on drafts", says
+the same with one capability fewer, but hides a stage rule inside the meaning
+of a scope, which nobody editing a role would guess (D10).
+
+Delete has no such split: nobody may delete a submitted statement or its
+bills today. Because that lock lives only in the rule today
+(``finance/models.py:202``), phase 3 adds it to ``guard_delete_statement`` and
+``guard_delete_bill`` **before** the rule goes away. The parity test has a
+case for it.
 
 2.2 One evaluation path
 =======================
@@ -553,14 +705,16 @@ excursions they lead. The member's own group ids come with the second query. Aft
   literal id lists, not correlated subqueries.
 * The parity test (3.2) also checks, for every adapter, that
   ``can(cap, obj) == qs.filter(q(cap)).filter(pk=obj.pk).exists()``. That rules out
-  a list/detail mismatch like the ones in 1.8.
+  a list/detail mismatch like the ones in 1.9.
 
 This replaces ``has_global_perm``, ``memberize_user``, every predicate in
 ``*/rules.py`` (except ``finance.rules.may_approve``, which is ruleset routing,
 not access), every ``rules_permissions`` table, ``scope_queryset``,
 ``filter_queryset_by_permissions``, ``filter_queryset_by_change_permissions``,
-``member_acl_q``, ``Member.may_*``, ``may_view_field`` and the
-``ObjectPermissionBackend``. The **guards** from #484 stay and keep producing
+``member_acl_q``, ``Member.may_*``, ``may_view_field``,
+``MemberNoteList.filter_queryset_by_change_permissions``, the ``has_perm``
+calls in ``may_view_file`` (protected media) and ``_authorize_view_members``
+(documents), and the ``ObjectPermissionBackend``. The **guards** from #484 stay and keep producing
 the flags. Only their first line changes, from ``authorize(request,
 "members.change_obj_member", member)`` to ``check(request, "members.edit",
 member)``.
@@ -587,7 +741,8 @@ dropped without replacement (2.4).
      - Today
    * - ``kompass.use``
      - —
-     - ``is_staff`` (API gate, ``rules.is_staff``). See D2.
+     - ``is_staff`` (API gate, ``rules.is_staff``, ``STAFF_MEDIA`` and the
+       redirect in ``media_owned``). See D2 and 2.10.
 
 **Members**
 
@@ -604,7 +759,10 @@ dropped without replacement (2.4).
    * - ``members.view`` (full record)
      - same
      - ``view_global_member``; ACL ``view_*``; self. Also emergency contacts
-       (``view_global_member``).
+       (``view_global_member``), member documents and photos (protected
+       media), and every generated member list (``_authorize_view_members``,
+       ``documents.py:101-123``). On an unconfirmed member the same scopes
+       apply, as ``member_acl_q(..., unconfirmed=True)`` does today.
    * - ``members.edit``
      - same
      - ``change_global_member``; ACL ``change_*``; self. Also emergency contacts
@@ -617,7 +775,8 @@ dropped without replacement (2.4).
      - ``add_global_member``
    * - ``members.edit_groups`` (the *Gruppe* field)
      - —
-     - ``may_change_member_group``
+     - ``may_change_member_group``. Roles can be assigned to member groups,
+       so this is checked like a role assignment (2.7).
    * - ``members.edit_organizational``
      - —
      - ``may_change_organizationals`` (view and write gate)
@@ -627,34 +786,60 @@ dropped without replacement (2.4).
    * - ``members.manage_logins``
      - scoped like ``members.view``
      - ``may_invite_as_user`` + ``view_obj_member``; ``may_set_auth_user``
-       (D6: merge the two?)
-   * - ``registrations.manage``
-     - all, led_groups
+       (field gate ``user``, ``schemas.py:305,311``) (D6: merge the two?).
+       Linking an account is taking it over (2.7).
+   * - ``registrations.list``
+     - all, led_groups, groups, members
      - ``may_manage_all_registrations``; the led-groups list scope
-       (``router.py:467``); the ACL ``may_view/change/delete`` on
-       ``MemberUnconfirmedProxy``. The proxy's plain ``*_memberunconfirmedproxy``
-       codenames are dropped.
+       (``router.py:467-473``), which is list-only today
+   * - ``registrations.view``
+     - all, led_groups, groups, members
+     - ``may_manage_all_registrations``; ACL ``view_*`` through ``may_view``
+       on ``MemberUnconfirmedProxy`` (``view_obj_memberunconfirmedproxy``,
+       ``router.py:488``, ``inlines_member.py:232``, protected media)
+   * - ``registrations.manage`` (edit, confirm)
+     - same
+     - ``may_manage_all_registrations``; ACL ``change_*`` through ``may_change``
+       (``change_obj_memberunconfirmedproxy``, ``guards.py:292``)
+   * - ``registrations.delete``
+     - same
+     - ``may_manage_all_registrations``; ACL ``delete_*`` through
+       ``may_delete`` (``delete_obj_memberunconfirmedproxy``, ``guards.py:301``).
+       The proxy's plain ``*_memberunconfirmedproxy`` codenames are dropped.
+   * - ``waitinglist.list``
+     - all
+     - ``list_global_memberwaitinglist`` (list-only, ``router.py:940``)
    * - ``waitinglist.view``
      - all, led_groups
-     - ``view_global_memberwaitinglist``, ``list_global_memberwaitinglist``;
+     - ``view_global_memberwaitinglist``;
        ``is_leader_of_relevant_invitation`` (led_groups = invited to a led
-       group)
+       group; ``view_obj_memberwaitinglist``, ``router.py:954``,
+       ``inlines_group.py:369``)
    * - ``waitinglist.manage`` (invite, edit, delete, add)
      - all
      - ``{add,change,delete}_global_memberwaitinglist``. Also every
        ``*_global_invitationtogroup`` (no API check today).
-   * - ``groups.view``
+   * - ``groups.list``
      - all, led_groups
      - ``members.view_group``; the led-groups list scope
-       (``router.py:220-225``)
-   * - ``groups.manage`` (create, edit, delete)
+       (``router.py:220-225``), which is list-only today
+   * - ``groups.view``
+     - all, led_groups
+     - ``members.view_group`` (detail, group documents
+       ``documents.py:171,182``)
+   * - ``groups.manage`` (create, edit, delete, **leaders**)
      - —
-     - ``add_group``, ``change_group``, ``delete_group``
+     - ``add_group``, ``change_group``, ``delete_group``. Editing
+       ``leiters`` changes ``led_groups`` scopes, so it is checked like a role
+       assignment (2.7).
+   * - ``trainings.list``
+     - all
+     - ``list_global_membertraining`` (list-only). The list today also follows
+       the member *list* ACL (1.4); that is intended difference X1 (3.2).
    * - ``trainings.view``
-     - all, self (the list today also follows the member *list* ACL, see 1.4.
-       That is an intended difference in the parity test.)
-     - ``view_global_membertraining``, ``list_global_membertraining``;
-       ``is_oneself``
+     - all, self
+     - ``view_global_membertraining``; ``is_oneself`` (``view_obj_membertraining``
+       on the member, ``guards.py``, ``training_forms`` media)
    * - ``trainings.edit`` (create, edit, delete)
      - all, self
      - ``{add,change,delete}_global_membertraining``; ``is_oneself``
@@ -669,7 +854,10 @@ dropped without replacement (2.4).
      - ``view_klettertreff`` / ``{add,change,delete}_klettertreff``
    * - ``notelists.view`` / ``notelists.manage``
      - —
-     - ``view_membernotelist`` / ``{add,change,delete}_membernotelist``
+     - ``view_membernotelist`` / ``{add,change,delete}_membernotelist``.
+       ``manage`` is also the "may change" filter of the selection endpoints
+       (``MemberNoteList.filter_queryset_by_change_permissions``, plain
+       ``change_membernotelist``).
 
 **Excursions**
 
@@ -680,17 +868,22 @@ dropped without replacement (2.4).
    * - Capability
      - Scopes
      - Today
+   * - ``excursions.list``
+     - all
+     - ``list_global_freizeit`` (list-only, ``router.py:325``)
    * - ``excursions.view``
      - all, led_excursions
-     - ``view_global_freizeit``, ``list_global_freizeit``; ``is_leader``. This also covers
+     - ``view_global_freizeit``; ``is_leader``. This also covers
        participants, LJP, interventions (all use ``view_global_freizeit`` or
        ``is_leader``).
-   * - ``excursions.edit`` (incl. participants, LJP, interventions)
+   * - ``excursions.edit`` (incl. participants, LJP, interventions, **leaders**)
      - all, led_excursions
      - ``change_global_freizeit``; ``is_leader`` on ``Freizeit``. The API gates ``NewMemberOnList``,
        ``LJPProposal`` and ``Intervention`` on the parent's
        ``change_obj_freizeit`` (the admin-only model rules there are not
-       migrated).
+       migrated). Also the selection endpoints' "may change" filter
+       (``excursion.py:531``). Editing ``jugendleiter`` changes
+       ``led_excursions`` scopes and is checked like a role assignment (2.7).
    * - ``excursions.delete``
      - all, led_excursions
      - ``delete_global_freizeit``; ``is_leader``
@@ -710,50 +903,102 @@ dropped without replacement (2.4).
    * - Capability
      - Scopes
      - Today
+   * - ``statements.list``
+     - all
+     - ``list_global_statement`` without ``view_global_statement``: every
+       statement and bill is listed, proofs hidden (``router.py:248,553-567``)
    * - ``statements.view``
      - all, own, led_excursions
-     - ``view_global_statement``, ``list_global_statement``; ``is_creator``,
-       ``leads_excursion``; ``view_global_billon{statement,excursion}proxy``;
+     - ``view_global_statement``; ``is_creator``, ``leads_excursion``
+       (``view_obj_statement``: detail, inlines ``inlines.py:69``, rulesets
+       ``api/rulesets.py``, ``bill_images`` media);
+       ``view_global_billon{statement,excursion}proxy``;
        ``view_obj_statementonexcursionproxy`` (``view_global_freizeit``, see
        note)
    * - ``statements.view_drafts``
      - all
      - ``view_global_statementunsubmitted``. See the product question "board sees drafts".
        ``statements.view@all`` without it hides drafts that aren't ``own``/``led``.
-   * - ``statements.edit`` (draft: fields, bills, proofs, submit)
+   * - ``statements.edit`` (**drafts only**: fields, bills, proofs, submit)
      - all, own, led_excursions
      - ``change_global_statement``; ``change_global_billon*proxy``;
-       ``(is_creator | leads_excursion)`` under ``not_submitted`` (the lock moves
-       to the guard)
+       ``(is_creator | leads_excursion)`` under ``not_submitted``
+       (``change_obj_statement`` in ``guard_change_statement``,
+       ``guard_submit_statement``, ``guard_upload_proof``,
+       ``guard_change_bill`` on a draft). The draft lock is a guard (2.1).
+   * - ``statements.edit_submitted``
+     - —
+     - ``change_global_statement``, the only grant of ``change_obj_statement``
+       on a submitted statement (``finance/models.py:199``). Needed, with
+       ``statements.process``, to change a submitted statement's bills
+       (``guard_change_bill``, ``guards.py:245-265``), and with
+       ``transactions.edit`` for its transactions.
+   * - ``statements.move_excursion``
+     - led_excursions
+     - ``change_obj_statementonexcursionproxy`` = ``is_leader &
+       statement_not_submitted`` on the excursion being left
+       (``finance/api/router.py:200``). Always granted together with
+       ``statements.edit@led_excursions`` in the migration; it is a separate
+       row only because it is asked of the *old* excursion, not the statement.
+       Could be folded into ``statements.edit`` with an adapter that answers
+       for the old excursion (D10).
    * - ``statements.delete``
      - all, own, led_excursions
      - ``delete_global_statement``, ``delete_global_billon*proxy``; same
-       relations
+       relations. Drafts only for everyone (``finance/models.py:202``); the
+       lock moves into ``guard_delete_statement`` / ``guard_delete_bill`` (2.1).
    * - ``statements.create``
      - own, led_excursions
      - ``add_global_statement`` + ``rules.is_staff``; ``add_obj_statementonexcursionproxy``
-       (``is_leader``). ``own`` = create a free statement. ``led_excursions`` = file
-       one for an excursion one leads.
-   * - ``statements.process`` (check, edit submitted, approve, confirm, transactions)
+       (``is_leader``, ``check_bindable_excursion``, ``guards.py:81``). ``own``
+       = create a free statement. ``led_excursions`` = file one for an
+       excursion one leads.
+   * - ``statements.process`` (check, generate and bundle transactions,
+       reject, confirm, override an approval step, decide ``costs_covered``,
+       see transaction ``code`` / ``iban``)
      - —
-     - ``process_statementsubmitted`` (also the Heidelberg ``APPROVER_PERMISSION``;
-       ``permission_holders`` in ``finance/engine/context.py:108`` reads the role
-       grants instead of ``Permission`` rows)
+     - ``process_statementsubmitted``: ``guard_process_statement``,
+       ``guard_confirm_statement``, ``confirm_refusal`` (``guards.py:120-196``),
+       the override (``router.py:821``), the ``costs_covered`` gate
+       (``router.py:142``), the transaction field gates ``code`` and
+       ``iban`` (``finance/api/schemas.py:361,367``), and with
+       ``edit_submitted`` the bill review (``guards.py:263``). Not enough on
+       its own to change bills or transactions.
+   * - *(approval: no capability of its own)*
+     - —
+     - ``approve_obj_statement`` = ``process_statementsubmitted & may_approve``
+       (``finance/models.py:207``, ``router.py:795``). The capability is
+       ``statements.process``; ``may_approve`` is the ruleset's routing
+       (``Statement.may_be_approved_by``) and stays in ``finance``. So this is
+       not a capability but a guard: ``check("statements.process")``
+       plus the routing. Who the ruleset routes to is 2.9.
    * - ``statements.manage_paid``
      - —
-     - ``may_manage_confirmed_statements``
-   * - ``transactions.view`` / ``ledgers.manage``
+     - ``may_manage_confirmed_statements`` (``guards.py:201``)
+   * - ``transactions.view``
      - —
-     - ``view_transaction`` / ``{add,change,delete,view}_ledger``. Transaction
-       add/change/delete stay tied to ``statements.process`` plus statement
-       access (#486).
+     - ``view_transaction`` (``guard_view_transactions``, ``guards.py:239``)
+   * - ``transactions.edit`` (add, change, delete)
+     - —
+     - ``add_transaction``, ``change_transaction``, ``delete_transaction``
+       (``guard_transaction_inline`` / ``guard_edit_transaction``,
+       ``guards.py:133-159``; ``inlines.py``; ``router.py``). The guard asks
+       ``transactions.edit`` **and** ``statements.edit_submitted``, and the
+       statement must be submitted and unconfirmed, which is exactly today's
+       ``*_transaction`` + ``change_obj_statement`` on a submitted statement
+       (#486). ``statements.process`` alone does not open it, as today. The
+       three codenames merge under the lossy-merge rule (3.1, step 6); D7
+       covers splitting them if the report shows partial grants.
+   * - ``ledgers.manage``
+     - —
+     - ``{add,change,delete,view}_ledger`` (``finance/api/ledgers.py``)
    * - ``rulesets.view`` / ``rulesets.manage``
      - —
      - ``view_ruleset`` / ``change_ruleset``
    * - ``finance_roles.manage``
      - —
-     - ``{add,change,delete,view}_roleassignment``. Becomes ``roles.manage`` if D5
-       merges finance roles into roles.
+     - ``{add,change,delete,view}_roleassignment`` (``finance/api/rulesets.py:121,128``).
+       Becomes ``roles.manage`` if D5 merges finance roles into roles.
 
 **Mail**
 
@@ -768,10 +1013,17 @@ dropped without replacement (2.4).
      - —
      - ``add_global_message`` (plus the internal-address check in
        ``guard_sender``, which stays a guard)
+   * - ``messages.list``
+     - all
+     - ``list_global_message`` (list-only, ``mailer/api/router.py:97,183``)
    * - ``messages.view`` / ``.edit`` / ``.delete``
      - all, own
-     - ``{view,change,delete}_global_message``, ``list_global_message``;
-       ``is_creator``. Attachments follow the message.
+     - ``{view,change,delete}_global_message``;
+       ``is_creator`` (``{view,change,delete}_obj_message``,
+       ``mailer/api/guards.py``). Attachments (and the ``attachments`` media)
+       follow the message. ``edit@own`` is also the selection endpoints'
+       "may change" filter, with ``sent=False`` as a stage lock
+       (``mailer/models.py:325-331``).
    * - ``mail.addresses.manage``
      - —
      - ``{add,change,delete,view}_emailaddress``
@@ -806,6 +1058,8 @@ dropped without replacement (2.4).
    * - ``accounts.view`` / ``accounts.manage``
      - —
      - ``logindata.view_logindatum`` / ``{add,change,delete}_logindatum``
+       (``logindata/api/admin_router.py``). Today ``change_logindatum`` also
+       toggles ``is_staff``; in the target that is a role assignment (2.10).
    * - ``accounts.registration_passwords``
      - —
      - ``logindata.*_registrationpassword``
@@ -819,6 +1073,42 @@ dropped without replacement (2.4).
    * - ``audit.view``
      - —
      - new (#661)
+
+**Checks outside the endpoints** (1.8). They call the same ``Grants``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Today
+     - Target
+   * - ``OWNED_MEDIA``: ``member_documents``, ``registration_forms``,
+       ``people``
+     - ``members.view`` on the member; for an unconfirmed one
+       ``members.view`` or ``registrations.view``. Published ``people``
+       images stay public.
+   * - ``OWNED_MEDIA``: ``training_forms``
+     - ``trainings.view`` or ``members.view`` on the member
+   * - ``OWNED_MEDIA``: ``bill_images`` / ``attachments``
+     - ``statements.view`` on the statement / ``messages.view`` on the
+       message
+   * - ``STAFF_MEDIA`` / ``PUBLIC_MEDIA``
+     - ``kompass.use`` / nobody
+   * - Generated documents (``_authorize_view_members``)
+     - ``members.view`` on every member of the list, as one ``q`` filter
+       (the same shape as today's one-query check); plus ``excursions.create``
+       for the crisis list from a selection and ``groups.view`` for the group
+       documents
+   * - Selection targets (``filter_queryset_by_change_permissions``)
+     - ``q("excursions.edit")``, ``q("messages.edit")`` + ``sent=False``,
+       ``notelists.manage``
+   * - ``initial_user_setup``
+     - assigns the role flagged ``assign_on_signup`` (2.10)
+   * - ``Ruleset.permissions`` / ``permission_holders``
+     - capability or role holders at the evaluation date (2.9)
+   * - 403 ``detail`` = codename
+     - 403 ``detail`` = capability name (``"members.edit"``). The SPA's
+       no-access page shows it as text and needs no change.
 
 2.4 What disappears
 ===================
@@ -879,26 +1169,66 @@ roles are assigned in Kompass.
 2.7 Escalation check and audit
 ==============================
 
-**Escalation** (replaces ``logindata/rights.py``): an actor with
+**Escalation** (replaces ``logindata/rights.py``). An actor with
 ``roles.manage`` may create, change, assign or unassign a role only if **each
-grant of the role is covered by one of the actor's own grants**: the same
-capability with a scope at least as wide (scope order in 2.1). Taking over an
-account (password, linking a member, login invitation) needs the actor to cover
-every grant the target holds, including those through member groups. This is
-the same rule as today. Leadership no longer needs the "only a superuser"
-special case, because it is part of the grants and can be compared like the
-rest. The editor shows *why* a role can't be assigned ("Dir fehlt:
-Mitglieder bearbeiten (alle)").
+grant of the role is covered by one of the actor's own grants**. A grant
+``(cap, s)`` is covered by the actor's ``(cap, t)`` if:
 
-**Audit (#661, PRs #488–#490).** The ``access`` models are captured like any
-other model, and three domain events make the log readable:
-``access.role_changed`` (the grant diff: capability, scope before → after),
-``access.assigned`` / ``access.unassigned`` (subject, role, source, validity).
-The data migration records one ``access.migrated`` event per role with its
-origin (the ``auth.Group``, the per-user set, or the ACL row). On top of that, a
-read-only ``GET /api/access/holders?capability=…`` answers "who may do X, and
-through which role". Today that needs a manual join over five tables. It also
-feeds the finance ``permission_holders``.
+* ``t`` is ``all``; or
+* ``t`` and ``s`` are the same kind and ``t`` is at least as wide:
+  ``groups(A)`` covers ``groups(B)`` if ``A ⊇ B``, ``members(A)`` covers
+  ``members(B)`` if ``A ⊇ B``, and ``self``, ``own``, ``led_groups``,
+  ``led_excursions`` cover only themselves.
+
+Nothing else covers anything. ``self`` does not cover ``own`` or the other way
+round (different objects), and ``led_groups`` neither covers nor is covered by
+``groups(H)``, even if the actor happens to lead ``H`` today: leadership
+changes, and a check that passes today would silently widen tomorrow. When in
+doubt the check refuses, and the editor says why ("Dir fehlt: Mitglieder
+bearbeiten (alle)").
+
+**Changes that assign roles in effect** are checked the same way, because a
+role can be bound to a member group and ``led_*`` scopes follow leadership:
+
+* ``members.edit_groups`` (adding a member to group G): the actor must cover
+  every grant of every role assigned to G, *for the member's account*. Adding
+  a member without an account to a group passes, and the check runs again
+  when an account is linked (which is a takeover, below).
+* ``groups.manage`` changing ``leiters`` of G: the new leader's
+  ``led_groups`` grants now reach G's objects. The actor must cover each of
+  them for G, i.e. hold the same capability with ``all``, ``groups(⊇{G})``,
+  or ``led_groups`` while leading G themselves.
+* ``excursions.edit`` changing ``jugendleiter`` of excursion E: the same for
+  the new leader's ``led_excursions`` grants on E. An excursion's own leader
+  who adds a co-leader passes through their own ``led_excursions`` grant, so
+  today's normal flow keeps working.
+* Linking a member to an account, a login invitation, setting a password
+  (``members.manage_logins``, ``accounts.manage``): **taking over** the
+  account, which needs the actor to cover every grant the target holds,
+  through any source. This is today's rule (``account_refusal``) with scopes.
+* Giving Kompass access, i.e. assigning the base role (2.10).
+
+Removing a member from a group, a leader from a group or excursion, or a role
+from an account only takes rights away and is not checked beyond the
+capability itself. Leadership no longer needs today's "only a superuser may
+take over an account with member rights" special case
+(``member_has_rights``, ``rights.py:92``), because leadership-derived rights
+are grants and are compared like the rest. These checks are new for group,
+leader and excursion edits, which today need no more than the edit right, so
+they are listed as intended difference X4 (3.2) and only switched on in
+phase 5.
+
+**Audit (#661, PRs #488–#490).** Once the audit trail is merged, the
+``access`` models are captured like any other model, and three domain events
+make the log readable: ``access.role_changed`` (the grant diff: capability,
+scope before → after), ``access.assigned`` / ``access.unassigned`` (subject,
+role, source, validity). The import (3.1) records one ``access.migrated``
+event per role with its origin (the ``auth.Group``, the per-user set, or the
+ACL row). Nothing in phases 0–4 depends on the audit: until it is merged, the
+same events are written to the plain log (logger ``kompass.access``, one
+JSON line each). A read-only ``GET /api/access/holders?capability=…``
+answers "who may do X, and through which role". Today that needs a manual join
+over five tables. It also feeds the finance ruleset (2.9).
 
 2.8 How the SPA edits it
 ========================
@@ -915,15 +1245,105 @@ feeds the finance ``permission_holders``.
 * **Member and group pages** show "Rechte über diese Gruppe": the roles whose
   ``groups`` scope names it. This replaces the ID lists of
   ``PermissionGroupOut``.
-* **``/me``** returns ``capabilities: {"members.view": ["led_groups", "self"],
-  …}`` instead of the codename list. ``can(...)`` becomes ``capable(...)`` for the
-  remaining ~60 nav and button checks. Per-object ``permissions`` flags stay
-  as they are.
+* **``/me``** gets a new field ``grants: {"members.view": ["led_groups",
+  "self"], …}`` that replaces the raw codename list ``permissions``.
+  ``capabilities`` keeps its current meaning (#484: booleans such as
+  ``create_statement``, each answered by running an endpoint's guard) and is
+  not renamed or reshaped; it is computed from ``Grants`` like everything else.
+  The ~60 ``can("app.codename")`` checks become ``capable(...)`` where a #484
+  capability exists, and ``hasGrant("members.view")`` (any scope) for nav
+  entries. Per-object ``permissions`` flags stay as they are. ``permissions``
+  stays in ``/me`` (empty after phase 3) until the SPA no longer reads it,
+  and is removed in phase 6.
 
-2.9 Alternatives considered
+.. _permissions_redesign/rulesets:
+
+2.9 The finance ruleset API
 ===========================
 
-All three are full redesigns. None keeps today's structures.
+Codenames are part of the ruleset interface today (1.8): a ruleset lists them
+in ``Ruleset.permissions`` and reads ``ctx.permission_holders(codename)``,
+and the Heidelberg ruleset routes every approval to the holders of
+``finance.process_statementsubmitted``. After the redesign there are no
+codenames, so the interface has to change, and rulesets live outside the
+Kompass repository (sections import them), so it has to change in a way that
+old rulesets survive.
+
+* **New interface version.** ``CONTEXT_VERSION`` becomes ``2``. Version 2
+  replaces ``permissions``/``permission_holders`` with
+  ``capabilities: tuple[str, ...]`` and ``ctx.capability_holders("statements.process")``.
+  ``ctx.role_holders(key)`` stays. With D5 (finance roles merged into roles),
+  ``role_holders`` reads the ``key`` of an access role ("kassenwart"), so a
+  section can route by role (who is treasurer) or by capability (who may
+  process at all), and the Heidelberg ruleset is rewritten to version 2 with
+  ``capability_holders("statements.process")``. Only scope-less
+  capabilities may be declared: "holders of ``statements.view@own``" means
+  nothing.
+* **Version 1 rulesets keep working for one release cycle.** The engine
+  translates each declared codename through the mapping table (2.3) to a
+  capability and answers ``permission_holders(codename)`` with that
+  capability's holders. A codename that has no scope-less capability, or none
+  at all, makes the ruleset fail the load check that ``finance/engine/versions.py:292-322``
+  already runs for ``permissions`` (the ruleset is refused with a message
+  naming the codename, and the active ruleset stays as it was).
+  ``finance_upgrade_check`` reports version-1 rulesets and untranslatable
+  codenames before the upgrade. The ``APPROVER_PERMISSION`` constant that
+  ``finance/engine/statements.py:43,630`` imports from the reference ruleset
+  is replaced by the capability name in the engine itself.
+* **Evaluation date.** Today ``permission_holders`` answers "as of now" and
+  ignores dates, while ``role_holders`` reads the dated assignments in force
+  on the evaluation day (``RoleAssignment.roles_at``, ``finance/store.py:350``).
+  In version 2 both answer for the **evaluation date**: an assignment counts if
+  ``valid_from ≤ date ≤ valid_to``. The evaluation date is the day the
+  constraints are resolved (an approval: the day of signing; the live
+  "who may still sign" view: today), the same day ``roles_at`` uses now, so
+  nothing changes for role routing. For capability routing it is new: a
+  treasurer whose assignment ended yesterday no longer appears as an
+  eligible signer today, which is the point of the validity dates.
+  Assignments through member groups count while the member is in the group
+  (no history, as today). OIDC assignments are as fresh as the holder's last
+  login; a section that routes approvals through OIDC groups should know that
+  a removed provider group only takes effect at the next login (D13).
+* **Superusers.** ``permission_holders`` counts superusers as holders today.
+  ``capability_holders`` does too (break-glass), so Heidelberg's eligible set
+  does not shrink.
+
+This belongs to D5: merging finance roles into access roles is what lets one
+assignment both grant ``statements.process`` and name the treasurer the rules
+route by, with one set of validity dates.
+
+2.10 Kompass access, superusers and new accounts
+================================================
+
+* **Kompass access.** With D2, ``is_staff`` stops being edited: an account has
+  Kompass access if it holds a role that grants ``kompass.use`` (the base role,
+  3.1 step 5). The SPA's ``is_staff`` checkbox in the user editor
+  (``LoginUserUpdate``) is replaced by assigning or removing the base role,
+  which goes through the escalation check (2.7). Today anyone with
+  ``change_logindatum`` may set ``is_staff`` with no check of what it brings.
+  This is intended difference X5 and becomes active in phase 5. ``is_staff``
+  itself is kept in sync with the base role (for ``authenticate()`` and the
+  remaining admin until E1) and stops being read for authorization in phase 3.
+* **Superusers.** ``is_superuser`` stays the break-glass flag. Today the SPA
+  lets a superuser set it on others (``admin_router.py:226``). The proposal
+  keeps that, superuser-only, and adds an audit event; the first draft said
+  "only OIDC or ``manage.py``", which would have been a behaviour change for
+  sections without OIDC (they would lose the only way to make a second
+  superuser without shell access). With OIDC, the next login overwrites it
+  either way, as today.
+* **New accounts** (``initial_user_setup``). Instead of the group named
+  "Standard", a role carries ``assign_on_signup = True`` (at most one). The
+  import flags the role made from the ``auth.Group`` "Standard". The setup
+  assigns the base role and that role (``source=manual``, no end date). If no
+  role is flagged, the setup fails like today's "no Standard group", but the
+  SPA's role editor warns about it, and renaming a role no longer breaks
+  invitations.
+
+2.11 Alternatives considered
+============================
+
+A–D are full redesigns. E keeps most of today's structures and is listed
+because it is the cheapest change.
 
 **A. Roles with scopes (recommended).** Described above.
 
@@ -959,9 +1379,99 @@ check/expand engine.
   materialized index. That is real engineering for ~100 accounts per section.
 * − Harder for a single maintainer to read and debug.
 
-**Recommendation: A.** It takes C's one good idea, deriving access from
-relations rather than storing it, and keeps the relations in the domain
-tables where they already are.
+**D. Built-in roles in code; administrators only assign holders.** A fixed
+set of roles is defined in Kompass's source, each a fixed set of capability
+grants with scopes: for example "Mitglied" (base), "Jugendleiter*in",
+"Geschäftsstelle", "Finanzen", "Kassenprüfung", "Materialwart*in",
+"Website", "Administration". Sections cannot create or edit roles; the SPA
+only assigns roles to accounts, member groups or OIDC groups, with validity
+dates. It is A without the role editor.
+
+* \+ **Least to maintain.** No role editor, no role API, no grant table, no
+  "who may edit which role" rules. The escalation check shrinks to "may assign
+  role R", which can be a fixed table in code (Administration assigns
+  everything, Geschäftsstelle assigns Jugendleiter*in). Phase 4 is a holder
+  list instead of an editor.
+* \+ Roles are reviewed in pull requests, documented once in the user
+  manual, identical in every section, and covered by ordinary tests. Support
+  questions ("what can a Jugendleiterin do?") have one answer.
+* − **The migration cannot be lossless.** Today's ``auth.Group`` rows are
+  arbitrary codename sets, and per-user grants and ACL rows are arbitrary
+  too. Each has to be mapped onto the nearest built-in role, which either
+  grants more or less than today. Every mismatch is an intended difference
+  that Christian has to approve per account, from the phase-0 report. The
+  ``groups(H)`` and ``members(m)`` ACL scopes have no place at all unless a
+  role takes a parameter ("Gruppenbetreuung für Gruppe H"), which is a small
+  editor again.
+* − Every request for a different cut ("Finanzen, but without the ledgers")
+  is a code change and a release, for every section at once. Sections differ
+  (Heidelberg's finance department vs Ludwigsburg's), so either roles get
+  split until they are capabilities again, or settings per section creep in.
+* − One-off grants ("Anna: Klettertreffs") are impossible without a new role.
+
+**E. ``auth.Group`` as the role container, with curated codenames.** Keep
+Django's groups and ``Permission`` rows, but replace the 419 generated
+codenames with the ~60 capabilities as custom codenames on one model
+(``access.Capability``, ``Meta.permissions``), and scope variants as separate
+codenames (``members.view_all``, ``members.view_led_groups``, …). Everything
+else gets ``default_permissions = ()``; the SPA's picker lists only these.
+
+* \+ Smallest change: ``ModelBackend``, ``user.has_perm`` and its per-request
+  cache, the existing "Berechtigungsgruppen" editor and the escalation
+  arithmetic in ``rights.py`` all keep working. The data migration is a
+  codename rename per group.
+* \+ No new tables to maintain.
+* − Scopes become a cross product of codenames (``members.{list,view,edit,delete}``
+  × five scopes), and ``groups(H)``/``members(m)`` can't be codenames, so
+  ``PermissionMember``/``PermissionGroup`` stay, and with them two systems and
+  the queryset duplication of 1.9.
+* − No validity dates, no OIDC mapping and no role key for the finance rules
+  without extra tables next to ``auth.Group``, which is half of A anyway.
+* − The escalation check still compares codenames and can't tell that
+  ``members.view_all`` covers ``members.view_led_groups`` without the scope
+  logic of A.
+
+**How they compare for one maintainer.**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 26 26
+
+   * -
+     - A (roles with scopes)
+     - D (built-in roles)
+     - E (curated ``auth.Group``)
+   * - New code
+     - ``access`` app, evaluator, adapters, role editor, escalation
+     - evaluator, adapters, holder lists; no editor
+     - codename curation; scopes still in ACL code
+   * - Migration parity
+     - exact (3.2)
+     - approximate, per-account approval
+     - exact for codenames; ACLs untouched
+   * - Section-specific setups
+     - by configuration
+     - by code change and release
+     - by configuration
+   * - Ongoing load
+     - support for an editor; capability registry changes with features
+     - requests for new or split roles
+     - two systems (groups + ACLs) stay
+   * - Fixes 1.9
+     - yes
+     - yes
+     - partly (names, picker; not ACLs, not lists)
+
+**Recommendation: A, with D's presets.** The import creates the roles of
+today's groups, and the registry also ships D's built-in roles as
+*templates* that a section can instantiate ("Rolle aus Vorlage anlegen").
+That keeps parity and configurability, and gives new sections D's
+ready-made setup. If the role editor turns out to be too much to build and
+maintain, D is the fallback: everything in A except the editor and the free
+grant table stays valid, and the phase-0 report shows how lossy the mapping
+onto fixed roles would be before anyone commits to it (D1). A takes C's one
+good idea, deriving access from relations rather than storing it, and keeps
+the relations in the domain tables where they already are.
 
 
 *****************************************
@@ -971,18 +1481,53 @@ tables where they already are.
 3.1 Data migration
 ==================
 
-One ``RunPython`` migration in the new ``access`` app. It reads the old tables and
-writes roles. Nothing old is deleted in it, so it can be re-run and compared.
+The import is a function, ``access.importer.import_legacy()``, run in two
+ways:
+
+* once by a ``RunPython`` migration in the new ``access`` app (phase 2), so
+  every database has roles after ``migrate``;
+* again, as often as needed, by the management command ``manage.py
+  access_import`` (``--dry-run`` prints the report only). A Django migration
+  that has been applied is not run again, so re-running "the migration"
+  is not an option; the command is the re-runnable path, for the parity runs
+  and for the switch in phase 3 (3.4).
+
+Each run reads the old tables and replaces every assignment and role with
+``source=migration`` (identified by the origin it records: ``auth.Group`` id,
+user id, ``PermissionGroup``/``PermissionMember`` id). Roles and assignments
+created or edited in Kompass (``source=manual``/``oidc``) are left alone.
+Nothing old is deleted, so the result can be compared with the old evaluator
+at any time.
 
 1. **Each ``auth.Group``** becomes a ``Role`` with the same name. Its permissions
    map through the table in 2.3. Its users get ``Role`` assignments
-   (``source=migration``).
+   (``source=migration``). The role made from "Standard" gets
+   ``assign_on_signup`` (2.10).
 2. **Each account's ``user_permissions``** becomes a personal role, or reuses an
    identical one (2.5).
 3. **Each ``PermissionGroup``** row on group G becomes a role "Rechte der
-   Gruppe G". Each non-empty field becomes a grant: ``view_groups={H}`` →
-   ``members.view@groups(H)``, ``view_members={m}`` → ``members.view@members(m)``.
-   The role is assigned to **member group G**.
+   Gruppe G", assigned to **member group G**. Each non-empty field becomes
+   grants. The member ACL decides about registrations too today (``may_view``,
+   ``may_change`` and ``may_delete`` are the ``*_obj_memberunconfirmedproxy``
+   rules), so every level is carried over twice, once for members and once
+   for registrations:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 30 70
+
+      * - ACL field
+        - Grants
+      * - ``list_groups={H}`` / ``list_members={m}``
+        - ``members.list@groups(H)`` / ``@members(m)``
+      * - ``view_groups={H}`` / ``view_members={m}``
+        - ``members.view`` and ``registrations.view`` at ``groups(H)`` /
+          ``members(m)``
+      * - ``change_groups`` / ``change_members``
+        - ``members.edit`` and ``registrations.manage`` at the same scope
+      * - ``delete_groups`` / ``delete_members``
+        - ``members.delete`` and ``registrations.delete`` at the same scope
+
 4. **Each ``PermissionMember``** row on member M becomes a personal role with
    the same grants, assigned to M's account. If M has no account, the
    right is currently dormant: it's assigned anyway and becomes active when an
@@ -990,84 +1535,141 @@ writes roles. Nothing old is deleted in it, so it can be re-run and compared.
 5. **A base role "Kompass"** with ``kompass.use``, ``members.{list,view,edit}@self``,
    ``members.delete@self`` (until D9), ``trainings.{view,edit}@self``,
    ``statements.{view,edit,delete}@own+led_excursions``,
+   ``statements.move_excursion@led_excursions``,
    ``excursions.{view,edit,delete}@led_excursions``,
-   ``waitinglist.view@led_groups`` and ``messages.{view,edit,delete}@own``. It is
-   assigned to every ``is_staff`` account. These are the relation-based rights
-   that today come from the predicates and apply to everyone with a member.
-   ``statements.create`` is *not* in it. ``rules.is_staff`` allows it for everyone,
-   but the API also wants ``add_global_statement``, so it comes from that
-   codename's mapping.
+   ``waitinglist.view@led_groups``, ``groups.list@led_groups``,
+   ``registrations.list@led_groups`` and ``messages.{view,edit,delete}@own``.
+   It is assigned to every ``is_staff`` account. These are the relation-based
+   rights that today come from the predicates and the hand-scoped lists, and
+   apply to everyone with a member. ``statements.create`` is *not* in it.
+   ``rules.is_staff`` allows it for everyone, but the API also wants
+   ``add_global_statement``, so it comes from that codename's mapping.
 
-   Two of today's rights are **list-only** and can't be expressed, because a
-   scope grants list and detail together: a leader's own groups in
-   ``GET /groups`` (detail 403) and their groups' registrations in
-   ``GET /registrations`` (detail only with an ACL, although the
-   "new registration" mail sends the leader a link to the detail,
-   ``members/models/member.py:471``). The migration can either grant both, or neither. This is
-   PQ1, and it must be answered before phase 2. Whichever it is, it is listed as an
-   intended difference in the parity test.
+   The two list-only rights of leaders, their own groups in ``GET /groups``
+   (detail 403) and their groups' registrations in ``GET /registrations``
+   (detail only with an ACL), are carried over exactly with the ``.list``
+   capabilities (2.1). Whether leaders should also *open* them is PQ1, a role
+   edit after the switch, and no longer blocks phase 2.
 6. **Lossy merges.** Where several old codenames become one capability
    (``website.manage``, ``catalogue.manage``, ``mail.delivery.manage``,
-   ``accounts.manage``, …), a role gets the capability only if it held
-   **every** codename that has an effect. Partial sets are **refused**: the
-   migration stops and lists them. Phase 0 runs the report first, so the
-   operator resolves them beforehand (split the capability, or change the group).
-   That way nobody silently gains or loses access.
-7. **Ignored codenames** (2.4) that are granted somewhere are listed in the
+   ``accounts.manage``, ``transactions.edit``, …), a role gets the capability
+   only if it held **every** codename that has an effect. Partial sets are
+   **refused**: the import stops and lists them. Phase 0 runs the report
+   first, so the operator resolves them beforehand (split the capability, or
+   change the group). That way nobody silently gains or loses access.
+7. **Combined codenames.** ``change_global_statement`` becomes
+   ``statements.edit@all`` **and** ``statements.edit_submitted``;
+   ``process_statementsubmitted`` becomes ``statements.process``; the ACL
+   levels become member and registration grants (step 3). One codename may map
+   to several grants, never the other way round.
+8. **Ignored codenames** (2.4) that are granted somewhere are listed in the
    report, not migrated.
 
 3.2 Parity proof
 ================
 
 Two layers. Both compare the **old evaluator** (today's
-``user.has_perm`` + ``scope_queryset`` + the hand-scoped lists, kept as
+``user.has_perm`` + ``scope_queryset`` + the hand-scoped lists, the change
+filters, ``may_view_file`` and ``_authorize_view_members``, kept as
 ``access/legacy.py`` until phase 6) with the **new one**, for every
-``(user, capability, object)`` triple.
+``(user, check, object)`` triple, where a check is anything in appendix A.
 
 **Test (CI).** ``access/tests/parity.py`` builds a fixture with these accounts:
-superuser, no member, plain member, the six default groups
-(``Standard``, ``Finance``, ``Waitinglist``, ``Trainings``, ``Registrations``,
-``Material``), the benchmark office account, a group leader without ACL, a
-group leader with a ``PermissionGroup`` ACL, a member with a
-``PermissionMember`` ACL on one member and one group, an excursion
-``jugendleiter``, a statement creator, an OIDC staff account and an inactive
-account. The objects are: members inside and outside the led groups and the
-ACL groups, an unconfirmed registration, waiters with and without an invitation to a
-led group, excursions led directly or by group, statements in every status
-(free and on an excursion), bills, messages sent and unsent, trainings, and
-emergency contacts. Each old check (every ``*_obj_*``, every global codename the
-API checks, every list) is mapped to its new capability. The test asserts
-``old == new`` for every triple and every list, **except a named list of
-intended differences**, each tied to a decision below (for example "group leader
-sees led-excursion statements in the list"). The existing
+
+* superuser, no member, plain member, inactive account, OIDC staff account;
+* the six default groups (``Standard``, ``Finance``, ``Waitinglist``,
+  ``Trainings``, ``Registrations``, ``Material``) and the benchmark office
+  account;
+* a group leader without ACL, a group leader with a ``PermissionGroup`` ACL, a
+  member with a ``PermissionMember`` ACL on one member and one group
+  (``groups(H)``), including the registration of a member of H;
+* an excursion ``jugendleiter``, a statement creator;
+* **a creator who is also an approver**: holds
+  ``process_statementsubmitted`` but not ``change_global_statement``, created
+  and submitted a statement. Expected: may approve it under the reference
+  ruleset (which has no conflict rule), may not change its bills, transactions
+  or fields, may not delete it. A second variant also holds
+  ``change_global_statement`` (the "Finance" group) and may change them, as
+  today;
+* list-only accounts: ``list_global_member`` only, ``list_global_statement``
+  only (bills listed, proofs hidden);
+* a note-list editor (plain ``change_membernotelist``), an account manager
+  with ``change_logindatum`` but no member rights.
+
+The objects are: members inside and outside the led groups and the ACL groups,
+an unconfirmed registration, waiters with and without an invitation to a led
+group, excursions led directly or by group, statements in every status (free
+and on an excursion), bills, transactions, messages sent and unsent,
+trainings, emergency contacts, and one uploaded file in each ``OWNED_MEDIA``
+directory and in ``STAFF_MEDIA``. The checks: every ``*_obj_*``, every global
+codename the API checks, every field gate, every list, the selection targets,
+each protected-media directory, each generated document, and
+``initial_user_setup``. The test asserts ``old == new`` for every triple and
+every list, **except the named intended differences** below. The existing
 ``contrib/tests_permission_flags.py`` (#484, ~670 flag/endpoint pairs) keeps
-running unchanged on top.
+running unchanged on top, and a reconciliation test fails if a codename named
+in the source is missing from appendix A.
+
+**Intended differences.** These are the only ones phase 3 may show. Each is
+asserted explicitly (old value, new value), so a new difference fails the test.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 64 30
+
+   * - #
+     - Difference
+     - Why / decision
+   * - X1
+     - The training list no longer follows the member *list* ACL: rows whose
+       detail answered 403 disappear from ``GET /members/trainings``.
+     - list = detail for trainings (1.4)
+   * - X2
+     - A group leader's statement list also shows statements of excursions of
+       their groups, which they could already open by URL.
+     - one adapter for list and detail (1.3)
+   * - X3
+     - Deleting a submitted statement or bill is refused with 422 (stage
+       guard) instead of 403 (rule).
+     - stage locks in guards (2.1)
+   * - X4
+     - Phase 5 only: member-group, group-leader and excursion-leader edits
+       are refused when the actor doesn't cover the rights they hand out.
+     - 2.7, D11
+   * - X5
+     - Phase 5 only: giving Kompass access goes through the escalation check.
+     - 2.10, D2
+
+Everything that changes on purpose *after* the switch (PQ1–PQ4, D9) is a
+role edit or a guard change in its own PR, with its own entry in the changelog.
 
 **On production data.** ``manage.py access_parity`` runs the same comparison
 read-only against the live database (all accounts × a sample of each model,
-and every list in full) and prints the differing triples. Christian runs it on
-Heidelberg and Ludwigsburg before the switch. Zero unexplained differences is
-the gate for phase 3.
+and every list in full) and prints the differing triples, grouped by
+intended difference. Christian runs it on Heidelberg and Ludwigsburg before
+the switch. Zero differences outside X1–X3 is the gate for phase 3.
 
 3.3 Product questions
 =====================
 
-Each is one checkbox in the new model. The migration keeps **today's**
-behaviour, and Christian decides whether to change it afterwards, as a visible,
-audited role edit and not a code change.
+PQ1–PQ3 are one checkbox each in the new model, PQ4 is a guard rule. The
+import keeps **today's** behaviour, and Christian decides whether to change it
+afterwards, as a visible, audited role edit (or, for PQ4, a small PR), not as
+part of the switch.
 
 PQ1, group leaders viewing their own group
    Today they see their group's registrations and the group in lists, but
    not the members (without an ACL), not the registration detail (without
-   ACL), and not the group detail (403). In the new model,
-   ``members.view@led_groups``, ``registrations.manage@led_groups`` and
-   ``groups.view@led_groups`` in "Jugendleiter*in". Leaders get the
-   registration mail with a link to the detail they can't open. Because the
-   list-only rights can't be carried over (3.1, step 5), this one has to be
-   answered **before** phase 2. *Recommended:* grant
-   ``registrations.manage@led_groups`` and ``groups.view@led_groups`` in the
-   base role, and decide ``members.view@led_groups`` separately (it exposes
-   the children's full records).
+   ACL), and not the group detail (403). Leaders get the "new registration"
+   mail with a link to the detail they can't open
+   (``members/models/member.py:471``). The import carries this over exactly
+   (``groups.list@led_groups``, ``registrations.list@led_groups``, 3.1 step 5),
+   so this can be answered after the switch. *Recommended:* add
+   ``registrations.view@led_groups`` and ``groups.view@led_groups`` to the
+   base role, so the mail's link opens. **View only**: confirming, editing
+   and deleting registrations (``registrations.manage`` / ``.delete``) stay
+   with whoever holds them today. Decide ``members.view@led_groups``
+   separately; it exposes the children's full records.
 
 PQ2, excursion leaders creating statements
    Today it needs ``add_global_statement`` (in "Standard" since ``0045``)
@@ -1085,6 +1687,18 @@ PQ3, board seeing drafts
    model, ``statements.view@all`` with or without ``statements.view_drafts``.
    The migration gives ``view_drafts`` to every ``view_global_statement`` holder,
    which is parity.
+
+PQ4, four-eyes on one's own statement
+   Today the permissions keep a ``process`` holder without
+   ``change_global_statement`` out of their own submitted statement (2.1),
+   but a holder of both (the default "Finance" group) may change the bills
+   and transactions of a statement they submitted themselves, and the
+   Heidelberg ruleset lets anyone with ``process`` sign, including the
+   creator. Refusing ``statements.edit_submitted``, ``process`` and approval
+   on statements one created or submitted is a guard rule (and, for approval,
+   a ruleset ``Forbid``), not a role edit. *Recommended:* yes for approval
+   (in the ruleset, where Heidelberg can decide it), decide edits after the
+   phase-0 report shows who holds both.
 
 .. _permissions_redesign/phases:
 
@@ -1111,30 +1725,39 @@ PQ3, board seeing drafts
      - low
      - Independent of E1.
    * - 2
-     - Data migration (3.1), parity test and ``access_parity`` (3.2).
-       Still not wired.
+     - Import (3.1: migration + ``access_import`` command), parity test and
+       ``access_parity`` (3.2). Still not wired.
      - medium (data)
-     - Needs 0 answered. Independent of E1.
+     - Needs 0 run and the lossy merges resolved (D4, D7). Independent of E1.
    * - 3
-     - Switch the API: guards call ``check``, lists call ``q``, flags and
-       ``/me`` capabilities read ``Grants``. A setting ``[access] engine =
-       legacy | shadow | roles``. ``shadow`` evaluates both, answers with
-       legacy, and logs every mismatch as an audit event. Run ``shadow`` for one
-       release, then ``roles``.
+     - Switch the API: guards call ``check``, lists call ``q``, flags,
+       ``/me`` ``capabilities``, media and documents read ``Grants``; ``/me``
+       gains ``grants``. The stage locks move into the delete guards first. A
+       setting ``[access] engine = legacy | shadow | roles``. ``shadow``
+       evaluates both and answers with legacy. Every mismatch is written to
+       the plain log (logger ``kompass.access.shadow``, WARNING, one JSON line:
+       user, capability, object type and id, old, new, endpoint, deduplicated
+       per user/check/object per day), and *additionally* as an audit event if
+       #488–#490 are merged by then. Run ``shadow`` for one release, then
+       ``roles``.
      - **high**, mitigated by shadow mode and the production parity run
      - **After E1**. While the admin still edits groups and ACLs, the new
-       tables would go stale. Alternatively, the migration is re-run at the
-       switch and the admin's permission and ACL pages are made read-only.
+       tables would go stale. Alternatively, before E1: the admin's and the
+       SPA's permission-group and ACL editors are made read-only, and
+       ``manage.py access_import`` is run at the switch (and in ``shadow``
+       mode after any change made through ``manage.py``).
    * - 4
      - SPA: "Rollen" editor, holder lists, ``/me`` capabilities, replace the
        ~60 ``can("…")`` checks, drop the ACL inlines.
      - medium
      - After 3.
    * - 5
-     - OIDC role mapping (2.6), escalation check (2.7), audit events, holders
-       endpoint, ``permission_holders`` on grants. D2 (``is_staff``).
+     - OIDC role mapping (2.6), escalation check incl. group and leader edits
+       (2.7, X4), base-role assignment instead of ``is_staff`` (2.10, X5),
+       holders endpoint, ruleset interface version 2 (2.9).
      - medium
-     - After 3. Audit events need #488–#490.
+     - After 3. Audit *events* need #488–#490; without them the same events go
+       to the ``kompass.access`` log (2.7).
    * - 6
      - Removal: ``rules`` dependency, ``rules_permissions``, ``*/rules.py``,
        ``PermissionMember``/``PermissionGroup``, ``logindata`` and finance
@@ -1146,8 +1769,11 @@ PQ3, board seeing drafts
        codenames of models that will be deleted. Their lists must be trimmed, or
        fresh databases fail to migrate.
 
-Every phase except 3 and 6 changes no behaviour. Phase 3 changes none either, proven
-by 3.2. The behaviour changes come later, as role edits for PQ1–PQ3.
+Phases 0, 1, 2, 4 and 6 change no behaviour. Phase 3 changes access **only**
+by the intended differences X1–X3 (3.2), which the parity test asserts and
+the shadow log shows in production before they take effect. Phase 5 adds X4
+and X5, which only refuse more. Everything else that changes behaviour comes
+later and separately: PQ1–PQ3 as role edits, PQ4 and D9 as small PRs.
 
 .. _permissions_redesign/decisions:
 
@@ -1156,8 +1782,10 @@ by 3.2. The behaviour changes come later, as role edits for PQ1–PQ3.
 *****************************************
 
 D1
-   Roles with scopes (A) over per-object ACLs (B) and Zanzibar-lite (C).
-   *Recommended: A.*
+   Roles with scopes (A) over per-object ACLs (B), Zanzibar-lite (C), built-in
+   roles in code (D) and curated ``auth.Group`` codenames (E).
+   *Recommended: A, shipping D's roles as templates; D is the fallback if the
+   role editor is too much to maintain* (2.11).
 D2
    Kompass access: keep an explicit ``is_staff``-like flag, or derive it from
    holding a role with ``kompass.use``? *Recommended: derive it.* One fewer
@@ -1173,23 +1801,228 @@ D5
    Merge finance ``RoleAssignment`` (``kassenwart``, …) into roles, so one
    role both grants ``statements.process`` and is what the ruleset routes
    approvals by? *Recommended: yes*. It removes the "role that grants nothing"
-   split, and assignments already have validity dates.
+   split, and assignments already have validity dates. It goes together with
+   D13 (the ruleset interface).
 D6
    Merge ``may_invite_as_user`` and ``may_set_auth_user`` into
    ``members.manage_logins``? *Recommended: yes*, if the report shows they're
    granted together.
 D7
    Granularity of ``website.manage`` (one vs per CMS area),
-   ``catalogue.manage``, ``mail.delivery.manage``. *Recommended: one each,
-   unless the report shows partial grants.*
+   ``catalogue.manage``, ``mail.delivery.manage``, ``transactions.edit``.
+   *Recommended: one each, unless the report shows partial grants.*
 D8
    Keep the ``list`` vs ``view`` distinction for members ("einfache" vs
    "normale Anzeigeberechtigung")? *Recommended: keep*, the user manual relies
-   on it.
+   on it, and extend it as ``.list`` capabilities to every area with a
+   list-only right today (2.1), which is what makes the import lossless.
 D9
    Members may delete **their own** member record today (``may_delete`` is true
    for oneself, so ``DELETE /api/members/{own id}`` succeeds for any
    account with a member). Keep this in the migration for parity and remove it as the first
    role edit? *Recommended: remove* (not part of this proposal's parity).
-PQ1–PQ3
-   The three product questions in 3.3.
+D10
+   Stage-lock semantics for statements: a separate
+   ``statements.edit_submitted`` capability, with ``statements.edit`` (any
+   scope) drafts only, or one ``statements.edit`` whose scope ``all`` also
+   reaches submitted statements while ``own``/``led_excursions`` stop at the
+   draft? *Recommended: the separate capability* (2.1): it says in the editor
+   what it does, and keeps a ``process`` holder out of their own submitted
+   statement unless explicitly given ``edit_submitted``. Also: fold
+   ``statements.move_excursion`` into ``statements.edit``? *Recommended: yes,
+   if the adapter stays simple*.
+D11
+   Treat edits that hand out rights as role assignments in the escalation
+   check: member groups (``members.edit_groups``), group leaders
+   (``groups.manage``) and excursion leaders (``excursions.edit``), plus
+   granting Kompass access? *Recommended: yes* (2.7). Today these need only
+   the edit right; it is a tightening (X4, X5), in phase 5.
+D12
+   Registrations: split into ``registrations.list`` / ``.view`` /
+   ``.manage`` / ``.delete`` with scopes ``all``, ``led_groups``, ``groups``,
+   ``members``, and carry the member ACL rows over to both members and
+   registrations? *Recommended: yes* (2.3, 3.1 step 3). Without it, ACL rows
+   such as ``view_groups={H}`` lose their effect on H's registrations.
+D13
+   Ruleset interface: ``CONTEXT_VERSION = 2`` with ``capabilities`` /
+   ``capability_holders``, version-1 rulesets translated through the
+   mapping table for one release cycle and refused at load if a codename
+   can't be translated, and holders resolved at the evaluation date from the
+   assignments' validity? *Recommended: yes* (2.9).
+D14
+   ``is_superuser`` stays editable in the SPA by superusers (today's
+   behaviour), rather than only by OIDC or ``manage.py``? *Recommended: keep*
+   (2.10).
+PQ1–PQ4
+   The product questions in 3.3. PQ1 (leaders *view* their groups'
+   registrations and the group) no longer has to be answered before phase 2.
+
+.. _permissions_redesign/reconciliation:
+
+*****************************************
+Appendix A. Codename reconciliation
+*****************************************
+
+Generated on ``20d9ae74`` by searching ``jdav_web/`` and ``frontend/src/`` for
+every string literal of the form ``"<app>.<codename>"`` (which covers
+``has_perm(``, ``authorize(``, ``authorize_any(``, ``get_authorized(``,
+``has_global_perm(`` in ``rules_permissions``, ``may_view_field(`` field
+gates, ``OWNED_MEDIA``, ``TARGETS`` in the selection endpoints and the SPA's
+``can(``), excluding tests, migrations, the admin modules and ``jet.py``;
+plus the codenames built from strings (``contrib/permissions.py:27,29``,
+``contrib/models.py:35``) and every django-rules predicate. ``permission_required``
+is not used anywhere. That gives 169 literal codenames (signal
+``dispatch_uid`` strings removed), plus the ``list_global_*`` /
+``view_global_*`` / ``change_global_*`` names built from strings for the
+models passed to ``scope_queryset`` and the selection endpoints. Each one maps
+as below, and the reconciliation test (3.2) fails if a new one appears that
+this table doesn't list.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Codenames (where checked)
+     - Target
+   * - ``members.list_global_member`` (``scope_queryset``),
+       ``view_global_member``, ``change_global_member``,
+       ``delete_global_member``, ``add_global_member``;
+       ``view_obj_member``, ``change_obj_member``, ``delete_obj_member``
+       (guards, inlines, media, documents)
+     - ``members.list`` / ``.view`` / ``.edit`` / ``.delete`` / ``.create``
+   * - ``members.{view,add,change,delete}_obj_emergencycontact``
+       (``inlines_member.py``)
+     - ``members.view`` / ``members.edit`` on the member
+   * - ``members.may_change_member_group``, ``may_change_organizationals``
+       (field gates ``schemas.py:265-283``), ``may_see_qualities``,
+       ``may_invite_as_user``, ``may_set_auth_user`` (field gates
+       ``schemas.py:305,311``)
+     - ``members.edit_groups``, ``.edit_organizational``,
+       ``.view_qualifications``, ``.manage_logins`` (D6)
+   * - ``members.may_manage_all_registrations``;
+       ``{view,change,delete}_obj_memberunconfirmedproxy``
+     - ``registrations.list`` / ``.view`` / ``.manage`` / ``.delete``
+   * - ``members.{view,add,change,delete}_global_memberwaitinglist``,
+       ``list_global_memberwaitinglist``;
+       ``{view,change,delete}_obj_memberwaitinglist``
+     - ``waitinglist.list`` / ``.view`` / ``.manage``
+   * - ``members.view_group``, ``add_group``, ``change_group``,
+       ``delete_group``
+     - ``groups.list`` / ``.view`` / ``.manage``
+   * - ``members.{view,add,change,delete}_global_membertraining``,
+       ``list_global_membertraining``;
+       ``{view,change,delete}_obj_membertraining``
+     - ``trainings.list`` / ``.view`` / ``.edit``
+   * - ``members.manage_success_trainings``
+     - ``trainings.record_success``
+   * - ``members.{view,add,change,delete}_{trainingcategory,activitycategory}``
+     - ``catalogue.manage`` (view: every account, as the pickers need it)
+   * - ``members.{view,add,change,delete}_klettertreff``
+     - ``klettertreff.view`` / ``.manage``
+   * - ``members.{view,add,change,delete}_membernotelist`` (incl. the plain
+       ``change_membernotelist`` change filter)
+     - ``notelists.view`` / ``.manage``
+   * - ``members.{view,add,change,delete}_{permissionmember,permissiongroup}``
+     - ``roles.view`` / ``roles.manage``
+   * - ``members.list_global_freizeit``, ``view_global_freizeit``,
+       ``change_global_freizeit``, ``delete_global_freizeit``,
+       ``add_global_freizeit``; ``{view,change,delete}_obj_freizeit``
+     - ``excursions.list`` / ``.view`` / ``.edit`` / ``.delete`` / ``.create``
+       (``add_global_freizeit`` also gates the crisis list from a selection
+       and, with ``add/change_group`` and ``change_global_freizeit``, the
+       leader pickers ``youth_leaders.py:104-108``: those accept any of the
+       four, i.e. ``excursions.create | excursions.edit@all | groups.manage``)
+   * - ``members.view_approval_excursion``, ``manage_approval_excursion``
+     - ``excursions.view_approval`` / ``.approve``
+   * - ``finance.list_global_statement``, ``view_global_statement``,
+       ``view_global_statementunsubmitted``, ``view_obj_statement``,
+       ``view_global_billon{statement,excursion}proxy``
+     - ``statements.list`` / ``.view`` / ``.view_drafts``
+   * - ``finance.change_global_statement``, ``change_obj_statement``,
+       ``change_global_billon*proxy``
+     - ``statements.edit`` (drafts) + ``statements.edit_submitted``
+   * - ``finance.change_obj_statementonexcursionproxy``
+     - ``statements.move_excursion``
+   * - ``finance.delete_global_statement``, ``delete_obj_statement``,
+       ``delete_global_billon*proxy``
+     - ``statements.delete``
+   * - ``finance.add_global_statement``, ``add_obj_statementonexcursionproxy``
+     - ``statements.create``
+   * - ``finance.process_statementsubmitted`` (guards, override, field gates
+       ``schemas.py:361,367``, ``router.py:142``, the reference ruleset,
+       ``finance_upgrade_check``); ``approve_obj_statement``
+     - ``statements.process``; approval = ``process`` + routing
+   * - ``finance.may_manage_confirmed_statements``
+     - ``statements.manage_paid``
+   * - ``finance.view_transaction``;
+       ``add_transaction``, ``change_transaction``, ``delete_transaction``
+     - ``transactions.view``; ``transactions.edit`` (+ ``statements.edit_submitted``)
+   * - ``finance.{view,add,change,delete}_ledger``
+     - ``ledgers.manage``
+   * - ``finance.view_ruleset``, ``change_ruleset``;
+       ``finance.{view,add,change,delete}_roleassignment``
+     - ``rulesets.view`` / ``.manage``; ``finance_roles.manage`` (D5)
+   * - ``mailer.list_global_message``, ``{view,change,delete}_global_message``,
+       ``{view,change,delete}_obj_message``, ``add_global_message``
+     - ``messages.list`` / ``.view`` / ``.edit`` / ``.delete`` / ``.create``
+   * - ``mailer.{view,add,change,delete}_emailaddress``
+     - ``mail.addresses.manage``
+   * - ``mailer.{view,add,change,delete}_maildeliverystate``,
+       ``{view,change}_deliveryattempt``
+     - ``mail.delivery.manage``
+   * - ``equipment.manage_inventory``, ``manage_lending``
+     - ``equipment.inventory`` / ``.lending``
+   * - ``startpage.{view,add,change,delete}_{post,section,faq,link,image,memberonpost}``
+     - ``website.manage`` (D7)
+   * - ``feedback.view_feedback``; ``change_feedback``, ``delete_feedback``
+     - ``feedback.view`` / ``.manage``
+   * - ``ludwigsburgalpin.{view,add,change,delete}_termin``
+     - ``events.manage``
+   * - ``logindata.{view,add,change,delete}_logindatum``
+       (``admin_router.py``)
+     - ``accounts.view`` / ``.manage``
+   * - ``logindata.{view,add,change,delete}_registrationpassword``
+     - ``accounts.registration_passwords``
+   * - ``logindata.create_personalaccesstoken``
+     - ``accounts.tokens``
+   * - ``logindata.{view,add,change,delete}_authgroup``
+     - ``roles.view`` / ``roles.manage``
+   * - ``is_staff`` (``contrib/api/auth.py:58``, ``rules.is_staff``,
+       ``_may_use_kompass``), ``is_superuser``
+     - ``kompass.use`` (D2); break-glass (2.10)
+
+**Predicates → scopes.**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Predicate (file)
+     - Scope
+   * - ``is_oneself``, ``may_view/may_change/may_delete`` self branch
+       (``members/rules.py``)
+     - ``self``
+   * - ``may_view/may_change/may_delete`` ACL branches, ``member_acl_q``
+     - ``groups(H)``, ``members(m)``
+   * - ``is_leader``, ``is_leader_of_excursion``, ``leads_excursion``
+       (``members/rules.py``, ``finance/rules.py``)
+     - ``led_excursions``
+   * - ``is_leader_of_relevant_invitation``, the led-groups lists
+     - ``led_groups``
+   * - ``is_creator`` (``finance/rules.py``, ``mailer/rules.py``)
+     - ``own``
+   * - ``not_submitted``, ``statement_not_submitted``
+     - stage guards (2.1)
+   * - ``may_approve``
+     - ruleset routing, stays in ``finance`` (2.9)
+   * - ``memberize_user``, ``has_global_perm``
+     - gone (the evaluator works on the account's grants)
+
+**Named but not access checks.** ``finance.forget_deleted_member``,
+``logindata.note_password_change``, ``logindata.revoke_tokens_on_password``
+are signal ``dispatch_uid`` strings. ``finance.view_bill``,
+``view_bill_admin``, ``view_statement``, ``members.view_member``,
+``view_freizeit``, ``view_membertraining``, ``view_memberunconfirmedproxy``,
+``mailer.view_message``, ``material.*`` appear only in ``jet.py`` (the admin
+menu) and are dropped with the admin. ``finance.delete_bill`` and
+``members.change_memberunconfirmedproxy`` appear only in frontend tests.
