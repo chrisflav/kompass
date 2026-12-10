@@ -352,6 +352,9 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Refreshing one's data requires the DAV membership number again.** Since echo mails link to the
+  frontend, its form could be saved without the number, which the old form refused (#291). The
+  frontend now asks for it, and the API refuses a missing or blank one.
 - **The member list counts in the singular too.** Adding one member to an existing entry says
   "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to a
   message are "Empfänger*innen", and the prompts and messages for one selected member read
