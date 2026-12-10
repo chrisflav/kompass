@@ -828,6 +828,38 @@ or texts used in automatically generated emails. Here we will explain how to con
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
 
+.. _development_manual/deployment/error-reports:
+
+Error reports to the admins
+===========================
+
+With ``[logging] email_admins = true``, Kompass mails errors to the addresses in ``[section]
+admins``: errors in requests, failed Celery tasks (the ``celery_worker`` container, which sends
+all mail) and errors of the LMTP mail router (the ``lmtp`` container, ``manage.py run_lmtp``).
+With ``admins`` empty, nobody is mailed.
+
+.. code-block:: toml
+
+   [section]
+   admins = [['Admin', 'admin@jdav-town.de']]
+
+   [logging]
+   email_admins = true
+   # Failed tasks and LMTP errors; on unless set to false.
+   email_worker_errors = true
+   # The same error is mailed at most once in this many seconds.
+   error_email_interval = 3600
+
+A report of a failed task names the task, its id, its arguments (shortened) and the traceback. One
+of the LMTP router names the recipient address it was delivering to; the message itself is not
+included.
+
+Reports of tasks and the LMTP router are sent directly through the mail relay (``[mail] host``),
+not through Celery, so that a failing mail task does not report itself through another one. A
+relay that is down therefore gets no report through either; the errors are still in the logs of
+the containers. Each kind of error is mailed once per ``error_email_interval`` (task and type of
+exception, or the place in the code), however often it occurs; the logs have every occurrence.
+
 .. _development_manual/deployment/oauth-tokens:
 
 OAuth2 tokens
