@@ -22,9 +22,16 @@ Static path segments precede single-segment ``/{id}`` routes to avoid shadowing.
 from datetime import date
 from datetime import datetime
 from decimal import Decimal
+from functools import partial
 
 from contrib.api.perms import authorize
+from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
+from contrib.api.perms import save_payload
+from contrib.api.resolvers import attr
+from contrib.api.resolvers import display
+from contrib.api.resolvers import optional_text
+from contrib.api.resolvers import patch_of
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -106,10 +113,7 @@ class LJPInterventionCreate(Schema):
     activity: str
 
 
-class LJPInterventionUpdate(Schema):
-    date_start: datetime | None = None
-    duration: Decimal | None = None
-    activity: str | None = None
+LJPInterventionUpdate = patch_of(LJPInterventionCreate, "LJPInterventionUpdate")
 
 
 class LJPProposalOut(ModelSchema):
@@ -133,21 +137,10 @@ class LJPProposalOut(ModelSchema):
             "not_bw_reason",
         ]
 
-    @staticmethod
-    def resolve_category_display(obj) -> str:
-        return str(obj.get_category_display())
-
-    @staticmethod
-    def resolve_goal_display(obj) -> str:
-        return str(obj.get_goal_display())
-
-    @staticmethod
-    def resolve_not_bw_reason_display(obj) -> str | None:
-        return str(obj.get_not_bw_reason_display()) if obj.not_bw_reason is not None else None
-
-    @staticmethod
-    def resolve_interventions(obj):
-        return obj.intervention_set.all()
+    resolve_category_display = display("category")
+    resolve_goal_display = display("goal")
+    resolve_not_bw_reason_display = optional_text("get_not_bw_reason_display")
+    resolve_interventions = attr("intervention_set")
 
 
 class LJPProposalCreate(Schema):
@@ -168,30 +161,11 @@ class LJPProposalCreate(Schema):
     not_bw_reason: int | None = None
 
 
-class LJPProposalUpdate(Schema):
-    """Patch payload for an LJP proposal; only supplied fields are applied."""
-
-    title: str | None = None
-    category: int | None = None
-    goal: int | None = None
-    goal_strategy: str | None = None
-    methods: str | None = None
-    pedagogical_goals: str | None = None
-    alpine_goals: str | None = None
-    not_bw_reason: int | None = None
-
-
-LJP_PROPOSAL_SCALAR_FIELDS = (
-    "title",
-    "category",
-    "goal",
-    "goal_strategy",
-    "methods",
-    "pedagogical_goals",
-    "alpine_goals",
-    "not_bw_reason",
+LJPProposalUpdate = patch_of(
+    LJPProposalCreate,
+    "LJPProposalUpdate",
+    """Patch payload for an LJP proposal; only supplied fields are applied.""",
 )
-INTERVENTION_SCALAR_FIELDS = ("date_start", "duration", "activity")
 
 
 # --- permission helpers ---------------------------------------------------
@@ -214,6 +188,10 @@ def _authorize_participant_parent(request, parent, write):
         )
     else:
         raise Http404(_("Unknown participant list."))
+
+
+_view_list = partial(_authorize_participant_parent, write=False)
+_change_list = partial(_authorize_participant_parent, write=True)
 
 
 def _with_viewer_context(request, parent, participants):
@@ -272,6 +250,10 @@ def _authorize_ljp(request, proposal, write):
         )
 
 
+_view_ljp = partial(_authorize_ljp, write=False)
+_change_ljp = partial(_authorize_ljp, write=True)
+
+
 def _validate_ljp_combination(goal, category):
     """Replicate ``LJPProposalForm.clean``: goal/category must be compatible."""
     if goal is None or category is None:
@@ -299,16 +281,14 @@ def _validate_ljp_combination(goal, category):
 @router.get("/excursions/{excursion_id}/participants", response=list[ExcursionParticipantOut])
 def list_excursion_participants(request, excursion_id: int):
     """List an excursion's participants (gated on ``view_obj_freizeit``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_participant_parent(request, excursion, write=False)
+    excursion = get_authorized(request, Freizeit, excursion_id, _view_list)
     return _participant_rows(request, excursion)
 
 
 @router.post("/excursions/{excursion_id}/participants", response={201: ExcursionParticipantOut})
 def add_excursion_participant(request, excursion_id: int, payload: ExcursionParticipantCreate):
     """Add a member to an excursion (gated on ``change_obj_freizeit``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_participant_parent(request, excursion, write=True)
+    excursion = get_authorized(request, Freizeit, excursion_id, _change_list)
     participant = _create_participant(excursion, payload)
     return 201, _with_viewer_context(request, excursion, [participant])[0]
 
@@ -319,16 +299,14 @@ def add_excursion_participant(request, excursion_id: int, payload: ExcursionPart
 @router.get("/note-lists/{notelist_id}/participants", response=list[ExcursionParticipantOut])
 def list_notelist_participants(request, notelist_id: int):
     """List a note list's members (gated on ``view_membernotelist``)."""
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    _authorize_participant_parent(request, notelist, write=False)
+    notelist = get_authorized(request, MemberNoteList, notelist_id, _view_list)
     return _participant_rows(request, notelist)
 
 
 @router.post("/note-lists/{notelist_id}/participants", response={201: ExcursionParticipantOut})
 def add_notelist_participant(request, notelist_id: int, payload: ExcursionParticipantCreate):
     """Add a member to a note list (gated on ``change_membernotelist``)."""
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    _authorize_participant_parent(request, notelist, write=True)
+    notelist = get_authorized(request, MemberNoteList, notelist_id, _change_list)
     participant = _create_participant(notelist, payload)
     return 201, _with_viewer_context(request, notelist, [participant])[0]
 
@@ -386,8 +364,7 @@ def delete_participant(request, participant_id: int):
 @router.get("/excursions/{excursion_id}/ljp-proposal", response=LJPProposalOut)
 def retrieve_ljp_proposal(request, excursion_id: int):
     """Retrieve an excursion's LJP proposal (gated on ``view_obj_freizeit``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize(request, "members.view_obj_freizeit", excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, "members.view_obj_freizeit")
     proposal = LJPProposal.objects.filter(excursion=excursion).first()
     if proposal is None:
         raise Http404(_("This excursion has no LJP proposal."))
@@ -401,13 +378,8 @@ def create_ljp_proposal(request, excursion_id: int, payload: LJPProposalCreate):
     ``excursion`` is a one-to-one relation, so ``full_clean`` yields 422 if a
     proposal already exists for this excursion.
     """
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize(request, "members.change_obj_freizeit", excursion)
-    data = payload.dict(exclude_unset=True)
-    proposal = LJPProposal(excursion=excursion)
-    for field in LJP_PROPOSAL_SCALAR_FIELDS:
-        if field in data:
-            setattr(proposal, field, data[field])
+    excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
+    proposal = LJPProposal(excursion=excursion, **payload.dict(exclude_unset=True))
     _validate_ljp_combination(proposal.goal, proposal.category)
     proposal.full_clean()
     proposal.save()
@@ -417,24 +389,18 @@ def create_ljp_proposal(request, excursion_id: int, payload: LJPProposalCreate):
 @router.patch("/ljp-proposals/{proposal_id}", response=LJPProposalOut)
 def update_ljp_proposal(request, proposal_id: int, payload: LJPProposalUpdate):
     """Update an LJP proposal, gated on its excursion's change permission."""
-    proposal = get_object_or_404(LJPProposal, pk=proposal_id)
-    _authorize_ljp(request, proposal, write=True)
+    proposal = get_authorized(request, LJPProposal, proposal_id, _change_ljp)
     data = payload.dict(exclude_unset=True)
-    changed = [f for f in LJP_PROPOSAL_SCALAR_FIELDS if f in data]
-    for field in changed:
-        setattr(proposal, field, data[field])
-    _validate_ljp_combination(proposal.goal, proposal.category)
-    partial_clean(proposal, changed)
-    proposal.save()
-    return proposal
+    _validate_ljp_combination(
+        data.get("goal", proposal.goal), data.get("category", proposal.category)
+    )
+    return save_payload(proposal, data)
 
 
 @router.delete("/ljp-proposals/{proposal_id}", response={204: None})
 def delete_ljp_proposal(request, proposal_id: int):
     """Delete an LJP proposal, gated on its excursion's change permission."""
-    proposal = get_object_or_404(LJPProposal, pk=proposal_id)
-    _authorize_ljp(request, proposal, write=True)
-    proposal.delete()
+    get_authorized(request, LJPProposal, proposal_id, _change_ljp).delete()
     return 204, None
 
 
@@ -444,22 +410,15 @@ def delete_ljp_proposal(request, proposal_id: int):
 @router.get("/ljp-proposals/{proposal_id}/interventions", response=list[LJPInterventionOut])
 def list_interventions(request, proposal_id: int):
     """List an LJP proposal's interventions (gated on ``view_obj_freizeit``)."""
-    proposal = get_object_or_404(LJPProposal, pk=proposal_id)
-    _authorize_ljp(request, proposal, write=False)
+    proposal = get_authorized(request, LJPProposal, proposal_id, _view_ljp)
     return proposal.intervention_set.all()
 
 
 @router.post("/ljp-proposals/{proposal_id}/interventions", response={201: LJPInterventionOut})
 def add_intervention(request, proposal_id: int, payload: LJPInterventionCreate):
     """Add an intervention to an LJP proposal (gated on ``change_obj_freizeit``)."""
-    proposal = get_object_or_404(LJPProposal, pk=proposal_id)
-    _authorize_ljp(request, proposal, write=True)
-    intervention = Intervention(
-        ljp_proposal=proposal,
-        date_start=payload.date_start,
-        duration=payload.duration,
-        activity=payload.activity,
-    )
+    proposal = get_authorized(request, LJPProposal, proposal_id, _change_ljp)
+    intervention = Intervention(ljp_proposal=proposal, **payload.dict())
     intervention.full_clean()
     intervention.save()
     return 201, intervention
@@ -470,13 +429,7 @@ def update_intervention(request, intervention_id: int, payload: LJPInterventionU
     """Update an intervention, gated on its proposal's excursion change permission."""
     intervention = get_object_or_404(Intervention, pk=intervention_id)
     _authorize_ljp(request, intervention.ljp_proposal, write=True)
-    data = payload.dict(exclude_unset=True)
-    changed = [f for f in INTERVENTION_SCALAR_FIELDS if f in data]
-    for field in changed:
-        setattr(intervention, field, data[field])
-    partial_clean(intervention, changed)
-    intervention.save()
-    return intervention
+    return save_payload(intervention, payload.dict(exclude_unset=True))
 
 
 @router.delete("/interventions/{intervention_id}", response={204: None})

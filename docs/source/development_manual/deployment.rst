@@ -1180,6 +1180,39 @@ To list them:
 The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.
 
+.. _development_manual/deployment/access-report:
+
+Reporting who holds which permission
+====================================
+
+Kompass is getting a new permission model (roles of capabilities, see the permission redesign
+proposal, PR #493). Before anything is migrated, ``manage.py access_report`` lists today's grants,
+so the merges the new model needs can be decided on the section's real data:
+
+* the permission groups, their accounts and their permissions;
+* every account's own permissions, and where the ``auth`` and ``logindata`` copies of the
+  account permissions disagree (only the ``logindata`` copy counts);
+* the member access lists (the "Berechtigungen" of members and groups): rows per field, a few
+  examples, and whether the lists by member (``*_members``) are used at all;
+* group leaders, excursion leaders and the finance role assignments with their dates;
+* codenames that the new model merges into one capability, and every holder that has only
+  part of them (the import would refuse these), in particular for
+  ``may_invite_as_user``/``may_set_auth_user`` and the website, category, mail delivery and
+  transaction rights;
+* granted codenames the new model doesn't know, and those it drops on purpose;
+* superusers, and accounts with Kompass access with and without any permission that matters.
+
+.. code-block:: bash
+
+   docker compose exec -T master python jdav_web/manage.py access_report > access-report.txt
+   docker compose exec -T master python jdav_web/manage.py access_report --json > access-report.json
+
+The command only reads the database. Accounts appear by id and members by id (with the id of
+their account), never with names or contact data; ``--names`` adds usernames, and nothing shows
+more. Permission groups, member groups and finance roles appear by name. ``--examples N`` sets
+how many example rows to show per access-list field (default 5). Send the report to the
+maintainers as it is, or with ``--names`` only if they need to know who an account is.
+
 Who sees uploaded files
 =======================
 

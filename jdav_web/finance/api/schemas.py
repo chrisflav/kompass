@@ -17,11 +17,11 @@ from typing import Any
 from contrib.api.field_permissions import field_permission
 from contrib.api.flags import flags
 from contrib.api.flags import request_of
+from contrib.api.resolvers import may_view_field
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from members.api.schemas import ExcursionBrief
-from members.api.schemas import may_view_field
 from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema

@@ -259,6 +259,10 @@ msgstr "Maximale Dateigröße {} MiB. Aktuelle Dateigröße: {:10.2f} MiB."
 msgid "Filetype not supported."
 msgstr "Dateityp nicht unterstützt."
 
+#, python-format
+msgid "Please keep filesize under %(mb)s MiB."
+msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
+
 msgid "Please enter your feedback."
 msgstr "Bitte gib dein Feedback ein."
 
