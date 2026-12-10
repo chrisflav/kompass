@@ -591,7 +591,8 @@ msgid "There is no statement for it yet."
 msgstr "Für sie gibt es noch keine Abrechnung."
 
 msgid "Its statement is still in preparation and has not been submitted yet."
-msgstr "Ihre Abrechnung ist noch in Vorbereitung und wurde noch nicht eingereicht."
+msgstr ""
+"Ihre Abrechnung ist noch in Vorbereitung und wurde noch nicht eingereicht."
 
 #, python-format
 msgid "Statement for %(excursion)s missing"
