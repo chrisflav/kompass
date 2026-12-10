@@ -11225,20 +11225,24 @@ export interface components {
          * PublicGroupDetail
          * @description Public group detail mirroring ``startpage/gruppen/detail.html``.
          *
-         *     The ``show_website_*`` flags let the SPA reproduce the template's conditional
-         *     display of age / weekday / time / contact-email / registration link exactly.
+         *     Each detail is only published when the group's ``show_website_*`` flag for
+         *     it is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and
+         *     ``contact_email`` are ``null`` (and ``has_age_info`` /
+         *     ``has_registration_password`` false), so the anonymous API never reveals
+         *     what the section chose not to publish. The flags themselves stay in the
+         *     response for the SPA's conditional display.
          */
         PublicGroupDetail: {
             /** Id */
             id: number;
             /** Age Info */
-            age_info: string;
+            age_info?: string | null;
             /** Has Age Info */
             has_age_info: boolean;
             /** Weekday Display */
-            weekday_display: string;
+            weekday_display?: string | null;
             /** Time Slot */
-            time_slot: string;
+            time_slot?: string | null;
             /** Contact Email */
             contact_email?: string | null;
             /** Has Registration Password */
