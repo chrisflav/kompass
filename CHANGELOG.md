@@ -24,6 +24,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- `manage.py access_report` lists who holds which permission today (permission groups, per-user
+  permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
+  to the new model), as text or with `--json`. It changes nothing and names accounts by id only
+  (`--names` adds usernames). It is phase 0 of the permission redesign (#493); see "Reporting
+  who holds which permission" in the deployment docs.
 - With `[logging] email_admins = true`, failed Celery tasks (sending mail among them) and errors of
   the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
   directly through the relay, not through Celery, and each kind of error at most once an hour
