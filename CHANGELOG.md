@@ -63,6 +63,12 @@ work. Numbers in parentheses are pull requests on
   directly through the relay, not through Celery, and each kind of error at most once an hour
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
   "Error reports to the admins" in the deployment docs (#501).
+- django-markdownx is no longer a dependency (part of removing the Django admin for 3.0). The
+  old admin's startpage forms edit sections and posts in a plain text box, without the markdown
+  preview or image upload, and `/markdownx/upload/` and `/markdownx/markdownify/` are gone. The
+  website texts are rendered as before, and images uploaded earlier into `media/markdownx/` are
+  still served to Kompass users. The SPA's editor is unchanged. Migration
+  `startpage.0007_website_text_textfield` changes nothing in the database.
 
 ### Documentation
 

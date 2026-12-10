@@ -19,7 +19,6 @@ import warnings
 from django.conf import settings
 from django.conf.urls.i18n import i18n_patterns
 from django.contrib import admin
-from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import include
 from django.urls import path
 from django.urls import re_path
@@ -27,7 +26,6 @@ from django.utils.deprecation import RemovedInDjango60Warning
 from django.utils.translation import gettext_lazy as _
 from django.views.generic.base import RedirectView
 from logindata import login_views
-from markdownx.views import MarkdownifyView
 from oauth2_provider import urls as oauth2_urls
 from oauth2_provider import views as oauth2_views
 
@@ -35,7 +33,6 @@ from . import legacy
 from .api import api
 from .views import BuiltinLoginView
 from .views import frontend_needs_kompass_access
-from .views import MarkdownxImageUploadView
 from .views import media_access
 from .views import superuser_only
 
@@ -171,20 +168,6 @@ urlpatterns += i18n_patterns(
     re_path(r"^", include(legacy.website_patterns)),
 )
 
-# The markdown editor of the admin's startpage forms previews and uploads through
-# these. Nothing else does, so they are for staff only.
-urlpatterns += [
-    path(
-        "markdownx/upload/",
-        staff_member_required(MarkdownxImageUploadView.as_view(), login_url=settings.LOGIN_URL),
-        name="markdownx_upload",
-    ),
-    path(
-        "markdownx/markdownify/",
-        staff_member_required(MarkdownifyView.as_view(), login_url=settings.LOGIN_URL),
-        name="markdownx_markdownify",
-    ),
-]
 
 # TODO: django serving from MEDIA_URL should be disabled in production stage
 # see

@@ -1228,8 +1228,8 @@ never point a web server directly at ``media/``.
   youth leaders of groups shown on the website, the members of groups a post is about and the
   people credited on a post. Every other photo is treated like a registration form.
 * Post and material images (``images/``) are public. Equipment photos and manuals
-  (``equipment/``), link icons (``icons/``) and images in markdown texts (``markdownx/``) need
-  Kompass access. Any other directory in ``media/`` is not served at all.
+  (``equipment/``), link icons (``icons/``) and images that earlier versions uploaded into
+  markdown texts (``markdownx/``) need Kompass access. Any other directory in ``media/`` is not served at all.
 * ``memberlists/`` is never served. Generated lists and forms are written there into a
   directory of their own for each request and deleted once they have been sent to the browser
   or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg

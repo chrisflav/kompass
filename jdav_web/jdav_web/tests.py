@@ -15,9 +15,6 @@ from urllib.parse import quote
 
 import django
 from audit.models import AuditEntry
-from contrib.testing import html_upload
-from contrib.testing import png_upload
-from contrib.testing import svg_upload
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
@@ -618,7 +615,6 @@ class SpaProxyTestCase(TestCase):
         "login",
         "LBAlpin",
         "_nested_admin",
-        "markdownx",
         "",
     }
 
@@ -727,50 +723,6 @@ class LegacyAddressTestCase(TestCase):
         self.assertEqual(self.client.get("/de/kompass/").status_code, 302)
         self.assertNotIn("jdav-town.de", self.client.get("/de/kompass/").url)
         self.assertEqual(self.client.get("/api/ping").status_code, 200)
-
-
-class MarkdownxTestCase(TestCase):
-    """markdownx's upload and preview were open to anyone, and took SVGs."""
-
-    XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.staff = User.objects.create_user("staff", "staff@example.com", "pw", is_staff=True)
-
-    def _upload(self, upload):
-        return self.client.post("/markdownx/upload/", {"image": upload}, **self.XHR)
-
-    def test_anonymous_cannot_upload_or_preview(self):
-        response = self._upload(png_upload())
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(settings.LOGIN_URL, response["Location"])
-        response = self.client.post("/markdownx/markdownify/", {"content": "# hi"})
-        self.assertEqual(response.status_code, 302)
-
-    def test_non_staff_cannot_upload(self):
-        User.objects.create_user("member", "member@example.com", "pw")
-        self.client.login(username="member", password="pw")
-        self.assertEqual(self._upload(png_upload()).status_code, 302)
-
-    def test_staff_uploads_an_image_under_a_name_of_its_type(self):
-        self.client.force_login(self.staff)
-        response = self._upload(png_upload("x.html"))
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertRegex(
-            response.json()["image_code"], r"^!\[\]\(/media/markdownx/[0-9a-f-]+\.png\)$"
-        )
-
-    def test_staff_cannot_upload_a_page_or_an_svg(self):
-        self.client.force_login(self.staff)
-        for upload in (html_upload("x.png"), svg_upload("x.svg", "image/svg+xml")):
-            with self.subTest(name=upload.name):
-                self.assertEqual(self._upload(upload).status_code, 400)
-
-    def test_staff_previews(self):
-        self.client.force_login(self.staff)
-        response = self.client.post("/markdownx/markdownify/", {"content": "# hi"})
-        self.assertEqual(response.status_code, 200)
 
 
 class MediaProtectedTestCase(TestCase):
