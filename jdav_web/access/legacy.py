@@ -141,8 +141,14 @@ LEGACY = {
         (TRAINING["delete"],), rule="members.delete_obj_membertraining", target=_member_of
     ),
     "trainings.record_success": Old(("members.manage_success_trainings",)),
-    "catalogue.training_categories": Old(_crud("members", "trainingcategory")),
-    "catalogue.activity_categories": Old(_crud("members", "activitycategory")),
+    "training_categories.view": Old(("members.view_trainingcategory",)),
+    "training_categories.manage": Old(
+        _crud("members", "trainingcategory", ("add", "change", "delete"))
+    ),
+    "activity_categories.view": Old(("members.view_activitycategory",)),
+    "activity_categories.manage": Old(
+        _crud("members", "activitycategory", ("add", "change", "delete"))
+    ),
     "klettertreff.view": Old(("members.view_klettertreff",)),
     "klettertreff.manage": Old(_crud("members", "klettertreff", ("add", "change", "delete"))),
     "notelists.view": Old(("members.view_membernotelist",)),
@@ -173,6 +179,7 @@ LEGACY = {
     "ledgers.manage": Old(_crud("finance", "ledger")),
     "rulesets.view": Old(("finance.view_ruleset",)),
     "rulesets.manage": Old(("finance.change_ruleset",)),
+    "finance_roles.manage": Old(_crud("finance", "roleassignment")),
     # Mail
     "messages.create": Old(("mailer.add_global_message",)),
     "messages.list": Old(("mailer.list_global_message",), listing=_scoped_list),
@@ -206,13 +213,11 @@ LEGACY = {
     "roles.view": Old(
         _perms("logindata", "view_authgroup")
         + _perms("members", "view_permissionmember", "view_permissiongroup")
-        + _perms("finance", "view_roleassignment")
     ),
     "roles.manage": Old(
         _crud("logindata", "authgroup", ("add", "change", "delete"))
         + _crud("members", "permissionmember", ("add", "change", "delete"))
         + _crud("members", "permissiongroup", ("add", "change", "delete"))
-        + _crud("finance", "roleassignment", ("add", "change", "delete"))
     ),
     "audit.view": Old(("audit.view_auditentry",)),
 }

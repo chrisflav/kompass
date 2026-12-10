@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 23:58+0100\n"
+"POT-Creation-Date: 2026-12-11 00:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -96,8 +96,14 @@ msgstr "Fortbildungen löschen"
 msgid "Record the success of trainings"
 msgstr "Erfolg von Fortbildungen eintragen"
 
+msgid "View training categories"
+msgstr "Fortbildungskategorien ansehen"
+
 msgid "Manage training categories"
 msgstr "Fortbildungskategorien verwalten"
+
+msgid "View activity categories"
+msgstr "Aktivitätskategorien ansehen"
 
 msgid "Manage activity categories"
 msgstr "Aktivitätskategorien verwalten"
@@ -179,6 +185,9 @@ msgstr "Finanzregeln ansehen"
 
 msgid "Manage the finance rules"
 msgstr "Finanzregeln verwalten"
+
+msgid "Manage the finance role assignments"
+msgstr "Finanzrollen zuweisen"
 
 msgid "Write messages"
 msgstr "Nachrichten schreiben"

@@ -48,7 +48,12 @@ Modules
 ``access/capabilities.py``
    The **capability registry**: every capability, its German label, the scopes
    it takes and the model its objects are. ``<area>.list`` capabilities are
-   implied by ``<area>.view`` at the same scope (D8).
+   implied by ``<area>.view`` at the same scope (D8). The category lists have a
+   ``view`` and a ``manage`` each (``training_categories.*``,
+   ``activity_categories.*``): the pickers need ``view``, which the default
+   group "Standard" doesn't hold. ``finance_roles.manage`` assigns members to
+   the finance roles (the roles with a ``key``) and ends their assignments;
+   ``roles.manage`` creates and edits roles (2.3).
 
 ``access/adapters.py``
    One **adapter** per model. It names the field path of each relation a scope
@@ -59,14 +64,18 @@ Modules
    through their parent: a bill or transaction through its statement, an
    attachment through its message, an LJP proposal or intervention through its
    excursion, an emergency contact through its member. Proxies answer for their
-   concrete model.
+   concrete model. An adapter may admit only some of its model's objects, at
+   every scope including ``all``: ``registrations.*`` use an adapter of their
+   own that admits the unconfirmed members only, so a confirmed member is no
+   registration, not even to a superuser.
 
 ``access/policy.py``
    The evaluator. ``Grants.for_user(user, day=None)`` or
    ``Grants.for_request(request)`` (computed once per request), then
    ``can(capability, obj=None)``, ``check(capability, obj=None)`` (raises
    ``PermissionDenied`` naming the capability), ``q(capability, model=None)`` and
-   ``scopes(capability)``. The module functions ``can``/``check``/``q(user, …)``
+   ``scopes(capability)``. ``day`` applies to the role assignments only: the
+   groups and excursions the member leads are always today's. The module functions ``can``/``check``/``q(user, …)``
    do the same for one call. Without an object, ``can`` asks for any scope.
    Loading the grants is one query, plus one each for named groups and members
    when there are any; the led groups and excursions are one query each, the
@@ -90,9 +99,11 @@ Rules of the evaluator
 * A superuser holds every capability at ``all``, **except** ``kompass.use``,
   which comes from a role as for everyone else. A superuser without ``is_staff``
   can't use Kompass today (``contrib/api/auth.py``), and must not gain it.
-* An account holds the roles assigned, on the day asked about, to the account,
-  to its member, and to the member groups its member is in. A role assigned to
-  a member without an account grants nothing until an account is linked.
+* An account holds the roles assigned, on the day asked about (today by
+  default), to the account, to its member, and to the member groups its member
+  is in. The day selects the assignments only: ``led_groups`` and
+  ``led_excursions`` always read today's leaders. A role assigned to a member
+  without an account grants nothing until an account is linked.
 * A grant row that does not fit the registry (an unknown capability, a scope
   the capability doesn't take) grants nothing.
 * Stage locks (a submitted statement, a sent message) are not part of the
@@ -101,26 +112,13 @@ Rules of the evaluator
 Deviations from the proposal
 ============================
 
-These follow the review of the proposal and the decisions recorded on
-2026-12-10:
+The app follows the third revision of the proposal (#493), which already has
+the separate ``statements.move_excursion`` (D10), the category areas
+``training_categories.{view,manage}`` and ``activity_categories.{view,manage}``,
+``trainings.edit`` apart from ``trainings.delete``, ``finance_roles.manage``
+next to ``roles.manage`` (D5), members as assignment subjects (2.1) and
+``audit.view``. What is left differs in detail:
 
-* ``statements.move_excursion`` **stays a separate capability**, scope
-  ``led_excursions``, asked of the excursion being left. The decision note
-  folds it into ``statements.edit`` "if the adapter stays simple", but today
-  only the excursion's leaders may move a draft away from it, and holders of
-  ``change_global_statement`` may not; folding it in would give that to every
-  ``statements.edit@all`` holder.
-* ``catalogue.manage`` is split into ``catalogue.training_categories`` and
-  ``catalogue.activity_categories``, and ``trainings.edit`` (create and edit)
-  is separate from ``trainings.delete``: the default group "Trainings" holds
-  the training categories and adding and changing trainings, but not the
-  activity categories and not deleting trainings.
-* ``finance_roles.manage`` is merged into ``roles.manage`` (D5), and
-  ``roles.view`` covers the finance role assignments too.
-* A ``RoleAssignment``'s subject may also be a **member** (D5): the finance role
-  assignments name members, keep their history with validity dates, and past
-  members may have no account.
-* ``audit.view`` maps to today's ``audit.view_auditentry``.
 * Every ``.list`` capability takes the same scopes as its ``.view`` (2.1); the
   table in 2.3 listed only ``all`` for some of them.
 * ``statements.create`` is asked of the statement about to be created:
@@ -140,7 +138,11 @@ Open points for phase 2
   import has to grant ``.view@all`` only where both codenames are held, or the
   parity test shows the difference.
 * The category pickers need ``members.view_trainingcategory`` /
-  ``view_activitycategory`` today. Appendix A of the proposal gives them to
-  every account. ``legacy.py`` counts the view codenames as part of the
-  ``catalogue.*`` capabilities, so the parity test will show this difference
-  until it is decided.
+  ``view_activitycategory`` today, which become ``training_categories.view`` /
+  ``activity_categories.view`` (Appendix A). ``legacy.py`` maps each view
+  codename to its ``view`` capability alone, so an account holding only the
+  view codename imports without a partial set. The base template "Kompass"
+  doesn't hold them, as "Standard" doesn't today.
+* ``legacy.py`` answers ``registrations.*`` with today's rules, which are
+  asked of ``MemberUnconfirmedProxy`` rows; the new side admits unconfirmed
+  members only. The parity test compares them on registrations.

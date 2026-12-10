@@ -64,6 +64,17 @@ def _listed(area, label, scopes, model):
     return _scoped(f"{area}.list", label, scopes, model, implied_by=(f"{area}.view",))
 
 
+def _registrations(action, label, **kwargs):
+    return _scoped(
+        f"registrations.{action}",
+        label,
+        REGISTRATION_SCOPES,
+        "members.member",
+        adapter="members.member.registration",
+        **kwargs,
+    )
+
+
 CAPABILITIES = [
     # Kompass
     Capability("kompass.use", _("Use Kompass")),
@@ -79,18 +90,11 @@ CAPABILITIES = [
     _scoped(
         "members.manage_logins", _("Manage the logins of members"), MEMBER_SCOPES, "members.member"
     ),
-    # Registrations: unconfirmed members (D12)
-    _listed("registrations", _("List registrations"), REGISTRATION_SCOPES, "members.member"),
-    _scoped("registrations.view", _("View registrations"), REGISTRATION_SCOPES, "members.member"),
-    _scoped(
-        "registrations.manage",
-        _("Edit and confirm registrations"),
-        REGISTRATION_SCOPES,
-        "members.member",
-    ),
-    _scoped(
-        "registrations.delete", _("Delete registrations"), REGISTRATION_SCOPES, "members.member"
-    ),
+    # Registrations: unconfirmed members only, through their own adapter (D12)
+    _registrations("list", _("List registrations"), implied_by=("registrations.view",)),
+    _registrations("view", _("View registrations")),
+    _registrations("manage", _("Edit and confirm registrations")),
+    _registrations("delete", _("Delete registrations")),
     # Waiting list
     _listed("waitinglist", _("List the waiting list"), LED_GROUPS, "members.memberwaitinglist"),
     _scoped("waitinglist.view", _("View waiters"), LED_GROUPS, "members.memberwaitinglist"),
@@ -106,10 +110,13 @@ CAPABILITIES = [
     _scoped("trainings.edit", _("Create and edit trainings"), SELF, "members.membertraining"),
     _scoped("trainings.delete", _("Delete trainings"), SELF, "members.membertraining"),
     Capability("trainings.record_success", _("Record the success of trainings")),
-    # Catalogue, one capability per category list: the default group
-    # "Trainings" manages the training categories only.
-    Capability("catalogue.training_categories", _("Manage training categories")),
-    Capability("catalogue.activity_categories", _("Manage activity categories")),
+    # One area per category list: the default group "Trainings" manages the
+    # training categories only. ``view`` is apart from ``manage``, as the
+    # pickers need it and the default group "Standard" doesn't hold it.
+    Capability("training_categories.view", _("View training categories")),
+    Capability("training_categories.manage", _("Manage training categories")),
+    Capability("activity_categories.view", _("View activity categories")),
+    Capability("activity_categories.manage", _("Manage activity categories")),
     Capability("klettertreff.view", _("View climbing meetings")),
     Capability("klettertreff.manage", _("Manage climbing meetings")),
     Capability("notelists.view", _("View note lists")),
@@ -156,6 +163,9 @@ CAPABILITIES = [
     Capability("ledgers.manage", _("Manage ledgers")),
     Capability("rulesets.view", _("View the finance rules")),
     Capability("rulesets.manage", _("Manage the finance rules")),
+    # Assigning members to the finance roles (the keyed roles, D5) and ending
+    # their assignments; creating and editing roles is ``roles.manage``.
+    Capability("finance_roles.manage", _("Manage the finance role assignments")),
     # Mail
     Capability("messages.create", _("Write messages")),
     _listed("messages", _("List messages"), OWN, "mailer.message"),
@@ -175,7 +185,7 @@ CAPABILITIES = [
     Capability("accounts.manage", _("Manage accounts")),
     Capability("accounts.registration_passwords", _("Manage registration passwords")),
     Capability("accounts.tokens", _("Create personal access tokens")),
-    # Roles, the member ACL editors and the finance role assignments (D5).
+    # Roles and the member ACL editors.
     Capability("roles.view", _("View roles")),
     Capability("roles.manage", _("Manage roles")),
     Capability("audit.view", _("Read the audit log")),

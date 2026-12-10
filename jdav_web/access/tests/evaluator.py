@@ -79,6 +79,11 @@ class GrantsTestCase(AccessFixture, TestCase):
             self.assertEqual(grants.can(name), name != "kompass.use", name)
         self.assertTrue(grants.can("members.delete", self.member_b))
         self.assertEqual(grants.q("statements.view"), policy.Q())
+        # Even at scope all, a confirmed member is no registration.
+        self.assertFalse(grants.can("registrations.view", self.member_b))
+        self.assertAllowed(
+            grants, "registrations.view", [self.registration_a, self.registration_b], Member
+        )
         self.assertEqual(grants.scopes("members.view"), {Scope.ALL})
         # A superuser without Kompass access stays without (contrib/api/auth.py).
         assign(make_role("kompass.use"), user=superuser)
@@ -174,7 +179,8 @@ class GrantsTestCase(AccessFixture, TestCase):
         )
         led = [self.member_a, self.member_ab, self.registration_a]
         self.assertAllowed(grants, "members.view", led, Member)
-        self.assertAllowed(grants, "registrations.view", led, Member)
+        # Registrations are the unconfirmed members only.
+        self.assertAllowed(grants, "registrations.view", [self.registration_a], Member)
         self.assertAllowed(grants, "groups.view", [self.group_a], Group)
         self.assertAllowed(grants, "waitinglist.view", [self.waiter_a], MemberWaitingList)
 
@@ -195,8 +201,10 @@ class GrantsTestCase(AccessFixture, TestCase):
         self.assertAllowed(
             grants, "members.delete", [self.member_b, self.member_ab, self.registration_b], Member
         )
-        grants = self.grants(("registrations.manage@members", [self.group_b], [self.member_a]))
-        self.assertAllowed(grants, "registrations.manage", [self.member_a], Member)
+        grants = self.grants(
+            ("registrations.manage@members", [self.group_b], [self.member_a, self.registration_a])
+        )
+        self.assertAllowed(grants, "registrations.manage", [self.registration_a], Member)
 
     def test_scopes_add_up(self):
         grants = self.grants(

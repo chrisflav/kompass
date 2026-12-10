@@ -49,6 +49,14 @@ NOTHING = Q(pk__in=[])
 
 
 class Grants:
+    """The grants an account holds.
+
+    ``day`` (today by default) selects the role assignments in force; it
+    applies to them only. The groups and excursions the member leads are
+    always today's: ``led_groups`` and ``led_excursions`` read the current
+    leaders, whatever ``day`` is.
+    """
+
     def __init__(self, user, day=None):
         self.user = user
         self.day = day
@@ -59,7 +67,8 @@ class Grants:
 
     @classmethod
     def for_user(cls, user, day=None):
-        """The grants ``user`` holds on ``day`` (today by default)."""
+        """The grants ``user`` holds through the role assignments in force on
+        ``day`` (today by default); the led groups and excursions are today's."""
         return cls(user, day)
 
     @classmethod
@@ -138,9 +147,13 @@ class Grants:
         """Whether the account may ``name``: on ``obj``, or without one, at
         any scope."""
         capability, held = self._grants(name)
-        if obj is None or not capability.scoped or EVERYTHING in held:
+        if obj is None or not capability.scoped or not held:
             return bool(held)
         adapter = _adapter(capability, type(obj))
+        if not adapter.admits(obj):
+            return False
+        if EVERYTHING in held:
+            return True
         ids = {}  # by relation: several grants may read the same one
         for grant in held:
             targets = self._targets(grant)
@@ -164,15 +177,17 @@ class Grants:
         capability, held = self._grants(name)
         if not held:
             return NOTHING
-        if not capability.scoped or EVERYTHING in held:
+        if not capability.scoped:
             return Q()
         adapter = _adapter(capability, model)
+        if EVERYTHING in held:
+            return adapter.admitted
         q = NOTHING
         for grant in held:
             targets = self._targets(grant)
             if targets and adapter.supports(grant.scope):
                 q |= adapter.q(grant.scope, targets)
-        return q
+        return adapter.admitted & q
 
 
 def _links(through, column, grant_ids):

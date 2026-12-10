@@ -27,9 +27,22 @@ class LegacyTestCase(AccessFixture, TestCase):
     def test_without_object_every_merged_codename(self):
         user = self.granted("logindata.view_authgroup", "members.view_permissionmember")
         self.assertFalse(legacy.check(user, "roles.view"))
-        user = self.granted("members.view_permissiongroup", "finance.view_roleassignment")
+        user = self.granted("members.view_permissiongroup")
         self.assertTrue(legacy.check(user, "roles.view"))
         self.assertFalse(legacy.check(user, "roles.manage"))
+
+    def test_finance_roles_and_categories_are_their_own_capabilities(self):
+        # Only the finance role assignment codenames: finance_roles.manage,
+        # not a partial roles.view/roles.manage.
+        codenames = [f"finance.{a}_roleassignment" for a in ("view", "add", "change", "delete")]
+        user = self.granted(*codenames)
+        self.assertTrue(legacy.check(user, "finance_roles.manage"))
+        self.assertFalse(legacy.check(user, "roles.view"))
+        # Only the view codename of a category list: its view, not its manage.
+        user = self.granted("members.view_trainingcategory", user=make_user("picker"))
+        self.assertTrue(legacy.check(user, "training_categories.view"))
+        self.assertFalse(legacy.check(user, "training_categories.manage"))
+        self.assertFalse(legacy.check(user, "activity_categories.view"))
 
     def test_without_object_is_scope_all(self):
         # Leading an excursion is no global right.

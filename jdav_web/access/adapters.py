@@ -19,6 +19,9 @@ An adapter names, per model, the field path of each relation it has
 object check, from the fields already loaded (a prefetched ``group`` costs no
 query), and builds the queryset filter, as literal id lists. A model without a
 relation has no objects in the scopes that read it.
+
+An adapter may also admit only some of its model's objects, at every scope
+including ``all``: the registrations are the unconfirmed members only.
 """
 
 from django.apps import apps
@@ -38,6 +41,9 @@ RELATIONS = {
 
 
 class Adapter:
+    #: The objects the adapter answers for at all, as a filter.
+    admitted = Q()
+
     def __init__(self, model, groups="", excursions="", creator="", members=""):
         self.model = model
         self.paths = {
@@ -49,6 +55,10 @@ class Adapter:
 
     def model_class(self):
         return apps.get_model(self.model)
+
+    def admits(self, obj):
+        """Whether ``obj`` is one of the objects the adapter answers for."""
+        return True
 
     def supports(self, scope):
         return scope == Scope.ALL or bool(self.paths[RELATIONS[scope]])
@@ -67,6 +77,19 @@ class Adapter:
         # Through a subquery: a join lists an object once per matching row.
         matching = self.model_class()._base_manager.filter(**{f"{path}__in": ids})
         return Q(pk__in=matching.values("pk"))
+
+
+class RegistrationAdapter(Adapter):
+    """A member as a registration (``registrations.*``): only the unconfirmed
+    ones are registrations; a confirmed member is no one's at any scope."""
+
+    admitted = Q(confirmed=False)
+
+    def __init__(self):
+        super().__init__("members.member", groups="group", members="pk")
+
+    def admits(self, obj):
+        return not obj.confirmed
 
 
 class NewStatementAdapter(Adapter):
@@ -141,6 +164,7 @@ ADAPTERS = {
         Adapter("mailer.attachment", creator="msg__created_by"),
     ]
 }
+ADAPTERS["members.member.registration"] = RegistrationAdapter()
 ADAPTERS["finance.statement.new"] = NewStatementAdapter()
 
 

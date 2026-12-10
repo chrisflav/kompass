@@ -83,8 +83,10 @@ TEMPLATES = [
         + _at(ALL, "trainings.view", "trainings.edit", "trainings.delete")
         + _plain(
             "trainings.record_success",
-            "catalogue.training_categories",
-            "catalogue.activity_categories",
+            "training_categories.view",
+            "training_categories.manage",
+            "activity_categories.view",
+            "activity_categories.manage",
             "klettertreff.view",
             "klettertreff.manage",
             "notelists.view",
@@ -142,6 +144,7 @@ TEMPLATES = [
             "roles.manage",
             "rulesets.view",
             "rulesets.manage",
+            "finance_roles.manage",
             "mail.addresses.manage",
             "mail.delivery.manage",
             "feedback.manage",
