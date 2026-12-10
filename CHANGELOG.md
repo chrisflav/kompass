@@ -15,7 +15,10 @@ work. Numbers in parentheses are pull requests on
   `statement_reminder_count`; the text is `statement_reminder` in `texts.toml`. Only excursions
   that ended within that window are reminded about, so the first run after the upgrade does not
   mail about old excursions. An end before the begin, e.g. an untouched default, counts as the
-  begin (#504).
+  begin. Excursions without costs are exempt: the excursion has a new checkbox "Keine Kosten /
+  keine Abrechnung nötig" (`no_costs` in the API), editable by whoever may edit the excursion.
+  Each reminder is recorded before its mails go out, so a crash or two runs at once never mail
+  a leader the same reminder twice (#504).
 
 ## 2.2.0 (2026-12-10)
 

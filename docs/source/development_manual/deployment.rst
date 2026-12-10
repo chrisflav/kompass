@@ -886,8 +886,8 @@ The leaders of an excursion are mailed a reminder when its statement is missing:
 ``statement_reminder_days`` days after the excursion's end there is still no statement, or only
 one in preparation. The reminder repeats every as many days until the statement is submitted,
 at most ``statement_reminder_count`` times. It links to the frontend's page that creates the
-statement for the excursion, or to the draft. Rejected excursions and excursions without leaders
-are left out, and only excursions that ended within ``statement_reminder_days`` ×
+statement for the excursion, or to the draft. Rejected excursions, excursions without leaders and
+excursions marked *No costs, no statement needed* are left out, and only excursions that ended within ``statement_reminder_days`` ×
 ``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
 every old excursion. ``statement_reminder_days = 0`` turns them off.
 
@@ -899,6 +899,17 @@ window is over. An excursion that is first reminded about late in its window, e.
 reminders were just turned on, its statement was taken back into preparation, or the end was
 moved, therefore gets fewer than ``statement_reminder_count`` reminders. A reminder for an
 excursion none of whose leaders has an e-mail address is not recorded.
+
+*No costs, no statement needed* (``no_costs`` in the API) is a checkbox on the excursion, editable
+by everyone who may edit the excursion. Nothing else in the data says that an excursion had no
+costs: a statement in preparation without bills or allowances may just not have been filled in
+yet, so it does not count, and the kilometres or the means of transport say nothing about
+whether anything is claimed.
+
+Each reminder is recorded before its mails go out, in a transaction that locks the excursion's
+reminder record and checks again that the reminder is due. Two runs at once therefore never mail
+a leader the same reminder twice, and a run that crashes while mailing uses the reminder up
+rather than repeating it the next morning.
 
 .. code-block:: toml
 

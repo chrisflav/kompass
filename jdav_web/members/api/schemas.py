@@ -509,6 +509,7 @@ class ExcursionOut(ModelSchema):
             "tour_type",
             "tour_approach",
             "kilometers_traveled",
+            "no_costs",
             "difficulty",
             "approved_extra_youth_leader_count",
         ]
@@ -587,6 +588,7 @@ class ExcursionUpdate(Schema):
     tour_type: int | None = None
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] | None = None
     jugendleiter_ids: list[int] | None = None
     activity_ids: list[int] | None = None
@@ -608,6 +610,7 @@ EXCURSION_UPDATE_SCALAR_FIELDS = (
     "tour_type",
     "tour_approach",
     "kilometers_traveled",
+    "no_costs",
     "approved_extra_youth_leader_count",
 )
 
@@ -641,6 +644,7 @@ class ExcursionCreate(Schema):
     tour_type: int
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] = []
     jugendleiter_ids: list[int] = []
     activity_ids: list[int] = []

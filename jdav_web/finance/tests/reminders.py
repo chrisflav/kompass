@@ -2,6 +2,7 @@ from datetime import date
 from datetime import datetime
 from datetime import timedelta
 from importlib import import_module
+from unittest import mock
 
 from django.apps import apps
 from django.conf import settings
@@ -14,6 +15,8 @@ from django_celery_beat.models import PeriodicTask
 from finance.models import Statement
 from finance.models import StatementReminder
 from finance.reminders import excursions_to_remind
+from finance.reminders import record_reminder
+from finance.reminders import remind_leaders
 from finance.reminders import send_statement_reminders
 from finance.tasks import remind_missing_statements
 from members.models import Freizeit
@@ -104,6 +107,76 @@ class StatementReminderTestCase(TestCase):
         self.excursion(leaders=False)
         approved = self.excursion(approved=True)
         self.assertEqual(self.due(), [approved])
+
+    def test_without_costs_is_not(self):
+        self.excursion(no_costs=True)
+        Statement.objects.create(short_description="Tour", excursion=self.excursion(no_costs=True))
+        due = self.excursion()
+        self.assertEqual(self.due(), [due])
+        self.assertEqual(send_statement_reminders(TODAY), 1)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_marking_without_costs_stops_the_reminders(self):
+        excursion = self.excursion()
+        self.assertEqual(send_statement_reminders(TODAY), 1)
+        excursion.no_costs = True
+        excursion.save()
+        self.assertEqual(self.due(TODAY + timedelta(days=14)), [])
+
+    def test_empty_draft_is_no_proof_of_no_costs(self):
+        # leaders may just not have filled it in yet
+        excursion = self.excursion()
+        Statement.objects.create(short_description="Tour", excursion=excursion)
+        self.assertEqual(self.due(), [excursion])
+
+    @override_settings(FINANCE_STATEMENT_REMINDER_DAYS=1)
+    def test_one_day_interval(self):
+        yesterday = self.excursion(ended_days_ago=1)
+        self.excursion(ended_days_ago=0)
+        self.excursion(ended_days_ago=-1)
+        self.assertEqual(self.due(), [yesterday])
+
+    def test_recorded_before_the_mails_go_out(self):
+        excursion = self.excursion()
+        counts = []
+
+        def send(*args, **kwargs):
+            counts.append(StatementReminder.objects.get(excursion=excursion).count)
+            return 1
+
+        with mock.patch.object(Member, "send_mail", autospec=True, side_effect=send):
+            self.assertEqual(send_statement_reminders(TODAY), 1)
+        self.assertEqual(counts, [1, 1])
+
+    def test_crash_while_mailing_does_not_repeat_the_reminder(self):
+        self.excursion()
+        with mock.patch.object(Member, "send_mail", side_effect=OSError("SMTP down")):
+            with self.assertRaises(OSError):
+                send_statement_reminders(TODAY)
+        self.assertEqual(send_statement_reminders(TODAY), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_second_run_on_the_same_list_sends_nothing(self):
+        # two workers selected the excursion before either recorded the reminder
+        self.excursion()
+        first, second = self.due(), self.due()
+        self.assertEqual(first, second)
+        self.assertTrue(remind_leaders(first[0], TODAY))
+        self.assertFalse(remind_leaders(second[0], TODAY))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(StatementReminder.objects.get().count, 1)
+
+    def test_record_reminder(self):
+        excursion = self.excursion()
+        self.assertTrue(record_reminder(excursion, TODAY))
+        self.assertFalse(record_reminder(excursion, TODAY + timedelta(days=13)))
+        self.assertTrue(record_reminder(excursion, TODAY + timedelta(days=14)))
+        self.assertTrue(record_reminder(excursion, TODAY + timedelta(days=28)))
+        # all three used up
+        self.assertFalse(record_reminder(excursion, TODAY + timedelta(days=42)))
+        with override_settings(FINANCE_STATEMENT_REMINDER_DAYS=0):
+            self.assertFalse(record_reminder(self.excursion(), TODAY))
+        self.assertEqual(StatementReminder.objects.count(), 1)
 
     def test_off(self):
         self.excursion()

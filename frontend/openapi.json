@@ -14787,6 +14787,12 @@
             "title": "Kilometers traveled",
             "type": "integer"
           },
+          "no_costs": {
+            "default": false,
+            "description": "Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement.",
+            "title": "No costs, no statement needed",
+            "type": "boolean"
+          },
           "difficulty": {
             "title": "Difficulty",
             "type": "integer"
@@ -14970,6 +14976,17 @@
             ],
             "title": "Kilometers Traveled"
           },
+          "no_costs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Costs"
+          },
           "group_ids": {
             "default": [],
             "items": {
@@ -15135,6 +15152,17 @@
               }
             ],
             "title": "Kilometers Traveled"
+          },
+          "no_costs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Costs"
           },
           "group_ids": {
             "anyOf": [

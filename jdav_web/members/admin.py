@@ -1972,6 +1972,7 @@ class FreizeitAdmin(ExtraButtonsMixin, CommonAdminMixin, nested_admin.NestedMode
                     "tour_type",
                     "tour_approach",
                     "kilometers_traveled",
+                    "no_costs",
                 ),
                 "description": _(
                     "General information on your excursion. These are partly relevant for the amount of financial compensation (means of transport, travel distance, etc.)."

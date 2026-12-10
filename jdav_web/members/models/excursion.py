@@ -92,6 +92,13 @@ class Freizeit(CommonModel):
             "The total kilometers traveled (away and back) during this excursion. This is relevant for the section subsidies."
         ),
     )
+    no_costs = models.BooleanField(
+        verbose_name=_("No costs, no statement needed"),
+        default=False,
+        help_text=_(
+            "Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement."
+        ),
+    )
     activity = models.ManyToManyField(ActivityCategory, default=None, verbose_name=_("Categories"))
     difficulty_choices = [(1, _("easy")), (2, _("medium")), (3, _("hard"))]
     # verbose_name is overriden by form, label is set in admin.py
