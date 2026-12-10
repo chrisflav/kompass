@@ -6,7 +6,7 @@ and return the full queryset (there is no member/row scoping for this model).
 """
 
 from contrib.api.perms import authorize
-from contrib.api.perms import save_payload
+from contrib.api.perms import set_scalar_fields
 from django.shortcuts import get_object_or_404
 from ludwigsburgalpin.models import Termin
 from ninja import Router
@@ -70,7 +70,11 @@ def update_termin(request, termin_id: int, payload: TerminUpdate):
     """
     authorize(request, "ludwigsburgalpin.change_termin")
     termin = get_object_or_404(Termin, pk=termin_id)
-    return save_payload(termin, payload.dict(exclude_unset=True))
+    data = payload.dict(exclude_unset=True)
+    set_scalar_fields(termin, data, list(data.keys()))
+    termin.full_clean()
+    termin.save()
+    return termin
 
 
 @router.delete("/termine/{termin_id}", response={204: None})

@@ -174,8 +174,6 @@ class StatementBrief(ModelSchema):
 
     resolve_permissions = flags_of(statement_row_permissions, StatementRowPermissions)
     resolve_status_display = display("status")
-    resolve_total = attr("total")
-    resolve_total_pretty = attr("total_pretty")
 
 
 class StatementOut(ModelSchema):
@@ -248,11 +246,7 @@ class StatementOut(ModelSchema):
         ]
 
     resolve_status_display = display("status")
-    resolve_is_valid = attr("is_valid")
     resolve_validity_display = text("validity_display")
-    resolve_transaction_issues = attr("transaction_issues")
-    resolve_allowance_to = attr("allowance_to")
-    resolve_night_cost = attr("night_cost")
     resolve_bills = attr("bill_set")
     resolve_transfers = attr("transfer_payload")
     resolve_permissions = flags_of(statement_permissions, StatementPermissions)

@@ -47,7 +47,7 @@ def _clean_message(raw, empty_error, too_long_error):
     return message
 
 
-def guard_change(request, obj=None):
+def guard_change(request):
     """Changing or answering a note needs ``view`` as well, so changing it is
     never a way around the view permission."""
     authorize(request, "feedback.view_feedback")
