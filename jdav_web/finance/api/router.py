@@ -18,6 +18,7 @@ Permission model reuse:
   through the inline on a submitted statement (see ``finance.api.inlines``).
 """
 
+import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
@@ -524,6 +525,7 @@ def reject_statement(request, statement_id: int):
     )
     statement.status = Statement.UNSUBMITTED
     statement.save()
+    audit.event("statement.rejected", obj=statement)
     return _statement_response(statement)
 
 
@@ -536,6 +538,7 @@ def unconfirm_statement(request, statement_id: int):
     statement.confirmed_date = None
     statement.confirmed_by = None
     statement.save()
+    audit.event("statement.unconfirmed", obj=statement)
     return _statement_response(statement)
 
 

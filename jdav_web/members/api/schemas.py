@@ -12,6 +12,7 @@ from datetime import time
 from typing import Any
 from typing import Literal
 
+from contrib.api.field_permissions import field_permission
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import display
 from contrib.api.resolvers import flags_of
@@ -73,10 +74,13 @@ class MeOut(Schema):
     capabilities: Capabilities
 
 
-#: What the admin's ``field_view_permissions`` hid each gated field behind.
-ORGANIZATIONAL = "members.may_change_organizationals"
-AUTH_USER = "members.may_set_auth_user"
-VIEW_APPROVAL = "members.view_approval_excursion"
+#: The models whose gated fields the schemas below look up in
+#: ``contrib.api.field_permissions``.
+MEMBER = "members.member"
+EXCURSION = "members.freizeit"
+#: The validity of the certificate is hidden along with its date.
+GOOD_CONDUCT = field_permission(MEMBER, "good_conduct_certificate_presented_date")
+AUTH_USER = field_permission(MEMBER, "user")
 
 
 def age_of(obj) -> int | None:
@@ -230,11 +234,13 @@ class MemberOut(ModelSchema):
     resolve_groups = attr("group")
     resolve_gender_display = display("gender")
     resolve_good_conduct_certificate_presented_date = gated(
-        ORGANIZATIONAL, "good_conduct_certificate_presented_date"
+        GOOD_CONDUCT, "good_conduct_certificate_presented_date"
     )
-    resolve_good_conduct_certificate_valid = gated(ORGANIZATIONAL, "good_conduct_certificate_valid")
-    resolve_has_key = gated(ORGANIZATIONAL, "has_key")
-    resolve_has_free_ticket_gym = gated(ORGANIZATIONAL, "has_free_ticket_gym")
+    resolve_good_conduct_certificate_valid = gated(GOOD_CONDUCT, "good_conduct_certificate_valid")
+    resolve_has_key = gated(field_permission(MEMBER, "has_key"), "has_key")
+    resolve_has_free_ticket_gym = gated(
+        field_permission(MEMBER, "has_free_ticket_gym"), "has_free_ticket_gym"
+    )
 
     @staticmethod
     def resolve_activity_score(obj) -> int | None:
@@ -408,8 +414,10 @@ class ExcursionOut(ModelSchema):
             "approved_extra_youth_leader_count",
         ]
 
-    resolve_approved = gated(VIEW_APPROVAL, "approved")
-    resolve_approval_comments = gated(VIEW_APPROVAL, "approval_comments")
+    resolve_approved = gated(field_permission(EXCURSION, "approved"), "approved")
+    resolve_approval_comments = gated(
+        field_permission(EXCURSION, "approval_comments"), "approval_comments"
+    )
 
     @staticmethod
     def resolve_statement_id(obj) -> int | None:
@@ -891,6 +899,12 @@ class WaiterInviteIn(Schema):
     # A group without a contact email is refused (422 on this field) unless the
     # caller acknowledges inviting without one; the mail then goes without CC.
     confirm_without_contact_email: bool = False
+
+
+class WaiterPromoteIn(Schema):
+    """The group of the unconfirmed registration a waiter is promoted to."""
+
+    group_id: int
 
 
 class ForceConfirmIn(Schema):

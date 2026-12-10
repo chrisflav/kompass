@@ -2,6 +2,7 @@ import re
 from functools import wraps
 from urllib.parse import quote
 
+from audit import reads as audit_reads
 from contrib.api.auth import has_kompass_access
 from contrib.uploads import accept_upload
 from django.conf import settings
@@ -269,6 +270,7 @@ def media_owned(request, path, directory):
     if not any(may_view_file(user, directory, owner) for owner in owners):
         # Not 403: whether a file of that name exists is none of their business.
         raise Http404
+    audit_reads.media(request, path, owners)
     return media_unprotected(request, path)
 
 

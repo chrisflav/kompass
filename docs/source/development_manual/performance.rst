@@ -164,6 +164,81 @@ What is still slow (all lists without paging, which is by design so far):
      - ~120
      - 300 KiB
 
+The audit trail
+---------------
+
+The audit trail (see :ref:`development_manual/audit`) records every API read. Measured on
+MariaDB 10.11 with ``--scale 1``, ``benchmark_api --runs 5 --no-mutations``, the default audit
+settings (``read_buffer_size = 100``, ``read_buffer_seconds = 10``) and the same seeded data for
+every run (seeded on main, copied with ``mariadb-dump``). Main and the branch with read recording
+ran twice each, alternately. Medians over the routes in each row, in milliseconds; the ratio is the
+median of each route's ratio to the mean of the two main runs.
+
+.. list-table::
+   :header-rows: 1
+
+   * - GET routes answering 200 (by main's p50)
+     - Routes
+     - Main p50 / p95 (two runs)
+     - With the trail p50 / p95 (two runs)
+     - Ratio p50
+   * - all recorded
+     - 273
+     - 15.8 / 28.6, 15.8 / 24.2
+     - 16.1 / 23.9, 17.3 / 25.5
+     - −0.8 %, +0.4 %
+   * - under 5 ms
+     - 13
+     - 2.6 / 4.7, 2.0 / 3.6
+     - 3.1 / 4.9, 2.3 / 3.5
+     - +26.5 %, +8.3 %
+   * - 5–15 ms
+     - 114
+     - 10.1 / 16.4, 9.9 / 13.4
+     - 10.2 / 13.6, 10.7 / 14.3
+     - −2.1 %, +1.4 %
+   * - 15–50 ms
+     - 94
+     - 24.8 / 36.3, 23.7 / 34.8
+     - 22.0 / 32.8, 23.3 / 31.8
+     - −5.5 %, −0.5 %
+   * - 50–200 ms
+     - 42
+     - 76.1 / 119.9, 74.7 / 109.8
+     - 72.5 / 101.0, 72.9 / 104.6
+     - +5.9 %, −2.2 %
+   * - 200 ms and more
+     - 10
+     - 619.5 / 1039.5, 603.8 / 948.5
+     - 644.1 / 1012.6, 634.7 / 997.2
+     - +6.7 %, +5.6 %
+   * - public website (not recorded)
+     - 33
+     - 0.9 / 1.5, 1.0 / 1.3
+     - 1.0 / 1.3, 1.0 / 1.4
+     - +5.9 %, +11.1 %
+
+The two main runs differ by 3.2 % (median route); the public website, which records nothing,
+moves by up to 11 %. A read costs no query of its own: in the first run with the trail every
+route ran as many queries as on main, in the second three routes ran one more, the call that
+filled the buffer.
+
+What a recorded read costs, measured in process rather than end to end (the end-to-end numbers
+above are noisier than the effect):
+
+- about 0.2 ms of CPU per request, whatever the route: building the entry and completing it with
+  actor, client, address and path (about 0.1 ms), and its share of the buffer's insert, one
+  ``bulk_create`` of 100 entries plus its commit (5–7.5 ms, so 0.05–0.1 ms per read; most of it is
+  Django preparing 13 fields per row). That share is paid by the request that fills the buffer,
+  or by the timer thread;
+- about 0.35 µs per row of a list, to take its id;
+- about 1 µs per model instance loaded, for the copy ``post_init`` keeps to tell which fields a
+  save changed (the write trail). The transaction list loads about 5900 instances: 6 ms of 230.
+
+So the trail adds under 4 % from 5 ms up, where it is below the noise, and about 0.2 ms to the
+few routes that answer in 2–3 ms. A raw multi-row ``INSERT`` instead of ``bulk_create`` would
+save part of the insert's share, at the price of a write path of its own; it was not done.
+
 The frontend
 ------------
 

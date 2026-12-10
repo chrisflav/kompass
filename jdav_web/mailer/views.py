@@ -2,7 +2,6 @@ from contrib.api.throttling import PUBLIC_FORM_THROTTLE
 from contrib.api.throttling import SECRET_KEY_THROTTLE
 from contrib.api.throttling import throttle_posts
 from contrib.api.throttling import too_many_requests
-from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
@@ -11,8 +10,7 @@ from django.views.decorators.cache import never_cache
 from members.models import is_blank_key
 from members.models import Member
 
-from .mailutils import get_unsubscribe_link
-from .mailutils import send as send_mail
+from .api.public import send_unsubscribe_link
 
 
 def index(request):
@@ -52,14 +50,7 @@ def unsubscribe(request):
     email = request.POST.get("email", "").strip()
     if not email:
         return render_unsubscribe(request, _("Please fill in every field"))
-    member = Member.objects.filter(email=email).first()
-    if member is not None and member.may_request_unsubscribe_link():
-        send_mail(
-            _("Unsubscription confirmation"),
-            settings.UNSUBSCRIBE_CONFIRMATION_TEXT.format(link=get_unsubscribe_link(member)),
-            settings.DEFAULT_SENDING_MAIL,
-            member.email,
-        )
+    send_unsubscribe_link(email)
     return render_confirmation_sent(request, email)
 
 

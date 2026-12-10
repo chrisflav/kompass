@@ -1,5 +1,6 @@
 import uuid
 
+import audit
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.conf import settings
@@ -104,6 +105,7 @@ class MemberWaitingList(Person):
                 max_reminder_count=settings.MAX_REMINDER_COUNT,
             ),
         )
+        audit.event("waiter.wait_confirmation_requested", obj=self, reminder=self.sent_reminders)
 
     def confirm_waiting(self, key):
         # if a wrong key is supplied, we return invalid
@@ -117,6 +119,7 @@ class MemberWaitingList(Person):
             self.sent_reminders = 0
             self.leave_key = ""
             self.save()
+            audit.event("waiter.wait_confirmed", obj=self)
             return self.WAITING_CONFIRMATION_SUCCESS
 
         # if the waiting is already confirmed, return success
@@ -157,6 +160,7 @@ class MemberWaitingList(Person):
             # A group without a contact email is invited without CC.
             cc=group.contact_email.email if group.contact_email else None,
         )
+        audit.event("invitation.sent", obj=invitation, waiter=self.pk, group=group.pk)
 
     def unregister(self):
         """Delete the waiter and inform them about the deletion via email."""
@@ -164,6 +168,7 @@ class MemberWaitingList(Person):
             _("Unregistered from waiting list"),
             settings.LEAVE_WAITINGLIST_TEXT.format(name=self.prename),
         )
+        audit.event("waiter.unregistered", obj=self)
         self.delete()
 
     def confirm_mail(self, key):

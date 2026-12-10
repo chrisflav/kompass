@@ -1,9 +1,10 @@
 import { Outlet, Navigate, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { NoAccessError, useMe } from "../api/me";
 import { formatKompassVersion, useSite } from "../api/site";
 import { useAuth } from "../auth";
+import { externalRedirect } from "./externalRedirect";
 import { Button } from "./ui";
 import { SiteHeader } from "./SiteHeader";
 
@@ -60,15 +61,37 @@ export function AppLayout() {
 
 /** Public-facing website — same shell as the Kompass workspace. */
 export function PublicLayout() {
+  const redirect = useStartpageRedirect();
   return (
     <div className="site">
       <SiteHeader variant="public" />
       <main className="site-main">
-        <Outlet />
+        {redirect ? (
+          <p className="state">
+            Unsere Website findest du unter <a href={redirect}>{redirect}</a>.
+          </p>
+        ) : (
+          <Outlet />
+        )}
       </main>
       <SiteFooter />
     </div>
   );
+}
+
+/**
+ * Where a deployment whose website lives elsewhere (`[startpage] redirect_url`)
+ * sends the visitor, or `""`. As on the old site, only the imprint stays here:
+ * it has to name who runs this host.
+ */
+function useStartpageRedirect(): string {
+  const site = useSite();
+  const { pathname } = useLocation();
+  const target = site.redirect_url && pathname !== "/impressum" ? site.redirect_url : "";
+  useEffect(() => {
+    if (target) externalRedirect.replace(target);
+  }, [target]);
+  return target;
 }
 
 /**

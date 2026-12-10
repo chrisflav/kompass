@@ -9,6 +9,7 @@ import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useGroups, useMembers, useTrainingCategories } from "../../api/queries";
 import { useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
 import { memberSelectionSearch } from "../../components/memberSelection";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
@@ -1776,6 +1777,17 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                       registerFlush={getRegistrar("berechtigungen")}
                     />
                   ),
+                },
+              ]
+            : []),
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(member, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.member" objectId={member.id} />,
                 },
               ]
             : []),

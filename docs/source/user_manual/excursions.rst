@@ -20,11 +20,13 @@ Konkret hilft dir der Kompass dabei
 Stammdaten
 ----------
 
-Sobald du mit deinen Co-Jugendleiter\*innen eine Ausfahrt angedacht hast, kannst du diese im Kompass `anlegen`_.
+Sobald du mit deinen Co-Jugendleiter\*innen eine Ausfahrt angedacht hast, kannst du sie im Kompass
+auf der Seite `Ausfahrten`_ über den Button *Neue Ausfahrt* anlegen.
 Die bekannten Informationen trägst du schon ein, die noch unbekannten lässt du leer oder trägst
 vorläufige Daten ein.
 
-Wenn du weißt wer mitkommt, trägst du im Tab *Teilnehmer\*innen* alle ein, die zur Ausfahrt kommen.
+Wenn du weißt wer mitkommt, trägst du direkt im Feld *Teilnehmende* des Anlegen-Formulars alle ein,
+die zur Ausfahrt kommen – oder später im Reiter *Teilnehmer\*innen* der angelegten Ausfahrt.
 
 .. _crisis-intervention-list:
 
@@ -41,7 +43,7 @@ Möchtest du einen Landesjugendplan- oder SJR Antrag stellen? Dann trage alle In
 Seminarbericht direkt ein und lass dir den Papierkram vom Kompass erledigen.
 
 Die Felder dafür findest du im Tab *LJP-Antrag* deiner Ausfahrt. Neben dem Bildungsziel und der
-Zielverfolgung gibt es dort je ein Feld für *Methoden*, *Pädagogische Ziele* und
+Zielverfolgung und -erreichung gibt es dort je ein Feld für *Methoden*, *Pädagogische Ziele* und
 *Alpinsportliche Ziele*. Jedes ausgefüllte Feld erscheint als eigener Abschnitt im Seminarbericht,
 der als Word-Dokument heruntergeladen werden kann. Leere Felder lässt der Bericht weg.
 
@@ -58,7 +60,8 @@ tbd
 Abrechnung
 ----------
 
-Im Nachhinein trägst du deine Ausgaben ein, lädst Belege hoch und reichst deine Abrechnung per Knopfdruck ein.
+Im Nachhinein trägst du deine Ausgaben ein, lädst Belege hoch und reichst deine Abrechnung ein. Der
+Ablauf dazu ist unter :ref:`user_manual/finance` beschrieben; von der Ausfahrt aus kommst du über
+den Button *Abrechnung anlegen* direkt dorthin.
 
-.. _anlegen: https://jdav-hd.de/kompassmembers/freizeit/add/
-.. _Teilnehmer\*innen: https://jdav-hd.de/kompassmembers/member/
+.. _Ausfahrten: /kompass/excursions

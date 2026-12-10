@@ -179,3 +179,35 @@ export function EmergencyContactsEditor({
 export function newEmergencyContact(): EmergencyContactIn {
   return { ...EMPTY_CONTACT };
 }
+
+/**
+ * The declarations the old registration forms had the applicant tick before
+ * sending: membership of the DAV section (registrations only) and consent to
+ * storing the data. Required, as they were there: the browser does not send
+ * the form without them.
+ */
+export function ConsentChecks({ membership }: { membership: boolean }) {
+  const site = useSite();
+  const statements = [
+    ...(membership
+      ? [`Ich bin bereits Mitglied des DAV ${site.name}, oder beantrage die Mitgliedschaft zeitnah.`]
+      : []),
+    `Ich bin einverstanden, dass meine Daten auf dem Server der ${site.display_name} gespeichert und verarbeitet werden.`,
+  ];
+  return (
+    <div className="stack">
+      {/* Keyed by position: the text changes once the site's name has
+          loaded, and a new key would clear a box already ticked. */}
+      {statements.map((statement, index) => (
+        <label
+          key={index}
+          className="field"
+          style={{ flexDirection: "row", alignItems: "center", gap: "0.5rem" }}
+        >
+          <input type="checkbox" required />
+          <span className="field-label">{statement}</span>
+        </label>
+      ))}
+    </div>
+  );
+}

@@ -55,20 +55,26 @@ function ConfirmStep({ flowKey, detail }: { flowKey: string; detail: InvitationD
 
   if (done) {
     return (
-      <FlowResult tone="success">
-        Super! Du hast die Einladung in die Gruppe <strong>{done.groupname}</strong> angenommen. Wir
-        freuen uns auf dich!
-      </FlowResult>
+      <div className="stack">
+        <FlowResult tone="success">
+          Super! Du hast die Einladung in die Gruppe <strong>{done.groupname}</strong> angenommen.
+          Wir freuen uns auf dich!
+        </FlowResult>
+        <NextSteps detail={detail} />
+      </div>
     );
   }
 
   // Opened the link again after accepting: say so instead of offering the button.
   if (detail.confirmed) {
     return (
-      <FlowResult tone="success">
-        Du hast die Einladung in die Gruppe <strong>{detail.groupname}</strong> bereits angenommen.
-        Die Gruppenleitung weiß Bescheid.
-      </FlowResult>
+      <div className="stack">
+        <FlowResult tone="success">
+          Du hast die Einladung in die Gruppe <strong>{detail.groupname}</strong> bereits
+          angenommen.
+        </FlowResult>
+        <NextSteps detail={detail} />
+      </div>
     );
   }
 
@@ -86,5 +92,25 @@ function ConfirmStep({ flowKey, detail }: { flowKey: string; detail: InvitationD
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * When the group meets (a sentence of the deployment's texts, empty when the
+ * group has no times), and whom to tell if it doesn't work out after all.
+ */
+function NextSteps({ detail }: { detail: InvitationDetailOut }) {
+  return (
+    <p className="muted">
+      {detail.timeinfo && <>{detail.timeinfo} </>}
+      Die Gruppenleitung weiß Bescheid.
+      {detail.contact_email && (
+        <>
+          {" "}
+          Falls du doch nicht kommen kannst, melde dich bitte bei{" "}
+          <a href={`mailto:${detail.contact_email}`}>{detail.contact_email}</a>.
+        </>
+      )}
+    </p>
   );
 }

@@ -5,6 +5,7 @@ import { PublicAktuelles, PublicBerichte } from "./site/SectionPosts";
 import { PublicGruppen } from "./site/Gruppen";
 import { PublicGruppeDetail } from "./site/GruppeDetail";
 import { PublicFaq } from "./site/Faq";
+import { PublicStundenplan } from "./site/Stundenplan";
 import { PublicImpressum } from "./site/Impressum";
 import { PublicSection } from "./site/Section";
 import { PublicPost } from "./site/Post";
@@ -31,6 +32,7 @@ export const publicSiteRoutes = (
     <Route path="berichte" element={<PublicBerichte />} />
     <Route path="gruppen" element={<PublicGruppen />} />
     <Route path="gruppen/faq" element={<PublicFaq />} />
+    <Route path="gruppen/stundenplan" element={<PublicStundenplan />} />
     <Route path="gruppe/:name" element={<PublicGruppeDetail />} />
     <Route path="impressum" element={<PublicImpressum />} />
     <Route path="bereich/:section" element={<PublicSection />} />

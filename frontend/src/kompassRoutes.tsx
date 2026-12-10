@@ -5,6 +5,7 @@ import { NotFound } from "./components/Placeholder";
 import { Dashboard } from "./pages/Dashboard";
 import { activitiesRoutes } from "./features/activities/routes";
 import { adminRoutes } from "./features/admin/routes";
+import { auditRoutes } from "./features/audit/routes";
 import { cmsRoutes } from "./features/cms/routes";
 import { eventsRoutes } from "./features/events/routes";
 import { financeRoutes } from "./features/finance/routes";
@@ -38,6 +39,7 @@ export default function KompassRoutes() {
         {eventsRoutes}
         {cmsRoutes}
         {adminRoutes}
+        {auditRoutes}
       </Route>
       {/* An unknown workspace path answers as it did before the split: the bare
           not-found page, without the guard or the chrome. */}

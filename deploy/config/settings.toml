@@ -59,25 +59,27 @@ debug = false
 # `debug = true`. Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
 # and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
 secret_key = ''
-# The second entry is the pilot domain serving the new frontend (the `spa`
-# service, published on port 3001). Point that domain's TLS proxy at it.
-allowed_hosts = ['jdav-town.de', 'neu.jdav-town.de']
+# The main domain is served by the new frontend (the `spa` service, published on
+# port 3000). The second entry is the hostname the old administration stays
+# reachable under until it is removed in 3.0 (the `nginx` service, port 3001).
+# Point each domain's TLS proxy at its port.
+allowed_hosts = ['jdav-town.de', 'admin.jdav-town.de']
 host = 'jdav-town.de'
-# The frontend proxies `/o/` onto its own domain, so Django serves the OAuth
-# login form there and has to accept the form posted back from it.
-csrf_trusted_origins = ['https://neu.jdav-town.de']
-# TLS is terminated in front of nginx, so Django would otherwise see plain HTTP
-# and reject the `https://` Origin above. Named per host on purpose: the older
-# domain has always run without this, and turning it on process-wide would
-# tighten its CSRF Referer checking too. List only hosts that cannot be reached
-# except through the TLS proxy.
-trust_forwarded_proto_hosts = ['neu.jdav-town.de']
-# Makes the secret-key links in outgoing mail point at the new frontend. Leave
-# empty while the Django site is still the one users are sent to. The mails of
-# the material management link to its pages, which only the new frontend has:
-# without this setting they link to the start page instead (system check
+# The sign-in form is served on both domains (the frontend proxies `/accounts/`
+# and `/o/` onto its own), so Django has to accept the form posted back from
+# either.
+csrf_trusted_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
+# TLS is terminated in front of nginx, so Django would otherwise see plain HTTP.
+# Named per host on purpose (see the deployment docs): list the domain the new
+# frontend serves, and only hosts that cannot be reached except through the
+# TLS proxy.
+trust_forwarded_proto_hosts = ['jdav-town.de']
+# Where the new frontend is served; the links in outgoing mail point there.
+# Defaults to `<protocol>://<base_url>`, the main domain. Set it to '' only
+# while the old Django site still serves the main domain: the mails then link to
+# its pages (and the material management's to the start page, see system check
 # equipment.W001).
-frontend_base_url = ''
+# frontend_base_url = 'https://jdav-town.de'
 media_root = '/var/www/jdav_web/media'
 static_root = '/var/www/jdav_web/static'
 broker_url = 'redis://redis:6379/0'
