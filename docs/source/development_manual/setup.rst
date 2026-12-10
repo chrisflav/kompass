@@ -43,7 +43,9 @@ If you need to rebuild the container (e.g. after changing the ``requirements.txt
 
     make dev createsuperuser
 
-This creates an admin user for the administration interface.
+This creates an admin user. The development server serves Django on ``http://localhost:8000``;
+the frontend runs separately with ``npm run dev`` in ``frontend/`` (see ``frontend/README.md``)
+and is reached at ``http://localhost:5173``, where you sign in under ``/kompass`` with this user.
 
 Alternative: Using docker compose directly
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -10,6 +10,8 @@ their upload endpoints reproduce that field's size and type constraints, the
 type being decided by the file's content (see ``contrib.uploads``).
 """
 
+from pathlib import Path
+
 from contrib.api.perms import authorize
 from contrib.api.perms import set_scalar_fields
 from contrib.api.validation import check_url_name
@@ -19,6 +21,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
 from members.models import Group
 from ninja import File
@@ -48,10 +51,12 @@ from .schemas import NavigationOut
 from .schemas import PostBrief
 from .schemas import PostIn
 from .schemas import PostOut
+from .schemas import PublicContentOut
 from .schemas import PublicGroupBrief
 from .schemas import PublicGroupDetail
 from .schemas import PublicPostDetail
 from .schemas import PublicSiteOut
+from .schemas import PublicTimetableEntry
 from .schemas import SectionBrief
 from .schemas import SectionIn
 from .schemas import SectionOut
@@ -412,7 +417,41 @@ def public_site(request):
         "longitude": settings.SEKTION_LONGITUDE,
         "version": settings.KOMPASS_VERSION,
         "build_sha": settings.KOMPASS_BUILD_SHA,
+        "redirect_url": settings.STARTPAGE_REDIRECT_URL,
     }
+
+
+# The texts of ``/public/content`` and the template each is written in.
+CONTENT_TEMPLATES = {
+    "impressum": "startpage/impressum_content.html",
+    "faq": "startpage/faq_content.html",
+    "group_introduction": "startpage/group_introduction.html",
+}
+# Where the placeholders Kompass ships for them live.
+SHIPPED_TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+
+
+def _content(name):
+    """The deployment's own version of template ``name``, rendered, or ``""``.
+
+    Kompass ships a placeholder for each, asking to be overridden; that one is
+    nothing to show a visitor.
+    """
+    template = get_template(name, using="django")
+    if Path(template.origin.name).is_relative_to(SHIPPED_TEMPLATES):
+        return ""
+    return template.render({})
+
+
+@router.get("/public/content", auth=None, response=PublicContentOut)
+def public_content(request):
+    """The texts the deployment wrote for its imprint, FAQ and group listing.
+
+    The old website included these templates in its pages, and the deployment
+    docs tell operators to override them; the SPA shows them in the same places.
+    Their HTML is the operator's own, and the SPA sanitises it as any other.
+    """
+    return {field: _content(name) for field, name in CONTENT_TEMPLATES.items()}
 
 
 @router.get("/public/navigation", auth=None, response=NavigationOut)
@@ -496,6 +535,44 @@ def public_faqs(request):
 def public_groups(request):
     """Groups listed on the public Gruppen page (``show_website`` only)."""
     return Group.objects.filter(show_website=True).order_by("name")
+
+
+@router.get("/public/timetable", auth=None, response=list[PublicTimetableEntry])
+def public_timetable(request):
+    """The weekly timetable (Stundenplan) of the groups on the website.
+
+    Lists the ``show_website`` groups whose page shows their weekday
+    (``show_website_weekday``), ordered by weekday, start time and name. Times
+    and years are only filled in where the group's page shows them too
+    (``show_website_time`` / ``show_website_year``), so nothing appears here
+    that the group pages hide.
+    """
+    groups = Group.objects.filter(
+        show_website=True, show_website_weekday=True, weekday__isnull=False
+    )
+    entries = []
+    for group in groups:
+        has_time = group.show_website_time and group.start_time and group.end_time
+        entries.append(
+            {
+                "id": group.pk,
+                "name": group.name,
+                "weekday": group.weekday,
+                "weekday_display": group.get_weekday_display_info(),
+                "start_time": group.start_time.strftime("%H:%M") if has_time else None,
+                "end_time": group.end_time.strftime("%H:%M") if has_time else None,
+                "age_info": (
+                    str(group.get_age_info())
+                    if group.show_website_year and group.has_age_info()
+                    else None
+                ),
+            }
+        )
+    # Untimed entries go last on their day.
+    entries.sort(
+        key=lambda e: (e["weekday"], e["start_time"] is None, e["start_time"] or "", e["name"])
+    )
+    return entries
 
 
 @router.get("/public/groups/{group_name}", auth=None, response=PublicGroupDetail)

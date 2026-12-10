@@ -14,6 +14,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import django
+from audit.models import AuditEntry
 from contrib.testing import html_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
@@ -56,6 +57,7 @@ from startpage.models import Post
 from startpage.models import Section
 
 from jdav_web.api import docs_urls
+from jdav_web.middleware import NoIndexOutsideFrontendMiddleware
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
@@ -290,6 +292,7 @@ class DeployedSettingsTestCase(TestCase):
         "SECURE_HSTS_INCLUDE_SUBDOMAINS",
         "USE_X_FORWARDED_HOST",
         "API_DOCS",
+        "FRONTEND_BASE_URL",
     ]
 
     KEY = CheckDeploymentTestCase.KEY
@@ -329,6 +332,16 @@ class DeployedSettingsTestCase(TestCase):
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
         self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 0)
         self.assertIs(loaded["API_DOCS"], True)
+
+    def test_the_frontend_is_on_the_main_domain(self):
+        loaded = self.loaded(
+            "[django]\nsecret_key = '{KEY}'\nprotocol = 'https'\nbase_url = 'jdav-town.de'\n"
+        )
+        self.assertEqual(loaded["FRONTEND_BASE_URL"], "https://jdav-town.de")
+
+    def test_in_debug_mode_the_frontend_is_its_dev_server(self):
+        loaded = self.loaded("[django]\ndebug = true\nbase_url = 'localhost:8000'\n")
+        self.assertEqual(loaded["FRONTEND_BASE_URL"], "http://localhost:5173")
 
     def test_a_deployment_is_hardened(self):
         loaded = self.loaded(
@@ -439,6 +452,35 @@ class TransportTestCase(TestCase):
         self.assertEqual(response["Strict-Transport-Security"], "max-age=31536000")
         response = self.client.get("/")
         self.assertNotIn("Strict-Transport-Security", response)
+
+
+@override_settings(
+    FRONTEND_BASE_URL="https://jdav-town.de",
+    ALLOWED_HOSTS=["jdav-town.de", "admin.jdav-town.de"],
+)
+class NoIndexOutsideFrontendTestCase(TestCase):
+    """The old site on the administration's hostname is not indexed beside the frontend's."""
+
+    def robots(self, host):
+        middleware = NoIndexOutsideFrontendMiddleware(lambda request: HttpResponse())
+        return middleware(RequestFactory().get("/", HTTP_HOST=host)).get("X-Robots-Tag")
+
+    def test_the_administration_host_is_not_indexed(self):
+        self.assertEqual(self.robots("admin.jdav-town.de"), "noindex")
+
+    def test_the_frontend_host_is_left_alone(self):
+        self.assertIsNone(self.robots("jdav-town.de"))
+        self.assertIsNone(self.robots("jdav-town.de:443"))
+
+    def test_a_refused_host_is_not_indexed(self):
+        self.assertEqual(self.robots("evil.example"), "noindex")
+
+    @override_settings(FRONTEND_BASE_URL="")
+    def test_nothing_changes_while_the_old_site_serves_the_main_domain(self):
+        self.assertIsNone(self.robots("admin.jdav-town.de"))
+
+    def test_it_is_installed(self):
+        self.assertIn("jdav_web.middleware.NoIndexOutsideFrontendMiddleware", settings.MIDDLEWARE)
 
 
 class ViewsTestCase(TestCase):
@@ -1047,6 +1089,16 @@ class MediaAccessTestCase(TestCase):
             with self.subTest(path=path):
                 self.assertServed(path, self.owner_user)
                 self.assertServed(path, self.admin)
+        # Every file served is in the audit trail, as the object it belongs to:
+        # not its path, which can hold a name ("olga"), not even in the endpoint.
+        served = list(AuditEntry.objects.filter(action="media"))
+        self.assertEqual(len(served), 10)
+        self.assertIn(
+            ("members.member", str(self.owner.pk)), {(e.model, e.object_id) for e in served}
+        )
+        for entry in served:
+            self.assertEqual(entry.data, {})
+            self.assertNotIn("olga", entry.path)
 
     def test_other_staff_get_not_found(self):
         for path in self._owned_files():

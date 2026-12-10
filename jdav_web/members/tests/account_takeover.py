@@ -854,6 +854,7 @@ class EchoTestCase(TestCase):
                 "prename": "Leiterin",
                 "lastname": "Konto",
                 "gender": DIVERSE,
+                "dav_badge_no": "123",
                 "email": "mine@{}".format(DOMAIN),
                 "alternative_email": "mine@else.example",
                 "emergency_contacts": [

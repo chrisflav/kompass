@@ -223,6 +223,30 @@ class ApiThrottleTestCase(TestCase):
         self.assertEqual(json_post(self.client, url, {}, **as_client(attacker)).status_code, 422)
         self.assertEqual(json_post(self.client, url, {}, **as_client(attacker)).status_code, 429)
 
+    @override_settings(API_PUBLIC_FORM_THROTTLE_RATE="1/h")
+    def test_asking_for_an_unsubscribe_link_is_limited(self):
+        attacker = new_address()
+        url = "/api/mailer/public/unsubscribe/request"
+        payload = {"email": "nobody@example.org"}
+        self.assertEqual(
+            json_post(self.client, url, payload, **as_client(attacker)).status_code, 200
+        )
+        self.assertEqual(
+            json_post(self.client, url, payload, **as_client(attacker)).status_code, 429
+        )
+
+    @override_settings(API_PASSWORD_THROTTLE_RATE="1/h")
+    def test_the_login_key_password_check_is_limited(self):
+        attacker = new_address()
+        url = "/api/logindata/register/verify"
+        payload = {"key": "guess", "registration_password": "x"}
+        self.assertEqual(
+            json_post(self.client, url, payload, **as_client(attacker)).status_code, 404
+        )
+        self.assertEqual(
+            json_post(self.client, url, payload, **as_client(attacker)).status_code, 429
+        )
+
     @override_settings(API_ANON_THROTTLE_RATE="2/m")
     def test_the_anonymous_rate_applies_everywhere(self):
         attacker = new_address()

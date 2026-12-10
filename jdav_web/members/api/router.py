@@ -11,6 +11,7 @@ from contrib.permissions import scope_queryset
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -808,6 +809,25 @@ def invite_waiter_to_group(request, waiter_id: int, payload: schemas.WaiterInvit
     creator = request.user.member if hasattr(request.user, "member") else None
     waiter.invite_to_group(group, text_template=payload.text or None, creator=creator)
     return waiter
+
+
+@router.post("/waiters/{waiter_id}/promote", response={201: schemas.MemberOut})
+def promote_waiter(request, waiter_id: int, payload: schemas.WaiterPromoteIn):
+    """Turn a waiting-list applicant directly into an unconfirmed registration.
+
+    The counterpart of :func:`demote_to_waiter` (#265): the applicant skips the
+    invitation and the registration form, and no mail is sent. The registration
+    carries the waiter's data (see ``Member.create_from_waiter``) and lacks what
+    the waiting list does not collect, such as the address and the signed
+    registration form; it is completed and confirmed through the registration
+    endpoints. The waiter is removed, so this needs both inviting and deleting
+    the entry (:func:`~members.api.guards.guard_promote_waiter`).
+    """
+    waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_promote_waiter)
+    group = get_object_or_404(Group, pk=payload.group_id)
+    with transaction.atomic():
+        member = Member.create_from_waiter(waiter, group)
+    return 201, MemberUnconfirmedProxy.objects.get(pk=member.pk)
 
 
 @router.post("/waiters/{waiter_id}/request-wait-confirmation", response=schemas.WaiterOut)

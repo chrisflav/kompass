@@ -7,6 +7,7 @@ See :mod:`contrib.api.flags`.
 """
 
 from contrib.api.flags import allowed
+from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import get_member
@@ -42,6 +43,7 @@ class StatementPermissions(ObjectPermissions):
     confirm: bool = False
     unconfirm: bool = False
     summary: bool = False
+    view_history: bool = False
 
 
 class StatementRowPermissions(ObjectPermissions):
@@ -210,6 +212,7 @@ def statement_permissions(request, statement):
     change = allowed(guard_change_statement, request, statement)
     confirmed = allowed(guard_confirmed_statement, request, statement)
     return {
+        "view_history": history_flag(request, "finance.statement", statement),
         "view": allowed(guard_view_statement, request, statement),
         "change": change,
         "delete": allowed(guard_delete_statement, request, statement),

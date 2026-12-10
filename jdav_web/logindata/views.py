@@ -1,3 +1,4 @@
+import audit
 from contrib.api.throttling import PASSWORD_THROTTLE
 from contrib.api.throttling import throttle_posts
 from django.http import HttpResponseRedirect
@@ -89,6 +90,7 @@ def register(request):
             form.save()
             member.clear_login_key()
             member.save()
+            audit.event("auth.password_reset_done", obj=member.user, actor=member.user)
             return render_register_success(request, is_reset_mode)
         else:
             # New user registration

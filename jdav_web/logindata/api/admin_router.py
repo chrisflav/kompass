@@ -34,6 +34,7 @@ without a requirement it had) follows ``requirement_change_refusal`` and
 
 import logging
 
+import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
@@ -287,6 +288,7 @@ def reset_two_factor(request, user_id: int):
     if refusal:
         raise Forbidden(refusal)
     two_factor.remove_all(user)
+    audit.event("auth.two_factor_reset", obj=user)
     # A token obtained with the lost factor ends with it, but the caller's own.
     two_factor.revoke_other_tokens(
         user, request.access_token if user.pk == request.user.pk else None

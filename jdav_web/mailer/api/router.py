@@ -32,6 +32,7 @@ are an audit trail and stay read-only.
 
 import datetime
 
+import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
@@ -297,6 +298,7 @@ def reactivate_delivery_states(request, payload: ReactivateIn):
     count = MailDeliveryState.objects.filter(pk__in=payload.ids).update(
         suspended=False, hard_bounces=0, soft_bounces=0
     )
+    audit.event("delivery.reactivated", ids=sorted(payload.ids), count=count)
     return {"count": count}
 
 
@@ -319,6 +321,7 @@ def suspend_delivery_state(request, payload: SuspendIn):
         state = MailDeliveryState(email=email)
     state.suspended = True
     state.save()
+    audit.event("delivery.suspended", obj=state, reason="manual")
     return state
 
 

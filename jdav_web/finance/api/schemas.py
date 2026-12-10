@@ -14,6 +14,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from contrib.api.field_permissions import field_permission
 from contrib.api.flags import request_of
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import display
@@ -309,8 +310,8 @@ class TransactionOut(ModelSchema):
         model = Transaction
         fields = ["reference"]
 
-    resolve_code = gated("finance.process_statementsubmitted", "code")
-    resolve_iban = gated("finance.process_statementsubmitted", "member.iban")
+    resolve_code = gated(field_permission("finance.transaction", "code"), "code")
+    resolve_iban = gated(field_permission("finance.transaction", "iban"), "member.iban")
     resolve_iban_valid = attr("member.iban_valid")
 
 

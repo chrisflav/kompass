@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mediaUrl } from "../../../api/client";
+import { externalRedirect } from "../../../components/externalRedirect";
 import { formatCoordinates, formatKompassVersion } from "../../../api/site";
 import { api, DEFAULT_SITE, http, HttpResponse, server, useSite } from "../../../test/server";
 import { renderRoute, renderWithApp } from "../../../test/utils";
@@ -12,6 +13,7 @@ import { PublicImpressum } from "./Impressum";
 import { PublicIndex } from "./Index";
 import { PublicPost } from "./Post";
 import { PublicSection } from "./Section";
+import { PublicStundenplan } from "./Stundenplan";
 import { FlowShell } from "../flows/shared";
 import { POSTS_PAGE_SIZE, PublicAktuelles, PublicBerichte } from "./SectionPosts";
 import { excerpt, formatDate, initials, Prose, PostTeaser } from "./shared";
@@ -665,6 +667,100 @@ describe("Gruppen", () => {
   });
 });
 
+describe("Stundenplan", () => {
+  const entry = (overrides: Record<string, unknown>) => ({
+    id: 1,
+    name: "Gruppe",
+    weekday: 0,
+    weekday_display: "Montag",
+    start_time: null,
+    end_time: null,
+    age_info: null,
+    ...overrides,
+  });
+
+  function timetableReturns(entries: unknown[]) {
+    server.use(
+      http.get(api("/api/startpage/public/timetable"), () => HttpResponse.json(entries)),
+    );
+  }
+
+  it("lists the groups by weekday and time, each linking to its page", async () => {
+    // Deliberately out of order: the page sorts for itself.
+    timetableReturns([
+      entry({ id: 1, name: "Sonntagsgruppe", weekday: 6, start_time: "10:00", end_time: "12:00" }),
+      entry({ id: 2, name: "Dienstag spät", weekday: 1, start_time: "19:00", end_time: "21:00" }),
+      entry({ id: 3, name: "Dienstag ohne Zeit", weekday: 1 }),
+      entry({ id: 7, name: "Dienstag auch ohne Zeit", weekday: 1 }),
+      entry({
+        id: 4,
+        name: "Dienstag früh",
+        weekday: 1,
+        start_time: "16:30",
+        end_time: "18:00",
+        age_info: "Jahrgang 2012 bis 2014",
+      }),
+      entry({ id: 5, name: "Gämsen & Co", weekday: 0, start_time: "17:00", end_time: "19:00" }),
+      // Same day and time: by name.
+      entry({ id: 6, name: "Adler", weekday: 0, start_time: "17:00", end_time: "18:30" }),
+    ]);
+    renderWithApp(<PublicStundenplan />, anon);
+
+    const days = await screen.findAllByRole("region");
+    expect(days.map((d) => within(d).getByRole("heading").textContent)).toEqual([
+      "Montag",
+      "Dienstag",
+      "Sonntag",
+    ]);
+    expect(within(days[0]).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Adler",
+      "Gämsen & Co",
+    ]);
+    const tuesday = within(days[1]).getAllByRole("listitem");
+    expect(tuesday.map((li) => within(li).getByRole("link").textContent)).toEqual([
+      "Dienstag früh",
+      "Dienstag spät",
+      "Dienstag auch ohne Zeit",
+      "Dienstag ohne Zeit",
+    ]);
+    expect(tuesday[0]).toHaveTextContent("16:30–18:00 Uhr");
+    expect(tuesday[0]).toHaveTextContent("Jahrgang 2012 bis 2014");
+    // No time shown where the group's page shows none.
+    expect(tuesday[3]).not.toHaveTextContent("Uhr");
+    expect(screen.getByRole("link", { name: "Gämsen & Co" })).toHaveAttribute(
+      "href",
+      "/gruppe/G%C3%A4msen%20%26%20Co",
+    );
+  });
+
+  it("says so when no group has a published weekday", async () => {
+    timetableReturns([]);
+    renderWithApp(<PublicStundenplan />, anon);
+    expect(
+      await screen.findByText("Zurzeit sind keine Gruppentermine öffentlich gelistet."),
+    ).toBeInTheDocument();
+  });
+
+  it("is linked from the Gruppen page", async () => {
+    server.use(http.get(api("/api/startpage/public/groups"), () => HttpResponse.json([])));
+    timetableReturns([entry({ name: "Klettergruppe", start_time: "17:00", end_time: "19:00" })]);
+    server.use(
+      http.get(api("/api/startpage/public/navigation"), () =>
+        HttpResponse.json({ root_section: null, sections: [], groups: [] }),
+      ),
+    );
+    const { user } = renderRoute("/gruppen", { authenticated: false });
+
+    await user.click(
+      await screen.findByRole("link", { name: "Stundenplan: wann sich welche Gruppe trifft →" }),
+    );
+    expect(await screen.findByRole("link", { name: "Klettergruppe" })).toHaveAttribute(
+      "href",
+      "/gruppe/Klettergruppe",
+    );
+  });
+});
+
 describe("Gruppe detail", () => {
   const GROUP = {
     id: 5,
@@ -886,6 +982,76 @@ describe("Impressum", () => {
     expect(
       screen.queryByRole("heading", { name: "Angaben gemäß § 5 TMG" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+/** The deployment's own texts, as `/api/startpage/public/content` serves them. */
+function useContent(content: Partial<{ impressum: string; faq: string; group_introduction: string }>) {
+  server.use(
+    http.get(api("/api/startpage/public/content"), () =>
+      HttpResponse.json({ impressum: "", faq: "", group_introduction: "", ...content }),
+    ),
+  );
+}
+
+describe("the deployment's own texts", () => {
+  it("adds the imprint text the deployment wrote", async () => {
+    // Template HTML, indented as templates are: no line may turn into a code block.
+    useContent({
+      impressum: "<h2>Vereinsregister</h2>\n\n    <p>Amtsgericht <b>Stuttgart</b></p>\n<script>alert(1)</script>",
+    });
+    renderWithApp(<PublicImpressum />, anon);
+    expect(await screen.findByRole("heading", { name: "Vereinsregister" })).toBeInTheDocument();
+    expect(screen.getByText("Stuttgart").tagName).toBe("B");
+    expect(document.querySelector("pre, code")).toBeNull();
+    expect(document.querySelector("script")).toBeNull();
+  });
+
+  it("shows the deployment's FAQ while there are no entries", async () => {
+    server.use(http.get(api("/api/startpage/public/faqs"), () => HttpResponse.json([])));
+    useContent({ faq: "<p>Frag einfach die Jugendleitung.</p>" });
+    renderWithApp(<PublicFaq />, anon);
+    expect(await screen.findByText("Frag einfach die Jugendleitung.")).toBeInTheDocument();
+    expect(screen.queryByText("Es sind noch keine Fragen hinterlegt.")).not.toBeInTheDocument();
+  });
+
+  it("puts the deployment's introduction above the groups", async () => {
+    server.use(http.get(api("/api/startpage/public/groups"), () => HttpResponse.json([])));
+    useContent({ group_introduction: "<p>Bei uns ist jeder willkommen.</p>" });
+    renderWithApp(<PublicGruppen />, anon);
+    expect(await screen.findByText("Bei uns ist jeder willkommen.")).toBeInTheDocument();
+  });
+});
+
+describe("a website that lives elsewhere", () => {
+  // The page renders while the site's configuration is on its way.
+  beforeEach(() =>
+    server.use(
+      http.get(api("/api/startpage/public/navigation"), () =>
+        HttpResponse.json({ root_section: null, sections: [], groups: [] }),
+      ),
+      http.get(api("/api/startpage/public/aktuelles"), () =>
+        HttpResponse.json({ section: null, posts: [], count: 0 }),
+      ),
+    ),
+  );
+
+  it("sends the visitor there, keeping only the imprint", async () => {
+    const replace = vi.spyOn(externalRedirect, "replace").mockImplementation(() => {});
+    useSite({ redirect_url: "https://www.example.org/jugend" });
+    renderRoute("/aktuelles", anon);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("https://www.example.org/jugend"));
+    expect(screen.getByRole("link", { name: "https://www.example.org/jugend" })).toBeInTheDocument();
+  });
+
+  it("keeps the imprint here", async () => {
+    const replace = vi.spyOn(externalRedirect, "replace").mockImplementation(() => {});
+    useSite({ redirect_url: "https://www.example.org/jugend" });
+    renderRoute("/impressum", anon);
+    expect(
+      await screen.findByRole("heading", { name: "Angaben gemäß § 5 TMG" }),
+    ).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
   });
 });
 

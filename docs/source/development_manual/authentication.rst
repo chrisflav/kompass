@@ -170,7 +170,7 @@ it. The defaults usually fit:
     webauthn_rp_id = 'jdav-town.de'
     # Default: "<protocol>://<host>", [django] frontend_base_url and
     # [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.
-    webauthn_origins = ['https://jdav-town.de', 'https://neu.jdav-town.de']
+    webauthn_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
     # The name a browser shows when creating a key, and the issuer in
     # authenticator apps. Default: "Kompass".
     webauthn_rp_name = 'Kompass JDAV Town'
@@ -179,11 +179,12 @@ it. The defaults usually fit:
     # Default: false.
     required = true
 
-In the production setup the frontend and ``/accounts/`` share one origin, so a
-key registered in the frontend's settings works on its login page. If the
-frontend runs on a subdomain of ``host`` (``neu.jdav-town.de`` next to
-``jdav-town.de``), the default relying party ID covers both. If it runs on an
-unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
+In the production setup the frontend and ``/accounts/`` share one origin, the
+main domain, so a key registered in the frontend's settings works on its login
+page. The old administration's hostname until 3.0 (``admin.jdav-town.de`` next
+to ``jdav-town.de``, see :ref:`development_manual/deployment/frontend`) is a
+subdomain, so the default relying party ID covers both. If the frontend runs on
+an unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
 only work there, and the old interface's login falls back to the other factors.
 
 Changing ``webauthn_rp_id`` later invalidates every registered security key.
@@ -292,7 +293,7 @@ Add the following section to your ``settings.toml`` file:
     # claim at the first login (default false). Only for migrating, see below.
     link_existing_by_username = false
 
-When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+When OIDC is enabled, signing in to the frontend (and to the old administration) redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
 
 .. _development_manual/oidc_accounts:
 
@@ -327,7 +328,10 @@ OIDC Provider Setup
 
 When registering Kompass in your OIDC provider:
 
-- Set the **Redirect URI** to: ``https://your-kompass-domain.com/oidc/callback/``
+- Set the **Redirect URI** to: ``https://your-kompass-domain.com/de/oidc/callback/``, and, as
+  long as the old administration has a hostname of its own (see
+  :ref:`development_manual/deployment/frontend`), also to
+  ``https://<administration-hostname>/de/oidc/callback/``
 - Use **Confidential** client type
 - Enable **Authorization Code** grant type
 - Include scopes: ``openid``, ``email``, ``profile``
