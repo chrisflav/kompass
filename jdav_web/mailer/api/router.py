@@ -186,9 +186,7 @@ def list_messages(request, since: datetime.date | None = None):
 @router.get("/messages/{message_id}", response=MessageOut)
 def retrieve_message(request, message_id: int):
     """Full message detail, authorized per object."""
-    return get_authorized(
-        request, Message, message_id, "mailer.view_obj_message", queryset=message_detail()
-    )
+    return get_authorized(request, message_detail(), message_id, "mailer.view_obj_message")
 
 
 def _apply_message(request, message, payload):

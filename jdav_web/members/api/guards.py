@@ -10,6 +10,8 @@ from contrib.api.flags import allowed
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
+from contrib.api.perms import requires
+from contrib.api.perms import requires_on
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_refusal
@@ -99,16 +101,9 @@ def _refuse_login(request, member):
 # --- groups ---------------------------------------------------------------
 
 
-def guard_view_group(request):
-    authorize(request, "members.view_group")
-
-
-def guard_change_group(request):
-    authorize(request, "members.change_group")
-
-
-def guard_delete_group(request):
-    authorize(request, "members.delete_group")
+guard_view_group = requires("members.view_group")
+guard_change_group = requires("members.change_group")
+guard_delete_group = requires("members.delete_group")
 
 
 def group_permissions(request, group):
@@ -125,16 +120,9 @@ def group_permissions(request, group):
 # --- Klettertreff -----------------------------------------------------------
 
 
-def guard_view_klettertreff(request):
-    authorize(request, "members.view_klettertreff")
-
-
-def guard_change_klettertreff(request):
-    authorize(request, "members.change_klettertreff")
-
-
-def guard_delete_klettertreff(request):
-    authorize(request, "members.delete_klettertreff")
+guard_view_klettertreff = requires("members.view_klettertreff")
+guard_change_klettertreff = requires("members.change_klettertreff")
+guard_delete_klettertreff = requires("members.delete_klettertreff")
 
 
 def klettertreff_permissions(request, klettertreff):
@@ -147,16 +135,9 @@ def klettertreff_permissions(request, klettertreff):
 # --- note lists -------------------------------------------------------------
 
 
-def guard_view_note_lists(request):
-    authorize(request, "members.view_membernotelist")
-
-
-def guard_change_note_list(request):
-    authorize(request, "members.change_membernotelist")
-
-
-def guard_delete_note_list(request):
-    authorize(request, "members.delete_membernotelist")
+guard_view_note_lists = requires("members.view_membernotelist")
+guard_change_note_list = requires("members.change_membernotelist")
+guard_delete_note_list = requires("members.delete_membernotelist")
 
 
 def note_list_permissions(request, notelist):
@@ -180,16 +161,9 @@ def note_list_row_permissions(request, notelist):
 # was an admin inline on the member).
 
 
-def guard_view_training(request, training):
-    authorize(request, "members.view_obj_membertraining", training.member)
-
-
-def guard_change_training(request, training):
-    authorize(request, "members.change_obj_membertraining", training.member)
-
-
-def guard_delete_training(request, training):
-    authorize(request, "members.delete_obj_membertraining", training.member)
+guard_view_training = requires_on("members.view_obj_membertraining", "member")
+guard_change_training = requires_on("members.change_obj_membertraining", "member")
+guard_delete_training = requires_on("members.delete_obj_membertraining", "member")
 
 
 def training_permissions(request, training):
@@ -203,16 +177,9 @@ def training_permissions(request, training):
 # --- waiting list -----------------------------------------------------------
 
 
-def guard_change_waiter(request, waiter):
-    authorize(request, "members.change_obj_memberwaitinglist", waiter)
-
-
-def guard_delete_waiter(request, waiter):
-    authorize(request, "members.delete_obj_memberwaitinglist", waiter)
-
-
-def guard_invite_waiter(request):
-    authorize(request, "members.change_global_memberwaitinglist")
+guard_change_waiter = requires_on("members.change_obj_memberwaitinglist")
+guard_delete_waiter = requires_on("members.delete_obj_memberwaitinglist")
+guard_invite_waiter = requires("members.change_global_memberwaitinglist")
 
 
 def waiter_permissions(request, waiter):
@@ -226,12 +193,8 @@ def waiter_permissions(request, waiter):
 # --- excursions -------------------------------------------------------------
 
 
-def guard_change_excursion(request, excursion):
-    authorize(request, "members.change_obj_freizeit", excursion)
-
-
-def guard_delete_excursion(request, excursion):
-    authorize(request, "members.delete_obj_freizeit", excursion)
+guard_change_excursion = requires_on("members.change_obj_freizeit")
+guard_delete_excursion = requires_on("members.delete_obj_freizeit")
 
 
 def excursion_permissions(request, excursion):
@@ -251,8 +214,7 @@ def excursion_permissions(request, excursion):
 # --- members and registrations ----------------------------------------------
 
 
-def guard_change_member(request, member):
-    authorize(request, "members.change_obj_member", member)
+guard_change_member = requires_on("members.change_obj_member")
 
 
 def guard_delete_member(request, member):
@@ -288,8 +250,7 @@ def guard_request_password_reset(request, member):
     _refuse_login(request, member)
 
 
-def guard_change_registration(request, registration):
-    authorize(request, "members.change_obj_memberunconfirmedproxy", registration)
+guard_change_registration = requires_on("members.change_obj_memberunconfirmedproxy")
 
 
 def guard_delete_registration(request, registration):
@@ -350,32 +311,13 @@ def member_row_permissions(request, member):
 # ``GET /members/me``'s ``capabilities``.
 
 
-def guard_create_member(request):
-    authorize(request, "members.add_global_member")
-
-
-def guard_create_group(request):
-    authorize(request, "members.add_group")
-
-
-def guard_create_excursion(request):
-    authorize(request, "members.add_global_freizeit")
-
-
-def guard_create_training(request):
-    authorize(request, "members.add_global_membertraining")
-
-
-def guard_create_klettertreff(request):
-    authorize(request, "members.add_klettertreff")
-
-
-def guard_create_note_list(request):
-    authorize(request, "members.add_membernotelist")
-
-
-def guard_view_activity_categories(request):
-    authorize(request, "members.view_activitycategory")
+guard_create_member = requires("members.add_global_member")
+guard_create_group = requires("members.add_group")
+guard_create_excursion = requires("members.add_global_freizeit")
+guard_create_training = requires("members.add_global_membertraining")
+guard_create_klettertreff = requires("members.add_klettertreff")
+guard_create_note_list = requires("members.add_membernotelist")
+guard_view_activity_categories = requires("members.view_activitycategory")
 
 
 def guard_view_training_categories(request):
