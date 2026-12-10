@@ -14,7 +14,8 @@ work. Numbers in parentheses are pull requests on
   14 days, at most three times. Configure with `[finance] statement_reminder_days` (`0` = off) and
   `statement_reminder_count`; the text is `statement_reminder` in `texts.toml`. Only excursions
   that ended within that window are reminded about, so the first run after the upgrade does not
-  mail about old excursions (#504).
+  mail about old excursions. An end before the begin, e.g. an untouched default, counts as the
+  begin (#504).
 
 ## 2.2.0 (2026-12-10)
 

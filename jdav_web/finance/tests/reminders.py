@@ -116,6 +116,42 @@ class StatementReminderTestCase(TestCase):
                     self.assertEqual(send_statement_reminders(TODAY), 0)
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_end_before_begin_in_the_future_is_not_reminded_about(self):
+        # the end was left at its default, the creation time, months before the trip
+        excursion = self.excursion(ended_days_ago=60)
+        excursion.date = at(TODAY + timedelta(days=30))
+        excursion.save()
+        self.assertEqual(self.due(), [])
+        self.assertEqual(send_statement_reminders(TODAY), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_end_before_begin_counts_from_the_begin(self):
+        excursion = self.excursion(ended_days_ago=60)
+        excursion.date = at(TODAY - timedelta(days=14))
+        excursion.save()
+        self.assertEqual(self.due(TODAY - timedelta(days=1)), [])
+        self.assertEqual(self.due(), [excursion])
+        with translation.override("de"):
+            self.assertEqual(send_statement_reminders(TODAY), 1)
+        body = mail.outbox[0].body
+        self.assertIn("Hüttentour (16.06.2026)", body)
+        self.assertIn("seit dem 16.06.2026 vorbei", body)
+
+    def test_leaders_without_address_use_up_no_reminder(self):
+        excursion = self.excursion(leaders=False)
+        excursion.jugendleiter.add(
+            Member.objects.create(
+                prename="Nora",
+                lastname="Ohnemail",
+                birth_date=date(1990, 1, 1),
+                email="",
+                gender=MALE,
+            )
+        )
+        self.assertEqual(send_statement_reminders(TODAY), 0)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(StatementReminder.objects.filter(excursion=excursion).exists())
+
     def test_old_excursions_are_left_alone(self):
         # three intervals of 14 days: the last reminder is due 42 days after the end
         inside = self.excursion(ended_days_ago=42)

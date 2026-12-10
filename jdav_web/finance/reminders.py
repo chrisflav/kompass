@@ -10,6 +10,11 @@ the reminders an older one would have had are over, and turning the setting on
 must not mail the leaders of every excursion that ever went without one.
 Rejected excursions did not take place and are left out, as are excursions
 without leaders, who would be the only ones to mail.
+
+An excursion's end is the later of its begin and its end: the end is optional
+and defaults to the moment the excursion was created, so an excursion planned
+months ahead may store an end long before its begin, and must not be reminded
+about before it even took place.
 """
 
 from datetime import datetime
@@ -19,6 +24,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.db.models import F
 from django.db.models import Q
+from django.db.models.functions import Greatest
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from mailer.mailutils import kompass_link
@@ -37,7 +43,8 @@ def excursions_to_remind(today=None):
     """The excursions whose leaders are due a reminder ``today``.
 
     Each is annotated with ``statement_pk``, the draft's primary key, or
-    ``None`` if there is no statement yet.
+    ``None`` if there is no statement yet, and with ``finished``, the later of
+    its begin and end.
     """
     days = int(settings.FINANCE_STATEMENT_REMINDER_DAYS or 0)
     count = int(settings.FINANCE_STATEMENT_REMINDER_COUNT or 0)
@@ -45,11 +52,12 @@ def excursions_to_remind(today=None):
         return Freizeit.objects.none()
     today = today or timezone.localdate()
     return (
-        Freizeit.objects.filter(
+        Freizeit.objects.annotate(finished=Greatest("date", "end"))
+        .filter(
             # ended at least ``days`` days ago ...
-            end__lt=_start_of(today - timedelta(days=days - 1)),
+            finished__lt=_start_of(today - timedelta(days=days - 1)),
             # ... but not so long ago that all its reminders are over
-            end__gte=_start_of(today - timedelta(days=days * count)),
+            finished__gte=_start_of(today - timedelta(days=days * count)),
             jugendleiter__isnull=False,
         )
         .filter(Q(statement__isnull=True) | Q(statement__status=Statement.UNSUBMITTED))
@@ -59,7 +67,7 @@ def excursions_to_remind(today=None):
         .annotate(statement_pk=F("statement__pk"))
         .prefetch_related("jugendleiter")
         .distinct()
-        .order_by("end", "pk")
+        .order_by("finished", "pk")
     )
 
 
@@ -79,20 +87,25 @@ def statement_link(excursion):
 
 
 def remind_leaders(excursion, today=None):
-    """Mail each leader of ``excursion`` and record the reminder."""
+    """Mail each leader of ``excursion`` and record the reminder.
+
+    Return whether a mail went out. If no leader has an e-mail address,
+    nothing is recorded, so the reminder is not used up unseen.
+    """
     today = today or timezone.localdate()
     if excursion.statement_pk is None:
         status = _("There is no statement for it yet.")
     else:
         status = _("Its statement is still in preparation and has not been submitted yet.")
     start = timezone.localtime(excursion.date).date()
-    end = timezone.localtime(excursion.end).date()
+    end = timezone.localtime(excursion.finished).date()
     time_period = start.strftime("%d.%m.%Y")
     if end != start:
         time_period += " - " + end.strftime("%d.%m.%Y")
     link = statement_link(excursion)
+    mailed = False
     for leader in excursion.jugendleiter.all():
-        leader.send_mail(
+        result = leader.send_mail(
             _("Statement for %(excursion)s missing") % {"excursion": excursion.name},
             settings.STATEMENT_REMINDER_TEXT.format(
                 name=leader.prename,
@@ -104,17 +117,24 @@ def remind_leaders(excursion, today=None):
                 finance_mail=settings.SEKTION_FINANCE_MAIL,
             ),
         )
+        mailed = mailed or result is not None
+    if not mailed:
+        return False
     reminder, _created = StatementReminder.objects.get_or_create(excursion=excursion)
     reminder.count += 1
     reminder.last_sent = today
     reminder.save(update_fields=["count", "last_sent"])
+    return True
 
 
 def send_statement_reminders(today=None):
-    """Remind the leaders of every excursion due a reminder; return how many."""
+    """Remind the leaders of every excursion due a reminder; return how many.
+
+    Excursions none of whose leaders has an e-mail address are not counted.
+    """
     today = today or timezone.localdate()
     sent = 0
     for excursion in excursions_to_remind(today):
-        remind_leaders(excursion, today)
-        sent += 1
+        if remind_leaders(excursion, today):
+            sent += 1
     return sent

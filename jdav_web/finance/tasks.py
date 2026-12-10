@@ -54,7 +54,7 @@ def import_ruleset():
 
 @shared_task
 def remind_missing_statements():
-    """Every night: remind the leaders of excursions whose statement is missing.
+    """Every morning at 07:00: remind the leaders of excursions whose statement is missing.
 
     Returns the number of excursions reminded about; see `finance.reminders`.
     """

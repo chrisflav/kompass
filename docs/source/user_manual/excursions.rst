@@ -60,11 +60,13 @@ Abrechnung
 
 Im Nachhinein trägst du deine Ausgaben ein, lädst Belege hoch und reichst deine Abrechnung per Knopfdruck ein.
 
-Hast du zwei Wochen nach dem Ende der Ausfahrt noch keine Abrechnung angelegt oder sie noch nicht
+Hast du einige Zeit nach dem Ende der Ausfahrt noch keine Abrechnung angelegt oder sie noch nicht
 eingereicht, erinnert dich der Kompass per E-Mail daran. Die E-Mail enthält einen Link, unter dem du
 die Abrechnung anlegen bzw. weiter bearbeiten und einreichen kannst. Solange die Abrechnung fehlt,
-kommt alle zwei Wochen eine weitere Erinnerung, höchstens drei. Abgelehnte Ausfahrten sind davon
-ausgenommen. Wie viele Tage und wie viele Erinnerungen, legt deine Sektion fest.
+kommen in gleichen Abständen weitere Erinnerungen, aber nur eine begrenzte Zahl. Nach wie vielen Tagen
+und wie oft du erinnert wirst, legt deine Sektion fest (siehe :ref:`statement-reminders` im
+Entwicklerhandbuch). Abgelehnte Ausfahrten sind davon ausgenommen. Liegt das eingetragene Ende vor
+dem Beginn, zählt der Beginn als Ende.
 
 .. _anlegen: https://jdav-hd.de/kompassmembers/freizeit/add/
 .. _Teilnehmer\*innen: https://jdav-hd.de/kompassmembers/member/

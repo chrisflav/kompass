@@ -877,6 +877,8 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
    [oauth]
    refresh_token_expire_days = 14
 
+.. _statement-reminders:
+
 Statement reminders
 ===================
 
@@ -888,6 +890,15 @@ statement for the excursion, or to the draft. Rejected excursions and excursions
 are left out, and only excursions that ended within ``statement_reminder_days`` ×
 ``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
 every old excursion. ``statement_reminder_days = 0`` turns them off.
+
+An excursion's end is the later of its begin and its end: the end is optional and defaults to the
+moment the excursion was created, so an excursion planned ahead may store an end before its begin.
+
+The reminders are counted from the last one sent, not from the end, and they stop once the
+window is over. An excursion that is first reminded about late in its window, e.g. because the
+reminders were just turned on, its statement was taken back into preparation, or the end was
+moved, therefore gets fewer than ``statement_reminder_count`` reminders. A reminder for an
+excursion none of whose leaders has an e-mail address is not recorded.
 
 .. code-block:: toml
 
