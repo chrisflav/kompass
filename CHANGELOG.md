@@ -79,6 +79,31 @@ work. Numbers in parentheses are pull requests on
   fields, without the admin's descriptions of objects. The imported history is never pruned:
   `[audit] retention_days` applies to the trail's own entries only.
 
+### Public pages
+
+- **The public pages of the new frontend do everything the old Django pages did.** The address
+  form behind the `List-Unsubscribe` link: without a key, "Newsletter abbestellen" (`/abmelden`)
+  asks for the address and mails an unsubscribe link (`POST /api/mailer/public/unsubscribe/request`,
+  the same answer for every address, at most one mail an hour per member). The imprint, the FAQ
+  while it has no entries and the group listing show the texts a deployment wrote in
+  `templates/startpage/impressum_content.html`, `faq_content.html` and `group_introduction.html`
+  (`GET /api/startpage/public/content`), and with `[startpage] redirect_url` the public site
+  sends visitors there, as the old one did, except for the imprint (`redirect_url` in
+  `/api/startpage/public/site`). The registration and waiting-list forms ask for the old forms'
+  declarations again (DAV membership, consent to storing the data), and accepting an invitation
+  names the group's times and contact.
+- **The public forms check their fields as the old pages did.** Registration, echo, waiting list
+  and the Ludwigsburg event form refuse what the Django forms refused: a malformed e-mail
+  address, an unknown gender or event choice, a negative distance, fewer than one participant,
+  and text longer than its column (which MySQL used to cut off or answer with an error). The
+  echo requires the DAV membership number again. Each error is reported on its field, emergency
+  contacts as `emergency_contacts.<n>.<field>`.
+- **The login-key page shows only the first name until the registration password is given.**
+  `GET /api/logindata/register` returns the member's first name and whether it is a reset, and
+  the new `POST /api/logindata/register/verify` checks the registration password and returns the
+  suggested username, as the two steps of the old page did. "Passwort setzen" asks for the
+  registration password first.
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and
@@ -582,29 +607,6 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
   list's `registration_key` and `registration_expire` columns (#481). The backend reads TOML with
   the standard library's `tomllib` and shares its choice options and test helpers (#478).
 - The unused `auditlog3` dependency is removed (#457).
-
-- **The public pages of the new frontend do everything the old Django pages did.** The address
-  form behind the `List-Unsubscribe` link: without a key, "Newsletter abbestellen" (`/abmelden`)
-  asks for the address and mails an unsubscribe link (`POST /api/mailer/public/unsubscribe/request`,
-  the same answer for every address, at most one mail an hour per member). The imprint, the FAQ
-  while it has no entries and the group listing show the texts a deployment wrote in
-  `templates/startpage/impressum_content.html`, `faq_content.html` and `group_introduction.html`
-  (`GET /api/startpage/public/content`), and with `[startpage] redirect_url` the public site
-  sends visitors there, as the old one did, except for the imprint (`redirect_url` in
-  `/api/startpage/public/site`). The registration and waiting-list forms ask for the old forms'
-  declarations again (DAV membership, consent to storing the data), and accepting an invitation
-  names the group's times and contact.
-- **The public forms check their fields as the old pages did.** Registration, echo, waiting list
-  and the Ludwigsburg event form refuse what the Django forms refused: a malformed e-mail
-  address, an unknown gender or event choice, a negative distance, fewer than one participant,
-  and text longer than its column (which MySQL used to cut off or answer with an error). The
-  echo requires the DAV membership number again. Each error is reported on its field, emergency
-  contacts as `emergency_contacts.<n>.<field>`.
-- **The login-key page shows only the first name until the registration password is given.**
-  `GET /api/logindata/register` returns the member's first name and whether it is a reset, and
-  the new `POST /api/logindata/register/verify` checks the registration password and returns the
-  suggested username, as the two steps of the old page did. "Passwort setzen" asks for the
-  registration password first.
 
 ### Fixes
 
