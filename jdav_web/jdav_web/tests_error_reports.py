@@ -1,10 +1,11 @@
 import logging
+import uuid
 from unittest import mock
 
 from asgiref.sync import async_to_sync
 from celery import shared_task
 from django.core import mail
-from django.core.cache import cache
+from django.core.cache.backends.locmem import LocMemCache
 from django.test import override_settings
 from django.test import SimpleTestCase
 from mailer.lmtp import RouterHandler
@@ -22,6 +23,16 @@ def failing_task(member_id, note=""):
     raise ValueError("member {} is broken".format(member_id))
 
 
+def _isolate_cache(testcase):
+    """A cache of the test's own: memcached is shared by the parallel test processes,
+    which report the same errors."""
+    testcase.cache = LocMemCache(str(uuid.uuid4()), {})
+    patcher = mock.patch("jdav_web.error_reports.cache", testcase.cache)
+    patcher.start()
+    testcase.addCleanup(patcher.stop)
+    error_reports._reported.clear()
+
+
 def _failure(message="boom"):
     try:
         raise RuntimeError(message)
@@ -36,8 +47,7 @@ class ReportTestCase(SimpleTestCase):
     logger = TASK_LOGGER
 
     def setUp(self):
-        cache.clear()
-        error_reports._reported.clear()
+        _isolate_cache(self)
         self.handler = AdminErrorEmailHandler(email_backend=LOCMEM)
         log = logging.getLogger(self.logger)
         log.addHandler(self.handler)
@@ -73,7 +83,7 @@ class TaskFailureTestCase(ReportTestCase):
     def test_failure_is_reported_again_after_the_interval(self):
         with mock.patch("jdav_web.error_reports.time.monotonic", return_value=0):
             failing_task.apply(args=(1,))
-        cache.clear()
+        self.cache.clear()
         with mock.patch("jdav_web.error_reports.time.monotonic", return_value=3600):
             failing_task.apply(args=(1,))
         self.assertEqual(len(mail.outbox), 2)
@@ -123,8 +133,7 @@ class NoLoopTestCase(ReportTestCase):
 
 class DeduplicationTestCase(SimpleTestCase):
     def setUp(self):
-        cache.clear()
-        error_reports._reported.clear()
+        _isolate_cache(self)
 
     def test_cache_shares_reports_between_processes(self):
         self.assertTrue(error_reports.first_in_interval("sig", 3600))
@@ -132,7 +141,7 @@ class DeduplicationTestCase(SimpleTestCase):
         self.assertFalse(error_reports.first_in_interval("sig", 3600))
 
     def test_without_cache_each_process_still_reports_once(self):
-        with mock.patch("jdav_web.error_reports.cache.add", side_effect=ConnectionRefusedError):
+        with mock.patch.object(self.cache, "add", side_effect=ConnectionRefusedError):
             self.assertTrue(error_reports.first_in_interval("sig", 3600))
             self.assertFalse(error_reports.first_in_interval("sig", 3600))
 
