@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-import { client, unwrap } from "../../../api/http";
+import { ApiError, client, unwrap } from "../../../api/http";
 import { useApiMutation, useApiQuery } from "../../../api/hooks";
 import { Button, Field, QueryBoundary } from "../../../components/ui";
 import type { components } from "../../../api/schema";
@@ -119,6 +119,8 @@ function EchoEditForm({
     { onSuccess: (data: EchoSuccessOut) => setDone(data) },
   );
 
+  const fieldErrors = mutation.error instanceof ApiError ? mutation.error.fieldErrors : {};
+
   if (done) {
     return (
       <>
@@ -172,11 +174,15 @@ function EchoEditForm({
           onChange={(e) => setMember({ ...member, phone_number: e.target.value })}
         />
       </Field>
-      <Field label="DAV-Ausweisnummer">
+      <Field label="DAV-Ausweisnummer" hint="Du findest sie auf deinem DAV-Mitgliedsausweis.">
         <input
+          required
           value={member.dav_badge_no}
           onChange={(e) => setMember({ ...member, dav_badge_no: e.target.value })}
         />
+        {fieldErrors.dav_badge_no && (
+          <div className="field-error">{fieldErrors.dav_badge_no.join(" ")}</div>
+        )}
       </Field>
       <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: "0.5rem" }}>
         <input

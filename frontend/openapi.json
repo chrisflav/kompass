@@ -28506,7 +28506,7 @@
             "type": "string"
           },
           "dav_badge_no": {
-            "default": "",
+            "minLength": 1,
             "title": "Dav Badge No",
             "type": "string"
           },
@@ -28531,6 +28531,7 @@
           "prename",
           "lastname",
           "gender",
+          "dav_badge_no",
           "password",
           "emergency_contacts"
         ],

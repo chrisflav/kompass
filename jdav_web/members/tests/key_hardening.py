@@ -217,6 +217,7 @@ class EchoLockTestCase(TestCase):
                 "prename": "Echo",
                 "lastname": "Lock",
                 "gender": DIVERSE,
+                "dav_badge_no": "123",
                 "street": "Mainstreet 1",
                 "plz": "71634",
                 "town": "Ludwigsburg",

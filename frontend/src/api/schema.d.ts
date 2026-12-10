@@ -11461,10 +11461,7 @@ export interface components {
              * @default
              */
             phone_number: string;
-            /**
-             * Dav Badge No
-             * @default
-             */
+            /** Dav Badge No */
             dav_badge_no: string;
             /**
              * Photos May Be Taken

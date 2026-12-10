@@ -507,6 +507,9 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
 
 ### Fixes
 
+- **Refreshing one's data requires the DAV membership number again** (#500). Since echo mails link
+  to the frontend, its form could be saved without the number, which the old form refused (#291).
+  The frontend now asks for it, and the API refuses a missing or blank one.
 - **Photos taken with a phone are accepted again** (#480). iPhones and many Android phones save
   photos as MPO, a JPEG with further images appended, and every upload form refused them with
   "Filetype not supported." They are now stored and served as JPEG. Receipts stored as WebP
