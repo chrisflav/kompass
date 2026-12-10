@@ -1858,10 +1858,23 @@ PQ4, four-eyes on one's own statement
      - Risk
      - Depends on / notes
    * - 0
-     - ``manage.py access_report``: read-only dump of today's grants (groups,
-       per-user, ACL rows, leaders, unused or lossy codenames) as text/JSON.
+     - ``manage.py access_report`` (``logindata/access_report.py``): read-only
+       dump of today's grants as text, or JSON with ``--json``. Permission
+       groups with their accounts and codenames; per-user permissions and
+       every ``auth``/``logindata`` copy that disagrees (1.2); the ACL rows
+       per field with examples and whether ``*_members`` is used (D4); group
+       and excursion leaders and the finance ``RoleAssignment`` rows with
+       dates; per merged capability, the holders that hold only part of its
+       codenames (D6, D7, 3.1 step 6); granted codenames unknown to the
+       mapping (the import refuses them) or dropped (2.4); superusers and
+       ``is_staff`` accounts with and without a mapped codename. Accounts by
+       id only, ``--names`` adds usernames. In the docker deployment:
+       ``docker compose exec -T master python jdav_web/manage.py
+       access_report [--json] > report`` (deployment docs, "Reporting who
+       holds which permission").
      - none
-     - Independent of E1. Run on Heidelberg/Ludwigsburg, then answer D4, D7.
+     - Independent of E1. Run on Heidelberg/Ludwigsburg, then answer D4, D6,
+       D7.
    * - 1
      - ``access`` app: models (``Role`` with ``key``, ``Grant``,
        ``RoleAssignment`` whose subject is an account, a **member** or a
