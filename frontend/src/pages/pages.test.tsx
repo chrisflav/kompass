@@ -11,6 +11,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  useSite,
 } from "../test/server";
 import {
   captureNavigations,
@@ -36,6 +37,12 @@ describe("Login", () => {
     // Credentials belong on the provider's page, never on this one.
     expect(screen.queryByLabelText("Passwort")).not.toBeInTheDocument();
     expect(document.title).toBe("Anmelden · Kompass");
+  });
+
+  it("marks a test instance before anyone signs in", async () => {
+    useSite({ instance_label: "TEST", instance_color: "#1565c0" });
+    renderWithApp(<Login />, { authenticated: false });
+    expect(await screen.findByText("TEST · Kompass 2.0.1")).toBeInTheDocument();
   });
 
   it("sends the user straight on when a token already exists", () => {

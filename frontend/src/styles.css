@@ -217,6 +217,23 @@ a.btn {
 
 /* --- top bar ------------------------------------------------------------- */
 
+/* `[django] instance_label`: a test or development instance says so above
+   everything else, in its own colour (an inline style). */
+.instance-banner {
+  padding: 0.2rem 1rem;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+.login > .instance-banner {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+}
+
 .topbar {
   position: sticky;
   top: 0;

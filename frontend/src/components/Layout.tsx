@@ -50,6 +50,7 @@ function NoAccess({ message }: { message: string }) {
 export function AppLayout() {
   return (
     <div className="site">
+      <InstanceBanner />
       <SiteHeader variant="app" />
       <main className="site-main">
         <Outlet />
@@ -64,6 +65,7 @@ export function PublicLayout() {
   const redirect = useStartpageRedirect();
   return (
     <div className="site">
+      <InstanceBanner />
       <SiteHeader variant="public" />
       <main className="site-main">
         {redirect ? (
@@ -75,6 +77,22 @@ export function PublicLayout() {
         )}
       </main>
       <SiteFooter />
+    </div>
+  );
+}
+
+/**
+ * A test or development instance (`[django] instance_label`) says so in a
+ * strip of its colour above everything else, so nobody edits it believing it
+ * is production — or production believing it is a test. Production sets no
+ * label and shows nothing.
+ */
+export function InstanceBanner() {
+  const site = useSite();
+  if (!site.instance_label) return null;
+  return (
+    <div className="instance-banner" style={{ background: site.instance_color }}>
+      {site.instance_label} · {formatKompassVersion(site)}
     </div>
   );
 }

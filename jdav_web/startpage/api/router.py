@@ -402,7 +402,8 @@ def public_site(request):
     the imprint its postal details; none of that is section-independent, so it
     is served from the deployment's configuration rather than built into the
     frontend. The same goes for which Kompass it runs: the release version and
-    the commit the image was built from (empty outside a built image).
+    the commit the image was built from (empty outside a built image), and
+    whether it is a test or development instance rather than production.
     """
     return {
         "name": settings.SEKTION,
@@ -417,6 +418,8 @@ def public_site(request):
         "longitude": settings.SEKTION_LONGITUDE,
         "version": settings.KOMPASS_VERSION,
         "build_sha": settings.KOMPASS_BUILD_SHA,
+        "instance_label": settings.INSTANCE_LABEL,
+        "instance_color": settings.INSTANCE_COLOR,
         "redirect_url": settings.STARTPAGE_REDIRECT_URL,
     }
 

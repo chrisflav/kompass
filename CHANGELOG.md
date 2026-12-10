@@ -25,6 +25,11 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Test and development instances are marked** (#149). With `[django] instance_label` set
+  (for example `'TEST'`), every page of the frontend, including the sign-in page, and of the old
+  administration carries a banner with the label and the running version in
+  `[django] instance_color` (default `#b3261e`). Production leaves the label empty and shows no
+  banner. The development and test configurations set `DEV` and `TEST`.
 - **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
   linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
   name and years, linking to the group's page. It lists the groups shown on the website that show
