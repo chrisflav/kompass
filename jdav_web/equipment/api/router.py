@@ -70,12 +70,10 @@ MAX_PHOTO_SIZE = 10 * 1024 * 1024
 MAX_MANUAL_SIZE = 20 * 1024 * 1024
 
 
-def _validate_photo(photo):
-    accept_upload(photo, ALLOWED_PHOTO_TYPES, max_mb=MAX_PHOTO_SIZE / (1024 * 1024))
-
-
-def _validate_manual(manual):
-    accept_upload(manual, [PDF], max_mb=MAX_MANUAL_SIZE / (1024 * 1024))
+def _validate_upload(upload, content_types, max_size):
+    accept_upload(upload, content_types)
+    if upload.size > max_size:
+        raise ValidationError(_("File too large."))
 
 
 def _can(request, perm):
@@ -386,7 +384,7 @@ def delete_type(request, type_id: int):
 def update_type_photo(request, type_id: int, photo: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     product_type = get_object_or_404(ProductType, pk=type_id)
-    _validate_photo(photo)
+    _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     product_type.photo = photo
     product_type.save()
     return retrieve_type(request, type_id)
@@ -396,7 +394,7 @@ def update_type_photo(request, type_id: int, photo: UploadedFile = File(...)):
 def update_type_manual(request, type_id: int, manual: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     product_type = get_object_or_404(ProductType, pk=type_id)
-    _validate_manual(manual)
+    _validate_upload(manual, [PDF], MAX_MANUAL_SIZE)
     product_type.manual = manual
     product_type.save()
     return retrieve_type(request, type_id)
@@ -585,7 +583,7 @@ def delete_part(request, part_id: int):
 def update_part_photo(request, part_id: int, photo: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     part = get_object_or_404(Part, pk=part_id)
-    _validate_photo(photo)
+    _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     part.photo = photo
     part.save()
     return serialize.part_detail(part, True)
@@ -606,7 +604,7 @@ def create_inspection(
     if part.status == Part.RETIRED:
         raise ValidationError(_("This piece is retired."))
     if photo is not None:
-        _validate_photo(photo)
+        _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     inspection = services.inspect(part, result, member, date, comment, photo)
     return serialize.inspection(inspection)
 
