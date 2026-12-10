@@ -57,44 +57,8 @@ from ninja import Form
 from ninja import Router
 from ninja import UploadedFile
 
+from . import schemas
 from . import serialize
-from .schemas import DecisionIn
-from .schemas import DeficitIn
-from .schemas import DeficitOut
-from .schemas import DeficitUpdate
-from .schemas import DeskOut
-from .schemas import InspectionOut
-from .schemas import LoanIn
-from .schemas import LoanOut
-from .schemas import LocationIn
-from .schemas import LocationOut
-from .schemas import MineOut
-from .schemas import PartBrief
-from .schemas import PartIn
-from .schemas import PartOut
-from .schemas import PartUpdate
-from .schemas import ProductTypeCard
-from .schemas import ProductTypeIn
-from .schemas import ProductTypeOut
-from .schemas import ProductTypeUpdate
-from .schemas import PsaRow
-from .schemas import Ref
-from .schemas import ReservationCheckOut
-from .schemas import ReservationIn
-from .schemas import ReservationOut
-from .schemas import ReturnIn
-from .schemas import ReturnOut
-from .schemas import SetEntryIn
-from .schemas import SetEntryOut
-from .schemas import SetEntryUpdate
-from .schemas import SizeIn
-from .schemas import SizeOut
-from .schemas import SizeUpdate
-from .schemas import TagBrief
-from .schemas import TagIn
-from .schemas import TagOut
-from .schemas import TransferIn
-from .schemas import WarningsOut
 
 router = Router()
 
@@ -107,15 +71,11 @@ MAX_MANUAL_SIZE = 20 * 1024 * 1024
 
 
 def _validate_photo(photo):
-    accept_upload(photo, ALLOWED_PHOTO_TYPES)
-    if photo.size > MAX_PHOTO_SIZE:
-        raise ValidationError(_("File too large."))
+    accept_upload(photo, ALLOWED_PHOTO_TYPES, max_mb=MAX_PHOTO_SIZE / (1024 * 1024))
 
 
 def _validate_manual(manual):
-    accept_upload(manual, [PDF])
-    if manual.size > MAX_MANUAL_SIZE:
-        raise ValidationError(_("File too large."))
+    accept_upload(manual, [PDF], max_mb=MAX_MANUAL_SIZE / (1024 * 1024))
 
 
 def _can(request, perm):
@@ -162,6 +122,16 @@ def _optional(model, pk):
     return get_object_or_404(model, pk=pk) if pk is not None else None
 
 
+def _resolve_fks(data, fields):
+    """Replace the FK ids of ``fields`` (key -> model) present in ``data`` with the objects."""
+    resolved = {}
+    for key, model in fields.items():
+        if key in data:
+            resolved[key] = _optional(model, data.pop(key))
+    resolved.update(data)
+    return resolved
+
+
 def _period(start, end):
     today = timezone.localdate()
     start = start or today
@@ -171,13 +141,13 @@ def _period(start, end):
 # --- tags ----------------------------------------------------------------
 
 
-@router.get("/categories", response=list[TagBrief])
+@router.get("/categories", response=list[schemas.TagBrief])
 def list_categories(request):
     get_member(request)
     return [{"id": c.pk, "name": c.name} for c in Tag.objects.order_by("name")]
 
 
-@router.get("/categories/{category_id}", response=TagOut)
+@router.get("/categories/{category_id}", response=schemas.TagOut)
 def retrieve_category(request, category_id: int):
     get_member(request)
     category = get_object_or_404(Tag, pk=category_id)
@@ -188,15 +158,15 @@ def retrieve_category(request, category_id: int):
     }
 
 
-@router.post("/categories", response=TagOut)
-def create_category(request, payload: TagIn):
+@router.post("/categories", response=schemas.TagOut)
+def create_category(request, payload: schemas.TagIn):
     authorize(request, INVENTORY)
     category = Tag.objects.create(name=payload.name)
     return {"id": category.pk, "name": category.name, "product_types": []}
 
 
-@router.put("/categories/{category_id}", response=TagOut)
-def update_category(request, category_id: int, payload: TagIn):
+@router.put("/categories/{category_id}", response=schemas.TagOut)
+def update_category(request, category_id: int, payload: schemas.TagIn):
     authorize(request, INVENTORY)
     category = get_object_or_404(Tag, pk=category_id)
     category.name = payload.name
@@ -223,13 +193,13 @@ def _location(location):
     }
 
 
-@router.get("/locations", response=list[LocationOut])
+@router.get("/locations", response=list[schemas.LocationOut])
 def list_locations(request):
     get_member(request)
     return [_location(location) for location in Location.objects.all()]
 
 
-@router.get("/recipients", response=list[Ref])
+@router.get("/recipients", response=list[schemas.Ref])
 def list_recipients(request):
     """Everyone material can be handed over to: the names of all confirmed members.
 
@@ -241,14 +211,14 @@ def list_recipients(request):
     return [serialize.ref(m) for m in members]
 
 
-@router.post("/locations", response=LocationOut)
-def create_location(request, payload: LocationIn):
+@router.post("/locations", response=schemas.LocationOut)
+def create_location(request, payload: schemas.LocationIn):
     authorize(request, INVENTORY)
     return _location(Location.objects.create(**payload.dict()))
 
 
-@router.put("/locations/{location_id}", response=LocationOut)
-def update_location(request, location_id: int, payload: LocationIn):
+@router.put("/locations/{location_id}", response=schemas.LocationOut)
+def update_location(request, location_id: int, payload: schemas.LocationIn):
     authorize(request, INVENTORY)
     location = get_object_or_404(Location, pk=location_id)
     set_scalar_fields(location, payload.dict(), ["name", "address", "opening_hours"])
@@ -266,7 +236,7 @@ def delete_location(request, location_id: int):
 # --- catalogue -----------------------------------------------------------
 
 
-@router.get("/types", response=list[ProductTypeCard])
+@router.get("/types", response=list[schemas.ProductTypeCard])
 def list_types(
     request,
     q: str = "",
@@ -315,7 +285,7 @@ def list_types(
     return [serialize.type_card(t, counts, own) for t in types]
 
 
-@router.get("/groups", response=list[Ref])
+@router.get("/groups", response=list[schemas.Ref])
 def list_groups(request):
     """The groups that own material, for the catalogue's group filter.
 
@@ -331,7 +301,7 @@ def list_groups(request):
     return [serialize.ref(g) for g in groups.distinct().order_by("name")]
 
 
-@router.get("/types/{type_id}", response=ProductTypeOut)
+@router.get("/types/{type_id}", response=schemas.ProductTypeOut)
 def retrieve_type(request, type_id: int, start: date | None = None, end: date | None = None):
     member = get_member(request)
     product_type = get_object_or_404(
@@ -351,15 +321,15 @@ def _save_type(product_type, data):
     return product_type
 
 
-@router.post("/types", response=ProductTypeOut)
-def create_type(request, payload: ProductTypeIn):
+@router.post("/types", response=schemas.ProductTypeOut)
+def create_type(request, payload: schemas.ProductTypeIn):
     authorize(request, INVENTORY)
     product_type = _save_type(ProductType(), payload.dict())
     return retrieve_type(request, product_type.pk)
 
 
-@router.patch("/types/{type_id}", response=ProductTypeOut)
-def update_type(request, type_id: int, payload: ProductTypeUpdate):
+@router.patch("/types/{type_id}", response=schemas.ProductTypeOut)
+def update_type(request, type_id: int, payload: schemas.ProductTypeUpdate):
     authorize(request, INVENTORY)
     product_type = get_object_or_404(ProductType, pk=type_id)
     _save_type(product_type, payload.dict(exclude_unset=True))
@@ -412,7 +382,7 @@ def delete_type(request, type_id: int):
     return {"success": True}
 
 
-@router.post("/types/{type_id}/photo", response=ProductTypeOut)
+@router.post("/types/{type_id}/photo", response=schemas.ProductTypeOut)
 def update_type_photo(request, type_id: int, photo: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     product_type = get_object_or_404(ProductType, pk=type_id)
@@ -422,7 +392,7 @@ def update_type_photo(request, type_id: int, photo: UploadedFile = File(...)):
     return retrieve_type(request, type_id)
 
 
-@router.post("/types/{type_id}/manual", response=ProductTypeOut)
+@router.post("/types/{type_id}/manual", response=schemas.ProductTypeOut)
 def update_type_manual(request, type_id: int, manual: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     product_type = get_object_or_404(ProductType, pk=type_id)
@@ -435,7 +405,7 @@ def update_type_manual(request, type_id: int, manual: UploadedFile = File(...)):
 # --- pieces --------------------------------------------------------------
 
 
-@router.get("/parts", response=list[PartBrief])
+@router.get("/parts", response=list[schemas.PartBrief])
 def list_parts(
     request,
     q: str = "",
@@ -473,7 +443,7 @@ def list_parts(
     return [serialize.part_brief(p, lent_until=lent.get(p.pk)) for p in parts]
 
 
-@router.get("/parts/match", response=list[PartBrief])
+@router.get("/parts/match", response=list[schemas.PartBrief])
 def match_parts(request, code: str):
     """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it."""
     get_member(request)
@@ -481,7 +451,7 @@ def match_parts(request, code: str):
     return [serialize.part_brief(p) for p in parts.filter(psa_id__iexact=code.strip())]
 
 
-@router.get("/parts/lookup", response=PartOut)
+@router.get("/parts/lookup", response=schemas.PartOut)
 def lookup_part(request, code: str):
     """Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly."""
     get_member(request)
@@ -497,8 +467,8 @@ def lookup_part(request, code: str):
     return serialize.part_detail(part.top_level, _manager(request))
 
 
-@router.post("/parts/transfer", response=WarningsOut)
-def transfer_parts(request, payload: TransferIn):
+@router.post("/parts/transfer", response=schemas.WarningsOut)
+def transfer_parts(request, payload: schemas.TransferIn):
     """Hand pieces over (issue #449): to a person until a day or for good, or to a place.
 
     Members hand over what they hold and what their groups own; the material
@@ -545,25 +515,18 @@ def transfer_parts(request, payload: TransferIn):
     return {"warnings": warnings}
 
 
-@router.get("/parts/{part_id}", response=PartOut)
+@router.get("/parts/{part_id}", response=schemas.PartOut)
 def retrieve_part(request, part_id: int):
     get_member(request)
     part = get_object_or_404(Part, pk=part_id)
     return serialize.part_detail(part, _manager(request))
 
 
-def _part_fields(data):
-    """Resolve the foreign keys of a part payload."""
-    resolved = {}
-    for key, model in (("group", Group), ("home_location", Location)):
-        if key in data:
-            resolved[key] = _optional(model, data.pop(key))
-    resolved.update(data)
-    return resolved
+PART_FKS = {"group": Group, "home_location": Location}
 
 
-@router.post("/parts", response=list[PartBrief])
-def create_parts(request, payload: PartIn):
+@router.post("/parts", response=list[schemas.PartBrief])
+def create_parts(request, payload: schemas.PartIn):
     """Add pieces to the stock: one, or ``count`` identical ones without IDs."""
     authorize(request, INVENTORY)
     member = get_member(request)
@@ -576,7 +539,7 @@ def create_parts(request, payload: PartIn):
     if count > 1 and (data["psa_id"] or data["serial_number"]):
         raise ValidationError(_("Pieces with an ID are added one at a time."))
     data["psa_id"] = data["psa_id"] or None
-    fields = _part_fields(data)
+    fields = _resolve_fks(data, PART_FKS)
     created = []
     with transaction.atomic():
         # Locked, so the type cannot become a set while its pieces are added.
@@ -593,8 +556,8 @@ def create_parts(request, payload: PartIn):
     return [serialize.part_brief(p, lent_until=None) for p in created]
 
 
-@router.patch("/parts/{part_id}", response=PartOut)
-def update_part(request, part_id: int, payload: PartUpdate):
+@router.patch("/parts/{part_id}", response=schemas.PartOut)
+def update_part(request, part_id: int, payload: schemas.PartUpdate):
     authorize(request, INVENTORY)
     member = get_member(request)
     part = get_object_or_404(Part, pk=part_id)
@@ -604,7 +567,7 @@ def update_part(request, part_id: int, payload: PartUpdate):
             services.assemble(part, _optional(Part, data.pop("parent")), member)
         if "psa_id" in data:
             data["psa_id"] = data["psa_id"] or None
-        for key, value in _part_fields(data).items():
+        for key, value in _resolve_fks(data, PART_FKS).items():
             setattr(part, key, value)
         part.full_clean(exclude=["photo"])
         part.save()
@@ -618,7 +581,7 @@ def delete_part(request, part_id: int):
     return {"success": True}
 
 
-@router.post("/parts/{part_id}/photo", response=PartOut)
+@router.post("/parts/{part_id}/photo", response=schemas.PartOut)
 def update_part_photo(request, part_id: int, photo: UploadedFile = File(...)):
     authorize(request, INVENTORY)
     part = get_object_or_404(Part, pk=part_id)
@@ -628,7 +591,7 @@ def update_part_photo(request, part_id: int, photo: UploadedFile = File(...)):
     return serialize.part_detail(part, True)
 
 
-@router.post("/parts/{part_id}/inspections", response=InspectionOut)
+@router.post("/parts/{part_id}/inspections", response=schemas.InspectionOut)
 def create_inspection(
     request,
     part_id: int,
@@ -648,7 +611,7 @@ def create_inspection(
     return serialize.inspection(inspection)
 
 
-@router.get("/psa", response=list[PsaRow])
+@router.get("/psa", response=list[schemas.PsaRow])
 def psa_register(request, retired: bool = False):
     """Every piece of personal protective equipment, the next inspection due first."""
     authorize(request, INVENTORY)
@@ -674,7 +637,7 @@ def psa_register(request, retired: bool = False):
 # --- sizes ---------------------------------------------------------------
 
 
-@router.get("/sizes", response=list[SizeOut])
+@router.get("/sizes", response=list[schemas.SizeOut])
 def list_sizes(request):
     """Every size, for the desk to pick from."""
     get_member(request)
@@ -683,19 +646,13 @@ def list_sizes(request):
     ]
 
 
-def _size_fields(data):
-    resolved = {}
-    for key, model in (("group", Group), ("location", Location)):
-        if key in data:
-            resolved[key] = _optional(model, data.pop(key))
-    resolved.update(data)
-    return resolved
+SIZE_FKS = {"group": Group, "location": Location}
 
 
-@router.post("/types/{type_id}/sizes", response=SizeOut)
-def create_size(request, type_id: int, payload: SizeIn):
+@router.post("/types/{type_id}/sizes", response=schemas.SizeOut)
+def create_size(request, type_id: int, payload: schemas.SizeIn):
     authorize(request, INVENTORY)
-    fields = _size_fields(payload.dict())
+    fields = _resolve_fks(payload.dict(), SIZE_FKS)
     with transaction.atomic():
         size = Size(product_type=_locked_types(type_id)[type_id], **fields)
         size.full_clean()
@@ -703,12 +660,12 @@ def create_size(request, type_id: int, payload: SizeIn):
     return serialize.size(size)
 
 
-@router.patch("/sizes/{size_id}", response=SizeOut)
-def update_size(request, size_id: int, payload: SizeUpdate):
+@router.patch("/sizes/{size_id}", response=schemas.SizeOut)
+def update_size(request, size_id: int, payload: schemas.SizeUpdate):
     authorize(request, INVENTORY)
     size = get_object_or_404(Size, pk=size_id)
-    data = {k: v for k, v in payload.dict(exclude_unset=True).items()}
-    for key, value in _size_fields(data).items():
+    data = payload.dict(exclude_unset=True)
+    for key, value in _resolve_fks(data, SIZE_FKS).items():
         setattr(size, key, value)
     size.full_clean()
     size.save()
@@ -736,8 +693,8 @@ def _set_entry(entry):
     return serialize.set_entry(entry, counts[entry.product_type_id]["available"])
 
 
-@router.post("/types/{type_id}/set-entries", response=SetEntryOut)
-def create_set_entry(request, type_id: int, payload: SetEntryIn):
+@router.post("/types/{type_id}/set-entries", response=schemas.SetEntryOut)
+def create_set_entry(request, type_id: int, payload: schemas.SetEntryIn):
     """Make a type a set, or add another member type to it."""
     authorize(request, INVENTORY)
     data = payload.dict()
@@ -751,8 +708,8 @@ def create_set_entry(request, type_id: int, payload: SetEntryIn):
     return _set_entry(entry)
 
 
-@router.patch("/set-entries/{entry_id}", response=SetEntryOut)
-def update_set_entry(request, entry_id: int, payload: SetEntryUpdate):
+@router.patch("/set-entries/{entry_id}", response=schemas.SetEntryOut)
+def update_set_entry(request, entry_id: int, payload: schemas.SetEntryUpdate):
     authorize(request, INVENTORY)
     entry = get_object_or_404(SetEntry, pk=entry_id)
     set_scalar_fields(entry, payload.dict(exclude_unset=True), ["per_set", "position"])
@@ -791,8 +748,8 @@ def _lines(payload_lines):
     return lines
 
 
-@router.post("/reservations/check", response=ReservationCheckOut)
-def check_reservation(request, payload: ReservationIn):
+@router.post("/reservations/check", response=schemas.ReservationCheckOut)
+def check_reservation(request, payload: schemas.ReservationIn):
     """What a reservation would take, and what stands in its way, without making it."""
     member = get_member(request)
     borrower = _borrower(request, member, payload.borrower)
@@ -804,16 +761,13 @@ def check_reservation(request, payload: ReservationIn):
         "ok": not problems,
         "problems": problems,
         "parts": [serialize.part_brief(p, dues.get(p.pk)) for p in parts],
-        "sizes": [
-            {"size": serialize.size_ref(s), "quantity": q, "group": serialize.ref(s.group)}
-            for s, q in sizes
-        ],
+        "sizes": [serialize.size_count(s, q) for s, q in sizes],
         "approval_groups": [serialize.ref(g) for g in sorted(groups, key=lambda g: g.name)],
     }
 
 
-@router.post("/reservations", response=ReservationOut)
-def create_reservation(request, payload: ReservationIn):
+@router.post("/reservations", response=schemas.ReservationOut)
+def create_reservation(request, payload: schemas.ReservationIn):
     member = get_member(request)
     borrower = _borrower(request, member, payload.borrower)
     reservation = services.reserve(
@@ -822,7 +776,7 @@ def create_reservation(request, payload: ReservationIn):
     return serialize.reservation(reservation)
 
 
-@router.get("/reservations", response=list[ReservationOut])
+@router.get("/reservations", response=list[schemas.ReservationOut])
 def list_reservations(
     request,
     scope: str = "mine",
@@ -862,14 +816,14 @@ def _visible_reservation(request, member, reservation_id):
     return reservation, led
 
 
-@router.get("/reservations/{reservation_id}", response=ReservationOut)
+@router.get("/reservations/{reservation_id}", response=schemas.ReservationOut)
 def retrieve_reservation(request, reservation_id: int):
     member = get_member(request)
     reservation, led = _visible_reservation(request, member, reservation_id)
     return serialize.reservation(reservation, led)
 
 
-@router.post("/reservations/{reservation_id}/cancel", response=ReservationOut)
+@router.post("/reservations/{reservation_id}/cancel", response=schemas.ReservationOut)
 def cancel_reservation(request, reservation_id: int):
     member = get_member(request)
     reservation = get_object_or_404(Reservation, pk=reservation_id)
@@ -879,8 +833,8 @@ def cancel_reservation(request, reservation_id: int):
     return serialize.reservation(reservation)
 
 
-@router.post("/reservations/{reservation_id}/decide", response=ReservationOut)
-def decide_reservation(request, reservation_id: int, payload: DecisionIn):
+@router.post("/reservations/{reservation_id}/decide", response=schemas.ReservationOut)
+def decide_reservation(request, reservation_id: int, payload: schemas.DecisionIn):
     member = get_member(request)
     reservation = get_object_or_404(Reservation, pk=reservation_id)
     led = _led_group_ids(request, member)
@@ -894,8 +848,8 @@ def decide_reservation(request, reservation_id: int, payload: DecisionIn):
 # --- loans ---------------------------------------------------------------
 
 
-@router.post("/loans", response=LoanOut | None)
-def create_loan(request, payload: LoanIn):
+@router.post("/loans", response=schemas.LoanOut | None)
+def create_loan(request, payload: schemas.LoanIn):
     """Take pieces: for a reservation, or on the spot with a return date.
 
     ``permanent`` takes them for good, without a loan; the answer is then null.
@@ -921,7 +875,7 @@ def create_loan(request, payload: LoanIn):
     return serialize.loan(loan) if loan is not None else None
 
 
-@router.get("/loans", response=list[LoanOut])
+@router.get("/loans", response=list[schemas.LoanOut])
 def list_loans(request, scope: str = "mine", open: bool = True):
     member = get_member(request)
     loans = Loan.objects.select_related("borrower")
@@ -971,8 +925,8 @@ def loan_receipt(request, loan_id: int):
     )
 
 
-@router.post("/returns", response=ReturnOut)
-def return_parts(request, payload: ReturnIn):
+@router.post("/returns", response=schemas.ReturnOut)
+def return_parts(request, payload: schemas.ReturnIn):
     """Give back pieces one holds, to a location or each piece's home, and counts of lent sizes."""
     member = get_member(request)
     parts = _parts(payload.parts)
@@ -998,7 +952,7 @@ def return_parts(request, payload: ReturnIn):
 # --- overviews -----------------------------------------------------------
 
 
-@router.get("/mine", response=MineOut)
+@router.get("/mine", response=schemas.MineOut)
 def mine(request):
     """What I hold, what I reserved, and how many requests wait for my decision."""
     member = get_member(request)
@@ -1053,7 +1007,7 @@ def mine(request):
     }
 
 
-@router.get("/desk", response=DeskOut)
+@router.get("/desk", response=schemas.DeskOut)
 def desk(request):
     """The desk's day: pickups, returns due, overdue loans, open requests, pieces to inspect."""
     authorize(request, LENDING)
@@ -1087,8 +1041,8 @@ def desk(request):
 # --- deficits ------------------------------------------------------------
 
 
-@router.post("/deficits", response=DeficitOut)
-def report_deficit(request, payload: DeficitIn):
+@router.post("/deficits", response=schemas.DeficitOut)
+def report_deficit(request, payload: schemas.DeficitIn):
     """Put a wish on the Materialwarte's list."""
     member = get_member(request)
     data = payload.dict()
@@ -1101,7 +1055,7 @@ def report_deficit(request, payload: DeficitIn):
     return serialize.deficit(deficit)
 
 
-@router.get("/deficits", response=list[DeficitOut])
+@router.get("/deficits", response=list[schemas.DeficitOut])
 def list_deficits(request, status: str | None = Deficit.OPEN):
     authorize(request, INVENTORY)
     deficits = Deficit.objects.select_related("product_type", "reported_by")
@@ -1110,8 +1064,8 @@ def list_deficits(request, status: str | None = Deficit.OPEN):
     return [serialize.deficit(d) for d in deficits]
 
 
-@router.patch("/deficits/{deficit_id}", response=DeficitOut)
-def update_deficit(request, deficit_id: int, payload: DeficitUpdate):
+@router.patch("/deficits/{deficit_id}", response=schemas.DeficitOut)
+def update_deficit(request, deficit_id: int, payload: schemas.DeficitUpdate):
     authorize(request, INVENTORY)
     deficit = get_object_or_404(Deficit, pk=deficit_id)
     deficit.status = payload.status
