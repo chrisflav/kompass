@@ -279,4 +279,3 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
             entry.save()
         with self.assertRaises(ValueError):
             entry.delete()
-
