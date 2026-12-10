@@ -362,7 +362,8 @@ work. Numbers in parentheses are pull requests on
   not the names of fields they may not see on the object's page, nor addresses, paths or request
   ids. The Django admin's history is imported into the trail by a migration (proxy models under
   their concrete model, once), reduced to who, when, which object and the names of the changed
-  fields, without the admin's descriptions of objects.
+  fields, without the admin's descriptions of objects. The imported history is never pruned:
+  `[audit] retention_days` applies to the trail's own entries only.
 
 ### Fixes
 
