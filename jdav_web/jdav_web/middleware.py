@@ -1,5 +1,8 @@
+from urllib.parse import urlsplit
+
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
+from django.http.request import split_domain_port
 from django.utils import translation
 from startpage import public_cache
 
@@ -128,3 +131,31 @@ class ForwardedProtoForHostsMiddleware:
             if host in self.hosts:
                 request.META["wsgi.url_scheme"] = "https"
         return self.get_response(request)
+
+
+class NoIndexOutsideFrontendMiddleware:
+    """Ask search engines not to index Django's pages outside the frontend's host.
+
+    Until 3.0 the old administration keeps a hostname of its own beside the
+    frontend's main domain, and with it the old start page and public pages: a
+    duplicate of the frontend's public site. ``X-Robots-Tag: noindex`` keeps it
+    out of search results. Nothing changes where ``frontend_base_url`` is empty,
+    i.e. while the old site still serves the main domain.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.frontend_host = urlsplit(settings.FRONTEND_BASE_URL).hostname
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if self.frontend_host:
+            # `get_host()` raises for a host outside ALLOWED_HOSTS; that request
+            # was refused already, and the refusal is nothing to index either.
+            try:
+                host = split_domain_port(request.get_host())[0]
+            except DisallowedHost:
+                host = None
+            if host != self.frontend_host:
+                response["X-Robots-Tag"] = "noindex"
+        return response

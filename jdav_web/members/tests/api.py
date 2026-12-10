@@ -333,6 +333,27 @@ class MembersApiTestCase(ApiTestMixin, TestCase):
         app = Application.objects.get(client_id=CLIENT_ID)
         self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
 
+    @override_settings(FRONTEND_BASE_URL="https://jdav-town.de/")
+    def test_ensure_frontend_oauth_app_deployment_default_adds_the_main_domain(self):
+        # The entrypoint's run without FRONTEND_OAUTH_REDIRECT_URIS: a fresh
+        # install can sign in on its main domain, and the URIs an installation
+        # registered itself stay.
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback"])
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app.refresh_from_db()
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback", REDIRECT_URI])
+
+    @override_settings(FRONTEND_BASE_URL="", PROTOCOL="https", BASE_URL="jdav-town.de")
+    def test_ensure_frontend_oauth_app_deployment_default_without_frontend_base_url(self):
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback"])
+
     def test_ensure_frontend_oauth_app_replace_needs_a_uri(self):
         call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
         with self.assertRaisesMessage(CommandError, "--replace needs at least one"):

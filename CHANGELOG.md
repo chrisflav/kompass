@@ -9,6 +9,30 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **The frontend is now the default: it serves the main domain.** The compose files publish the
+  `spa` service on port `3000`, where the old Django site was, and the old site with its
+  administration (`nginx`) on `3001`, for a hostname of its own until 3.0 (e.g.
+  `admin.jdav-town.de`; the frontend owns `/kompass` on the main domain). Old bookmarks and mail
+  links of the administration and the self-service are forwarded by the frontend.
+  `[django] frontend_base_url` now defaults to the main domain (`<protocol>://<base_url>`), so mails
+  link to the frontend; an explicit `''` keeps the old links, and one set to a pilot hostname has
+  to change. An installation with a pilot on its own hostname (e.g. `neu.jdav-town.de`) best swaps
+  the hostnames: the pilot's becomes the administration's, and its TLS proxy stays as it is.
+  Otherwise point a new administration hostname at `3001` in the TLS proxy and add it to
+  `allowed_hosts` and `csrf_trusted_origins`. Either way, the main domain belongs in
+  `csrf_trusted_origins` and `trust_forwarded_proto_hosts`, `https://<main domain>/callback` in
+  `FRONTEND_OAUTH_REDIRECT_URIS` in `.env`, and with OIDC the identity provider has to allow
+  `https://<administration hostname>/de/oidc/callback/`. Leave `[django] host` and
+  `[two_factor] webauthn_rp_id` unchanged, and registered security keys and passkeys keep
+  working. Step by step, with a note for Kubernetes ingresses: "Making the SPA the default" in the
+  deployment docs.
+- **Without `FRONTEND_OAUTH_REDIRECT_URIS`, the master registers the main domain's redirect URI**
+  (`<frontend_base_url>/callback`, by default `<protocol>://<base_url>/callback`) on every start,
+  in addition to the ones already registered, so a fresh install can sign in to the frontend.
+  Before, an unset variable left the frontend's OAuth2 application alone.
+- On the administration's hostname, Django's pages are sent with `X-Robots-Tag: noindex`, and the
+  administration's "View site" link leads to the frontend.
+- In debug mode `frontend_base_url` defaults to `http://localhost:5173`, the frontend's dev server.
 - **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
   application that signs its users in with Kompass and then calls `/api/` with their token gets
   `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.
