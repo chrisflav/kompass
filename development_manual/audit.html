@@ -89,6 +89,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
 </ul>
 </li>
 </ul>
@@ -284,7 +285,9 @@ instead of a local insert, and lose entries whenever the broker is down.</p>
 (<code class="docutils literal notranslate"><span class="pre">timestamp</span></code>), entries of one kind or action over time (for the retention task and filters),
 and the entries of one request (<code class="docutils literal notranslate"><span class="pre">request_id</span></code>).</p>
 <p>The retention task (<code class="docutils literal notranslate"><span class="pre">audit.tasks.prune_audit_log</span></code>, every night at 4:15, created by the
-migration <code class="docutils literal notranslate"><span class="pre">audit.0001_initial</span></code>) deletes, in batches of 5000 rows:</p>
+migration <code class="docutils literal notranslate"><span class="pre">audit.0001_initial</span></code>) deletes, in batches of 5000 rows, what is older than the
+retention periods below. The history imported from the Django admin (client <code class="docutils literal notranslate"><span class="pre">admin</span></code>, see
+below) is never pruned: it is all there is of an object’s history before the trail.</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[audit]</span>
 </span><span id="line-2"><span class="c1"># Every entry is kept this many days; 0 keeps them for good.</span>
 </span><span id="line-3"><span class="n">retention_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">365</span>
@@ -303,6 +306,51 @@ partitioning column has to be part of the primary key, so the key becomes <code 
 on PostgreSQL declarative partitioning works on the table as it is) and drop whole partitions
 instead of deleting rows. Kompass does not do this itself: at a club’s size the indexed deletes
 are enough.</p>
+</section>
+<section id="reading-the-trail">
+<h2>Reading the trail<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#reading-the-trail" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#reading-the-trail'">¶</a></h2>
+<p>The API is read-only (<code class="docutils literal notranslate"><span class="pre">audit/api.py</span></code>): <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/audit/entries</span></code> (filters <code class="docutils literal notranslate"><span class="pre">model</span></code>,
+<code class="docutils literal notranslate"><span class="pre">object_id</span></code>, <code class="docutils literal notranslate"><span class="pre">actor</span></code>, <code class="docutils literal notranslate"><span class="pre">action</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">request_id</span></code>, <code class="docutils literal notranslate"><span class="pre">since</span></code>, <code class="docutils literal notranslate"><span class="pre">until</span></code>; newest
+first, <code class="docutils literal notranslate"><span class="pre">limit</span></code> with a <code class="docutils literal notranslate"><span class="pre">more</span></code> flag rather than a count, which would scan the table; the next
+page is <code class="docutils literal notranslate"><span class="pre">before_id</span></code> the page’s <code class="docutils literal notranslate"><span class="pre">next_before_id</span></code>, the last entry the server looked at (a
+<em>Verlauf</em> leaves out entries the viewer may not see, so a page can show fewer, or none, and
+paging still moves on), keyset paging that stays one indexed query however far
+back; <code class="docutils literal notranslate"><span class="pre">offset</span></code> works for the first <code class="docutils literal notranslate"><span class="pre">MAX_OFFSET</span></code> (1000) entries only, a deeper one is refused with 422) and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/audit/actions</span></code> (the labels). The SPA shows them on the <em>Protokoll</em> page.</p>
+<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/audit/history/{model}/{object_id}</span></code> is an object’s <em>Verlauf</em>, a tab on the pages of
+members (registrations included), excursions, statements and messages. Who may see it is decided
+in <code class="docutils literal notranslate"><span class="pre">audit/permissions.py</span></code> alone, so that the coming permission model can map it:</p>
+<ul class="simple">
+<li><p>auditors (superusers and <code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code>) see the whole trail and every history,
+reads, addresses and clients included;</p></li>
+<li><p>whoever may change the object (the same guard as its edit endpoint; for statements also whoever
+may process or manage it at its current stage, for messages also once sent) sees its changes
+and events, but not who read it, nor the IP address, user agent, client, path and request id
+of an entry. They could see the object’s current data anyway, and the changes are what they are
+responsible for; who looked at a record is the auditors‘ business. Nor do they see the <em>names</em>
+of fields the object’s API schema hides from them: <code class="docutils literal notranslate"><span class="pre">contrib/api/field_permissions.py</span></code> is the
+one table both use (a member’s <code class="docutils literal notranslate"><span class="pre">user</span></code> needs <code class="docutils literal notranslate"><span class="pre">members.may_set_auth_user</span></code>, its
+<code class="docutils literal notranslate"><span class="pre">good_conduct_certificate_presented_date</span></code>, <code class="docutils literal notranslate"><span class="pre">has_key</span></code> and <code class="docutils literal notranslate"><span class="pre">has_free_ticket_gym</span></code>
+<code class="docutils literal notranslate"><span class="pre">members.may_change_organizationals</span></code>; an excursion’s <code class="docutils literal notranslate"><span class="pre">approved</span></code> and
+<code class="docutils literal notranslate"><span class="pre">approval_comments</span></code> <code class="docutils literal notranslate"><span class="pre">members.view_approval_excursion</span></code>; a transaction’s <code class="docutils literal notranslate"><span class="pre">code</span></code> and
+<code class="docutils literal notranslate"><span class="pre">iban</span></code> <code class="docutils literal notranslate"><span class="pre">finance.process_statementsubmitted</span></code>). An entry that changed only such fields is
+left out. Of an entry’s details they get the known keys only (<code class="docutils literal notranslate"><span class="pre">HISTORY_KEYS</span></code>: <code class="docutils literal notranslate"><span class="pre">fields</span></code>,
+<code class="docutils literal notranslate"><span class="pre">relations</span></code>, <code class="docutils literal notranslate"><span class="pre">inlines</span></code>, <code class="docutils literal notranslate"><span class="pre">rows</span></code>, <code class="docutils literal notranslate"><span class="pre">proxy</span></code>, <code class="docutils literal notranslate"><span class="pre">field</span></code>, <code class="docutils literal notranslate"><span class="pre">added</span></code>, <code class="docutils literal notranslate"><span class="pre">removed</span></code>,
+<code class="docutils literal notranslate"><span class="pre">reason</span></code>, <code class="docutils literal notranslate"><span class="pre">count</span></code>); anything else stays with the auditors.</p></li>
+</ul>
+<p>The detail objects carry a <code class="docutils literal notranslate"><span class="pre">view_history</span></code> flag (<code class="docutils literal notranslate"><span class="pre">permissions.view_history</span></code>), computed by
+the endpoint’s own <code class="docutils literal notranslate"><span class="pre">may_view_history</span></code>; the SPA shows the <em>Verlauf</em> tab by it. An entry’s
+<code class="docutils literal notranslate"><span class="pre">field_labels</span></code> give the changed fields‘ <code class="docutils literal notranslate"><span class="pre">verbose_name</span></code> in the request’s language.</p>
+<p>The Django admin’s own history (<code class="docutils literal notranslate"><span class="pre">django_admin_log</span></code>) is imported by the migration
+<code class="docutils literal notranslate"><span class="pre">audit.0002_import_admin_log</span></code>, as <code class="docutils literal notranslate"><span class="pre">write</span></code> entries with the client <code class="docutils literal notranslate"><span class="pre">admin</span></code>, so an object’s
+history reaches back before the trail and survives the admin’s removal. They keep what any entry
+keeps, nothing more: the admin’s <code class="docutils literal notranslate"><span class="pre">change_message</span></code> (<code class="docutils literal notranslate"><span class="pre">[{"changed":</span> <span class="pre">{"fields":</span> <span class="pre">["E-Mail"]}},</span>
+<span class="pre">{"added":</span> <span class="pre">{"name":</span> <span class="pre">"Notfallkontakt",</span> <span class="pre">"object":</span> <span class="pre">"Hans</span> <span class="pre">Müller"}}]</span></code>) is reduced to the names of the
+changed fields (<code class="docutils literal notranslate"><span class="pre">{"fields":</span> <span class="pre">["email"]}</span></code>: the admin logged the fields‘ labels, which are mapped
+back to the model’s fields in German and English; a label that names no field is dropped) and,
+for inline objects added, changed or deleted, their model only (<code class="docutils literal notranslate"><span class="pre">{"inlines":</span> <span class="pre">[{"action":</span>
+<span class="pre">"added",</span> <span class="pre">"model":</span> <span class="pre">"members.emergencycontact"}]}</span></code>). Neither the admin’s <code class="docutils literal notranslate"><span class="pre">object_repr</span></code> nor an
+inline object’s description nor a message that is no such JSON is kept. The imported entries are
+kept for good, whatever <code class="docutils literal notranslate"><span class="pre">retention_days</span></code> says.</p>
 </section>
 <section id="privacy">
 <h2>Privacy<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#privacy" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#privacy'">¶</a></h2>
@@ -335,6 +383,7 @@ default group has: give it to the few people who audit, or leave it to superuser
 <li><a :data-current="activeSection === '#what-is-recorded'" class="reference internal" href="#what-is-recorded">What is recorded</a></li>
 <li><a :data-current="activeSection === '#how-it-is-written'" class="reference internal" href="#how-it-is-written">How it is written</a></li>
 <li><a :data-current="activeSection === '#the-table-and-its-size'" class="reference internal" href="#the-table-and-its-size">The table and its size</a></li>
+<li><a :data-current="activeSection === '#reading-the-trail'" class="reference internal" href="#reading-the-trail">Reading the trail</a></li>
 <li><a :data-current="activeSection === '#privacy'" class="reference internal" href="#privacy">Privacy</a></li>
 </ul>
 </div>

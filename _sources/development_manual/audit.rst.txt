@@ -169,7 +169,9 @@ The table has indexes for the questions asked of it: an object's history (``mode
 and the entries of one request (``request_id``).
 
 The retention task (``audit.tasks.prune_audit_log``, every night at 4:15, created by the
-migration ``audit.0001_initial``) deletes, in batches of 5000 rows:
+migration ``audit.0001_initial``) deletes, in batches of 5000 rows, what is older than the
+retention periods below. The history imported from the Django admin (client ``admin``, see
+below) is never pruned: it is all there is of an object's history before the trail.
 
 .. code-block:: toml
 
@@ -190,6 +192,54 @@ partitioning column has to be part of the primary key, so the key becomes ``(id,
 on PostgreSQL declarative partitioning works on the table as it is) and drop whole partitions
 instead of deleting rows. Kompass does not do this itself: at a club's size the indexed deletes
 are enough.
+
+Reading the trail
+=================
+
+The API is read-only (``audit/api.py``): ``GET /api/audit/entries`` (filters ``model``,
+``object_id``, ``actor``, ``action``, ``kind``, ``request_id``, ``since``, ``until``; newest
+first, ``limit`` with a ``more`` flag rather than a count, which would scan the table; the next
+page is ``before_id`` the page's ``next_before_id``, the last entry the server looked at (a
+*Verlauf* leaves out entries the viewer may not see, so a page can show fewer, or none, and
+paging still moves on), keyset paging that stays one indexed query however far
+back; ``offset`` works for the first ``MAX_OFFSET`` (1000) entries only, a deeper one is refused with 422) and ``GET /api/audit/actions`` (the labels). The SPA shows them on the *Protokoll* page.
+
+``GET /api/audit/history/{model}/{object_id}`` is an object's *Verlauf*, a tab on the pages of
+members (registrations included), excursions, statements and messages. Who may see it is decided
+in ``audit/permissions.py`` alone, so that the coming permission model can map it:
+
+- auditors (superusers and ``audit.view_auditentry``) see the whole trail and every history,
+  reads, addresses and clients included;
+- whoever may change the object (the same guard as its edit endpoint; for statements also whoever
+  may process or manage it at its current stage, for messages also once sent) sees its changes
+  and events, but not who read it, nor the IP address, user agent, client, path and request id
+  of an entry. They could see the object's current data anyway, and the changes are what they are
+  responsible for; who looked at a record is the auditors' business. Nor do they see the *names*
+  of fields the object's API schema hides from them: ``contrib/api/field_permissions.py`` is the
+  one table both use (a member's ``user`` needs ``members.may_set_auth_user``, its
+  ``good_conduct_certificate_presented_date``, ``has_key`` and ``has_free_ticket_gym``
+  ``members.may_change_organizationals``; an excursion's ``approved`` and
+  ``approval_comments`` ``members.view_approval_excursion``; a transaction's ``code`` and
+  ``iban`` ``finance.process_statementsubmitted``). An entry that changed only such fields is
+  left out. Of an entry's details they get the known keys only (``HISTORY_KEYS``: ``fields``,
+  ``relations``, ``inlines``, ``rows``, ``proxy``, ``field``, ``added``, ``removed``,
+  ``reason``, ``count``); anything else stays with the auditors.
+
+The detail objects carry a ``view_history`` flag (``permissions.view_history``), computed by
+the endpoint's own ``may_view_history``; the SPA shows the *Verlauf* tab by it. An entry's
+``field_labels`` give the changed fields' ``verbose_name`` in the request's language.
+
+The Django admin's own history (``django_admin_log``) is imported by the migration
+``audit.0002_import_admin_log``, as ``write`` entries with the client ``admin``, so an object's
+history reaches back before the trail and survives the admin's removal. They keep what any entry
+keeps, nothing more: the admin's ``change_message`` (``[{"changed": {"fields": ["E-Mail"]}},
+{"added": {"name": "Notfallkontakt", "object": "Hans Müller"}}]``) is reduced to the names of the
+changed fields (``{"fields": ["email"]}``: the admin logged the fields' labels, which are mapped
+back to the model's fields in German and English; a label that names no field is dropped) and,
+for inline objects added, changed or deleted, their model only (``{"inlines": [{"action":
+"added", "model": "members.emergencycontact"}]}``). Neither the admin's ``object_repr`` nor an
+inline object's description nor a message that is no such JSON is kept. The imported entries are
+kept for good, whatever ``retention_days`` says.
 
 Privacy
 =======
