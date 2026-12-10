@@ -4,6 +4,7 @@ import contextlib
 
 from django.db.models import Max
 
+from . import context
 from .models import AuditEntry
 
 
@@ -21,6 +22,7 @@ class AuditTestMixin:
         entries = []
         with self.captureOnCommitCallbacks(execute=True):
             yield entries
+        context.reads.flush()
         entries.extend(AuditEntry.objects.filter(id__gt=before).order_by("id"))
 
     def assertEvent(self, entries, name, obj=None):

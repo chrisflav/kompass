@@ -68,3 +68,7 @@ enabled = true
 [logging]
 level = "CRITICAL"
 django_level = "CRITICAL"
+
+[audit]
+# Each request writes its reads at its end, so a test finds them at once (no read buffer).
+read_buffer_size = 0

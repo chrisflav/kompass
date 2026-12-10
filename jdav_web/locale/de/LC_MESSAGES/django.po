@@ -141,6 +141,9 @@ msgstr "Abrechnungsbestätigung zurückgenommen"
 msgid "Export downloaded"
 msgstr "Export heruntergeladen"
 
+msgid "Access denied"
+msgstr "Zugriff verweigert"
+
 msgid "Write"
 msgstr "Änderung"
 

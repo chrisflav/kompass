@@ -5,6 +5,7 @@ from unittest import mock
 import audit
 from audit import capture
 from audit import context
+from audit.middleware import AuditMiddleware
 from audit.models import AuditEntry
 from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
@@ -110,6 +111,15 @@ class ScopeTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         self.assertEqual(context.client_of(request, user), "oauth")
         request.personal_token = PersonalAccessToken(pk=7)
         self.assertEqual(context.client_of(request, user), "token:7")
+
+    def test_a_request_that_raises_still_writes_its_entries(self):
+        def fail(request):
+            audit.event("auth.logout", transactional=False)
+            raise RuntimeError
+
+        with self.assertRaises(RuntimeError):
+            AuditMiddleware(fail)(RequestFactory().get("/"))
+        self.assertTrue(AuditEntry.objects.exists())
 
     def test_a_request_answers_with_its_id(self):
         user = User.objects.create_user("caller", password="x", is_staff=True)
