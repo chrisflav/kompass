@@ -37,6 +37,23 @@ MAX_MESSAGE_LENGTH = 5000
 QUOTE_LENGTH = 500
 
 
+def _clean_message(raw, empty_error, too_long_error):
+    """``raw`` stripped, or raise 422 if blank or past :data:`MAX_MESSAGE_LENGTH`."""
+    message = raw.strip()
+    if not message:
+        raise ValidationError({"message": [empty_error]})
+    if len(message) > MAX_MESSAGE_LENGTH:
+        raise ValidationError({"message": [too_long_error]})
+    return message
+
+
+def guard_change(request, obj=None):
+    """Changing or answering a note needs ``view`` as well, so changing it is
+    never a way around the view permission."""
+    authorize(request, "feedback.view_feedback")
+    authorize(request, "feedback.change_feedback")
+
+
 @router.post("", auth=optional_bearer, response=FeedbackOut)
 def create_feedback(request, payload: FeedbackIn):
     """Store one piece of feedback, attributing it when the sender is signed in.
@@ -44,18 +61,11 @@ def create_feedback(request, payload: FeedbackIn):
     Submitted feedback is also read and processed by commercial AI models; senders
     are told so at the form and should not include sensitive personal data.
     """
-    message = payload.message.strip()
-    if not message:
-        raise ValidationError({"message": [_("Please enter your feedback.")]})
-    if len(message) > MAX_MESSAGE_LENGTH:
-        raise ValidationError(
-            {
-                "message": [
-                    _("Feedback is limited to %(limit)s characters.")
-                    % {"limit": MAX_MESSAGE_LENGTH}
-                ]
-            }
-        )
+    message = _clean_message(
+        payload.message,
+        _("Please enter your feedback."),
+        _("Feedback is limited to %(limit)s characters.") % {"limit": MAX_MESSAGE_LENGTH},
+    )
     # ``optional_bearer`` binds request.user for a valid token; an anonymous
     # user has no ``member``, which is the unattributed case.
     member = getattr(request.user, "member", None) if request.user.is_authenticated else None
@@ -94,19 +104,20 @@ def retrieve_feedback(request, feedback_id: int):
     return _get_feedback(feedback_id)
 
 
+def _mark_resolved(feedback, member):
+    feedback.resolved_at = timezone.now()
+    feedback.resolved_by = member
+    feedback.save(update_fields=["resolved_at", "resolved_by"])
+
+
 @router.post("/{feedback_id}/resolve", response=FeedbackOut)
 def resolve_feedback(request, feedback_id: int):
     """Mark a piece of feedback as dealt with, recording who did it."""
-    # The response carries the whole note, so changing it must not be a way
-    # around the view permission.
-    authorize(request, "feedback.view_feedback")
-    authorize(request, "feedback.change_feedback")
+    guard_change(request)
     feedback = _get_feedback(feedback_id)
     # Resolving twice keeps the original record of who closed it and when.
     if not feedback.is_resolved:
-        feedback.resolved_at = timezone.now()
-        feedback.resolved_by = getattr(request.user, "member", None)
-        feedback.save(update_fields=["resolved_at", "resolved_by"])
+        _mark_resolved(feedback, getattr(request.user, "member", None))
     return feedback
 
 
@@ -116,21 +127,13 @@ def respond_to_feedback(request, feedback_id: int, payload: RespondIn):
 
     With ``resolve``, the note is marked as dealt with in the same step.
     """
-    authorize(request, "feedback.view_feedback")
-    authorize(request, "feedback.change_feedback")
+    guard_change(request)
     feedback = _get_feedback(feedback_id)
-    message = payload.message.strip()
-    if not message:
-        raise ValidationError({"message": [_("Please enter a response.")]})
-    if len(message) > MAX_MESSAGE_LENGTH:
-        raise ValidationError(
-            {
-                "message": [
-                    _("A response is limited to %(limit)s characters.")
-                    % {"limit": MAX_MESSAGE_LENGTH}
-                ]
-            }
-        )
+    message = _clean_message(
+        payload.message,
+        _("Please enter a response."),
+        _("A response is limited to %(limit)s characters.") % {"limit": MAX_MESSAGE_LENGTH},
+    )
     if not feedback.can_respond:
         raise ValidationError(
             {
@@ -157,9 +160,7 @@ def respond_to_feedback(request, feedback_id: int, payload: RespondIn):
             )
         FeedbackResponse.objects.create(feedback=feedback, author=member, message=message)
         if resolve:
-            feedback.resolved_at = timezone.now()
-            feedback.resolved_by = member
-            feedback.save(update_fields=["resolved_at", "resolved_by"])
+            _mark_resolved(feedback, member)
     return _get_feedback(feedback_id)
 
 
@@ -191,10 +192,7 @@ def _mail_response(feedback, message, responder, resolved):
 @router.post("/{feedback_id}/reopen", response=FeedbackOut)
 def reopen_feedback(request, feedback_id: int):
     """Put resolved feedback back into the open inbox."""
-    # The response carries the whole note, so changing it must not be a way
-    # around the view permission.
-    authorize(request, "feedback.view_feedback")
-    authorize(request, "feedback.change_feedback")
+    guard_change(request)
     feedback = _get_feedback(feedback_id)
     feedback.resolved_at = None
     feedback.resolved_by = None
