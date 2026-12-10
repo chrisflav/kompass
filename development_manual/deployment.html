@@ -21,9 +21,9 @@
 <meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title>Production Deployment | Kompass 2.1.0 Dokumentation</title>
-<meta content="Production Deployment | Kompass 2.1.0 Dokumentation" property="og:title"/>
-<meta content="Production Deployment | Kompass 2.1.0 Dokumentation" name="twitter:title"/>
+<title>Production Deployment | Kompass 2.2.0 Dokumentation</title>
+<meta content="Production Deployment | Kompass 2.2.0 Dokumentation" property="og:title"/>
+<meta content="Production Deployment | Kompass 2.2.0 Dokumentation" name="twitter:title"/>
 <link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
 <link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
 <link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
@@ -38,7 +38,7 @@
     </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
 <div class="hidden mr-4 md:flex">
 <a class="flex items-center mr-6" href="../index.html">
-<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 2.1.0 Dokumentation</span>
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
 </a><nav class="flex items-center gap-6 text-sm font-medium">
 <a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../index.html">Docs</a>
 <a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../about.html">About</a>
@@ -72,7 +72,7 @@
 </header>
 <div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
 <a class="justify-start text-sm md:!hidden bg-background" href="../index.html">
-<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 2.1.0 Dokumentation</span>
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
 </a>
 <div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
 <div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
@@ -121,7 +121,7 @@
 <div class="w-full min-w-0 mx-auto">
 <nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
 <a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="../index.html">
-<span class="hidden md:inline">Kompass 2.1.0 Dokumentation</span>
+<span class="hidden md:inline">Kompass 2.2.0 Dokumentation</span>
 <svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
 <path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
 </svg>
@@ -620,7 +620,7 @@ after building the three images.</p>
 <span id="development-manual-deployment-spa-default"></span><h3>Making the SPA the default<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#making-the-spa-the-default" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#making-the-spa-the-default'">¶</a></h3>
 <p>Up to 2.1 the compose files published the old Django site on port <code class="docutils literal notranslate"><span class="pre">3000</span></code> and
 the frontend on <code class="docutils literal notranslate"><span class="pre">3001</span></code>, for a pilot on a second domain (e.g.
-<code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code>). Since then the two ports are swapped: the frontend is
+<code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code>). Since 2.2 the two ports are swapped: the frontend is
 the main domain’s, the old administration moves to a hostname of its own. An
 installation that pulls the new compose file and changes nothing else serves
 the frontend on its main domain after the next <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span></code>, so
@@ -919,6 +919,19 @@ To use a different group, change <code class="docutils literal notranslate"><spa
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.</p>
 </section>
+<section id="upgrading-from-2-1">
+<span id="development-manual-deployment-upgrading-from-2-1"></span><h2>Upgrading from 2.1<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#upgrading-from-2-1" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#upgrading-from-2-1'">¶</a></h2>
+<p>Release 2.2 makes the frontend the default interface: it serves the main domain, and the old
+administration moves, unchanged, to a hostname of its own until it is removed in 3.0. The
+recommended way is to swap the hostnames of the frontend’s pilot and of the main site; see
+<a class="reference internal" href="#development-manual-deployment-spa-default"><span class="std std-ref">Making the SPA the default</span></a>.</p>
+<p>2.2 also contains changes that need an operator’s action before the upgrade, among them a secret
+key of at least 50 characters whenever debug mode is off, <code class="docutils literal notranslate"><span class="pre">REDIS_PASSWORD</span></code> in <code class="docutils literal notranslate"><span class="pre">.env</span></code> for the
+compose files, the <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code> scope for third-party OAuth2 applications, and linking OIDC
+accounts by <code class="docutils literal notranslate"><span class="pre">sub</span></code>. The <em>Upgrade notes</em> of version 2.2.0 in <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> (see
+<a class="reference internal" href="releases.html#development-manual-releases"><span class="std std-ref">Releases</span></a>) are an ordered checklist of everything to do before, during
+and after the upgrade. Work through it from the top.</p>
+</section>
 <section id="upgrading-from-2-0">
 <span id="development-manual-deployment-upgrading-from-2-0"></span><h2>Upgrading from 2.0<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#upgrading-from-2-0" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#upgrading-from-2-0'">¶</a></h2>
 <p>Release 2.1 replaces the finance calculations of 2.0 with the section’s finance rules (see
@@ -1182,6 +1195,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
+<li><a :data-current="activeSection === '#upgrading-from-2-1'" class="reference internal" href="#upgrading-from-2-1">Upgrading from 2.1</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-0'" class="reference internal" href="#upgrading-from-2-0">Upgrading from 2.0</a><ul>
 <li><a :data-current="activeSection === '#who-may-confirm-a-statement'" class="reference internal" href="#who-may-confirm-a-statement">Who may confirm a statement</a></li>
 </ul>
@@ -1213,7 +1227,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 </svg>
   Back to top
 </button>
-<script src="../_static/documentation_options.js?v=5d1de1e0"></script>
+<script src="../_static/documentation_options.js?v=cf623f0b"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script defer="defer" src="../_static/theme.js?v=d6a9845b"></script>
