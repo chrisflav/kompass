@@ -1157,6 +1157,12 @@ class WaiterInviteIn(Schema):
     confirm_without_contact_email: bool = False
 
 
+class WaiterPromoteIn(Schema):
+    """The group of the unconfirmed registration a waiter is promoted to."""
+
+    group_id: int
+
+
 class ForceConfirmIn(Schema):
     """Explicit acknowledgement for overriding the alternative email confirmation."""
 

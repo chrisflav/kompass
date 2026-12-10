@@ -382,6 +382,10 @@ describe("SiteHeader — public variant", () => {
     await user.click(await screen.findByRole("button", { name: /Gruppen/ }));
 
     expect(screen.getByRole("link", { name: "Alle Gruppen" })).toHaveAttribute("href", "/gruppen");
+    expect(screen.getByRole("link", { name: "Stundenplan" })).toHaveAttribute(
+      "href",
+      "/gruppen/stundenplan",
+    );
     expect(screen.getByRole("link", { name: "Klettergruppe" })).toHaveAttribute(
       "href",
       "/gruppe/Klettergruppe",

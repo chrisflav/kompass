@@ -34,6 +34,10 @@ OIDC_GROUP_SUPERUSER = get_var("oidc", "group_superuser", default="superuser")
 # the username claim; only safe while users cannot choose that claim.
 OIDC_LINK_EXISTING_BY_USERNAME = get_var("oidc", "link_existing_by_username", default=False)
 
+# Where a sign-in without a `next` page ends up. Relative on purpose: on the main
+# domain, which the frontend serves, `/kompass` is the frontend's administration;
+# on the hostname the old administration keeps until 3.0, it is that one. Each
+# continues on the host the session was just started on.
 LOGIN_REDIRECT_URL = "/kompass"
 LOGOUT_REDIRECT_URL = "/"
 

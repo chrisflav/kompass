@@ -1520,6 +1520,54 @@
         ]
       }
     },
+    "/api/members/waiters/{waiter_id}/promote": {
+      "post": {
+        "operationId": "members_api_router_promote_waiter",
+        "summary": "Promote Waiter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "waiter_id",
+            "schema": {
+              "title": "Waiter Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Turn a waiting-list applicant directly into an unconfirmed registration.\n\nThe counterpart of :func:`demote_to_waiter` (#265): the applicant skips the\ninvitation and the registration form, and no mail is sent. The registration\ncarries the waiter's data (see ``Member.create_from_waiter``) and lacks what\nthe waiting list does not collect, such as the address and the signed\nregistration form; it is completed and confirmed through the registration\nendpoints. The waiter is removed, so this needs both inviting and deleting\nthe entry (:func:`~members.api.guards.guard_promote_waiter`).",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaiterPromoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/waiters/{waiter_id}/request-wait-confirmation": {
       "post": {
         "operationId": "members_api_router_request_wait_confirmation",
@@ -11545,6 +11593,33 @@
         ]
       }
     },
+    "/api/startpage/public/timetable": {
+      "get": {
+        "operationId": "startpage_api_router_public_timetable",
+        "summary": "Public Timetable",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicTimetableEntry"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The weekly timetable (Stundenplan) of the groups on the website.\n\nLists the ``show_website`` groups whose page shows their weekday\n(``show_website_weekday``), ordered by weekday, start time and name. Times\nand years are only filled in where the group's page shows them too\n(``show_website_time`` / ``show_website_year``), so nothing appears here\nthat the group pages hide.",
+        "tags": [
+          "startpage"
+        ]
+      }
+    },
     "/api/startpage/public/groups/{group_name}": {
       "get": {
         "operationId": "startpage_api_router_public_group_detail",
@@ -18007,7 +18082,7 @@
         "type": "object"
       },
       "WaiterPermissions": {
-        "description": "``invite``: invite to a group, and ask for a wait or an e-mail confirmation.",
+        "description": "``invite``: invite to a group, and ask for a wait or an e-mail confirmation.\n``promote``: turn the entry directly into an unconfirmed registration.",
         "properties": {
           "change": {
             "default": false,
@@ -18022,6 +18097,11 @@
           "invite": {
             "default": false,
             "title": "Invite",
+            "type": "boolean"
+          },
+          "promote": {
+            "default": false,
+            "title": "Promote",
             "type": "boolean"
           }
         },
@@ -18345,6 +18425,20 @@
           "group_id"
         ],
         "title": "WaiterInviteIn",
+        "type": "object"
+      },
+      "WaiterPromoteIn": {
+        "description": "The group of the unconfirmed registration a waiter is promoted to.",
+        "properties": {
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group_id"
+        ],
+        "title": "WaiterPromoteIn",
         "type": "object"
       },
       "ForceConfirmIn": {
@@ -28335,28 +28429,111 @@
         "title": "SectionPostsOut",
         "type": "object"
       },
+      "PublicTimetableEntry": {
+        "description": "One group in the public weekly timetable (Stundenplan).\n\nOnly what the group's own page would show: the weekday places the entry,\nso a group appears only with ``show_website_weekday``; the times and the\nyears are null unless ``show_website_time`` / ``show_website_year`` allow\nthem.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "weekday": {
+            "title": "Weekday",
+            "type": "integer"
+          },
+          "weekday_display": {
+            "title": "Weekday Display",
+            "type": "string"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "age_info": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "weekday",
+          "weekday_display"
+        ],
+        "title": "PublicTimetableEntry",
+        "type": "object"
+      },
       "PublicGroupDetail": {
-        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nThe ``show_website_*`` flags let the SPA reproduce the template's conditional\ndisplay of age / weekday / time / contact-email / registration link exactly.",
+        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nEach detail is only published when the group's ``show_website_*`` flag for\nit is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and\n``contact_email`` are ``null`` (and ``has_age_info`` /\n``has_registration_password`` false), so the anonymous API never reveals\nwhat the section chose not to publish. The flags themselves stay in the\nresponse for the SPA's conditional display.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "age_info": {
-            "title": "Age Info",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
           },
           "has_age_info": {
             "title": "Has Age Info",
             "type": "boolean"
           },
           "weekday_display": {
-            "title": "Weekday Display",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday Display"
           },
           "time_slot": {
-            "title": "Time Slot",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Slot"
           },
           "contact_email": {
             "anyOf": [
@@ -28425,10 +28602,7 @@
         },
         "required": [
           "id",
-          "age_info",
           "has_age_info",
-          "weekday_display",
-          "time_slot",
           "has_registration_password",
           "people",
           "name"
@@ -29161,7 +29335,7 @@
             "type": "string"
           },
           "dav_badge_no": {
-            "default": "",
+            "minLength": 1,
             "title": "Dav Badge No",
             "type": "string"
           },
@@ -29186,6 +29360,7 @@
           "prename",
           "lastname",
           "gender",
+          "dav_badge_no",
           "password",
           "emergency_contacts"
         ],
