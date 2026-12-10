@@ -242,6 +242,6 @@ Privacy
 =======
 
 The trail holds little personal data itself: who looked at or changed which record, and which of
-its fields, never the values. Keep the retention periods as short as your section's rules allow, and name the trail in the record of
-processing activities. Access is a permission of its own, ``audit.view_auditentry``, which no
+its fields, never the values. Keep the retention periods as short as your section's rules allow,
+and name the trail in the record of processing activities. Access is a permission of its own, ``audit.view_auditentry``, which no
 default group has: give it to the few people who audit, or leave it to superusers.
