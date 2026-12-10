@@ -49,6 +49,41 @@ Changes (``write``)
     of ``last_login`` alone is not recorded either, as the sign-in event says the same, nor one of
     the counters of a second factor (``last_counter``, ``sign_count``, ``last_used``).
 
+Reads (``read``)
+    Every successful ``GET`` of the API (``audit/reads.py``): a route answering one object records
+    a ``read`` of it; a route answering a list records a ``list`` with the ids of the rows it
+    returned, read off the rows the answer was built from (no query, nothing per row but taking
+    its id), and the *names* of its filters (``{"filters": ["group", "search"]}``, never what was
+    searched for: a search can be a name). Only the query parameters the route declares are kept
+    (at most 20 names, 50 characters each); any other key a client sends is left out. Rows that name a member (participants, attendees,
+    youth leaders, emergency contacts: a ``member`` or ``member_id``) record the *member* ids, as
+    the members are whom the list was about (``via`` names the row model). A list of more than
+    ``[audit] max_list_ids`` (1000) rows records its count instead of the ids, and so does a list
+    whose rows name nobody known. Anything else (a figure, a summary) records a ``read`` of the
+    route, with the object its path names (``/members/{member_id}`` reads that member).
+
+    A response that is a file (``Content-Disposition: attachment`` or ``inline``: a document, a
+    PDF, an Excel export) records the event ``export.downloaded`` with the kind of document, the name of the route's
+    function (``{"document": "excursion_crisis_intervention_list"}``), never the file name, which
+    can hold a member's name; this **whatever the HTTP method**: most documents are made by a
+    ``POST``. A protected uploaded file served under ``/media/`` (a registration form, a receipt,
+    a certificate, an attachment) records a ``media`` read of the object it belongs to (model and
+    id), without the file's path, which is ``***`` in the entry's endpoint too. The
+    public website's routes (``/api/startpage/public/``) are not recorded: they answer every
+    visitor alike. Downloads from the Django admin are not recorded either; it is about to be
+    removed.
+
+    Secrets in a path or query string (parameters called ``key``, ``…_key``, ``token``,
+    ``secret``, ``password`` or ``code``, such as the key of an echo or confirmation link) are
+    stored as ``***``, for reads and writes alike.
+
+Refusals (``access.denied``)
+    A request refused with 403 for a route about one object (its path names it, as above) records
+    the security event ``access.denied``: someone tried to see or change what they may not. A 404
+    is not recorded: it says nothing about anybody's data, the routes answer it for objects the
+    caller may not even know of, and recording it would mostly fill the trail with typos and
+    crawlers.
+
 Events (``event``)
     Things that happen beyond a plain change, each recorded where it happens. The registry is
     ``audit/events.py``:
@@ -76,6 +111,7 @@ Events (``event``)
     - finance: ``statement.submitted``, ``statement.approved`` (a signature),
       ``statement.confirmed`` (paid out), ``statement.rejected``, ``statement.unconfirmed``
     - documents: ``export.downloaded``
+    - security: ``access.denied``
 
     Code records one with ``audit.event("member.echo_requested", obj=member)``; ``actor``
     defaults to the request's user (or the task or command). A name that is not in the registry
@@ -85,14 +121,32 @@ Events (``event``)
 How it is written
 =================
 
-Entries are collected in memory while a request runs and written with **one bulk insert** when
+Entries are collected in memory while a request runs and written with **one bulk insert** once
 it is answered (``audit.middleware.AuditMiddleware``), so a request costs one ``INSERT`` however
-many rows it touched, and a request that recorded nothing costs none. A Celery task run and a
-management command run are scopes of their own (a long command writes every 1000 entries); the
-LMTP server (``run_lmtp``) records one scope per message, as ``command:run_lmtp``. A task queued
-from a request carries that request's user and request id in a message header, and its entries
-are attributed to that user (client ``task:<name>``) and share the request id. Outside any
-scope, in a shell, an entry is written at once.
+many rows it touched, and a request that recorded nothing costs none. The insert runs when the
+response is closed, which the WSGI server does after sending it: the client does not wait for
+it.
+
+Reads, by far the most frequent entries, are not written by their request at all: each process
+keeps them in memory and writes them with one insert once ``[audit] read_buffer_size`` (100) have
+come together, once the oldest is ``[audit] read_buffer_seconds`` (10) old (checked whenever a
+request ends, and by a timer thread every ``read_buffer_seconds``, so that a quiet worker does not
+hold them; the timer logs any error and carries on, and the next read restarts it should it have
+died), at the end of every Celery task (a worker child ends with ``os._exit``, which runs no
+exit hooks), and when the process stops. So a ``GET`` costs no insert of its own. uWSGI runs with
+``die-on-term`` and as PID 1 of its container, so ``docker stop``'s ``SIGTERM`` stops the workers
+gracefully and their exit hooks write what is buffered; ``enable-threads`` lets the timer run. The
+price is durability: the reads of a worker that is killed rather than stopped (``SIGKILL`` after
+``docker stop``'s timeout, a crash, the OOM killer, uWSGI's ``harakiri``) are lost, at most one
+buffer's worth (``read_buffer_size`` reads, or ``read_buffer_seconds``' worth); writes and events
+are never buffered.
+``read_buffer_size = 0`` writes each request's reads at its end instead. Handing reads to Celery
+was not chosen: a broker round trip per request costs about what the insert did, and loses
+entries whenever the broker is down. A Celery task run and a management command run are scopes of their own (a long command
+writes every 1000 entries); the LMTP server (``run_lmtp``) records one scope per message, as
+``command:run_lmtp``. A task queued from a request carries that request's user and request id in
+a message header, and its entries are attributed to that user (client ``task:<name>``) and share
+the request id. Outside any scope, in a shell, an entry is written at once.
 
 A change is only collected once the transaction it was made in commits
 (``transaction.on_commit``): a change that was rolled back leaves no entry. An event follows its
@@ -124,6 +178,10 @@ migration ``audit.0001_initial``) deletes, in batches of 5000 rows:
     retention_days = 365
     # Reads (lists, downloads, files) only this many, as they are the most and the most personal.
     read_retention_days = 90
+    # Reads are written in batches of this many per process, or once the oldest
+    # waited read_buffer_seconds; 0 writes them at the end of each request.
+    read_buffer_size = 100
+    read_buffer_seconds = 10
     # More models or apps to leave out, e.g. "equipment.reservation".
     excluded_models = []
 

@@ -173,6 +173,37 @@ delivery log of the mail forwarding (<code class="docutils literal notranslate">
 of <code class="docutils literal notranslate"><span class="pre">last_login</span></code> alone is not recorded either, as the sign-in event says the same, nor one of
 the counters of a second factor (<code class="docutils literal notranslate"><span class="pre">last_counter</span></code>, <code class="docutils literal notranslate"><span class="pre">sign_count</span></code>, <code class="docutils literal notranslate"><span class="pre">last_used</span></code>).</p>
 </dd>
+<dt>Reads (<code class="docutils literal notranslate"><span class="pre">read</span></code>)</dt><dd><p>Every successful <code class="docutils literal notranslate"><span class="pre">GET</span></code> of the API (<code class="docutils literal notranslate"><span class="pre">audit/reads.py</span></code>): a route answering one object records
+a <code class="docutils literal notranslate"><span class="pre">read</span></code> of it; a route answering a list records a <code class="docutils literal notranslate"><span class="pre">list</span></code> with the ids of the rows it
+returned, read off the rows the answer was built from (no query, nothing per row but taking
+its id), and the <em>names</em> of its filters (<code class="docutils literal notranslate"><span class="pre">{"filters":</span> <span class="pre">["group",</span> <span class="pre">"search"]}</span></code>, never what was
+searched for: a search can be a name). Only the query parameters the route declares are kept
+(at most 20 names, 50 characters each); any other key a client sends is left out. Rows that name a member (participants, attendees,
+youth leaders, emergency contacts: a <code class="docutils literal notranslate"><span class="pre">member</span></code> or <code class="docutils literal notranslate"><span class="pre">member_id</span></code>) record the <em>member</em> ids, as
+the members are whom the list was about (<code class="docutils literal notranslate"><span class="pre">via</span></code> names the row model). A list of more than
+<code class="docutils literal notranslate"><span class="pre">[audit]</span> <span class="pre">max_list_ids</span></code> (1000) rows records its count instead of the ids, and so does a list
+whose rows name nobody known. Anything else (a figure, a summary) records a <code class="docutils literal notranslate"><span class="pre">read</span></code> of the
+route, with the object its path names (<code class="docutils literal notranslate"><span class="pre">/members/{member_id}</span></code> reads that member).</p>
+<p>A response that is a file (<code class="docutils literal notranslate"><span class="pre">Content-Disposition:</span> <span class="pre">attachment</span></code> or <code class="docutils literal notranslate"><span class="pre">inline</span></code>: a document, a
+PDF, an Excel export) records the event <code class="docutils literal notranslate"><span class="pre">export.downloaded</span></code> with the kind of document, the name of the route’s
+function (<code class="docutils literal notranslate"><span class="pre">{"document":</span> <span class="pre">"excursion_crisis_intervention_list"}</span></code>), never the file name, which
+can hold a member’s name; this <strong>whatever the HTTP method</strong>: most documents are made by a
+<code class="docutils literal notranslate"><span class="pre">POST</span></code>. A protected uploaded file served under <code class="docutils literal notranslate"><span class="pre">/media/</span></code> (a registration form, a receipt,
+a certificate, an attachment) records a <code class="docutils literal notranslate"><span class="pre">media</span></code> read of the object it belongs to (model and
+id), without the file’s path, which is <code class="docutils literal notranslate"><span class="pre">***</span></code> in the entry’s endpoint too. The
+public website’s routes (<code class="docutils literal notranslate"><span class="pre">/api/startpage/public/</span></code>) are not recorded: they answer every
+visitor alike. Downloads from the Django admin are not recorded either; it is about to be
+removed.</p>
+<p>Secrets in a path or query string (parameters called <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">…_key</span></code>, <code class="docutils literal notranslate"><span class="pre">token</span></code>,
+<code class="docutils literal notranslate"><span class="pre">secret</span></code>, <code class="docutils literal notranslate"><span class="pre">password</span></code> or <code class="docutils literal notranslate"><span class="pre">code</span></code>, such as the key of an echo or confirmation link) are
+stored as <code class="docutils literal notranslate"><span class="pre">***</span></code>, for reads and writes alike.</p>
+</dd>
+<dt>Refusals (<code class="docutils literal notranslate"><span class="pre">access.denied</span></code>)</dt><dd><p>A request refused with 403 for a route about one object (its path names it, as above) records
+the security event <code class="docutils literal notranslate"><span class="pre">access.denied</span></code>: someone tried to see or change what they may not. A 404
+is not recorded: it says nothing about anybody’s data, the routes answer it for objects the
+caller may not even know of, and recording it would mostly fill the trail with typos and
+crawlers.</p>
+</dd>
 <dt>Events (<code class="docutils literal notranslate"><span class="pre">event</span></code>)</dt><dd><p>Things that happen beyond a plain change, each recorded where it happens. The registry is
 <code class="docutils literal notranslate"><span class="pre">audit/events.py</span></code>:</p>
 <ul class="simple">
@@ -199,6 +230,7 @@ permissions, or a group’s)</p></li>
 <li><p>finance: <code class="docutils literal notranslate"><span class="pre">statement.submitted</span></code>, <code class="docutils literal notranslate"><span class="pre">statement.approved</span></code> (a signature),
 <code class="docutils literal notranslate"><span class="pre">statement.confirmed</span></code> (paid out), <code class="docutils literal notranslate"><span class="pre">statement.rejected</span></code>, <code class="docutils literal notranslate"><span class="pre">statement.unconfirmed</span></code></p></li>
 <li><p>documents: <code class="docutils literal notranslate"><span class="pre">export.downloaded</span></code></p></li>
+<li><p>security: <code class="docutils literal notranslate"><span class="pre">access.denied</span></code></p></li>
 </ul>
 <p>Code records one with <code class="docutils literal notranslate"><span class="pre">audit.event("member.echo_requested",</span> <span class="pre">obj=member)</span></code>; <code class="docutils literal notranslate"><span class="pre">actor</span></code>
 defaults to the request’s user (or the task or command). A name that is not in the registry
@@ -209,14 +241,31 @@ reasons, never personal values (an event says <em>that</em> an address was confi
 </section>
 <section id="how-it-is-written">
 <h2>How it is written<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#how-it-is-written" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#how-it-is-written'">¶</a></h2>
-<p>Entries are collected in memory while a request runs and written with <strong>one bulk insert</strong> when
+<p>Entries are collected in memory while a request runs and written with <strong>one bulk insert</strong> once
 it is answered (<code class="docutils literal notranslate"><span class="pre">audit.middleware.AuditMiddleware</span></code>), so a request costs one <code class="docutils literal notranslate"><span class="pre">INSERT</span></code> however
-many rows it touched, and a request that recorded nothing costs none. A Celery task run and a
-management command run are scopes of their own (a long command writes every 1000 entries); the
-LMTP server (<code class="docutils literal notranslate"><span class="pre">run_lmtp</span></code>) records one scope per message, as <code class="docutils literal notranslate"><span class="pre">command:run_lmtp</span></code>. A task queued
-from a request carries that request’s user and request id in a message header, and its entries
-are attributed to that user (client <code class="docutils literal notranslate"><span class="pre">task:&lt;name&gt;</span></code>) and share the request id. Outside any
-scope, in a shell, an entry is written at once.</p>
+many rows it touched, and a request that recorded nothing costs none. The insert runs when the
+response is closed, which the WSGI server does after sending it: the client does not wait for
+it.</p>
+<p>Reads, by far the most frequent entries, are not written by their request at all: each process
+keeps them in memory and writes them with one insert once <code class="docutils literal notranslate"><span class="pre">[audit]</span> <span class="pre">read_buffer_size</span></code> (100) have
+come together, once the oldest is <code class="docutils literal notranslate"><span class="pre">[audit]</span> <span class="pre">read_buffer_seconds</span></code> (10) old (checked whenever a
+request ends, and by a timer thread every <code class="docutils literal notranslate"><span class="pre">read_buffer_seconds</span></code>, so that a quiet worker does not
+hold them; the timer logs any error and carries on, and the next read restarts it should it have
+died), at the end of every Celery task (a worker child ends with <code class="docutils literal notranslate"><span class="pre">os._exit</span></code>, which runs no
+exit hooks), and when the process stops. So a <code class="docutils literal notranslate"><span class="pre">GET</span></code> costs no insert of its own. uWSGI runs with
+<code class="docutils literal notranslate"><span class="pre">die-on-term</span></code> and as PID 1 of its container, so <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stop</span></code>’s <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code> stops the workers
+gracefully and their exit hooks write what is buffered; <code class="docutils literal notranslate"><span class="pre">enable-threads</span></code> lets the timer run. The
+price is durability: the reads of a worker that is killed rather than stopped (<code class="docutils literal notranslate"><span class="pre">SIGKILL</span></code> after
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stop</span></code>’s timeout, a crash, the OOM killer, uWSGI’s <code class="docutils literal notranslate"><span class="pre">harakiri</span></code>) are lost, at most one
+buffer’s worth (<code class="docutils literal notranslate"><span class="pre">read_buffer_size</span></code> reads, or <code class="docutils literal notranslate"><span class="pre">read_buffer_seconds</span></code>‘ worth); writes and events
+are never buffered.
+<code class="docutils literal notranslate"><span class="pre">read_buffer_size</span> <span class="pre">=</span> <span class="pre">0</span></code> writes each request’s reads at its end instead. Handing reads to Celery
+was not chosen: a broker round trip per request costs about what the insert did, and loses
+entries whenever the broker is down. A Celery task run and a management command run are scopes of their own (a long command
+writes every 1000 entries); the LMTP server (<code class="docutils literal notranslate"><span class="pre">run_lmtp</span></code>) records one scope per message, as
+<code class="docutils literal notranslate"><span class="pre">command:run_lmtp</span></code>. A task queued from a request carries that request’s user and request id in
+a message header, and its entries are attributed to that user (client <code class="docutils literal notranslate"><span class="pre">task:&lt;name&gt;</span></code>) and share
+the request id. Outside any scope, in a shell, an entry is written at once.</p>
 <p>A change is only collected once the transaction it was made in commits
 (<code class="docutils literal notranslate"><span class="pre">transaction.on_commit</span></code>): a change that was rolled back leaves no entry. An event follows its
 transaction the same way, except failed attempts (a failed sign-in, a wrong echo password), which
@@ -241,8 +290,12 @@ migration <code class="docutils literal notranslate"><span class="pre">audit.000
 </span><span id="line-3"><span class="n">retention_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">365</span>
 </span><span id="line-4"><span class="c1"># Reads (lists, downloads, files) only this many, as they are the most and the most personal.</span>
 </span><span id="line-5"><span class="n">read_retention_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">90</span>
-</span><span id="line-6"><span class="c1"># More models or apps to leave out, e.g. "equipment.reservation".</span>
-</span><span id="line-7"><span class="n">excluded_models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+</span><span id="line-6"><span class="c1"># Reads are written in batches of this many per process, or once the oldest</span>
+</span><span id="line-7"><span class="c1"># waited read_buffer_seconds; 0 writes them at the end of each request.</span>
+</span><span id="line-8"><span class="n">read_buffer_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+</span><span id="line-9"><span class="n">read_buffer_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
+</span><span id="line-10"><span class="c1"># More models or apps to leave out, e.g. "equipment.reservation".</span>
+</span><span id="line-11"><span class="n">excluded_models</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
 </span></code></pre></div>
 </div>
 <p>A large installation can partition the table by month on <code class="docutils literal notranslate"><span class="pre">timestamp</span></code> (on MySQL/MariaDB the

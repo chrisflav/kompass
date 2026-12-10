@@ -305,6 +305,88 @@ section took 18 minutes for the statements alone before the fixes and 8.5 minute
 </tbody>
 </table>
 </section>
+<section id="the-audit-trail">
+<h2>The audit trail<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-audit-trail" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-audit-trail'">¶</a></h2>
+<p>The audit trail (see <a class="reference internal" href="audit.html#development-manual-audit"><span class="std std-ref">Audit trail</span></a>) records every API read. Measured on
+MariaDB 10.11 with <code class="docutils literal notranslate"><span class="pre">--scale</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">benchmark_api</span> <span class="pre">--runs</span> <span class="pre">5</span> <span class="pre">--no-mutations</span></code>, the default audit
+settings (<code class="docutils literal notranslate"><span class="pre">read_buffer_size</span> <span class="pre">=</span> <span class="pre">100</span></code>, <code class="docutils literal notranslate"><span class="pre">read_buffer_seconds</span> <span class="pre">=</span> <span class="pre">10</span></code>) and the same seeded data for
+every run (seeded on main, copied with <code class="docutils literal notranslate"><span class="pre">mariadb-dump</span></code>). Main and the branch with read recording
+ran twice each, alternately. Medians over the routes in each row, in milliseconds; the ratio is the
+median of each route’s ratio to the mean of the two main runs.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>GET routes answering 200 (by main’s p50)</p></th>
+<th class="head"><p>Routes</p></th>
+<th class="head"><p>Main p50 / p95 (two runs)</p></th>
+<th class="head"><p>With the trail p50 / p95 (two runs)</p></th>
+<th class="head"><p>Ratio p50</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>all recorded</p></td>
+<td><p>273</p></td>
+<td><p>15.8 / 28.6, 15.8 / 24.2</p></td>
+<td><p>16.1 / 23.9, 17.3 / 25.5</p></td>
+<td><p>−0.8 %, +0.4 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>under 5 ms</p></td>
+<td><p>13</p></td>
+<td><p>2.6 / 4.7, 2.0 / 3.6</p></td>
+<td><p>3.1 / 4.9, 2.3 / 3.5</p></td>
+<td><p>+26.5 %, +8.3 %</p></td>
+</tr>
+<tr class="row-even"><td><p>5–15 ms</p></td>
+<td><p>114</p></td>
+<td><p>10.1 / 16.4, 9.9 / 13.4</p></td>
+<td><p>10.2 / 13.6, 10.7 / 14.3</p></td>
+<td><p>−2.1 %, +1.4 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>15–50 ms</p></td>
+<td><p>94</p></td>
+<td><p>24.8 / 36.3, 23.7 / 34.8</p></td>
+<td><p>22.0 / 32.8, 23.3 / 31.8</p></td>
+<td><p>−5.5 %, −0.5 %</p></td>
+</tr>
+<tr class="row-even"><td><p>50–200 ms</p></td>
+<td><p>42</p></td>
+<td><p>76.1 / 119.9, 74.7 / 109.8</p></td>
+<td><p>72.5 / 101.0, 72.9 / 104.6</p></td>
+<td><p>+5.9 %, −2.2 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>200 ms and more</p></td>
+<td><p>10</p></td>
+<td><p>619.5 / 1039.5, 603.8 / 948.5</p></td>
+<td><p>644.1 / 1012.6, 634.7 / 997.2</p></td>
+<td><p>+6.7 %, +5.6 %</p></td>
+</tr>
+<tr class="row-even"><td><p>public website (not recorded)</p></td>
+<td><p>33</p></td>
+<td><p>0.9 / 1.5, 1.0 / 1.3</p></td>
+<td><p>1.0 / 1.3, 1.0 / 1.4</p></td>
+<td><p>+5.9 %, +11.1 %</p></td>
+</tr>
+</tbody>
+</table>
+<p>The two main runs differ by 3.2 % (median route); the public website, which records nothing,
+moves by up to 11 %. A read costs no query of its own: in the first run with the trail every
+route ran as many queries as on main, in the second three routes ran one more, the call that
+filled the buffer.</p>
+<p>What a recorded read costs, measured in process rather than end to end (the end-to-end numbers
+above are noisier than the effect):</p>
+<ul class="simple">
+<li><p>about 0.2 ms of CPU per request, whatever the route: building the entry and completing it with
+actor, client, address and path (about 0.1 ms), and its share of the buffer’s insert, one
+<code class="docutils literal notranslate"><span class="pre">bulk_create</span></code> of 100 entries plus its commit (5–7.5 ms, so 0.05–0.1 ms per read; most of it is
+Django preparing 13 fields per row). That share is paid by the request that fills the buffer,
+or by the timer thread;</p></li>
+<li><p>about 0.35 µs per row of a list, to take its id;</p></li>
+<li><p>about 1 µs per model instance loaded, for the copy <code class="docutils literal notranslate"><span class="pre">post_init</span></code> keeps to tell which fields a
+save changed (the write trail). The transaction list loads about 5900 instances: 6 ms of 230.</p></li>
+</ul>
+<p>So the trail adds under 4 % from 5 ms up, where it is below the noise, and about 0.2 ms to the
+few routes that answer in 2–3 ms. A raw multi-row <code class="docutils literal notranslate"><span class="pre">INSERT</span></code> instead of <code class="docutils literal notranslate"><span class="pre">bulk_create</span></code> would
+save part of the insert’s share, at the price of a write path of its own; it was not done.</p>
+</section>
 <section id="the-frontend">
 <h2>The frontend<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-frontend" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-frontend'">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> in <code class="docutils literal notranslate"><span class="pre">frontend/</span></code> prints the size of every chunk. As of this writing (gzip in
@@ -338,6 +420,7 @@ maps to a source-map explorer.</p>
 <li><a :data-current="activeSection === '#seeding-a-section-of-realistic-size'" class="reference internal" href="#seeding-a-section-of-realistic-size">Seeding a section of realistic size</a></li>
 <li><a :data-current="activeSection === '#benchmarking-the-api'" class="reference internal" href="#benchmarking-the-api">Benchmarking the API</a></li>
 <li><a :data-current="activeSection === '#results-december-2026'" class="reference internal" href="#results-december-2026">Results (December 2026)</a></li>
+<li><a :data-current="activeSection === '#the-audit-trail'" class="reference internal" href="#the-audit-trail">The audit trail</a></li>
 <li><a :data-current="activeSection === '#the-frontend'" class="reference internal" href="#the-frontend">The frontend</a></li>
 </ul>
 </div>
