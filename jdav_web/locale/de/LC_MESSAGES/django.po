@@ -18,10 +18,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#, fuzzy
-#| msgid "No access"
 msgid "Access"
-msgstr "Kein Zugang"
+msgstr "Zugriff"
 
 msgid "Use Kompass"
 msgstr "Kompass nutzen"
@@ -35,10 +33,8 @@ msgstr "Mitglieder ansehen"
 msgid "Edit members"
 msgstr "Mitglieder bearbeiten"
 
-#, fuzzy
-#| msgid "Delete bookmark"
 msgid "Delete members"
-msgstr "Lesezeichen entfernen"
+msgstr "Mitglieder löschen"
 
 msgid "Create members"
 msgstr "Mitglieder anlegen"
@@ -49,56 +45,38 @@ msgstr "Gruppen von Mitgliedern ändern"
 msgid "Edit organisational fields of members"
 msgstr "Organisatorische Felder von Mitgliedern bearbeiten"
 
-#, fuzzy
-#| msgid "Hide applications"
 msgid "View qualifications"
-msgstr "Anwendungen verstecken"
+msgstr "Qualifikationen ansehen"
 
 msgid "Manage the logins of members"
 msgstr "Zugänge von Mitgliedern verwalten"
 
-#, fuzzy
-#| msgid "Registration"
 msgid "List registrations"
-msgstr "Registrierung"
+msgstr "Anmeldungen auflisten"
 
-#, fuzzy
-#| msgid "Registration"
 msgid "View registrations"
-msgstr "Registrierung"
+msgstr "Anmeldungen ansehen"
 
 msgid "Edit and confirm registrations"
 msgstr "Anmeldungen bearbeiten und bestätigen"
 
-#, fuzzy
-#| msgid "Registration"
 msgid "Delete registrations"
-msgstr "Registrierung"
+msgstr "Anmeldungen löschen"
 
-#, fuzzy
-#| msgid "Left the waiting list"
 msgid "List the waiting list"
-msgstr "Von der Warteliste abgemeldet"
+msgstr "Warteliste auflisten"
 
-#, fuzzy
-#| msgid "View site"
 msgid "View waiters"
-msgstr "Auf der Website anzeigen"
+msgstr "Wartende ansehen"
 
-#, fuzzy
-#| msgid "Left the waiting list"
 msgid "Manage the waiting list"
-msgstr "Von der Warteliste abgemeldet"
+msgstr "Warteliste verwalten"
 
-#, fuzzy
-#| msgid "Permission groups"
 msgid "List groups"
-msgstr "Berechtigungsgruppen"
+msgstr "Gruppen auflisten"
 
-#, fuzzy
-#| msgid "Invite to group"
 msgid "View groups"
-msgstr "Zu Gruppe einladen"
+msgstr "Gruppen ansehen"
 
 msgid "Create, edit and delete groups"
 msgstr "Gruppen anlegen, bearbeiten und löschen"
@@ -130,10 +108,8 @@ msgstr "Klettertreffs ansehen"
 msgid "Manage climbing meetings"
 msgstr "Klettertreffs verwalten"
 
-#, fuzzy
-#| msgid "View on site"
 msgid "View note lists"
-msgstr "Auf der Website anzeigen"
+msgstr "Notizlisten ansehen"
 
 msgid "Manage note lists"
 msgstr "Notizlisten verwalten"
@@ -162,10 +138,8 @@ msgstr "Ausfahrten genehmigen"
 msgid "List statements"
 msgstr "Abrechnungen auflisten"
 
-#, fuzzy
-#| msgid "View site"
 msgid "View statements"
-msgstr "Auf der Website anzeigen"
+msgstr "Abrechnungen ansehen"
 
 msgid "View draft statements"
 msgstr "Abrechnungsentwürfe ansehen"
@@ -209,25 +183,17 @@ msgstr "Finanzregeln verwalten"
 msgid "Write messages"
 msgstr "Nachrichten schreiben"
 
-#, fuzzy
-#| msgid "Message"
 msgid "List messages"
-msgstr "Nachricht"
+msgstr "Nachrichten auflisten"
 
-#, fuzzy
-#| msgid "View site"
 msgid "View messages"
-msgstr "Auf der Website anzeigen"
+msgstr "Nachrichten ansehen"
 
-#, fuzzy
-#| msgid "Message"
 msgid "Edit messages"
-msgstr "Nachricht"
+msgstr "Nachrichten bearbeiten"
 
-#, fuzzy
-#| msgid "Delete bookmark"
 msgid "Delete messages"
-msgstr "Lesezeichen entfernen"
+msgstr "Nachrichten löschen"
 
 msgid "Manage email addresses"
 msgstr "E-Mail-Adressen verwalten"
@@ -244,66 +210,44 @@ msgstr "Materialausleihe verwalten"
 msgid "Manage the website"
 msgstr "Website verwalten"
 
-#, fuzzy
-#| msgid "Feedback"
 msgid "View feedback"
-msgstr "Feedback"
+msgstr "Feedback ansehen"
 
-#, fuzzy
-#| msgid "Feedback"
 msgid "Manage feedback"
-msgstr "Feedback"
+msgstr "Feedback verwalten"
 
-#, fuzzy
-#| msgid "Message sent"
 msgid "Manage events"
-msgstr "Nachricht verschickt"
+msgstr "Termine verwalten"
 
-#, fuzzy
-#| msgid "OIDC accounts"
 msgid "View accounts"
-msgstr "OIDC-Konten"
+msgstr "Zugänge ansehen"
 
-#, fuzzy
-#| msgid "OIDC accounts"
 msgid "Manage accounts"
-msgstr "OIDC-Konten"
+msgstr "Zugänge verwalten"
 
-#, fuzzy
-#| msgid "Active registration passwords"
 msgid "Manage registration passwords"
-msgstr "Aktive Registrierungspasswörter"
+msgstr "Registrierungspasswörter verwalten"
 
-#, fuzzy
-#| msgid "Can create personal access tokens"
 msgid "Create personal access tokens"
-msgstr "Kann persönliche Zugangstokens erstellen"
+msgstr "Persönliche Zugangstoken erstellen"
 
-#, fuzzy
-#| msgid "View on site"
 msgid "View roles"
-msgstr "Auf der Website anzeigen"
+msgstr "Rollen ansehen"
 
 msgid "Manage roles"
 msgstr "Rollen verwalten"
 
-#, fuzzy
-#| msgid "Only auditors may read the audit log."
 msgid "Read the audit log"
-msgstr "Nur Prüfende dürfen das Protokoll lesen."
+msgstr "Protokoll lesen"
 
 msgid "Name"
 msgstr "Name"
 
-#, fuzzy
-#| msgid "Registration"
 msgid "Description"
-msgstr "Registrierung"
+msgstr "Beschreibung"
 
-#, fuzzy
-#| msgid "Key:"
 msgid "Key"
-msgstr "Schlüssel:"
+msgstr "Schlüssel"
 
 msgid ""
 "The name the finance rules read the holders of this role under, e.g. "
@@ -312,10 +256,8 @@ msgstr ""
 "Der Name, unter dem die Finanzregeln die Inhaber*innen dieser Rolle lesen, "
 "z. B. 'kassenwart'. Leer für eine Rolle, nach der die Regeln nicht leiten."
 
-#, fuzzy
-#| msgid "OIDC accounts"
 msgid "OIDC groups"
-msgstr "OIDC-Konten"
+msgstr "OIDC-Gruppen"
 
 msgid "Groups of the identity provider whose members hold this role."
 msgstr "Gruppen des Identitätsanbieters, deren Mitglieder diese Rolle haben."
@@ -350,10 +292,8 @@ msgstr "Recht"
 msgid "Scope"
 msgstr "Umfang"
 
-#, fuzzy
-#| msgid "Groups changed"
 msgid "Groups"
-msgstr "Gruppen geändert"
+msgstr "Gruppen"
 
 msgid "Members"
 msgstr "Mitglieder"
@@ -379,15 +319,11 @@ msgstr "manuell"
 msgid "OIDC"
 msgstr "OIDC"
 
-#, fuzzy
-#| msgid "Registration"
 msgid "migration"
-msgstr "Registrierung"
+msgstr "Migration"
 
-#, fuzzy
-#| msgid "OIDC account"
 msgid "Account"
-msgstr "OIDC-Konto"
+msgstr "Zugang"
 
 msgid "Group"
 msgstr "Gruppe"
@@ -463,18 +399,14 @@ msgstr "Materialwart*in"
 msgid "The equipment inventory and lending."
 msgstr "Materialbestand und Ausleihe."
 
-#, fuzzy
-#| msgid "View site"
 msgid "Website"
-msgstr "Auf der Website anzeigen"
+msgstr "Website"
 
 msgid "The public website and its events."
 msgstr "Die öffentliche Website und ihre Termine."
 
-#, fuzzy
-#| msgid "Registration"
 msgid "Administration"
-msgstr "Registrierung"
+msgstr "Administration"
 
 msgid "Accounts, roles, the finance rules, mail delivery and the audit log."
 msgstr "Zugänge, Rollen, Finanzregeln, Mailzustellung und Protokoll."
@@ -488,10 +420,8 @@ msgstr "meine Gruppen"
 msgid "excursions I lead"
 msgstr "meine Ausfahrten"
 
-#, fuzzy
-#| msgid "created by"
 msgid "created by me"
-msgstr "erstellt von"
+msgstr "eigene"
 
 msgid "only myself"
 msgstr "nur ich selbst"
