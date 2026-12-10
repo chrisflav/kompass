@@ -17,6 +17,8 @@ allowed_hosts = ['*']
 protocol = 'http'
 base_url = 'localhost:8000'
 host = 'localhost'
+# Where the frontend is: every link in a mail goes there (mandatory, mailer.E001).
+frontend_base_url = 'http://localhost:5173'
 static_root = '/var/www/jdav_web/assets'
 broker_url = 'redis://redis:6379/0'
 memcached_url = 'cache:11211'

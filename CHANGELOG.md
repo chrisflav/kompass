@@ -9,6 +9,18 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **`[django] frontend_base_url` is mandatory, and every link in a mail goes to the new
+  frontend.** Set it to the address the frontend is served from (for example
+  `'https://jdav-town.de'`). Without it, `manage.py check`, `migrate` and every other management
+  command stop with `mailer.E001`, and the master container does not start. The self-service
+  links (echo, registration, waiting list, invitations, mail confirmation, unsubscribe, login
+  data), the `List-Unsubscribe` header (now `<frontend>/abmelden`), the group page in an
+  invitation (`<frontend>/gruppe/<name>`) and the links to registrations, excursions and the
+  material management no longer fall back to the Django pages or the old admin;
+  `equipment.W001` is gone with that fallback. Links in mails sent earlier keep working where
+  the frontend serves the main domain: it forwards `/de/members/…`, `/de/newsletter/…`,
+  `/login/register`, `/LBAlpin/Programm…`, `/de/gruppen/<name>`, `/<section>` and
+  `/<section>/<post>` to their new pages, keeping the key.
 - **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
   application that signs its users in with Kompass and then calls `/api/` with their token gets
   `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.

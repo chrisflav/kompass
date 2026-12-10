@@ -10,10 +10,7 @@ from .utils import BasicMemberTestCase
 
 class AdministrationLinksInMailTestCase(BasicMemberTestCase):
     """The mails to youth leaders link to the object's page in the
-    administration: the SPA once ``frontend_base_url`` is set, the admin
-    before. ``reverse()`` drops the optional slash of the admin's
-    ``^kompass/?`` pattern, so the admin links read ``/de/kompassmembers/…``;
-    they resolve all the same, and the SPA redirects that form too."""
+    administration of the frontend."""
 
     def setUp(self):
         super().setUp()
@@ -43,14 +40,6 @@ class AdministrationLinksInMailTestCase(BasicMemberTestCase):
         )
         self.assertNotIn("memberunconfirmedproxy", self._bodies())
 
-    @override_settings(FRONTEND_BASE_URL="")
-    def test_new_registration_without_frontend_links_to_the_admin(self):
-        self.peter.notify_jugendleiters_about_confirmed_mail()
-        self.assertIn(
-            "/de/kompassmembers/memberunconfirmedproxy/{}/change/".format(self.peter.pk),
-            self._bodies(),
-        )
-
     @override_settings(FRONTEND_BASE_URL="https://neu.example.org")
     def test_participant_list_links_to_the_spa(self):
         self.ex.notify_leaders_crisis_intervention_list()
@@ -59,11 +48,3 @@ class AdministrationLinksInMailTestCase(BasicMemberTestCase):
             self._bodies(),
         )
         self.assertNotIn("members/freizeit", self._bodies())
-
-    @override_settings(FRONTEND_BASE_URL="")
-    def test_participant_list_without_frontend_links_to_the_admin(self):
-        self.ex.notify_leaders_crisis_intervention_list()
-        self.assertIn(
-            "/de/kompassmembers/freizeit/{}/change/".format(self.ex.pk),
-            self._bodies(),
-        )

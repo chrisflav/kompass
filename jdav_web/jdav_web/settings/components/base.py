@@ -39,9 +39,9 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
 HOST = get_var("django", "host", default="localhost:8000")
 PROTOCOL = get_var("django", "protocol", default="https")
 BASE_URL = get_var("django", "base_url", default=HOST)
-# Where the SPA is served, e.g. "https://kompass.example.org". When set, the
-# secret-key links in outgoing mail point at the SPA's own routes instead of the
-# pre-SPA Django views. Empty keeps the legacy behaviour.
+# Where the frontend is served, e.g. "https://jdav-town.de". Mandatory: every
+# link in outgoing mail goes there (see `mailer.mailutils.frontend_url`), and
+# the system check `mailer.E001` reports it missing.
 FRONTEND_BASE_URL = get_var("django", "frontend_base_url", default="")
 
 # Define media paths e.g. for image storage

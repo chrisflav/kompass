@@ -5,7 +5,7 @@ from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend
 from django.test import override_settings
 from django.test import TestCase
-from django.urls import NoReverseMatch
+from mailer.checks import check_frontend_base_url
 from mailer.mailutils import addr_with_name
 from mailer.mailutils import flow_link
 from mailer.mailutils import kompass_link
@@ -92,57 +92,34 @@ class AddrWithNameTest(TestCase):
         self.assertEqual(message["Reply-To"], '"Muster, Max" <max@club.example>')
 
 
-class FlowLinkTest(TestCase):
-    """The secret-key links in outgoing mail, in both deployment shapes."""
+@override_settings(FRONTEND_BASE_URL="https://neu.example.org/")
+class FrontendLinkTest(TestCase):
+    """Every link in outgoing mail goes to the frontend."""
 
-    def test_without_a_frontend_points_at_the_django_view(self):
-        with override_settings(FRONTEND_BASE_URL=""):
-            link = flow_link("/members/echo", "KEY123")
-        self.assertIn("/members/echo?key=KEY123", link)
+    def test_a_flow_link_carries_its_key(self):
+        self.assertEqual(flow_link("/echo", "KEY123"), "https://neu.example.org/echo?key=KEY123")
 
-    def test_with_a_frontend_points_at_its_own_route(self):
-        with override_settings(FRONTEND_BASE_URL="https://neu.example.org"):
-            link = flow_link("/members/echo", "KEY123")
-        self.assertEqual(link, "https://neu.example.org/echo?key=KEY123")
+    def test_an_administration_link(self):
+        # A trailing slash on the setting is not doubled.
+        self.assertEqual(
+            kompass_link("/excursions/7"), "https://neu.example.org/kompass/excursions/7"
+        )
 
-    def test_a_trailing_slash_on_the_frontend_url_is_not_doubled(self):
-        with override_settings(FRONTEND_BASE_URL="https://neu.example.org/"):
-            link = flow_link("/members/echo", "KEY123")
-        self.assertEqual(link, "https://neu.example.org/echo?key=KEY123")
-
-    def test_the_language_prefix_reverse_adds_is_stripped_for_the_lookup(self):
-        # `reverse()` returns `/de/members/echo` for a view inside
-        # i18n_patterns; the SPA route table is keyed without that prefix, and
-        # without stripping it the link would fall through to the legacy path.
-        with override_settings(FRONTEND_BASE_URL="https://neu.example.org"):
-            link = flow_link("/de/members/echo", "KEY123")
-        self.assertEqual(link, "https://neu.example.org/echo?key=KEY123")
-
-    def test_an_unmapped_path_is_carried_over_as_it_is(self):
-        with override_settings(FRONTEND_BASE_URL="https://neu.example.org"):
-            link = flow_link("/members/unbekannt", "KEY123")
-        self.assertEqual(link, "https://neu.example.org/members/unbekannt?key=KEY123")
+    def test_every_mail_names_the_unsubscribe_page(self):
+        send("Hi", "Body", "from@example.org", "to@example.org")
+        self.assertEqual(
+            mail.outbox[0].extra_headers["List-Unsubscribe"], "<https://neu.example.org/abmelden>"
+        )
 
 
-class KompassLinkTest(TestCase):
-    """Links to an object's page in the administration, in both deployment
-    shapes and after the admin is gone."""
+class FrontendBaseUrlCheckTest(TestCase):
+    """The frontend's address is mandatory: mails link nowhere without it."""
 
-    def test_without_a_frontend_points_at_the_admin(self):
-        with override_settings(FRONTEND_BASE_URL=""):
-            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
-        self.assertTrue(link.endswith("/de/kompassmembers/freizeit/7/change/"))
+    def test_an_empty_address_is_an_error(self):
+        for value in ("", "  "):
+            with self.subTest(value=value), override_settings(FRONTEND_BASE_URL=value):
+                self.assertEqual([e.id for e in check_frontend_base_url(None)], ["mailer.E001"])
 
-    def test_with_a_frontend_points_at_its_route(self):
-        with override_settings(FRONTEND_BASE_URL="https://neu.example.org/"):
-            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
-        self.assertEqual(link, "https://neu.example.org/kompass/excursions/7")
-
-    def test_without_the_admin_points_at_the_route_under_this_host(self):
-        with (
-            override_settings(FRONTEND_BASE_URL=""),
-            patch("mailer.mailutils.reverse", side_effect=NoReverseMatch),
-        ):
-            link = kompass_link("/excursions/7", "admin:members_freizeit_change", 7)
-        self.assertTrue(link.endswith("/kompass/excursions/7"))
-        self.assertNotIn("/de/", link)
+    def test_an_address_is_enough(self):
+        with override_settings(FRONTEND_BASE_URL="https://jdav-town.de"):
+            self.assertEqual(check_frontend_base_url(None), [])

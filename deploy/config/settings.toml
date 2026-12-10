@@ -72,11 +72,10 @@ csrf_trusted_origins = ['https://neu.jdav-town.de']
 # tighten its CSRF Referer checking too. List only hosts that cannot be reached
 # except through the TLS proxy.
 trust_forwarded_proto_hosts = ['neu.jdav-town.de']
-# Makes the secret-key links in outgoing mail point at the new frontend. Leave
-# empty while the Django site is still the one users are sent to. The mails of
-# the material management link to its pages, which only the new frontend has:
-# without this setting they link to the start page instead (system check
-# equipment.W001).
+# Where the frontend is served, e.g. 'https://jdav-town.de'. Mandatory: every
+# link in a mail goes there -- the self-service links, the pages of the
+# administration and of the material management, and `List-Unsubscribe`.
+# `manage.py check` reports it missing as mailer.E001.
 frontend_base_url = ''
 media_root = '/var/www/jdav_web/media'
 static_root = '/var/www/jdav_web/static'

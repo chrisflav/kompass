@@ -182,6 +182,7 @@ jobs:
           cat > "$RUNNER_TEMP/kompass-config/settings.toml" <<EOF
           [django]
           secret_key = "$(openssl rand -hex 32)"
+          frontend_base_url = "http://localhost"
 
           [database]
           engine = "django.db.backends.sqlite3"
