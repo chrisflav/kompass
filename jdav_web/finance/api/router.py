@@ -307,7 +307,7 @@ def create_statement(request, payload: StatementCreate):
 def retrieve_statement(request, statement_id: int):
     """Full statement detail with computed figures, authorized per object."""
     statement = get_authorized(
-        request, Statement, statement_id, "finance.view_obj_statement", queryset=_statement_detail()
+        request, _statement_detail(), statement_id, "finance.view_obj_statement"
     )
     # Every figure of the detail is read off the rules' result: resolve it once.
     return statement.pin_rule_result()
@@ -322,7 +322,7 @@ def statement_finance_overview(request, statement_id: int):
     be tied to an excursion (there is nothing to estimate otherwise).
     """
     statement = get_authorized(
-        request, Statement, statement_id, "finance.view_obj_statement", queryset=_statement_detail()
+        request, _statement_detail(), statement_id, "finance.view_obj_statement"
     )
     excursion = statement.excursion
     if excursion is None:
