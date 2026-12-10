@@ -1,5 +1,6 @@
 import logging
 
+import audit
 from contrib.admin import CommonAdminInlineMixin
 from contrib.admin import CommonAdminMixin
 from contrib.admin import extra_button
@@ -359,6 +360,7 @@ class StatementAdmin(ExtraButtonsMixin, CommonAdminMixin, admin.ModelAdmin):
         if "reject" in request.POST:
             statement.status = Statement.UNSUBMITTED
             statement.save()
+            audit.event("statement.rejected", obj=statement)
             messages.success(
                 request,
                 _("Successfully rejected %(name)s. The requestor can reapply, when needed.")
@@ -448,6 +450,7 @@ class StatementAdmin(ExtraButtonsMixin, CommonAdminMixin, admin.ModelAdmin):
             statement.confirmed_date = None
             statement.confired_by = None
             statement.save()
+            audit.event("statement.unconfirmed", obj=statement)
 
             messages.success(
                 request,

@@ -623,6 +623,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/waiters/{waiter_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote Waiter
+         * @description Turn a waiting-list applicant directly into an unconfirmed registration.
+         *
+         *     The counterpart of :func:`demote_to_waiter` (#265): the applicant skips the
+         *     invitation and the registration form, and no mail is sent. The registration
+         *     carries the waiter's data (see ``Member.create_from_waiter``) and lacks what
+         *     the waiting list does not collect, such as the address and the signed
+         *     registration form; it is completed and confirmed through the registration
+         *     endpoints. The waiter is removed, so this needs both inviting and deleting
+         *     the entry (:func:`~members.api.guards.guard_promote_waiter`).
+         */
+        post: operations["members_api_router_promote_waiter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/waiters/{waiter_id}/request-wait-confirmation": {
         parameters: {
             query?: never;
@@ -4411,6 +4439,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/startpage/public/timetable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Timetable
+         * @description The weekly timetable (Stundenplan) of the groups on the website.
+         *
+         *     Lists the ``show_website`` groups whose page shows their weekday
+         *     (``show_website_weekday``), ordered by weekday, start time and name. Times
+         *     and years are only filled in where the group's page shows them too
+         *     (``show_website_time`` / ``show_website_year``), so nothing appears here
+         *     that the group pages hide.
+         */
+        get: operations["startpage_api_router_public_timetable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/startpage/public/groups/{group_name}": {
         parameters: {
             query?: never;
@@ -4485,6 +4539,71 @@ export interface paths {
          * @description A single post within a section, with its credited people (``views.post``).
          */
         get: operations["startpage_api_router_public_post_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Entries
+         * @description The audit log, newest first, filtered (auditors only).
+         */
+        get: operations["audit_api_list_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/history/{model}/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Object History
+         * @description The changes and events of one object, newest first.
+         *
+         *     Auditors see everything, reads included; whoever may see the history
+         *     (``may_view_history``) sees its changes and events, without addresses,
+         *     clients, paths and request ids, and without the names of fields the
+         *     object's schema hides from them (``contrib.api.field_permissions``).
+         */
+        get: operations["audit_api_object_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Actions
+         * @description The names of the actions and events, with their labels, for filters and display.
+         */
+        get: operations["audit_api_list_actions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5969,6 +6088,11 @@ export interface components {
              * @default false
              */
             create_statement: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * ExcursionCreate
@@ -6357,6 +6481,11 @@ export interface components {
              */
             request_echo: boolean;
             /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
+            /**
              * Unconfirm
              * @default false
              */
@@ -6626,6 +6755,11 @@ export interface components {
              * @default false
              */
             view_transactions: boolean;
+            /**
+             * View Audit
+             * @default false
+             */
+            view_audit: boolean;
         };
         /**
          * MeOut
@@ -7078,6 +7212,7 @@ export interface components {
         /**
          * WaiterPermissions
          * @description ``invite``: invite to a group, and ask for a wait or an e-mail confirmation.
+         *     ``promote``: turn the entry directly into an unconfirmed registration.
          */
         WaiterPermissions: {
             /**
@@ -7095,6 +7230,11 @@ export interface components {
              * @default false
              */
             invite: boolean;
+            /**
+             * Promote
+             * @default false
+             */
+            promote: boolean;
         };
         /**
          * InvitationBrief
@@ -7216,6 +7356,14 @@ export interface components {
              * @default false
              */
             confirm_without_contact_email: boolean;
+        };
+        /**
+         * WaiterPromoteIn
+         * @description The group of the unconfirmed registration a waiter is promoted to.
+         */
+        WaiterPromoteIn: {
+            /** Group Id */
+            group_id: number;
         };
         /**
          * ForceConfirmIn
@@ -8262,6 +8410,11 @@ export interface components {
              * @default false
              */
             summary: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * TransactionIssueOut
@@ -9445,6 +9598,11 @@ export interface components {
              * @default false
              */
             send: boolean;
+            /**
+             * View History
+             * @default false
+             */
+            view_history: boolean;
         };
         /**
          * MessageIn
@@ -11272,23 +11430,52 @@ export interface components {
             total: number;
         };
         /**
+         * PublicTimetableEntry
+         * @description One group in the public weekly timetable (Stundenplan).
+         *
+         *     Only what the group's own page would show: the weekday places the entry,
+         *     so a group appears only with ``show_website_weekday``; the times and the
+         *     years are null unless ``show_website_time`` / ``show_website_year`` allow
+         *     them.
+         */
+        PublicTimetableEntry: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Weekday */
+            weekday: number;
+            /** Weekday Display */
+            weekday_display: string;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Age Info */
+            age_info?: string | null;
+        };
+        /**
          * PublicGroupDetail
          * @description Public group detail mirroring ``startpage/gruppen/detail.html``.
          *
-         *     The ``show_website_*`` flags let the SPA reproduce the template's conditional
-         *     display of age / weekday / time / contact-email / registration link exactly.
+         *     Each detail is only published when the group's ``show_website_*`` flag for
+         *     it is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and
+         *     ``contact_email`` are ``null`` (and ``has_age_info`` /
+         *     ``has_registration_password`` false), so the anonymous API never reveals
+         *     what the section chose not to publish. The flags themselves stay in the
+         *     response for the SPA's conditional display.
          */
         PublicGroupDetail: {
             /** Id */
             id: number;
             /** Age Info */
-            age_info: string;
+            age_info?: string | null;
             /** Has Age Info */
             has_age_info: boolean;
             /** Weekday Display */
-            weekday_display: string;
+            weekday_display?: string | null;
             /** Time Slot */
-            time_slot: string;
+            time_slot?: string | null;
             /** Contact Email */
             contact_email?: string | null;
             /** Has Registration Password */
@@ -11398,6 +11585,113 @@ export interface components {
              * @default false
              */
             detailed: boolean;
+        };
+        /** AuditFilters */
+        AuditFilters: {
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Object Id
+             * @default
+             */
+            object_id: string;
+            /** Actor */
+            actor?: number | null;
+            /**
+             * Action
+             * @default
+             */
+            action: string;
+            /**
+             * Kind
+             * @default
+             */
+            kind: string;
+            /**
+             * Request Id
+             * @default
+             */
+            request_id: string;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /** Before Id */
+            before_id?: number | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+        };
+        /** AuditEntryOut */
+        AuditEntryOut: {
+            /** Id */
+            id: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Kind */
+            kind: string;
+            /** Action */
+            action: string;
+            /** Model */
+            model: string;
+            /** Object Id */
+            object_id: string;
+            /** Actor Id */
+            actor_id: number | null;
+            /** Actor Label */
+            actor_label: string;
+            /** Client */
+            client: string;
+            /** Ip */
+            ip: string | null;
+            /** User Agent */
+            user_agent: string;
+            /** Request Id */
+            request_id: string;
+            /** Path */
+            path: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * Field Labels
+             * @default {}
+             */
+            field_labels: {
+                [key: string]: string;
+            };
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditEntryOut"][];
+            /** More */
+            more: boolean;
+            /** Next Before Id */
+            next_before_id?: number | null;
+        };
+        /** ActionOut */
+        ActionOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Kind */
+            kind: string;
         };
         /**
          * FeedbackOut
@@ -13386,6 +13680,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaiterOut"];
+                };
+            };
+        };
+    };
+    members_api_router_promote_waiter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waiter_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaiterPromoteIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
                 };
             };
         };
@@ -19240,6 +19560,26 @@ export interface operations {
             };
         };
     };
+    startpage_api_router_public_timetable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTimetableEntry"][];
+                };
+            };
+        };
+    };
     startpage_api_router_public_group_detail: {
         parameters: {
             query?: never;
@@ -19323,6 +19663,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicPostDetail"];
+                };
+            };
+        };
+    };
+    audit_api_list_entries: {
+        parameters: {
+            query?: {
+                model?: string;
+                object_id?: string;
+                actor?: number | null;
+                action?: string;
+                kind?: string;
+                request_id?: string;
+                since?: string | null;
+                until?: string | null;
+                before_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    audit_api_object_history: {
+        parameters: {
+            query?: {
+                model?: string;
+                object_id?: string;
+                actor?: number | null;
+                action?: string;
+                kind?: string;
+                request_id?: string;
+                since?: string | null;
+                until?: string | null;
+                before_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                model: string;
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    audit_api_list_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"][];
                 };
             };
         };

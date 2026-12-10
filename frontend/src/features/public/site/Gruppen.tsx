@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { client, unwrap } from "../../../api/http";
 import { useApiQuery } from "../../../api/hooks";
@@ -22,6 +22,9 @@ export function PublicGruppen() {
       />
       {/* The deployment's own introduction (`startpage/group_introduction.html`). */}
       <SiteContent name="group_introduction" />
+      <p>
+        <Link to="/gruppen/stundenplan">Stundenplan: wann sich welche Gruppe trifft →</Link>
+      </p>
       <QueryBoundary query={query} empty="Zurzeit sind keine Gruppen öffentlich gelistet.">
         {(groups: PublicGroupBrief[]) => (
           <div className="card-grid">

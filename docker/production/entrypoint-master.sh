@@ -33,27 +33,33 @@ fi
 # from serving, hence the `|| true`.
 python jdav_web/manage.py importruleset || true
 
-# Optional: register the frontend's OAuth2 redirect URIs, which otherwise is a
-# manual `ensure_frontend_oauth_app` run per frontend domain. Space-separated,
-# e.g. `FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback`. The
-# client is `[oauth] frontend_client_id` from settings.toml, which has to be the
-# id the frontend image was built with (`VITE_OAUTH_CLIENT_ID`).
+# Register the frontend's OAuth2 redirect URIs, space-separated in
+# FRONTEND_OAUTH_REDIRECT_URIS, e.g.
+# `FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback`. The client is
+# `[oauth] frontend_client_id` from settings.toml, which has to be the id the
+# frontend image was built with (`VITE_OAUTH_CLIENT_ID`).
 #
 # This resets the application on every start: its redirect URIs become exactly
 # the ones listed here (`--replace`), and its type, grant, secret and consent
 # setting what the frontend needs. A URI added by hand or under
-# /o/applications/ is gone after the next restart; list it here instead. Unset
-# or blank (only whitespace), the application is left alone. A failure, a
-# malformed URI included, is reported but must not stop the container from
-# serving.
+# /o/applications/ is gone after the next restart; list it here instead.
+#
+# Unset or blank (only whitespace), the main domain's URI is added instead:
+# `<frontend_base_url>/callback`, by default `<protocol>://<base_url>/callback`
+# (`--deployment-default`), so that a fresh install can sign in. URIs already
+# registered stay. A failure, a malformed URI included, is reported but must not
+# stop the container from serving.
 read -ra uris <<< "${FRONTEND_OAUTH_REDIRECT_URIS:-}"
 if [ "${#uris[@]}" -gt 0 ]; then
     oauth_args=(--replace)
     for uri in "${uris[@]}"; do
         oauth_args+=(--redirect-uri "$uri")
     done
-    python jdav_web/manage.py ensure_frontend_oauth_app "${oauth_args[@]}" \
-        || echo 'Registering the frontend OAuth2 application failed' >&2
+else
+    oauth_args=(--deployment-default)
 fi
+python jdav_web/manage.py ensure_frontend_oauth_app "${oauth_args[@]}" \
+    || echo 'Registering the frontend OAuth2 application failed' >&2
 
-uwsgi --ini docker/production/kompass.uwsgi.ini
+# exec: uwsgi is PID 1 then, and gets docker stop's SIGTERM (die-on-term).
+exec uwsgi --ini docker/production/kompass.uwsgi.ini

@@ -182,7 +182,6 @@ jobs:
           cat > "$RUNNER_TEMP/kompass-config/settings.toml" <<EOF
           [django]
           secret_key = "$(openssl rand -hex 32)"
-          frontend_base_url = "http://localhost"
 
           [database]
           engine = "django.db.backends.sqlite3"
@@ -293,6 +292,42 @@ jobs:
           cache-to: type=gha,mode=max,scope=spa-${{ github.ref_name }}
           build-args: |
             BUILDKIT_INLINE_CACHE=1
+
+      # The two builds above only push. The smoke test below needs the images
+      # in the local image store; both come out of the cache just written.
+      - name: Load nginx image
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/production/nginx
+          file: docker/production/nginx/Dockerfile
+          load: true
+          tags: kompass-nginx:ci
+          cache-from: type=gha,scope=nginx-${{ github.ref_name }}
+
+      - name: Load spa image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/production/spa/Dockerfile
+          load: true
+          tags: kompass-spa:ci
+          cache-from: type=gha,scope=spa-${{ github.ref_name }}
+
+      # deploy/complete/docker-compose.yaml as an operator starts it, with the
+      # images of this run: the frontend has to answer on the main domain's
+      # port, the old administration on its own, with the API, the sign-in and
+      # old bookmarks where the deployment docs say. Once on an empty database,
+      # once on one the published `latest` image created (an upgrade). The fresh
+      # deploy follows the installation guide, without FRONTEND_OAUTH_REDIRECT_URIS;
+      # the upgrade sets it.
+      - name: Start the compose setup (fresh deploy)
+        run: .github/scripts/compose-smoke-test.sh
+
+      - name: Start the compose setup (upgrade)
+        run: .github/scripts/compose-smoke-test.sh
+        env:
+          UPGRADE_FROM: ${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:latest
+          FRONTEND_OAUTH_REDIRECT_URIS: http://localhost:3000/callback http://localhost/callback
 
       - name: Output image tags
         if: inputs.publish

@@ -662,6 +662,48 @@ describe("echo (data refresh)", () => {
     expect(error).not.toHaveTextContent("[object Object]");
   });
 
+  it("requires the DAV membership number before saving", async () => {
+    let posted = false;
+    echoReturns({ ...PREFILL, member: { ...PREFILL.member, dav_badge_no: "" } });
+    server.use(
+      http.post(api(`/api/members/public/echo/${KEY}`), () => {
+        posted = true;
+        return HttpResponse.json({ name: "Frida", needs_registration_form_upload: false });
+      }),
+    );
+    const { user } = renderFlow(<EchoFlow />);
+    await user.click(await screen.findByRole("button", { name: "Weiter" }));
+
+    const badge = await screen.findByLabelText(/DAV-Ausweisnummer/);
+    expect(badge).toBeRequired();
+    expect(screen.getByText("Du findest sie auf deinem DAV-Mitgliedsausweis.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(badge).toBeInvalid();
+    expect(posted).toBe(false);
+    expect(screen.queryByText(/Vielen Dank/)).not.toBeInTheDocument();
+  });
+
+  it("shows the server's refusal of a blank DAV membership number on the field", async () => {
+    echoReturns();
+    server.use(
+      http.post(api(`/api/members/public/echo/${KEY}`), () =>
+        ninjaValidation([
+          { type: "string_too_short", loc: ["body", "payload", "dav_badge_no"], msg: "too short" },
+        ]),
+      ),
+    );
+    const { user } = renderFlow(<EchoFlow />);
+    await user.click(await screen.findByRole("button", { name: "Weiter" }));
+    const badge = await screen.findByLabelText(/DAV-Ausweisnummer/);
+    await user.clear(badge);
+    await user.type(badge, "  ");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    const field = badge.closest(".field") as HTMLElement;
+    expect(await within(field).findByText("Dieses Feld darf nicht leer sein.")).toBeInTheDocument();
+  });
+
   it("lets the user change their gender through the select", async () => {
     let body: Record<string, unknown> | null = null;
     echoReturns();

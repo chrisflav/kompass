@@ -26,26 +26,26 @@ So können sehr kleine Einzelauslagen bis große Abrechnungen mit vielen Posten 
 
 Eine Abrechnung einreichen
 --------------------------
-Um eine Abrechnung einzureichen, musst du zunächst im Reiter "Finanzen" > "Abrechnungen" des Kompass eine neue Abrechnung `anlegen`_.
-Fülle die erforderlichen Felder aus und füge im Tab "Ausgaben" alle relevanten Auslagen hinzu. Dabei kannst du auch Ausgaben für andere Personen hinzufügen, indem du im Feld "Bezahlt von" die entsprechende Person auswählst.
+Um eine Abrechnung einzureichen, gehst du im Menü auf "Finanzen" > "Abrechnungen" und klickst dort
+oben rechts auf "Neue Abrechnung". Das öffnet einen geführten Ablauf mit mehreren Schritten:
 
-Anschließend musst du die Abrechnung zuerst einmal speichern, indem du auf den Button "Sichern und weiter bearbeiten" klickst.
-Dann erscheint oben rechts der Button "Einreichen". Über diesen kommst du auf eine Übersichtsseite, auf der du nochmals alle Ausgaben und die Empfänger prüfen kannst (sie müssen eine IBAN unter :ref:`user_manual/myprofile` eingetragen haben.)
+1. **Anlass**: Wähle, ob die Abrechnung zu einer Fahrt (Ausfahrt, Freizeit oder Ausbildung) gehört
+   oder eine sonstige Ausgabe ist, und trage eine Kurzbeschreibung sowie optional eine Erklärung
+   ein. Über den Button "Weiter" legst du die Abrechnung an und kommst zum nächsten Schritt.
+2. **Belege**: Füge über "Beleg hinzufügen" alle Auslagen hinzu. Dabei kannst du auch Ausgaben für
+   andere Personen eintragen, indem du im Feld "Ausgelegt von" die entsprechende Person auswählst,
+   und lädst zu jeder Auslage ein Foto oder PDF des Kassenzettels hoch.
+3. **Erstattung** (nur bei Abrechnungen zu einer Fahrt): Hier beantwortest du die Fragen, die die
+   Finanzordnung deiner Sektion stellt; Kompass berechnet daraus die Erstattungen und Zuschüsse.
+4. **Abschluss**: Hier siehst du, ob alles für die Einreichung vollständig ist, sowie eine
+   Vorschau der voraussichtlichen Auszahlung.
 
-Mit einem erneuten Klick auf "Einreichen" kannst du die Abrechnung final zur Prüfung an die zuständige Person schicken.
-Bis du die Abrechnung einreichst, kannst du sie jederzeit bearbeiten oder löschen.
-
-.. image:: images/finance_statement.png
-
-Max hat eine Abrechnung für die Auslagen vom letzten Sommerfest angelegt. Da er die Abrechnung noch nicht gespeichert hat, sieht er den Button "Einreichen" noch nicht.
-
-.. image:: images/finance_statement_bills.png
-
-Nachdem er seine Ausgaben hinzugefügt und einmal gespeichert hat, sieht er nun den Button "Einreichen" oben rechts.
-
-.. image:: images/finance_statement_handin.png
-
-Nachdem er auf "Einreichen" geklickt hat, sieht er eine Übersicht aller Auslagen und Empfänger. Wenn alles stimmt und alle Empfänger eine IBAN eingetragen haben, kann er die Abrechnung final einreichen.
+Zwischen den Schritten kannst du jederzeit über die Leiste am oberen Rand oder die Buttons "Zurück"
+und "Weiter" wechseln. Über "Als Entwurf speichern" verlässt du den Ablauf, ohne einzureichen; die
+Abrechnung bleibt dabei bearbeitbar. Erst ein Klick auf "Einreichen" im letzten Schritt schickt die
+Abrechnung final zur Prüfung an die zuständige Person – danach lässt sie sich nicht mehr ändern. Die
+Empfänger\*innen der Erstattung müssen dafür eine gültige IBAN unter :ref:`user_manual/myprofile`
+eingetragen haben.
 
 
 Eine Abrechnung bearbeiten
@@ -54,14 +54,20 @@ Eine Abrechnung bearbeiten
 .. note::
    Dieser Abschnitt ist nur für Personen relevant, die Abrechnungen prüfen und bearbeiten dürfen.
 
-Nachdem eine Abrechnung eingereicht wurde, kannst du sie im Reiter Finanzen > Abrechnungen einsehen.
+Nachdem eine Abrechnung eingereicht wurde, kannst du sie im Menü "Finanzen" > "Abrechnungen" einsehen
+und dort über den Button "Prüfen & auszahlen" einen weiteren geführten Ablauf mit drei Schritten
+öffnen:
 
-1. Du solltest die Abrechnung und alle Auslagen inhaltlich prüfen. Für jede einzelne Auslage musst du entscheiden, ob sie übernommen wird (dazu verwendest du die Checkbox "Übernommen" im Reiter Ausgaben)
-2. Wenn du übernommenen Auslagen ausbezahlen möchtest, musst du in der Ansicht der betreffenden Abrechnung auf den Button "Übersicht" klicken. Dort kannst du zunächst für jede übernommene Auslage eine Überweisung generieren.
-3. Diesen Überweisungen musst du im Reiter "Überweisungen" noch einen Geldtopf zuordnen und damit inhaltlich kategorisieren. Wenn mehrere Auslagen von einer Person getätigt wurden, kannst du die Überweisungen auch zusammenfassen.
-4. Wieder in der Übersicht der Abrechnung kannst du diese dann akzeptieren. Damit erhältst du für jede Überweisung einen QR-Code, mit dem du sie über deine Banking-App ausführen kannst.
-5. Wenn das passiert ist, musst du noch einmal bestätigen, dass die Abrechnung abgewickelt ist. Gleichzeitig kannst du noch eine PDF-Datei mit allen Details der Abrechnung und den Belegen an eine benannte Stelle für die Buchhaltung senden.
+1. **Prüfen**: Du entscheidest für jeden Beleg, ob die Sektion ihn übernimmt ("Übernehmen" oder
+   "Ablehnen"); dabei siehst du den hochgeladenen Kassenzettel direkt daneben.
+2. **Buchungen**: Über "Buchungen erzeugen" lässt du aus den übernommenen Auslagen (und bei einer
+   Fahrt zusätzlich aus Erstattung und Zuschüssen) Überweisungen bilden. Jeder Buchung ordnest du
+   noch ein Konto zu; gehen mehrere Buchungen an dieselbe Person und dasselbe Konto, kannst du sie
+   über "Empfänger\*innen zusammenfassen" bündeln.
+3. **Auszahlen**: Hier siehst du für jede Überweisung einen QR-Code, den du mit deiner Banking-App
+   scannen kannst. Hast du alle Überweisungen ausgeführt, bestätigst du das über die Checkbox und
+   schließt mit "Bestätigen & Beleg senden" ab – dabei geht der Zahlungsbeleg an die Geschäftsstelle.
+   Reicht eine Unterschrift laut Finanzordnung nicht aus, kannst du mit "Nur bestätigen" zunächst
+   nur deine eigene Unterschrift hinterlegen.
 
 Jetzt erscheint die Abrechnung mit dem Status "Abgewickelt" in der Liste der Abrechnungen.
-
-.. _anlegen: https://jdav-hd.de/de/kompassfinance/statement/add/

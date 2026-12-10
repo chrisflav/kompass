@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.parse import urlsplit
 
 import pyotp
+from audit.testing import AuditTestMixin
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -543,7 +544,7 @@ class SecondStepLoginTestCase(TestCase):
 
 
 @local_login
-class PasskeyLoginTestCase(TestCase):
+class PasskeyLoginTestCase(AuditTestMixin, TestCase):
     """One tap on a passkey signs in without a password."""
 
     @classmethod
@@ -583,8 +584,10 @@ class PasskeyLoginTestCase(TestCase):
     def test_a_plain_security_key_does_not_sign_in_alone(self):
         plain = SoftAuthenticator(resident=False)
         add_key(self.user, plain)
-        r = self.client.post("/accounts/login/passkey/", {"credential": self.answer(plain)})
+        with self.recorded() as entries:
+            r = self.client.post("/accounts/login/passkey/", {"credential": self.answer(plain)})
         self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.assertEvent(entries, "auth.login_failed").data, {"reason": "passkey"})
         self.assertEqual(r.context["passkey_error"], login_views.PASSKEY_FAILED)
         self.assertNotIn("_auth_user_id", self.client.session)
 

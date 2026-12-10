@@ -54,6 +54,9 @@ with warnings.catch_warnings():
 
 admin.site.index_title = _("Startpage")
 admin.site.site_header = "Kompass"
+# "View site": the public site is the frontend's, also from the old
+# administration's own hostname.
+admin.site.site_url = settings.FRONTEND_BASE_URL or "/"
 
 urlpatterns = []
 

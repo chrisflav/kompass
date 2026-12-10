@@ -20,6 +20,7 @@ the provider handles every factor and these answer 404, like the password form.
 import json
 import time
 
+import audit
 import segno
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -326,6 +327,7 @@ def passkey_login(request):
         True,
     )
     if stored is None:
+        audit.event("auth.login_failed", transactional=False, reason="passkey")
         return render(
             request,
             "registration/login.html",

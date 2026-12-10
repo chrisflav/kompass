@@ -397,3 +397,4 @@ class EnsureSuperuserTestCase(TestCase):
         self.assertFalse(Member.objects.exists())
         self.run_it()
         self.assertEqual(Member.objects.get(user__username="kompass").lastname, "(Administration)")
+

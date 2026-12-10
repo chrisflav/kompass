@@ -14,6 +14,7 @@ resolve to ``404``; state guards that the views turn into an error page
 django ``ValidationError`` (rendered as ``422`` by the root API handler).
 """
 
+import audit
 from contrib.api.throttling import PASSWORD_THROTTLES
 from contrib.api.throttling import PUBLIC_FORM_THROTTLES
 from contrib.api.throttling import SECRET_KEY_THROTTLES
@@ -123,8 +124,10 @@ def _echo_member(key, password):
     _refuse_blank_key(key)
     member = get_object_or_404(Member, echo_key=key)
     if not member.may_echo(key):
+        audit.event("member.echo_failed", obj=member, transactional=False, reason="expired")
         raise ValidationError(_("The echo key has expired."))
     if member.echo_locked:
+        audit.event("member.echo_failed", obj=member, transactional=False, reason="locked")
         raise ValidationError(ECHO_LOCKED_MESSAGE)
     if password != member.echo_password:
         member.record_echo_password_failure()
@@ -268,6 +271,7 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
     member.echoed = True
     member.save()
     _replace_emergency_contacts(member, payload.emergency_contacts)
+    audit.event("member.echo_answered", obj=member)
     if not member.registration_form:
         member.request_registration_form()
         return EchoSuccessOut(
@@ -442,6 +446,7 @@ def register_waiting_list(request, payload: WaitingListRegisterIn):
     _clean_fields(waiter, _WAITING_LIST_FIELDS)
     waiter.save()
     waiter.request_mail_confirmation()
+    audit.event("waiter.registered", obj=waiter)
     return {"name": waiter.prename}
 
 
