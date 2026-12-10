@@ -1,0 +1,142 @@
+.. _development_manual/audit:
+
+===========
+Audit trail
+===========
+
+Kompass keeps one audit trail (*Protokoll*) for the whole application: who changed, read or did
+what, when, and from where. It lives in the ``audit`` app, in a single append-only table
+(``audit_auditentry``). Nothing in Kompass changes or deletes an entry; only the nightly retention
+task removes entries, by age.
+
+What is recorded
+================
+
+Every entry has a *kind*, an *action*, the object it is about (``app_label.model_name`` and its
+id), the acting account (or ``task:<name>``, ``command:<name>``, ``system``), how it came in
+(``session``, ``oauth:<client id>``, ``token:<id>`` for a personal access token), the client's IP
+address (the real one behind ``[django] num_proxies`` proxies, as for the rate limits), its user
+agent, the endpoint, and a *request id* that the entries of one request (or one task run, or one
+command run) share. Every response carries it as ``X-Request-ID``.
+
+Changes (``write``)
+    Every create, update and delete of every model, whatever made it: the API, the remaining
+    Django views and the admin, Celery tasks, management commands, signal handlers. **Only the
+    names of the fields that changed are stored, never a value**, old or new: an update stores
+    ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all. An
+    object is named by its model and id only, never by what ``str()`` of it says (a member's
+    name, an address, a token's or a second factor's name, a registration password); the
+    interface looks up a current name for objects that still exist. So the trail answers *who changed which fields of
+    which object, and when*, and holds no personal data, health data or secrets of its own; the
+    record itself shows the current values. Changes to a many-to-many relation store the field
+    and the ids added or removed (references to other rows, not values).
+
+    An entry names the concrete model (``auth.user``, ``finance.statement``,
+    ``members.member``), also when the change was made through a proxy (``LoginDatum``,
+    ``StatementSubmitted``, ``MemberUnconfirmedProxy`` …), so that an object's history is one;
+    the proxy is kept as ``proxy`` in the details.
+
+    ``QuerySet.update()`` selects the primary keys of the rows it is about to change first (one
+    query per call, never one per row) and records an update of the changed fields for each, so
+    such a change appears in each object's history too. That includes the ``SET_NULL`` updates
+    of a delete. Above 10 000 rows, it is recorded once, with the fields and the number of rows.
+    ``bulk_update`` and ``bulk_create`` are recorded per object.
+
+    Not recorded are the trail itself, sessions, content types, permissions, the admin's own log,
+    the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
+    every sign-in; the events below record sign-ins, OAuth tokens and personal tokens), and the
+    delivery log of the mail forwarding (``mailer.DeliveryAttempt``, a log of its own). A change
+    of ``last_login`` alone is not recorded either, as the sign-in event says the same, nor one of
+    the counters of a second factor (``last_counter``, ``sign_count``, ``last_used``).
+
+Events (``event``)
+    Things that happen beyond a plain change, each recorded where it happens. The registry is
+    ``audit/events.py``:
+
+    - members: ``member.echo_requested``, ``member.echo_answered``, ``member.echo_failed`` (an
+      expired or locked key, a wrong password), ``member.registration_submitted``,
+      ``member.email_confirmed``, ``member.confirmed`` (``forced`` when the alternative address was
+      not confirmed), ``member.unconfirmed``, ``member.demoted_to_waiter``,
+      ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``
+    - waiting list: ``waiter.registered``, ``waiter.wait_confirmation_requested``,
+      ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
+      ``invitation.accepted``, ``invitation.rejected``
+    - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
+      passkey; a failed password sign-in does not keep the user name tried, which may be an
+      e-mail address or a password typed into the wrong field, so it only says that a sign-in
+      failed, from which address and client), ``auth.password_reset_done``, ``auth.password_changed`` (any change of an
+      account's password, also by an administrator), ``auth.two_factor_added``,
+      ``auth.two_factor_removed``, ``auth.two_factor_reset``, ``auth.token_created``,
+      ``auth.token_revoked``, ``auth.oauth_authorized`` (an account authorised an OAuth
+      application), ``auth.oauth_token_issued``, ``auth.groups_changed`` (also when made from the
+      group's side, recorded on each account) and ``auth.permissions_changed`` (an account's
+      permissions, or a group's)
+    - mail: ``message.sent``, ``delivery.suspended`` (by bounces or by hand),
+      ``delivery.reactivated``
+    - finance: ``statement.submitted``, ``statement.approved`` (a signature),
+      ``statement.confirmed`` (paid out), ``statement.rejected``, ``statement.unconfirmed``
+    - documents: ``export.downloaded``
+
+    Code records one with ``audit.event("member.echo_requested", obj=member)``; ``actor``
+    defaults to the request's user (or the task or command). A name that is not in the registry
+    is an error, so add new events there, and to this list. Event details hold ids, counts and
+    reasons, never personal values (an event says *that* an address was confirmed, not which).
+
+How it is written
+=================
+
+Entries are collected in memory while a request runs and written with **one bulk insert** when
+it is answered (``audit.middleware.AuditMiddleware``), so a request costs one ``INSERT`` however
+many rows it touched, and a request that recorded nothing costs none. A Celery task run and a
+management command run are scopes of their own (a long command writes every 1000 entries); the
+LMTP server (``run_lmtp``) records one scope per message, as ``command:run_lmtp``. A task queued
+from a request carries that request's user and request id in a message header, and its entries
+are attributed to that user (client ``task:<name>``) and share the request id. Outside any
+scope, in a shell, an entry is written at once.
+
+A change is only collected once the transaction it was made in commits
+(``transaction.on_commit``): a change that was rolled back leaves no entry. An event follows its
+transaction the same way, except failed attempts (a failed sign-in, a wrong echo password), which
+are kept even when the request fails. The insert happens outside the request's transaction; if
+it fails, the failure is logged and the response goes out regardless.
+
+Knowing which fields changed needs the values a row was loaded with: ``post_init`` keeps a
+shallow copy of each instance's concrete field values in memory (never stored), connected only
+for audited models. That is a small dictionary per loaded row and no query. ``refresh_from_db``
+renews it, and ``save(update_fields=…)`` only marks the fields it saved as saved. A queue (Celery) was not chosen: it would cost a broker round trip per request
+instead of a local insert, and lose entries whenever the broker is down.
+
+The table and its size
+======================
+
+The table has indexes for the questions asked of it: an object's history (``model``,
+``object_id``, ``timestamp``), what an account did (``actor``, ``timestamp``), a time range
+(``timestamp``), entries of one kind or action over time (for the retention task and filters),
+and the entries of one request (``request_id``).
+
+The retention task (``audit.tasks.prune_audit_log``, every night at 4:15, created by the
+migration ``audit.0001_initial``) deletes, in batches of 5000 rows:
+
+.. code-block:: toml
+
+    [audit]
+    # Every entry is kept this many days; 0 keeps them for good.
+    retention_days = 365
+    # Reads (lists, downloads, files) only this many, as they are the most and the most personal.
+    read_retention_days = 90
+    # More models or apps to leave out, e.g. "equipment.reservation".
+    excluded_models = []
+
+A large installation can partition the table by month on ``timestamp`` (on MySQL/MariaDB the
+partitioning column has to be part of the primary key, so the key becomes ``(id, timestamp)``;
+on PostgreSQL declarative partitioning works on the table as it is) and drop whole partitions
+instead of deleting rows. Kompass does not do this itself: at a club's size the indexed deletes
+are enough.
+
+Privacy
+=======
+
+The trail holds little personal data itself: who looked at or changed which record, and which of
+its fields, never the values. Keep the retention periods as short as your section's rules allow,
+and name the trail in the record of processing activities. Access is a permission of its own, ``audit.view_auditentry``, which no
+default group has: give it to the few people who audit, or leave it to superusers.
