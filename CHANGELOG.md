@@ -7,8 +7,14 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
-### Added
+### New features
 
+- **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
+  linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
+  name and years, linking to the group's page. It lists the groups shown on the website that show
+  their weekday there; times and years appear only where the group's page shows them too. Served
+  anonymously by the new `GET /api/startpage/public/timetable`. In the Kompass, the group list
+  has a "Stundenplan" tab with every group the list shows.
 - A waiting-list entry can be turned directly into an unconfirmed registration for a group
   ("Direkt als Anmeldung übernehmen" on the waiter's page, `POST
   /api/members/waiters/{id}/promote`), skipping the invitation and the registration form; no mail

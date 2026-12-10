@@ -36,6 +36,7 @@ PUBLIC_GETS = [
     "/api/startpage/public/faqs",
     "/api/startpage/public/groups",
     "/api/startpage/public/groups/Gemsen",
+    "/api/startpage/public/timetable",
     "/api/startpage/public/sections",
     "/api/startpage/public/sections/{}".format(settings.ROOT_SECTION),
     "/api/startpage/public/sections/{}/posts/tour".format(settings.RECENT_SECTION),

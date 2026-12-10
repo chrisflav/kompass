@@ -342,6 +342,26 @@ class PublicGroupBrief(Schema):
     name: str
 
 
+class PublicTimetableEntry(Schema):
+    """One group in the public weekly timetable (Stundenplan).
+
+    Only what the group's own page would show: the weekday places the entry,
+    so a group appears only with ``show_website_weekday``; the times and the
+    years are null unless ``show_website_time`` / ``show_website_year`` allow
+    them.
+    """
+
+    id: int
+    name: str
+    #: ``0`` (Monday) to ``6`` (Sunday), as ``members.models.constants.WEEKDAYS``.
+    weekday: int
+    weekday_display: str
+    #: ``HH:MM``.
+    start_time: str | None = None
+    end_time: str | None = None
+    age_info: str | None = None
+
+
 class PublicGroupDetail(ModelSchema):
     """Public group detail mirroring ``startpage/gruppen/detail.html``.
 

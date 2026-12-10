@@ -4415,6 +4415,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/startpage/public/timetable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Timetable
+         * @description The weekly timetable (Stundenplan) of the groups on the website.
+         *
+         *     Lists the ``show_website`` groups whose page shows their weekday
+         *     (``show_website_weekday``), ordered by weekday, start time and name. Times
+         *     and years are only filled in where the group's page shows them too
+         *     (``show_website_time`` / ``show_website_year``), so nothing appears here
+         *     that the group pages hide.
+         */
+        get: operations["startpage_api_router_public_timetable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/startpage/public/groups/{group_name}": {
         parameters: {
             query?: never;
@@ -11220,6 +11246,31 @@ export interface components {
             posts: components["schemas"]["PublicPostBrief"][];
             /** Total */
             total: number;
+        };
+        /**
+         * PublicTimetableEntry
+         * @description One group in the public weekly timetable (Stundenplan).
+         *
+         *     Only what the group's own page would show: the weekday places the entry,
+         *     so a group appears only with ``show_website_weekday``; the times and the
+         *     years are null unless ``show_website_time`` / ``show_website_year`` allow
+         *     them.
+         */
+        PublicTimetableEntry: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Weekday */
+            weekday: number;
+            /** Weekday Display */
+            weekday_display: string;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Age Info */
+            age_info?: string | null;
         };
         /**
          * PublicGroupDetail
@@ -19163,6 +19214,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicGroupBrief"][];
+                };
+            };
+        };
+    };
+    startpage_api_router_public_timetable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTimetableEntry"][];
                 };
             };
         };
