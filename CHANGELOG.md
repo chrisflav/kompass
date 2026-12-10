@@ -228,6 +228,12 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
   `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default `false`).
   `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string means
   false.
+- **Public group page** (#506): the anonymous `GET /api/startpage/public/groups/{name}` only
+  returns a group's year range, weekday, time and contact e-mail, and whether it has a
+  registration link, when the matching *show on website* option is set; otherwise these fields
+  are `null` (`has_age_info` and `has_registration_password` are `false`). Before, the endpoint
+  returned them regardless and only the frontend hid them, so anyone could read details a section
+  chose not to publish. Groups not shown on the website still answer `404`.
 - **Django 5.2** (#441): Django is upgraded from 5.1, which no longer gets security fixes since
   December 2025, to 5.2.20 (LTS, supported until April 2028).
 - **OAuth2 token policy** (#440):

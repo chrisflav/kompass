@@ -38,7 +38,7 @@ export function PublicGruppeDetail() {
       <QueryBoundary query={query}>
         {(group: PublicGroupDetail) => {
           const items: [string, string][] = [];
-          if (group.show_website_year && group.has_age_info) {
+          if (group.show_website_year && group.age_info) {
             items.push(["Jahrgang", group.age_info]);
           }
           if (group.show_website_weekday && group.weekday_display) {
