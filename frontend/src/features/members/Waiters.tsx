@@ -28,6 +28,7 @@ import type { components } from "../../api/schema";
 
 type WaiterBrief = components["schemas"]["WaiterBrief"];
 type WaiterOut = components["schemas"]["WaiterOut"];
+type MemberOut = components["schemas"]["MemberOut"];
 type WaiterUpdate = components["schemas"]["WaiterUpdate"];
 type GroupOut = components["schemas"]["GroupOut"];
 type EnumChoice = components["schemas"]["EnumChoice"];
@@ -433,6 +434,7 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
                 Zurück
               </Button>
               <WaiterInvite waiter={waiter} />
+              <WaiterPromote waiter={waiter} />
               <WaiterReminders waiter={waiter} />
               {allows(waiter, "delete") && (
                 <Button
@@ -696,6 +698,97 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
                 }}
               >
                 Einladen
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/**
+ * "Direkt als Anmeldung übernehmen" (#265): the applicant becomes an
+ * unconfirmed registration in the chosen group, without invitation, form or
+ * mail. What the waiting list does not collect is filled in on the registration.
+ */
+function WaiterPromote({ waiter }: { waiter: WaiterOut }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [groupId, setGroupId] = useState<string>("");
+
+  const groupsQuery = useGroups({ enabled: open });
+
+  const mutation = useApiMutation<MemberOut, void>(
+    () =>
+      unwrap(
+        client.POST("/api/members/waiters/{waiter_id}/promote", {
+          params: { path: { waiter_id: waiter.id } },
+          body: { group_id: Number(groupId) },
+        }),
+      ),
+    {
+      invalidate: [["waiters"], ["registrations"]],
+      onSuccess: (registration) => {
+        toast.success("Als Registrierung übernommen.");
+        // Land on the registration to complete it, where the caller may.
+        navigate(
+          allows(registration, "change")
+            ? `/kompass/registrations/${registration.id}`
+            : "/kompass/waiters",
+        );
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+
+  function close() {
+    setOpen(false);
+    setGroupId("");
+  }
+
+  if (!allows(waiter, "promote")) return null;
+  return (
+    <>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
+        Direkt als Anmeldung übernehmen
+      </Button>
+      {open && (
+        <Modal title="Direkt als Anmeldung übernehmen" onClose={close}>
+          <div className="stack">
+            <p>
+              {waiter.name} wird ohne Einladung und ohne Anmeldeformular als unbestätigte
+              Registrierung in die gewählte Gruppe übernommen und von der Warteliste entfernt. Es
+              wird keine E-Mail verschickt.
+            </p>
+            <p className="notice">
+              Adresse, Telefonnummer und den unterschriebenen Anmeldebogen fehlen danach noch; bitte
+              ergänze sie in der Registrierung, bevor du sie bestätigst.
+            </p>
+            <QueryBoundary query={groupsQuery} empty="Keine Gruppen verfügbar.">
+              {(gs: GroupOut[]) => (
+                <Field label="Gruppe">
+                  <Select
+                    value={groupId}
+                    onChange={setGroupId}
+                    options={gs.map((g) => ({ value: g.id, label: g.name }))}
+                    placeholder="Gruppe wählen …"
+                  />
+                </Field>
+              )}
+            </QueryBoundary>
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={mutation.isPending}
+                disabled={!groupId}
+                onClick={() => mutation.mutate()}
+              >
+                Übernehmen
               </Button>
               <Button type="button" variant="ghost" onClick={close}>
                 Abbrechen

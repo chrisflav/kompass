@@ -8,7 +8,8 @@ x-kompass:
       - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
       # The frontend's OAuth2 redirect URIs, which the master container
       # registers on every start, e.g. `https://jdav-town.de/callback`; set it
-      # in .env. Unset leaves the registered ones alone.
+      # in .env. Unset adds `<frontend_base_url>/callback` (the main domain's) to
+      # the registered ones; set, it replaces them.
       - FRONTEND_OAUTH_REDIRECT_URIS=${FRONTEND_OAUTH_REDIRECT_URIS:-}
     restart: always
     networks:

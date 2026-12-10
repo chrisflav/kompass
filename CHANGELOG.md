@@ -15,6 +15,30 @@ work. Numbers in parentheses are pull requests on
   their weekday there; times and years appear only where the group's page shows them too. Served
   anonymously by the new `GET /api/startpage/public/timetable`. In the Kompass, the group list
   has a "Stundenplan" tab with every group the list shows.
+- A waiting-list entry can be turned directly into an unconfirmed registration for a group
+  ("Direkt als Anmeldung übernehmen" on the waiter's page, `POST
+  /api/members/waiters/{id}/promote`), skipping the invitation and the registration form; no mail
+  is sent. The registration keeps the waiter's contact data, birth date, comments and application
+  text and has to be completed (address, phone number, registration form) before it is
+  confirmed. It needs the permissions to invite and to delete waiters (`promote` flag) (#265).
+
+### Changes
+
+- With `[logging] email_admins = true`, failed Celery tasks (sending mail among them) and errors of
+  the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
+  directly through the relay, not through Celery, and each kind of error at most once an hour
+  (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
+  "Error reports to the admins" in the deployment docs (#501).
+
+### Documentation
+
+- The user manual links to the pages of the instance it is served by (`/warteliste`,
+  `/kompass/...`) instead of jdav-hd.de and the old administration, and describes the frontend
+  (#240).
+- The deployment guide explains `deploy/docker-compose.yaml` and `deploy/complete`, no longer
+  mentions the private Gitea, and describes how a section writes its own `registration_form.tex`
+  (#241). The comment on `FRONTEND_OAUTH_REDIRECT_URIS` in the compose files now says what an
+  unset variable does (adds `<frontend_base_url>/callback`).
 
 ## 2.2.0 (2026-12-10)
 
@@ -237,6 +261,12 @@ are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, 
   `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default `false`).
   `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string means
   false.
+- **Public group page** (#506): the anonymous `GET /api/startpage/public/groups/{name}` only
+  returns a group's year range, weekday, time and contact e-mail, and whether it has a
+  registration link, when the matching *show on website* option is set; otherwise these fields
+  are `null` (`has_age_info` and `has_registration_password` are `false`). Before, the endpoint
+  returned them regardless and only the frontend hid them, so anyone could read details a section
+  chose not to publish. Groups not shown on the website still answer `404`.
 - **Django 5.2** (#441): Django is upgraded from 5.1, which no longer gets security fixes since
   December 2025, to 5.2.20 (LTS, supported until April 2028).
 - **OAuth2 token policy** (#440):

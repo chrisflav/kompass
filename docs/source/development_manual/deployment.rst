@@ -4,10 +4,38 @@
 Production Deployment
 =====================
 
-The production setup is based on the docker configuration in the ``production/`` folder of the repository. In
-contrast to the development setup, there is no database service configured in the ``docker-compose.yaml``. This
-is to allow for a more flexible setup with a database service installed on the host, for which it is easier
-to ensure data safety.
+Kompass runs in production as a set of containers started with ``docker compose``. The images are
+published on ``ghcr.io`` with every release (see :ref:`development_manual/releases`), so a
+deployment needs no checkout of the source code, only a compose file and a configuration directory.
+The ``deploy/`` directory of the repository contains both:
+
+``deploy/docker-compose.yaml``
+   The recommended setup, which the installation guide below follows. It runs Kompass, the
+   frontend, nginx, the background workers, redis and memcached, but **no database**: Kompass
+   connects to a MySQL/MariaDB (or PostgreSQL) server on the host, at ``host`` (``10.26.42.1``).
+   A database on the host is easier to back up, upgrade and keep safe than one inside a container.
+   Uploaded files are kept in ``media/`` next to the compose file.
+
+``deploy/complete/docker-compose.yaml``
+   The same services plus a MariaDB container (``db``), which reads its root password, user,
+   password and database from a ``docker.env`` file next to the compose file (``MYSQL_ROOT_PASSWORD``,
+   ``MYSQL_USER``, ``MYSQL_PASSWORD``, ``MYSQL_DATABASE``); in ``settings.toml`` the database
+   ``host`` is then ``'db'``. It needs nothing on the host but docker, which makes it the quickest way
+   to try Kompass or to run a test instance, and CI starts it to check every build. It keeps the
+   database and the uploaded files in the containers rather than in directories on the host, so for
+   an instance whose data matters, prefer ``deploy/docker-compose.yaml``, or add volumes for the
+   database and ``media/`` (as in ``deploy/docker-compose.yaml``) and back them up.
+
+``deploy/config/``
+   An example configuration directory with a ``settings.toml`` listing the settings and their
+   defaults. Both compose files mount ``./config`` into the containers.
+
+``deploy/config-template/``
+   A template for the section's finance rules, see `Local configuration`_.
+
+``docker/production/docker-compose.yaml`` is a third compose file, which builds the images from
+the source code instead of pulling them; it is for testing the images locally, not for a
+deployment.
 
 .. _user_manual/initial_installation:
 
@@ -83,8 +111,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       mkdir /opt/kompass
       cd /opt/kompass
 
-   Copy the contents of the ``deploy/`` directory of the Kompass repository into this folder. Afterwards,
-   the folder structure should look like this:
+   Copy ``deploy/docker-compose.yaml`` and ``deploy/config/`` of the `Kompass repository`_ into this
+   folder. Afterwards, the folder structure should look like this:
 
    .. code-block::
 
@@ -93,17 +121,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       │   └── settings.toml
       └── docker-compose.yaml
 
-   .. note::
-      As long as the Kompass repository is private, you need to ask the maintainers to add a read-only deploy
-      key for your installation to the `Gitea`_. Then you can add a ``.ssh`` config file on your server with a
-      section
-
-      .. code-block:: console
-
-         Host git.jdav-hd.merten.dev
-             HostName git.jdav-hd.merten.dev
-             User git
-             IdentityFile ~/.ssh/your_deploy_key
+   The compose file uses the images tagged ``latest``, which follow ``main``. To run a release
+   instead, replace ``latest`` by its tag (``vX.Y.Z``) for all three images, see
+   :ref:`development_manual/releases`.
 
    Now set the password of the MySQL user in the ``settings.toml`` by running
 
@@ -136,9 +156,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
    .. code-block:: console
 
-      docker compose up --build
+      docker compose up
 
-   This will start building the docker images and then launch the application. If everything
+   This will download the images and then launch the application. If everything
    works as expected, there should be no error messages. In this case open a second terminal,
    navigate to ``/opt/kompass/`` and run
 
@@ -149,9 +169,11 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       python3 manage.py createsuperuser
 
    This will prompt you for a username and a password for the initial admin user. Use a strong password
-   and don't use the same password as the one for the MySQL user above!
+   and don't use the same password as the one for the MySQL user above! With this account you
+   sign in to Kompass under ``/kompass`` on your domain.
 
-   The webserver will be available on ``localhost`` on port ``3000``. To expose it to the
+   The frontend will be available on ``localhost`` on port ``3000``, the old administration on
+   port ``3001`` (see `The frontend and the old administration`_). To expose them to the
    outer world, we need to setup a web server, such as ``apache2``.
 
 4. Install a webserver: This is standard and not Kompass specific, but we still include the
@@ -378,14 +400,20 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       their defaults.
 
 6. Run the container in background mode: If everything is working, you can cancel the
-   ``docker compose up --build`` command from above and run
+   ``docker compose up`` command from above and run
 
    .. code-block:: console
 
-     docker compose up -d --build
+     docker compose up -d
 
-   Whenever you change your configuration or want to update to the latest version,
-   run this command again.
+   Whenever you change your configuration, run this command again. To update to a new version,
+   read its upgrade notes in ``CHANGELOG.md`` first, change the image tags in
+   ``docker-compose.yaml`` if you pinned a release, and run
+
+   .. code-block:: console
+
+     docker compose pull
+     docker compose up -d
 
 7. Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
    mails on personal mail accounts and on configured forward mail addresses. You can either setup
@@ -395,8 +423,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    the ``[mail]`` sections needs to be updated with authentication details for an SMTP server.
 
    If you are using (and have already installed) the docker-based mailserver, proceed as follows:
-   In the Kompass administrative interface create a new user account (i.e. login data) with
-   a strong password and without staff access. Then update the ``[mail]`` section
+   In Kompass, create a new user account under *Verwaltung* > *Benutzer\*innen*
+   (``/kompass/users``) with a strong password and without Kompass access (``is_staff``). Then update the ``[mail]`` section
    in the ``settings.toml`` accordingly with the created user name and password.
    The ``host = 'host'`` setting is correct in this case and points to the underlying host.
 
@@ -805,6 +833,50 @@ or texts used in automatically generated emails. Here we will explain how to con
   - ``templates/startpage/faq_content``: group registration FAQ
   - ``templates/startpage/group_introduction``: introductory text placed above the group listing
 
+- Registration form: New members download a registration form pre-filled with their data during the
+  :ref:`registration <registration>`, sign it and upload the scan. The form is the section's own,
+  so Kompass only ships a placeholder that asks for one. Write it as a LaTeX document in
+  ``templates/members/registration_form.tex`` in your config directory, which takes precedence over
+  the placeholder. It is a Django template rendered with
+
+  - ``member``: the new member, e.g. ``{{ member.prename }}``, ``{{ member.lastname }}``,
+    ``{{ member.birth_date_str }}``, ``{{ member.email }}``, ``{{ member.phone_number }}``,
+    ``{{ member.street }}``, ``{{ member.plz }}``, ``{{ member.town }}``, ``{{ member.address }}``
+    and ``{{ member.legal_guardians }}``; the groups are ``member.group.all``, the emergency
+    contacts ``member.emergencycontact_set.all``;
+  - ``settings``: the Django settings, e.g. ``{{ settings.SEKTION }}``, ``{{ settings.SEKTION_STREET }}``
+    and ``{{ settings.SEKTION_TOWN }}`` from the ``[section]`` table of the ``settings.toml``;
+  - ``creation_date``: today's date (``DD.MM.YYYY``).
+
+  Every ``{{ value }}`` is escaped for LaTeX, so a value cannot break the document or run LaTeX
+  code. ``pdflatex`` runs sandboxed: it cannot read files by an absolute path, only files relative
+  to the render directory and to the static files shipped with Kompass, and nothing in your config
+  directory. Include images by a path relative to the static directory, e.g.
+  ``\includegraphics{general/img/dav_logo_sektion.png}``. The easiest start is to extend
+  ``members/tex_base.tex``, the base of Kompass's other documents, which sets up the page and the
+  section's letterhead:
+
+  .. code-block:: latex
+
+     {% extends "members/tex_base.tex" %}
+     {% block title %}Anmeldung zur Jugendgruppe{% endblock title %}
+     {% block content %}
+     \begin{tabular}{ll}
+       Name: & {{ member.prename }} {{ member.lastname }} \\
+       Geburtsdatum: & {{ member.birth_date_str }} \\
+       Anschrift: & {{ member.address }} \\
+     \end{tabular}
+
+     \vspace{3cm}
+     Ort, Datum, Unterschrift (bei Minderjährigen der Erziehungsberechtigten)
+     {% endblock content %}
+
+  Restart the containers after adding or changing the file (``docker compose up -d``, or
+  ``docker compose restart``): templates are read once and cached. To check the result, register
+  a test member through the waiting list or with a group's registration password, and download the
+  form on the upload page (``/anmeldebogen``) the registration leads to. A form that does not compile is reported in the
+  log of the ``spa_master`` container; ``pdflatex`` stops at the first error.
+
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named
   from the ``settings.toml``:
@@ -827,6 +899,41 @@ or texts used in automatically generated emails. Here we will explain how to con
      applies. For any section that is not Heidelberg that is the wrong answer, and a silent one:
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
+
+.. _development_manual/deployment/error-reports:
+
+Error reports to the admins
+===========================
+
+With ``[logging] email_admins = true``, Kompass mails errors to the addresses in ``[section]
+admins``: errors in requests, failed Celery tasks (the ``celery_worker`` container, which sends
+all mail) and errors of the LMTP mail router (the ``lmtp`` container, ``manage.py run_lmtp``).
+With ``admins`` empty, nobody is mailed.
+
+.. code-block:: toml
+
+   [section]
+   admins = [['Admin', 'admin@jdav-town.de']]
+
+   [logging]
+   email_admins = true
+   # Failed tasks and LMTP errors; on unless set to false.
+   email_worker_errors = true
+   # The same error is mailed at most once in this many seconds; 0 mails every occurrence.
+   error_email_interval = 3600
+
+A report of a failed task names the task, its id, its arguments (shortened; lists and dicts inside
+them show as ``[...]`` and ``{...}``) and the traceback. One of the LMTP router names the recipient
+address it was delivering to; the message itself is not included.
+
+Reports of tasks and the LMTP router are sent directly through the mail relay (``[mail] host``),
+not through Celery, so that a failing mail task does not report itself through another one. A
+relay that is down therefore gets no report through either; the errors are still in the logs of
+the containers. Each step of talking to the relay (connecting, logging in, sending) is given up
+after 10 seconds without an answer. Each kind of error (task and type of exception, or the place
+in the code) is mailed once per ``error_email_interval``, however often it occurs; the logs have
+every occurrence. ``error_email_interval = 0`` mails every occurrence. While memcached is
+unreachable, each process mails each kind of error once per interval.
 
 .. _development_manual/deployment/oauth-tokens:
 
@@ -881,7 +988,7 @@ Youth leader group
 ==================
 
 Kompass knows who the youth leaders are by membership in one group. Only its members are offered
-as leaders of a group, an excursion or a Klettertreff in the admin. The group is called
+as leaders of a group, an excursion or a Klettertreff. The group is called
 ``Jugendleiter`` unless the ``settings.toml`` names another one:
 
 .. code-block:: toml
@@ -890,9 +997,9 @@ as leaders of a group, an excursion or a Klettertreff in the admin. The group is
    youth_leader_group = 'Jugendleiter'
 
 Kompass creates the group during ``migrate`` (which the ``master`` container runs when it starts),
-so it always exists. It can't be deleted or renamed, neither in the admin nor through the API,
+so it always exists. It can't be deleted or renamed, neither in Kompass nor through the API,
 and no other group can be created with or renamed to its name. If the group is among the groups
-selected for the admin's "delete selected" action, the admin reports missing permission and deletes
+selected for the old administration's "delete selected" action, the administration reports missing permission and deletes
 none of them; deselect it to delete the others.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
@@ -1166,7 +1273,7 @@ The same separation applies to a deployment on Kubernetes, where it is expressed
    of the ``docker-compose.yaml``.
 
 .. _official instructions: https://docs.docker.com/engine/install/debian/
-.. _Gitea: https://git.jdav-hd.merten.dev/digitales/kompass
+.. _Kompass repository: https://github.com/chrisflav/kompass
 .. _list of private IPv4 addresses: https://en.wikipedia.org/wiki/Private_network#Private_IPv4_addresses
 .. _certificate agreement: https://letsencrypt.org/documents/LE-SA-v1.4-April-3-2024.pdf
 .. _Kompass-tailored mailserver: https://git.jdav-hd.merten.dev/digitales/kompass-mailserver

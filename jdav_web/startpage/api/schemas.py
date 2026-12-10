@@ -365,15 +365,19 @@ class PublicTimetableEntry(Schema):
 class PublicGroupDetail(ModelSchema):
     """Public group detail mirroring ``startpage/gruppen/detail.html``.
 
-    The ``show_website_*`` flags let the SPA reproduce the template's conditional
-    display of age / weekday / time / contact-email / registration link exactly.
+    Each detail is only published when the group's ``show_website_*`` flag for
+    it is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and
+    ``contact_email`` are ``null`` (and ``has_age_info`` /
+    ``has_registration_password`` false), so the anonymous API never reveals
+    what the section chose not to publish. The flags themselves stay in the
+    response for the SPA's conditional display.
     """
 
     id: int
-    age_info: str
+    age_info: str | None = None
     has_age_info: bool
-    weekday_display: str
-    time_slot: str
+    weekday_display: str | None = None
+    time_slot: str | None = None
     contact_email: str | None = None
     has_registration_password: bool
     people: list[PublicMemberBrief]
@@ -391,28 +395,30 @@ class PublicGroupDetail(ModelSchema):
         ]
 
     @staticmethod
-    def resolve_age_info(obj) -> str:
-        return obj.get_age_info()
+    def resolve_age_info(obj) -> str | None:
+        return obj.get_age_info() if obj.show_website_year else None
 
     @staticmethod
     def resolve_has_age_info(obj) -> bool:
-        return bool(obj.has_age_info())
+        return bool(obj.show_website_year and obj.has_age_info())
 
     @staticmethod
-    def resolve_weekday_display(obj) -> str:
-        return obj.get_weekday_display_info()
+    def resolve_weekday_display(obj) -> str | None:
+        return obj.get_weekday_display_info() if obj.show_website_weekday else None
 
     @staticmethod
-    def resolve_time_slot(obj) -> str:
-        return obj.get_time_slot_info()
+    def resolve_time_slot(obj) -> str | None:
+        return obj.get_time_slot_info() if obj.show_website_time else None
 
     @staticmethod
     def resolve_contact_email(obj) -> str | None:
-        return obj.contact_email.email if obj.contact_email else None
+        if obj.show_website_contact_email and obj.contact_email:
+            return obj.contact_email.email
+        return None
 
     @staticmethod
     def resolve_has_registration_password(obj) -> bool:
-        return bool(obj.has_registration_password())
+        return bool(obj.show_website_registration and obj.has_registration_password())
 
     @staticmethod
     def resolve_people(obj):

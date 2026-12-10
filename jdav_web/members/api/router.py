@@ -11,6 +11,7 @@ from contrib.permissions import scope_queryset
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -61,6 +62,7 @@ from .guards import guard_delete_waiter
 from .guards import guard_demote_to_waiter
 from .guards import guard_invite_as_user
 from .guards import guard_invite_waiter
+from .guards import guard_promote_waiter
 from .guards import guard_request_password_reset
 from .guards import guard_view_activity_categories
 from .guards import guard_view_group
@@ -116,6 +118,7 @@ from .schemas import TrainingOut
 from .schemas import WaiterBrief
 from .schemas import WaiterInviteIn
 from .schemas import WaiterOut
+from .schemas import WaiterPromoteIn
 from .schemas import waiters
 from .schemas import WaiterUpdate
 from .validation import check_iban
@@ -1010,6 +1013,26 @@ def invite_waiter_to_group(request, waiter_id: int, payload: WaiterInviteIn):
     creator = request.user.member if hasattr(request.user, "member") else None
     waiter.invite_to_group(group, text_template=payload.text or None, creator=creator)
     return waiter
+
+
+@router.post("/waiters/{waiter_id}/promote", response={201: MemberOut})
+def promote_waiter(request, waiter_id: int, payload: WaiterPromoteIn):
+    """Turn a waiting-list applicant directly into an unconfirmed registration.
+
+    The counterpart of :func:`demote_to_waiter` (#265): the applicant skips the
+    invitation and the registration form, and no mail is sent. The registration
+    carries the waiter's data (see ``Member.create_from_waiter``) and lacks what
+    the waiting list does not collect, such as the address and the signed
+    registration form; it is completed and confirmed through the registration
+    endpoints. The waiter is removed, so this needs both inviting and deleting
+    the entry (:func:`~members.api.guards.guard_promote_waiter`).
+    """
+    waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
+    guard_promote_waiter(request, waiter)
+    group = get_object_or_404(Group, pk=payload.group_id)
+    with transaction.atomic():
+        member = Member.create_from_waiter(waiter, group)
+    return 201, MemberUnconfirmedProxy.objects.get(pk=member.pk)
 
 
 @router.post("/waiters/{waiter_id}/request-wait-confirmation", response=WaiterOut)
