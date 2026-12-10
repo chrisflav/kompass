@@ -40,6 +40,18 @@ class PruneTestCase(TestCase):
             self.assertEqual(tasks.prune_audit_log(), 3)
         self.assertEqual(self.remaining(), [("read", 10), ("write", 100)])
 
+    @override_settings(AUDIT_RETENTION_DAYS=365, AUDIT_READ_RETENTION_DAYS=90)
+    def test_imported_admin_history_is_kept(self):
+        old = timezone.now() - datetime.timedelta(days=4000)
+        imported = AuditEntry.objects.create(
+            kind=AuditEntry.WRITE, action="update", client="admin", timestamp=old
+        )
+        AuditEntry.objects.create(
+            kind=AuditEntry.WRITE, action="update", client="session", timestamp=old
+        )
+        self.assertEqual(tasks.prune_audit_log(), 4)
+        self.assertEqual(AuditEntry.objects.filter(timestamp=old).get(), imported)
+
     @override_settings(AUDIT_RETENTION_DAYS=0, AUDIT_READ_RETENTION_DAYS=0)
     def test_zero_keeps_everything(self):
         self.assertEqual(tasks.prune_audit_log(), 0)

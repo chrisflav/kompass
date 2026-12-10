@@ -188,6 +188,7 @@ const ADMIN_NAV: NavArea[] = [
       perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
     },
     { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
+    { to: "/kompass/protokoll", label: "Protokoll", capabilities: ["view_audit"] },
   ] },
 ];
 

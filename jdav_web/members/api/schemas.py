@@ -12,6 +12,7 @@ from datetime import time
 from typing import Any
 from typing import Literal
 
+from contrib.api.field_permissions import field_permission
 from contrib.api.flags import flags
 from django.db.models import Prefetch
 from members.models import ActivityCategory
@@ -262,25 +263,29 @@ class MemberOut(ModelSchema):
 
     @staticmethod
     def resolve_good_conduct_certificate_presented_date(obj, context) -> Date | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
+        if not may_view_field(
+            context, field_permission("members.member", "good_conduct_certificate_presented_date")
+        ):
             return None
         return obj.good_conduct_certificate_presented_date
 
     @staticmethod
     def resolve_good_conduct_certificate_valid(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
+        if not may_view_field(
+            context, field_permission("members.member", "good_conduct_certificate_presented_date")
+        ):
             return None
         return obj.good_conduct_certificate_valid()
 
     @staticmethod
     def resolve_has_key(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
+        if not may_view_field(context, field_permission("members.member", "has_key")):
             return None
         return obj.has_key
 
     @staticmethod
     def resolve_has_free_ticket_gym(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
+        if not may_view_field(context, field_permission("members.member", "has_free_ticket_gym")):
             return None
         return obj.has_free_ticket_gym
 
@@ -302,13 +307,13 @@ class MemberOut(ModelSchema):
 
     @staticmethod
     def resolve_user_id(obj, context) -> int | None:
-        if not may_view_field(context, "members.may_set_auth_user"):
+        if not may_view_field(context, field_permission("members.member", "user")):
             return None
         return obj.user_id
 
     @staticmethod
     def resolve_user_display(obj, context) -> str | None:
-        if not may_view_field(context, "members.may_set_auth_user"):
+        if not may_view_field(context, field_permission("members.member", "user")):
             return None
         return obj.user.get_username() if obj.user_id else None
 
@@ -519,13 +524,13 @@ class ExcursionOut(ModelSchema):
 
     @staticmethod
     def resolve_approved(obj, context) -> bool | None:
-        if not may_view_field(context, "members.view_approval_excursion"):
+        if not may_view_field(context, field_permission("members.freizeit", "approved")):
             return None
         return obj.approved
 
     @staticmethod
     def resolve_approval_comments(obj, context) -> str | None:
-        if not may_view_field(context, "members.view_approval_excursion"):
+        if not may_view_field(context, field_permission("members.freizeit", "approval_comments")):
             return None
         return obj.approval_comments
 

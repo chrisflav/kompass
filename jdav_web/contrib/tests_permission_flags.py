@@ -365,6 +365,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "request_registration_form": ("post", base + "/request-registration-form"),
             "confirm": ("post", base + "/confirm"),
             "demote_to_waiter": ("post", base + "/demote-to-waiter"),
+            "view_history": ("get", "/api/audit/history/members.member/{}".format(pk)),
         }, {
             "change": ("patch", registration, {}),
             "delete": ("delete", registration),
@@ -388,6 +389,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "request_registration_form",
                 "confirm",
                 "demote_to_waiter",
+                "view_history",
             )
         }
         self.check(
@@ -463,6 +465,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         path = "/api/members/excursions/{}".format(excursion.pk)
         documents = "/api/members/documents/excursions/{}".format(excursion.pk)
         return {
+            "view_history": ("get", "/api/audit/history/members.freizeit/{}".format(excursion.pk)),
             "change": ("patch", path, {}),
             "delete": ("delete", path),
             "documents": ("post", documents + "/crisis-intervention-list"),
@@ -519,6 +522,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "confirm": ("post", path + "/confirm"),
             "unconfirm": ("post", path + "/unconfirm"),
             "summary": ("get", "/api/finance/documents/statements/{}/summary".format(pk)),
+            "view_history": ("get", "/api/audit/history/finance.statement/{}".format(pk)),
         }
 
     def test_statements(self):
@@ -558,6 +562,10 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                     "change": ("put", path, payload),
                     "delete": ("delete", path),
                     "send": ("post", path + "/submit"),
+                    "view_history": (
+                        "get",
+                        "/api/audit/history/mailer.message/{}".format(message.pk),
+                    ),
                 },
             )
 
@@ -586,6 +594,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         "view_activity_categories": ("get", "/api/members/activity-categories"),
         "view_training_categories": ("get", "/api/members/training-categories"),
         "view_transactions": ("get", "/api/finance/transactions"),
+        "view_audit": ("get", "/api/audit/entries"),
     }
 
     def capability_action(self, name):

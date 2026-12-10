@@ -85,6 +85,7 @@ export const DEFAULT_ME = {
     view_activity_categories: true,
     view_training_categories: true,
     view_transactions: true,
+    view_audit: false,
   },
 };
 
@@ -116,6 +117,7 @@ export const ALL_ALLOWED = Object.fromEntries(
     "request_registration_form",
     "demote_to_waiter",
     "promote",
+    "view_history",
   ].map((flag) => [flag, true]),
 );
 

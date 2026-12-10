@@ -61,14 +61,23 @@ work. Numbers in parentheses are pull requests on
   ids it returned (member ids for participant, attendee and youth-leader lists; its count above
   `[audit] max_list_ids`), a document or export download the kind of document (not the file name,
   whether fetched with GET or made by POST), and serving a protected uploaded file the object it
-  belongs to (not the file's path). Lists record the names of the filters the route declares, not the values. A refused
-  request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links (echo,
-  confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90) and
-  written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`, also written by a timer, at the end of
-  a Celery task and when a worker stops), so an API read costs no database write of its own.
-  **Operators:** uwsgi now runs with `die-on-term` (and `enable-threads` on the main site) and is
-  started with `exec`, so `docker stop` stops it gracefully; a `SIGKILL` loses the reads a worker
-  still buffers.
+  belongs to (not the file's path). Lists record the names of the filters the route declares, not the
+  values. A refused request (403) for one object is recorded as `access.denied`; 404s are not. Keys in links
+  (echo, confirmation) are stored as `***`. Reads are kept for `[audit] read_retention_days` (90)
+  and written in batches per process (`[audit] read_buffer_size`, `read_buffer_seconds`; also
+  written by a timer, at the end of a Celery task and when a worker stops), so an API read costs
+  no database write of its own. **Operators:** uwsgi now runs with `die-on-term` (and
+  `enable-threads` on the main site) and is started with `exec`, so `docker stop` stops it
+  gracefully; a `SIGKILL` loses the reads a worker still buffers.
+- **New "Protokoll" page and "Verlauf" tabs.** Auditors (superusers and the new permission
+  `audit.view_auditentry`, which no default group has) browse and filter the whole trail. The
+  pages of members, excursions, statements and messages get a "Verlauf" tab for whoever may change
+  them: who changed which fields (by their German labels) and when, and the object's events, but
+  not the names of fields they may not see on the object's page, nor addresses, paths or request
+  ids. The Django admin's history is imported into the trail by a migration (proxy models under
+  their concrete model, once), reduced to who, when, which object and the names of the changed
+  fields, without the admin's descriptions of objects. The imported history is never pruned:
+  `[audit] retention_days` applies to the trail's own entries only.
 
 ## 2.2.0 (2026-12-10)
 
