@@ -27927,27 +27927,48 @@
         "type": "object"
       },
       "PublicGroupDetail": {
-        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nThe ``show_website_*`` flags let the SPA reproduce the template's conditional\ndisplay of age / weekday / time / contact-email / registration link exactly.",
+        "description": "Public group detail mirroring ``startpage/gruppen/detail.html``.\n\nEach detail is only published when the group's ``show_website_*`` flag for\nit is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and\n``contact_email`` are ``null`` (and ``has_age_info`` /\n``has_registration_password`` false), so the anonymous API never reveals\nwhat the section chose not to publish. The flags themselves stay in the\nresponse for the SPA's conditional display.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "age_info": {
-            "title": "Age Info",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Info"
           },
           "has_age_info": {
             "title": "Has Age Info",
             "type": "boolean"
           },
           "weekday_display": {
-            "title": "Weekday Display",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday Display"
           },
           "time_slot": {
-            "title": "Time Slot",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Slot"
           },
           "contact_email": {
             "anyOf": [
@@ -28016,10 +28037,7 @@
         },
         "required": [
           "id",
-          "age_info",
           "has_age_info",
-          "weekday_display",
-          "time_slot",
           "has_registration_password",
           "people",
           "name"
