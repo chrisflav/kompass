@@ -13115,6 +13115,70 @@
         ]
       }
     },
+    "/api/members/public/dav-confirmation/{key}": {
+      "get": {
+        "operationId": "members_api_public_dav_confirmation_verify",
+        "summary": "Dav Confirmation Verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavConfirmationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The member and number the section's office is asked to confirm.\n\nThe key is a signed link mailed to ``[section] dav_confirmation_mail``\n(``members.dav``); opening it changes nothing, so a mail scanner that\nfollows links does not confirm anything.",
+        "tags": [
+          "members-public"
+        ]
+      },
+      "post": {
+        "operationId": "members_api_public_dav_confirmation_submit",
+        "summary": "Dav Confirmation Submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavConfirmationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Confirm that the member's DAV membership number is one of the section's.",
+        "tags": [
+          "members-public"
+        ]
+      }
+    },
     "/api/mailer/public/unsubscribe": {
       "get": {
         "operationId": "mailer_api_public_verify_unsubscribe_key",
@@ -16200,6 +16264,18 @@
             ],
             "default": "",
             "title": "DAV badge number"
+          },
+          "dav_badge_confirmed_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "DAV membership confirmed on"
           },
           "ticket_no": {
             "anyOf": [
@@ -28267,6 +28343,11 @@
             "title": "Dav Section",
             "type": "string"
           },
+          "dav_number_prefix": {
+            "default": "",
+            "title": "Dav Number Prefix",
+            "type": "string"
+          },
           "street": {
             "title": "Street",
             "type": "string"
@@ -30190,6 +30271,30 @@
           "email"
         ],
         "title": "ConfirmMailOut",
+        "type": "object"
+      },
+      "DavConfirmationOut": {
+        "description": "The member whose DAV membership number the office is asked to confirm.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "dav_badge_no": {
+            "title": "Dav Badge No",
+            "type": "string"
+          },
+          "already_confirmed": {
+            "title": "Already Confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "dav_badge_no",
+          "already_confirmed"
+        ],
+        "title": "DavConfirmationOut",
         "type": "object"
       },
       "UnsubscribeInfo": {

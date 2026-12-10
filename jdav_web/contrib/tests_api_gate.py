@@ -61,6 +61,8 @@ PUBLIC = {
     "GET /api/members/public/confirm-invitation/{key}",
     "POST /api/members/public/confirm-invitation/{key}",
     "POST /api/members/public/confirm-mail/{key}",
+    "GET /api/members/public/dav-confirmation/{key}",
+    "POST /api/members/public/dav-confirmation/{key}",
     "GET /api/startpage/public/site",
     "GET /api/startpage/public/content",
     "GET /api/startpage/public/navigation",

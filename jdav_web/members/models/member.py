@@ -86,6 +86,11 @@ class Member(Person):
     dav_badge_no = models.CharField(
         max_length=20, verbose_name=_("DAV badge number"), default="", blank=True
     )
+    # Set when the section's office confirms the number (``members.dav``), and
+    # cleared again whenever the number changes.
+    dav_badge_confirmed_date = models.DateField(
+        _("DAV membership confirmed on"), default=None, blank=True, null=True, editable=False
+    )
 
     # use this to store a climbing gym customer or membership id, used to print on meeting checklists
     ticket_no = models.CharField(

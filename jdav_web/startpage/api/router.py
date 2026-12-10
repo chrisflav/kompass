@@ -408,6 +408,7 @@ def public_site(request):
         "name": settings.SEKTION,
         "display_name": f"JDAV {settings.SEKTION}",
         "dav_section": settings.SEKTION_DAV,
+        "dav_number_prefix": settings.SEKTION_DAV_NUMBER_PREFIX,
         "street": settings.SEKTION_STREET,
         "town": settings.SEKTION_TOWN,
         "telephone": settings.SEKTION_TELEPHONE,

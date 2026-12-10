@@ -88,6 +88,14 @@ class EchoPrefillOut(Schema):
     emergency_contacts: list[EmergencyContactOut] = []
 
 
+class DavConfirmationOut(Schema):
+    """The member whose DAV membership number the office is asked to confirm."""
+
+    name: str
+    dav_badge_no: str
+    already_confirmed: bool
+
+
 class EchoSubmitIn(EchoMemberData):
     password: str
     emergency_contacts: list[EmergencyContactIn]

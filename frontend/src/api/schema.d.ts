@@ -5046,6 +5046,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/public/dav-confirmation/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dav Confirmation Verify
+         * @description The member and number the section's office is asked to confirm.
+         *
+         *     The key is a signed link mailed to ``[section] dav_confirmation_mail``
+         *     (``members.dav``); opening it changes nothing, so a mail scanner that
+         *     follows links does not confirm anything.
+         */
+        get: operations["members_api_public_dav_confirmation_verify"];
+        put?: never;
+        /**
+         * Dav Confirmation Submit
+         * @description Confirm that the member's DAV membership number is one of the section's.
+         */
+        post: operations["members_api_public_dav_confirmation_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/public/unsubscribe": {
         parameters: {
             query?: never;
@@ -6358,6 +6386,8 @@ export interface components {
              * @default
              */
             dav_badge_no: string | null;
+            /** DAV membership confirmed on */
+            dav_badge_confirmed_date?: string | null;
             /**
              * Entrance Ticket Number
              * @default
@@ -11307,6 +11337,11 @@ export interface components {
             display_name: string;
             /** Dav Section */
             dav_section: string;
+            /**
+             * Dav Number Prefix
+             * @default
+             */
+            dav_number_prefix: string;
             /** Street */
             street: string;
             /** Town */
@@ -12191,6 +12226,18 @@ export interface components {
             name: string;
             /** Email */
             email: string;
+        };
+        /**
+         * DavConfirmationOut
+         * @description The member whose DAV membership number the office is asked to confirm.
+         */
+        DavConfirmationOut: {
+            /** Name */
+            name: string;
+            /** Dav Badge No */
+            dav_badge_no: string;
+            /** Already Confirmed */
+            already_confirmed: boolean;
         };
         /**
          * UnsubscribeInfo
@@ -20376,6 +20423,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfirmMailOut"];
+                };
+            };
+        };
+    };
+    members_api_public_dav_confirmation_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DavConfirmationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_dav_confirmation_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DavConfirmationOut"];
                 };
             };
         };

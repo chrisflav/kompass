@@ -25,6 +25,16 @@ SEKTION_ACCOUNT_HOLDER = get_var("section", "account_holder", default="Foo")
 SEKTION_LATITUDE = get_var("section", "latitude", default=None)
 SEKTION_LONGITUDE = get_var("section", "longitude", default=None)
 
+# The start every DAV membership number of the section has, e.g. "114/": the
+# forms prefill it and refuse a new number that does not start with it. Empty
+# turns the check off.
+SEKTION_DAV_NUMBER_PREFIX = get_var("section", "dav_number_prefix", default="")
+# Where a member's new DAV membership number is sent for the section's office
+# to confirm, and for how many days the confirmation link works. Empty sends
+# no such requests.
+SEKTION_DAV_CONFIRMATION_MAIL = get_var("section", "dav_confirmation_mail", default="")
+SEKTION_DAV_CONFIRMATION_DAYS = get_var("section", "dav_confirmation_days", default=30)
+
 RESPONSIBLE_MAIL = get_var("section", "responsible_mail", default="foo@example.org")
 DIGITAL_MAIL = get_var("section", "digital_mail", default="bar@example.org")
 

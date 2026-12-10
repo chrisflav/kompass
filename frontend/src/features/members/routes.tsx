@@ -3,6 +3,7 @@ import { Link, Route, useNavigate, useParams, useSearchParams } from "react-rout
 
 import climberIcon from "../../assets/climber.png";
 import { allows, usePermissions } from "../../api/me";
+import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
@@ -255,7 +256,12 @@ function MemberImageEdit({ member }: { member: MemberOut }) {
   );
 }
 
-function makeMemberDraft(m: MemberOut) {
+/**
+ * The draft of the edit form. A member without a DAV membership number gets
+ * the section's prefix (`[section] dav_number_prefix`) to complete; left as it
+ * is, it is saved as no number (see {@link davBadgeNoToSave}).
+ */
+function makeMemberDraft(m: MemberOut, davNumberPrefix = "") {
   return {
     prename: m.prename ?? "",
     lastname: m.lastname ?? "",
@@ -281,7 +287,7 @@ function makeMemberDraft(m: MemberOut) {
     swimming_badge: m.swimming_badge ?? false,
     climbing_badge: m.climbing_badge ?? "",
     alpine_experience: m.alpine_experience ?? "",
-    dav_badge_no: m.dav_badge_no ?? "",
+    dav_badge_no: m.dav_badge_no || davNumberPrefix,
     ticket_no: m.ticket_no ?? "",
     allergies: m.allergies ?? "",
     tetanus_vaccination: m.tetanus_vaccination ?? "",
@@ -299,6 +305,11 @@ function makeMemberDraft(m: MemberOut) {
 }
 
 type MemberDraft = ReturnType<typeof makeMemberDraft>;
+
+/** The number to save: the prefilled prefix alone, left untouched, is no number. */
+function davBadgeNoToSave(m: MemberOut, draft: string, davNumberPrefix: string) {
+  return !m.dav_badge_no && draft === davNumberPrefix ? "" : draft;
+}
 type MemberTextKey =
   | "prename"
   | "lastname"
@@ -1202,7 +1213,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     return note ? <p className="fieldset-help">{note}</p> : null;
   };
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(() => makeMemberDraft(member));
+  const davNumberPrefix = useSite().dav_number_prefix;
+  const [form, setForm] = useState(() => makeMemberDraft(member, davNumberPrefix));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const enumsQuery = useApiQuery(
@@ -1250,7 +1262,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
 
   function startEditing() {
     // Re-sync the draft from the (possibly refetched) member before editing.
-    setForm(makeMemberDraft(member));
+    setForm(makeMemberDraft(member, davNumberPrefix));
     setFieldErrors({});
     setEditing(true);
   }
@@ -1486,6 +1498,16 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "dav_badge_no",
     },
     {
+      // Set by the section's office through the link it is mailed when the
+      // number changes; read-only here.
+      label: "DAV-Mitgliedschaft bestätigt",
+      value: member.dav_badge_confirmed_date ? (
+        <Badge tone="success">am {formatDate(member.dav_badge_confirmed_date)}</Badge>
+      ) : (
+        "—"
+      ),
+    },
+    {
       label: "Ticketnummer",
       value: member.ticket_no || "—",
       edit: text("ticket_no"),
@@ -1573,7 +1595,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           swimming_badge: form.swimming_badge,
           climbing_badge: form.climbing_badge,
           alpine_experience: form.alpine_experience,
-          dav_badge_no: form.dav_badge_no,
+          dav_badge_no: davBadgeNoToSave(member, form.dav_badge_no, davNumberPrefix),
           ticket_no: form.ticket_no,
           allergies: form.allergies,
           tetanus_vaccination: form.tetanus_vaccination,

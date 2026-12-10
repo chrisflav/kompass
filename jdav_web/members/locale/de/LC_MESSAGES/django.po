@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 23:44+0100\n"
+"POT-Creation-Date: 2026-12-11 00:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -706,6 +706,30 @@ msgstr ""
 msgid "member administration"
 msgstr "Teilnehmer*innenverwaltung"
 
+#, python-format
+msgid ""
+"The DAV membership number must be one of the section's and start with "
+"%(prefix)s."
+msgstr ""
+"Die DAV-Mitgliedsnummer muss eine Nummer der Sektion sein und mit %(prefix)s "
+"beginnen."
+
+msgid "Please enter the complete DAV membership number."
+msgstr "Bitte gib die vollständige DAV-Mitgliedsnummer an."
+
+#, python-format
+msgid "Please confirm the DAV membership of %(name)s"
+msgstr "Bitte bestätigt die DAV-Mitgliedschaft von %(name)s"
+
+msgid "This confirmation link has expired."
+msgstr "Dieser Bestätigungslink ist abgelaufen."
+
+msgid ""
+"The DAV membership number has changed since, so this link is no longer valid."
+msgstr ""
+"Die DAV-Mitgliedsnummer wurde inzwischen geändert, dieser Link ist daher "
+"nicht mehr gültig."
+
 msgid "winter"
 msgstr "Winter"
 
@@ -1166,6 +1190,9 @@ msgstr "Hat Freikarte für Kletterhalle"
 
 msgid "DAV badge number"
 msgstr "DAV Mitgliedsnummer"
+
+msgid "DAV membership confirmed on"
+msgstr "DAV-Mitgliedschaft bestätigt am"
 
 msgid "entrance ticket number"
 msgstr "Eintrittskarten Nummer"

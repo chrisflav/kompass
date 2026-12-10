@@ -17,6 +17,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
+from members import dav
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
@@ -75,7 +76,14 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     refusal = member_change_refusal(request.user, member, changes)
     if refusal:
         raise Forbidden(refusal)
-    return save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
+    previous = member.dav_badge_no
+    number = data.get("dav_badge_no", previous)
+    dav.check_number(number, previous)
+    request_confirmation = dav.unconfirm_if_changed(member, number, previous)
+    member = save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
+    if request_confirmation:
+        dav.request_confirmation(member)
+    return member
 
 
 # --- groups ---------------------------------------------------------------

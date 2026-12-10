@@ -165,6 +165,7 @@ export const DEFAULT_SITE: Site = {
   name: "Ludwigsburg",
   display_name: "JDAV Ludwigsburg",
   dav_section: "Schwaben",
+  dav_number_prefix: "114/",
   street: "Musterweg 1",
   town: "71634 Ludwigsburg",
   telephone: "07141 123456",
