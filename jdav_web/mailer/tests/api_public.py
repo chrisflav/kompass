@@ -5,6 +5,7 @@ mirroring the guarantees of ``mailer.views.unsubscribe`` through the HTTP API.
 """
 
 from django.conf import settings
+from django.core import mail
 from django.test import TestCase
 from django.utils import timezone
 from members.models import DIVERSE
@@ -81,3 +82,42 @@ class MailerPublicApiTestCase(TestCase):
     def test_confirm_invalid_key(self):
         r = self.client.post(self.UNSUB, data={"key": "nope"}, content_type="application/json")
         self.assertEqual(r.status_code, 404)
+
+
+class UnsubscribeRequestApiTestCase(TestCase):
+    """Asking for an unsubscribe link by address, the target of `List-Unsubscribe`."""
+
+    URL = "/api/mailer/public/unsubscribe/request"
+
+    def request_link(self, email):
+        return self.client.post(self.URL, data={"email": email}, content_type="application/json")
+
+    def test_a_member_is_mailed_a_link(self):
+        member = make_member()
+        r = self.request_link(" {} ".format(member.email))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"email": member.email})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [member.email])
+        member.refresh_from_db()
+        self.assertIn(member.unsubscribe_key, mail.outbox[0].body)
+
+    def test_an_unknown_address_gets_the_same_answer_and_no_mail(self):
+        r = self.request_link("nobody@example.org")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"email": "nobody@example.org"})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_a_member_gets_at_most_one_link_an_hour(self):
+        member = make_member()
+        self.request_link(member.email)
+        r = self.request_link(member.email)
+        # The same answer, but no second mail.
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_a_blank_address_is_refused(self):
+        r = self.request_link("   ")
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("email", r.json()["errors"])
+        self.assertEqual(len(mail.outbox), 0)

@@ -172,8 +172,9 @@ function EchoEditForm({
           onChange={(e) => setMember({ ...member, phone_number: e.target.value })}
         />
       </Field>
-      <Field label="DAV-Ausweisnummer">
+      <Field label="DAV-Ausweisnummer" hint="Du findest sie auf deinem DAV-Mitgliedsausweis.">
         <input
+          required
           value={member.dav_badge_no}
           onChange={(e) => setMember({ ...member, dav_badge_no: e.target.value })}
         />

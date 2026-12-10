@@ -71,6 +71,28 @@ ECHO_LOCKED_MESSAGE = _(
 REGISTRATION_FORM_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/gif"]
 REGISTRATION_FORM_MAX_UPLOAD_SIZE_MB = 5
 
+# The fields of ``EmergencyContactForm``.
+EMERGENCY_CONTACT_FIELDS = ["prename", "lastname", "email", "phone_number"]
+
+# The fields of ``MemberRegistrationForm``.
+_REGISTER_FIELDS = [
+    "prename",
+    "lastname",
+    "street",
+    "plz",
+    "town",
+    "address_extra",
+    "phone_number",
+    "birth_date",
+    "gender",
+    "email",
+    "alternative_email",
+    "photos_may_be_taken",
+]
+
+# The fields of ``MemberRegistrationWaitingListForm``.
+_WAITING_LIST_FIELDS = ["prename", "lastname", "birth_date", "gender", "email", "application_text"]
+
 # Fields the echo edit form (``MemberForm``) writes back onto a member.
 _ECHO_FIELDS = [
     "prename",
@@ -136,9 +158,37 @@ def _validate_registration_form(upload):
 
 
 def _require_emergency_contacts(contacts):
-    """Reproduce the formset's ``min_num=1``/``validate_min`` guard."""
+    """Reproduce the formset's ``min_num=1``/``validate_min`` guard.
+
+    Each contact gets the model's own field checks, as the formset's forms
+    gave it: the address format and the lengths of the columns.
+    """
     if len(contacts) < 1:
         raise ValidationError(_("At least one emergency contact is required."))
+    for index, contact in enumerate(contacts):
+        _clean_fields(
+            EmergencyContact(**contact.model_dump()),
+            EMERGENCY_CONTACT_FIELDS,
+            prefix="emergency_contacts.{}.".format(index),
+        )
+
+
+def _clean_fields(instance, fields, prefix=""):
+    """Run the model's own checks of ``fields``, as the model forms did.
+
+    ``clean_fields`` checks what the columns declare: the length, the choices
+    (the gender), the address format of an email field and that a field which
+    may not be blank isn't. The other fields of the model are not the caller's
+    to send, so they are left out. A field's errors are reported under its
+    name, behind ``prefix`` for an item of a list.
+    """
+    exclude = [f.name for f in instance._meta.fields if f.name not in fields]
+    try:
+        instance.clean_fields(exclude=exclude)
+    except ValidationError as error:
+        raise ValidationError(
+            {prefix + field: messages for field, messages in error.message_dict.items()}
+        )
 
 
 def _replace_emergency_contacts(member, contacts):
@@ -176,6 +226,7 @@ def _create_member_from_registration(payload, group, waiter):
     )
     if payload.alternative_email is not None:
         member.alternative_email = payload.alternative_email
+    _clean_fields(member, _REGISTER_FIELDS)
     member.save()
     _replace_emergency_contacts(member, payload.emergency_contacts)
     member.create_from_registration(waiter, group)
@@ -211,6 +262,7 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
     _require_emergency_contacts(payload.emergency_contacts)
     for field in _ECHO_FIELDS:
         setattr(member, field, getattr(payload, field))
+    _clean_fields(member, _ECHO_FIELDS)
     # The echo key is intentionally not invalidated (the view keeps it too), so
     # the member can echo again if desired.
     member.echoed = True
@@ -387,6 +439,7 @@ def register_waiting_list(request, payload: WaitingListRegisterIn):
         birth_date=payload.birth_date,
         application_text=payload.application_text,
     )
+    _clean_fields(waiter, _WAITING_LIST_FIELDS)
     waiter.save()
     waiter.request_mail_confirmation()
     return {"name": waiter.prename}

@@ -10,6 +10,7 @@ import { FlowResult, FlowShell, useFlowKey } from "./shared";
 type RegisterInfo = components["schemas"]["RegisterInfo"];
 type RegisterIn = components["schemas"]["RegisterIn"];
 type RegisterResult = components["schemas"]["RegisterResult"];
+type LoginKeyVerifyOut = components["schemas"]["LoginKeyVerifyOut"];
 
 /** Set / reset the Kompass login password (``/api/logindata/register``). */
 export function PasswordFlow() {
@@ -37,9 +38,76 @@ export function PasswordFlow() {
   );
 }
 
+/**
+ * The registration password first, as the old page asked for it: only then does
+ * the key show more than the member's first name, the suggested username.
+ */
 function PasswordForm({ flowKey, info }: { flowKey: string; info: RegisterInfo }) {
   const [registrationPassword, setRegistrationPassword] = useState("");
-  const [username, setUsername] = useState(info.suggested_username);
+  const [verified, setVerified] = useState<LoginKeyVerifyOut | null>(null);
+
+  const verify = useApiMutation(
+    () =>
+      unwrap(
+        client.POST("/api/logindata/register/verify", {
+          body: { key: flowKey, registration_password: registrationPassword },
+        }),
+      ),
+    { onSuccess: (data: LoginKeyVerifyOut) => setVerified(data) },
+  );
+
+  if (verified) {
+    return (
+      <CredentialsForm
+        flowKey={flowKey}
+        registrationPassword={registrationPassword}
+        verified={verified}
+      />
+    );
+  }
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        verify.mutate(undefined);
+      }}
+    >
+      <p className="muted">
+        Hallo {info.name},{" "}
+        {info.is_reset_mode
+          ? "um dein Passwort neu zu setzen, gib bitte das Anmeldepasswort ein, das du bekommen hast."
+          : "um deinen Zugang einzurichten, gib bitte das Anmeldepasswort ein, das du bekommen hast."}
+      </p>
+      <Field label="Anmeldepasswort" hint="Das gemeinsame Passwort aus deiner Einladung.">
+        <input
+          type="password"
+          required
+          value={registrationPassword}
+          onChange={(e) => setRegistrationPassword(e.target.value)}
+        />
+      </Field>
+      {verify.error && <FlowResult tone="error">{verify.error.message}</FlowResult>}
+      <div className="row-actions">
+        <Button type="submit" busy={verify.isPending}>
+          Weiter
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function CredentialsForm({
+  flowKey,
+  registrationPassword,
+  verified,
+}: {
+  flowKey: string;
+  registrationPassword: string;
+  verified: LoginKeyVerifyOut;
+}) {
+  const [username, setUsername] = useState(verified.suggested_username);
   const [pw1, setPw1] = useState("");
   const [pw2, setPw2] = useState("");
   const [done, setDone] = useState<RegisterResult | null>(null);
@@ -51,7 +119,7 @@ function PasswordForm({ flowKey, info }: { flowKey: string; info: RegisterInfo }
         registration_password: registrationPassword,
         new_password1: pw1,
         new_password2: pw2,
-        username: info.is_reset_mode ? null : username,
+        username: verified.is_reset_mode ? null : username,
       };
       return unwrap(client.POST("/api/logindata/register", { body }));
     },
@@ -84,16 +152,9 @@ function PasswordForm({ flowKey, info }: { flowKey: string; info: RegisterInfo }
       }}
     >
       <p className="muted">
-        Hallo {info.name}, {info.is_reset_mode ? "setze hier ein neues Passwort." : "richte hier deinen Zugang ein."}
+        {verified.is_reset_mode ? "Setze hier ein neues Passwort." : "Richte hier deinen Zugang ein."}
       </p>
-      <Field label="Anmeldepasswort" hint="Das gemeinsame Passwort aus deiner Einladung.">
-        <input
-          type="password"
-          value={registrationPassword}
-          onChange={(e) => setRegistrationPassword(e.target.value)}
-        />
-      </Field>
-      {!info.is_reset_mode && (
+      {!verified.is_reset_mode && (
         <Field label="Benutzername">
           <input value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>

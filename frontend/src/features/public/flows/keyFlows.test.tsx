@@ -10,7 +10,7 @@ import {
   server,
   TERMIN_ENUMS,
 } from "../../../test/server";
-import { fillEveryField, pickEverySelect, renderWithApp } from "../../../test/utils";
+import { fillEveryField, pickEverySelect, renderWithApp, tickConsents } from "../../../test/utils";
 import { ConfirmInvitationFlow } from "./ConfirmInvitation";
 import { ConfirmMailFlow } from "./ConfirmMail";
 import { ConfirmWaitingFlow } from "./ConfirmWaiting";
@@ -46,7 +46,6 @@ describe("a missing key", () => {
     ["Warteliste verlassen", <LeaveWaitingListFlow key="c" />],
     ["Einladung annehmen", <ConfirmInvitationFlow key="d" />],
     ["Einladung ablehnen", <RejectInvitationFlow key="e" />],
-    ["Newsletter abbestellen", <UnsubscribeFlow key="f" />],
     ["Passwort setzen", <PasswordFlow key="g" />],
     ["Daten aktualisieren", <EchoFlow key="h" />],
     ["Anmeldung zur Gruppe", <InvitedRegistrationFlow key="i" />],
@@ -129,6 +128,11 @@ describe("confirm waiting", () => {
     const { user } = renderFlow(<ConfirmWaitingFlow />);
     await user.click(screen.getByRole("button", { name: "Warteliste bestätigen" }));
     expect(await screen.findByText("Nicht gefunden.")).toBeInTheDocument();
+    // The place is gone with an expired link: the way back is signing up again.
+    expect(screen.getByRole("link", { name: "Erneut auf die Warteliste setzen" })).toHaveAttribute(
+      "href",
+      "/warteliste",
+    );
   });
 });
 
@@ -202,6 +206,12 @@ describe("accept an invitation", () => {
 
     await user.click(screen.getByRole("button", { name: "Einladung annehmen" }));
     expect(await screen.findByText(/Wir\s+freuen uns auf dich!/)).toBeInTheDocument();
+    // When the group meets, and whom to tell if it doesn't work out.
+    expect(screen.getByText(/montags 18:00 Die Gruppenleitung weiß Bescheid/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "kletter@example.org" })).toHaveAttribute(
+      "href",
+      "mailto:kletter@example.org",
+    );
   });
 
   it("says so when the invitation was accepted already", async () => {
@@ -213,6 +223,18 @@ describe("accept an invitation", () => {
     renderFlow(<ConfirmInvitationFlow />);
     expect(await screen.findByText(/bereits angenommen/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Einladung annehmen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "kletter@example.org" })).toBeInTheDocument();
+  });
+
+  it("leaves out the times and the address when the group has neither", async () => {
+    server.use(
+      http.get(api(`/api/members/public/confirm-invitation/${KEY}`), () =>
+        HttpResponse.json({ ...DETAIL, timeinfo: "", contact_email: null, confirmed: true }),
+      ),
+    );
+    renderFlow(<ConfirmInvitationFlow />);
+    expect(await screen.findByText("Die Gruppenleitung weiß Bescheid.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /@/ })).not.toBeInTheDocument();
   });
 
   it("omits the contact row when the group publishes no address", async () => {
@@ -330,6 +352,37 @@ describe("newsletter unsubscribe", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks for the address without a key and mails a link to it", async () => {
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/mailer/public/unsubscribe/request"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ email: "dana@example.org" });
+      }),
+    );
+    const { user } = renderFlow(<UnsubscribeFlow />, { key: null });
+
+    expect(screen.getByRole("heading", { name: "Newsletter abbestellen" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("E-Mail"), "dana@example.org");
+    await user.click(screen.getByRole("button", { name: "Link anfordern" }));
+    expect(
+      await screen.findByText(/Wenn dana@example.org zu einem Mitglied gehört/),
+    ).toBeInTheDocument();
+    expect(body).toEqual({ email: "dana@example.org" });
+  });
+
+  it("shows why a link request was refused", async () => {
+    server.use(
+      http.post(api("/api/mailer/public/unsubscribe/request"), () =>
+        HttpResponse.json({ detail: "Zu viele Anfragen." }, { status: 429 }),
+      ),
+    );
+    const { user } = renderFlow(<UnsubscribeFlow />, { key: null });
+    await user.type(screen.getByLabelText("E-Mail"), "dana@example.org");
+    await user.click(screen.getByRole("button", { name: "Link anfordern" }));
+    expect(await screen.findByText(/Zu viele Anfragen/)).toBeInTheDocument();
+  });
+
   it("reports a failed unsubscribe", async () => {
     server.use(
       http.get(api("/api/mailer/public/unsubscribe"), () =>
@@ -346,16 +399,27 @@ describe("newsletter unsubscribe", () => {
 });
 
 describe("set a password", () => {
+  /** The key lookup and the registration-password check, as the API answers them. */
+  function lookup(isReset: boolean, verifyBody: { value: unknown } = { value: null }) {
+    return [
+      http.get(api("/api/logindata/register"), () =>
+        HttpResponse.json({ name: "Emil", is_reset_mode: isReset }),
+      ),
+      http.post(api("/api/logindata/register/verify"), async ({ request }) => {
+        verifyBody.value = await request.json();
+        return HttpResponse.json({
+          is_reset_mode: isReset,
+          suggested_username: isReset ? "" : "emil.ernst",
+        });
+      }),
+    ];
+  }
+
   it("creates a new account, asking for a username", async () => {
     let body: Record<string, unknown> | null = null;
+    const verifyBody = { value: null as unknown };
     server.use(
-      http.get(api("/api/logindata/register"), () =>
-        HttpResponse.json({
-          name: "Emil Ernst",
-          suggested_username: "emil.ernst",
-          is_reset_mode: false,
-        }),
-      ),
+      ...lookup(false, verifyBody),
       http.post(api("/api/logindata/register"), async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ is_reset_mode: false });
@@ -363,11 +427,16 @@ describe("set a password", () => {
     );
     const { user } = renderFlow(<PasswordFlow />);
 
-    expect(await screen.findByText(/richte hier deinen Zugang ein/)).toBeInTheDocument();
+    // The key alone shows the first name and asks for the registration password.
+    expect(await screen.findByText(/Hallo Emil, um deinen Zugang einzurichten/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Benutzername")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Anmeldepasswort/), "testtest");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(verifyBody.value).toEqual({ key: KEY, registration_password: "testtest" });
+
+    expect(await screen.findByText(/Richte hier deinen Zugang ein/)).toBeInTheDocument();
     // The suggested username is prefilled but editable.
     expect(screen.getByLabelText("Benutzername")).toHaveValue("emil.ernst");
-
-    await user.type(screen.getByLabelText(/Anmeldepasswort/), "testtest");
     await user.type(screen.getByLabelText("Neues Passwort"), "Sup3rSecret!");
     await user.type(screen.getByLabelText("Passwort wiederholen"), "Sup3rSecret!");
     await user.click(screen.getByRole("button", { name: "Passwort speichern" }));
@@ -387,13 +456,7 @@ describe("set a password", () => {
   it("resets an existing password without touching the username", async () => {
     let body: Record<string, unknown> | null = null;
     server.use(
-      http.get(api("/api/logindata/register"), () =>
-        HttpResponse.json({
-          name: "Emil Ernst",
-          suggested_username: "emil.ernst",
-          is_reset_mode: true,
-        }),
-      ),
+      ...lookup(true),
       http.post(api("/api/logindata/register"), async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ is_reset_mode: true });
@@ -401,29 +464,50 @@ describe("set a password", () => {
     );
     const { user } = renderFlow(<PasswordFlow />);
 
-    expect(await screen.findByText(/setze hier ein neues Passwort/)).toBeInTheDocument();
+    expect(await screen.findByText(/um dein Passwort neu zu setzen/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Anmeldepasswort/), "testtest");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await screen.findByText(/Setze hier ein neues Passwort/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Benutzername")).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Anmeldepasswort/), "testtest");
     await user.type(screen.getByLabelText("Neues Passwort"), "Sup3rSecret!");
     await user.type(screen.getByLabelText("Passwort wiederholen"), "Sup3rSecret!");
     await user.click(screen.getByRole("button", { name: "Passwort speichern" }));
 
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ username: null });
+    expect(body).toMatchObject({ username: null, registration_password: "testtest" });
     expect(await screen.findByText("Dein Passwort wurde geändert.")).toBeInTheDocument();
+  });
+
+  it("refuses a wrong registration password before showing the form", async () => {
+    server.use(
+      http.get(api("/api/logindata/register"), () =>
+        HttpResponse.json({ name: "Emil", is_reset_mode: false }),
+      ),
+      http.post(api("/api/logindata/register/verify"), () =>
+        HttpResponse.json(
+          { detail: ["Falsches Passwort."], errors: { __all__: ["Falsches Passwort."] } },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { user } = renderFlow(<PasswordFlow />);
+    await user.type(await screen.findByLabelText(/Anmeldepasswort/), "nope");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    expect(await screen.findByText(/Falsches Passwort/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Neues Passwort")).not.toBeInTheDocument();
   });
 
   it("shows Django's password rules when the server rejects the choice", async () => {
     server.use(
-      http.get(api("/api/logindata/register"), () =>
-        HttpResponse.json({ name: "Emil", suggested_username: "emil", is_reset_mode: true }),
-      ),
+      ...lookup(true),
       http.post(api("/api/logindata/register"), () =>
         HttpResponse.json({ detail: "Das Passwort ist zu kurz." }, { status: 422 }),
       ),
     );
     const { user } = renderFlow(<PasswordFlow />);
+    await user.type(await screen.findByLabelText(/Anmeldepasswort/), "testtest");
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
     await user.click(await screen.findByRole("button", { name: "Passwort speichern" }));
     expect(await screen.findByText("Das Passwort ist zu kurz.")).toBeInTheDocument();
   });
@@ -450,7 +534,7 @@ describe("echo (data refresh)", () => {
       town: "Ludwigsburg",
       address_extra: "",
       phone_number: "0711 1",
-      dav_badge_no: "",
+      dav_badge_no: "123/00/456",
       photos_may_be_taken: true,
     },
     emergency_contacts: [
@@ -657,6 +741,7 @@ describe("invited registration", () => {
     await user.type(screen.getAllByLabelText(/^Vorname/).slice(-1)[0], "Erika");
     await user.type(screen.getAllByLabelText(/^Nachname/).slice(-1)[0], "Groß");
     await user.type(screen.getAllByLabelText(/^Telefon/).slice(-1)[0], "0711 2");
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Anmeldung absenden" }));
 
     await waitFor(() => expect(body).not.toBeNull());
@@ -679,6 +764,7 @@ describe("invited registration", () => {
     await user.type(screen.getAllByLabelText(/^Vorname/).slice(-1)[0], "Erika");
     await user.type(screen.getAllByLabelText(/^Nachname/).slice(-1)[0], "Groß");
     await user.type(screen.getAllByLabelText(/^Telefon/).slice(-1)[0], "0711 2");
+    await tickConsents(user);
     await user.click(screen.getByRole("button", { name: "Anmeldung absenden" }));
     expect(await screen.findByText("Die Einladung ist abgelaufen.")).toBeInTheDocument();
   });
@@ -824,6 +910,8 @@ describe("submit an event proposal", () => {
       }),
     );
     const { user } = renderWithApp(<SubmitTerminFlow />, { authenticated: false });
+    await user.type(await screen.findByLabelText("Titel"), "Klettersteig");
+    await user.type(screen.getByLabelText("Untertitel"), "Allgäu");
 
     const trigger = (await screen.findByText("Kategorie"))
       .closest(".field")!
@@ -873,7 +961,9 @@ describe("submit an event proposal", () => {
       ),
     );
     const { user } = renderWithApp(<SubmitTerminFlow />, { authenticated: false });
-    await user.click(await screen.findByRole("button", { name: "Termin einreichen" }));
+    await user.type(await screen.findByLabelText("Titel"), "Klettersteig");
+    await user.type(screen.getByLabelText("Untertitel"), "Allgäu");
+    await user.click(screen.getByRole("button", { name: "Termin einreichen" }));
 
     const error = await screen.findByRole("alert");
     expect(error).toHaveTextContent(/title/);
@@ -1091,7 +1181,10 @@ describe("public flows — every field", () => {
   it("Passwort setzen: carries every field into the submission", async () => {
     server.use(
       http.get(api("/api/logindata/register"), () =>
-        HttpResponse.json({ name: "Emil", suggested_username: "emil", is_reset_mode: false }),
+        HttpResponse.json({ name: "Emil", is_reset_mode: false }),
+      ),
+      http.post(api("/api/logindata/register/verify"), () =>
+        HttpResponse.json({ is_reset_mode: false, suggested_username: "emil" }),
       ),
     );
     let body: Record<string, unknown> | null = null;
@@ -1102,6 +1195,8 @@ describe("public flows — every field", () => {
       }),
     );
     const { user } = renderFlow(<PasswordFlow />);
+    await fillEveryField(user, (await screen.findByRole("button", { name: "Weiter" })).closest("form") as HTMLElement);
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
     await screen.findByLabelText("Benutzername");
 
     const form = document.querySelector("form") as HTMLElement;

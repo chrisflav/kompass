@@ -4,7 +4,7 @@ import { client, unwrap } from "../../../api/http";
 import { useApiMutation, useApiQuery } from "../../../api/hooks";
 import { Button, QueryBoundary } from "../../../components/ui";
 import type { components } from "../../../api/schema";
-import { EmergencyContactsEditor, FlowResult, FlowShell, cleanContacts, newEmergencyContact, useFlowKey } from "./shared";
+import { EmergencyContactsEditor, FlowResult, FlowShell, cleanContacts, newEmergencyContact, useFlowKey, ConsentChecks } from "./shared";
 import { RegisterMemberFields } from "./RegisterFields";
 import { RegistrationDone } from "./Register";
 
@@ -89,6 +89,7 @@ function InvitedForm({
       </p>
       <RegisterMemberFields member={member} onChange={setMember} />
       <EmergencyContactsEditor contacts={contacts} onChange={setContacts} />
+      <ConsentChecks membership={true} />
       {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending}>

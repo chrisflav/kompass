@@ -6,7 +6,10 @@ public website views in ``startpage/views.py``; the hardening tests exercise the
 which the root API maps to HTTP 422.
 """
 
+import copy
 import datetime
+import os
+import tempfile
 from functools import partial
 
 from contrib.testing import ApiTestMixin
@@ -121,6 +124,33 @@ class StartpagePublicReadApiTestCase(TestCase):
         body = self.client.get("/api/startpage/public/site").json()
         self.assertIsNone(body["latitude"])
         self.assertIsNone(body["longitude"])
+
+    def test_public_site_reports_no_redirect_by_default(self):
+        self.assertEqual(self.client.get("/api/startpage/public/site").json()["redirect_url"], "")
+
+    @override_settings(STARTPAGE_REDIRECT_URL="https://www.example.org/jugend")
+    def test_public_site_reports_where_the_website_lives_instead(self):
+        body = self.client.get("/api/startpage/public/site").json()
+        self.assertEqual(body["redirect_url"], "https://www.example.org/jugend")
+
+    # --- the deployment's own texts ----------------------------------------
+
+    def test_public_content_is_empty_while_the_placeholders_are_in_place(self):
+        r = self.client.get("/api/startpage/public/content")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"impressum": "", "faq": "", "group_introduction": ""})
+
+    def test_public_content_renders_the_deployments_templates(self):
+        with tempfile.TemporaryDirectory() as config:
+            os.makedirs(os.path.join(config, "startpage"))
+            with open(os.path.join(config, "startpage", "impressum_content.html"), "w") as f:
+                f.write("{% load i18n %}<p>Vereinsregister {{ 1|add:1 }}</p>")
+            templates = copy.deepcopy(settings.TEMPLATES)
+            templates[0]["DIRS"] = [config, *templates[0]["DIRS"]]
+            with override_settings(TEMPLATES=templates, PUBLIC_API_CACHE_SECONDS=0):
+                body = self.client.get("/api/startpage/public/content").json()
+        self.assertEqual(body["impressum"], "<p>Vereinsregister 2</p>")
+        self.assertEqual(body["faq"], "")
 
     # --- navigation -------------------------------------------------------
 

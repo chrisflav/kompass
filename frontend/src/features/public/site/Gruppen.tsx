@@ -4,7 +4,7 @@ import { client, unwrap } from "../../../api/http";
 import { useApiQuery } from "../../../api/hooks";
 import { QueryBoundary } from "../../../components/ui";
 import type { components } from "../../../api/schema";
-import { PublicPageHeader } from "./shared";
+import { PublicPageHeader, SiteContent } from "./shared";
 
 type PublicGroupBrief = components["schemas"]["PublicGroupBrief"];
 
@@ -20,6 +20,8 @@ export function PublicGruppen() {
         title="Gruppen"
         lead="Unsere Jugendgruppen. Wähle eine Gruppe für weitere Informationen."
       />
+      {/* The deployment's own introduction (`startpage/group_introduction.html`). */}
+      <SiteContent name="group_introduction" />
       <QueryBoundary query={query} empty="Zurzeit sind keine Gruppen öffentlich gelistet.">
         {(groups: PublicGroupBrief[]) => (
           <div className="card-grid">

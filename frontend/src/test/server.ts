@@ -171,6 +171,7 @@ export const DEFAULT_SITE: Site = {
   longitude: 9.1916,
   version: "2.0.1",
   build_sha: "",
+  redirect_url: "",
 };
 
 /**
@@ -359,6 +360,10 @@ const baseHandlers = [
   http.get(api("/api/logindata/csrf"), () => HttpResponse.json({ token: "csrf-token" })),
   http.post(api("/api/logindata/logout"), () => new HttpResponse(null, { status: 204 })),
   http.get(api("/api/startpage/public/site"), () => HttpResponse.json(DEFAULT_SITE)),
+  // The deployment wrote no texts of its own unless a test says otherwise.
+  http.get(api("/api/startpage/public/content"), () =>
+    HttpResponse.json({ impressum: "", faq: "", group_introduction: "" }),
+  ),
   // Every Termin form builds its selects from these, so they belong here
   // rather than in each test that opens one.
   http.get(api("/api/ludwigsburgalpin/enums"), () => HttpResponse.json(TERMIN_ENUMS)),

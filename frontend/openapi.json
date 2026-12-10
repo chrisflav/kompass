@@ -11351,6 +11351,29 @@
         ]
       }
     },
+    "/api/startpage/public/content": {
+      "get": {
+        "operationId": "startpage_api_router_public_content",
+        "summary": "Public Content",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The texts the deployment wrote for its imprint, FAQ and group listing.\n\nThe old website included these templates in its pages, and the deployment\ndocs tell operators to override them; the SPA shows them in the same places.\nTheir HTML is the operator's own, and the SPA sanitises it as any other.",
+        "tags": [
+          "startpage"
+        ]
+      }
+    },
     "/api/startpage/public/navigation": {
       "get": {
         "operationId": "startpage_api_router_public_navigation",
@@ -12699,6 +12722,40 @@
         }
       }
     },
+    "/api/mailer/public/unsubscribe/request": {
+      "post": {
+        "operationId": "mailer_api_public_request_unsubscribe_link",
+        "summary": "Request Unsubscribe Link",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeRequestOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Mail an unsubscribe link to ``email``, answering the same either way.",
+        "tags": [
+          "mailer",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeRequestIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/logindata/register": {
       "get": {
         "operationId": "logindata_api_router_verify_register_key",
@@ -12726,7 +12783,7 @@
             }
           }
         },
-        "description": "Verify an invite key and report the member name and reset-mode flag.",
+        "description": "Verify an invite key and report the member's first name and the mode.\n\nNo more than the view's first page showed: until the registration password\nis checked, the key only greets its member by first name.",
         "tags": [
           "logindata",
           "public"
@@ -12758,6 +12815,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RegisterIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/logindata/register/verify": {
+      "post": {
+        "operationId": "logindata_api_router_verify_registration_password",
+        "summary": "Verify Registration Password",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginKeyVerifyOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check the registration password and return what the form is filled with.\n\nThe view's second page: the suggested username, for a new account only.",
+        "tags": [
+          "logindata",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginKeyVerifyIn"
               }
             }
           },
@@ -13981,7 +14072,7 @@
             }
           }
         },
-        "description": "Create a Termin from a public submission (mirrors the ``TerminForm`` view).",
+        "description": "Create a Termin from a public submission (mirrors the ``TerminForm`` view).\n\n``TerminForm`` checked every field against the model's: one of its choices,\nthe minimum of a number, the length of a text and the format of the\naddress. ``clean_fields`` runs those checks; a field the form had optional\nis only checked when it is given.",
         "tags": [
           "ludwigsburgalpin",
           "public"
@@ -27722,6 +27813,10 @@
           "build_sha": {
             "title": "Build Sha",
             "type": "string"
+          },
+          "redirect_url": {
+            "title": "Redirect Url",
+            "type": "string"
           }
         },
         "required": [
@@ -27734,9 +27829,34 @@
           "contact_mail",
           "responsible_mail",
           "version",
-          "build_sha"
+          "build_sha",
+          "redirect_url"
         ],
         "title": "PublicSiteOut",
+        "type": "object"
+      },
+      "PublicContentOut": {
+        "description": "The texts a deployment writes itself, as HTML; empty where it wrote none.\n\nEach is a template in the config directory's ``templates`` (see the\ndeployment docs): the imprint's own text, the FAQ shown while there are no\nentries, and the introduction above the group listing.",
+        "properties": {
+          "impressum": {
+            "title": "Impressum",
+            "type": "string"
+          },
+          "faq": {
+            "title": "Faq",
+            "type": "string"
+          },
+          "group_introduction": {
+            "title": "Group Introduction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "impressum",
+          "faq",
+          "group_introduction"
+        ],
+        "title": "PublicContentOut",
         "type": "object"
       },
       "NavigationOut": {
@@ -28506,7 +28626,7 @@
             "type": "string"
           },
           "dav_badge_no": {
-            "default": "",
+            "minLength": 1,
             "title": "Dav Badge No",
             "type": "string"
           },
@@ -28531,6 +28651,7 @@
           "prename",
           "lastname",
           "gender",
+          "dav_badge_no",
           "password",
           "emergency_contacts"
         ],
@@ -29275,8 +29396,36 @@
         "title": "UnsubscribeIn",
         "type": "object"
       },
+      "UnsubscribeRequestOut": {
+        "description": "The address the link was mailed to, if it belongs to a member.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "UnsubscribeRequestOut",
+        "type": "object"
+      },
+      "UnsubscribeRequestIn": {
+        "description": "The address to mail an unsubscribe link to.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "UnsubscribeRequestIn",
+        "type": "object"
+      },
       "RegisterInfo": {
-        "description": "Non-secret context for rendering the registration/reset form.",
+        "description": "What the key alone shows: the member's first name and the mode.",
         "properties": {
           "name": {
             "title": "Name",
@@ -29285,16 +29434,11 @@
           "is_reset_mode": {
             "title": "Is Reset Mode",
             "type": "boolean"
-          },
-          "suggested_username": {
-            "title": "Suggested Username",
-            "type": "string"
           }
         },
         "required": [
           "name",
-          "is_reset_mode",
-          "suggested_username"
+          "is_reset_mode"
         ],
         "title": "RegisterInfo",
         "type": "object"
@@ -29351,6 +29495,44 @@
           "new_password2"
         ],
         "title": "RegisterIn",
+        "type": "object"
+      },
+      "LoginKeyVerifyOut": {
+        "description": "What the form is filled with once the registration password is checked.",
+        "properties": {
+          "is_reset_mode": {
+            "title": "Is Reset Mode",
+            "type": "boolean"
+          },
+          "suggested_username": {
+            "title": "Suggested Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_reset_mode",
+          "suggested_username"
+        ],
+        "title": "LoginKeyVerifyOut",
+        "type": "object"
+      },
+      "LoginKeyVerifyIn": {
+        "description": "The invite key with the shared registration password.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "registration_password": {
+            "title": "Registration Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "registration_password"
+        ],
+        "title": "LoginKeyVerifyIn",
         "type": "object"
       },
       "LoginUserBrief": {
@@ -30485,13 +30667,15 @@
         "type": "object"
       },
       "TerminSubmit": {
-        "description": "Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the choice, date and numeric fields are required while\nthe organizer / contact and free-text fields are optional. Like the view, the\ncreated ``Termin`` is *not* run through ``full_clean`` (that stricter check is\nreserved for the authenticated management router).",
+        "description": "Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the titles, the choice, date and numeric fields are\nrequired while the organizer / contact and free-text fields are optional.\nThe values themselves are checked against the model (see ``submit_termin``).",
         "properties": {
           "title": {
+            "minLength": 1,
             "title": "Title",
             "type": "string"
           },
           "subtitle": {
+            "minLength": 1,
             "title": "Subtitle",
             "type": "string"
           },

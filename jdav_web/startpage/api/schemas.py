@@ -426,6 +426,22 @@ class PublicSiteOut(Schema):
     # image. Public on purpose: it is what a bug report has to name.
     version: str
     build_sha: str
+    # ``[startpage] redirect_url``: where the deployment's own website lives
+    # instead of this one. Empty when this is the website.
+    redirect_url: str
+
+
+class PublicContentOut(Schema):
+    """The texts a deployment writes itself, as HTML; empty where it wrote none.
+
+    Each is a template in the config directory's ``templates`` (see the
+    deployment docs): the imprint's own text, the FAQ shown while there are no
+    entries, and the introduction above the group listing.
+    """
+
+    impressum: str
+    faq: str
+    group_introduction: str
 
 
 class NavigationOut(Schema):
