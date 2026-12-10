@@ -10,6 +10,8 @@ from contrib.api.flags import allowed
 from contrib.api.flags import ObjectPermissions
 from contrib.api.perms import authorize
 from contrib.api.perms import get_member
+from contrib.api.perms import requires
+from contrib.api.perms import requires_on
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
@@ -56,8 +58,10 @@ class BillPermissions(ObjectPermissions):
 # --- statements -------------------------------------------------------------
 
 
-def guard_view_statement(request, statement):
-    authorize(request, "finance.view_obj_statement", statement)
+guard_view_statement = requires_on("finance.view_obj_statement")
+
+#: Same check, for a bill: visibility follows its parent statement.
+guard_view_bill = requires_on("finance.view_obj_statement", "statement")
 
 
 def guard_create_statement(request, excursion=None):
@@ -106,9 +110,8 @@ def guard_change_statement(request, statement):
     guard_statement_draft(statement)
 
 
-def guard_delete_statement(request, statement):
-    """``delete_obj_statement``, which only a draft passes."""
-    authorize(request, "finance.delete_obj_statement", statement)
+#: ``delete_obj_statement``, which only a draft passes.
+guard_delete_statement = requires_on("finance.delete_obj_statement")
 
 
 def guard_submit_statement(request, statement):
@@ -235,8 +238,7 @@ def statement_row_permissions(request, statement):
     }
 
 
-def guard_view_transactions(request):
-    authorize(request, "finance.view_transaction")
+guard_view_transactions = requires("finance.view_transaction")
 
 
 # --- bills ------------------------------------------------------------------
@@ -270,8 +272,7 @@ def guard_upload_proof(request, bill):
     guard_statement_draft(bill.statement)
 
 
-def guard_delete_bill(request, bill):
-    authorize(request, "finance.delete_obj_statement", bill.statement)
+guard_delete_bill = requires_on("finance.delete_obj_statement", "statement")
 
 
 def bill_permissions(request, bill):
