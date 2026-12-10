@@ -9,6 +9,18 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Django renders no public pages any more.** The old member self-service pages (`/members/…`),
+  the newsletter unsubscribe page (`/newsletter/…`), the login-data page (`/login/register`), the
+  Ludwigsburg event form (`/LBAlpin/Programm…`) and the old website (`/`, `/aktuelles`,
+  `/gruppen/…`, sections and posts) are gone with their templates and static files; the
+  frontend has all of them. Where one of those addresses still reaches Django, it answers with a
+  redirect to the same address at `frontend_base_url`, whose router forwards it to the new page
+  with its key, and with `404` where `frontend_base_url` is this very host. The frontend's nginx
+  no longer hands `/newsletter` and `/LBAlpin` to Django. A template a deployment overrode for
+  those pages is no longer used, except `startpage/impressum_content.html`, `faq_content.html` and
+  `group_introduction.html`, which the frontend shows. Django's own 404 and 500 pages are plain
+  now. The `URL` of a section or post (`absolute_urlname` in the API and the admin) is its page in
+  the frontend, `/bereich/<section>` and `/beitrag/<section>/<post>`.
 - **`[django] frontend_base_url` is mandatory, and every link in a mail goes to the new
   frontend.** Set it to the address the frontend is served from (for example
   `'https://jdav-town.de'`). Without it, `manage.py check`, `migrate` and every other management

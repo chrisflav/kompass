@@ -1,6 +1,6 @@
 """Schemas for the members app's PUBLIC (unauthenticated) secret-key flows.
 
-These mirror the forms in ``members/views.py`` (``MemberForm``,
+These mirror the forms in the former ``members/views.py`` (``MemberForm``,
 ``MemberRegistrationForm``, ``EmergencyContactsFormSet`` etc.). They live in a
 separate module from ``schemas.py`` so the authenticated API surface is left
 untouched. Every endpoint that consumes/produces them is keyed by one of the

@@ -1,9 +1,0 @@
-{% extends "startpage/base_subsite.html" %}
-{% load markdownify %}
-
-{% block content %}
-<h1>{{ section.title }}</h1>
-
-{{ section.website_text|markdownify }}
-
-{% endblock %}

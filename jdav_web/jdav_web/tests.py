@@ -27,8 +27,11 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.http import Http404
 from django.http import HttpResponse
+from django.template import Context
+from django.template import Template
 from django.test import override_settings
 from django.test import RequestFactory
+from django.test import SimpleTestCase
 from django.test import TestCase
 from django.urls import get_resolver
 from django.urls import LocalePrefixPattern
@@ -550,20 +553,32 @@ class MediaHeadersTestCase(TestCase):
 
 
 class SpaProxyTestCase(TestCase):
-    """The frontend's nginx hands every public Django page to Django.
+    """The frontend's nginx hands Django what only Django can answer.
 
     On the frontend's domain only the paths in one nginx regex reach Django;
     everything else gets the SPA's `index.html`. A Django page missing from it
-    is a dead link there -- the `List-Unsubscribe` target in every mail among
-    them -- so every top-level path of the URLconf is accounted for here.
+    is a dead link there, so every top-level path of the URLconf is accounted
+    for here.
     """
 
     # Top-level path segments Django serves on the frontend's domain.
-    PROXIED = {"api", "o", "accounts", "oidc", "media", "newsletter", "LBAlpin"}
-    # Those the SPA answers instead: its router redirects the old member and
-    # login flows and the old admin, the startpage is its public site, and the
-    # editor endpoints only serve the old admin's forms on the other domain.
-    SPA = {"kompass", "jet", "admin", "members", "login", "_nested_admin", "markdownx", ""}
+    PROXIED = {"api", "o", "accounts", "oidc", "media"}
+    # Those the SPA answers instead: its router forwards the addresses of the
+    # pages Django used to render (members, newsletter, login, LBAlpin, the
+    # old website) and of the old admin, and the editor endpoints only serve
+    # the old admin's forms on the other domain.
+    SPA = {
+        "kompass",
+        "jet",
+        "admin",
+        "members",
+        "newsletter",
+        "login",
+        "LBAlpin",
+        "_nested_admin",
+        "markdownx",
+        "",
+    }
 
     def setUp(self):
         conf = Path(settings.BASE_DIR).parent / "docker" / "production" / "spa" / "spa.nginx.conf"
@@ -589,20 +604,12 @@ class SpaProxyTestCase(TestCase):
 
     def test_proxied_paths_reach_django(self):
         for path in (
-            "/newsletter/unsubscribe",
-            "/de/newsletter/unsubscribe",
-            "/de/newsletter/",
-            "/LBAlpin/Programm",
-            "/de/LBAlpin/Programm2025",
             "/api/members/",
             "/de/media/people/a.jpg",
             "/accounts/login/",
         ):
             with self.subTest(path=path):
                 self.assertTrue(self.proxied(path))
-        # Django answers there with its page, not a 404.
-        self.assertEqual(self.client.get("/de/newsletter/unsubscribe").status_code, 200)
-        self.assertEqual(self.client.get("/de/LBAlpin/Programm").status_code, 200)
 
     def test_spa_paths_stay_with_the_spa(self):
         for path in (
@@ -613,11 +620,71 @@ class SpaProxyTestCase(TestCase):
             "/members/mail/confirm",
             "/aktuelles",
             "/newsletters",
+            "/newsletter/unsubscribe",
+            "/de/newsletter/",
+            "/LBAlpin/Programm",
+            "/de/LBAlpin/Programm2025",
             "/LBAlpinx",
             "/assets/index.js",
         ):
             with self.subTest(path=path):
                 self.assertFalse(self.proxied(path))
+
+
+@override_settings(FRONTEND_BASE_URL="https://jdav-town.de/")
+class LegacyAddressTestCase(TestCase):
+    """The addresses of the pages Django used to render go to the frontend.
+
+    Mails sent over the years link them with a key; the frontend's router maps
+    each to its new page, so Django forwards the address as it is, without its
+    language prefix.
+    """
+
+    def assertForwarded(self, path, target):
+        response = self.client.get(path)
+        self.assertRedirects(response, target, fetch_redirect_response=False)
+
+    def test_the_self_service_links_keep_their_key(self):
+        for path in (
+            "/de/members/echo",
+            "/de/members/waitinglist/invitation/confirm",
+            "/de/members/register/download",
+            "/de/newsletter/unsubscribe",
+            "/de/login/register",
+        ):
+            with self.subTest(path=path):
+                self.assertForwarded(
+                    path + "?key=GEHEIM", "https://jdav-town.de" + path[3:] + "?key=GEHEIM"
+                )
+
+    def test_the_old_website(self):
+        for path in ("/de/", "/de/aktuelles", "/de/gruppen/Alpenfuechse/", "/de/berichte/tour"):
+            with self.subTest(path=path):
+                self.assertForwarded(path, "https://jdav-town.de" + path[3:])
+
+    def test_the_event_form(self):
+        self.assertForwarded(
+            "/de/LBAlpin/Programm2026", "https://jdav-town.de/LBAlpin/Programm2026"
+        )
+
+    def test_an_address_without_language_is_given_one_first(self):
+        response = self.client.get("/members/echo?key=GEHEIM")
+        self.assertRedirects(response, "/de/members/echo?key=GEHEIM", target_status_code=302)
+
+    def test_django_keeps_its_own_addresses(self):
+        # The website had no page below these either.
+        self.assertEqual(self.client.get("/de/accounts/login/").status_code, 404)
+        self.assertEqual(self.client.get("/de/static/x").status_code, 404)
+
+    @override_settings(FRONTEND_BASE_URL="http://testserver")
+    def test_not_where_the_frontend_is_this_host(self):
+        # It would only come straight back.
+        self.assertEqual(self.client.get("/de/members/echo?key=GEHEIM").status_code, 404)
+
+    def test_the_admin_and_the_api_stay(self):
+        self.assertEqual(self.client.get("/de/kompass/").status_code, 302)
+        self.assertNotIn("jdav-town.de", self.client.get("/de/kompass/").url)
+        self.assertEqual(self.client.get("/api/ping").status_code, 200)
 
 
 class MarkdownxTestCase(TestCase):
@@ -1224,3 +1291,12 @@ class ApiDocsTestCase(TestCase):
     def test_the_test_configuration_serves_them(self):
         self.assertTrue(settings.API_DOCS)
         self.assertEqual(self.client.get("/api/openapi.json").status_code, 200)
+
+
+@override_settings(FRONTEND_BASE_URL="https://jdav-town.de/")
+class FrontendUrlTagTestCase(SimpleTestCase):
+    """Templates link the frontend as the mails do."""
+
+    def test_frontend_url(self):
+        rendered = Template("{% load common %}{% frontend_url '/warteliste' %}").render(Context())
+        self.assertEqual(rendered, "https://jdav-town.de/warteliste")

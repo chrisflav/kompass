@@ -12319,7 +12319,7 @@
             "description": "OK"
           }
         },
-        "description": "Serve the applicant's pre-filled registration form as a PDF.\n\nThe JSON counterpart of ``members.views.download_registration_form``: the\nperson downloads this LaTeX-rendered form, signs it and uploads the scan via\n``/upload-registration-form/{key}``. Without it there is nothing to sign.\n\nReturns the generated ``HttpResponse`` verbatim (no ``response`` schema), as\nthe authenticated document endpoints do.",
+        "description": "Serve the applicant's pre-filled registration form as a PDF.\n\nThe JSON counterpart of the former ``members.views.download_registration_form``: the\nperson downloads this LaTeX-rendered form, signs it and uploads the scan via\n``/upload-registration-form/{key}``. Without it there is nothing to sign.\n\nReturns the generated ``HttpResponse`` verbatim (no ``response`` schema), as\nthe authenticated document endpoints do.",
         "tags": [
           "members-public"
         ]
@@ -30667,7 +30667,7 @@
         "type": "object"
       },
       "TerminSubmit": {
-        "description": "Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the titles, the choice, date and numeric fields are\nrequired while the organizer / contact and free-text fields are optional.\nThe values themselves are checked against the model (see ``submit_termin``).",
+        "description": "Public submission payload mirroring the former ``ludwigsburgalpin.views.TerminForm``.\n\nField requiredness follows the public form, which is looser than the model's\n``blank=False`` flags: the titles, the choice, date and numeric fields are\nrequired while the organizer / contact and free-text fields are optional.\nThe values themselves are checked against the model (see ``submit_termin``).",
         "properties": {
           "title": {
             "minLength": 1,

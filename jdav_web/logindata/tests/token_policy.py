@@ -258,23 +258,6 @@ class PasswordRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertEqual(self.reset().status_code, 200)
         self.assertRevoked(personal=True)
 
-    def test_a_reset_through_the_old_page(self):
-        self.invite()
-        r = self.client.post(
-            reverse("logindata:register"),
-            {
-                "key": "reset-key",
-                "password": "invite-secret",
-                "save": "true",
-                "new_password1": PASSWORD,
-                "new_password2": PASSWORD,
-            },
-        )
-        self.assertEqual(r.status_code, 200)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password(PASSWORD))
-        self.assertRevoked(personal=True)
-
     def admin_token(self, admin):
         admin.user_permissions.add(
             Permission.objects.get(

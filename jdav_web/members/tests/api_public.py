@@ -2,7 +2,7 @@
 
 These exercise the secret-key self-service flows (``members/api/public.py``)
 without any OAuth token — the possession of a valid secret token is the whole
-authorization, exactly as the underlying views in ``members/views.py`` operate.
+authorization, exactly as the underlying views in the former ``members/views.py`` operate.
 Each flow is covered on its happy path and its invalid-key path.
 """
 
@@ -898,3 +898,23 @@ class PublicFieldValidationApiTestCase(TestCase):
         self.assertFieldError(r, "email")
         self.assertFalse(MemberWaitingList.objects.filter(prename="Wait").exists())
         self.assertEqual(len(mail.outbox), 0)
+
+
+class WaitingListMailConfirmationApiTestCase(TestCase):
+    """A waiter confirms the address through the API and is told the sign-up worked."""
+
+    def test_confirming_the_address_completes_the_sign_up(self):
+        waiter = MemberWaitingList.objects.create(
+            prename="Wait",
+            lastname="Applicant",
+            gender=DIVERSE,
+            email=settings.TEST_MAIL,
+            birth_date=datetime.date(2011, 2, 2),
+        )
+        waiter.request_mail_confirmation()
+        waiter.refresh_from_db()
+        mail.outbox = []
+        r = self.client.post("{}/confirm-mail/{}".format(BASE, waiter.confirm_mail_key))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [settings.TEST_MAIL])

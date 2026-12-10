@@ -1,5 +1,6 @@
 from django import template
 from django.conf import settings
+from mailer import mailutils
 
 register = template.Library()
 
@@ -8,6 +9,12 @@ register = template.Library()
 @register.simple_tag
 def settings_value(name):
     return getattr(settings, name, "")
+
+
+@register.simple_tag
+def frontend_url(path=""):
+    """An address in the frontend, as the mails link it (see ``mailutils.frontend_url``)."""
+    return mailutils.frontend_url(path)
 
 
 _DOCUMENTATION_URL_PREFIX = "/static/docs/"

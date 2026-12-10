@@ -15,5 +15,4 @@ from .oidc import *
 from .token_policy import *
 from .two_factor import *
 from .two_factor_policy import *
-from .views import *
 from .webauthn_relying_party import *

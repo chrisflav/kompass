@@ -247,7 +247,7 @@ class MemberOnPostIn(Schema):
 
 # --- public read schemas --------------------------------------------------
 #
-# These mirror the unauthenticated public website views (``startpage/views.py``)
+# These mirror the unauthenticated public website views (the former ``startpage/views.py``)
 # so the SPA can render the entire public site from the API. They intentionally
 # expose only the fields the corresponding templates render — no member contact
 # data or hidden groups leak through the public surface.

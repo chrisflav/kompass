@@ -1,6 +1,6 @@
 """Public (unauthenticated) logindata registration routes.
 
-Mirrors :func:`logindata.views.register`: a member sets their Kompass login
+Mirrors the former :func:`logindata.views.register`: a member sets their Kompass login
 credentials by following an emailed invite link carrying their
 ``invite_as_user_key``. If the member already has a linked ``User`` the flow is a
 password *reset* (``SetPasswordForm``); otherwise it creates the account
@@ -38,7 +38,7 @@ router = Router()
 def _member_for_invite_key(key):
     """Return the member for a valid ``invite_as_user_key`` or raise 404.
 
-    See ``logindata.rights.login_key_member``, which ``logindata.views.register``
+    See ``logindata.rights.login_key_member``, which the former ``logindata.views.register``
     uses too.
     """
     member = login_key_member(key)

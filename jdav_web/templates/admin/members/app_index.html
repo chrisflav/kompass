@@ -1,4 +1,5 @@
 {% extends "admin/app_index.html" %}
+{% load common %}
 
 {% block content %}
 <div id="content-main">
@@ -52,7 +53,7 @@ Hier siehst du alle von dir geleiteten Ausfahrten und für dich sichtbare Teilne
 <p>
 {% if perms.members.view_global_memberwaitinglist %}
 Um ein neues Mitglied anzulegen, muss sich die Person
-<a href="{% url 'members:register_waiting_list' %}">anmelden</a>. Daraufhin landet
+<a href="{% frontend_url '/warteliste' %}">anmelden</a>. Daraufhin landet
 sie auf der <a href="{% url 'admin:members_memberwaitinglist_changelist' %}">Warteliste</a>. Eine
 Person auf der Warteliste kannst du dann zu einer Schnupperstunde einer gewählten Gruppe einladen.
 Diese Einladung enthält einen Registrierungslink zu einem Formular in dem die Person alle ihre

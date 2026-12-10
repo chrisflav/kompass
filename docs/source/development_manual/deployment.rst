@@ -415,13 +415,13 @@ domain, the new one on the second.
 The ``spa`` container serves the frontend's static files and proxies ``/api/``,
 ``/o/``, ``/accounts/`` (or ``/oidc/``) and ``/media/`` through to Django, so
 everything runs on one origin. That is what keeps the setup simple — there is no
-CORS to configure and no cross-site cookie to get right. The public pages Django
-still renders itself reach it there too: ``/newsletter/unsubscribe``, which the
-``List-Unsubscribe`` header of every mail points to, and the event submission
-form under ``/LBAlpin/Programm``. Every other address is the frontend's: the old
-links of the member self-service (``/members/...``, ``/login/register``) and of
-the old administration are forwarded to their new pages, and the start page is
-the frontend's public site.
+CORS to configure and no cross-site cookie to get right. Every other address is
+the frontend's: the public website, every self-service page and the event
+submission form. The addresses of the pages Django used to render
+(``/members/...``, ``/newsletter/...``, ``/login/register``,
+``/LBAlpin/Programm``, the old website's) and of the old administration are
+forwarded to their new pages by its router. On a domain that still reaches
+Django, Django forwards those addresses to ``frontend_base_url`` itself.
 
 It proxies to ``spa_master``, a **second uwsgi** running the same application
 image, not to the one serving the existing site. That separation is the point:
@@ -550,7 +550,8 @@ or texts used in automatically generated emails. Here we will explain how to con
 
   For example, to fill the impressum page with content, you need to create a file
   ``templates/startpage/impressum_content.html``. In this file you can put any ``.html`` document and this
-  will be placed in the impressum page.
+  will be placed in the impressum page of the frontend (served by ``/api/startpage/public/content``,
+  and sanitised there as a post is).
 
   Typical templates to override here are (with their respective paths):
 

@@ -17,8 +17,6 @@ from django.test import override_settings
 from django.test import RequestFactory
 from django.test import SimpleTestCase
 from django.test import TestCase
-from django.urls import reverse
-from django.utils.translation import gettext
 from members.models import Group
 from members.models import RegistrationPassword
 
@@ -148,7 +146,6 @@ class FixedWindowTestCase(SimpleTestCase):
         ):
             for _ in range(3):
                 self.assertTrue(throttle.allow_request(self.request(address)))
-            self.assertFalse(throttle.exceeded(self.request(address)))
 
 
 def json_post(client, url, payload, **headers):
@@ -255,99 +252,3 @@ class ApiThrottleTestCase(TestCase):
         self.assertEqual(self.client.get("/api/ping", **as_client(attacker)).status_code, 429)
         r = self.client.get("/api/ping", **as_client(new_address()))
         self.assertEqual(r.status_code, 200)
-
-
-@override_settings(NUM_PROXIES=1)
-class PasswordPageThrottleTestCase(TestCase):
-    """The Django pages checking the same passwords share the API's count."""
-
-    @classmethod
-    def setUpTestData(cls):
-        group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-        RegistrationPassword.objects.create(group=group, password="letmein")
-
-    @override_settings(API_PASSWORD_THROTTLE_RATE="3/h")
-    def test_the_register_page_counts_with_the_api(self):
-        attacker = new_address()
-        json_post(
-            self.client,
-            "/api/members/public/register/verify",
-            {"password": "nope"},
-            **as_client(attacker),
-        )
-        url = reverse("members:register")
-        for _ in range(2):
-            r = self.client.post(url, {"password": "nope"}, **as_client(attacker))
-            self.assertEqual(r.status_code, 200)
-        r = self.client.post(url, {"password": "letmein"}, **as_client(attacker))
-        self.assertContains(
-            r, gettext("Too many attempts. Please wait a while and try again."), status_code=429
-        )
-        self.assertTemplateUsed(r, "general/too_many_requests.html")
-        # Only a POST tries a password; the page itself still shows.
-        self.assertEqual(self.client.get(url, **as_client(attacker)).status_code, 200)
-        # And someone else still gets through.
-        r = self.client.post(url, {"password": "letmein"}, **as_client(new_address()))
-        self.assertEqual(r.status_code, 200)
-
-    @override_settings(API_PASSWORD_THROTTLE_RATE="1/h")
-    def test_the_echo_and_login_key_pages_are_limited(self):
-        for name in ("members:echo", "logindata:register"):
-            attacker = new_address()
-            url = reverse(name)
-            self.client.post(url, {"key": "guess", "password": "x"}, **as_client(attacker))
-            r = self.client.post(url, {"key": "guess", "password": "x"}, **as_client(attacker))
-            self.assertEqual(r.status_code, 429, name)
-
-    @override_settings(API_PASSWORD_THROTTLE_RATE="2/h")
-    def test_only_wrong_passwords_count_on_the_register_page(self):
-        address = new_address()
-        url = reverse("members:register")
-        # Every step of a registration, and every form sent again after a
-        # mistake in it, carries the right password: none of them count.
-        for _ in range(5):
-            r = self.client.post(url, {"password": "letmein"}, **as_client(address))
-            self.assertEqual(r.status_code, 200)
-            r = self.client.post(url, {"password": "letmein", "save": ""}, **as_client(address))
-            self.assertEqual(r.status_code, 200)
-        for _ in range(2):
-            self.client.post(url, {"password": "nope"}, **as_client(address))
-        r = self.client.post(url, {"password": "letmein"}, **as_client(address))
-        self.assertEqual(r.status_code, 429)
-
-    @override_settings(API_PASSWORD_THROTTLE_RATE="1/h")
-    def test_an_unknown_invitation_counts_on_the_register_page(self):
-        attacker = new_address()
-        url = reverse("members:register")
-        self.client.post(url, {"waiter_key": "guess"}, **as_client(attacker))
-        r = self.client.post(url, {"waiter_key": "guess"}, **as_client(attacker))
-        self.assertEqual(r.status_code, 429)
-
-
-@override_settings(NUM_PROXIES=1, API_PUBLIC_FORM_THROTTLE_RATE="1/h")
-class PublicFormPageThrottleTestCase(TestCase):
-    """The Django twins of the public forms share the API's count."""
-
-    def test_the_public_form_pages_are_limited(self):
-        pages = {
-            "members:register_waiting_list": {"save": ""},
-            "ludwigsburgalpin:index": {},
-            "mailer:unsubscribe": {"post": "1", "email": "nobody@example.org"},
-        }
-        for name, data in pages.items():
-            attacker = new_address()
-            url = reverse(name)
-            r = self.client.post(url, data, **as_client(attacker))
-            self.assertEqual(r.status_code, 200, name)
-            r = self.client.post(url, data, **as_client(attacker))
-            self.assertEqual(r.status_code, 429, name)
-            # Only a POST counts; the page itself still shows.
-            self.assertEqual(self.client.get(url, **as_client(attacker)).status_code, 200, name)
-
-    def test_the_api_and_the_page_share_the_count(self):
-        attacker = new_address()
-        json_post(self.client, "/api/members/public/waiting-list", {}, **as_client(attacker))
-        r = self.client.post(
-            reverse("members:register_waiting_list"), {"save": ""}, **as_client(attacker)
-        )
-        self.assertEqual(r.status_code, 429)

@@ -4749,7 +4749,7 @@ export interface paths {
          * Download Registration Form
          * @description Serve the applicant's pre-filled registration form as a PDF.
          *
-         *     The JSON counterpart of ``members.views.download_registration_form``: the
+         *     The JSON counterpart of the former ``members.views.download_registration_form``: the
          *     person downloads this LaTeX-rendered form, signs it and uploads the scan via
          *     ``/upload-registration-form/{key}``. Without it there is nothing to sign.
          *
@@ -12404,7 +12404,7 @@ export interface components {
         };
         /**
          * TerminSubmit
-         * @description Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.
+         * @description Public submission payload mirroring the former ``ludwigsburgalpin.views.TerminForm``.
          *
          *     Field requiredness follows the public form, which is looser than the model's
          *     ``blank=False`` flags: the titles, the choice, date and numeric fields are

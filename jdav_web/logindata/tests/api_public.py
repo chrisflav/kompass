@@ -249,3 +249,8 @@ class LogindataPublicApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422)
         self.reset_user.refresh_from_db()
         self.assertTrue(self.reset_user.check_password("oldpass123"))
+
+
+class RegistrationPasswordTestCase(TestCase):
+    def test_str(self):
+        self.assertEqual(str(RegistrationPassword(password="invite-secret")), "invite-secret")

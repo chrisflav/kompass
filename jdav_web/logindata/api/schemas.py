@@ -1,6 +1,6 @@
 """Read/write schemas for the public logindata (registration) API.
 
-These back :func:`logindata.views.register`: a member sets their Kompass login
+These back the former :func:`logindata.views.register`: a member sets their Kompass login
 credentials from an emailed invite link. The key alone returns only the
 member's first name and the reset-mode flag; with the shared registration
 password it also returns the suggested username; the write step carries that

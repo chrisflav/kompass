@@ -10,8 +10,6 @@ their upload endpoints reproduce that field's size and type constraints, the
 type being decided by the file's content (see ``contrib.uploads``).
 """
 
-from pathlib import Path
-
 from contrib.api.perms import authorize
 from contrib.api.perms import set_scalar_fields
 from contrib.api.validation import check_url_name
@@ -21,6 +19,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.template import TemplateDoesNotExist
 from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
 from members.models import Group
@@ -388,7 +387,7 @@ def delete_member_on_post(request, mop_id: int):
 # --- public read API ------------------------------------------------------
 #
 # Unauthenticated (``auth=None``) endpoints mirroring the public website views
-# in ``startpage/views.py`` so the single-page frontend can render the entire
+# in the former ``startpage/views.py`` so the single-page frontend can render the entire
 # public site from the API. Each returns exactly the data its corresponding
 # template needs — hidden groups and member contact data never leak here.
 
@@ -426,18 +425,13 @@ CONTENT_TEMPLATES = {
     "faq": "startpage/faq_content.html",
     "group_introduction": "startpage/group_introduction.html",
 }
-# Where the placeholders Kompass ships for them live.
-SHIPPED_TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 
 
 def _content(name):
-    """The deployment's own version of template ``name``, rendered, or ``""``.
-
-    Kompass ships a placeholder for each, asking to be overridden; that one is
-    nothing to show a visitor.
-    """
-    template = get_template(name, using="django")
-    if Path(template.origin.name).is_relative_to(SHIPPED_TEMPLATES):
+    """The deployment's template ``name``, rendered, or ``""`` where it has none."""
+    try:
+        template = get_template(name, using="django")
+    except TemplateDoesNotExist:
         return ""
     return template.render({})
 
