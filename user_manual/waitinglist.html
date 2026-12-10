@@ -249,6 +249,17 @@ zeigt die Spalte <em>Letzte Gruppeneinladung</em> den Status der jüngsten Einla
 <em>Letzte Einladung</em> lässt dich die Liste danach einschränken.</p>
 <p>Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken…</p>
 </section>
+<section id="direkt-als-anmeldung-ubernehmen">
+<h3>Direkt als Anmeldung übernehmen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#direkt-als-anmeldung-ubernehmen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#direkt-als-anmeldung-ubernehmen'">¶</a></h3>
+<p>Kennt ihr die Person schon und soll sie ohne Einladung und ohne eigene Registrierung in eine Gruppe,
+kannst du sie in der Detailansicht über <em>Direkt als Anmeldung übernehmen</em> in eine Gruppe deiner Wahl
+übernehmen. Sie landet dann unter <a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>, mit den Daten aus der Warteliste
+(Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
+wird entfernt. Es wird keine E-Mail verschickt.</p>
+<p>Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
+unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie
+bestätigst. Dazu brauchst du die Rechte, Wartende einzuladen und zu löschen.</p>
+</section>
 <section id="pflege-der-warteliste">
 <h3>Pflege der Warteliste<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#pflege-der-warteliste" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#pflege-der-warteliste'">¶</a></h3>
 <p>Kinder werden manchmal schon vor der Geburt auf die Warteliste gesetzt, zwischen der Anmeldung
@@ -293,6 +304,7 @@ drei Erinnerungen verstreichen lässt, wird sie automatisch von der Warteliste e
 <li><a :data-current="activeSection === '#anmeldung'" class="reference internal" href="#anmeldung">Anmeldung</a></li>
 <li><a :data-current="activeSection === '#verwaltung-im-kompass'" class="reference internal" href="#verwaltung-im-kompass">Verwaltung im Kompass</a></li>
 <li><a :data-current="activeSection === '#einladung-zu-einer-gruppe'" class="reference internal" href="#einladung-zu-einer-gruppe">Einladung zu einer Gruppe</a></li>
+<li><a :data-current="activeSection === '#direkt-als-anmeldung-ubernehmen'" class="reference internal" href="#direkt-als-anmeldung-ubernehmen">Direkt als Anmeldung übernehmen</a></li>
 <li><a :data-current="activeSection === '#pflege-der-warteliste'" class="reference internal" href="#pflege-der-warteliste">Pflege der Warteliste</a></li>
 </ul>
 </li>
