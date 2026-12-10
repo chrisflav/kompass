@@ -1253,6 +1253,82 @@ input[type="radio"] {
   font-weight: 600;
 }
 
+/* --- timetable (Stundenplan) ------------------------------------------- */
+
+/* One row per weekday: the day on the left, its groups as cards beside it.
+   Narrow screens stack the day above a plain list of its groups. */
+.timetable {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.timetable-day {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 1rem;
+  align-items: start;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.timetable-weekday {
+  margin: 0;
+  padding-top: 0.6rem;
+  font-size: 1rem;
+}
+
+.timetable-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timetable-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.timetable-time {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.timetable-name {
+  font-weight: 600;
+}
+
+.timetable-detail {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .timetable-day {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+
+  .timetable-weekday {
+    padding-top: 0;
+  }
+
+  .timetable-entries {
+    grid-template-columns: 1fr;
+    gap: 0.4rem;
+  }
+}
+
 /* --- login --------------------------------------------------------------- */
 
 .login {

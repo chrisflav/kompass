@@ -56,6 +56,7 @@ from .schemas import PublicGroupBrief
 from .schemas import PublicGroupDetail
 from .schemas import PublicPostDetail
 from .schemas import PublicSiteOut
+from .schemas import PublicTimetableEntry
 from .schemas import SectionBrief
 from .schemas import SectionIn
 from .schemas import SectionOut
@@ -534,6 +535,44 @@ def public_faqs(request):
 def public_groups(request):
     """Groups listed on the public Gruppen page (``show_website`` only)."""
     return Group.objects.filter(show_website=True).order_by("name")
+
+
+@router.get("/public/timetable", auth=None, response=list[PublicTimetableEntry])
+def public_timetable(request):
+    """The weekly timetable (Stundenplan) of the groups on the website.
+
+    Lists the ``show_website`` groups whose page shows their weekday
+    (``show_website_weekday``), ordered by weekday, start time and name. Times
+    and years are only filled in where the group's page shows them too
+    (``show_website_time`` / ``show_website_year``), so nothing appears here
+    that the group pages hide.
+    """
+    groups = Group.objects.filter(
+        show_website=True, show_website_weekday=True, weekday__isnull=False
+    )
+    entries = []
+    for group in groups:
+        has_time = group.show_website_time and group.start_time and group.end_time
+        entries.append(
+            {
+                "id": group.pk,
+                "name": group.name,
+                "weekday": group.weekday,
+                "weekday_display": group.get_weekday_display_info(),
+                "start_time": group.start_time.strftime("%H:%M") if has_time else None,
+                "end_time": group.end_time.strftime("%H:%M") if has_time else None,
+                "age_info": (
+                    str(group.get_age_info())
+                    if group.show_website_year and group.has_age_info()
+                    else None
+                ),
+            }
+        )
+    # Untimed entries go last on their day.
+    entries.sort(
+        key=lambda e: (e["weekday"], e["start_time"] is None, e["start_time"] or "", e["name"])
+    )
+    return entries
 
 
 @router.get("/public/groups/{group_name}", auth=None, response=PublicGroupDetail)

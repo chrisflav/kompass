@@ -1,5 +1,6 @@
 import json
 
+import audit
 from contrib.admin import CommonAdminInlineMixin
 from contrib.admin import CommonAdminMixin
 from django.conf import settings
@@ -183,6 +184,7 @@ class MailDeliveryStateAdmin(admin.ModelAdmin):
     )
     def reactivate(self, request, queryset):
         updated = queryset.update(suspended=False, hard_bounces=0, soft_bounces=0)
+        audit.event("delivery.reactivated", count=updated)
         messages.success(request, _("Reactivated %(count)d addresses.") % {"count": updated})
 
     actions = ["reactivate"]

@@ -23,6 +23,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { InlineTable } from "../../components/inline";
+import { Timetable } from "../../components/Timetable";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ChoiceSelect, MultiSelect, useLeaderOptions, type Option } from "./_controls";
 import { selectOptions, useActivityEnums, type ActivityEnums } from "../../api/activityEnums";
@@ -107,23 +108,59 @@ export function GroupsList() {
       <ListToolbar view={view} />
       <QueryBoundary query={query} empty="Keine Gruppen sichtbar.">
         {() => (
-          <DataTable
-            rows={view.rows}
-            rowKey={(g) => g.id}
-            onRowClick={(g) => navigate(`/kompass/groups/${g.id}/members`)}
-            sort={view.sort}
-            onSort={view.toggleSort}
-            columns={[
-              { header: "Name", cell: (g) => g.name, sortKey: "name" },
-              { header: "Wochentag", cell: (g) => g.weekday_display || "—" },
-              { header: "Zeit", cell: (g) => g.time_info || "—" },
-              { header: "Jahrgänge", cell: (g) => g.age_info || "—" },
-              { header: "Ab Jahrgang", cell: (g) => g.year_from, sortKey: "year_from" },
-              { header: "Bis Jahrgang", cell: (g) => g.year_to, sortKey: "year_to" },
+          <Tabs
+            tabs={[
               {
-                header: "Webseite",
-                cell: (g) =>
-                  g.show_website ? <Badge tone="success">Ja</Badge> : <Badge>Nein</Badge>,
+                id: "liste",
+                label: "Liste",
+                content: (
+                  <DataTable
+                    rows={view.rows}
+                    rowKey={(g) => g.id}
+                    onRowClick={(g) => navigate(`/kompass/groups/${g.id}/members`)}
+                    sort={view.sort}
+                    onSort={view.toggleSort}
+                    columns={[
+                      { header: "Name", cell: (g) => g.name, sortKey: "name" },
+                      { header: "Wochentag", cell: (g) => g.weekday_display || "—" },
+                      { header: "Zeit", cell: (g) => g.time_info || "—" },
+                      { header: "Jahrgänge", cell: (g) => g.age_info || "—" },
+                      { header: "Ab Jahrgang", cell: (g) => g.year_from, sortKey: "year_from" },
+                      { header: "Bis Jahrgang", cell: (g) => g.year_to, sortKey: "year_to" },
+                      {
+                        header: "Webseite",
+                        cell: (g) =>
+                          g.show_website ? <Badge tone="success">Ja</Badge> : <Badge>Nein</Badge>,
+                      },
+                    ]}
+                  />
+                ),
+              },
+              {
+                // Every group the list shows (search and filter apply), not
+                // only the ones on the website.
+                id: "stundenplan",
+                label: "Stundenplan",
+                content: (
+                  <Timetable
+                    empty="Keine dieser Gruppen hat einen Wochentag."
+                    entries={view.rows.flatMap((g) =>
+                      g.weekday == null
+                        ? []
+                        : [
+                            {
+                              id: g.id,
+                              name: g.name,
+                              weekday: g.weekday,
+                              start: g.start_time ?? null,
+                              end: g.end_time ?? null,
+                              detail: g.age_info,
+                              to: `/kompass/groups/${g.id}/members`,
+                            },
+                          ],
+                    )}
+                  />
+                ),
               },
             ]}
           />

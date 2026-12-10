@@ -26,7 +26,8 @@ What each release contains, and what an operator has to do when upgrading to it,
 `CHANGELOG.md <https://github.com/chrisflav/kompass/blob/main/CHANGELOG.md>`_ at the root of the
 repository. A release pull request adds the new version's section there; read its *Upgrade
 notes* before upgrading an instance. For the upgrade from 2.0 to 2.1, see also
-:ref:`development_manual/deployment/upgrading-from-2.0`.
+:ref:`development_manual/deployment/upgrading-from-2.0`, and from 2.1 to 2.2,
+:ref:`development_manual/deployment/upgrading-from-2.1`.
 
 Docker images of a release
 --------------------------

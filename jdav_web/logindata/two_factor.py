@@ -34,6 +34,7 @@ import time
 from collections import namedtuple
 from datetime import timedelta
 
+import audit
 import pyotp
 from cryptography.fernet import Fernet
 from cryptography.fernet import InvalidToken
@@ -284,6 +285,9 @@ def attempt_failed(user, number):
     conditional UPDATE, so neither a refunded attempt that hands out the same
     number again nor two racing requests mail twice.
     """
+    audit.event(
+        "auth.login_failed", obj=user, actor=user, transactional=False, reason="second_factor"
+    )
     if number % settings.TWO_FACTOR_MAX_FAILURES == 0 and TwoFactorAttempts.objects.filter(
         user=user, lock_mailed=False
     ).update(lock_mailed=True):
@@ -354,6 +358,7 @@ def factor_added(user, factor, first):
     tokens it created before stop working: they were made with the password
     alone, and are not accepted while it has no factor.
     """
+    audit.event("auth.two_factor_added", obj=factor, actor=user, first=first)
     revoked = 0
     if first and mandatory_for(user):
         revoked = revoke_older_personal_tokens(user, factor.created)
