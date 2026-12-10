@@ -12,16 +12,18 @@ LOG_ERROR_INCLUDE_HTML = get_var("logging", "error_report_include_html", default
 # (see jdav_web/error_reports.py), unless `email_worker_errors` is off. They are
 # sent synchronously: through Celery, a failing mail task would report itself
 # for as long as the relay is down. And at most one mail per kind of error and
-# `error_email_interval` seconds.
-LOG_WORKER_ERRORS_TO_EMAIL = LOG_ERROR_TO_EMAIL and get_var(
-    "logging", "email_worker_errors", default=True
+# `error_email_interval` seconds; 0 mails every occurrence.
+LOG_WORKER_ERRORS_TO_EMAIL = LOG_ERROR_TO_EMAIL and as_bool(
+    get_var("logging", "email_worker_errors", default=True)
 )
 LOG_WORKER_EMAIL_BACKEND = (
     "django.core.mail.backends.smtp.EmailBackend"
     if EMAIL_BACKEND == "djcelery_email.backends.CeleryEmailBackend"
     else EMAIL_BACKEND
 )
-LOG_WORKER_ERROR_INTERVAL = get_var("logging", "error_email_interval", default=3600)
+LOG_WORKER_ERROR_INTERVAL = as_int(
+    get_var("logging", "error_email_interval", default=3600), "[logging] error_email_interval"
+)
 LOG_WORKER_ERROR_HANDLERS = ["report_worker_errors"] if LOG_WORKER_ERRORS_TO_EMAIL else []
 
 LOGGING = {

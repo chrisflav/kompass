@@ -100,6 +100,12 @@ class TaskFailureTestCase(ReportTestCase):
             failing_task.apply(args=(1,))
         self.assertEqual(len(mail.outbox), 2)
 
+    def test_interval_zero_reports_every_failure(self):
+        self.handler.interval = 0
+        for member_id in range(3):
+            failing_task.apply(args=(member_id,))
+        self.assertEqual(len(mail.outbox), 3)
+
     def test_different_tasks_are_reported_separately(self):
         failing_task.apply(args=(1,))
         error_reports.report_task_failure(sender=None, task_id="1", exception=_failure())
@@ -247,3 +253,4 @@ class SettingsTestCase(SimpleTestCase):
         handler = settings.LOGGING["handlers"]["report_worker_errors"]
         # Never through Celery: a failing mail task would report itself.
         self.assertNotIn("Celery", handler["email_backend"])
+        self.assertIsInstance(handler["interval"], int)

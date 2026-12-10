@@ -13,7 +13,7 @@ work. Numbers in parentheses are pull requests on
   the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
   directly through the relay, not through Celery, and each kind of error at most once an hour
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
-  "Error reports to the admins" in the deployment docs (#71).
+  "Error reports to the admins" in the deployment docs (#501).
 
 ## 2.2.0 (2026-12-10)
 
