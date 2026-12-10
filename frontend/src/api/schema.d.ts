@@ -623,6 +623,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/waiters/{waiter_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote Waiter
+         * @description Turn a waiting-list applicant directly into an unconfirmed registration.
+         *
+         *     The counterpart of :func:`demote_to_waiter` (#265): the applicant skips the
+         *     invitation and the registration form, and no mail is sent. The registration
+         *     carries the waiter's data (see ``Member.create_from_waiter``) and lacks what
+         *     the waiting list does not collect, such as the address and the signed
+         *     registration form; it is completed and confirmed through the registration
+         *     endpoints. The waiter is removed, so this needs both inviting and deleting
+         *     the entry (:func:`~members.api.guards.guard_promote_waiter`).
+         */
+        post: operations["members_api_router_promote_waiter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/waiters/{waiter_id}/request-wait-confirmation": {
         parameters: {
             query?: never;
@@ -7004,6 +7032,7 @@ export interface components {
         /**
          * WaiterPermissions
          * @description ``invite``: invite to a group, and ask for a wait or an e-mail confirmation.
+         *     ``promote``: turn the entry directly into an unconfirmed registration.
          */
         WaiterPermissions: {
             /**
@@ -7021,6 +7050,11 @@ export interface components {
              * @default false
              */
             invite: boolean;
+            /**
+             * Promote
+             * @default false
+             */
+            promote: boolean;
         };
         /**
          * InvitationBrief
@@ -7142,6 +7176,14 @@ export interface components {
              * @default false
              */
             confirm_without_contact_email: boolean;
+        };
+        /**
+         * WaiterPromoteIn
+         * @description The group of the unconfirmed registration a waiter is promoted to.
+         */
+        WaiterPromoteIn: {
+            /** Group Id */
+            group_id: number;
         };
         /**
          * ForceConfirmIn
@@ -13265,6 +13307,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaiterOut"];
+                };
+            };
+        };
+    };
+    members_api_router_promote_waiter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waiter_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaiterPromoteIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
                 };
             };
         };
