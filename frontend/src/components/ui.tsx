@@ -437,8 +437,11 @@ export function Tabs({
   tabs,
   active: controlledActive,
   onChange,
+  newTabs = [],
 }: {
   tabs: Tab[];
+  /** Tabs that have just appeared and are not opened yet: marked with a dot. */
+  newTabs?: string[];
   /** Controlled active tab. Omit to let Tabs keep it in the URL (`?tab=`). */
   active?: string;
   /** Called instead of the internal setter when the tab is controlled. */
@@ -488,7 +491,8 @@ export function Tabs({
             type="button"
             role="tab"
             aria-selected={t.id === activeId}
-            className={`tab${t.id === activeId ? " active" : ""}${errorTabs.has(t.id) ? " has-error" : ""}`}
+            className={`tab${t.id === activeId ? " active" : ""}${errorTabs.has(t.id) ? " has-error" : ""}${newTabs.includes(t.id) ? " is-new" : ""}`}
+            aria-description={newTabs.includes(t.id) ? "neu" : undefined}
             onClick={() => (onChange ? onChange(t.id) : setActive(t.id))}
           >
             {t.label}

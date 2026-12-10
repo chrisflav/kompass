@@ -110,6 +110,7 @@ export const ALL_ALLOWED = Object.fromEntries(
     "ljp_documents",
     "ljp_proofs",
     "create_statement",
+    "duplicate",
     "request_echo",
     "invite_as_user",
     "request_password_reset",

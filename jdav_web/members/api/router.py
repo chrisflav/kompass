@@ -11,13 +11,18 @@ from contrib.permissions import scope_queryset
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Max
 from django.db.models import Prefetch
+from django.db.models import ProtectedError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
+from members.models import ExcursionOption
+from members.models import ExcursionTextBlock
 from members.models import Freizeit
 from members.models import Group
 from members.models import Klettertreff
@@ -59,6 +64,7 @@ from .guards import guard_delete_registration
 from .guards import guard_delete_training
 from .guards import guard_delete_waiter
 from .guards import guard_demote_to_waiter
+from .guards import guard_duplicate_excursion
 from .guards import guard_invite_as_user
 from .guards import guard_invite_waiter
 from .guards import guard_request_password_reset
@@ -76,10 +82,19 @@ from .schemas import ConflictOut
 from .schemas import EnumChoice
 from .schemas import EXCURSION_APPROVAL_FIELDS
 from .schemas import excursion_detail
+from .schemas import EXCURSION_OPTION_FIELDS
 from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
 from .schemas import ExcursionBrief
 from .schemas import ExcursionCreate
+from .schemas import ExcursionOptionCreate
+from .schemas import ExcursionOptionOrder
+from .schemas import ExcursionOptionOut
+from .schemas import ExcursionOptionUpdate
 from .schemas import ExcursionOut
+from .schemas import ExcursionTextBlockCreate
+from .schemas import ExcursionTextBlockOrder
+from .schemas import ExcursionTextBlockOut
+from .schemas import ExcursionTextBlockUpdate
 from .schemas import ExcursionUpdate
 from .schemas import ForceConfirmIn
 from .schemas import GROUP_UPDATE_SCALAR_FIELDS
@@ -121,6 +136,7 @@ from .schemas import WaiterUpdate
 from .validation import check_iban
 from .validation import check_youth_leaders
 from .validation import confirmed_members
+from .validation import youth_leaders
 
 router = Router()
 
@@ -350,11 +366,75 @@ def create_excursion(request, payload: ExcursionCreate):
     excursion = _create_instance(
         Freizeit,
         data,
+        fk_ids=_pop_option_ids(data),
         m2m={"groups": group_ids, "jugendleiter": jugendleiter_ids, "activity": activity_ids},
     )
     if participants is not None:
         excursion.add_members(participants)
     return 201, excursion
+
+
+# What a copy keeps: the description of the excursion. Its date, place,
+# prices, meeting and approval belong to the one that is copied, and so do its
+# participants, LJP application and statement, which are not copied at all.
+EXCURSION_COPIED_FIELDS = (
+    "kind",
+    "tour_type",
+    "tour_approach",
+    "kilometers_traveled",
+    "difficulty",
+    "name",
+    "subtitle",
+    "description",
+    "sport_text",
+    "ljp_category",
+    "course_level_id",
+    "technique_id",
+    "fitness_id",
+    "event_type_id",
+    "elevation_gain",
+    "distance",
+    "stage_duration",
+    "course_goal",
+    "course_content",
+    "prerequisites",
+    "equipment",
+    "max_participants",
+)
+
+
+@router.post("/excursions/{excursion_id}/duplicate", response={201: ExcursionOut})
+def duplicate_excursion(request, excursion_id: int):
+    """Start a new excursion from an existing one (``members.add_global_freizeit``).
+
+    The copy keeps the description, groups and sports, gets a fresh date like a
+    new excursion and leaves place, destination, prices, meeting point and
+    travel out. Only the person duplicating leads it, if they may lead one at all
+    (a member of the youth leader group, as for any excursion).
+    """
+    source = get_object_or_404(Freizeit, pk=excursion_id)
+    guard_duplicate_excursion(request, source)
+    copy = Freizeit(with_time=False)
+    for name in EXCURSION_COPIED_FIELDS:
+        setattr(copy, name, getattr(source, name))
+    copy.save()
+    copy.groups.set(source.groups.all())
+    copy.activity.set(source.activity.all())
+    member = getattr(request.user, "member", None)
+    leads = member is not None and youth_leaders().filter(pk=member.pk).exists()
+    copy.jugendleiter.set([member] if leads else [])
+    return 201, copy
+
+
+def _pop_option_ids(data):
+    """Take the selection-list choices (``<field>_id``) out of an excursion payload.
+
+    They are set by id, and validated under the field's own name, which also
+    checks that each id belongs to the right list.
+    """
+    return {
+        name: data.pop(f"{name}_id") for name in EXCURSION_OPTION_FIELDS if f"{name}_id" in data
+    }
 
 
 @router.get("/excursions/{excursion_id}", response=ExcursionOut)
@@ -397,6 +477,9 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     changed = set_scalar_fields(
         excursion, data, EXCURSION_UPDATE_SCALAR_FIELDS + EXCURSION_APPROVAL_FIELDS
     )
+    for name, option_id in _pop_option_ids(data).items():
+        setattr(excursion, f"{name}_id", option_id)
+        changed.append(name)
     partial_clean(excursion, changed)
     excursion.save()
     if data.get("group_ids") is not None:
@@ -1308,6 +1391,173 @@ def delete_training_category(request, category_id: int):
     """Delete a training category (``members.delete_trainingcategory``)."""
     authorize(request, "members.delete_trainingcategory")
     get_object_or_404(TrainingCategory, pk=category_id).delete()
+    return 204, None
+
+
+# --- excursion selection lists ---------------------------------------------
+#
+# The lists an excursion is described with (Kursstufe, Technik, Kondition,
+# Saison/Programm, Eventart, Orte). One table holds them all, told apart by
+# ``kind``; they are maintained on the categories page.
+
+
+@router.get("/excursion-options", response=list[ExcursionOptionOut])
+def list_excursion_options(request, kind: str | None = None):
+    """All entries, or those of one list, in their order.
+
+    Open to everyone signed in: whoever describes an excursion chooses from
+    these lists. Changing them needs the permissions below.
+    """
+    options = ExcursionOption.objects.all()
+    if kind is not None:
+        options = options.filter(kind=kind)
+    return options
+
+
+@router.post("/excursion-options", response={201: ExcursionOptionOut})
+def create_excursion_option(request, payload: ExcursionOptionCreate):
+    """Add an entry at the end of its list (``members.add_excursionoption``)."""
+    authorize(request, "members.add_excursionoption")
+    last = ExcursionOption.objects.filter(kind=payload.kind).aggregate(last=Max("position"))
+    option = ExcursionOption(
+        kind=payload.kind,
+        name=payload.name.strip(),
+        place=payload.place.strip(),
+        postcode=payload.postcode.strip(),
+        active=payload.active,
+        position=0 if last["last"] is None else last["last"] + 1,
+    )
+    option.full_clean()
+    option.save()
+    return 201, option
+
+
+@router.post("/excursion-options/order", response=list[ExcursionOptionOut])
+def order_excursion_options(request, payload: ExcursionOptionOrder):
+    """Put the entries of one list into the given order (``members.change_excursionoption``).
+
+    The ids have to be exactly the entries of that list, so an order sent from
+    a stale page cannot drop or swallow an entry someone else just added.
+    """
+    authorize(request, "members.change_excursionoption")
+    with transaction.atomic():
+        locked = ExcursionOption.objects.select_for_update().filter(kind=payload.kind)
+        options = {o.pk: o for o in locked}
+        if len(payload.ids) != len(set(payload.ids)) or set(payload.ids) != set(options):
+            raise ValidationError(
+                {"ids": [_("The list has changed in the meantime. Please reload the page.")]}
+            )
+        for position, pk in enumerate(payload.ids):
+            options[pk].position = position
+        ExcursionOption.objects.bulk_update(options.values(), ["position"])
+    return ExcursionOption.objects.filter(kind=payload.kind)
+
+
+@router.patch("/excursion-options/{option_id}", response=ExcursionOptionOut)
+def update_excursion_option(request, option_id: int, payload: ExcursionOptionUpdate):
+    """Rename an entry, change a venue's place, or switch it on or off.
+
+    Needs ``members.change_excursionoption``.
+    """
+    authorize(request, "members.change_excursionoption")
+    option = get_object_or_404(ExcursionOption, pk=option_id)
+    data = payload.dict(exclude_unset=True)
+    for field in ("name", "place", "postcode"):
+        if data.get(field) is not None:
+            data[field] = data[field].strip()
+    set_scalar_fields(option, data, list(data.keys()))
+    option.full_clean()
+    option.save()
+    return option
+
+
+@router.delete("/excursion-options/{option_id}", response={204: None})
+def delete_excursion_option(request, option_id: int):
+    """Delete an entry (``members.delete_excursionoption``).
+
+    An entry excursions still use stays: it can be deactivated instead.
+    """
+    authorize(request, "members.delete_excursionoption")
+    option = get_object_or_404(ExcursionOption, pk=option_id)
+    try:
+        option.delete()
+    except ProtectedError:
+        raise ValidationError(
+            _("Excursions still use this entry. Deactivate it instead, so it is no longer offered.")
+        ) from None
+    return 204, None
+
+
+# --- text blocks ----------------------------------------------------------
+#
+# Ready-made texts for Voraussetzungen, Ausrüstung, Preise and
+# Anreisehinweise. They are maintained next to the selection lists and under
+# the same permissions, so whoever keeps the lists keeps the blocks too.
+
+
+@router.get("/excursion-text-blocks", response=list[ExcursionTextBlockOut])
+def list_excursion_text_blocks(request):
+    """All blocks in their order; open to everyone signed in, like the lists."""
+    return ExcursionTextBlock.objects.all()
+
+
+@router.post("/excursion-text-blocks", response={201: ExcursionTextBlockOut})
+def create_excursion_text_block(request, payload: ExcursionTextBlockCreate):
+    """Add a block at the end of its field's (``members.add_excursionoption``)."""
+    authorize(request, "members.add_excursionoption")
+    data = payload.dict()
+    data["title"] = data["title"].strip()
+    data["text"] = data["text"].strip()
+    last = ExcursionTextBlock.objects.filter(field=payload.field).aggregate(last=Max("position"))
+    block = ExcursionTextBlock(**data, position=0 if last["last"] is None else last["last"] + 1)
+    block.full_clean()
+    block.save()
+    return 201, block
+
+
+@router.post("/excursion-text-blocks/order", response=list[ExcursionTextBlockOut])
+def order_excursion_text_blocks(request, payload: ExcursionTextBlockOrder):
+    """Put the blocks of one field into the given order (``members.change_excursionoption``).
+
+    As with the lists, the ids have to be exactly that field's blocks.
+    """
+    authorize(request, "members.change_excursionoption")
+    with transaction.atomic():
+        locked = ExcursionTextBlock.objects.select_for_update().filter(field=payload.field)
+        blocks = {b.pk: b for b in locked}
+        if len(payload.ids) != len(set(payload.ids)) or set(payload.ids) != set(blocks):
+            raise ValidationError(
+                {"ids": [_("The list has changed in the meantime. Please reload the page.")]}
+            )
+        for position, pk in enumerate(payload.ids):
+            blocks[pk].position = position
+        ExcursionTextBlock.objects.bulk_update(blocks.values(), ["position"])
+    return ExcursionTextBlock.objects.filter(field=payload.field)
+
+
+@router.patch("/excursion-text-blocks/{block_id}", response=ExcursionTextBlockOut)
+def update_excursion_text_block(request, block_id: int, payload: ExcursionTextBlockUpdate):
+    """Change a block (``members.change_excursionoption``)."""
+    authorize(request, "members.change_excursionoption")
+    block = get_object_or_404(ExcursionTextBlock, pk=block_id)
+    data = payload.dict(exclude_unset=True)
+    for field in ("title", "text"):
+        if data.get(field) is not None:
+            data[field] = data[field].strip()
+    set_scalar_fields(block, data, list(data.keys()))
+    block.full_clean()
+    block.save()
+    return block
+
+
+@router.delete("/excursion-text-blocks/{block_id}", response={204: None})
+def delete_excursion_text_block(request, block_id: int):
+    """Delete a block (``members.delete_excursionoption``).
+
+    Excursions keep the text they took over; it was copied, not linked.
+    """
+    authorize(request, "members.delete_excursionoption")
+    get_object_or_404(ExcursionTextBlock, pk=block_id).delete()
     return 204, None
 
 

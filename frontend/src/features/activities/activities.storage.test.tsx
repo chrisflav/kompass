@@ -67,6 +67,8 @@ function excursionReturns() {
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json([{ id: 1, name: "Klettern" }]),
     ),
+    http.get(api("/api/members/excursion-options"), () => HttpResponse.json([])),
+    http.get(api("/api/members/excursion-text-blocks"), () => HttpResponse.json([])),
   );
 }
 

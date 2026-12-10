@@ -39,6 +39,8 @@ class YouthLeaderSearchTestCase(ApiTestMixin, TestCase):
 
         cls.basic = TrainingCategory.objects.create(name="Grundausbildung", permission_needed=False)
         cls.module = TrainingCategory.objects.create(name="Aufbaumodul", permission_needed=False)
+        # Not the DAV sports a migration starts with: only these two.
+        ActivityCategory.objects.all().delete()
         cls.climbing = ActivityCategory.objects.create(
             name="Klettern", ljp_category="Klettern", description=""
         )

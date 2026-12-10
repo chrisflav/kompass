@@ -472,6 +472,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "/api/finance/statements",
                 {"short_description": "Neu", "excursion_id": excursion.pk},
             ),
+            "duplicate": ("post", path + "/duplicate"),
         }
 
     def test_excursions(self):

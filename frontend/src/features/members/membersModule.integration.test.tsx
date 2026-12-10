@@ -517,9 +517,8 @@ describe("members list — extras", () => {
     await user.click(screen.getByRole("button", { name: "Ausfahrt aus Auswahl" }));
 
     const dialog = within(await screen.findByRole("dialog", { name: "Neue Ausfahrt" }));
-    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
     expect(
-      await participants.findByRole("button", { name: "Anna Ärmel entfernen" }),
+      dialog.getByText("Die ausgewählte Person kommt gleich als Teilnehmer*in dazu."),
     ).toBeInTheDocument();
   });
 

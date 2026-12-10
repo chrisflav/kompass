@@ -163,6 +163,8 @@ class SkillsTestCase(TestCase):
     """``skills_of`` is ``get_skills`` for many members at once."""
 
     def test_same_as_one_by_one(self):
+        # Not the DAV sports a migration starts with: only these three.
+        ActivityCategory.objects.all().delete()
         climbing, hiking, _ = (
             ActivityCategory.objects.create(name=name, ljp_category="Klettern", description="")
             for name in ("Klettern", "Wandern", "Ski")

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 18:01+0100\n"
+"POT-Creation-Date: 2026-12-10 20:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -623,6 +623,16 @@ msgstr ""
 "Bestätigung nicht möglich: Diese Person hat eine unbestätigte primäre E-Mail-"
 "Adresse."
 
+msgid "The list has changed in the meantime. Please reload the page."
+msgstr "Die Liste wurde inzwischen geändert. Bitte lade die Seite neu."
+
+msgid ""
+"Excursions still use this entry. Deactivate it instead, so it is no longer "
+"offered."
+msgstr ""
+"Dieser Eintrag wird noch von Ausfahrten verwendet. Deaktiviere ihn "
+"stattdessen, dann wird er nicht mehr angeboten."
+
 msgid "Select at least one member."
 msgstr "Wähle mindestens eine Person aus."
 
@@ -861,6 +871,97 @@ msgstr ""
 msgid "Approval comments"
 msgstr "Kommentare oder Auflagen zur Genehmigung"
 
+msgid "Course"
+msgstr "Kurs"
+
+msgid "Tour"
+msgstr "Tour"
+
+msgid "Event"
+msgstr "Veranstaltung"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "Subtitle"
+msgstr "Untertitel"
+
+msgid "Course level"
+msgstr "Kursstufe"
+
+msgid "Technique"
+msgstr "Technik"
+
+msgid "Fitness"
+msgstr "Kondition"
+
+msgid "With time of day"
+msgstr "Mit Uhrzeit"
+
+msgid "Alternative date text"
+msgstr "Alternativer Termintext"
+
+msgid "Shown on the website above the dates, e.g. for the school holidays."
+msgstr ""
+"Wird auf der Webseite über dem Termin angezeigt, z. B. „In den "
+"Pfingstferien“."
+
+msgid "Other sport"
+msgstr "Andere Sportart"
+
+msgid "For the LJP application. Suggested from the sport, can be changed."
+msgstr ""
+"Für den LJP-Antrag. Wird aus der Sportart vorgeschlagen und kann geändert "
+"werden."
+
+msgid "Venue"
+msgstr "Ort"
+
+msgid "Season / programme"
+msgstr "Saison / Programm"
+
+msgid "Event type"
+msgstr "Eventart"
+
+msgid "Elevation gain (m)"
+msgstr "Höhenmeter (m)"
+
+msgid "Distance (km)"
+msgstr "Strecke (km)"
+
+msgid "Duration per stage (h)"
+msgstr "Dauer pro Etappe (h)"
+
+msgid "Course goal"
+msgstr "Kursziel"
+
+msgid "Course contents"
+msgstr "Inhalte"
+
+msgid "Prerequisites"
+msgstr "Voraussetzungen"
+
+msgid "Equipment"
+msgstr "Ausrüstung"
+
+msgid "Maximum number of participants"
+msgstr "Max. Teilnehmerzahl"
+
+msgid "Prices"
+msgstr "Preise"
+
+msgid "Preliminary meeting"
+msgstr "Vorbesprechung"
+
+msgid "Meeting point"
+msgstr "Treffpunkt"
+
+msgid "Reachable by public transport"
+msgstr "Öffentliche Anreise möglich"
+
+msgid "Travel notes"
+msgstr "Anreisehinweise"
+
 msgid "Excursion"
 msgstr "Ausfahrt"
 
@@ -874,6 +975,57 @@ msgstr "Kriseninterventionsliste für %(excursion)s vom %(start)s bis %(end)s"
 #, python-format
 msgid "Participant list for %(excursion)s from %(start)s to %(end)s"
 msgstr "Teilnehmendenliste für %(excursion)s vom %(start)s bis %(end)s"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Entries are offered in this order."
+msgstr "In dieser Reihenfolge werden die Einträge angeboten."
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid ""
+"Inactive entries are no longer offered, but stay on excursions using them."
+msgstr ""
+"Inaktive Einträge werden nicht mehr angeboten, bleiben aber bei Ausfahrten "
+"erhalten, die sie verwenden."
+
+msgid "Excursion option"
+msgstr "Auswahl für Ausfahrten"
+
+msgid "Excursion options"
+msgstr "Auswahllisten für Ausfahrten"
+
+msgid "Field"
+msgstr "Feld"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Required"
+msgstr "Pflicht"
+
+msgid "Has to stand in the field, unchanged, before the excursion is offered."
+msgstr "Muss unverändert im Feld stehen, bevor die Ausfahrt angeboten wird."
+
+msgid "Blocks are offered in this order."
+msgstr "Die Bausteine werden in dieser Reihenfolge angeboten."
+
+msgid "Inactive blocks are no longer offered."
+msgstr "Inaktive Bausteine werden nicht mehr angeboten."
+
+msgid "Text block"
+msgstr "Textbaustein"
+
+msgid "Text blocks"
+msgstr "Textbausteine"
 
 #, python-format
 msgid "The youth leader group %(name)s cannot be deleted."
@@ -1010,9 +1162,6 @@ msgstr "Klettertreffs"
 
 msgid "Members"
 msgstr "Teilnehmer*innen"
-
-msgid "Title"
-msgstr "Titel"
 
 msgid ""
 "Official title of your seminar, this can differ from the informal title. Use "
@@ -1206,9 +1355,6 @@ msgstr "Erhält den Newsletter"
 
 msgid "created"
 msgstr "erstellt"
-
-msgid "Active"
-msgstr "Aktiv"
 
 msgid "registration form"
 msgstr "Anmeldeformular"
