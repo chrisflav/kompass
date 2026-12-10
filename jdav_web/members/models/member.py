@@ -819,6 +819,41 @@ class Member(Person):
         """Returns a queryset of freizeiten that this member is a youth leader of."""
         return Freizeit.objects.filter(jugendleiter__pk=self.pk)[:limit]
 
+    @classmethod
+    def create_from_waiter(cls, waiter, group):
+        """Promote a waiting-list applicant directly to an unconfirmed registration
+        for ``group``, the counterpart of :meth:`demote_to_waiter`.
+
+        Unlike :meth:`create_from_registration`, nobody is asked to fill in the
+        registration form and no mail is sent. The waiter's contact data, birth date
+        and notes are carried over (the application text is appended to the
+        comments), as is the state of the email confirmation. What the waiting list
+        does not collect (address, phone number, the signed registration form) stays
+        empty, so the registration remains incomplete until it is filled in. The
+        waiter, and with it their group invitations, is removed."""
+        comments = waiter.comments
+        if waiter.application_text:
+            note = "{}\n{}".format(
+                _("Application text from the waiting list:"), waiter.application_text
+            )
+            comments = "{}\n\n{}".format(comments, note) if comments else note
+        member = cls(
+            prename=waiter.prename,
+            lastname=waiter.lastname,
+            email=waiter.email,
+            birth_date=waiter.birth_date,
+            gender=waiter.gender,
+            comments=comments,
+            confirmed_mail=waiter.confirmed_mail,
+            confirm_mail_key=waiter.confirm_mail_key,
+            waitinglist_application_date=waiter.application_date,
+            confirmed=False,
+        )
+        member.save()
+        member.group.add(group)
+        waiter.delete()
+        return member
+
     def demote_to_waiter(self):
         """Demote this member to a waiter by creating a waiter from the data and removing
         this member."""

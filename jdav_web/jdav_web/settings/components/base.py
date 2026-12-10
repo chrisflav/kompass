@@ -39,10 +39,16 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
 HOST = get_var("django", "host", default="localhost:8000")
 PROTOCOL = get_var("django", "protocol", default="https")
 BASE_URL = get_var("django", "base_url", default=HOST)
-# Where the SPA is served, e.g. "https://kompass.example.org". When set, the
-# secret-key links in outgoing mail point at the SPA's own routes instead of the
-# pre-SPA Django views. Empty keeps the legacy behaviour.
-FRONTEND_BASE_URL = get_var("django", "frontend_base_url", default="")
+# Where the SPA is served, e.g. "https://kompass.example.org": the links in
+# outgoing mail point at the SPA's own routes there. The SPA serves the main
+# domain by default, so that is the default too; in debug mode, the frontend's
+# dev server (`npm run dev` in frontend/). An explicit empty value keeps the
+# links of the pre-SPA Django views.
+FRONTEND_BASE_URL = get_var(
+    "django",
+    "frontend_base_url",
+    default="http://localhost:5173" if DEBUG else "{}://{}".format(PROTOCOL, BASE_URL),
+)
 
 # Define media paths e.g. for image storage
 MEDIA_URL = "/media/"
@@ -131,6 +137,8 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # Before CsrfViewMiddleware, which is what reads the resulting scheme.
     "jdav_web.middleware.ForwardedProtoForHostsMiddleware",
+    # On the old administration's hostname, the pages are not to be indexed.
+    "jdav_web.middleware.NoIndexOutsideFrontendMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",

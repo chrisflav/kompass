@@ -11,11 +11,12 @@ consent dialog with no decision in it.
 Deployments run this once per frontend origin, e.g.::
 
     python manage.py ensure_frontend_oauth_app \\
-        --redirect-uri https://neu.jdav-town.de/callback
+        --redirect-uri https://jdav-town.de/callback
 
 The client id defaults to ``[oauth] frontend_client_id``, the client the
 provider enforces PKCE for; the master container's entrypoint runs this with
-``--replace`` on every start for the URIs in ``FRONTEND_OAUTH_REDIRECT_URIS``.
+``--replace`` on every start for the URIs in ``FRONTEND_OAUTH_REDIRECT_URIS``,
+and with ``--deployment-default`` where that is unset.
 
 Every run resets the application to what the frontend needs: public, no
 secret, the authorization code grant, no consent screen. Only the redirect
@@ -34,6 +35,16 @@ DEFAULT_REDIRECT_URIS = [
     "http://localhost:5173/callback",
     "http://127.0.0.1:5173/callback",
 ]
+
+
+def deployment_redirect_uri():
+    """The frontend's redirect URI on this deployment: ``<frontend_base_url>/callback``.
+
+    Where ``frontend_base_url`` is empty (the old site still serves the main
+    domain), ``<protocol>://<base_url>/callback``.
+    """
+    base = settings.FRONTEND_BASE_URL or "{}://{}".format(settings.PROTOCOL, settings.BASE_URL)
+    return "{}/callback".format(base.rstrip("/"))
 
 
 def redirect_uri_problem(uri):
@@ -88,6 +99,14 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--deployment-default",
+            action="store_true",
+            help=(
+                "Add <frontend_base_url>/callback, by default <protocol>://<base_url>/callback: "
+                "the frontend's redirect URI on this deployment's main domain."
+            ),
+        )
+        parser.add_argument(
             "--name",
             default="Kompass Frontend",
             help="Human-readable name shown in the OAuth application list.",
@@ -97,6 +116,8 @@ class Command(BaseCommand):
         Application = get_application_model()
         client_id = options["client_id"] or settings.FRONTEND_OAUTH_CLIENT_ID
         given = options["redirect_uris"] or []
+        if options["deployment_default"]:
+            given = given + [deployment_redirect_uri()]
         for uri in given:
             problem = redirect_uri_problem(uri)
             if problem:
