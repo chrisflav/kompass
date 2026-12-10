@@ -1781,6 +1781,20 @@ later and separately: PQ1–PQ3 as role edits, PQ4 and D9 as small PRs.
 4. Decisions needed
 *****************************************
 
+.. note::
+
+   **Decided by Christian on 2026-12-10: every recommendation below.**
+   D1 roles with scopes (A, D's roles as templates); D2 derive Kompass
+   access; D3 roles only; D4 on the phase-0 report; D5, D6 yes; D7 one
+   capability each unless the report shows partial grants; D8 keep; D9
+   carry over, then remove as the first role edit; D10 the separate
+   ``statements.edit_submitted``, ``move_excursion`` folded into ``edit``;
+   D11, D12, D13 yes; D14 keep. PQ1: view (not edit) on the led groups'
+   registrations and the group, ``members.view@led_groups`` decided
+   separately; PQ2 and PQ3 keep today's behaviour (no recommendation given);
+   PQ4: forbid approving one's own statement in the ruleset, edits decided
+   later.
+
 D1
    Roles with scopes (A) over per-object ACLs (B), Zanzibar-lite (C), built-in
    roles in code (D) and curated ``auth.Group`` codenames (E).
