@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 04:07+0100\n"
+"POT-Creation-Date: 2026-12-09 23:56+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,183 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Echo requested"
+msgstr "Echo angefordert"
+
+msgid "Echo answered"
+msgstr "Echo beantwortet"
+
+msgid "Echo failed"
+msgstr "Echo fehlgeschlagen"
+
+msgid "Registration submitted"
+msgstr "Anmeldung abgeschickt"
+
+msgid "Email address confirmed"
+msgstr "E-Mail-Adresse bestätigt"
+
+msgid "Registration confirmed"
+msgstr "Anmeldung bestätigt"
+
+msgid "Registration unconfirmed"
+msgstr "Anmeldebestätigung zurückgenommen"
+
+msgid "Registration moved to the waiting list"
+msgstr "Anmeldung auf die Warteliste verschoben"
+
+msgid "Unsubscribed from emails"
+msgstr "Vom Newsletter abgemeldet"
+
+msgid "Password reset requested"
+msgstr "Passwort-Zurücksetzen angefordert"
+
+msgid "Invited to create an account"
+msgstr "Zum Anlegen eines Kontos eingeladen"
+
+msgid "Registered for the waiting list"
+msgstr "Auf die Warteliste eingetragen"
+
+msgid "Asked to confirm waiting"
+msgstr "Um Wartebestätigung gebeten"
+
+msgid "Confirmed still waiting"
+msgstr "Warten bestätigt"
+
+msgid "Left the waiting list"
+msgstr "Von der Warteliste abgemeldet"
+
+msgid "Invitation sent"
+msgstr "Einladung verschickt"
+
+msgid "Invitation accepted"
+msgstr "Einladung angenommen"
+
+msgid "Invitation rejected"
+msgstr "Einladung abgelehnt"
+
+msgid "Signed in"
+msgstr "Angemeldet"
+
+msgid "Signed out"
+msgstr "Abgemeldet"
+
+msgid "Sign-in failed"
+msgstr "Anmeldung fehlgeschlagen"
+
+msgid "Password set"
+msgstr "Passwort gesetzt"
+
+msgid "Password changed"
+msgstr "Passwort geändert"
+
+msgid "Second factor added"
+msgstr "Zweiter Faktor hinzugefügt"
+
+msgid "Second factor removed"
+msgstr "Zweiter Faktor entfernt"
+
+msgid "Second factors reset"
+msgstr "Zweite Faktoren zurückgesetzt"
+
+msgid "Access token created"
+msgstr "Zugangstoken erstellt"
+
+msgid "Access token revoked"
+msgstr "Zugangstoken widerrufen"
+
+msgid "Application authorised"
+msgstr "Anwendung autorisiert"
+
+msgid "Application signed in"
+msgstr "Anwendung angemeldet"
+
+msgid "Groups changed"
+msgstr "Gruppen geändert"
+
+msgid "Permissions changed"
+msgstr "Berechtigungen geändert"
+
+msgid "Message sent"
+msgstr "Nachricht verschickt"
+
+msgid "Delivery suspended"
+msgstr "Zustellung ausgesetzt"
+
+msgid "Delivery reactivated"
+msgstr "Zustellung wieder aufgenommen"
+
+msgid "Statement submitted"
+msgstr "Abrechnung eingereicht"
+
+msgid "Statement signed"
+msgstr "Abrechnung abgezeichnet"
+
+msgid "Statement confirmed and paid out"
+msgstr "Abrechnung bestätigt und ausgezahlt"
+
+msgid "Statement rejected"
+msgstr "Abrechnung abgelehnt"
+
+msgid "Statement confirmation undone"
+msgstr "Abrechnungsbestätigung zurückgenommen"
+
+msgid "Export downloaded"
+msgstr "Export heruntergeladen"
+
+msgid "Write"
+msgstr "Änderung"
+
+msgid "Read"
+msgstr "Lesen"
+
+msgid "Event"
+msgstr "Ereignis"
+
+msgid "Time"
+msgstr "Zeitpunkt"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "Action"
+msgstr "Aktion"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Object ID"
+msgstr "Objekt-ID"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "Actor"
+msgstr "Handelnde*r"
+
+msgid "Client"
+msgstr "Zugang"
+
+msgid "IP address"
+msgstr "IP-Adresse"
+
+msgid "User agent"
+msgstr "Browser"
+
+msgid "Request ID"
+msgstr "Anfrage-ID"
+
+msgid "Endpoint"
+msgstr "Endpunkt"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Audit entry"
+msgstr "Protokolleintrag"
+
+msgid "Audit log"
+msgstr "Protokoll"
 
 #, python-format
 msgid "%(modelname)s not found."

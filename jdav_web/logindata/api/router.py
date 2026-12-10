@@ -14,6 +14,7 @@ identical to the view; their errors surface as 422 via the root API's Django
 ``ValidationError`` handler.
 """
 
+import audit
 from contrib.api.throttling import PASSWORD_THROTTLES
 from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.core.exceptions import ValidationError
@@ -88,6 +89,7 @@ def set_password(request, payload: RegisterIn):
         form.save()
         member.clear_login_key()
         member.save()
+        audit.event("auth.password_reset_done", obj=member.user, actor=member.user)
     else:
         form = LoginDatumCreationForm(
             {
