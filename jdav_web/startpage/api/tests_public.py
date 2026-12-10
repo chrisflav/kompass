@@ -16,7 +16,9 @@ from contrib.testing import make_member_user
 from django.conf import settings
 from django.test import override_settings
 from django.test import TestCase
+from mailer.models import EmailAddress
 from members.models import Group
+from members.models import RegistrationPassword
 from startpage.api import schemas
 from startpage.models import FAQ
 from startpage.models import Image
@@ -243,6 +245,7 @@ class StartpagePublicReadApiTestCase(TestCase):
             year_from=2010,
             year_to=2015,
             show_website=True,
+            show_website_weekday=True,
             weekday=1,
             start_time=datetime.time(18, 0),
             end_time=datetime.time(20, 0),
@@ -253,6 +256,84 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertTrue(body["weekday_display"])
         self.assertIsInstance(body["weekday_display"], str)
 
+    def _group_detail_with_flags(self, **flags):
+        """A public group with every detail filled in and the given flags."""
+        group = Group.objects.create(
+            name="Flaggruppe",
+            year_from=2011,
+            year_to=2013,
+            show_website=True,
+            weekday=2,
+            start_time=datetime.time(17, 0),
+            end_time=datetime.time(19, 0),
+            contact_email=EmailAddress.objects.create(name="flaggruppe"),
+            **flags,
+        )
+        RegistrationPassword.objects.create(group=group, password="flaggruppe-pw")
+        r = self.client.get("/api/startpage/public/groups/{}".format(group.name))
+        self.assertEqual(r.status_code, 200)
+        assert_matches_schema(self, schemas.PublicGroupDetail, r.json())
+        return r.json()
+
+    def test_public_group_detail_hides_details_without_flags(self):
+        # Security: the anonymous API must not publish what the section chose
+        # to keep off the website; hiding it only in the SPA is not enough.
+        body = self._group_detail_with_flags()
+        self.assertIsNone(body["age_info"])
+        self.assertFalse(body["has_age_info"])
+        self.assertIsNone(body["weekday_display"])
+        self.assertIsNone(body["time_slot"])
+        self.assertIsNone(body["contact_email"])
+        self.assertFalse(body["has_registration_password"])
+        self.assertNotIn("2011", str(body))
+        self.assertNotIn("17:00", str(body))
+        self.assertNotIn("flaggruppe@", str(body))
+
+    def test_public_group_detail_year_flag(self):
+        body = self._group_detail_with_flags(show_website_year=True)
+        self.assertTrue(body["has_age_info"])
+        self.assertIn("2011", body["age_info"])
+        self.assertIsNone(body["weekday_display"])
+
+    def test_public_group_detail_weekday_flag(self):
+        body = self._group_detail_with_flags(show_website_weekday=True)
+        self.assertTrue(body["weekday_display"])
+        self.assertIsNone(body["time_slot"])
+
+    def test_public_group_detail_time_flag(self):
+        body = self._group_detail_with_flags(show_website_time=True)
+        self.assertEqual(body["time_slot"], "17:00 – 19:00")
+        self.assertIsNone(body["weekday_display"])
+
+    def test_public_group_detail_contact_email_flag(self):
+        body = self._group_detail_with_flags(show_website_contact_email=True)
+        self.assertTrue(body["contact_email"].startswith("flaggruppe@"))
+        self.assertIsNone(body["age_info"])
+
+    def test_public_group_detail_contact_email_flag_without_address(self):
+        group = Group.objects.create(
+            name="Ohnemail", show_website=True, show_website_contact_email=True
+        )
+        r = self.client.get("/api/startpage/public/groups/{}".format(group.name))
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.json()["contact_email"])
+
+    def test_public_group_detail_registration_flag(self):
+        body = self._group_detail_with_flags(show_website_registration=True)
+        self.assertTrue(body["has_registration_password"])
+        self.assertIsNone(body["contact_email"])
+
+    def test_public_group_detail_hidden_group_details_404(self):
+        # A group off the website is not public at all, whatever its detail
+        # flags say; it is also missing from the public list.
+        self.hidden_group.show_website_year = True
+        self.hidden_group.show_website_contact_email = True
+        self.hidden_group.save()
+        r = self.client.get("/api/startpage/public/groups/{}".format(self.hidden_group.name))
+        self.assertEqual(r.status_code, 404)
+        r = self.client.get("/api/startpage/public/groups")
+        self.assertNotIn(self.hidden_group.pk, {g["id"] for g in r.json()})
+
     def test_public_group_detail_hidden_404(self):
         r = self.client.get("/api/startpage/public/groups/{}".format(self.hidden_group.name))
         self.assertEqual(r.status_code, 404)
@@ -260,6 +341,77 @@ class StartpagePublicReadApiTestCase(TestCase):
     def test_public_group_detail_unknown_404(self):
         r = self.client.get("/api/startpage/public/groups/DoesNotExist")
         self.assertEqual(r.status_code, 404)
+
+    # --- timetable --------------------------------------------------------
+
+    def _timetable_group(self, name, weekday, start=None, end=None, **flags):
+        fields = {
+            "show_website": True,
+            "show_website_weekday": True,
+            "show_website_time": True,
+            "show_website_year": True,
+        }
+        fields.update(flags)
+        return Group.objects.create(
+            name=name,
+            year_from=2012,
+            year_to=2014,
+            weekday=weekday,
+            start_time=start,
+            end_time=end,
+            **fields,
+        )
+
+    def test_public_timetable_lists_only_website_groups_with_weekday(self):
+        t = datetime.time
+        shown = self._timetable_group("Montagsgruppe", 0, t(17), t(19))
+        self._timetable_group("Versteckt", 1, t(17), t(19), show_website=False)
+        self._timetable_group("Ohne Wochentag", 2, t(17), t(19), show_website_weekday=False)
+        self._timetable_group("Kein Termin", None)
+        r = self.client.get("/api/startpage/public/timetable")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        # ``visible_group`` has no weekday, ``hidden_group`` is not on the website.
+        self.assertEqual([e["id"] for e in body], [shown.pk])
+        assert_matches_schema(self, schemas.PublicTimetableEntry, body[0])
+        self.assertEqual(
+            body[0],
+            {
+                "id": shown.pk,
+                "name": "Montagsgruppe",
+                "weekday": 0,
+                "weekday_display": shown.get_weekday_display_info(),
+                "start_time": "17:00",
+                "end_time": "19:00",
+                "age_info": str(shown.get_age_info()),
+            },
+        )
+
+    def test_public_timetable_hides_fields_the_group_page_hides(self):
+        t = datetime.time
+        self._timetable_group(
+            "Diskret", 3, t(16, 30), t(18), show_website_time=False, show_website_year=False
+        )
+        halbe = self._timetable_group("Halbe Zeit", 4, t(16, 30))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        for entry in body:
+            self.assertIsNone(entry["start_time"], entry["name"])
+            self.assertIsNone(entry["end_time"], entry["name"])
+        self.assertEqual([e["age_info"] for e in body], [None, str(halbe.get_age_info())])
+
+    def test_public_timetable_is_ordered_by_weekday_time_and_name(self):
+        t = datetime.time
+        self._timetable_group("Sonntag", 6, t(10), t(12))
+        self._timetable_group("Di spät", 1, t(19), t(21))
+        self._timetable_group("Di ohne Zeit", 1)
+        self._timetable_group("Di früh B", 1, t(16), t(18))
+        self._timetable_group("Di früh A", 1, t(16), t(17))
+        self._timetable_group("Montag", 0, t(20), t(22))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        self.assertEqual(
+            [e["name"] for e in body],
+            ["Montag", "Di früh A", "Di früh B", "Di spät", "Di ohne Zeit", "Sonntag"],
+        )
 
     # --- sections ---------------------------------------------------------
 

@@ -11,20 +11,21 @@ die Gruppe *Kletterfüchse*.
 Wie finde ich die Teilnehmer\*innen meiner Jugendgruppe?
 --------------------------------------------------------
 
-Auf der `Startseite`_ siehst du eine Auflistung der von dir geleiteten Jugendgruppen.
-Klickst du auf eine der Gruppen landest du in der `Teilnehmer\*innenanzeige`_.
+Auf der `Startseite`_ siehst du im Abschnitt *Meine Gruppen* eine Auflistung der von dir geleiteten
+Jugendgruppen. Klickst du auf eine der Gruppen, landest du in der `Teilnehmer\*innenanzeige`_ dieser
+Gruppe.
 
-.. image:: images/members_changelist_filters.png
-
-Fritz hat die Gruppe *Kletterfüchse* ausgewählt, wie du oben rechts sehen kannst.
-Versuche einmal dort bei dir eine andere Gruppe auszuwählen. Falls dir keine Teilnehmer\*innen
-angezeigt werden liegt das daran, dass deine *Zugriffsrechte* nicht ausreichen.
+Fritz klickt dort auf die Gruppe *Kletterfüchse* und sieht nur die Teilnehmer\*innen dieser Gruppe.
+Du kannst auch über `Alle Teilnehmer\*innen`_ gehen und die Liste dort über das Filterfeld *Gruppe*
+auf deine Gruppe einschränken. Falls dir keine Teilnehmer\*innen angezeigt werden, liegt das daran,
+dass deine *Zugriffsrechte* nicht ausreichen.
 
 Wie ändere ich Daten meiner Jugendgruppen Teilnehmer\*innen?
 ------------------------------------------------------------
 
 Fritz möchte das eingetragene Geburtsdatum von *Lisa Lotte* ändern. Dazu klickt
-er auf den entsprechenden Eintrag, ändert das Geburtsdatum und klickt auf *Speichern*.
+er auf den entsprechenden Eintrag, dann auf *Bearbeiten*, ändert das Geburtsdatum und klickt
+auf *Speichern*.
 
 .. note::
    Nicht alle Einträge in der `Teilnehmer\*innenanzeige`_ sind klickbar. Das liegt daran,
@@ -40,12 +41,13 @@ Wie schicke ich eine E-Mail an meine Gruppe?
 
 Nachdem Fritz die Daten seiner Gruppe auf den neusten Stand gebracht hat, möchte er nun
 eine E-Mail über die bevorstehende Hallenübernachtung an seine Gruppe schreiben. Dazu
-geht er zurück auf die `Startseite`_ und wählt `Nachricht verfassen`_ aus.
+geht er zurück auf die `Startseite`_ und klickt dort auf `Nachricht senden`_ (alternativ
+findet er *Neue Nachricht* im Menü unter *Kommunikation* > *Nachrichten*).
 
-Als Empfänger wählt er im Feld *An Gruppe* die *Kletterfüchse* aus. Damit seine
+Als Empfänger wählt er im Feld *Gruppen* die *Kletterfüchse* aus. Damit seine
 Co-Jugendleiterin Julia auch die Antworten erhält, wählt er im Feld
-*Antwort an Teilnehmer* sowohl sich selbst, als auch Julia aus. Schließlich
-klickt er auf *Speichern und Email senden*, um die Nachricht zu verschicken.
+*Antwort an (Teilnehmende)* sowohl sich selbst, als auch Julia aus. Schließlich
+klickt er auf *Senden*, um die Nachricht zu verschicken.
 
 .. note::
    Es kann sein, dass über den Kompass verschickte E-Mails nur verzögert ankommen. Das
@@ -53,7 +55,7 @@ klickt er auf *Speichern und Email senden*, um die Nachricht zu verschicken.
    zu verhindern.
 
 Probier doch mal aus dir selbst eine Nachricht zu schicken. Wähle einfach im Feld
-*An Teilnehmer* dich selbst aus.
+*Teilnehmende* dich selbst aus.
 
 Wie organisiere ich eine Ausfahrt?
 ----------------------------------
@@ -62,9 +64,9 @@ Nun da Fritz seine Gruppe zur Hallenübernachtung eingeladen hat, möchte er die
 Ausfahrt auch im Kompass anlegen. Dazu navigiert er zurück zur `Startseite`_ und wählt
 `Ausfahrten`_ aus.
 
-Dort wählt er oben rechts *Ausfahrt hinzufügen* aus und füllt die verschiedenen Felder
-aus. Im Reiter *Teilnehmer* trägt er bereits Julia und sich selbst ein, die stehen ja
-schließlich schon fest. Schließlich speichert er die Ausfahrt mit *Sichern*.
+Dort wählt er oben rechts *Neue Ausfahrt* aus und füllt im folgenden Formular die
+verschiedenen Felder aus. Im Feld *Teilnehmende* trägt er bereits Julia und sich selbst
+ein, die stehen ja schließlich schon fest. Schließlich legt er die Ausfahrt mit *Anlegen* an.
 
 Wie geht es weiter?
 -------------------
@@ -72,7 +74,8 @@ Wie geht es weiter?
 Nun hat Fritz den Bürokratiekram für heute erledigt. Du willst noch mehr wissen? Dann
 geh zurück zur :ref:`user_manual/index`.
 
-.. _Startseite: https://jdav-hd.de/kompass
-.. _Teilnehmer\*innenanzeige: https://jdav-hd.de/kompassmembers/member/
-.. _Nachricht verfassen: https://jdav-hd.de/kompassmailer/message/add/
-.. _Ausfahrten: https://jdav-hd.de/kompassmembers/freizeit/
+.. _Startseite: /kompass
+.. _Teilnehmer\*innenanzeige: /kompass/members
+.. _Alle Teilnehmer\*innen: /kompass/members
+.. _Nachricht senden: /kompass/mailer/messages/new
+.. _Ausfahrten: /kompass/excursions

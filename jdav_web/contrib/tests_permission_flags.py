@@ -452,6 +452,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "change": ("patch", path, {}),
             "delete": ("delete", path),
             "invite": ("post", path + "/request-wait-confirmation"),
+            "promote": ("post", path + "/promote", {"group_id": self.group.pk}),
         }
         self.check(path, actions)
         self.check_rows("/api/members/waiters", lambda pk: actions)

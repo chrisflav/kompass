@@ -7,197 +7,357 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### New features
+
+- **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
+  linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
+  name and years, linking to the group's page. It lists the groups shown on the website that show
+  their weekday there; times and years appear only where the group's page shows them too. Served
+  anonymously by the new `GET /api/startpage/public/timetable`. In the Kompass, the group list
+  has a "Stundenplan" tab with every group the list shows.
+- A waiting-list entry can be turned directly into an unconfirmed registration for a group
+  ("Direkt als Anmeldung übernehmen" on the waiter's page, `POST
+  /api/members/waiters/{id}/promote`), skipping the invitation and the registration form; no mail
+  is sent. The registration keeps the waiter's contact data, birth date, comments and application
+  text and has to be completed (address, phone number, registration form) before it is
+  confirmed. It needs the permissions to invite and to delete waiters (`promote` flag) (#265).
+
+### Changes
+
+- With `[logging] email_admins = true`, failed Celery tasks (sending mail among them) and errors of
+  the LMTP mail router are now mailed to `[section] admins` too, not only logged. They are sent
+  directly through the relay, not through Celery, and each kind of error at most once an hour
+  (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
+  "Error reports to the admins" in the deployment docs (#501).
+
+### Documentation
+
+- The user manual links to the pages of the instance it is served by (`/warteliste`,
+  `/kompass/...`) instead of jdav-hd.de and the old administration, and describes the frontend
+  (#240).
+- The deployment guide explains `deploy/docker-compose.yaml` and `deploy/complete`, no longer
+  mentions the private Gitea, and describes how a section writes its own `registration_form.tex`
+  (#241). The comment on `FRONTEND_OAUTH_REDIRECT_URIS` in the compose files now says what an
+  unset variable does (adds `<frontend_base_url>/callback`).
+
+## 2.2.0 (2026-12-10)
+
+In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and
+the old Django site with its administration moves, unchanged, to a hostname of its own, where it
+stays until it is removed in 3.0 (#492). The frontend can now do everything the administration
+could, and the API answers with the actions each caller may take. The release also contains the
+fixes of a security review (cookies and HSTS, secret keys, OAuth tokens, OIDC account matching,
+uploaded files, startpage texts, mail amplification, internal services, documents and secret
+links), Django 5.2 LTS, and much faster finance and document pages.
+
+Compared with **v2.1.0** this release contains everything on `main` since that tag (#438–#492).
+The audit trail, the removal of the old views and the API simplification are not part of it; they
+come with 3.0.
+
 ### Upgrade notes (read first)
 
-- **Third-party OAuth2 applications lose API access unless they ask for `kompass-api`.** An
-  application that signs its users in with Kompass and then calls `/api/` with their token gets
-  `401` from now on. Add `kompass-api` to the scopes it requests, and have its users sign in again.
-  Its refresh tokens now expire after 14 days unused (`[oauth] refresh_token_expire_days`).
-- **Uploaded files are no longer served to every staff account.** A registration form, receipt,
-  certificate, extra document or mail attachment now needs the view permission on the member,
-  statement or message it belongs to, and member photos are public only for people the public
-  website shows. Links that worked for staff with no such permission now answer `404`. See "Who
-  sees uploaded files" in the deployment docs.
-- **Kompass refuses to start without a strong secret key of its own unless in debug mode.**
-  Whenever `debug` is `false` (the default), with or without `deployed`, Kompass stops with
-  `ImproperlyConfigured` if `secret_key` is missing (it then defaults to `secret`), is not a
-  string, is empty, `...`, `secret`, `secret key` or the key of the development and test
-  configurations, starts with `django-insecure-`, or is shorter than 50 characters or made of
-  fewer than 5 different ones (the strength Django's `check --deploy` asks for). Only
-  `compilemessages` and `makemessages` run without one. With `[django] deployed = true`, it also
-  refuses `debug = true`. The example `deploy/config/settings.toml` now ships an empty
-  `secret_key`. Generate one with
-  `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. To run the OpenAPI export from
-  the host, point `KOMPASS_CONFIG_DIR_PATH` at a configuration, e.g. `../.agent/config`.
-- **`X-Forwarded-Host` is no longer trusted by default.** Django takes the domain from the `Host`
-  header unless `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on
-  (Apache's `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) now
-  gets `400 Bad Request` for every request. Add `ProxyPreserveHost On` to the virtual host
-  (preferred), or set `use_x_forwarded_host = true`.
-- **`debug` now defaults to `false` and `allowed_hosts` to no host at all.** Configurations that
-  relied on the defaults (`true` and `['*']`) must set them.
-- **Development and test configurations need `deployed = false`.** A local
-  `docker/development/config/settings.toml` copied from the old example has `deployed = true` and
-  `debug = true` and no longer starts; change `deployed` to `false`, as the example now does.
-- **OIDC logins are matched by `sub`; existing accounts must be linked** (M11). Kompass stores the
-  provider's `sub` claim per account and no longer finds accounts by the username claim. The
-  first login of an account that existed before is refused (logged as `failed to get or create
-  user`) until it is linked: run `manage.py link_oidc_account <username> <sub>` for it, or, where
-  users cannot choose the username claim at the provider, set `[oidc] link_existing_by_username
-  = true` (new, default `false`) until everybody has signed in once. See "Matching logins to
-  accounts" in the authentication docs.
-- **OIDC logins now also remove Kompass access and superuser status.** `is_staff` and
-  `is_superuser` are set on each login to whether the `groups` claim contains `group_staff` and
-  `group_superuser`. Accounts given these flags by hand lose them at their next OIDC login; add
-  them to the groups at the provider instead.
-- **Django 5.2 needs PostgreSQL 14 or later.** Kompass now runs on Django 5.2 LTS instead of 5.1.
-  A PostgreSQL database must be version 14 or later (MariaDB 10.5 and MySQL 8.0.11 are still
-  enough). Django now connects to MySQL and MariaDB with the `utf8mb4` character set rather than
-  `utf8` (`utf8mb3`); set `charset` in `[database.options]` to keep the old one.
-- **Startpage texts are no longer Django templates.** The text of a startpage post or section is
-  rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
-  `{% static … %}`) used to be evaluated and is now shown as written. Replace such uses with
-  plain URLs before upgrading; see "Startpage texts" in the deployment docs.
-- **Old material data can now be carried over, optionally.** `manage.py
-  migrate_material_to_equipment` copies the categories, material parts and ownerships of the old
-  `material` app into the new material management (`equipment`) as tags, product types and pieces
-  held by their owners. Nothing runs it automatically, and without `--apply` it only reports what
-  it would do. Run it before upgrading to 3.0, where the `material` app and its data are removed.
-  See "Migrating old material data" in the deployment docs.
-- **The OAuth2 password grant is gone** (L14). Scripts that got a token from `/o/token/` with
-  `grant_type=password` now get `400 unsupported_grant_type`; use a personal access token (created
-  in the frontend) instead. With `[django] deployed = true`, `/api/docs` and `/api/openapi.json`
-  answer `404` unless `[api] docs = true`. The commands `reply_addrs` and `get_forward_addrs` are
-  removed; remove any sieve rule still calling them (see the mail routing docs).
-- **`FRONTEND_OAUTH_REDIRECT_URIS` is now the whole list.** Redirect URIs of the frontend
-  application that are not in it, added by hand under `/o/applications/` included, are removed
-  at the next start of the `master` container.
-- **The compose files need `REDIS_PASSWORD` and no longer publish LMTP** (L12). redis now
-  requires a password, and `docker compose` refuses to start until `REDIS_PASSWORD` is set in a
-  `.env` file beside `docker-compose.yaml` (e.g. `echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' <
-  /dev/urandom | head -c 32)" > .env`). Kompass reads the same variable; where redis is started
-  some other way, set `[django] redis_password` (new) instead. redis and memcached moved to an
-  internal `backend` network and nginx and the SPA container to a `web` network of their own;
-  copy the new `networks` sections into an adapted compose file. Port 8024 of the `lmtp` service
-  is no longer published on `127.0.0.1`: an MTA on the host that delivered there has to join a
-  network with it instead, see "Reaching the router" in the mail routing docs.
-- **nginx workers run as the `nginx` user** (L13) instead of root. A `media` directory created
-  by hand on the host that is not readable for others now answers `403` for uploaded files; run
-  `chmod -R o+rX media`.
-- **Logins named like an operator address no longer receive mail there.** Mail to `admin@`,
-  `postmaster@`, `webmaster@`, the bounce address, a configured section or sending address in the
-  mail domain and the other `[mail] reserved_local_parts` is refused with `550` instead of being
-  forwarded to a login of that name. `manage.py migrate` and `manage.py check --database default`
-  list such logins (warning `mailer.W001`); rename them, or create a forwarding address of that
-  name to route the mail somewhere on purpose.
+For operators coming from 2.1.x. Work through the list in order: steps 1–9 before the upgrade,
+step 10 is the upgrade, 11–17 right after it. "Upgrading from 2.1" in the deployment docs links
+the detailed guides.
+
+**Before the upgrade**
+
+1. **Back up** the database and the `media` directory, so you can go back to 2.1.
+2. **Settings that Kompass now refuses to start without** (#438, #456):
+   - **A strong secret key whenever `debug` is off.** Whenever `debug` is `false` (the default),
+     with or without `deployed`, Kompass stops with `ImproperlyConfigured` if `secret_key` is
+     missing (it then defaults to `secret`), is not a string, is empty, `...`, `secret`,
+     `secret key` or the key of the development and test configurations, starts with
+     `django-insecure-`, or is shorter than 50 characters or made of fewer than 5 different ones
+     (the strength Django's `check --deploy` asks for). Only `compilemessages` and `makemessages`
+     run without one. Generate one with
+     `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`. The example
+     `deploy/config/settings.toml` now ships an empty `secret_key`. Changing the key signs
+     everybody out and invalidates password reset links that were already sent.
+   - **No debug mode in a deployment:** with `[django] deployed = true`, Kompass refuses
+     `debug = true`.
+   - **`debug` now defaults to `false` and `allowed_hosts` to no host at all.** Configurations
+     that relied on the defaults (`true` and `['*']`) must set them.
+   - **Development and test configurations need `deployed = false`.** A local
+     `docker/development/config/settings.toml` copied from the old example has `deployed = true`
+     and `debug = true` and no longer starts; change `deployed` to `false`, as the example now
+     does. To run the OpenAPI export from the host, point `KOMPASS_CONFIG_DIR_PATH` at a
+     configuration, e.g. `../.agent/config`.
+3. **The TLS proxy has to pass `Host` on** (#438). `X-Forwarded-Host` is no longer trusted by
+   default: Django takes the domain from the `Host` header unless
+   `[django] use_x_forwarded_host = true`. A TLS proxy that does not pass `Host` on (Apache's
+   `ProxyPass` without `ProxyPreserveHost On`, as the deployment docs used to show) gets
+   `400 Bad Request` for every request. Add `ProxyPreserveHost On` to each virtual host
+   (preferred), or set `use_x_forwarded_host = true`. A deployment now also marks its cookies
+   `Secure` and sends `Strict-Transport-Security` for one year on HTTPS responses (`[django]
+   secure_cookies`, `hsts_seconds`, `hsts_include_subdomains`); a deployment served over plain
+   HTTP has to turn both off.
+4. **Databases** (#441): Kompass runs on Django 5.2 LTS. PostgreSQL must be version 14 or later
+   (MariaDB 10.5 and MySQL 8.0.11 are still enough). Django now connects to MySQL and MariaDB
+   with the `utf8mb4` character set rather than `utf8` (`utf8mb3`); set `charset` in
+   `[database.options]` to keep the old one.
+5. **Single sign-on (OIDC)** (#448), only with `[oidc] enabled`:
+   - **Accounts are matched by `sub`.** Kompass stores the provider's `sub` claim per account
+     and no longer finds accounts by the username claim. The first login of an account that
+     existed before is refused (logged as `failed to get or create user`) until it is linked.
+     Either run `manage.py link_oidc_account <username> <sub>` for every account, or, where users
+     cannot choose the username claim at the provider, set `[oidc] link_existing_by_username =
+     true` (new, default `false`) **temporarily**, until everybody has signed in once, and turn
+     it off again. See "Matching logins to accounts" in the authentication docs.
+   - **Staff and superuser status are synced both ways.** `is_staff` ("Kompass-Zugang") and
+     `is_superuser` are set on each login to whether the `groups` claim contains `group_staff`
+     and `group_superuser`. Accounts given these flags by hand lose them at their next OIDC
+     login; add those people to the groups at the provider before upgrading.
+6. **Startpage texts are no longer Django templates** (#454). The text of a startpage post or
+   section is rendered as markdown only. Template syntax in it (`{{ … }}`, `{% … %}`, for example
+   `{% static … %}`) used to be evaluated and is now shown as written. Find such texts with the
+   command in "Startpage texts" in the deployment docs and replace them with plain URLs (e.g.
+   `/static/img/map.png`). Inline `style` attributes in these texts are dropped too (#466).
+7. **OAuth2 clients and scripts** (#440, #466):
+   - **Third-party OAuth2 applications need the `kompass-api` scope.** An application that signs
+     its users in with Kompass and then calls `/api/` with their token gets `401`. Add
+     `kompass-api` to the scopes it requests, and have its users sign in again (and agree on the
+     consent page). The frontend and personal access tokens are not affected.
+   - **The password grant is gone.** Scripts that got a token from `/o/token/` with
+     `grant_type=password` get `400 unsupported_grant_type`; give them a personal access token
+     (created in the frontend) instead.
+   - **Refresh tokens expire** after `[oauth] refresh_token_expire_days` (new, default `14`)
+     unused, and a new password, a first second factor or an administrator resetting someone's
+     second factors ends that account's tokens. Long-running clients have to sign in again then.
+8. **The compose files** (#465, #466, #492). Replace your `docker-compose.yaml` with the one of
+   the release, or carry these changes over into your own:
+   - **`REDIS_PASSWORD` in `.env`.** redis now requires a password, and `docker compose` refuses
+     to start until `REDIS_PASSWORD` is set in a `.env` file beside `docker-compose.yaml`, e.g.
+     `echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)" >> .env`. Kompass
+     reads the same variable; where redis is started some other way, set `[django]
+     redis_password` (new) instead.
+   - **Internal networks.** redis and memcached moved to an internal `backend` network, nginx
+     and the SPA container to a `web` network of their own. Copy the new `networks` sections into
+     an adapted compose file; on Kubernetes, add the equivalent `NetworkPolicy` objects (see
+     "Networks and internal services" in the deployment docs).
+   - **LMTP is no longer published on the host.** Port 8024 of the `lmtp` service is not
+     published on `127.0.0.1` any more: an MTA on the host that delivered there has to join a
+     network with it instead, see "Reaching the router" in the mail routing docs.
+   - **The published ports of `nginx` and `spa` are swapped** (`spa` on `3000`, `nginx` on
+     `3001`), see the next step.
+   - `FRONTEND_OAUTH_REDIRECT_URIS` is passed on from `.env`; if you put it into the
+     `environment` list of `docker-compose.yaml` before, move it to `.env`.
+9. **The frontend takes over the main domain; the old administration gets a hostname of its own**
+   (#492). The compose files publish the frontend (`spa`) on port `3000`, where the old Django
+   site was, and the old site with its administration (`nginx`) on `3001`. An installation that
+   pulls the new compose file and changes nothing else serves the frontend on its main domain
+   after the next `docker compose up -d`, so prepare these together, following "Making the SPA
+   the default" in the deployment docs:
+   - **Admin hostname.** The old administration needs a hostname of its own until 3.0.
+     **Recommended: swap the hostnames.** An installation that ran the frontend's pilot on its
+     own hostname (e.g. `neu.jdav-town.de`) reuses that hostname for the administration: the
+     main domain gets the frontend, the former pilot hostname the administration, and the TLS
+     proxy, DNS and certificates stay as they are. Otherwise pick a new hostname (e.g.
+     `admin.jdav-town.de`), point it at `127.0.0.1:3001` in the TLS proxy, and point the former
+     pilot domain at `3000` or redirect it to the main domain.
+   - **Settings.** The administration's hostname belongs in `allowed_hosts` and
+     `csrf_trusted_origins`, the main domain in `csrf_trusted_origins` and
+     `trust_forwarded_proto_hosts` (take the former pilot hostname out of the latter when
+     swapping). Leave `[django] host` at the main domain.
+   - **`frontend_base_url` now defaults to the main domain** (`<protocol>://<base_url>`), so the
+     links in mails lead to the frontend. Remove a `frontend_base_url` set to the pilot's
+     hostname or to `''`, or set it to the main domain; `''` keeps the old links to the Django
+     pages. Old bookmarks and mail links of the administration and the self-service are
+     forwarded by the frontend. In debug mode it defaults to `http://localhost:5173`, the
+     frontend's dev server.
+   - **`FRONTEND_OAUTH_REDIRECT_URIS`** in `.env`: set it to `https://<main domain>/callback`
+     (plus any other domain still serving the frontend). When it is set, the `master` container
+     registers **exactly** these redirect URIs on every start (`ensure_frontend_oauth_app
+     --replace`, #466): URIs not in the list, added by hand under `/o/applications/` included,
+     are removed, so the pilot's URI goes. **Fallback:** unset or blank, the master adds the main
+     domain's URI (`<frontend_base_url>/callback`, by default `<protocol>://<base_url>/callback`)
+     on every start and leaves the ones already registered (#492).
+   - **Passkeys and security keys stay valid.** Leave `[two_factor] webauthn_rp_id` (by default
+     the host part of `host`) unchanged: keys registered on the main domain or the pilot keep
+     working on both hostnames as long as the relying party ID stays their parent domain. Note
+     it before the upgrade (command in the deployment docs) and compare it afterwards. If you set
+     `webauthn_origins`, list both hostnames.
+   - **OIDC:** the identity provider has to allow the callback on the administration's
+     hostname, `https://<admin hostname>/de/oidc/callback/`, as well as the main domain's.
+   - **Ingress:** a Kubernetes deployment swaps the backends of its two `Ingress` rules (the
+     main domain to the frontend's `Service`, the former pilot hostname to the old nginx), or
+     adds a rule and certificate for the new admin hostname. A `NetworkPolicy` admitting only
+     the ingress controller to the old nginx has to admit it to the frontend's pods too.
+   - On the administration's hostname, Django's pages are sent with `X-Robots-Tag: noindex`,
+     and the administration's "View site" link leads to the frontend.
+
+**The upgrade**
+
+10. **Pull and start** the release (`docker compose pull && docker compose up -d`). The `master`
+    container runs `migrate`. Expect these migrations:
+    - Schema: `logindata` 0006 (new table for the OIDC subject of an account), `members` 0056
+      (echo password failures), `equipment` 0006 (ids of migrated old material data), `mailer`
+      0013, `members` 0057 and 0058 (indexes only; on a large database these take a moment).
+    - Dropping schema nothing used: `finance` 0029 deletes the empty `Receipt` table, `members`
+      0059 drops the waiting list's `registration_key` and `registration_expire` columns.
+    - No table change: `finance` 0028 and `members` 0055 (labels, help texts and the
+      `*_global` permissions of group invitations, which `migrate` creates).
+    - Data migrations creating nightly periodic tasks for the beat container:
+      `logindata: clear expired tokens` (0007, 03:30), `logindata: clear expired sessions`
+      (0008, 03:40) and the pruning of mail delivery attempts after `[mail]
+      delivery_attempt_retention_days` (default 90; `mailer` 0014, 03:45).
+
+    `migrate` also lists logins named like a reserved mail address (step 13). The HTML
+    documentation is now built into the image instead of by the master on its first start.
+
+**After the upgrade**
+
+11. **Check the result** as described in "Making the SPA the default": `manage.py check`, the
+    frontend on the main domain, the administration on its own hostname, a sign-in with a
+    passkey, an old bookmark of the administration.
+12. **nginx workers no longer run as root** (#465). A `media` directory created by hand on the
+    host that is not readable for others answers `403` for uploaded files; run
+    `chmod -R o+rX media`.
+13. **Reserved usernames** (#463). Mail to `admin@`, `postmaster@`, `webmaster@`, the bounce
+    address, a configured section or sending address in the mail domain and the other `[mail]
+    reserved_local_parts` is refused with `550` instead of being forwarded to a login of that
+    name. `manage.py migrate` and `manage.py check --database default` list such logins (warning
+    `mailer.W001`); rename them, or create a forwarding address of that name to route the mail
+    somewhere on purpose. Remove any sieve rule still calling the removed commands `reply_addrs`
+    and `get_forward_addrs` (#466).
+14. **API docs are off in production** (#466). With `[django] deployed = true`, `/api/docs` and
+    `/api/openapi.json` answer `404` unless `[api] docs = true`.
+15. **Mail rate limits** (#452). Messages to an address with more than one target are limited to
+    `[mail] max_list_message_size` (default 10 MiB, `552` above it), and forwarded copies to
+    `sender_copies_per_hour` (default 1000) per envelope sender and `address_copies_per_hour`
+    (default 2000) per address; mail beyond that is deferred with `450`. Raise them (or set `0`
+    to disable a limit) if your lists are larger.
+16. **Permissions that changed** — check custom permission groups:
+    - Uploaded files (registration forms, receipts, certificates, extra documents, mail
+      attachments) need the view permission on the member, statement or message they belong to,
+      and member photos are public only for people the public website shows; others get `404`
+      (#446). Delete the old exports left in `media/memberlists/` (see "Who sees uploaded files"
+      in the deployment docs).
+    - Importing a ruleset needs `finance.change_ruleset`, reactivating mail delivery
+      `mailer.change_maildeliverystate` (#483); editing a transaction of a submitted statement
+      `finance.change_transaction` and `finance.change_global_statement` (#486); the crisis
+      intervention list of a member selection `members.add_global_freizeit` (#487). The default
+      groups are not affected.
+17. **Optional, before 3.0: carry the old material data over** (#459). `manage.py
+    migrate_material_to_equipment` copies the categories, material parts and ownerships of the
+    old `material` app into the new material management (`equipment`). Nothing runs it
+    automatically, and without `--apply` it only reports what it would do. Run it before
+    upgrading to 3.0, where the `material` app and its data are removed. See "Migrating old
+    material data" in the deployment docs.
+
+Settings that are no longer read and can be removed from `settings.toml` and `texts.toml` (they
+are ignored): `[LJP] v32_head_organisation`, `[misc] congratulate_members_max`, and the texts
+`notify_most_active` and `mail_footer` (#468, #481). New optional settings not mentioned above:
+`[echo] max_password_failures` (#462), `[startpage] public_cache_seconds` (#479).
 
 ### Security
 
-- **The crisis intervention list for a member selection needs the right to create excursions.**
-  `POST /api/members/documents/crisis-intervention-list` checked only that the caller may view
-  each selected member. The admin offered it among the actions creating something from a
-  selection, to whoever may create excursions (`members.add_global_freizeit`), and the endpoint
-  now requires that too, before the per-member check. The Kompass app offers the button only then.
-- **Importing a ruleset and reactivating mail delivery need the change permission.** Importing
-  the finance rules from the configuration (`POST /api/finance/rulesets/import`, and the admin's
-  "Import from configuration") stores and activates a version, but accepted anybody who could
-  look at the versions (`finance.view_ruleset`), such as a view-only board account. It now
-  requires `finance.change_ruleset`. Reactivating suspended forwarding targets
-  (`POST /api/mailer/delivery-states/reactivate`, and the admin action) had the same gap and now
-  requires `mailer.change_maildeliverystate`. The Kompass app shows both actions only with that
-  permission. No default group holds only the view permission, but check custom groups that
-  should keep these actions.
-- **Editing a transaction of a submitted statement needs the admin's permissions.**
-  `PATCH /api/finance/transactions/{id}` accepted anybody with
-  `finance.process_statementsubmitted`. Like the admin, which saves the transaction inline through
-  the statement, it now requires `finance.change_transaction` and `finance.change_global_statement`
-  (as adding and deleting transactions already did), and `edit_transactions` follows. The default
-  Finance group holds both. The review page of the Kompass app offers adding, deleting and editing
-  transactions only with these permissions and only while the statement is submitted and not yet
-  paid out.
-- **Internal services** (L12): redis and memcached are reachable only from the Kompass containers,
-  on an internal network of the compose files, and redis requires a password: write access to
-  memcached meant code execution in the web workers, and to redis sending mail through queued
-  tasks. The LMTP port is no longer published on the host. The deployment docs describe the
-  networks and the equivalent `NetworkPolicy` for Kubernetes.
-- **nginx** (L13) no longer runs its worker processes as root.
-- **Startpage texts** (M8): the text of a post or section was rendered as a Django template with
-  the visitor's request in its context, so anybody allowed to edit one could read the session
-  cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an image URL.
-  The text is now rendered as markdown only.
-- A deployment (`deployed = true`) marks its session and CSRF cookies `Secure` and sends
+- **Production settings** (#438, #456): a deployment refuses debug mode and weak or placeholder
+  secret keys (see the upgrade notes), marks its session and CSRF cookies `Secure` and sends
   `Strict-Transport-Security` (one year) on responses Django sees as HTTPS, i.e. those for the
   hosts in `trust_forwarded_proto_hosts`. New optional settings in `[django]`: `secure_cookies`
   (default `true` when deployed), `hsts_seconds` (default `31536000` when deployed, `0` sends
   nothing; read as a whole number, so `'3600'` works and `'1y'` stops Kompass),
-  `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default
-  `false`). See the deployment docs.
-- With OIDC, a user who could choose the username claim at the provider could sign in as the
-  Kompass account of that name, and leaving `group_staff` or `group_superuser` at the provider
-  did not take the access away. Logins are now matched by `sub`, and the flags follow the groups
-  on each login.
-- `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string
-  means false.
-- The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and those
-  of another application that asked for the new `kompass-api` scope and whose user agreed to it on
-  the consent page. That is no restriction to the frontend: such an application acts with all its
-  user's rights. An application registered with *skip authorization* gets the scope without the
-  user being asked, so leave that off for anything but the frontend. A token issued to an
-  application that only signs its users in with Kompass (`openid profile email`) is refused with
-  `401`; before, it had the full API rights of its user. An application asking for no scope now
-  gets `openid profile email` instead of every scope.
-- Refresh tokens expire after `[oauth] refresh_token_expire_days` (new, default `14`) unused, and
-  using one twice ends every token of the same sign-in. Before, they never expired. A deactivated
-  account's refresh token is refused.
-- A new password ends the account's OAuth2 tokens, refresh tokens whose access token was revoked
-  included, however it is set: the reset link, the user administration of the frontend or the old
-  admin, the old admin's own password change, or code saving the user. A reset (the reset link, or
-  someone setting another user's password) ends the personal access tokens too; setting one's own
-  password from the frontend keeps them and the sign-in it is done from. Django rehashing a
-  password at sign-in ends nothing.
-- Adding a first second factor, and an administrator resetting someone's second factors, end that
-  account's OAuth2 tokens as well (the administrator's own sign-in, if it is their own account,
-  stays), refresh tokens whose access token was revoked included.
-- Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`); a migration
-  creates the periodic task `logindata: clear expired tokens`.
-- Django is upgraded from 5.1, which no longer gets security fixes since December 2025, to
-  5.2.20 (LTS, supported until April 2028).
-- The Excel exports (Termine overview, group overview, LJP V-BK form) store user-supplied text
-  as text. Before, a value starting with `=`, such as the title of an anonymously proposed
-  Termin, became a formula that ran when staff opened the file and could send other rows to a
-  foreign server. Values appear unchanged; web addresses in the Termine overview are no longer
-  clickable links.
-- Uploaded files are checked per object (M6). Registration forms, extra documents, training
-  certificates, receipts and mail attachments are served only to those who may see the member,
-  statement or message they belong to, not to every staff account; others get `404`. Member
-  photos are public only for people the public website shows (youth leaders of groups shown on
-  the website, members of groups a post is about, people credited on a post); other photos are
-  treated like registration forms. `/media/memberlists/` and directories Kompass does not upload
-  to are not served at all, and `/media/` paths containing `..` are refused. File names are
-  compared exactly, also where the database ignores case or accents. The bill and training lists
-  leave out the receipt or certificate link where the caller may not open it.
-- The group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
-  directory of their own per request and deleted once sent, like the PDFs. The programme export
-  used to share one fixed file, `memberlists/termine.xlsx`, between all users. Delete the old
-  exports left in `media/memberlists/` (see "Who sees uploaded files" in the deployment docs).
-- **Incoming mail:** only a `5xx` refusal of the recipient by the relay counts as a hard bounce.
-  `4xx` replies (rate limiting), refused envelope senders and refused message content are
+  `hsts_include_subdomains` (default `false`) and `use_x_forwarded_host` (default `false`).
+  `deployed` and `debug` are read like the other boolean settings, so `"false"` as a string means
+  false.
+- **Public group page** (#506): the anonymous `GET /api/startpage/public/groups/{name}` only
+  returns a group's year range, weekday, time and contact e-mail, and whether it has a
+  registration link, when the matching *show on website* option is set; otherwise these fields
+  are `null` (`has_age_info` and `has_registration_password` are `false`). Before, the endpoint
+  returned them regardless and only the frontend hid them, so anyone could read details a section
+  chose not to publish. Groups not shown on the website still answer `404`.
+- **Django 5.2** (#441): Django is upgraded from 5.1, which no longer gets security fixes since
+  December 2025, to 5.2.20 (LTS, supported until April 2028).
+- **OAuth2 token policy** (#440):
+  - The REST API only accepts tokens meant for it: the frontend's, personal access tokens, and
+    those of another application that asked for the new `kompass-api` scope and whose user agreed
+    to it on the consent page. That is no restriction to the frontend: such an application acts
+    with all its user's rights. An application registered with *skip authorization* gets the
+    scope without the user being asked, so leave that off for anything but the frontend. A token
+    issued to an application that only signs its users in with Kompass (`openid profile email`)
+    is refused with `401`; before, it had the full API rights of its user. An application asking
+    for no scope now gets `openid profile email` instead of every scope.
+  - Refresh tokens expire after `[oauth] refresh_token_expire_days` (new, default `14`) unused,
+    and using one twice ends every token of the same sign-in. Before, they never expired. A
+    deactivated account's refresh token is refused.
+  - A new password ends the account's OAuth2 tokens, refresh tokens whose access token was
+    revoked included, however it is set: the reset link, the user administration of the frontend
+    or the old admin, the old admin's own password change, or code saving the user. A reset (the
+    reset link, or someone setting another user's password) ends the personal access tokens too;
+    setting one's own password from the frontend keeps them and the sign-in it is done from.
+    Django rehashing a password at sign-in ends nothing.
+  - Adding a first second factor, and an administrator resetting someone's second factors, end
+    that account's OAuth2 tokens as well (the administrator's own sign-in, if it is their own
+    account, stays), refresh tokens whose access token was revoked included.
+  - Expired OAuth2 tokens are deleted every night by the beat container (`cleartokens`).
+- **OAuth2 and API** (#466, L14): `/o/token/` no longer offers the password grant, for any
+  application: it swapped a password for a token past the second factor, the sign-in throttle
+  and the OIDC identity provider. The frontend signs in with the authorization code and is not
+  affected. Where `deployed = true`, `/api/docs` and `/api/openapi.json` are no longer served
+  (new `[api] docs`, default off in a deployment). The management commands `reply_addrs` and
+  `get_forward_addrs`, which old sieve scripts called to look up forwarding targets outside the
+  list restrictions, are removed.
+- **Frontend OAuth2 application** (#466): with `FRONTEND_OAUTH_REDIRECT_URIS` set, the `master`
+  container's entrypoint registers exactly the redirect URIs in it on every start (new
+  `ensure_frontend_oauth_app --replace`), so a URI taken out of the list, or the local
+  development defaults left by an argument-less run, are unregistered. A variable holding only
+  whitespace no longer registers the development defaults, and a malformed URI is refused.
+- **OIDC** (#448, M11): a user who could choose the username claim at the provider could sign in
+  as the Kompass account of that name, and leaving `group_staff` or `group_superuser` at the
+  provider did not take the access away. Logins are now matched by `sub`, and the flags follow
+  the groups on each login.
+- **Startpage texts** (#454, M8): the text of a post or section was rendered as a Django template
+  with the visitor's request in its context, so anybody allowed to edit one could read the
+  session cookie of every signed-in visitor, e.g. with `{{ request.COOKIES.sessionid }}` in an
+  image URL. The text is now rendered as markdown only. Inline `style` attributes are no longer
+  kept, in the old site and in the frontend: they could lay a post over the whole page (#466).
+  The previews on the news and report pages are cut after 200 characters of text rather than of
+  HTML, which could cut a tag in half.
+- **Uploaded files are checked per object** (#446, M6). Registration forms, extra documents,
+  training certificates, receipts and mail attachments are served only to those who may see the
+  member, statement or message they belong to, not to every staff account; others get `404`.
+  Member photos are public only for people the public website shows (youth leaders of groups
+  shown on the website, members of groups a post is about, people credited on a post); other
+  photos are treated like registration forms. `/media/memberlists/` and directories Kompass does
+  not upload to are not served at all, and `/media/` paths containing `..` are refused. File
+  names are compared exactly, also where the database ignores case or accents. The bill and
+  training lists leave out the receipt or certificate link where the caller may not open it. The
+  group overview, the LJP V-BK form and the Ludwigsburg programme export are written to a
+  directory of their own per request and deleted once sent, like the PDFs; the programme export
+  used to share one fixed file, `memberlists/termine.xlsx`, between all users.
+- **Spreadsheet formulas** (#444): the Excel exports (Termine overview, group overview, LJP V-BK
+  form) store user-supplied text as text. Before, a value starting with `=`, such as the title of
+  an anonymously proposed Termin, became a formula that ran when staff opened the file and could
+  send other rows to a foreign server. Values appear unchanged; web addresses in the Termine
+  overview are no longer clickable links.
+- **Generated documents** (#461, L1–L3): pictures attached to a PDF (receipts) are only read as
+  JPEG, PNG or GIF, so a PostScript file uploaded as a picture never reaches Ghostscript.
+  Download names no longer start with `-` and are quoted in `Content-Disposition`. In the LaTeX
+  templates, `{% firstof %}`, `{% cycle %}`, `{% translate %}`, `{% blocktranslate %}` and
+  `{% debug %}` escape the values they output, like `{{ value }}` does.
+- **Secret links** (#462, L4–L8): registering with a group invitation is refused once the
+  invitation has expired or was rejected, also when the form was opened before. An echo link is
+  locked after 10 wrong passwords (the birth date), on the page and in the API alike; the person
+  then needs a new echo mail. The number is configurable as `[echo] max_password_failures`. Empty
+  or blank keys (`?key=`) are refused by every link page and the API instead of finding somebody
+  without a key. The old newsletter unsubscribe page `/newsletter/unsubscribe` gives the same
+  answer whether or not the address belongs to a member, mails a member at most one unsubscribe
+  link an hour, limits link checks like the API does, and a used unsubscribe link no longer works
+  a second time.
+- **Incoming mail** (#452): only a `5xx` refusal of the recipient by the relay counts as a hard
+  bounce. `4xx` replies (rate limiting), refused envelope senders and refused message content are
   deferred and retried by the MTA, so flooding a list can no longer get its members' addresses
   suspended. Suspended addresses are reactivated in the frontend (*Zustellstatus*) or with
   `POST /api/mailer/delivery-states/reactivate`.
-- **Incoming mail amplification:** messages to an address with more than one target are limited to
-  `[mail] max_list_message_size` (default 10 MiB, `552` above it). Forwarded copies are counted per
-  envelope sender (`sender_copies_per_hour`, default 1000) and per address
+- **Incoming mail amplification** (#452): messages to an address with more than one target are
+  limited to `[mail] max_list_message_size` (default 10 MiB, `552` above it). Forwarded copies
+  are counted per envelope sender (`sender_copies_per_hour`, default 1000) and per address
   (`address_copies_per_hour`, default 2000) per hour; mail beyond that is deferred with `450` and
-  delivered later by the MTA. `0` disables a limit. All copies of a message share one connection to
-  the relay, and LMTP transactions are handled in parallel instead of one at a time. See the mail
-  routing docs.
-- **Generated documents** (L1–L3): pictures attached to a PDF (receipts) are only read as JPEG,
-  PNG or GIF, so a PostScript file uploaded as a picture never reaches Ghostscript. Download names
-  no longer start with `-` and are quoted in `Content-Disposition`. In the LaTeX templates,
-  `{% firstof %}`, `{% cycle %}`, `{% translate %}`, `{% blocktranslate %}` and `{% debug %}`
-  escape the values they output, like `{{ value }}` does.
-- **Mail headers, reserved addresses and mail loops** (L9–L11):
+  delivered later by the MTA. `0` disables a limit. All copies of a message share one connection
+  to the relay, and LMTP transactions are handled in parallel instead of one at a time. See the
+  mail routing docs.
+- **Mail headers, reserved addresses and mail loops** (#463, L9–L11):
   - Names in outgoing `From` and `Reply-To` headers are quoted or encoded, so a comma or angle
     bracket in a member's name no longer breaks the header. Incoming mail whose author name
     contains an encoded line break is forwarded instead of being deferred until the MTA gives up.
@@ -216,115 +376,173 @@ work. Numbers in parentheses are pull requests on
     `List-Id`, `List-Post` (`NO` for addresses only some senders may write to) and
     `Precedence: list`. Keep Postfix's `reject_unverified_recipient`: the mail routing docs no
     longer suggest dropping it.
+- **Internal services** (#465, L12): redis and memcached are reachable only from the Kompass
+  containers, on an internal network of the compose files, and redis requires a password: write
+  access to memcached meant code execution in the web workers, and to redis sending mail through
+  queued tasks. The LMTP port is no longer published on the host. The deployment docs describe
+  the networks and the equivalent `NetworkPolicy` for Kubernetes.
+- **nginx** (#465, L13) no longer runs its worker processes as root.
+- **Permission gaps closed** (no default group is affected, but check custom groups):
+  - Importing the finance rules from the configuration (`POST /api/finance/rulesets/import`, and
+    the admin's "Import from configuration") stores and activates a version, but accepted anybody
+    who could look at the versions (`finance.view_ruleset`), such as a view-only board account.
+    It now requires `finance.change_ruleset`. Reactivating suspended forwarding targets
+    (`POST /api/mailer/delivery-states/reactivate`, and the admin action) had the same gap and
+    now requires `mailer.change_maildeliverystate`. The Kompass app shows both actions only with
+    that permission (#483).
+  - `PATCH /api/finance/transactions/{id}` accepted anybody with
+    `finance.process_statementsubmitted`. Like the admin, which saves the transaction inline
+    through the statement, it now requires `finance.change_transaction` and
+    `finance.change_global_statement` (as adding and deleting transactions already did), and
+    `edit_transactions` follows. The default Finance group holds both. The review page of the
+    Kompass app offers adding, deleting and editing transactions only with these permissions and
+    only while the statement is submitted and not yet paid out (#486).
+  - `POST /api/members/documents/crisis-intervention-list` for a member selection checked only
+    that the caller may view each selected member. The admin offered it among the actions
+    creating something from a selection, to whoever may create excursions
+    (`members.add_global_freizeit`), and the endpoint now requires that too, before the
+    per-member check. The Kompass app offers the button only then (#487).
 
-- **Secret links** (L4–L8): registering with a group invitation is refused once the invitation
-  has expired or was rejected, also when the form was opened before. An echo link is locked
-  after 10 wrong passwords (the birth date), on the page and in the API alike; the person then
-  needs a new echo mail. The number is configurable as `[echo] max_password_failures`. Empty
-  or blank keys (`?key=`) are refused by every link page and the API instead of finding
-  somebody without a key. The old newsletter unsubscribe page `/newsletter/unsubscribe` gives
-  the same answer whether or not the address belongs to a member, mails a member at most one
-  unsubscribe link an hour, limits link checks like the API does, and a used unsubscribe link
-  no longer works a second time.
-- **OAuth2 and API** (L14): `/o/token/` no longer offers the password grant, for any
-  application: it swapped a password for a token past the second factor, the sign-in throttle
-  and the OIDC identity provider. The frontend signs in with the authorization code and is not
-  affected. Where `deployed = true`, `/api/docs` and `/api/openapi.json` are no longer served
-  (new `[api] docs`, default off in a deployment). The management commands `reply_addrs` and
-  `get_forward_addrs`, which old sieve scripts called to look up forwarding targets outside the
-  list restrictions, are removed.
-- **Frontend OAuth2 application** (#664): the `master` container's entrypoint now registers
-  exactly the redirect URIs in `FRONTEND_OAUTH_REDIRECT_URIS` on every start (new
-  `ensure_frontend_oauth_app --replace`), so a URI taken out of the list, or the local
-  development defaults left by an argument-less run, are unregistered. A variable holding only
-  whitespace no longer registers the development defaults, and a malformed URI is refused.
-- **Startpage texts:** inline `style` attributes are no longer kept, in the old site and in the
-  frontend: they could lay a post over the whole page. The previews on the news and report pages
-  are cut after 200 characters of text rather than of HTML, which could cut a tag in half.
+### New features
 
-### Performance
-
-- **Finance statements of excursions** load much faster: saving a statement, adding a bill, the
-  finance overview and every action that answers with a statement no longer read the excursion's
-  participant list one member at a time, and resolve the section's rules once per response instead
-  of once per figure. On a section of realistic size (MariaDB, 1500 members, excursions of 15–40
-  people) editing a statement went from about 2900 database queries and 7 s to about 60 queries,
-  and the overview from about 1300 queries and 3 s to 14. A new index on the participant lists
-  (migration `members.0057`) speeds up every read of an excursion's or note list's participants.
-- The public news and reports pages, the registrations list and the note-list detail no longer
-  run one query per post, registration or member.
-- **Excursion and note-list documents** (crisis intervention list, notes list, seminar report,
-  LJP proofs, SJR application, note-list summary) decide whether the user may see every member on
-  the list in one query instead of several per member, and read the list, the members' skills and
-  emergency contacts in bulk: a fixed number of queries however long the list is (an excursion of
-  24 went from about 130–160 queries to 7–27). Who may download what is unchanged.
-- A section's ruleset is checked and loaded once per worker process and source text instead of on
-  every evaluation of a statement; a changed text is checked anew. The first signature of a
-  statement that needs two answers with far fewer queries.
-- **The public website's API is cached.** The routes under `/api/startpage/public/` answer every
-  visitor alike, so their answers are now kept for 60 seconds (`[startpage]
-  public_cache_seconds`, `0` turns it off) and sent with `Cache-Control: public, max-age=60`
-  instead of `private, no-store`. A change to a post, section, image, FAQ, group or member shows
-  at once; the rest of `/api/` is unchanged.
-- **The news and reports pages list 24 posts at a time,** newest first, with a button for the
-  older ones, instead of every post of the section. `/api/startpage/public/aktuelles` and
-  `/berichte` take `limit` (default 24, at most 100) and `offset`, and answer with `total`.
-- Generated documents (PDFs, spreadsheets) are streamed to the browser instead of being read into
-  memory first; their render directory is still deleted as soon as the download starts.
-- Expired sessions are deleted every night (`logindata: clear expired sessions`, 03:40, created
-  by migration `logindata.0008`), as expired OAuth tokens already are. The daily ruleset audit
-  (`verify_rulesets`) reads the statements in chunks without their snapshots, unsubscribing a
-  newsletter address is one update, and adding members to an excursion or message is one write.
-- **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts that
-  contain math; other posts load a Markdown renderer half the size.
-- **Development:** `manage.py seed_benchmark` fills an empty database with a section of
-  realistic size and `manage.py benchmark_api` measures every API route as a superuser, the
-  office and a youth leader. See "Performance" in the development documentation.
-- **Development:** the backend test suite is faster. The data-migration tests migrate back and
-  forth once per test class instead of once per test (or call the migration's function directly),
-  and carry the tag `migrations`, so `manage.py test --exclude-tag migrations` skips them for a
-  quick local run. Whether `frontend/openapi.json` is the current export is now a CI step,
-  `make uv check-openapi`, instead of a test. CI no longer writes the HTML coverage report, which
-  it never published; `make test` still does.
-- The application image is about 65 MB smaller: `coverage`, Sphinx and their dependencies
-  (20 packages) moved to the `dev` and `docs` dependency groups and are no longer installed in
-  it. CI runs the tests in a `test` stage of `docker/production/Dockerfile` that adds `coverage`.
-  For a local checkout, `uv sync` still installs `coverage`; build the docs with
-  `uv run --group docs sphinx-build -b html docs/source docs/build/html`.
-  The HTML documentation under `/static/docs/` is built into the image, in a stage of its own,
-  instead of by the master container on its first start, and names the image's version. CI now
-  starts the application image with its entrypoint against a throwaway SQLite database.
-
-### API
-
-- **Participant pickers search every member.** `GET /api/members/refs?q=` returns the confirmed
-  members with every word of `q` in their first or last name, at most 20, as names only
+- **The frontend is the default interface** on the main domain; the old administration stays
+  reachable on a hostname of its own until 3.0 (#492). Mails link to the frontend's pages where
+  `frontend_base_url` is set, which is now the default (#447), and the frontend forwards old
+  bookmarks and mail links of the administration (`/kompass/…`, `/admin/…`, `/jet/…`) to its own
+  pages (#447). The frontend's nginx passes `/newsletter/` and `/LBAlpin/` on to Django, so the
+  unsubscribe link of every mail and the Ludwigsburg event form keep working on the main domain
+  (#453).
+- **Everything the administration could do, the frontend can now do too:**
+  - Finance: add and delete transactions on a submitted statement, and delete them all to
+    generate them again (#439); role assignments, the stored ruleset versions, importing the
+    rules from the configuration and a dry run of a version against a statement (#445);
+    confirming explains why it is refused and reports a recorded first signature (#460); the
+    payout says why a statement can't be confirmed (the statement is not valid, an approval step
+    nobody may sign, or an account without a member record), carried as `confirm_refusal` in the
+    statement detail (#491).
+  - Mailer: the delivery state of forwarding targets (*Zustellstatus*) with reactivating and
+    deleting, the delivery attempts (*Zustellprotokoll*), and the result of sending a message
+    (#442).
+  - Members: put a member selection on a new or existing note list, excursion or message
+    (#443); the Klettertreff overview of selected dates (#450); choose the invoice of the SJR
+    application, youth leaders and groups on an ad-hoc crisis intervention list, export selected
+    Termine, the startpage links and the user manual on the dashboard (#451).
+  - The API runs the checks of the admin forms: a valid IBAN, allowed characters in group names
+    and startpage URL names, and leaders who are in the youth leader group; the leader pickers
+    offer only youth leaders (#449).
+- **Responses say which actions the caller may take** (#484). The details of members,
+  registrations, groups, excursions, trainings, Klettertreffs, note lists, waiters, statements,
+  bills and messages, and the rows of the member, group, training, Klettertreff, note-list,
+  waiter and statement lists, carry a `permissions` object (`change`, `delete`, and actions such
+  as `submit`, `confirm`, `send`, `invite_as_user` or `documents`). `GET /api/members/me` carries
+  `capabilities` for navigation and "new" buttons (`create_statement`, `view_klettertreff`,
+  `send_messages` and more). Each flag is answered by the check its endpoint runs, so it says
+  exactly what the endpoint will allow. Who may do what is unchanged.
+- **Kompass offers exactly the actions you may take** (#476, #485). Edit, delete, submit,
+  confirm, send, invite and document buttons, the "new" buttons and the navigation follow those
+  flags, so they no longer end in "Dazu fehlt dir die Berechtigung." The navigation hides areas
+  (Klettertreffs, Notizlisten, Kategorien, Buchungen, Konten, E-Mail-Adressen, the Website pages,
+  Termine, Feedback) from accounts that may not open them. Some actions appear where they were
+  hidden although allowed: youth leaders can now delete their excursion, and leaders of a
+  statement's excursion can add bills from Belege. Member and training rows you may only list no
+  longer open a page that refuses you.
+- **Participant pickers search every member** (#487). `GET /api/members/refs?q=` returns the
+  confirmed members with every word of `q` in their first or last name, at most 20, as names only
   (`MemberRef`). It is gated like adding the member: with `excursion_id` on changing that
   excursion, with `notelist_id` on changing note lists, and without either (a new excursion) on
   `members.add_global_freizeit`. The participant pickers of excursions and note lists and of the
   new excursion form use it, so they offer every confirmed member, as the admin's participant
   inline did, and no longer only those you may list. `POST /api/members/excursions` likewise
   takes any confirmed members as `participant_ids` (unknown ones are refused with "Unbekannte
-  Mitglieder: …"); adding a selection to an existing entry still takes only members from your
-  own list, which the selection comes from.
-- **Responses say which actions the caller may take.** The details of members, registrations,
-  groups, excursions, trainings, Klettertreffs, note lists, waiters, statements, bills and messages,
-  and the rows of the member, group, training, Klettertreff, note-list, waiter and statement lists,
-  carry a `permissions` object (`change`, `delete`, and actions such as `submit`, `confirm`,
-  `send`, `invite_as_user` or `documents`). `GET /api/members/me` carries `capabilities` for
-  navigation and "new" buttons (`create_statement`, `view_klettertreff`, `send_messages` and
-  more). Each flag is answered by the check its endpoint runs, so it says exactly what the
-  endpoint will allow. Who may do what is unchanged.
-- **Kompass offers exactly the actions you may take.** Edit, delete, submit, confirm, send,
-  invite and document buttons, the "new" buttons and the Klettertreffs, Notizlisten, Kategorien
-  and Buchungen navigation entries follow those flags, so they no longer end in "Dazu fehlt dir
-  die Berechtigung." Some appear where they were hidden although allowed: youth leaders can now
-  delete their excursion, and leaders of a statement's excursion can add bills from Belege.
-  Member and training rows you may only list no longer open a page that refuses you.
-- **The payout says why a statement can't be confirmed.** Where the confirm buttons are missing,
-  the payout stage now gives the reason: the statement is not valid, an approval step nobody may
-  sign, or an account without a member record. The statement detail carries it as
-  `confirm_refusal`, for those who may view the statement and process submitted statements.
+  Mitglieder: …"); adding a selection to an existing entry still takes only members from your own
+  list, which the selection comes from.
+- **Old material data can be carried over** into the new material management with
+  `manage.py migrate_material_to_equipment` (#459), see the upgrade notes.
+- **Mail delivery** (#464): addresses can be suspended by hand again in *Zustellstatus*
+  ("Adresse sperren", `POST /api/mailer/delivery-states/suspend`), as the admin allowed, and
+  delivery attempts are deleted after `[mail] delivery_attempt_retention_days` (default 90).
+- **Development:** `manage.py seed_benchmark` fills an empty database with a section of
+  realistic size and `manage.py benchmark_api` measures every API route as a superuser, the
+  office and a youth leader. See "Performance" in the development documentation (#467).
+
+### Changes
+
+- **Finance statements of excursions** load much faster: saving a statement, adding a bill, the
+  finance overview and every action that answers with a statement no longer read the excursion's
+  participant list one member at a time, and resolve the section's rules once per response
+  instead of once per figure. On a section of realistic size (MariaDB, 1500 members, excursions
+  of 15–40 people) editing a statement went from about 2900 database queries and 7 s to about
+  60 queries, and the overview from about 1300 queries and 3 s to 14. A new index on the
+  participant lists (migration `members` 0057) speeds up every read of an excursion's or note
+  list's participants (#467). The public news and reports pages, the registrations list and the
+  note-list detail no longer run one query per post, registration or member (#467).
+- **Excursion and note-list documents** (crisis intervention list, notes list, seminar report,
+  LJP proofs, SJR application, note-list summary) decide whether the user may see every member
+  on the list in one query instead of several per member, and read the list, the members' skills
+  and emergency contacts in bulk: a fixed number of queries however long the list is (an
+  excursion of 24 went from about 130–160 queries to 7–27). Who may download what is unchanged.
+  A section's ruleset is checked and loaded once per worker process and source text instead of
+  on every evaluation of a statement; a changed text is checked anew. The first signature of a
+  statement that needs two answers with far fewer queries (#472).
+- **Fewer database queries** on pages that check object permissions and on several lists (#469):
+  office and admin accounts holding a global permission (*alle Mitglieder sehen*, …) no longer
+  pay for the per-object checks on members, registrations, excursions, statements, bills and
+  messages; the login account list, the permission group list and an account's detail, the group
+  overview export and a public post's detail run a fixed number of queries. `members` 0058 adds
+  indexes on the keys of e-mail confirmation, unsubscribe, echo, registration form, invitation
+  and waiting list links, and on the dates of excursions and Klettertreffs.
+- **The public website's API is cached** (#479). The routes under `/api/startpage/public/`
+  answer every visitor alike, so their answers are now kept for 60 seconds (`[startpage]
+  public_cache_seconds`, `0` turns it off) and sent with `Cache-Control: public, max-age=60`
+  instead of `private, no-store`. A change to a post, section, image, FAQ, group or member shows
+  at once; the rest of `/api/` is unchanged.
+- **The news and reports pages list 24 posts at a time** (#479), newest first, with a button for
+  the older ones, instead of every post of the section. `/api/startpage/public/aktuelles` and
+  `/berichte` take `limit` (default 24, at most 100) and `offset`, and answer with `total`.
+- Generated documents (PDFs, spreadsheets) are streamed to the browser instead of being read
+  into memory first; their render directory is still deleted as soon as the download starts.
+  Expired sessions are deleted every night (`logindata: clear expired sessions`, 03:40), as
+  expired OAuth tokens already are. The daily ruleset audit (`verify_rulesets`) reads the
+  statements in chunks without their snapshots, unsubscribing a newsletter address is one update,
+  and adding members to an excursion or message is one write (#479).
+- **Kompass (frontend):** the KaTeX math renderer (about 250 kB) is only downloaded for texts
+  that contain math; other posts load a Markdown renderer half the size (#467). Unused frontend
+  code and dependencies are removed (#477).
+- **The startpage links on the dashboard** are shown to everyone signed in, as the admin's index
+  did: `GET /api/startpage/links` without `include_hidden` needs no permission any more (#451).
+- The application image is about 65 MB smaller: `coverage`, Sphinx and their dependencies
+  (20 packages) moved to the `dev` and `docs` dependency groups and are no longer installed in
+  it. CI runs the tests in a `test` stage of `docker/production/Dockerfile` that adds `coverage`.
+  For a local checkout, `uv sync` still installs `coverage`; build the docs with
+  `uv run --group docs sphinx-build -b html docs/source docs/build/html`. The HTML
+  documentation under `/static/docs/` is built into the image, in a stage of its own, instead of
+  by the master container on its first start, and names the image's version. CI now starts the
+  application image with its entrypoint against a throwaway SQLite database (#482).
+- CI starts `deploy/complete/docker-compose.yaml` with the images of each build, on an empty
+  database and on one the previously published image created, and checks the routing of both
+  hostnames (#492). CI fails on a model change without its migration (`make uv check-migrations`,
+  #457).
+- **Development:** the backend test suite is faster. The data-migration tests migrate back and
+  forth once per test class instead of once per test (or call the migration's function
+  directly), and carry the tag `migrations`, so `manage.py test --exclude-tag migrations` skips
+  them for a quick local run. Whether `frontend/openapi.json` is the current export is now a CI
+  step, `make uv check-openapi`, instead of a test. CI no longer writes the HTML coverage
+  report, which it never published; `make test` still does (#470). The tests share their
+  fixtures per class and no longer leak state between each other (#471, #473, #474, #475), and
+  the API has equivalents of the admin's tests (#455, #458).
+- Dead code is removed: the management commands `notify_active` (it could not run) and
+  `get_assoc_addr`, some templates and static files nothing rendered or linked, and the
+  `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max`
+  and the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
+  `texts.toml` that still sets them works as before; the keys are ignored (#468).
+- The unused V32 form ("Themenorientierte Bildungsmaßnahmen") is removed, together with the
+  setting `[LJP] v32_head_organisation`. Nothing has filled the form since the LJP application
+  moved to the V-BK spreadsheet (#121); a `settings.toml` that still sets the key works as
+  before. Helpers only the tests used are removed as well. Two migrations drop schema nothing
+  used: `finance` 0029 deletes the empty `Receipt` table and `members` 0059 drops the waiting
+  list's `registration_key` and `registration_expire` columns (#481). The backend reads TOML with
+  the standard library's `tomllib` and shares its choice options and test helpers (#478).
+- The unused `auditlog3` dependency is removed (#457).
 
 ### Audit trail
 
@@ -346,71 +564,44 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
-- **The member list counts in the singular too.** Adding one member to an existing entry says
-  "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added to a
-  message are "Empfänger*innen", and the prompts and messages for one selected member read
+- **Refreshing one's data requires the DAV membership number again** (#500). Since echo mails link
+  to the frontend, its form could be saved without the number, which the old form refused (#291).
+  The frontend now asks for it, and the API refuses a missing or blank one.
+- **Photos taken with a phone are accepted again** (#480). iPhones and many Android phones save
+  photos as MPO, a JPEG with further images appended, and every upload form refused them with
+  "Filetype not supported." They are now stored and served as JPEG. Receipts stored as WebP
+  before uploads were checked are included in the statement PDF again instead of being left out
+  with a warning.
+- **The loan receipt (Leihschein) PDF compiles again** (#483). It always failed with a server
+  error, because the template's header reads the section's settings, which the receipt did not
+  pass.
+- **The member list counts in the singular too** (#487). Adding one member to an existing entry
+  says "1 Teilnehmer*in zur Ausfahrt hinzugefügt." instead of "1 Teilnehmende …", members added
+  to a message are "Empfänger*innen", and the prompts and messages for one selected member read
   "1 Teilnehmer*in einladen …", "Die Bestätigung von 1 Teilnehmer*in aufheben?", "1 Einladung
   verschickt." and "1 Bestätigung aufgehoben.".
-- **Photos taken with a phone are accepted again.** iPhones and many Android phones save photos as
-  MPO, a JPEG with further images appended, and every upload form refused them with "Filetype not
-  supported." They are now stored and served as JPEG. Receipts stored as WebP before uploads were
-  checked are included in the statement PDF again instead of being left out with a warning.
-- **Kompass no longer offers pages and buttons that would only answer "Dazu fehlt dir die
-  Berechtigung."** The navigation hides Klettertreffs, Notizlisten, Kategorien, Buchungen, Konten,
-  E-Mail-Adressen, the Website pages, Termine and Feedback from accounts without the permission to
-  open them, and drops an area left empty. "Abrechnung anlegen" on an excursion, "Bearbeiten" on
-  groups, Klettertreffs, note lists, categories and accounts, and undoing a confirmed statement are
-  shown only to those allowed to do them. Nobody loses an action they could perform.
-  Notizlisten is now listed only with the view permission, and the Kategorien page shows only the
-  tab whose list the account may open.
-- **The loan receipt (Leihschein) PDF compiles again.** It always failed with a server error,
-  because the template's header reads the section's settings, which the receipt did not pass.
-
-- **Incoming mail** (follow-ups to #452):
+- **Incoming mail** (#464, follow-ups to #452):
   - A message the relay refuses for good after accepting the recipient (`5xx` to `DATA`) is
     given up for that copy instead of being deferred until the MTA gives up. It does not count
     against the address.
   - The relay closing the connection (`421`, or after a number of messages per connection) gets
     one new connection per message instead of deferring the remaining copies.
-  - A message to two addresses sharing a member, delivered in parallel, is no longer sent to that
-    member twice.
+  - A message to two addresses sharing a member, delivered in parallel, is no longer sent to
+    that member twice.
   - Retries no longer count copies that had already been sent against the hourly limits.
-  - Delivery attempts (*Zustellprotokoll*) are deleted after
-    `[mail] delivery_attempt_retention_days` (default 90) by a nightly beat task created by the
-    migration. The table gets indexes on the local address and creation time.
-  - Addresses can be suspended by hand again in *Zustellstatus* ("Adresse sperren",
-    `POST /api/mailer/delivery-states/suspend`), as the admin allowed.
+  - The delivery attempts table gets indexes on the local address and creation time.
 - Sending a message reports `not_sent` or `partly_sent` correctly instead of always `sent`. A
-  message that was not sent keeps its attachments.
+  message that was not sent keeps its attachments (#464).
+- Mail to youth leaders about a new registration and the participant list before an excursion
+  link to the frontend's pages instead of the admin's where `frontend_base_url` is set (#447).
+- The Klettertreff overview compares attendee ids exactly; the admin's counted member 1 as
+  attending when member 11 did (#450).
 - Four model changes that had no migration now have one (`finance` 0028, `members` 0055): the
   statement status label "Completed", the required statement short description, the help text of
-  an excursion's kilometers and the permissions of group invitations. They change no table; `migrate`
-  creates the `*_global` permissions of group invitations. CI now fails on a model change without
-  its migration (`make uv check-migrations`).
+  an excursion's kilometers and the permissions of group invitations. They change no table;
+  `migrate` creates the `*_global` permissions of group invitations (#457).
 - Links on the startpage admin entered without a scheme get `https://`, Django 6.0's default,
-  instead of `http://`, which also silences Django's deprecation warning about it.
-- The unused `auditlog3` dependency is removed.
-- **Fewer database queries** on pages that check object permissions and on several lists:
-  - Office and admin accounts holding a global permission (*alle Mitglieder sehen*, …) no longer
-    pay for the per-object checks (group leader, member rights) on members, registrations,
-    excursions, statements, bills and messages. Who may do what is unchanged.
-  - The login account list, the permission group list and an account's detail, the group
-    overview export and a public post's detail now run a fixed number of queries instead of
-    several per row.
-  - `members` 0058 adds indexes on the keys of e-mail confirmation, unsubscribe, echo,
-    registration form, invitation and waiting list links, and on the dates of excursions and
-    Klettertreffs. It only creates indexes.
-- Dead code is removed: the management commands `notify_active` (it could not run) and
-  `get_assoc_addr`, some templates and static files nothing rendered or linked, and the
-  `datetime_short` TeX filter no template used. The setting `[misc] congratulate_members_max` and
-  the texts `notify_most_active` and `mail_footer` are no longer read. A `settings.toml` or
-  `texts.toml` that still sets them works as before; the keys are ignored.
-- The unused V32 form ("Themenorientierte Bildungsmaßnahmen") is removed, together with the
-  setting `[LJP] v32_head_organisation`. Nothing has filled the form since the LJP application
-  moved to the V-BK spreadsheet (#121); a `settings.toml` that still sets the key works as before.
-  Helpers only the tests used are removed as well. Two migrations drop schema nothing used:
-  `finance` 0029 deletes the empty `Receipt` table and `members` 0059 drops the waiting list's
-  `registration_key` and `registration_expire` columns.
+  instead of `http://`, which also silences Django's deprecation warning about it (#457).
 
 ## 2.1.0
 

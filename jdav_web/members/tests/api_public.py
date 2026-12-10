@@ -117,6 +117,7 @@ class PublicEchoApiTestCase(AuditTestMixin, TestCase):
                 "plz": "71634",
                 "town": "Ludwigsburg",
                 "phone_number": "+49 700",
+                "dav_badge_no": "123/00/456789",
                 "photos_may_be_taken": True,
                 "emergency_contacts": CONTACTS,
             },
@@ -140,6 +141,7 @@ class PublicEchoApiTestCase(AuditTestMixin, TestCase):
             "plz": "71634",
             "town": "Ludwigsburg",
             "phone_number": "+49 700",
+            "dav_badge_no": "123/00/456789",
             "photos_may_be_taken": True,
             "emergency_contacts": CONTACTS,
         }
@@ -195,6 +197,35 @@ class PublicEchoApiTestCase(AuditTestMixin, TestCase):
         self.assertIn("fields", self.assertWrite(entries, self.member).data)
         self.assertFalse(r.json()["needs_registration_form_upload"])
 
+    def test_submit_requires_the_dav_badge_number(self):
+        # `MemberForm` listed it in `Meta.required`: missing and blank are refused.
+        url = "{}/echo/{}".format(BASE, self.member.echo_key)
+        missing = self._submit_payload()
+        del missing["dav_badge_no"]
+        for payload in (
+            missing,
+            self._submit_payload(dav_badge_no=""),
+            self._submit_payload(dav_badge_no="  "),
+        ):
+            with self.subTest(payload=payload.get("dav_badge_no")):
+                r = json_post(self.client, url, payload)
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertEqual(r.json()["detail"][0]["loc"][-1], "dav_badge_no")
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.town, "")
+        self.assertEqual(self.member.dav_badge_no, "")
+        self.assertEqual(self.member.emergencycontact_set.count(), 0)
+
+    def test_submit_stores_the_dav_badge_number(self):
+        r = json_post(
+            self.client,
+            "{}/echo/{}".format(BASE, self.member.echo_key),
+            self._submit_payload(dav_badge_no=" 123/00/456789 "),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.dav_badge_no, "123/00/456789")
+
     def test_submit_invalid_key(self):
         r = json_post(
             self.client,
@@ -204,6 +235,7 @@ class PublicEchoApiTestCase(AuditTestMixin, TestCase):
                 "prename": "Echo",
                 "lastname": "Test",
                 "gender": DIVERSE,
+                "dav_badge_no": "123",
                 "emergency_contacts": CONTACTS,
             },
         )
