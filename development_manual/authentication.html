@@ -278,7 +278,7 @@ it. The defaults usually fit:</p>
 </span><span id="line-3"><span class="n">webauthn_rp_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jdav-town.de'</span>
 </span><span id="line-4"><span class="c1"># Default: "&lt;protocol&gt;://&lt;host&gt;", [django] frontend_base_url and</span>
 </span><span id="line-5"><span class="c1"># [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.</span>
-</span><span id="line-6"><span class="n">webauthn_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://neu.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-6"><span class="n">webauthn_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://admin.jdav-town.de'</span><span class="p">]</span>
 </span><span id="line-7"><span class="c1"># The name a browser shows when creating a key, and the issuer in</span>
 </span><span id="line-8"><span class="c1"># authenticator apps. Default: "Kompass".</span>
 </span><span id="line-9"><span class="n">webauthn_rp_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Kompass JDAV Town'</span>
@@ -288,11 +288,12 @@ it. The defaults usually fit:</p>
 </span><span id="line-13"><span class="n">required</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </span></code></pre></div>
 </div>
-<p>In the production setup the frontend and <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> share one origin, so a
-key registered in the frontend’s settings works on its login page. If the
-frontend runs on a subdomain of <code class="docutils literal notranslate"><span class="pre">host</span></code> (<code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code> next to
-<code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>), the default relying party ID covers both. If it runs on an
-unrelated domain, set <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the frontend’s domain: keys then
+<p>In the production setup the frontend and <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> share one origin, the
+main domain, so a key registered in the frontend’s settings works on its login
+page. The old administration’s hostname until 3.0 (<code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code> next
+to <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>, see <a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>) is a
+subdomain, so the default relying party ID covers both. If the frontend runs on
+an unrelated domain, set <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the frontend’s domain: keys then
 only work there, and the old interface’s login falls back to the other factors.</p>
 <p>Changing <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> later invalidates every registered security key.</p>
 <p>A browser only uses security keys on a page whose host is the relying party ID
@@ -414,7 +415,10 @@ account of that name (and logs it). Turn it off again afterwards.</p>
 <h3>OIDC Provider Setup<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#oidc-provider-setup" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#oidc-provider-setup'">¶</a></h3>
 <p>When registering Kompass in your OIDC provider:</p>
 <ul class="simple">
-<li><p>Set the <strong>Redirect URI</strong> to: <code class="docutils literal notranslate"><span class="pre">https://your-kompass-domain.com/oidc/callback/</span></code></p></li>
+<li><p>Set the <strong>Redirect URI</strong> to: <code class="docutils literal notranslate"><span class="pre">https://your-kompass-domain.com/de/oidc/callback/</span></code>, and, as
+long as the old administration has a hostname of its own (see
+<a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>), also to
+<code class="docutils literal notranslate"><span class="pre">https://&lt;administration-hostname&gt;/de/oidc/callback/</span></code></p></li>
 <li><p>Use <strong>Confidential</strong> client type</p></li>
 <li><p>Enable <strong>Authorization Code</strong> grant type</p></li>
 <li><p>Include scopes: <code class="docutils literal notranslate"><span class="pre">openid</span></code>, <code class="docutils literal notranslate"><span class="pre">email</span></code>, <code class="docutils literal notranslate"><span class="pre">profile</span></code></p></li>

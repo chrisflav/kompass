@@ -224,6 +224,15 @@ and to the Kompass containers alike (see <a class="reference internal" href="#ne
 </span><span id="line-2"><span class="go">chmod 600 .env</span>
 </span></code></pre></div>
 </div>
+<p>The frontend signs in through an OAuth2 application that the <code class="docutils literal notranslate"><span class="pre">master</span></code> container registers
+on every start. Its redirect URIs come from <code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code> in the same file,
+separated by spaces. Without it, the main domain’s <code class="docutils literal notranslate"><span class="pre">&lt;protocol&gt;://&lt;base_url&gt;/callback</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">&lt;frontend_base_url&gt;/callback</span></code>, where that is set) is added, which is all a single domain
+needs. To list them yourself, e.g. for a second domain serving the frontend:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback" &gt;&gt; .env</span>
+</span></code></pre></div>
+</div>
+<p>See <a class="reference internal" href="#the-frontend-and-the-old-administration">The frontend and the old administration</a>.</p>
 <p>Finally, we can start the docker containers for the first time by running:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose up --build</span>
 </span></code></pre></div>
@@ -279,8 +288,9 @@ you need to accept the <a class="reference external" href="https://letsencrypt.o
 </span><span id="line-23"><span class="o">&lt;/</span><span class="n">VirtualHost</span><span class="o">&gt;</span>
 </span></code></pre></div>
 </div>
-<p>Replace the <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code> domain by a domain pointing to your server. Now activate the site
-and restart apache:</p>
+<p>Replace the <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code> domain by a domain pointing to your server. This serves the
+frontend; the old administration needs a second virtual host until it is removed in 3.0,
+see <a class="reference internal" href="#the-frontend-and-the-old-administration">The frontend and the old administration</a>. Now activate the site and restart apache:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">a2ensite kompass.conf</span>
 </span><span id="line-2"><span class="go">systemctl restart apache2</span>
 </span></code></pre></div>
@@ -477,15 +487,10 @@ cache (memcached). Raise the limits if your lists are larger; <code class="docut
 </li>
 </ol>
 </section>
-<section id="trying-the-new-frontend-on-a-second-domain">
-<h2>Trying the new frontend on a second domain<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#trying-the-new-frontend-on-a-second-domain" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#trying-the-new-frontend-on-a-second-domain'">¶</a></h2>
-<p>The new TypeScript frontend ships as its own image and its own service, <code class="docutils literal notranslate"><span class="pre">spa</span></code>,
-which publishes port <code class="docutils literal notranslate"><span class="pre">3001</span></code> on localhost. The Django site keeps port <code class="docutils literal notranslate"><span class="pre">3000</span></code>
-and its nginx configuration untouched, so this can be switched on without
-disturbing what users are working in today. Point a second domain’s TLS proxy at
-<code class="docutils literal notranslate"><span class="pre">127.0.0.1:3001</span></code> and both are live side by side: the old interface on the main
-domain, the new one on the second.</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">spa</span></code> container serves the frontend’s static files and proxies <code class="docutils literal notranslate"><span class="pre">/api/</span></code>,
+<section id="the-frontend-and-the-old-administration">
+<span id="development-manual-deployment-frontend"></span><h2>The frontend and the old administration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-frontend-and-the-old-administration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-frontend-and-the-old-administration'">¶</a></h2>
+<p>The main domain is served by the frontend: the <code class="docutils literal notranslate"><span class="pre">spa</span></code> service, published on
+port <code class="docutils literal notranslate"><span class="pre">3000</span></code>. It serves the frontend’s static files and proxies <code class="docutils literal notranslate"><span class="pre">/api/</span></code>,
 <code class="docutils literal notranslate"><span class="pre">/o/</span></code>, <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> (or <code class="docutils literal notranslate"><span class="pre">/oidc/</span></code>) and <code class="docutils literal notranslate"><span class="pre">/media/</span></code> through to Django, so
 everything runs on one origin. That is what keeps the setup simple — there is no
 CORS to configure and no cross-site cookie to get right. The public pages Django
@@ -493,96 +498,302 @@ still renders itself reach it there too: <code class="docutils literal notransla
 <code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header of every mail points to, and the event submission
 form under <code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code>. Every other address is the frontend’s: the old
 links of the member self-service (<code class="docutils literal notranslate"><span class="pre">/members/...</span></code>, <code class="docutils literal notranslate"><span class="pre">/login/register</span></code>) and of
-the old administration are forwarded to their new pages, and the start page is
-the frontend’s public site.</p>
-<p>It proxies to <code class="docutils literal notranslate"><span class="pre">spa_master</span></code>, a <strong>second uwsgi</strong> running the same application
-image, not to the one serving the existing site. That separation is the point:
-a single visitor on the pilot opens several API requests per page, and sharing
-the two workers the live site runs on would let them queue in front of real
-users until nginx starts answering with the downtime page.</p>
-<div class="admonition note">
-<p class="admonition-title">Bemerkung</p>
-<p>The first deploy that includes this file also pulls
-<code class="docutils literal notranslate"><span class="pre">ghcr.io/…/kompass-spa</span></code>. A newly published GHCR package is private until
-it is made visible and linked to the repository; until then
-<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span></code> fails on that pull and the app and nginx updates in
-the same command do not land either. Make the package public before the
-first deploy.</p>
-</div>
-<ol class="arabic">
-<li><p><strong>Register the frontend with the OAuth2 provider.</strong> The frontend signs in
-with Authorization Code + PKCE, which needs an application whose redirect URI
-matches the domain it is served from:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">docker</span> <span class="n">compose</span> <span class="n">exec</span> <span class="n">master</span> <span class="n">python</span> <span class="n">jdav_web</span><span class="o">/</span><span class="n">manage</span><span class="o">.</span><span class="n">py</span> <span class="n">ensure_frontend_oauth_app</span> \
-</span><span id="line-2">    <span class="o">--</span><span class="n">redirect</span><span class="o">-</span><span class="n">uri</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">neu</span><span class="o">.</span><span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span><span class="o">/</span><span class="n">callback</span>
+the old administration (<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code> and the
+like, <code class="docutils literal notranslate"><span class="pre">/admin</span></code> and <code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) are forwarded to their new pages, and the start
+page is the frontend’s public site.</p>
+<p>The frontend proxies to <code class="docutils literal notranslate"><span class="pre">spa_master</span></code>, a uwsgi of its own running the same
+application image. The <code class="docutils literal notranslate"><span class="pre">master</span></code> container, which runs the migrations on
+start, serves the old Django site with its administration through the <code class="docutils literal notranslate"><span class="pre">nginx</span></code>
+service on port <code class="docutils literal notranslate"><span class="pre">3001</span></code>, until the administration is removed in 3.0. The
+frontend owns <code class="docutils literal notranslate"><span class="pre">/kompass</span></code> on the main domain, so the old administration needs a
+hostname of its own, e.g. <code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code>; give it one only as long as
+somebody still needs it.</p>
+<p>Django answers every request for another host than <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>’s with
+<code class="docutils literal notranslate"><span class="pre">X-Robots-Tag:</span> <span class="pre">noindex</span></code> (unless <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is empty), so the old
+start page on the administration’s hostname is not indexed beside the
+frontend’s public site. The administration’s „View site“ link leads to
+<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>.</p>
+<p>With OIDC, the identity provider has to allow the callback on both hostnames:
+<code class="docutils literal notranslate"><span class="pre">https://jdav-town.de/de/oidc/callback/</span></code> and
+<code class="docutils literal notranslate"><span class="pre">https://admin.jdav-town.de/de/oidc/callback/</span></code>.</p>
+<p>The TLS proxy therefore has two virtual hosts. With the Apache configuration of
+the installation guide, the main domain’s stays as it is (<code class="docutils literal notranslate"><span class="pre">127.0.0.1:3000</span></code>),
+and the administration’s is a copy pointing at <code class="docutils literal notranslate"><span class="pre">3001</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">MDomain</span> <span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span> <span class="n">admin</span><span class="o">.</span><span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span>
+</span><span id="line-2">
+</span><span id="line-3"><span class="o">&lt;</span><span class="n">VirtualHost</span> <span class="o">*</span><span class="p">:</span><span class="mi">443</span><span class="o">&gt;</span>
+</span><span id="line-4">    <span class="n">ServerName</span> <span class="n">admin</span><span class="o">.</span><span class="n">jdav</span><span class="o">-</span><span class="n">town</span><span class="o">.</span><span class="n">de</span>
+</span><span id="line-5">    <span class="c1"># ... as for jdav-town.de, but:</span>
+</span><span id="line-6">    <span class="n">ProxyPass</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3001</span><span class="o">/</span>
+</span><span id="line-7">    <span class="n">ProxyPassReverse</span> <span class="o">/</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">127.0.0.1</span><span class="p">:</span><span class="mi">3001</span><span class="o">/</span>
+</span><span id="line-8"><span class="o">&lt;/</span><span class="n">VirtualHost</span><span class="o">&gt;</span>
 </span></code></pre></div>
 </div>
-<p>The command is idempotent — run it again to add another domain, or pass
-<code class="docutils literal notranslate"><span class="pre">--replace</span></code> to register exactly the URIs given and drop the others. It registers
-the client <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">frontend_client_id</span></code> names in <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>
-(<code class="docutils literal notranslate"><span class="pre">kompass-frontend-dev</span></code> unless set); if the frontend image was built with a
-different <code class="docutils literal notranslate"><span class="pre">VITE_OAUTH_CLIENT_ID</span></code>, set that setting to the same value.</p>
-<p>Instead of running it by hand, the <code class="docutils literal notranslate"><span class="pre">master</span></code> container can do it on every
-start: list the redirect URIs, separated by spaces, in
-<code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>. In <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> that goes into
-the shared <code class="docutils literal notranslate"><span class="pre">environment</span></code> list at the top (a service’s own <code class="docutils literal notranslate"><span class="pre">environment</span></code>
-would replace that list rather than add to it):</p>
-<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nt">x-kompass</span><span class="p">:</span>
-</span><span id="line-2"><span class="w">    </span><span class="nl">&amp;kompass</span>
-</span><span id="line-3"><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
-</span><span id="line-4"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">DJANGO_SETTINGS_MODULE=jdav_web.settings</span>
-</span><span id="line-5"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KOMPASS_CONFIG_DIR_PATH=/app/config/</span>
-</span><span id="line-6"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">FRONTEND_OAUTH_REDIRECT_URIS=https://neu.jdav-town.de/callback</span>
+<p>The settings for the two domains, as in <code class="docutils literal notranslate"><span class="pre">deploy/config/settings.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jdav-town.de'</span>
+</span><span id="line-3"><span class="n">allowed_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'admin.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-4"><span class="n">csrf_trusted_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://admin.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-5"><span class="n">trust_forwarded_proto_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-6"><span class="c1"># The default: &lt;protocol&gt;://&lt;base_url&gt;.</span>
+</span><span id="line-7"><span class="c1"># frontend_base_url = 'https://jdav-town.de'</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">csrf_trusted_origins</span></code> lists both, as the sign-in form is served on both
+(the frontend proxies <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> onto its domain) and posted back there.
+<code class="docutils literal notranslate"><span class="pre">trust_forwarded_proto_hosts</span></code> makes Django believe the <code class="docutils literal notranslate"><span class="pre">X-Forwarded-Proto</span></code>
+header from the TLS proxy for the frontend’s domain: Django then knows the
+requests there came over HTTPS, and sends <code class="docutils literal notranslate"><span class="pre">Strict-Transport-Security</span></code>
+(see <code class="docutils literal notranslate"><span class="pre">hsts_seconds</span></code>). The setting is per host on purpose: Django’s
+<code class="docutils literal notranslate"><span class="pre">SECURE_PROXY_SSL_HEADER</span></code> would apply to every domain this one process
+serves, and turning it on for the old site, which has always run without it,
+also turns on stricter CSRF <code class="docutils literal notranslate"><span class="pre">Referer</span></code> checking there — which can start
+refusing POSTs that used to be accepted. Only list hosts that cannot reach the
+container except through the TLS proxy.</p>
+<p><code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is where the links in outgoing mail point: the
+self-service links for members (registration, waiting list, mail confirmation,
+…), the links for youth leaders to a new registration and to an excursion, and
+the material management’s. It defaults to the main domain. Set it to <code class="docutils literal notranslate"><span class="pre">''</span></code>
+only for an installation whose main domain still serves the old Django site;
+its mails then link to the old pages, and the material management’s to the
+start page, as the old site has none (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about this as
+<code class="docutils literal notranslate"><span class="pre">equipment.W001</span></code>).</p>
+<p>The frontend signs in with Authorization Code + PKCE, through an OAuth2
+application whose redirect URI is <code class="docutils literal notranslate"><span class="pre">https://&lt;main</span> <span class="pre">domain&gt;/callback</span></code>. The
+<code class="docutils literal notranslate"><span class="pre">master</span></code> container registers it on every start from
+<code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code> in the <code class="docutils literal notranslate"><span class="pre">.env</span></code> file next to
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>, separated by spaces:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback" &gt;&gt; .env</span>
 </span></code></pre></div>
 </div>
 <p>The entrypoint then resets the application on every start: its redirect URIs
-become exactly the ones listed (the command’s <code class="docutils literal notranslate"><span class="pre">--replace</span></code>), so one taken out
-of the list, or added by hand under <code class="docutils literal notranslate"><span class="pre">/o/applications/</span></code>, is unregistered at
-the next restart. Its client type, grant type, secret and consent setting are
-set back to what the frontend needs as well. An unset or blank variable leaves
-the application alone, and a malformed URI is reported in the container log
+become exactly the ones listed (<code class="docutils literal notranslate"><span class="pre">--replace</span></code>), so one taken out of the list, or
+added by hand under <code class="docutils literal notranslate"><span class="pre">/o/applications/</span></code>, is unregistered at the next restart.
+Its client type, grant type, secret and consent setting are set back to what
+the frontend needs as well. A malformed URI is reported in the container log
 without changing anything.</p>
-</li>
-<li><p><strong>Let Django answer for the second domain.</strong> In <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="p">[</span><span class="n">django</span><span class="p">]</span>
-</span><span id="line-2"><span class="n">allowed_hosts</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">,</span> <span class="s1">'neu.jdav-town.de'</span><span class="p">]</span>
-</span><span id="line-3"><span class="n">csrf_trusted_origins</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'https://neu.jdav-town.de'</span><span class="p">]</span>
-</span><span id="line-4"><span class="n">trust_forwarded_proto_hosts</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'neu.jdav-town.de'</span><span class="p">]</span>
+<p>An unset or blank variable registers the main domain’s redirect URI:
+<code class="docutils literal notranslate"><span class="pre">&lt;frontend_base_url&gt;/callback</span></code>, which by default is
+<code class="docutils literal notranslate"><span class="pre">&lt;protocol&gt;://&lt;base_url&gt;/callback</span></code> (<code class="docutils literal notranslate"><span class="pre">ensure_frontend_oauth_app</span>
+<span class="pre">--deployment-default</span></code>). That is added to the URIs already registered, so
+nothing registered by hand is lost; to drop a URI, list the ones to keep in
+<code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>. To register one by hand:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \</span>
+</span><span id="line-2"><span class="go">    --redirect-uri https://jdav-town.de/callback</span>
 </span></code></pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">csrf_trusted_origins</span></code> is needed because the sign-in form is served under a
-domain Django would not otherwise recognise.
-<code class="docutils literal notranslate"><span class="pre">trust_forwarded_proto_hosts</span></code> makes Django believe the
-<code class="docutils literal notranslate"><span class="pre">X-Forwarded-Proto</span></code> header from the reverse proxy; without it Django sees
-plain HTTP behind the TLS termination and rejects the <code class="docutils literal notranslate"><span class="pre">https://</span></code> origin of
-that same form.</p>
-<p>List the new domain only. The setting is per host on purpose: Django’s
-<code class="docutils literal notranslate"><span class="pre">SECURE_PROXY_SSL_HEADER</span></code> would apply to every domain this one process
-serves, and turning it on for the domain that has always run without it also
-turns on stricter CSRF <code class="docutils literal notranslate"><span class="pre">Referer</span></code> checking there — which can start refusing
-POSTs that used to be accepted. Only list hosts that cannot reach the
-container except through the TLS proxy.</p>
+<p>The command is idempotent — run it again to add another domain, or pass
+<code class="docutils literal notranslate"><span class="pre">--replace</span></code> to register exactly the URIs given and drop the others. It
+registers the client <code class="docutils literal notranslate"><span class="pre">[oauth]</span> <span class="pre">frontend_client_id</span></code> names in <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>
+(<code class="docutils literal notranslate"><span class="pre">kompass-frontend-dev</span></code> unless set); if the frontend image was built with a
+different <code class="docutils literal notranslate"><span class="pre">VITE_OAUTH_CLIENT_ID</span></code>, set that setting to the same value.</p>
+<p>Security keys and passkeys (WebAuthn) are bound to the relying party ID, by
+default the host part of <code class="docutils literal notranslate"><span class="pre">[django]</span> <span class="pre">host</span></code>, and accepted on the origins in
+<code class="docutils literal notranslate"><span class="pre">[two_factor]</span> <span class="pre">webauthn_origins</span></code>, by default <code class="docutils literal notranslate"><span class="pre">&lt;protocol&gt;://&lt;host&gt;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> and <code class="docutils literal notranslate"><span class="pre">csrf_trusted_origins</span></code> (see
+<a class="reference internal" href="authentication.html#development-manual-authentication"><span class="std std-ref">Authentication</span></a>). The sign-in form on the main domain
+is served on the same origin as before, so keys registered there keep working,
+as do keys registered on a subdomain such as the former pilot domain, as long
+as <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> does not change. <strong>Never change ``webauthn_rp_id`` of a
+running installation</strong>: that invalidates every registered key. An installation
+that sets <code class="docutils literal notranslate"><span class="pre">webauthn_origins</span></code> itself has to list every origin the sign-in
+form is served on: the main domain and the administration’s hostname, and any
+other domain proxying <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code>. For example, an installation that serves
+Kompass on both <code class="docutils literal notranslate"><span class="pre">jdav-ludwigsburg.de</span></code> and <code class="docutils literal notranslate"><span class="pre">wiki.jdav-ludwigsburg.de</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[two_factor]</span>
+</span><span id="line-2"><span class="n">webauthn_rp_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jdav-ludwigsburg.de'</span>
+</span><span id="line-3"><span class="n">webauthn_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-ludwigsburg.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://wiki.jdav-ludwigsburg.de'</span><span class="p">,</span>
+</span><span id="line-4"><span class="w">                    </span><span class="s1">'https://admin.jdav-ludwigsburg.de'</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about an origin outside the relying party ID
+(<code class="docutils literal notranslate"><span class="pre">logindata.W001</span></code>).</p>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>CI starts <code class="docutils literal notranslate"><span class="pre">deploy/complete/docker-compose.yaml</span></code> with the images of each
+build, once on an empty database and once on one the previously published
+image created, and checks the routing described here
+(<code class="docutils literal notranslate"><span class="pre">.github/scripts/compose-smoke-test.sh</span></code>). Run it locally the same way
+after building the three images.</p>
+</div>
+<section id="making-the-spa-the-default">
+<span id="development-manual-deployment-spa-default"></span><h3>Making the SPA the default<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#making-the-spa-the-default" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#making-the-spa-the-default'">¶</a></h3>
+<p>Up to 2.1 the compose files published the old Django site on port <code class="docutils literal notranslate"><span class="pre">3000</span></code> and
+the frontend on <code class="docutils literal notranslate"><span class="pre">3001</span></code>, for a pilot on a second domain (e.g.
+<code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code>). Since then the two ports are swapped: the frontend is
+the main domain’s, the old administration moves to a hostname of its own. An
+installation that pulls the new compose file and changes nothing else serves
+the frontend on its main domain after the next <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">up</span> <span class="pre">-d</span></code>, so
+make the following changes together.</p>
+<p>Before you start, note the relying party ID and the origins security keys and
+passkeys are checked against:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose exec master python jdav_web/manage.py shell -c \</span>
+</span><span id="line-2"><span class="go">    "from django.conf import settings; print(settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGINS)"</span>
+</span></code></pre></div>
+</div>
+<p>The relying party ID has to be the same afterwards: keys are bound to it, and
+changing it invalidates every registered key.</p>
+<section id="recommended-swap-the-two-hostnames">
+<h4>Recommended: swap the two hostnames<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#recommended-swap-the-two-hostnames">¶</a></h4>
+<p>An installation that ran the frontend’s pilot on a hostname of its own reuses
+that hostname for the old administration: the main domain
+(<code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>) gets the frontend, the former pilot hostname
+(<code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code>) the old administration. No new hostname, DNS entry or
+certificate is needed.</p>
+<ol class="arabic">
+<li><p><strong>The TLS proxy</strong> stays as it is. The main domain’s virtual host points at
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1:3000</span></code> and the pilot’s at <code class="docutils literal notranslate"><span class="pre">127.0.0.1:3001</span></code>; the new compose
+file swaps what is published on these ports. If you keep your own
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>, swap the published ports of <code class="docutils literal notranslate"><span class="pre">nginx</span></code> (now
+<code class="docutils literal notranslate"><span class="pre">3001</span></code>) and <code class="docutils literal notranslate"><span class="pre">spa</span></code> (now <code class="docutils literal notranslate"><span class="pre">3000</span></code>) yourself.</p></li>
+<li><p><strong>Update</strong> <code class="docutils literal notranslate"><span class="pre">config/settings.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jdav-town.de'</span>
+</span><span id="line-3"><span class="n">allowed_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'neu.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-4"><span class="n">csrf_trusted_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://neu.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-5"><span class="n">trust_forwarded_proto_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-6"><span class="c1"># frontend_base_url = 'https://jdav-town.de'</span>
+</span></code></pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">host</span></code> stays the main domain. Do not change it to the administration’s
+hostname: the relying party ID of security keys and passkeys defaults to
+its host part.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">allowed_hosts</span></code> and <code class="docutils literal notranslate"><span class="pre">csrf_trusted_origins</span></code> already list both hostnames
+for the pilot and do not change: both serve the sign-in form.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">trust_forwarded_proto_hosts</span></code> lists the main domain, which the frontend
+now serves. Take the former pilot hostname out: the old site has always
+run without it (see above).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>: if the pilot set it to the pilot’s hostname
+(<code class="docutils literal notranslate"><span class="pre">'https://neu.jdav-town.de'</span></code>) or to <code class="docutils literal notranslate"><span class="pre">''</span></code>, remove it or set it to the
+main domain. Otherwise the mails link to the old administration’s
+hostname, or to the old pages.</p></li>
+</ul>
 </li>
-<li><p><strong>Point the second domain at port 3001</strong>, the same way the main domain is
-pointed at <code class="docutils literal notranslate"><span class="pre">3000</span></code> — including a certificate for it.</p></li>
+<li><p><strong>The frontend’s redirect URI</strong> is now the main domain’s. Set it in
+<code class="docutils literal notranslate"><span class="pre">.env</span></code> instead of the pilot’s:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback</span>
+</span></code></pre></div>
+</div>
+<p>This registers exactly this URI on the next start (<code class="docutils literal notranslate"><span class="pre">--replace</span></code>) and drops
+<code class="docutils literal notranslate"><span class="pre">https://neu.jdav-town.de/callback</span></code>, which no longer serves the frontend.
+Without the variable, the main domain’s URI is added and the pilot’s stays
+registered. If you put the variable into the <code class="docutils literal notranslate"><span class="pre">environment</span></code> list of
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> before, take it out there: the new compose file
+passes it on from <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p>
+</li>
+<li><p><strong>Security keys and passkeys</strong>: leave <code class="docutils literal notranslate"><span class="pre">[two_factor]</span> <span class="pre">webauthn_rp_id</span></code> as it
+is. Keys registered on the main domain or on the pilot stay valid as long
+as the relying party ID stays the parent domain of both (<code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>,
+by default the host part of <code class="docutils literal notranslate"><span class="pre">host</span></code>), and they keep working on both
+hostnames. Check:</p>
+<ul class="simple">
+<li><p>the relying party ID printed afterwards (see above) is the one printed
+before, and is <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>, not <code class="docutils literal notranslate"><span class="pre">neu.jdav-town.de</span></code>. An installation
+that set <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the pilot’s hostname has keys that only
+work there, i.e. now on the old administration; its users register their
+keys again on the main domain.</p></li>
+<li><p>if you set <code class="docutils literal notranslate"><span class="pre">webauthn_origins</span></code>, it lists both <code class="docutils literal notranslate"><span class="pre">https://jdav-town.de</span></code> and
+<code class="docutils literal notranslate"><span class="pre">https://neu.jdav-town.de</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> reports no <code class="docutils literal notranslate"><span class="pre">logindata.W001</span></code> (an origin outside the
+relying party ID).</p></li>
+</ul>
+</li>
+<li><p><strong>Single sign-on (OIDC)</strong>: the identity provider has to allow the callback
+on both hostnames, <code class="docutils literal notranslate"><span class="pre">https://jdav-town.de/de/oidc/callback/</span></code> for the
+frontend and <code class="docutils literal notranslate"><span class="pre">https://neu.jdav-town.de/de/oidc/callback/</span></code> for the old
+administration. Both were in use before (the pilot proxied <code class="docutils literal notranslate"><span class="pre">/oidc/</span></code> too),
+but check that the pilot’s is registered.</p></li>
+<li><p><strong>Start</strong> the new release and check the result:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">docker compose pull</span>
+</span><span id="line-2"><span class="go">docker compose up -d</span>
+</span><span id="line-3"><span class="go">docker compose exec master python jdav_web/manage.py check</span>
+</span><span id="line-4"><span class="go">curl -sI https://jdav-town.de/de/kompass/   # 200, the frontend forwards it</span>
+</span><span id="line-5"><span class="go">curl -sI https://neu.jdav-town.de/de/kompass/   # 302 to the sign-in form</span>
+</span></code></pre></div>
+</div>
+<p>Sign in on the main domain with a passkey or security key if one is
+registered, and open an old bookmark of the administration.</p>
+</li>
 </ol>
-<p>Two things stay deliberately unchanged while the pilot runs. Notification mails
-still link into the old interface, since that is where everyone is still
-working; <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> switches those links over when the time comes.
-That covers every link Kompass mails: the self-service links for members
-(registration, waiting list, mail confirmation, …) as well as the links for
-youth leaders to a new registration and to an excursion, which then open the
-registration’s or the excursion’s page in the new frontend instead of the old
-administration. Links sent earlier keep working once the new frontend serves
-the main domain: it forwards the addresses of the old administration
-(<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code> and the like, <code class="docutils literal notranslate"><span class="pre">/admin</span></code> and
-<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) to the matching page.
-The exception is the material management, which only exists in the new
-frontend: its mails link there once <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> is set, and to the
-start page of the main domain until then (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code> warns about this
-as <code class="docutils literal notranslate"><span class="pre">equipment.W001</span></code>).
-And the old interface remains the one users are sent to, so nothing depends on
-the pilot being up.</p>
+<p>To go back, point the main domain at <code class="docutils literal notranslate"><span class="pre">3001</span></code> and the pilot’s hostname at
+<code class="docutils literal notranslate"><span class="pre">3000</span></code> (or swap the ports in <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> back), and restore the
+previous <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> and <code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code>.</p>
+</section>
+<section id="alternatively-a-new-hostname-for-the-administration">
+<h4>Alternatively: a new hostname for the administration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#alternatively-a-new-hostname-for-the-administration">¶</a></h4>
+<p>An installation without a pilot, or one that wants to keep the pilot’s
+hostname for the frontend for a while, gives the administration a new hostname:</p>
+<ol class="arabic">
+<li><p><strong>Pick the administration’s hostname</strong> (e.g. <code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code>), point
+its DNS at the server and add it to the TLS proxy, pointing at
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1:3001</span></code> (see above). The main domain stays at <code class="docutils literal notranslate"><span class="pre">127.0.0.1:3000</span></code>.
+The former pilot domain, which pointed at <code class="docutils literal notranslate"><span class="pre">3001</span></code>, now has to point at
+<code class="docutils literal notranslate"><span class="pre">3000</span></code> too, or better redirect to the main domain, e.g. with Apache’s
+<code class="docutils literal notranslate"><span class="pre">Redirect</span> <span class="pre">permanent</span> <span class="pre">/</span> <span class="pre">https://jdav-town.de/</span></code> in its virtual host.</p></li>
+<li><p><strong>Update</strong> <code class="docutils literal notranslate"><span class="pre">config/settings.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[django]</span>
+</span><span id="line-2"><span class="n">allowed_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'admin.jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'neu.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-3"><span class="n">csrf_trusted_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://admin.jdav-town.de'</span><span class="p">,</span>
+</span><span id="line-4"><span class="w">                        </span><span class="s1">'https://neu.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-5"><span class="n">trust_forwarded_proto_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'neu.jdav-town.de'</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<p>Keep the former pilot domain in all three only while it is still served
+(not redirected), and leave <code class="docutils literal notranslate"><span class="pre">host</span></code> at the main domain. A
+<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> of <code class="docutils literal notranslate"><span class="pre">''</span></code> or one set to the pilot’s hostname
+(<code class="docutils literal notranslate"><span class="pre">'https://neu.jdav-town.de'</span></code>) has to go too: remove it or set it to the
+main domain, so that the mails link to the frontend there; old links keep
+working, as the frontend forwards them. Leave <code class="docutils literal notranslate"><span class="pre">[two_factor]</span>
+<span class="pre">webauthn_rp_id</span></code> as it is (see step 4 above). If you set
+<code class="docutils literal notranslate"><span class="pre">webauthn_origins</span></code>, add <code class="docutils literal notranslate"><span class="pre">https://admin.jdav-town.de</span></code> and keep the main
+domain.</p>
+</li>
+<li><p><strong>Register the main domain’s redirect URI</strong> in <code class="docutils literal notranslate"><span class="pre">.env</span></code>, together with any
+other domain still serving the frontend:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback https://neu.jdav-town.de/callback" &gt;&gt; .env</span>
+</span></code></pre></div>
+</div>
+<p>If you put the variable into the <code class="docutils literal notranslate"><span class="pre">environment</span></code> list of
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> before, take it out there: the new compose file
+passes it on from <code class="docutils literal notranslate"><span class="pre">.env</span></code>. With OIDC, register
+<code class="docutils literal notranslate"><span class="pre">https://admin.jdav-town.de/de/oidc/callback/</span></code> with the identity provider.</p>
+</li>
+<li><p><strong>Replace</strong> <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> with the one of the new release. If you
+keep your own, swap the published ports of <code class="docutils literal notranslate"><span class="pre">nginx</span></code> (now <code class="docutils literal notranslate"><span class="pre">3001</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">spa</span></code> (now <code class="docutils literal notranslate"><span class="pre">3000</span></code>) yourself.</p></li>
+<li><p><strong>Start</strong> the new release and check it as in step 6 above, with
+<code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code> as the administration’s hostname.</p></li>
+</ol>
+<p>To go back, point the main domain at <code class="docutils literal notranslate"><span class="pre">3001</span></code> and the administration’s hostname
+at <code class="docutils literal notranslate"><span class="pre">3000</span></code> (or swap the ports in <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code> back), and set
+<code class="docutils literal notranslate"><span class="pre">frontend_base_url</span> <span class="pre">=</span> <span class="pre">''</span></code>.</p>
+</section>
+<section id="kubernetes">
+<h4>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kubernetes">¶</a></h4>
+<p>A Kubernetes deployment (with its manifests kept outside this repository) makes
+the same change in its <code class="docutils literal notranslate"><span class="pre">Ingress</span></code>. Swapping the hostnames, the two rules swap
+their backends, and the hosts and certificates stay:</p>
+<ul class="simple">
+<li><p>The main domain’s rule (path <code class="docutils literal notranslate"><span class="pre">/</span></code>, <code class="docutils literal notranslate"><span class="pre">pathType:</span> <span class="pre">Prefix</span></code>) goes to the
+<code class="docutils literal notranslate"><span class="pre">Service</span></code> of the frontend’s pods (the <code class="docutils literal notranslate"><span class="pre">kompass-spa</span></code> image, port 80, with
+the <code class="docutils literal notranslate"><span class="pre">spa_master</span></code> uwsgi sharing its socket), instead of to the old nginx.</p></li>
+<li><p>The former pilot hostname’s rule goes to the <code class="docutils literal notranslate"><span class="pre">Service</span></code> of the old nginx
+instead of to the frontend’s.</p></li>
+</ul>
+<p>With a new hostname for the administration instead, add a rule for it to the
+<code class="docutils literal notranslate"><span class="pre">Service</span></code> of the old nginx, with a certificate for it (e.g. another host in
+the <code class="docutils literal notranslate"><span class="pre">tls</span></code> section), and remove the pilot’s rule, keep it pointing at the
+frontend, or replace it by a redirect (with ingress-nginx, the annotation
+<code class="docutils literal notranslate"><span class="pre">nginx.ingress.kubernetes.io/permanent-redirect:</span> <span class="pre">https://jdav-town.de</span></code>).</p>
+<p>The settings, <code class="docutils literal notranslate"><span class="pre">FRONTEND_OAUTH_REDIRECT_URIS</span></code> (in the environment of the
+<code class="docutils literal notranslate"><span class="pre">master</span></code> pods), security keys and OIDC change as described above. The
+frontend’s nginx takes the client’s address from <code class="docutils literal notranslate"><span class="pre">X-Forwarded-For</span></code> only from
+private addresses, as the old nginx does, which covers an ingress controller
+inside the cluster. A <code class="docutils literal notranslate"><span class="pre">NetworkPolicy</span></code> admitting only the ingress controller
+to the old nginx has to admit it to the frontend’s pods too.</p>
+</section>
+</section>
 </section>
 <section id="local-configuration">
 <h2>Local configuration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#local-configuration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#local-configuration'">¶</a></h2>
@@ -916,8 +1127,8 @@ be able to read the static files, the uwsgi socket and the uploaded files under 
 Kompass creates all of them readable for others (files <code class="docutils literal notranslate"><span class="pre">0644</span></code>, directories <code class="docutils literal notranslate"><span class="pre">0755</span></code>, the
 socket <code class="docutils literal notranslate"><span class="pre">0666</span></code>), but a <code class="docutils literal notranslate"><span class="pre">media</span></code> directory created by hand on the host may not be. If uploaded
 files answer <code class="docutils literal notranslate"><span class="pre">403</span></code>, run <code class="docutils literal notranslate"><span class="pre">chmod</span> <span class="pre">-R</span> <span class="pre">o+rX</span> <span class="pre">media</span></code>.</p>
-<section id="kubernetes">
-<h3>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kubernetes" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#kubernetes'">¶</a></h3>
+<section id="id2">
+<h3>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id2" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id2'">¶</a></h3>
 <p>The same separation applies to a deployment on Kubernetes, where it is expressed as
 <code class="docutils literal notranslate"><span class="pre">NetworkPolicy</span></code> objects (the cluster’s network plugin has to enforce them):</p>
 <ul class="simple">
@@ -959,7 +1170,15 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#initial-installation'" class="reference internal" href="#initial-installation">Initial installation</a></li>
-<li><a :data-current="activeSection === '#trying-the-new-frontend-on-a-second-domain'" class="reference internal" href="#trying-the-new-frontend-on-a-second-domain">Trying the new frontend on a second domain</a></li>
+<li><a :data-current="activeSection === '#the-frontend-and-the-old-administration'" class="reference internal" href="#the-frontend-and-the-old-administration">The frontend and the old administration</a><ul>
+<li><a :data-current="activeSection === '#making-the-spa-the-default'" class="reference internal" href="#making-the-spa-the-default">Making the SPA the default</a><ul>
+<li><a :data-current="activeSection === '#recommended-swap-the-two-hostnames'" class="reference internal" href="#recommended-swap-the-two-hostnames">Recommended: swap the two hostnames</a></li>
+<li><a :data-current="activeSection === '#alternatively-a-new-hostname-for-the-administration'" class="reference internal" href="#alternatively-a-new-hostname-for-the-administration">Alternatively: a new hostname for the administration</a></li>
+<li><a :data-current="activeSection === '#kubernetes'" class="reference internal" href="#kubernetes">Kubernetes</a></li>
+</ul>
+</li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
@@ -973,7 +1192,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 <li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
 <li><a :data-current="activeSection === '#networks-and-internal-services'" class="reference internal" href="#networks-and-internal-services">Networks and internal services</a><ul>
-<li><a :data-current="activeSection === '#kubernetes'" class="reference internal" href="#kubernetes">Kubernetes</a></li>
+<li><a :data-current="activeSection === '#id2'" class="reference internal" href="#id2">Kubernetes</a></li>
 </ul>
 </li>
 </ul>
