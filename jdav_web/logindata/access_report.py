@@ -65,9 +65,13 @@ MAPPING = {
     **_each("members", _CRUD, ["group"], "groups.manage"),
     "members.list_global_membertraining": ("trainings.list",),
     "members.view_global_membertraining": ("trainings.view",),
-    **_each("members", _CRUD, ["global_membertraining"], "trainings.edit"),
+    **_each("members", ["add", "change"], ["global_membertraining"], "trainings.edit"),
+    "members.delete_global_membertraining": ("trainings.delete",),
     "members.manage_success_trainings": ("trainings.record_success",),
-    **_each("members", _CRUDV, ["trainingcategory", "activitycategory"], "catalogue.manage"),
+    "members.view_trainingcategory": ("training_categories.view",),
+    **_each("members", _CRUD, ["trainingcategory"], "training_categories.manage"),
+    "members.view_activitycategory": ("activity_categories.view",),
+    **_each("members", _CRUD, ["activitycategory"], "activity_categories.manage"),
     "members.view_klettertreff": ("klettertreff.view",),
     **_each("members", _CRUD, ["klettertreff"], "klettertreff.manage"),
     "members.view_membernotelist": ("notelists.view",),
@@ -139,16 +143,24 @@ MAPPING = {
     **_each("logindata", _CRUD, ["logindatum"], "accounts.manage"),
     **_each("logindata", _CRUDV, ["registrationpassword"], "accounts.registration_passwords"),
     "logindata.create_personalaccesstoken": ("accounts.tokens",),
+    "audit.view_auditentry": ("audit.view",),
     **_each("logindata", ["view"], ["authgroup"], "roles.view"),
     **_each("logindata", _CRUD, ["authgroup"], "roles.manage"),
 }
 
-# Mapped, but without an effect today, so a holder lacking them still gets the
-# whole capability: the invitation codenames (no API check) and the catalogue
-# view codenames (every account may view the catalogue, the pickers need it).
+# Mapped, but only read by the admin's rules or menu, so a holder lacking them
+# still gets the whole capability (section 3.1, step 6).
 NO_EFFECT = frozenset(
-    list(_each("members", _CRUDV + ("list",), ["global_invitationtogroup"], ""))
-    + list(_each("members", ["view"], ["trainingcategory", "activitycategory"], ""))
+    [
+        *_each("members", _CRUDV + ("list",), ["global_invitationtogroup"], ""),
+        "members.add_global_memberwaitinglist",
+        *_each(
+            "finance",
+            ["view_global", "change_global", "delete_global"],
+            ["billonstatementproxy", "billonexcursionproxy"],
+            "",
+        ),
+    ]
 )
 
 # Section 2.4: dropped on purpose. A granted one is listed, not migrated.
@@ -183,8 +195,8 @@ DROPPED = frozenset(
         *_each("members", _CRUDV, ["memberunconfirmedproxy"], ""),
     ]
 )
-# ``*_global_*`` of proxies and admin inlines
-DROPPED_GLOBAL_MODELS = frozenset(
+# Every codename of the proxies and admin inlines, global or plain (the menu)
+DROPPED_MODELS = frozenset(
     [
         "finance.bill",
         "finance.billonstatementproxy",
@@ -200,11 +212,13 @@ DROPPED_GLOBAL_MODELS = frozenset(
 )
 _ACTIONS = ("add", "change", "delete", "view", "list")
 
+
 # The decisions that wait for this report, by capability.
 DECISIONS = {
     "members.manage_logins": "D6",
     "website.manage": "D7",
-    "catalogue.manage": "D7",
+    "training_categories.manage": "D7",
+    "activity_categories.manage": "D7",
     "mail.delivery.manage": "D7",
     "transactions.edit": "D7",
 }
@@ -230,11 +244,9 @@ def classify(codename):
     app, _, name = codename.partition(".")
     if app in DROPPED_APPS or codename in DROPPED:
         return "dropped", ()
-    for action in _ACTIONS:
-        prefix = "{}_global_".format(action)
-        if name.startswith(prefix):
-            if "{}.{}".format(app, name[len(prefix) :]) in DROPPED_GLOBAL_MODELS:
-                return "dropped", ()
+    action, _, model = name.partition("_")
+    if action in _ACTIONS and app + "." + model.removeprefix("global_") in DROPPED_MODELS:
+        return "dropped", ()
     return "unknown", ()
 
 

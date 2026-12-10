@@ -54,12 +54,17 @@ class ClassifyTestCase(TestCase):
             "members.view_memberunconfirmedproxy",
             "finance.list_global_statementsubmitted",
             "members.add_global_emergencycontact",
+            "finance.view_statementsubmitted",
         ):
             with self.subTest(codename):
                 self.assertEqual(classify(codename), ("dropped", ()))
 
     def test_unknown(self):
-        for codename in ("finance.view_approval", "members.view_global_klettertreff"):
+        for codename in (
+            "finance.view_approval",
+            "members.view_global_klettertreff",
+            "members.may_view_everything",
+        ):
             with self.subTest(codename):
                 self.assertEqual(classify(codename), ("unknown", ()))
 
@@ -69,16 +74,30 @@ class ClassifyTestCase(TestCase):
             found["members.manage_logins"],
             ["members.may_invite_as_user", "members.may_set_auth_user"],
         )
-        self.assertNotIn("members.view_trainingcategory", found["catalogue.manage"])
         self.assertEqual(
             found["waitinglist.manage"],
             [
-                "members.add_global_memberwaitinglist",
                 "members.change_global_memberwaitinglist",
                 "members.delete_global_memberwaitinglist",
             ],
         )
+        self.assertEqual(
+            found["trainings.edit"],
+            ["members.add_global_membertraining", "members.change_global_membertraining"],
+        )
+        self.assertNotIn("statements.edit", found)
         self.assertNotIn("members.list", found)
+
+    def test_default_groups_import_cleanly(self):
+        """The default groups of the data migrations hold no partial set and nothing
+        unknown (section 3.1, step 6), so a fresh database reports nothing to resolve."""
+        report = build_report()
+        self.assertEqual(
+            sorted(group["name"] for group in report["permission_groups"]),
+            ["Finance", "Material", "Registrations", "Standard", "Trainings", "Waitinglist"],
+        )
+        self.assertEqual([row for row in report["co_granted"] if row["partial"]], [])
+        self.assertEqual(report["codenames"]["unknown"], [])
 
 
 class AccessReportTestCase(TestCase):
@@ -364,7 +383,7 @@ class AccessReportTestCase(TestCase):
         self.assertIn("to open", out)
         self.assertIn("members.manage_logins [D6]: PARTIAL in 1 holder(s)", out)
         self.assertIn("transactions.edit [D7]: only granted together", out)
-        self.assertIn("catalogue.manage [D7]: not granted", out)
+        self.assertIn("activity_categories.manage [D7]: not granted", out)
         self.assertNotIn("ledgers.manage", out)
         self.assertIn("finance.view_approval [unknown]", out)
         self.assertIn("finance.add_transaction [mapped -> transactions.edit]", out)

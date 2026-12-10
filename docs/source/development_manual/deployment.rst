@@ -1187,7 +1187,7 @@ so the merges the new model needs can be decided on the section's real data:
 * group leaders, excursion leaders and the finance role assignments with their dates;
 * codenames that the new model merges into one capability, and every holder that has only
   part of them (the import would refuse these), in particular for
-  ``may_invite_as_user``/``may_set_auth_user`` and the website, catalogue, mail delivery and
+  ``may_invite_as_user``/``may_set_auth_user`` and the website, category, mail delivery and
   transaction rights;
 * granted codenames the new model doesn't know, and those it drops on purpose;
 * superusers, and accounts with Kompass access with and without any permission that matters.
