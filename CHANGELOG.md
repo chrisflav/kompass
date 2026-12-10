@@ -7,6 +7,15 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### New features
+
+- **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
+  a submitted statement, its leaders get a mail with a link to create or submit it, repeated every
+  14 days, at most three times. Configure with `[finance] statement_reminder_days` (`0` = off) and
+  `statement_reminder_count`; the text is `statement_reminder` in `texts.toml`. Only excursions
+  that ended within that window are reminded about, so the first run after the upgrade does not
+  mail about old excursions (#65).
+
 ## 2.2.0 (2026-12-10)
 
 In 2.2 the Kompass frontend (SPA) becomes the default interface: it serves the main domain, and

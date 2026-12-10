@@ -1573,3 +1573,27 @@ EUR{self.amount}
     class Meta:
         verbose_name = _("Transaction")
         verbose_name_plural = _("Transactions")
+
+
+class StatementReminder(models.Model):
+    """The reminders that went out for an excursion whose statement is missing.
+
+    Kept beside the excursion rather than on it, so the excursion's forms and
+    the API stay as they are. See :mod:`finance.reminders`.
+    """
+
+    excursion = models.OneToOneField(
+        Freizeit,
+        verbose_name=_("Excursion"),
+        on_delete=models.CASCADE,
+        related_name="statement_reminder",
+    )
+    count = models.PositiveSmallIntegerField(verbose_name=_("Reminders sent"), default=0)
+    last_sent = models.DateField(verbose_name=_("Last reminder"), null=True, default=None)
+
+    def __str__(self):
+        return f"{self.excursion}: {self.count}"
+
+    class Meta:
+        verbose_name = _("Statement reminder")
+        verbose_name_plural = _("Statement reminders")

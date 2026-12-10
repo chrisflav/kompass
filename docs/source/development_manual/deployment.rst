@@ -877,6 +877,29 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
    [oauth]
    refresh_token_expire_days = 14
 
+Statement reminders
+===================
+
+The leaders of an excursion are mailed a reminder when its statement is missing:
+``statement_reminder_days`` days after the excursion's end there is still no statement, or only
+one in preparation. The reminder repeats every as many days until the statement is submitted,
+at most ``statement_reminder_count`` times. It links to the frontend's page that creates the
+statement for the excursion, or to the draft. Rejected excursions and excursions without leaders
+are left out, and only excursions that ended within ``statement_reminder_days`` ×
+``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
+every old excursion. ``statement_reminder_days = 0`` turns them off.
+
+.. code-block:: toml
+
+   [finance]
+   statement_reminder_days = 14
+   statement_reminder_count = 3
+
+The ``celery_beat`` container runs them every morning at 07:00; the periodic task ``finance:
+remind leaders of missing statements`` is created by a migration. The mail text is
+``statement_reminder`` in ``texts.toml``, with the placeholders ``{name}``, ``{excursion}``,
+``{time_period}``, ``{end}``, ``{status}``, ``{link}`` and ``{finance_mail}``.
+
 Youth leader group
 ==================
 
