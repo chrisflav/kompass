@@ -850,15 +850,17 @@ With ``admins`` empty, nobody is mailed.
    # The same error is mailed at most once in this many seconds.
    error_email_interval = 3600
 
-A report of a failed task names the task, its id, its arguments (shortened) and the traceback. One
+A report of a failed task names the task, its id, its arguments (shortened; lists and dicts inside
+them show as ``[...]`` and ``{...}``) and the traceback. One
 of the LMTP router names the recipient address it was delivering to; the message itself is not
 included.
 
 Reports of tasks and the LMTP router are sent directly through the mail relay (``[mail] host``),
 not through Celery, so that a failing mail task does not report itself through another one. A
 relay that is down therefore gets no report through either; the errors are still in the logs of
-the containers. Each kind of error is mailed once per ``error_email_interval`` (task and type of
-exception, or the place in the code), however often it occurs; the logs have every occurrence.
+the containers. A relay that does not answer is given up after 10 seconds. Each kind of error is mailed once per ``error_email_interval`` (task and type of
+exception, or the place in the code), however often it occurs; the logs have every occurrence. While memcached is unreachable, each
+process mails each kind of error once per interval.
 
 .. _development_manual/deployment/oauth-tokens:
 

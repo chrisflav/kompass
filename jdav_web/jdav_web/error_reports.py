@@ -37,8 +37,10 @@ TASK_LOGGER = "jdav_web.tasks"
 
 task_logger = logging.getLogger(TASK_LOGGER)
 
+# Containers within the arguments (such as ``backend_kwargs``, which may hold
+# credentials) show as ``{...}``: the report names them but does not copy them.
 _shorten = reprlib.Repr()
-_shorten.maxlevel = 2
+_shorten.maxlevel = 1
 _shorten.maxstring = 40
 _shorten.maxother = 40
 _shorten.maxlist = _shorten.maxtuple = _shorten.maxdict = _shorten.maxset = 4
@@ -47,6 +49,9 @@ _shorten.maxlist = _shorten.maxtuple = _shorten.maxdict = _shorten.maxset = 4
 # deduplication when the shared cache is unreachable.
 _reported = {}
 _reported_lock = threading.Lock()
+# A report mail that cannot be delivered must not hold up the process for long:
+# the LMTP router logs on its event loop.
+SMTP_TIMEOUT = 10
 # Set while this thread sends a report, so that an error logged on the way
 # does not start another one.
 _sending = threading.local()
@@ -83,7 +88,9 @@ def first_in_interval(sig, interval):
 
     The cache makes this hold across processes (each Celery worker process
     reports on its own). Should the cache be down, the process's own record
-    still limits the mails to one per process.
+    still limits the mails to one per process: the cache backend does not raise
+    then (``ignore_exc``), ``add`` returns False as for a key that exists, and
+    ``get`` tells the two apart.
     """
     now = time.monotonic()
     with _reported_lock:
@@ -95,9 +102,17 @@ def first_in_interval(sig, interval):
         _reported[sig] = now
     key = "error-report:" + hashlib.sha256(sig.encode()).hexdigest()
     try:
-        return bool(cache.add(key, 1, interval))
+        return bool(cache.add(key, 1, interval)) or cache.get(key) is None
     except Exception:
         return True
+
+
+def duration(seconds):
+    """``seconds`` in words, for the report."""
+    if seconds < 60:
+        return "{} second{}".format(seconds, "" if seconds == 1 else "s")
+    minutes = seconds // 60
+    return "{} minute{}".format(minutes, "" if minutes == 1 else "s")
 
 
 class AdminErrorEmailHandler(logging.Handler):
@@ -121,14 +136,18 @@ class AdminErrorEmailHandler(logging.Handler):
                 subject = subject[:149] + "…"
             body = self.format(record)
             body += (
-                "\n\nThe same error is reported again at the earliest in {} minutes;"
-                " the log has every occurrence.".format(self.interval // 60)
+                "\n\nThe same error is reported again at the earliest in {};"
+                " the log has every occurrence.".format(duration(self.interval))
             )
             mail.mail_admins(
                 "{}: {}".format(record.levelname, subject),
                 body,
                 fail_silently=True,
-                connection=mail.get_connection(self.email_backend, fail_silently=True),
+                connection=mail.get_connection(
+                    self.email_backend,
+                    fail_silently=True,
+                    timeout=SMTP_TIMEOUT,
+                ),
             )
         except Exception:
             self.handleError(record)

@@ -74,6 +74,18 @@ class TaskFailureTestCase(ReportTestCase):
         self.assertIn("ValueError", report.body)
         # Arguments are shortened, not copied.
         self.assertNotIn("x" * 50, report.body)
+        self.assertIn("at the earliest in 60 minutes", report.body)
+
+    def test_nested_arguments_are_not_copied(self):
+        failing_task.apply(args=(1,), kwargs={"note": {"password": "hunter2"}})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("{'note': {...}}", mail.outbox[0].body)
+        self.assertNotIn("hunter2", mail.outbox[0].body)
+
+    def test_interval_under_a_minute_is_given_in_seconds(self):
+        self.handler.interval = 30
+        failing_task.apply(args=(1,))
+        self.assertIn("at the earliest in 30 seconds", mail.outbox[0].body)
 
     def test_repeated_failure_is_reported_once_per_interval(self):
         failing_task.apply(args=(1,))
@@ -109,6 +121,8 @@ class NoLoopTestCase(ReportTestCase):
             for _ in range(3):
                 failing_task.apply(args=(1,))
         smtp.assert_called_once()
+        # A relay that hangs must not block the LMTP event loop for long.
+        self.assertEqual(smtp.call_args.kwargs["timeout"], error_reports.SMTP_TIMEOUT)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_error_logged_while_reporting_is_not_reported(self):
@@ -141,6 +155,18 @@ class DeduplicationTestCase(SimpleTestCase):
         self.assertFalse(error_reports.first_in_interval("sig", 3600))
 
     def test_without_cache_each_process_still_reports_once(self):
+        # What PyMemcacheCache does with ignore_exc when memcached cannot be
+        # reached: no exception, add() is False and get() is None.
+        with (
+            mock.patch.object(self.cache, "add", return_value=False),
+            mock.patch.object(self.cache, "get", return_value=None),
+        ):
+            self.assertTrue(error_reports.first_in_interval("sig", 3600))
+            self.assertFalse(error_reports.first_in_interval("sig", 3600))
+            error_reports._reported.clear()  # another process
+            self.assertTrue(error_reports.first_in_interval("sig", 3600))
+
+    def test_cache_that_raises_does_not_stop_the_report(self):
         with mock.patch.object(self.cache, "add", side_effect=ConnectionRefusedError):
             self.assertTrue(error_reports.first_in_interval("sig", 3600))
             self.assertFalse(error_reports.first_in_interval("sig", 3600))
@@ -175,6 +201,12 @@ class DeduplicationTestCase(SimpleTestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertLess(len(mail.outbox[0].subject), 200)
         self.assertTrue(mail.outbox[0].subject.endswith("…"))
+
+    def test_duration(self):
+        self.assertEqual(error_reports.duration(1), "1 second")
+        self.assertEqual(error_reports.duration(59), "59 seconds")
+        self.assertEqual(error_reports.duration(60), "1 minute")
+        self.assertEqual(error_reports.duration(3600), "60 minutes")
 
 
 class Envelope:
