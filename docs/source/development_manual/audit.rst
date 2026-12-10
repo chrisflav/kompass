@@ -169,7 +169,9 @@ The table has indexes for the questions asked of it: an object's history (``mode
 and the entries of one request (``request_id``).
 
 The retention task (``audit.tasks.prune_audit_log``, every night at 4:15, created by the
-migration ``audit.0001_initial``) deletes, in batches of 5000 rows:
+migration ``audit.0001_initial``) deletes, in batches of 5000 rows, what is older than the
+retention periods below. The history imported from the Django admin (client ``admin``, see
+below) is never pruned: it is all there is of an object's history before the trail.
 
 .. code-block:: toml
 
@@ -228,7 +230,7 @@ the endpoint's own ``may_view_history``; the SPA shows the *Verlauf* tab by it. 
 ``field_labels`` give the changed fields' ``verbose_name`` in the request's language.
 
 The Django admin's own history (``django_admin_log``) is imported by the migration
-``audit.0005_import_admin_log``, as ``write`` entries with the client ``admin``, so an object's
+``audit.0002_import_admin_log``, as ``write`` entries with the client ``admin``, so an object's
 history reaches back before the trail and survives the admin's removal. They keep what any entry
 keeps, nothing more: the admin's ``change_message`` (``[{"changed": {"fields": ["E-Mail"]}},
 {"added": {"name": "Notfallkontakt", "object": "Hans Müller"}}]``) is reduced to the names of the
@@ -236,7 +238,8 @@ changed fields (``{"fields": ["email"]}``: the admin logged the fields' labels, 
 back to the model's fields in German and English; a label that names no field is dropped) and,
 for inline objects added, changed or deleted, their model only (``{"inlines": [{"action":
 "added", "model": "members.emergencycontact"}]}``). Neither the admin's ``object_repr`` nor an
-inline object's description nor a message that is no such JSON is kept.
+inline object's description nor a message that is no such JSON is kept. The imported entries are
+kept for good, whatever ``retention_days`` says.
 
 Privacy
 =======
