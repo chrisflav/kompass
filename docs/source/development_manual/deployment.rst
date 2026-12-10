@@ -573,7 +573,7 @@ Making the SPA the default
 
 Up to 2.1 the compose files published the old Django site on port ``3000`` and
 the frontend on ``3001``, for a pilot on a second domain (e.g.
-``neu.jdav-town.de``). Since then the two ports are swapped: the frontend is
+``neu.jdav-town.de``). Since 2.2 the two ports are swapped: the frontend is
 the main domain's, the old administration moves to a hostname of its own. An
 installation that pulls the new compose file and changes nothing else serves
 the frontend on its main domain after the next ``docker compose up -d``, so
@@ -897,6 +897,23 @@ none of them; deselect it to delete the others.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
+
+.. _development_manual/deployment/upgrading-from-2.1:
+
+Upgrading from 2.1
+==================
+
+Release 2.2 makes the frontend the default interface: it serves the main domain, and the old
+administration moves, unchanged, to a hostname of its own until it is removed in 3.0. The
+recommended way is to swap the hostnames of the frontend's pilot and of the main site; see
+:ref:`development_manual/deployment/spa-default`.
+
+2.2 also contains changes that need an operator's action before the upgrade, among them a secret
+key of at least 50 characters whenever debug mode is off, ``REDIS_PASSWORD`` in ``.env`` for the
+compose files, the ``kompass-api`` scope for third-party OAuth2 applications, and linking OIDC
+accounts by ``sub``. The *Upgrade notes* of version 2.2.0 in ``CHANGELOG.md`` (see
+:ref:`development_manual/releases`) are an ordered checklist of everything to do before, during
+and after the upgrade. Work through it from the top.
 
 .. _development_manual/deployment/upgrading-from-2.0:
 
