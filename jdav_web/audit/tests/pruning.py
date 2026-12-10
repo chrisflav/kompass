@@ -50,7 +50,7 @@ class SchedulePruneMigrationTestCase(TestCase):
     NAME = "audit: prune audit log"
 
     def test_forwards_and_back(self):
-        migration = import_module("audit.migrations.0002_schedule_prune")
+        migration = import_module("audit.migrations.0001_initial")
         migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
         migration.create_schedule(apps, None)
