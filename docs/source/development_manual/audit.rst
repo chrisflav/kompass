@@ -169,7 +169,7 @@ The table has indexes for the questions asked of it: an object's history (``mode
 and the entries of one request (``request_id``).
 
 The retention task (``audit.tasks.prune_audit_log``, every night at 4:15, created by the
-migration ``audit.0002_schedule_prune``) deletes, in batches of 5000 rows:
+migration ``audit.0001_initial``) deletes, in batches of 5000 rows:
 
 .. code-block:: toml
 
@@ -195,8 +195,6 @@ Privacy
 =======
 
 The trail holds little personal data itself: who looked at or changed which record, and which of
-its fields, never the values (entries written by earlier versions of this branch are stripped to
-field names by the migration ``audit.0003_field_names_only``). Keep
-the retention periods as short as your section's rules allow, and name the trail in the record of
+its fields, never the values. Keep the retention periods as short as your section's rules allow, and name the trail in the record of
 processing activities. Access is a permission of its own, ``audit.view_auditentry``, which no
 default group has: give it to the few people who audit, or leave it to superusers.

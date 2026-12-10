@@ -407,7 +407,7 @@ class MailDeliveryState(models.Model):
             self.hard_bounces += 1
             if self.hard_bounces >= settings.MAIL_HARD_BOUNCE_LIMIT and not self.suspended:
                 self.suspended = True
-                audit.event("delivery.suspended", obj=self, reason="bounces", status=status[:32])
+                audit.event("delivery.suspended", obj=self, reason="bounces")
         else:
             self.soft_bounces += 1
         self.last_bounce_at = timezone.now()

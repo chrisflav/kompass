@@ -1,10 +1,8 @@
-from importlib import import_module
 from unittest import mock
 
 from audit import capture
 from audit.models import AuditEntry
 from audit.testing import AuditTestMixin
-from django.apps import apps as django_apps
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -282,55 +280,3 @@ class WriteCaptureTestCase(AuditTestMixin, TestCase):
         with self.assertRaises(ValueError):
             entry.delete()
 
-
-class FieldNamesOnlyMigrationTestCase(TestCase):
-    def test_values_are_stripped(self):
-        migration = import_module("audit.migrations.0003_field_names_only")
-        make = AuditEntry.objects.create
-        update = make(
-            kind="write", action="update", model="auth.group", data={"changes": {"name": [1, 2]}}
-        )
-        create = make(kind="write", action="create", model="auth.group", data={"values": {"a": 1}})
-        bulk = make(kind="write", action="bulk_update", data={"values": {"b": 1}, "rows": 2})
-        relation = make(kind="write", action="update", data={"relations": {"field": "x"}})
-        odd = make(kind="write", action="update", data=[1])
-        email = make(kind="event", action="member.email_confirmed", data={"email": "a@b.de"})
-        login = make(kind="event", action="auth.logout", data={"x": 1})
-        proxied = make(kind="write", action="create", model="logindata.logindatum", data={})
-        gone = make(kind="write", action="create", model="nothing.here", data={})
-        broken = make(kind="write", action="create", model="broken", data={})
-        with mock.patch.object(migration, "BATCH", 3):
-            migration.strip_values(django_apps, None)
-        data = dict(AuditEntry.objects.values_list("id", "data"))
-        self.assertEqual(data[update.id], {"fields": ["name"]})
-        self.assertEqual(data[create.id], {})
-        self.assertEqual(data[bulk.id], {"fields": ["b"], "rows": 2})
-        self.assertEqual(data[relation.id], {"relations": {"field": "x"}})
-        self.assertEqual(data[odd.id], [1])
-        self.assertEqual(data[email.id], {})
-        self.assertEqual(data[login.id], {"x": 1})
-        self.assertEqual(data[proxied.id], {"proxy": "logindata.logindatum"})
-        self.assertEqual(AuditEntry.objects.get(id=proxied.id).model, "auth.user")
-        self.assertEqual(AuditEntry.objects.get(id=gone.id).model, "nothing.here")
-        self.assertEqual(AuditEntry.objects.get(id=broken.id).model, "broken")
-
-
-class NoObjectReprMigrationTestCase(TestCase):
-    def test_tried_user_names_are_blanked(self):
-        migration = import_module("audit.migrations.0004_no_object_repr")
-        user = User.objects.create_user("jemand", password="x")
-        make = AuditEntry.objects.create
-        tried = make(kind="event", action="auth.login_failed", actor_label="eva@example.org")
-        factor = make(
-            kind="event",
-            action="auth.login_failed",
-            actor=user,
-            actor_label="jemand",
-        )
-        system = make(kind="event", action="auth.logout", actor_label="system")
-        migration.blank(django_apps, None)
-        rows = dict(AuditEntry.objects.values_list("id", "actor_label"))
-        self.assertEqual(rows[tried.id], "")
-        # A failed second factor of a known account keeps its account.
-        self.assertEqual(rows[factor.id], "jemand")
-        self.assertEqual(rows[system.id], "system")

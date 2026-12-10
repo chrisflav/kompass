@@ -203,9 +203,9 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             for _ in range(3):
                 state.record_bounce(True, status="5.1.1")
         entry = self.assertEvent(entries, "delivery.suspended", state)
-        self.assertEqual(entry.data, {"reason": "bounces", "status": "5.1.1"})
-        # Not the address.
-        self.assertNotStored(entry, "weg@example.org")
+        self.assertEqual(entry.data, {"reason": "bounces"})
+        # Neither the address nor the bounce status.
+        self.assertNotStored(entry, "weg@example.org", "5.1.1")
 
     def test_suspended_and_reactivated_by_hand(self):
         user = grant_permissions(
