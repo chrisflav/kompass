@@ -39,6 +39,18 @@ class UnsubscribeIn(Schema):
     key: str
 
 
+class UnsubscribeRequestIn(Schema):
+    """The address to mail an unsubscribe link to."""
+
+    email: str
+
+
+class UnsubscribeRequestOut(Schema):
+    """The address the link was mailed to, if it belongs to a member."""
+
+    email: str
+
+
 class EmailAddressBrief(ModelSchema):
     id: int
     email: str

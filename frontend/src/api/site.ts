@@ -26,6 +26,7 @@ const FALLBACK: Site = {
   longitude: null,
   version: "",
   build_sha: "",
+  redirect_url: "",
 };
 
 /**

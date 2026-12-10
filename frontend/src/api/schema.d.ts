@@ -4290,6 +4290,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/startpage/public/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Content
+         * @description The texts the deployment wrote for its imprint, FAQ and group listing.
+         *
+         *     The old website included these templates in its pages, and the deployment
+         *     docs tell operators to override them; the SPA shows them in the same places.
+         *     Their HTML is the operator's own, and the SPA sanitises it as any other.
+         */
+        get: operations["startpage_api_router_public_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/startpage/public/navigation": {
         parameters: {
             query?: never;
@@ -5050,6 +5074,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mailer/public/unsubscribe/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Unsubscribe Link
+         * @description Mail an unsubscribe link to ``email``, answering the same either way.
+         */
+        post: operations["mailer_api_public_request_unsubscribe_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logindata/register": {
         parameters: {
             query?: never;
@@ -5059,7 +5103,10 @@ export interface paths {
         };
         /**
          * Verify Register Key
-         * @description Verify an invite key and report the member name and reset-mode flag.
+         * @description Verify an invite key and report the member's first name and the mode.
+         *
+         *     No more than the view's first page showed: until the registration password
+         *     is checked, the key only greets its member by first name.
          */
         get: operations["logindata_api_router_verify_register_key"];
         put?: never;
@@ -5070,6 +5117,28 @@ export interface paths {
          *     Wrong shared secret → 422; invalid key → 404; form validation errors → 422.
          */
         post: operations["logindata_api_router_set_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logindata/register/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Registration Password
+         * @description Check the registration password and return what the form is filled with.
+         *
+         *     The view's second page: the suggested username, for a new account only.
+         */
+        post: operations["logindata_api_router_verify_registration_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5619,6 +5688,11 @@ export interface paths {
         /**
          * Submit Termin
          * @description Create a Termin from a public submission (mirrors the ``TerminForm`` view).
+         *
+         *     ``TerminForm`` checked every field against the model's: one of its choices,
+         *     the minimum of a number, the length of a text and the format of the
+         *     address. ``clean_fields`` runs those checks; a field the form had optional
+         *     is only checked when it is given.
          */
         post: operations["ludwigsburgalpin_api_public_submit_termin"];
         delete?: never;
@@ -11251,6 +11325,24 @@ export interface components {
             version: string;
             /** Build Sha */
             build_sha: string;
+            /** Redirect Url */
+            redirect_url: string;
+        };
+        /**
+         * PublicContentOut
+         * @description The texts a deployment writes itself, as HTML; empty where it wrote none.
+         *
+         *     Each is a template in the config directory's ``templates`` (see the
+         *     deployment docs): the imprint's own text, the FAQ shown while there are no
+         *     entries, and the introduction above the group listing.
+         */
+        PublicContentOut: {
+            /** Impressum */
+            impressum: string;
+            /** Faq */
+            faq: string;
+            /** Group Introduction */
+            group_introduction: string;
         };
         /**
          * NavigationOut
@@ -12119,16 +12211,30 @@ export interface components {
             key: string;
         };
         /**
+         * UnsubscribeRequestOut
+         * @description The address the link was mailed to, if it belongs to a member.
+         */
+        UnsubscribeRequestOut: {
+            /** Email */
+            email: string;
+        };
+        /**
+         * UnsubscribeRequestIn
+         * @description The address to mail an unsubscribe link to.
+         */
+        UnsubscribeRequestIn: {
+            /** Email */
+            email: string;
+        };
+        /**
          * RegisterInfo
-         * @description Non-secret context for rendering the registration/reset form.
+         * @description What the key alone shows: the member's first name and the mode.
          */
         RegisterInfo: {
             /** Name */
             name: string;
             /** Is Reset Mode */
             is_reset_mode: boolean;
-            /** Suggested Username */
-            suggested_username: string;
         };
         /**
          * RegisterResult
@@ -12158,6 +12264,26 @@ export interface components {
             new_password2: string;
             /** Username */
             username?: string | null;
+        };
+        /**
+         * LoginKeyVerifyOut
+         * @description What the form is filled with once the registration password is checked.
+         */
+        LoginKeyVerifyOut: {
+            /** Is Reset Mode */
+            is_reset_mode: boolean;
+            /** Suggested Username */
+            suggested_username: string;
+        };
+        /**
+         * LoginKeyVerifyIn
+         * @description The invite key with the shared registration password.
+         */
+        LoginKeyVerifyIn: {
+            /** Key */
+            key: string;
+            /** Registration Password */
+            registration_password: string;
         };
         /** LoginUserBrief */
         LoginUserBrief: {
@@ -12575,10 +12701,9 @@ export interface components {
          * @description Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.
          *
          *     Field requiredness follows the public form, which is looser than the model's
-         *     ``blank=False`` flags: the choice, date and numeric fields are required while
-         *     the organizer / contact and free-text fields are optional. Like the view, the
-         *     created ``Termin`` is *not* run through ``full_clean`` (that stricter check is
-         *     reserved for the authenticated management router).
+         *     ``blank=False`` flags: the titles, the choice, date and numeric fields are
+         *     required while the organizer / contact and free-text fields are optional.
+         *     The values themselves are checked against the model (see ``submit_termin``).
          */
         TerminSubmit: {
             /** Title */
@@ -19289,6 +19414,26 @@ export interface operations {
             };
         };
     };
+    startpage_api_router_public_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentOut"];
+                };
+            };
+        };
+    };
     startpage_api_router_public_navigation: {
         parameters: {
             query?: never;
@@ -20281,6 +20426,30 @@ export interface operations {
             };
         };
     };
+    mailer_api_public_request_unsubscribe_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeRequestIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeRequestOut"];
+                };
+            };
+        };
+    };
     logindata_api_router_verify_register_key: {
         parameters: {
             query: {
@@ -20323,6 +20492,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegisterResult"];
+                };
+            };
+        };
+    };
+    logindata_api_router_verify_registration_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginKeyVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginKeyVerifyOut"];
                 };
             };
         };

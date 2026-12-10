@@ -8,10 +8,15 @@ human-readable display label.
 """
 
 from datetime import date
+from typing import Annotated
 
 from ludwigsburgalpin.models import Termin
 from ninja import ModelSchema
 from ninja import Schema
+from pydantic import StringConstraints
+
+# A text the form required: ``forms.CharField`` strips it and refuses it empty.
+RequiredStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class TerminEnumChoice(Schema):
@@ -156,14 +161,13 @@ class TerminSubmit(Schema):
     """Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.
 
     Field requiredness follows the public form, which is looser than the model's
-    ``blank=False`` flags: the choice, date and numeric fields are required while
-    the organizer / contact and free-text fields are optional. Like the view, the
-    created ``Termin`` is *not* run through ``full_clean`` (that stricter check is
-    reserved for the authenticated management router).
+    ``blank=False`` flags: the titles, the choice, date and numeric fields are
+    required while the organizer / contact and free-text fields are optional.
+    The values themselves are checked against the model (see ``submit_termin``).
     """
 
-    title: str
-    subtitle: str
+    title: RequiredStr
+    subtitle: RequiredStr
     start_date: date
     end_date: date
     group: str

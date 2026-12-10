@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { client, unwrap } from "../../../api/http";
 import { useApiMutation } from "../../../api/hooks";
@@ -38,7 +39,16 @@ export function ConfirmWaitingFlow() {
           <p className="muted">
             Bitte bestätige, dass du weiterhin auf der Warteliste bleiben möchtest.
           </p>
-          {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
+          {mutation.error && (
+            <>
+              <FlowResult tone="error">{mutation.error.message}</FlowResult>
+              {/* An expired link means the place on the list is gone, as the
+                  old page said; the way back is to sign up again. */}
+              <p>
+                <Link to="/warteliste">Erneut auf die Warteliste setzen</Link>
+              </p>
+            </>
+          )}
           <div className="row-actions">
             <Button onClick={() => mutation.mutate(undefined)} busy={mutation.isPending}>
               Warteliste bestätigen

@@ -4,7 +4,7 @@ import { client, unwrap } from "../../../api/http";
 import { useApiMutation } from "../../../api/hooks";
 import { Button, Field } from "../../../components/ui";
 import type { components } from "../../../api/schema";
-import { FlowResult, FlowShell, GenderSelect } from "./shared";
+import { ConsentChecks, FlowResult, FlowShell, GenderSelect } from "./shared";
 
 type WaitingListRegisterIn = components["schemas"]["WaitingListRegisterIn"];
 type WaitingListRegisterOut = components["schemas"]["WaitingListRegisterOut"];
@@ -69,6 +69,7 @@ export function WaitingListFlow() {
               rows={4}
             />
           </Field>
+          <ConsentChecks membership={false} />
           {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
           <div className="row-actions">
             <Button type="submit" busy={mutation.isPending}>

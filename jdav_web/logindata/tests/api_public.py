@@ -61,10 +61,44 @@ class LogindataPublicApiTestCase(AuditTestMixin, TestCase):
     def test_verify_new_key(self):
         r = self.client.get(self.REGISTER, {"key": self.member.invite_as_user_key})
         self.assertEqual(r.status_code, 200, r.content)
-        body = r.json()
-        self.assertEqual(body["name"], self.member.name)
-        self.assertFalse(body["is_reset_mode"])
-        self.assertEqual(body["suggested_username"], self.member.suggested_username())
+        # Only the first name, as the view's first page showed: the key alone
+        # is not the registration password.
+        self.assertEqual(r.json(), {"name": self.member.prename, "is_reset_mode": False})
+
+    def test_verify_registration_password(self):
+        url = self.REGISTER + "/verify"
+        key = self.member.invite_as_user_key
+        r = self.client.post(
+            url,
+            data={"key": key, "registration_password": "wrong"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 422)
+        r = self.client.post(
+            url,
+            data={"key": key, "registration_password": "invite-secret"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json(),
+            {"is_reset_mode": False, "suggested_username": self.member.suggested_username()},
+        )
+        r = self.client.post(
+            url,
+            data={
+                "key": self.reset_member.invite_as_user_key,
+                "registration_password": "invite-secret",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(r.json(), {"is_reset_mode": True, "suggested_username": ""})
+        r = self.client.post(
+            url,
+            data={"key": "nope", "registration_password": "invite-secret"},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 404)
 
     def test_verify_reset_key(self):
         r = self.client.get(self.REGISTER, {"key": self.reset_member.invite_as_user_key})
