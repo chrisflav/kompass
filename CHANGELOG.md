@@ -29,6 +29,11 @@ work. Numbers in parentheses are pull requests on
   directly through the relay, not through Celery, and each kind of error at most once an hour
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
   "Error reports to the admins" in the deployment docs (#501).
+- New `access` app, phase 1 of the permission redesign (#493): the tables for roles, their grants
+  and role assignments, the registry of capabilities, and the evaluator. **Nothing reads them
+  yet**: every permission works exactly as before. `migrate` creates three empty tables
+  (`access_role`, `access_grant`, `access_roleassignment`) and no new permissions. See "The
+  access app" in the developer docs.
 
 ### Documentation
 
