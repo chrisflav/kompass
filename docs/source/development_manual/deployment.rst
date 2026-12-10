@@ -662,7 +662,7 @@ certificate is needed.
    * ``frontend_base_url``: if the pilot set it to the pilot's hostname
      (``'https://neu.jdav-town.de'``) or to ``''``, remove it or set it to the
      main domain. Otherwise the mails link to the old administration's
-     hostname, or to the old pages.
+     hostname, or (``''``) Kompass does not start (``mailer.E001``).
 
 3. **The frontend's redirect URI** is now the main domain's. Set it in
    ``.env`` instead of the pilot's:
