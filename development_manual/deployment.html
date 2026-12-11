@@ -531,25 +531,23 @@ cache (memcached). Raise the limits if your lists are larger; <code class="docut
 port <code class="docutils literal notranslate"><span class="pre">3000</span></code>. It serves the frontend’s static files and proxies <code class="docutils literal notranslate"><span class="pre">/api/</span></code>,
 <code class="docutils literal notranslate"><span class="pre">/o/</span></code>, <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> (or <code class="docutils literal notranslate"><span class="pre">/oidc/</span></code>) and <code class="docutils literal notranslate"><span class="pre">/media/</span></code> through to Django, so
 everything runs on one origin. That is what keeps the setup simple — there is no
-CORS to configure and no cross-site cookie to get right. The public pages Django
-still renders itself reach it there too: <code class="docutils literal notranslate"><span class="pre">/newsletter/unsubscribe</span></code>, which the
-<code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header of every mail points to, and the event submission
-form under <code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code>. Every other address is the frontend’s: the old
-links of the member self-service (<code class="docutils literal notranslate"><span class="pre">/members/...</span></code>, <code class="docutils literal notranslate"><span class="pre">/login/register</span></code>) and of
-the old administration (<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code> and the
-like, <code class="docutils literal notranslate"><span class="pre">/admin</span></code> and <code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) are forwarded to their new pages, and the start
-page is the frontend’s public site.</p>
+CORS to configure and no cross-site cookie to get right. Every other address is
+the frontend’s: the public website, every self-service page and the event
+submission form. The addresses of the pages Django used to render
+(<code class="docutils literal notranslate"><span class="pre">/members/...</span></code>, <code class="docutils literal notranslate"><span class="pre">/newsletter/...</span></code>, <code class="docutils literal notranslate"><span class="pre">/login/register</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code>, the old website’s) and of the old administration
+(<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code> and the like, <code class="docutils literal notranslate"><span class="pre">/admin</span></code> and
+<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) are forwarded to their new pages by its router.</p>
 <p>The frontend proxies to <code class="docutils literal notranslate"><span class="pre">spa_master</span></code>, a uwsgi of its own running the same
 application image. The <code class="docutils literal notranslate"><span class="pre">master</span></code> container, which runs the migrations on
-start, serves the old Django site with its administration through the <code class="docutils literal notranslate"><span class="pre">nginx</span></code>
+start, serves the old administration through the <code class="docutils literal notranslate"><span class="pre">nginx</span></code>
 service on port <code class="docutils literal notranslate"><span class="pre">3001</span></code>, until the administration is removed in 3.0. The
 frontend owns <code class="docutils literal notranslate"><span class="pre">/kompass</span></code> on the main domain, so the old administration needs a
 hostname of its own, e.g. <code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code>; give it one only as long as
 somebody still needs it.</p>
 <p>Django answers every request for another host than <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>’s with
-<code class="docutils literal notranslate"><span class="pre">X-Robots-Tag:</span> <span class="pre">noindex</span></code>, so the old
-start page on the administration’s hostname is not indexed beside the
-frontend’s public site. The administration’s „View site“ link leads to
+<code class="docutils literal notranslate"><span class="pre">X-Robots-Tag:</span> <span class="pre">noindex</span></code>, so nothing on the administration’s hostname is
+indexed beside the frontend’s public site. The administration’s „View site“ link leads to
 <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>.</p>
 <p>With OIDC, the identity provider has to allow the callback on both hostnames:
 <code class="docutils literal notranslate"><span class="pre">https://jdav-town.de/de/oidc/callback/</span></code> and
@@ -602,8 +600,9 @@ the frontend forwards the old self-service and website addresses
 (<code class="docutils literal notranslate"><span class="pre">/de/members/echo?key=…</span></code>, <code class="docutils literal notranslate"><span class="pre">/de/newsletter/unsubscribe</span></code>,
 <code class="docutils literal notranslate"><span class="pre">/de/gruppen/&lt;name&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">/LBAlpin/Programm</span></code> and the like) and those of the
 old administration (<code class="docutils literal notranslate"><span class="pre">/de/kompass/members/freizeit/&lt;id&gt;/change/</span></code>, <code class="docutils literal notranslate"><span class="pre">/admin</span></code>,
-<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) to the matching page, keeping the key. The administration’s hostname
-keeps serving the old pages under their old addresses.</p>
+<code class="docutils literal notranslate"><span class="pre">/jet/</span></code>) to the matching page, keeping the key. Django renders none of
+those pages any more: on the administration’s hostname, it forwards their
+addresses to the same address at <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code> itself.</p>
 <p>The frontend signs in with Authorization Code + PKCE, through an OAuth2
 application whose redirect URI is <code class="docutils literal notranslate"><span class="pre">https://&lt;main</span> <span class="pre">domain&gt;/callback</span></code>. The
 <code class="docutils literal notranslate"><span class="pre">master</span></code> container registers it on every start from
@@ -872,7 +871,8 @@ your config directory. This is loaded as a regular templates directory by <code 
 you can override anything that lives in one of the many <code class="docutils literal notranslate"><span class="pre">templates</span></code> directories in the main repository.</p>
 <p>For example, to fill the impressum page with content, you need to create a file
 <code class="docutils literal notranslate"><span class="pre">templates/startpage/impressum_content.html</span></code>. In this file you can put any <code class="docutils literal notranslate"><span class="pre">.html</span></code> document and this
-will be placed in the impressum page.</p>
+will be placed in the impressum page of the frontend (served by <code class="docutils literal notranslate"><span class="pre">/api/startpage/public/content</span></code>,
+and sanitised there as a post is).</p>
 <p>Typical templates to override here are (with their respective paths):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">templates/startpage/impressum_content</span></code>: impressum page</p></li>

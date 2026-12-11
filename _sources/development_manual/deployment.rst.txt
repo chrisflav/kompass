@@ -461,27 +461,25 @@ The main domain is served by the frontend: the ``spa`` service, published on
 port ``3000``. It serves the frontend's static files and proxies ``/api/``,
 ``/o/``, ``/accounts/`` (or ``/oidc/``) and ``/media/`` through to Django, so
 everything runs on one origin. That is what keeps the setup simple — there is no
-CORS to configure and no cross-site cookie to get right. The public pages Django
-still renders itself reach it there too: ``/newsletter/unsubscribe``, which the
-``List-Unsubscribe`` header of every mail points to, and the event submission
-form under ``/LBAlpin/Programm``. Every other address is the frontend's: the old
-links of the member self-service (``/members/...``, ``/login/register``) and of
-the old administration (``/de/kompass/members/freizeit/<id>/change/`` and the
-like, ``/admin`` and ``/jet/``) are forwarded to their new pages, and the start
-page is the frontend's public site.
+CORS to configure and no cross-site cookie to get right. Every other address is
+the frontend's: the public website, every self-service page and the event
+submission form. The addresses of the pages Django used to render
+(``/members/...``, ``/newsletter/...``, ``/login/register``,
+``/LBAlpin/Programm``, the old website's) and of the old administration
+(``/de/kompass/members/freizeit/<id>/change/`` and the like, ``/admin`` and
+``/jet/``) are forwarded to their new pages by its router.
 
 The frontend proxies to ``spa_master``, a uwsgi of its own running the same
 application image. The ``master`` container, which runs the migrations on
-start, serves the old Django site with its administration through the ``nginx``
+start, serves the old administration through the ``nginx``
 service on port ``3001``, until the administration is removed in 3.0. The
 frontend owns ``/kompass`` on the main domain, so the old administration needs a
 hostname of its own, e.g. ``admin.jdav-town.de``; give it one only as long as
 somebody still needs it.
 
 Django answers every request for another host than ``frontend_base_url``'s with
-``X-Robots-Tag: noindex``, so the old
-start page on the administration's hostname is not indexed beside the
-frontend's public site. The administration's "View site" link leads to
+``X-Robots-Tag: noindex``, so nothing on the administration's hostname is
+indexed beside the frontend's public site. The administration's "View site" link leads to
 ``frontend_base_url``.
 
 With OIDC, the identity provider has to allow the callback on both hostnames:
@@ -541,8 +539,9 @@ the frontend forwards the old self-service and website addresses
 (``/de/members/echo?key=…``, ``/de/newsletter/unsubscribe``,
 ``/de/gruppen/<name>``, ``/LBAlpin/Programm`` and the like) and those of the
 old administration (``/de/kompass/members/freizeit/<id>/change/``, ``/admin``,
-``/jet/``) to the matching page, keeping the key. The administration's hostname
-keeps serving the old pages under their old addresses.
+``/jet/``) to the matching page, keeping the key. Django renders none of
+those pages any more: on the administration's hostname, it forwards their
+addresses to the same address at ``frontend_base_url`` itself.
 
 The frontend signs in with Authorization Code + PKCE, through an OAuth2
 application whose redirect URI is ``https://<main domain>/callback``. The
@@ -844,7 +843,8 @@ or texts used in automatically generated emails. Here we will explain how to con
 
   For example, to fill the impressum page with content, you need to create a file
   ``templates/startpage/impressum_content.html``. In this file you can put any ``.html`` document and this
-  will be placed in the impressum page.
+  will be placed in the impressum page of the frontend (served by ``/api/startpage/public/content``,
+  and sanitised there as a post is).
 
   Typical templates to override here are (with their respective paths):
 
