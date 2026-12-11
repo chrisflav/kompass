@@ -72,7 +72,6 @@ class Freizeit(CommonModel):
         (FUEHRUNGS_TOUR, "Führungstour"),
         (AUSBILDUNGS_TOUR, "Ausbildung"),
     )
-    # verbose_name is overriden by form, label is set in admin.py
     tour_type = models.IntegerField(choices=tour_type_choices)
     tour_approach_choices = (
         (MUSKELKRAFT_ANREISE, "Muskelkraft"),
@@ -101,7 +100,6 @@ class Freizeit(CommonModel):
     )
     activity = models.ManyToManyField(ActivityCategory, default=None, verbose_name=_("Categories"))
     difficulty_choices = [(1, _("easy")), (2, _("medium")), (3, _("hard"))]
-    # verbose_name is overriden by form, label is set in admin.py
     difficulty = models.IntegerField(choices=difficulty_choices)
     membersonlist = GenericRelation(NewMemberOnList)
 

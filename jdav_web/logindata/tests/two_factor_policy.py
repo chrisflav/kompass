@@ -672,97 +672,6 @@ class EditRightsTestCase(TestCase):
 
 
 @local_login
-class ClassicAdminTestCase(TestCase):
-    """The same settings and rules on the classic admin's user and group pages."""
-
-    def setUp(self):
-        self.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
-        self.manager.user_permissions.add(
-            *Permission.objects.filter(
-                content_type__app_label="logindata",
-                codename__in=(
-                    "view_logindatum",
-                    "change_logindatum",
-                    "view_authgroup",
-                    "add_authgroup",
-                    "change_authgroup",
-                ),
-            )
-        )
-        self.subject = User.objects.create_user("subject", password=PASSWORD)
-        # Made mandatory for a group of theirs, the session would end without one.
-        add_totp(self.manager)
-        self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
-
-    def user_form(self, user, **extra):
-        return {
-            "username": user.username,
-            "is_active": "on",
-            "date_joined_0": "2026-01-05",
-            "date_joined_1": "08:00:00",
-            "last_login_0": "",
-            "last_login_1": "",
-            **extra,
-        }
-
-    def change_user(self, user, **extra):
-        return self.client.post(
-            reverse("admin:logindata_logindatum_change", args=[user.pk]),
-            self.user_form(user, **extra),
-        )
-
-    def test_an_account_is_made_mandatory(self):
-        page = self.client.get(reverse("admin:logindata_logindatum_change", args=[self.subject.pk]))
-        self.assertContains(page, 'name="two_factor_requirement"')
-        r = self.change_user(self.subject, two_factor_requirement=REQUIRED)
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.own_requirement(self.subject), REQUIRED)
-        # Left empty, the setting stays.
-        self.change_user(self.subject)
-        self.assertEqual(two_factor.own_requirement(self.subject), REQUIRED)
-
-    def test_exempting_ones_own_account_is_refused(self):
-        r = self.change_user(self.manager, two_factor_requirement=NOT_REQUIRED)
-        self.assertEqual(r.status_code, 200)
-        self.assertIn(
-            str(EXEMPT_OWN_ACCOUNT), r.context["adminform"].form.errors["two_factor_requirement"]
-        )
-        self.assertEqual(two_factor.own_requirement(self.manager), INHERIT)
-
-    def test_a_new_account_has_nothing_to_lose(self):
-        self.manager.user_permissions.add(Permission.objects.get(codename="add_logindatum"))
-        r = self.client.post(
-            reverse("admin:logindata_logindatum_add"),
-            {
-                "username": "neu",
-                "password1": "noch-ein-langes-pw-7",
-                "password2": "noch-ein-langes-pw-7",
-            },
-        )
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.own_requirement(User.objects.get(username="neu")), INHERIT)
-
-    def test_a_group_is_made_mandatory_and_its_exemption_checked(self):
-        group = group_with("Kasse", None, self.manager)
-        url = reverse("admin:logindata_authgroup_change", args=[group.pk])
-        self.assertContains(self.client.get(url), 'name="two_factor_requirement"')
-        r = self.client.post(url, {"name": "Kasse", "two_factor_requirement": REQUIRED})
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.group_requirement(group), REQUIRED)
-        r = self.client.post(url, {"name": "Kasse", "two_factor_requirement": NOT_REQUIRED})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(two_factor.group_requirement(group), REQUIRED)
-        r = self.client.post(
-            reverse("admin:logindata_authgroup_add"),
-            {"name": "Gäste", "two_factor_requirement": NOT_REQUIRED},
-        )
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(
-            two_factor.group_requirement(AuthGroup.objects.get(name="Gäste")), NOT_REQUIRED
-        )
-
-
-@local_login
 @mandatory
 class FactorAddedMailTestCase(TestCase):
     """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
@@ -897,25 +806,6 @@ class GroupDeletionTestCase(TestCase):
         self.assertEqual(self.api_delete(self.plain, self.manager).status_code, 204)
         self.assertEqual(self.api_delete(self.required, self.superuser).status_code, 204)
 
-    def test_the_admin_refuses_single_and_bulk_deletes(self):
-        self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
-        url = reverse("admin:logindata_authgroup_delete", args=[self.required.pk])
-        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
-        r = self.client.post(
-            reverse("admin:logindata_authgroup_changelist"),
-            {
-                "action": "delete_selected",
-                "_selected_action": [self.required.pk, self.plain.pk],
-                "post": "yes",
-            },
-        )
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(
-            AuthGroup.objects.filter(pk__in=[self.required.pk, self.plain.pk]).count(), 2
-        )
-        url = reverse("admin:logindata_authgroup_delete", args=[self.plain.pk])
-        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
-
 
 @local_login
 @mandatory
@@ -933,9 +823,6 @@ class OldSessionTestCase(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
         # Signed out now: no loop, the login page itself is served.
         self.assertEqual(self.client.get(settings.LOGIN_URL).status_code, 200)
-
-    def test_the_classic_admin(self):
-        self.assertSentToLogin("/de/kompass/")
 
     def test_protected_media(self):
         self.assertSentToLogin("/de/media/memberlists/liste.pdf")
@@ -955,9 +842,10 @@ class OldSessionTestCase(TestCase):
 
     def test_a_session_with_a_factor_stays(self):
         add_totp(self.user)
-        self.assertEqual(self.client.get("/de/kompass/").status_code, 200)
+        self.client.get("/de/media/memberlists/liste.pdf")
+        self.assertIn("_auth_user_id", self.client.session)
 
     @override_settings(OIDC_ENABLED=True)
     def test_nothing_happens_where_the_identity_provider_signs_in(self):
-        self.client.get("/de/kompass/")
+        self.client.get("/de/media/memberlists/liste.pdf")
         self.assertIn("_auth_user_id", self.client.session)

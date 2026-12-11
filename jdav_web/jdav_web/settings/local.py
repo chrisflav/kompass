@@ -61,6 +61,13 @@ CONFIRMATION_REMINDER_FREQUENCY = get_var(
 )
 MAX_REMINDER_COUNT = get_var("waitinglist", "max_reminder_count", default=3)
 
+# Times of day of the periodic tasks whose beat entries ``migrate`` keeps (members.schedules),
+# as "HH:MM"; "" switches the task off.
+WAITING_CONFIRMATION_TIME = get_var("schedules", "waiting_confirmation", default="10:00")
+CRISIS_INTERVENTION_NOTIFICATION_TIME = get_var(
+    "schedules", "crisis_intervention_notification", default="10:00"
+)
+
 # misc
 
 # the name of the youth leader group
@@ -151,12 +158,6 @@ REPORTS_SECTION = get_var("startpage", "reports_section", default="reports")
 # How long the public website's API answers are kept (and may be kept by
 # browsers and proxies), in seconds. 0 turns the cache off.
 PUBLIC_API_CACHE_SECONDS = int(get_var("startpage", "public_cache_seconds", default=60))
-
-# sidebar
-
-# List of app labels whose sidebar sections should be hidden.
-# Example: disabled_apps = ["ludwigsburgalpin", "material"]
-SIDEBAR_DISABLED_APPS = get_var("sidebar", "disabled_apps", default=[])
 
 # testing
 

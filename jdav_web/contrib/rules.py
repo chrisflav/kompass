@@ -1,4 +1,4 @@
-import rules.contrib.admin
+import rules
 
 
 def memberize_user(func):

@@ -6,7 +6,6 @@ from contrib.models import CommonModel
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
 from django.db import models
-from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import get_mail_confirmation_link
 from mailer.mailutils import send as send_mail
@@ -53,20 +52,6 @@ class Contact(CommonModel):
     def name(self):
         """Returning whole name (prename + lastname)"""
         return "{} {}".format(self.prename, self.lastname)
-
-    def phone_number_tel_link(self):
-        """Returns the phone number as tel link."""
-        return format_html('<a href="tel:{tel}">{tel}</a>'.format(tel=self.phone_number))
-
-    phone_number_tel_link.short_description = _("phone number")
-    phone_number_tel_link.admin_order_field = "phone_number"
-
-    def email_mailto_link(self):
-        """Returns the emails as a mailto link."""
-        return format_html('<a href="mailto:{email}">{email}</a>'.format(email=self.email))
-
-    email_mailto_link.short_description = "Email"
-    email_mailto_link.admin_order_field = "email"
 
     @property
     def email_fields(self):

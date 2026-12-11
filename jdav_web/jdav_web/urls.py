@@ -14,17 +14,11 @@ Including another URLconf
     2. Add a URL to urlpatterns:  url(r'^blog/', include('blog.urls'))
 """
 
-import warnings
-
 from django.conf import settings
 from django.conf.urls.i18n import i18n_patterns
-from django.contrib import admin
 from django.urls import include
 from django.urls import path
 from django.urls import re_path
-from django.utils.deprecation import RemovedInDjango60Warning
-from django.utils.translation import gettext_lazy as _
-from django.views.generic.base import RedirectView
 from logindata import login_views
 from oauth2_provider import urls as oauth2_urls
 from oauth2_provider import views as oauth2_views
@@ -35,25 +29,6 @@ from .views import BuiltinLoginView
 from .views import frontend_needs_kompass_access
 from .views import media_access
 from .views import superuser_only
-
-# django-jet's bookmark form is a ModelForm over a URLField, built when its
-# urlconf is imported, and cannot be given `assume_scheme`; Django warns that
-# the default scheme changes to https in 6.0. FORMS_URLFIELD_ASSUME_HTTPS would
-# only trade that for its own deprecation warning, so the import is silenced
-# here, for that message alone. Kompass' own URL fields pass `assume_scheme`.
-with warnings.catch_warnings():
-    warnings.filterwarnings(
-        "ignore",
-        message="The default scheme will be changed",
-        category=RemovedInDjango60Warning,
-    )
-    import jet.urls  # noqa: F401
-
-admin.site.index_title = _("Startpage")
-admin.site.site_header = "Kompass"
-# "View site": the public site is the frontend's, also from the old
-# administration's own hostname.
-admin.site.site_url = settings.FRONTEND_BASE_URL or "/"
 
 urlpatterns = []
 
@@ -138,10 +113,6 @@ urlpatterns += [
     path("o/introspect/", oauth2_views.IntrospectTokenView.as_view()),
 ]
 
-# The admin's own password form would be a way around the second factor (and,
-# with OIDC, around the provider), so it only ever sends people to LOGIN_URL.
-admin.site.login = login_views.admin_login
-
 if settings.OIDC_ENABLED:
     urlpatterns += i18n_patterns(
         re_path(r"^oidc/", include("mozilla_django_oidc.urls")),
@@ -149,16 +120,16 @@ if settings.OIDC_ENABLED:
 
 urlpatterns += i18n_patterns(
     re_path(r"^media/(?P<path>.*)", media_access, name="media"),
-    re_path(r"^kompass/?", admin.site.urls, name="kompass"),
-    re_path(r"^jet/", include("jet.urls", "jet")),  # Django JET URLS
-    re_path(r"^admin/?", RedirectView.as_view(url="/kompass")),
-    # The pages Django rendered before the frontend: forwarded there (see
-    # jdav_web.legacy), as the old mails link them.
+    # The pages Django rendered before the frontend, and the old
+    # administration: forwarded there (see jdav_web.legacy), as the old mails
+    # and bookmarks link them.
+    re_path(r"^kompass/?", include(legacy.prefix_patterns)),
+    re_path(r"^admin/?", include(legacy.prefix_patterns)),
+    re_path(r"^jet/", include(legacy.prefix_patterns)),
     re_path(r"^newsletter/", include(legacy.prefix_patterns)),
     re_path(r"^members/", include(legacy.prefix_patterns)),
     re_path(r"^login/", include(legacy.prefix_patterns)),
     re_path(r"^LBAlpin/", include(legacy.prefix_patterns)),
-    re_path(r"^_nested_admin/", include("nested_admin.urls")),
     # Stays inside i18n_patterns, where it has always been: every registered
     # OAuth2 client is configured with the language-prefixed URL, and the OIDC
     # issuer is derived from `reverse()`, so moving it would move the `iss`

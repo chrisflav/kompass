@@ -1,8 +1,9 @@
 """Checks the admin forms ran on top of the models' own validation.
 
 The admin forms validated a few fields with form-level rules that the models
-don't carry (see ``members/admin.py`` and ``startpage/admin.py``). The API
-repeats them here, so a record saved through it meets the same rules.
+don't carry (``members/admin.py`` and ``startpage/admin.py``, removed with the
+admin in 3.0). The API repeats them here, so a record saved through it meets
+the same rules.
 """
 
 import re

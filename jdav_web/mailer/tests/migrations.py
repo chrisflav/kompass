@@ -1,10 +1,12 @@
 import datetime
 from importlib import import_module
+from types import SimpleNamespace
 
+from audit.testing import AdminLogTableMixin
 from django.apps import apps
-from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 from mailer.models import Message
@@ -12,12 +14,12 @@ from mailer.models import Message
 migration = import_module("mailer.migrations.0011_message_created_at")
 
 
-class MessageCreatedAtMigrationTestCase(TestCase):
+class MessageCreatedAtMigrationTestCase(AdminLogTableMixin, TestCase):
     """The creation time of existing messages is recovered from the admin log.
 
-    The back-fill is called directly: it reads and writes only the admin log,
-    content types and ``Message.created_at``, which are the same today as when
-    it ran.
+    The back-fill is called directly: it reads and writes only the admin log
+    (left behind by the admin, see ``AdminLogTableMixin``), content types and
+    ``Message.created_at``, which are the same today as when it ran.
     """
 
     @classmethod
@@ -30,11 +32,10 @@ class MessageCreatedAtMigrationTestCase(TestCase):
         cls.one_year_ago = cls.now - datetime.timedelta(days=365)
 
         def log(content_type, pk, action_time):
-            LogEntry.objects.create(
-                user=user,
-                content_type=content_type,
+            cls.LogEntry.objects.create(
+                user_id=user.pk,
+                content_type_id=content_type.pk,
                 object_id=str(pk),
-                object_repr="entry",
                 action_flag=1,
                 action_time=action_time,
             )
@@ -55,7 +56,7 @@ class MessageCreatedAtMigrationTestCase(TestCase):
         log(user_type, cls.newest.pk, cls.two_years_ago)
 
     def test_created_at_backfilled(self):
-        migration.backfill_created_at(apps, None)
+        migration.backfill_created_at(apps, SimpleNamespace(connection=connection))
         created = dict(Message.objects.values_list("pk", "created_at"))
 
         self.assertEqual(created[self.logged.pk], self.two_years_ago)
@@ -64,6 +65,20 @@ class MessageCreatedAtMigrationTestCase(TestCase):
         self.assertEqual(created[self.unlogged.pk], self.one_year_ago)
         # no entry and nothing newer: the time of the migration
         self.assertGreaterEqual(created[self.newest.pk], self.now)
+
+
+class MessageCreatedAtWithoutAdminLogTestCase(TestCase):
+    """A database the admin never ran on has no log: every message takes the next one's time."""
+
+    def test_created_at_backfilled(self):
+        older = Message.objects.create(subject="older", content="Body")
+        newer = Message.objects.create(subject="newer", content="Body")
+        before = timezone.now()
+        migration.backfill_created_at(apps, SimpleNamespace(connection=connection))
+        older.refresh_from_db()
+        newer.refresh_from_db()
+        self.assertGreaterEqual(newer.created_at, before)
+        self.assertEqual(older.created_at, newer.created_at)
 
 
 class MessageSendStateMigrationTestCase(TestCase):

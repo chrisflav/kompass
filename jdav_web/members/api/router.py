@@ -884,7 +884,7 @@ def delete_waiter(request, waiter_id: int):
 
 # --- member workflow actions ---------------------------------------------
 #
-# These mirror the custom admin actions (``members/admin.py``). Each reuses the
+# These mirror the custom admin actions (removed in 3.0). Each reuses the
 # authoritative model method and the same object-level permission the admin
 # enforces, so the API cannot bypass any workflow guard. Actions on *confirmed*
 # members are gated on ``change_obj_member``; actions that manage *unconfirmed*

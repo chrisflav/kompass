@@ -14,7 +14,6 @@ from django.db import models
 from django.db.models import Q
 from django.db.models import Sum
 from django.utils import timezone
-from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import send as send_mail
 from members.models import Freizeit
@@ -100,7 +99,6 @@ class Statement(CommonModel):
         (SUBMITTED, _("Submitted")),
         (CONFIRMED, _("Completed")),
     ]
-    STATUS_CSS_CLASS = {SUBMITTED: "submitted", CONFIRMED: "confirmed", UNSUBMITTED: "unsubmitted"}
 
     short_description = models.CharField(
         verbose_name=_("Short description"), max_length=30, blank=False
@@ -342,16 +340,6 @@ class Statement(CommonModel):
     @property
     def confirmed(self):
         return self.status == Statement.CONFIRMED
-
-    def status_badge(self):
-        code = Statement.STATUS_CSS_CLASS[self.status]
-        return format_html(
-            f'<span class="statement-{code}">{Statement.STATUS_CHOICES[self.status][1]}</span>'
-        )
-
-    status_badge.short_description = _("Status")
-    status_badge.allow_tags = True
-    status_badge.admin_order_field = "status"
 
     def save(self, *args, **kwargs):
         """Bind a new statement to the active rules, then write its rows.
@@ -1456,12 +1444,6 @@ class Bill(CommonModel):
             freeze_obligations(statement)
         else:
             materialise(statement)
-
-    def pretty_amount(self):
-        return f"{self.amount}€"
-
-    pretty_amount.admin_order_field = "amount"
-    pretty_amount.short_description = _("Amount")
 
     class Meta(CommonModel.Meta):
         verbose_name = _("Bill")

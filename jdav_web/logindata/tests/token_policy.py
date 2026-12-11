@@ -20,7 +20,6 @@ from django.contrib.auth.models import User
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 from feedback.models import Feedback
@@ -289,28 +288,6 @@ class PasswordRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertRevoked(keep=[own])
         self.assertTrue(RefreshToken.objects.filter(pk=own_refresh.pk).exists())
-
-    def test_the_admin_password_page(self):
-        superuser = User.objects.create_superuser("chef", password="secret")
-        self.client.force_login(superuser, backend="django.contrib.auth.backends.ModelBackend")
-        r = self.client.post(
-            reverse("admin:auth_user_password_change", args=[self.user.pk]),
-            {"password1": PASSWORD, "password2": PASSWORD},
-        )
-        self.assertEqual(r.status_code, 302)
-        self.assertRevoked(personal=True)
-
-    def test_the_admin_own_password_page(self):
-        # Django's ``AdminSite.password_change``, with Django's own form.
-        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
-        r = self.client.post(
-            reverse("admin:password_change"),
-            {"old_password": "secret", "new_password1": PASSWORD, "new_password2": PASSWORD},
-        )
-        self.assertEqual(r.status_code, 302, r.content)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password(PASSWORD))
-        self.assertRevoked()
 
     def test_any_save_of_a_new_password(self):
         user = User.objects.get(pk=self.user.pk)

@@ -1,6 +1,5 @@
 # ruff: noqa F403
 
-from .admin import *
 from .api_admin_parity import *
 from .api_confirm_refusal import *
 from .api_documents import *

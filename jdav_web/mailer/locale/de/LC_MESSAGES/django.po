@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 22:39+0100\n"
+"POT-Creation-Date: 2026-12-11 23:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -39,37 +39,6 @@ msgid "The address %(address)s is reserved. Choose another username."
 msgstr ""
 "Die Adresse %(address)s ist reserviert. Bitte wähle einen anderen "
 "Benutzernamen."
-
-msgid "Send message"
-msgstr "Nachricht verschicken"
-
-msgid ""
-"Your account is not connected to a member. Please contact your system "
-"administrator."
-msgstr ""
-"Dein Account ist nicht mit eine*r Teilnehmer*in verknüpft. Bitte kontaktiere "
-"deine*n Systemadministrator*in."
-
-#, python-format
-msgid ""
-"Your email address is not an internal email address. Please use an email "
-"address with one of the following domains: %(domains)s."
-msgstr ""
-"Deine E-Mail Adresse ist keine DAV360 E-Mail Adresse. Bitte stelle sicher, "
-"dass deine E-Mail Adresse eine der folgenden Domains hat: %(domains)s."
-
-msgid "The message is being sent."
-msgstr "Die Nachricht wird versendet."
-
-msgid "This message is already being sent."
-msgstr "Diese Nachricht wird bereits versendet."
-
-msgid "Reactivate forwarding to the selected addresses"
-msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
-
-#, python-format
-msgid "Reactivated %(count)d addresses."
-msgstr "%(count)d Adressen reaktiviert."
 
 msgid "This message is being sent."
 msgstr "Diese Nachricht wird gerade versendet."
@@ -381,27 +350,6 @@ msgstr "Zustellversuch"
 
 msgid "delivery attempts"
 msgstr "Zustellversuche"
-
-msgid "Save and send mail"
-msgstr "Speichern und Email senden"
-
-msgid "Do you really want to send these mails?"
-msgstr "Möchtest du diese Emails wirklich verschicken?"
-
-msgid "already sent"
-msgstr "schon verschickt"
-
-msgid ""
-"Some messages have already been sent! Do you really want to resend them?"
-msgstr ""
-"Einige Emails wurden schon versendet! Möchtest du diese wirklich nochmal "
-"senden?"
-
-msgid "Send"
-msgstr "Senden"
-
-msgid "Cancel"
-msgstr "Abbruch"
 
 #, python-format
 msgid "Invalid template: %(error)s"

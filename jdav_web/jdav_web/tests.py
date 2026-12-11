@@ -16,7 +16,6 @@ from urllib.parse import quote
 import django
 from audit.models import AuditEntry
 from django.conf import settings
-from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -25,11 +24,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.http import Http404
 from django.http import HttpResponse
-from django.template import Context
-from django.template import Template
 from django.test import override_settings
 from django.test import RequestFactory
-from django.test import SimpleTestCase
 from django.test import TestCase
 from django.urls import get_resolver
 from django.urls import LocalePrefixPattern
@@ -68,8 +64,6 @@ from jdav_web.settings import as_int
 from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
 from jdav_web.settings import with_password
-from jdav_web.views import custom_admin_view
-from jdav_web.views import custom_app_index
 from jdav_web.views import media_access
 from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
 from jdav_web.views import media_protected
@@ -241,11 +235,13 @@ class CheckDeploymentTestCase(TestCase):
 
     def test_short_keys_are_refused(self):
         for deployed in (True, False):
-            with self.subTest(deployed=deployed):
-                with self.assertRaisesMessage(
+            with (
+                self.subTest(deployed=deployed),
+                self.assertRaisesMessage(
                     ImproperlyConfigured, "`secret_key` must be at least 50 characters long"
-                ):
-                    check_deployment(deployed, False, self.KEY[:49])
+                ),
+            ):
+                check_deployment(deployed, False, self.KEY[:49])
 
     def test_a_key_of_50_characters_is_enough(self):
         check_deployment(False, False, self.KEY[:50])
@@ -257,12 +253,14 @@ class CheckDeploymentTestCase(TestCase):
 
     def test_keys_that_are_not_strings_are_refused(self):
         for key in (12345, None, ["a" * 50], 1.5):
-            with self.subTest(key=key):
-                with self.assertRaisesMessage(
+            with (
+                self.subTest(key=key),
+                self.assertRaisesMessage(
                     ImproperlyConfigured,
                     f"`secret_key` must be a string, not {type(key).__name__}",
-                ):
-                    check_deployment(False, False, key)
+                ),
+            ):
+                check_deployment(False, False, key)
 
     def test_the_message_says_how_to_generate_a_key(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "secrets.token_urlsafe(50)"):
@@ -285,9 +283,8 @@ class CheckDeploymentTestCase(TestCase):
 
     def test_other_commands_are_checked(self):
         for command in ("runserver", "migrate", "shell", "run_lmtp", "-A", None):
-            with self.subTest(command=command):
-                with self.assertRaises(ImproperlyConfigured):
-                    check_deployment(False, False, "secret", command=command)
+            with self.subTest(command=command), self.assertRaises(ImproperlyConfigured):
+                check_deployment(False, False, "secret", command=command)
 
     def test_a_deployment_in_debug_mode_is_refused_for_every_command(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "`debug` must be false"):
@@ -536,33 +533,6 @@ class ViewsTestCase(TestCase):
         )
         self.assertNotIn("Content-Type", response)
 
-    def test_custom_app_index_with_documentation_url(self):
-        request = self.factory.get("/admin/members/")
-        request.user = self.user
-        with patch("jdav_web.views._original_app_index") as mock_app_index:
-            mock_app_index.return_value = Mock()
-            custom_app_index(request, "members")
-            args = mock_app_index.call_args[0]
-            self.assertIn("documentation_url", args[3])
-
-    def test_custom_app_index_without_documentation_url(self):
-        request = self.factory.get("/admin/auth/")
-        request.user = self.user
-        with patch("jdav_web.views._original_app_index") as mock_app_index:
-            mock_app_index.return_value = Mock()
-            custom_app_index(request, "auth")
-            args = mock_app_index.call_args[0]
-            self.assertNotIn("documentation_url", args[3])
-
-    def test_custom_admin_view(self):
-        request = self.factory.get("/admin/")
-        request.user = self.user
-        with patch.object(admin.site, "get_app_list") as mock_get_app_list:
-            mock_get_app_list.return_value = []
-            response = custom_admin_view(request)
-            self.assertEqual(response.status_code, 200)
-            mock_get_app_list.assert_called_once_with(request)
-
 
 class MediaHeadersTestCase(TestCase):
     """Uploaded files never run as active content on this origin."""
@@ -601,7 +571,7 @@ class MediaHeadersTestCase(TestCase):
         for conf in ("nginx/kompass.nginx.conf", "spa/spa.nginx.conf"):
             with self.subTest(conf=conf):
                 text = (root / conf).read_text()
-                self.assertIn('default "{}";'.format(MEDIA_CONTENT_SECURITY_POLICY), text)
+                self.assertIn(f'default "{MEDIA_CONTENT_SECURITY_POLICY}";', text)
                 self.assertIn("add_header X-Content-Type-Options nosniff always;", text)
 
 
@@ -618,8 +588,7 @@ class SpaProxyTestCase(TestCase):
     PROXIED = {"api", "o", "accounts", "oidc", "media"}
     # Those the SPA answers instead: its router forwards the addresses of the
     # pages Django used to render (members, newsletter, login, LBAlpin, the
-    # old website) and of the old admin, and the editor endpoints only serve
-    # the old admin's forms on the other domain.
+    # old website) and of the old admin.
     SPA = {
         "kompass",
         "jet",
@@ -628,7 +597,6 @@ class SpaProxyTestCase(TestCase):
         "newsletter",
         "login",
         "LBAlpin",
-        "_nested_admin",
         "",
     }
 
@@ -652,7 +620,7 @@ class SpaProxyTestCase(TestCase):
         for segment in set(self._segments(get_resolver().url_patterns)):
             with self.subTest(segment=segment):
                 self.assertIn(segment, self.PROXIED | self.SPA)
-                self.assertEqual(self.proxied("/{}/".format(segment)), segment in self.PROXIED)
+                self.assertEqual(self.proxied(f"/{segment}/"), segment in self.PROXIED)
 
     def test_proxied_paths_reach_django(self):
         for path in (
@@ -733,9 +701,18 @@ class LegacyAddressTestCase(TestCase):
         # It would only come straight back.
         self.assertEqual(self.client.get("/de/members/echo?key=GEHEIM").status_code, 404)
 
-    def test_the_admin_and_the_api_stay(self):
-        self.assertEqual(self.client.get("/de/kompass/").status_code, 302)
-        self.assertNotIn("jdav-town.de", self.client.get("/de/kompass/").url)
+    def test_the_old_administration(self):
+        # The frontend's router maps the admin's addresses to its own pages.
+        for path in (
+            "/de/kompass/",
+            "/de/kompass/members/freizeit/1/change/",
+            "/de/admin/",
+            "/de/jet/add_bookmark/",
+        ):
+            with self.subTest(path=path):
+                self.assertForwarded(path, "https://jdav-town.de" + path[3:])
+
+    def test_the_api_stays(self):
         self.assertEqual(self.client.get("/api/ping").status_code, 200)
 
 
@@ -1309,12 +1286,3 @@ class ApiDocsTestCase(TestCase):
     def test_the_test_configuration_serves_them(self):
         self.assertTrue(settings.API_DOCS)
         self.assertEqual(self.client.get("/api/openapi.json").status_code, 200)
-
-
-@override_settings(FRONTEND_BASE_URL="https://jdav-town.de/")
-class FrontendUrlTagTestCase(SimpleTestCase):
-    """Templates link the frontend as the mails do."""
-
-    def test_frontend_url(self):
-        rendered = Template("{% load common %}{% frontend_url '/warteliste' %}").render(Context())
-        self.assertEqual(rendered, "https://jdav-town.de/warteliste")

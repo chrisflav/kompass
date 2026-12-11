@@ -620,24 +620,13 @@ class LoginWithIdentityProviderTestCase(TestCase):
 
 @local_login
 class AdminLoginTestCase(TestCase):
-    """The admin's own password form is gone; it sends everyone to LOGIN_URL."""
+    """The admin's password form is gone with the admin: its address forwards to the frontend."""
 
-    def test_anonymous_visitors_go_to_the_login_page(self):
-        r = self.client.get("/de/kompass/login/?next=/de/kompass/members/")
-        self.assertEqual(r["Location"], settings.LOGIN_URL + "?next=/de/kompass/members/")
-        # A password posted there logs no one in.
+    def test_a_password_posted_there_logs_no_one_in(self):
         User.objects.create_user("admin", password=PASSWORD, is_staff=True)
-        self.client.post("/de/kompass/login/", {"username": "admin", "password": PASSWORD})
+        r = self.client.post("/de/kompass/login/", {"username": "admin", "password": PASSWORD})
+        self.assertEqual(r["Location"], settings.FRONTEND_BASE_URL + "/kompass/login/")
         self.assertNotIn("_auth_user_id", self.client.session)
-
-    def test_a_foreign_next_is_replaced(self):
-        r = self.client.get("/de/kompass/login/?next=https://evil.example/")
-        self.assertEqual(r["Location"], settings.LOGIN_URL + "?next=/de/kompass")
-
-    def test_signed_in_staff_go_straight_on(self):
-        self.client.force_login(User.objects.create_user("staff", is_staff=True))
-        r = self.client.get("/de/kompass/login/?next=/de/kompass/members/")
-        self.assertEqual(r["Location"], "/de/kompass/members/")
 
 
 @local_login

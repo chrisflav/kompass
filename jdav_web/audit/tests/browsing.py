@@ -1,16 +1,15 @@
 import datetime
 import json
 from importlib import import_module
+from types import SimpleNamespace
 
 from audit.models import AuditEntry
+from audit.testing import AdminLogTableMixin
 from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
 from contrib.testing import grant_permissions
 from contrib.testing import make_member_user
 from django.apps import apps
-from django.contrib.admin.models import ADDITION
-from django.contrib.admin.models import CHANGE
-from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
@@ -310,7 +309,22 @@ def admin_message():
     )
 
 
-class ImportAdminLogTestCase(AuditTestMixin, TestCase):
+ADDITION, CHANGE = 1, 2
+
+
+def log(LogEntry, user, content_type, object_id, action_flag, change_message=""):
+    """An entry of the old admin's log, as the admin wrote it."""
+    return LogEntry.objects.create(
+        action_time=timezone.now(),
+        user_id=user.pk,
+        content_type_id=content_type.pk,
+        object_id=object_id,
+        action_flag=action_flag,
+        change_message=change_message,
+    )
+
+
+class ImportAdminLogTestCase(AdminLogTableMixin, AuditTestMixin, TestCase):
     def test_messages_are_reduced(self):
         migration = import_module("audit.migrations.0002_import_admin_log")
         fields = migration.field_names("members.member")
@@ -325,42 +339,17 @@ class ImportAdminLogTestCase(AuditTestMixin, TestCase):
         migration = import_module("audit.migrations.0002_import_admin_log")
         user = User.objects.create_user("altadmin", password="x")
         content_type = ContentType.objects.get_for_model(Member)
-        LogEntry.objects.create(
-            user=user,
-            content_type=content_type,
-            object_id="5",
-            object_repr="Hans",
-            action_flag=ADDITION,
-        )
-        LogEntry.objects.create(
-            user=user,
-            content_type=content_type,
-            object_id="5",
-            object_repr="Hans",
-            action_flag=CHANGE,
-            change_message=admin_message(),
-        )
+        log(self.LogEntry, user, content_type, "5", ADDITION)
+        log(self.LogEntry, user, content_type, "5", CHANGE, admin_message())
         # A proxy's entry joins its concrete model's history; a model gone keeps its name.
-        LogEntry.objects.create(
-            user=user,
-            content_type=ContentType.objects.get_for_model(
-                MemberUnconfirmedProxy, for_concrete_model=False
-            ),
-            object_id="5",
-            object_repr="Hans",
-            action_flag=CHANGE,
-        )
-        LogEntry.objects.create(
-            user=user,
-            content_type=ContentType.objects.create(app_label="gone", model="old"),
-            object_id="1",
-            object_repr="Alt",
-            action_flag=CHANGE,
-        )
+        proxy = ContentType.objects.get_for_model(MemberUnconfirmedProxy, for_concrete_model=False)
+        log(self.LogEntry, user, proxy, "5", CHANGE)
+        gone = ContentType.objects.create(app_label="gone", model="old")
+        log(self.LogEntry, user, gone, "1", CHANGE)
         migration.BATCH = 1
-        migration.import_admin_log(apps, None)
+        migration.import_admin_log(apps, SimpleNamespace(connection=connection))
         # Once only: a second run finds the imported rows and imports nothing.
-        migration.import_admin_log(apps, None)
+        migration.import_admin_log(apps, SimpleNamespace(connection=connection))
         imported = list(AuditEntry.objects.filter(client="admin").order_by("id"))
         self.assertEqual([e.action for e in imported], ["create", "update", "update", "update"])
         self.assertEqual(
@@ -388,12 +377,11 @@ class ImportAdminLogTestCase(AuditTestMixin, TestCase):
         migration.remove_imported(apps, None)
         self.assertFalse(AuditEntry.objects.filter(client="admin").exists())
 
-    def test_without_the_admin_there_is_nothing_to_import(self):
+
+class ImportWithoutAdminLogTestCase(TestCase):
+    def test_without_the_admin_log_there_is_nothing_to_import(self):
+        # A database the admin never ran on has no ``django_admin_log``.
         migration = import_module("audit.migrations.0002_import_admin_log")
-
-        class NoAdmin:
-            def get_model(self, app_label, model_name):
-                raise LookupError
-
-        migration.import_admin_log(NoAdmin(), None)
+        self.assertNotIn("django_admin_log", connection.introspection.table_names())
+        migration.import_admin_log(apps, SimpleNamespace(connection=connection))
         self.assertFalse(AuditEntry.objects.exists())

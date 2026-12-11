@@ -51,12 +51,6 @@ class MemberTraining(CommonModel):
             return self.title + " " + self.date.strftime("%d.%m.%Y")
         return self.title + " " + str(_("(no date)"))
 
-    def get_activities(self):
-        activity_string = ", ".join(a.name for a in self.activity.all())
-        return activity_string
-
-    get_activities.short_description = _("Activities")
-
     class Meta(CommonModel.Meta):
         verbose_name = _("Training")
         verbose_name_plural = _("Trainings")

@@ -39,6 +39,13 @@ aid_per_km_train = 0.15
 statement_reminder_days = 14
 statement_reminder_count = 3
 
+[schedules]
+# When the waiting list reminders and the crisis intervention list heads-up to the
+# leaders go out each day, "HH:MM"; "" switches the task off. The lists themselves
+# go out at midnight (see "Waiting list and crisis intervention lists" in the docs).
+# waiting_confirmation = "10:00"
+# crisis_intervention_notification = "10:00"
+
 [links]
 registration_form = "download-me"
 
@@ -49,13 +56,6 @@ recent_section = 'aktuelles'
 reports_section = 'berichte'
 # How long answers of the public website's API are cached, in seconds (0: off).
 # public_cache_seconds = 60
-
-[sidebar]
-# List of app labels whose admin sidebar sections should be hidden.
-# Available app labels: members, mailer, finance, logindata, django_celery_beat,
-#                       ludwigsburgalpin, material, startpage
-# disabled_apps = ["ludwigsburgalpin"]
-disabled_apps = []
 
 [django]
 # A test or staging instance names itself here, e.g. 'TEST': every page then
@@ -72,14 +72,14 @@ debug = false
 # and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
 secret_key = ''
 # The main domain is served by the new frontend (the `spa` service, published on
-# port 3000). The second entry is the hostname the old administration stays
-# reachable under until it is removed in 3.0 (the `nginx` service, port 3001).
-# Point each domain's TLS proxy at its port.
+# port 3000); point its TLS proxy at that port. The second entry is deprecated:
+# the hostname the old administration had until it was removed in 3.0 (the
+# `nginx` service, port 3001), which now only forwards to the frontend. Remove
+# it here and below once nobody uses it any more.
 allowed_hosts = ['jdav-town.de', 'admin.jdav-town.de']
 host = 'jdav-town.de'
-# The sign-in form is served on both domains (the frontend proxies `/accounts/`
-# and `/o/` onto its own), so Django has to accept the form posted back from
-# either.
+# Every hostname the sign-in form is served on (the frontend proxies `/accounts/`
+# and `/o/` onto its own), so Django accepts the form posted back from there.
 csrf_trusted_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
 # TLS is terminated in front of nginx, so Django would otherwise see plain HTTP.
 # Named per host on purpose (see the deployment docs): list the domain the new

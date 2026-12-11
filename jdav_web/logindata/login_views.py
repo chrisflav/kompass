@@ -25,7 +25,6 @@ import segno
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth import login
-from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
 from django.http import HttpResponseRedirect
 from django.http import JsonResponse
@@ -340,19 +339,3 @@ def passkey_login(request):
     request.session.pop(PENDING_KEY, None)
     login(request, stored.user, backend=MODEL_BACKEND)
     return HttpResponseRedirect(next_url)
-
-
-def admin_login(request, extra_context=None):
-    """Stands in for the admin's own login form, which knows no second factor.
-
-    Sends everyone to ``LOGIN_URL`` (the form here, or the identity provider),
-    and a user who is signed in and may use the admin straight on.
-    """
-    next_url = request.GET.get("next", "")
-    if not url_has_allowed_host_and_scheme(
-        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        next_url = reverse("admin:index")
-    if request.user.is_active and request.user.is_staff:
-        return HttpResponseRedirect(next_url)
-    return redirect_to_login(next_url, settings.LOGIN_URL)

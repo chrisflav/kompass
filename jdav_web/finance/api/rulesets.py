@@ -1,7 +1,7 @@
 """The finance store's API: role assignments, ruleset versions and the dry run.
 
-What ``finance/admin_rulesets.py`` offers a treasurer, with the admin's
-permissions:
+What the admin's ``finance/admin_rulesets.py`` (removed in 3.0) offered a
+treasurer, with its permissions:
 
 * **Role assignments** (``RoleAssignmentAdmin``) are a plain
   :class:`admin.ModelAdmin`, so each operation takes the matching default

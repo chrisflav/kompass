@@ -10,16 +10,13 @@ from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
 from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import User
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.test import override_settings
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
 from members import dav
-from members.admin import DavNumberAdminForm
 from members.models import DIVERSE
 from members.models import Member
 from members.models import MemberUnconfirmedProxy
@@ -149,82 +146,6 @@ class DavMemberSaveTestCase(TestCase):
         self.assertEqual(
             Member.all_objects.get(pk=987654).dav_badge_confirmed_date, datetime.date(2020, 1, 1)
         )
-
-
-@override_settings(SEKTION_DAV_NUMBER_PREFIX="114/")
-class DavAdminTestCase(TestCase):
-    """The old administration checks the number and shows the confirmation read-only."""
-
-    class Form(DavNumberAdminForm):
-        class Meta(DavNumberAdminForm.Meta):
-            fields = ["dav_badge_no"]
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.member = new_member(
-            dav_badge_no="12345", dav_badge_confirmed_date=datetime.date(2020, 1, 1)
-        )
-        cls.superuser = User.objects.create_superuser("davadmin", "davadmin@example.org", "pw")
-
-    def form(self, number):
-        return self.Form(data={"dav_badge_no": number}, instance=self.member)
-
-    def test_a_number_of_another_section_is_refused(self):
-        form = self.form("115/00/1")
-        self.assertFalse(form.is_valid())
-        self.assertEqual(form.errors["dav_badge_no"], [WRONG_SECTION])
-
-    def test_a_legacy_number_passes_unchanged(self):
-        form = self.form("12345")
-        self.assertTrue(form.is_valid(), form.errors)
-        form.save()
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.dav_badge_confirmed_date, datetime.date(2020, 1, 1))
-
-    def test_a_changed_number_is_normalised_and_unconfirmed(self):
-        form = self.form(" 114 / 00/000007 ")
-        self.assertTrue(form.is_valid(), form.errors)
-        form.save()
-        self.member.refresh_from_db()
-        self.assertEqual(self.member.dav_badge_no, "114/00/000007")
-        self.assertIsNone(self.member.dav_badge_confirmed_date)
-
-    def test_a_guest_from_another_section_is_checked_for_the_form_only(self):
-        class Form(DavNumberAdminForm):
-            class Meta(DavNumberAdminForm.Meta):
-                fields = ["dav_badge_no", "dav_other_section"]
-
-        data = {"dav_badge_no": "115/00/000007", "dav_other_section": "on"}
-        self.assertTrue(Form(data=data, instance=self.member).is_valid())
-        data["dav_badge_no"] = "115/00/7"
-        form = Form(data=data, instance=self.member)
-        self.assertFalse(form.is_valid())
-        self.assertEqual(form.errors["dav_badge_no"], [WRONG_FORM])
-
-    def test_the_guest_flag_needs_the_organisational_permission(self):
-        from members.admin import MemberAdmin
-
-        self.assertEqual(
-            MemberAdmin.field_change_permissions["dav_other_section"],
-            "members.may_change_organizationals",
-        )
-
-    def test_a_form_without_the_number_is_not_checked(self):
-        class Form(DavNumberAdminForm):
-            class Meta(DavNumberAdminForm.Meta):
-                fields = ["town"]
-
-        self.assertTrue(Form(data={"town": "Ludwigsburg"}, instance=self.member).is_valid())
-
-    def test_the_change_pages_show_the_confirmation(self):
-        self.assertTrue(self.client.login(username="davadmin", password="pw"))
-        for name in ("members_member_change", "members_memberunconfirmedproxy_change"):
-            if name == "members_memberunconfirmedproxy_change":
-                Member.all_objects.filter(pk=self.member.pk).update(confirmed=False)
-            r = self.client.get(reverse("admin:" + name, args=(self.member.pk,)))
-            self.assertEqual(r.status_code, 200, name)
-            self.assertContains(r, "field-dav_badge_confirmed_date")
-            self.assertNotIn("dav_badge_confirmed_date", r.context["adminform"].form.fields)
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/", SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)

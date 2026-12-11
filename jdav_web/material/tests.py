@@ -3,11 +3,8 @@ from datetime import datetime
 from decimal import Decimal
 from unittest.mock import Mock
 
-from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import timezone
-from material.admin import MaterialAdmin
-from material.admin import NotTooOldFilter
 from material.models import MaterialCategory
 from material.models import MaterialPart
 from material.models import Ownership
@@ -36,7 +33,7 @@ class MaterialPartTestCase(TestCase):
             description="60m dynamic climbing rope",
             quantity=5,
             buy_date=date(2020, 1, 15),
-            lifetime=Decimal("8"),
+            lifetime=Decimal(8),
         )
         cls.material_part.material_cat.add(cls.category)
         cls.member = Member.objects.create(
@@ -90,7 +87,7 @@ class MaterialPartTestCase(TestCase):
         # Set a buy_date that makes the material old
         old_date = date(2000, 1, 1)
         self.material_part.buy_date = old_date
-        self.material_part.lifetime = Decimal("5")
+        self.material_part.lifetime = Decimal(5)
         result = self.material_part.not_too_old()
         self.assertFalse(result)
 
@@ -104,7 +101,7 @@ class OwnershipTestCase(TestCase):
             description="Lightweight aluminum carabiners",
             quantity=10,
             buy_date=date(2021, 6, 1),
-            lifetime=Decimal("10"),
+            lifetime=Decimal(10),
         )
         cls.member = Member.objects.create(
             prename="Alice",
@@ -157,68 +154,3 @@ class UtilityFunctionTestCase(TestCase):
         result = yearsago(1, from_date=leap_date)
         expected = timezone.make_aware(datetime(2019, 2, 28, 12, 0, 0))
         self.assertEqual(result, expected)
-
-
-class NotTooOldFilterTestCase(TestCase):
-    def setUp(self):
-        self.factory = RequestFactory()
-        self.filter = NotTooOldFilter(None, {}, MaterialPart, MaterialAdmin)
-
-        # Create test data
-        self.member = Member.objects.create(
-            prename="Test",
-            lastname="User",
-            birth_date=date(1990, 1, 1),
-            email="test@example.com",
-            gender=MALE,
-        )
-
-        # Create old material (should be too old)
-        self.old_material = MaterialPart.objects.create(
-            name="Old Material",
-            description="Old material",
-            quantity=1,
-            buy_date=date(2000, 1, 1),  # Very old
-            lifetime=Decimal("5"),
-        )
-
-        # Create new material (should not be too old)
-        self.new_material = MaterialPart.objects.create(
-            name="New Material",
-            description="New material",
-            quantity=1,
-            buy_date=date.today(),  # Today
-            lifetime=Decimal("10"),
-        )
-
-    def test_not_too_old_filter_lookups(self):
-        """Test NotTooOldFilter lookups method"""
-        request = self.factory.get("/")
-        lookups = self.filter.lookups(request, None)
-        self.assertEqual(len(lookups), 2)
-        self.assertEqual(lookups[0][0], "too_old")
-        self.assertEqual(lookups[1][0], "not_too_old")
-
-    def test_not_too_old_filter_queryset_too_old(self):
-        """Test NotTooOldFilter queryset method with 'too_old' value"""
-        request = self.factory.get("/?age=too_old")
-        self.filter.used_parameters = {"age": "too_old"}
-
-        queryset = MaterialPart.objects.all()
-        filtered = self.filter.queryset(request, queryset)
-
-        # Should return materials that are not too old (i.e., new materials)
-        self.assertIn(self.new_material, filtered)
-        self.assertNotIn(self.old_material, filtered)
-
-    def test_not_too_old_filter_queryset_not_too_old(self):
-        """Test NotTooOldFilter queryset method with 'not_too_old' value"""
-        request = self.factory.get("/?age=not_too_old")
-        self.filter.used_parameters = {"age": "not_too_old"}
-
-        queryset = MaterialPart.objects.all()
-        filtered = self.filter.queryset(request, queryset)
-
-        # Should return materials that are too old
-        self.assertIn(self.old_material, filtered)
-        self.assertNotIn(self.new_material, filtered)
