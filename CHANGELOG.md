@@ -47,6 +47,18 @@ work. Numbers in parentheses are pull requests on
   template. An excursion's page has *Mail an Teilnehmende*, which opens the composer addressed to
   the excursion and offers its excursion templates. Messages are sent exactly as before;
   `{prename}` and `{name}` are not filled in yet.
+- **Personalised messages from templates** (#44, phase T3). A message made from a template whose
+  subject or text names `{prename}` or `{name}` is sent personalised: every recipient gets a mail
+  of their own with their prename and full name filled in, and its own `Message-ID`; addresses
+  suspended after bounces are skipped. Only these two fields are replaced, any other brace is
+  sent as written. Messages typed by hand, and template messages without these fields, are sent
+  exactly as before. The message detail (`personalised` in the API) says when a message is
+  personalised. *Senden* and *Versenden* warn when `{placeholders}` would be sent as written.
+  Replacing the whole text of an inserted template drops the template from the message. The
+  template editor asks before *Zurück* drops unsaved changes, and before the tab is closed.
+  Clearing the excursion or group of a template in the composer now clears it. A message names
+  a personal template only to its creator and to template managers; others see
+  "Persönliche Vorlage".
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -350,6 +350,7 @@ describe("mailer — Vorlage im Composer", () => {
     reply_to_email_address: [],
     attachments: [],
     template: { id: 11, name: "Gruppenstunde fällt aus" },
+    personalised: false,
     permissions: denying("view_history"),
   };
 
@@ -487,5 +488,157 @@ describe("mailer — Vorlage im Composer", () => {
     await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(body).toMatchObject({ template: 11 }));
+  });
+
+  it("saves the excursion of \"Mail an Teilnehmende\" with the message", async () => {
+    base();
+    let posted: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/mailer/templates"), () => HttpResponse.json([SHARED])),
+      http.post(api("/api/mailer/templates/12/render"), () =>
+        HttpResponse.json({ subject: "Infos zu Skifreizeit", body: "Hallo {prename}" }),
+      ),
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?excursion=3");
+    await user.click(await screen.findByRole("button", { name: /^Vorlage wählen…/ }));
+    await user.click(dropdown().getByRole("button", { name: "Ausfahrt-Infos" }));
+    await user.click(screen.getByRole("button", { name: "Einsetzen" }));
+    expect(await screen.findByDisplayValue("Infos zu Skifreizeit")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+    await waitFor(() => expect(posted).toMatchObject({ to_freizeit: 3, template: 12 }));
+  });
+
+  it("lets the object taken from the recipients be cleared", async () => {
+    base();
+    server.use(http.get(api("/api/mailer/templates"), () => HttpResponse.json([TEMPLATE])));
+    const { user } = renderRoute("/kompass/mailer/messages/new");
+    await user.click(await screen.findByRole("button", { name: "+ Gruppe hinzufügen" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(screen.getByRole("button", { name: /^Vorlage wählen…/ }));
+    await user.click(
+      dropdown().getByRole("button", { name: "Gruppenstunde fällt aus (Gruppe)" }),
+    );
+    expect(screen.getByRole("button", { name: "Einsetzen" })).toBeEnabled();
+    // The group picker shows the group of the recipients: clear it.
+    await user.click(screen.getByRole("button", { name: /^Klettergruppe\s*▾/ }));
+    await user.click(dropdown().getByRole("button", { name: "Gruppe wählen…" }));
+    expect(screen.getByRole("button", { name: "Einsetzen" })).toBeDisabled();
+  });
+
+  it("drops the template when its whole text is replaced, and warns before sending it", async () => {
+    base();
+    let posted: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/mailer/templates"), () => HttpResponse.json([PLAIN])),
+      http.post(api("/api/mailer/templates/13/render"), () =>
+        HttpResponse.json({ subject: "JVV", body: "Liebe {prename}" }),
+      ),
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.post(api("/api/mailer/messages/4/submit"), () =>
+        HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" }),
+      ),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new");
+    await user.click(await screen.findByRole("button", { name: /^Vorlage wählen…/ }));
+    await user.click(dropdown().getByRole("button", { name: "Jahresversammlung (Ohne Bezug)" }));
+    await user.click(screen.getByRole("button", { name: "Einsetzen" }));
+    const content = await screen.findByDisplayValue("Liebe {prename}");
+
+    // Personalised: {prename} is filled in, so sending asks the plain question.
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    expect(
+      modal().getByText("Nachricht jetzt an alle Empfänger*innen versenden?"),
+    ).toBeInTheDocument();
+    await user.click(modal().getByRole("button", { name: "Abbrechen" }));
+
+    // Editing part of the text keeps the template.
+    fireEvent.change(content, { target: { value: "Liebe {prename}, hallo {excursion}" } });
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    expect(
+      modal().getByText(/Platzhalter, die nicht ersetzt werden: \{excursion\}\./),
+    ).toBeInTheDocument();
+    await user.click(modal().getByRole("button", { name: "Abbrechen" }));
+
+    // Replacing all of it makes the message the user's own: {prename} stays as written.
+    fireEvent.change(content, { target: { value: "Hallo {prename} und {prename}" } });
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    expect(
+      modal().getByText(/Platzhalter, die nicht ersetzt werden: \{prename\}\./),
+    ).toBeInTheDocument();
+    await user.click(modal().getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() => expect(posted).toMatchObject({ template: null }));
+  });
+
+  it("warns before sending a saved draft with placeholders that stay as written", async () => {
+    base();
+    let submitted = false;
+    server.use(
+      http.get(api("/api/mailer/messages/4"), () =>
+        HttpResponse.json({ ...MESSAGE, content: "Hallo {name}", template: null }),
+      ),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+      http.post(api("/api/mailer/messages/4/submit"), () => {
+        submitted = true;
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Versenden" }));
+    expect(modal().getByText(/nicht ersetzt werden: \{name\}\./)).toBeInTheDocument();
+    await user.click(modal().getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() => expect(submitted).toBe(true));
+  });
+
+  it("does not name somebody else's personal template", async () => {
+    base();
+    server.use(
+      http.get(api("/api/mailer/messages/4"), () =>
+        HttpResponse.json({
+          ...MESSAGE,
+          content: "Hallo {prename}",
+          template: { id: 11, name: null },
+          personalised: true,
+        }),
+      ),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Persönliche Vorlage · personalisiert")).toBeInTheDocument();
+  });
+});
+
+describe("mailer — Vorlage editor, unsaved input", () => {
+  it("asks before leaving with unsaved changes, and not after saving", async () => {
+    base();
+    server.use(
+      http.put(api("/api/mailer/templates/11"), async ({ request }) =>
+        HttpResponse.json({ ...TEMPLATE, ...((await request.json()) as object) }),
+      ),
+    );
+    templateReturns({ ...TEMPLATE, permissions: { change: true, delete: true } });
+    const { user } = renderRoute("/kompass/mailer/templates/11");
+    await user.type(await screen.findByLabelText(/^Name/), "!");
+
+    await user.click(screen.getByRole("button", { name: "Zurück" }));
+    expect(modal().getByText("Änderungen verwerfen?")).toBeInTheDocument();
+    await user.click(modal().getByRole("button", { name: "Abbrechen" }));
+    expect(currentUrl()).toBe("/kompass/mailer/templates/11");
+
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Vorlage gespeichert.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zurück" }));
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/mailer/templates"));
   });
 });

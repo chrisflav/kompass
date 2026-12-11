@@ -11,6 +11,7 @@ here in code. See
 section 1.2.
 """
 
+import re
 import string
 from dataclasses import dataclass
 
@@ -133,6 +134,42 @@ def check(text, kind):
 def values_for(kind, obj):
     """The values of the placeholders of ``kind`` that are read from ``obj``."""
     return {p.name: str(p.value(obj)) for p in KINDS[kind].placeholders if p.value is not None}
+
+
+def _recipient_field():
+    names = "|".join(re.escape(p.name) for p in KINDS[RECIPIENT].placeholders)
+    return re.compile(r"\{(?:%s)\}" % names)
+
+
+def personalisable(*texts):
+    """Whether any of ``texts`` names a recipient placeholder, ``{prename}`` or ``{name}``.
+
+    A message made from a template is sent personalised when this holds (D-T2).
+    Only these exact fields count; any other brace is plain text.
+    """
+    field = _recipient_field()
+    return any(field.search(text) for text in texts)
+
+
+def recipient_template(text):
+    """``text`` as a template whose only fields are the recipient placeholders.
+
+    Every other brace is escaped, so it is sent as written. A message draft is
+    not a template: a rendered value or the user may have put any brace into
+    it, and sending must neither fail nor change it.
+    """
+    parts = []
+    end = 0
+    for match in _recipient_field().finditer(text):
+        parts.append(_escape(text[end : match.start()]))
+        parts.append(match.group())
+        end = match.end()
+    parts.append(_escape(text[end:]))
+    return "".join(parts)
+
+
+def _escape(text):
+    return text.replace("{", "{{").replace("}", "}}")
 
 
 def _date(value):

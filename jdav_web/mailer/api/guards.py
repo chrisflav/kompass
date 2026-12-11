@@ -85,6 +85,18 @@ def guard_change_template(request, template):
     authorize(request, MANAGE_TEMPLATES)
 
 
+def may_see_template_name(request, template):
+    """Whether a message's viewer sees the name of the template it was made from.
+
+    A shared template is named to everybody. A personal one only to its
+    creator and to whoever manages templates, as only they see it in the list.
+    """
+    if template.shared or request.user.has_perm(MANAGE_TEMPLATES):
+        return True
+    member = getattr(request.user, "member", None)
+    return member is not None and template.created_by_id == member.pk
+
+
 class MailTemplatePermissions(ObjectPermissions):
     """``change``: edit the template. ``delete``: delete or archive it."""
 

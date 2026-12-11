@@ -9,8 +9,10 @@ from mailer.models import EmailAddress
 from mailer.templating import available
 from mailer.templating import check
 from mailer.templating import KINDS
+from mailer.templating import personalisable
 from mailer.templating import Placeholder
 from mailer.templating import placeholders_in
+from mailer.templating import recipient_template
 from mailer.templating import register
 from mailer.templating import render
 from mailer.templating import SafeFormatter
@@ -84,6 +86,30 @@ class SafeFormatterTestCase(SimpleTestCase):
     def test_placeholders_in_rejects_unsafe(self):
         with self.assertRaises(TemplateError):
             placeholders_in("{member.email}")
+
+
+class RecipientTemplateTestCase(SimpleTestCase):
+    """A message draft is sent personalised: only {prename} and {name} are fields."""
+
+    def test_personalisable(self):
+        self.assertTrue(personalisable("Hallo {prename}"))
+        self.assertTrue(personalisable("Betreff", "Liebe*r {name},"))
+        self.assertFalse(personalisable("Hallo", "Text"))
+        self.assertFalse(personalisable("{excursion} {prename!r} {name.user} { prename}"))
+        # A brace that is no valid template is plain text, not an error.
+        self.assertFalse(personalisable("ein { allein", "}{"))
+        self.assertTrue(personalisable("{ und {prename}"))
+
+    def test_only_recipient_fields_are_filled(self):
+        text = "Hallo {prename} ({name}), {excursion} {{x}} { allein } {prename!r}"
+        self.assertEqual(
+            render(recipient_template(text), {"prename": "Anna", "name": "Anna Berg"}),
+            "Hallo Anna (Anna Berg), {excursion} {{x}} { allein } {prename!r}",
+        )
+
+    def test_text_without_fields_is_unchanged(self):
+        for text in ("", "Text", "{a} }{ {{ }}"):
+            self.assertEqual(render(recipient_template(text), {}), text)
 
 
 class RegistryTestCase(SimpleTestCase):

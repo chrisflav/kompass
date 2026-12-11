@@ -6,6 +6,7 @@ import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useExcursions, useGroups } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
+import { useUnloadWarning } from "../../components/unsavedChanges";
 import {
   Badge,
   Button,
@@ -270,6 +271,18 @@ function TemplateEditor({ template }: { template: MailTemplateOut | null }) {
         }
       : NEW_TEMPLATE,
   );
+  // What was loaded or last saved; input that differs from it is unsaved.
+  const [savedForm, setSavedForm] = useState(form);
+  const dirty = (Object.keys(form) as (keyof MailTemplateIn)[]).some(
+    (key) => form[key] !== savedForm[key],
+  );
+  // As in the composer: closing or reloading the tab asks first.
+  useUnloadWarning(dirty);
+
+  async function requestBack() {
+    if (dirty && !(await confirm("Änderungen verwerfen?"))) return;
+    navigate("/kompass/mailer/templates");
+  }
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const editable = template === null || allows(template, "change");
   // A shared template is everybody's, so only `mail_templates.manage` makes one;
@@ -290,7 +303,8 @@ function TemplateEditor({ template }: { template: MailTemplateOut | null }) {
       ),
     {
       invalidate: [TEMPLATES_KEY],
-      onSuccess: (saved) => {
+      onSuccess: (saved, body) => {
+        setSavedForm(body);
         toast.success("Vorlage gespeichert.");
         if (template === null) navigate(`/kompass/mailer/templates/${saved.id}`);
       },
@@ -339,7 +353,7 @@ function TemplateEditor({ template }: { template: MailTemplateOut | null }) {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => navigate("/kompass/mailer/templates")}
+              onClick={requestBack}
             >
               Zurück
             </Button>
@@ -538,7 +552,9 @@ export function TemplatePicker({
   const confirm = useConfirmDialog();
   const templates = useTemplates(kind ? { context_kind: kind } : {});
   const [templateId, setTemplateId] = useState<number | null>(null);
-  const [objectId, setObjectId] = useState<number | null>(null);
+  // `undefined` until the user picks or clears the object: until then it is
+  // taken from the recipients, after that their choice stands, "none" included.
+  const [objectId, setObjectId] = useState<number | null | undefined>(undefined);
   const template = templates.data?.find((t) => t.id === templateId) ?? null;
   const of = template ? objectOf(template.context_kind) : null;
   const fromRecipients =
@@ -547,7 +563,7 @@ export function TemplatePicker({
       : of === "group" && form.to_groups.length === 1
         ? form.to_groups[0]
         : null;
-  const object = objectId ?? fromRecipients;
+  const object = objectId === undefined ? fromRecipients : objectId;
 
   const apply = useApiMutation(
     (t: MailTemplateOut) => renderTemplate(t, object),
@@ -589,7 +605,7 @@ export function TemplatePicker({
         value={templateId}
         onChange={(v) => {
           setTemplateId(v);
-          setObjectId(null);
+          setObjectId(undefined);
         }}
         placeholder="Vorlage wählen…"
       />

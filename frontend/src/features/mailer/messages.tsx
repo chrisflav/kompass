@@ -265,9 +265,7 @@ function MessageComposer() {
     {
       label: "Vorlage",
       value: null,
-      // Personalised sending comes with T3 of #44; until then the recipient's
-      // placeholders would arrive as written.
-      hint: "{prename} und {name} werden beim Versand noch nicht ersetzt; bitte vor dem Senden anpassen.",
+      hint: "Mit {prename} und {name} aus einer Vorlage bekommt jede*r Empfänger*in eine eigene Mail mit dem eigenen Namen.",
       edit: (
         <TemplatePicker
           kind={excursion === null ? undefined : "excursion"}
@@ -304,7 +302,7 @@ function MessageComposer() {
       toast.error("Betreff und Inhalt sind erforderlich.");
       return;
     }
-    if (send && !(await confirm("Nachricht jetzt an alle Empfänger*innen versenden?"))) return;
+    if (send && !(await confirm(sendQuestion(form)))) return;
     setFieldErrors({});
     setBusy(true);
     try {
@@ -436,7 +434,7 @@ function useMessageRows(
           aria-label="Inhalt"
           rows={14}
           value={form.content}
-          onChange={(e) => setForm({ ...form, content: e.target.value })}
+          onChange={(e) => setForm(withContent(form, e.target.value))}
           required
         />
       ),
@@ -453,7 +451,17 @@ function useMessageRows(
           },
           { label: "Empfänger*innen", value: message.recipients },
           { label: "Erstellt von", value: message.created_by?.name ?? "—" },
-          ...(message.template ? [{ label: "Vorlage", value: message.template.name }] : []),
+          ...(message.template
+            ? [
+                {
+                  label: "Vorlage",
+                  // A personal template of somebody else is not named.
+                  value: `${message.template.name ?? "Persönliche Vorlage"}${
+                    message.personalised ? " · personalisiert" : ""
+                  }`,
+                },
+              ]
+            : []),
         ]
       : []),
     {
@@ -710,6 +718,64 @@ function reportSubmit(toast: ReturnType<typeof useToast>, result: MessageSubmitO
   else toast.error("Die Nachricht konnte nicht versendet werden.");
 }
 
+/* --- placeholders -------------------------------------------------------- */
+
+/** The recipient's placeholders, filled in per recipient when the message is personalised. */
+const RECIPIENT_PLACEHOLDERS = ["prename", "name"];
+
+/**
+ * Whether the message is sent personalised, as the API decides it (D-T2): it
+ * was made from a template and names `{prename}` or `{name}`.
+ */
+export function isPersonalised(m: { subject: string; content: string; template?: unknown }) {
+  return (
+    m.template != null &&
+    RECIPIENT_PLACEHOLDERS.some((p) => `${m.subject}\n${m.content}`.includes(`{${p}}`))
+  );
+}
+
+/** The `{placeholders}` that would reach the recipients as written, each once. */
+export function literalPlaceholders(m: { subject: string; content: string; template?: unknown }) {
+  const personalised = isPersonalised(m);
+  const found = [...`${m.subject}\n${m.content}`.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)]
+    .map((match) => match[1])
+    .filter((name) => !(personalised && RECIPIENT_PLACEHOLDERS.includes(name)));
+  return [...new Set(found)].map((name) => `{${name}}`);
+}
+
+/** The question before sending, with a warning about placeholders sent as written. */
+function sendQuestion(m: { subject: string; content: string; template?: unknown }) {
+  const literal = literalPlaceholders(m);
+  if (literal.length === 0) return "Nachricht jetzt an alle Empfänger*innen versenden?";
+  return (
+    `Die Nachricht enthält Platzhalter, die nicht ersetzt werden: ${literal.join(", ")}. ` +
+    "Sie werden so verschickt, wie sie dastehen. Trotzdem jetzt an alle Empfänger*innen versenden?"
+  );
+}
+
+/**
+ * The form with a new text. Replacing the whole text of a template in one
+ * edit, by clearing it or typing or pasting over all of it, drops the
+ * template: the message is then the user's own and is sent as written.
+ */
+export function withContent(form: MessageFormState, content: string): MessageFormState {
+  const old = form.content;
+  let prefix = 0;
+  while (prefix < old.length && prefix < content.length && old[prefix] === content[prefix])
+    prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < old.length - prefix &&
+    suffix < content.length - prefix &&
+    old[old.length - 1 - suffix] === content[content.length - 1 - suffix]
+  )
+    suffix += 1;
+  // At most a tenth kept: a character or two a new text happens to share
+  // with the old one at either end do not keep the template.
+  const replacedAll = old.length > 0 && (prefix + suffix) * 10 <= old.length;
+  return replacedAll ? { ...form, content, template: null } : { ...form, content };
+}
+
 /** Submit/send action — POST /submit, guarded to unsent messages only. */
 function SubmitAction({ message }: { message: MessageOut }) {
   const toast = useToast();
@@ -735,8 +801,7 @@ function SubmitAction({ message }: { message: MessageOut }) {
       variant="ghost"
       busy={mutation.isPending}
       onClick={async () => {
-        if (await confirm("Nachricht jetzt an alle Empfänger*innen versenden?"))
-          mutation.mutate(undefined);
+        if (await confirm(sendQuestion(message))) mutation.mutate(undefined);
       }}
     >
       Versenden

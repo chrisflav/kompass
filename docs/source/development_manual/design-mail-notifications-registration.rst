@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phases S1, S2, T1, R1 and N1 are implemented so far. It covers three
+   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1 and N1 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -287,6 +287,23 @@ BooleanField(default=False)``. Only a personalised message replaces
 messages typed by hand are sent exactly as today, because a ``{`` in a
 hand-written mail must not suddenly become an error (D-T2).
 
+As built (T3): the API sets ``personalised`` on every save of a message, to
+"has a ``template`` and its subject or text names ``{prename}`` or ``{name}``"
+(``templating.personalisable``). ``Message.submit`` then sends through
+``outbox.send_personalised(kind="newsletter")``. Only these two exact fields are
+filled in. Every other brace, ``{excursion}`` left in by hand included, is sent
+as written (``templating.recipient_template``), because a draft is no template:
+a rendered value or the user may have put any brace into it. A personalised
+message gives each mail its own ``Message-ID`` and skips suspended addresses, as
+``send_personalised`` does. Two members who share an address get one mail
+each, each with their own name. All other messages still go through ``send``
+unchanged. At "Senden" the SPA warns about ``{placeholders}`` that will be sent
+as written.
+
+The template link is dropped when the user replaces the whole text in one
+edit, by clearing it or typing or pasting over it (at most a tenth of the old
+text kept). Editing parts of it keeps the link.
+
 2.3 API and SPA
 ---------------
 
@@ -306,6 +323,12 @@ hand-written mail must not suddenly become an error (D-T2).
      - returns subject and body with the *object* placeholders filled in and
        ``{prename}``/``{name}`` left in. The composer puts that into the draft, and the
        user edits it from there.
+
+A message names a *shared* template to everyone who may view it. A
+*personal* template is named only to its creator and to holders of
+``mail_templates.manage``, the same people who see it in the template list.
+Other viewers get ``{"id": …, "name": null}``. The id stays, so saving the
+message keeps the link and the personalisation.
 
 The render goes into a normal ``Message`` draft. The template is a starting
 point, not a live link, so the existing message endpoints, guards and the

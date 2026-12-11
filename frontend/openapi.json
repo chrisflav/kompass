@@ -24087,15 +24087,22 @@
         "type": "object"
       },
       "MailTemplateBrief": {
-        "description": "Which template a message was made from.",
+        "description": "Which template a message was made from.\n\n``name`` is ``null`` for a personal template of somebody else: only its\ncreator and the template managers see it (``may_see_template_name``).",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
           "name": {
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           }
         },
         "required": [
@@ -24195,6 +24202,12 @@
           "sent": {
             "default": false,
             "title": "Sent",
+            "type": "boolean"
+          },
+          "personalised": {
+            "default": false,
+            "description": "Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.",
+            "title": "Personalised",
             "type": "boolean"
           }
         },
@@ -24404,6 +24417,12 @@
           "sent": {
             "default": false,
             "title": "Sent",
+            "type": "boolean"
+          },
+          "personalised": {
+            "default": false,
+            "description": "Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.",
+            "title": "Personalised",
             "type": "boolean"
           },
           "result": {

@@ -1461,3 +1461,48 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
             **self.auth(self.writer_user),
         )
         self.assertEqual(r.status_code, 200, r.content)
+
+    def test_message_from_a_template_is_personalised(self):
+        def save(data, message=None):
+            data = {"subject": "S", "content": "C", "to_members": [self.writer.pk], **data}
+            path = "/api/mailer/messages" + (f"/{message}" if message else "")
+            r = getattr(self.client, "put" if message else "post")(
+                path, data=data, content_type="application/json", **self.auth(self.writer_user)
+            )
+            self.assertEqual(r.status_code, 200, r.content)
+            return r.json()
+
+        r = save({"content": "Hallo {prename}", "template": self.own.pk})
+        self.assertTrue(r["personalised"])
+        self.assertTrue(Message.objects.get(pk=r["id"]).personalised)
+        self.assertTrue(save({"subject": "{name}", "template": self.own.pk})["personalised"])
+        # Without a recipient placeholder, or typed by hand, a message stays as written.
+        self.assertFalse(
+            save({"content": "Hallo", "template": self.own.pk}, r["id"])["personalised"]
+        )
+        self.assertFalse(save({"content": "Hallo {prename}"}, r["id"])["personalised"])
+        self.assertFalse(Message.objects.get(pk=r["id"]).personalised)
+
+    def test_message_names_a_personal_template_to_its_owner_only(self):
+        message = Message.objects.create(subject="S", content="C", template=self.own)
+        visible = {}
+        for user in (self.writer_user, self.colleague_user, self.manager_user):
+            user = grant(user, "view_global_message")
+            r = self.client.get(f"/api/mailer/messages/{message.pk}", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            visible[user.username] = r.json()["template"]
+        self.assertEqual(visible[self.writer_user.username], {"id": self.own.pk, "name": "Eigen"})
+        self.assertEqual(visible[self.manager_user.username], {"id": self.own.pk, "name": "Eigen"})
+        # The id is kept, so saving the message keeps the template and its personalisation.
+        self.assertEqual(visible[self.colleague_user.username], {"id": self.own.pk, "name": None})
+        # A shared template is named to everybody.
+        message.template = self.shared
+        message.save()
+        colleague = grant(self.colleague_user, "view_global_message")
+        r = self.client.get(f"/api/mailer/messages/{message.pk}", **self.auth(colleague))
+        self.assertEqual(r.json()["template"], {"id": self.shared.pk, "name": "Geteilt"})
+
+    def test_template_name_without_request(self):
+        from mailer.api.schemas import MailTemplateBrief
+
+        self.assertIsNone(MailTemplateBrief.from_orm(self.shared).name)
