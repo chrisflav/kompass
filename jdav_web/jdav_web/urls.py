@@ -29,6 +29,7 @@ from logindata import login_views
 from oauth2_provider import urls as oauth2_urls
 from oauth2_provider import views as oauth2_views
 
+from . import legacy
 from .api import api
 from .views import BuiltinLoginView
 from .views import frontend_needs_kompass_access
@@ -151,13 +152,12 @@ urlpatterns += i18n_patterns(
     re_path(r"^kompass/?", admin.site.urls, name="kompass"),
     re_path(r"^jet/", include("jet.urls", "jet")),  # Django JET URLS
     re_path(r"^admin/?", RedirectView.as_view(url="/kompass")),
-    re_path(r"^newsletter/", include("mailer.urls", namespace="mailer")),
-    re_path(r"^members/", include("members.urls", namespace="members")),
-    re_path(r"^login/", include("logindata.urls", namespace="logindata")),
-    re_path(
-        r"^LBAlpin/Programm(/)?(20)?[0-9]{0,2}",
-        include("ludwigsburgalpin.urls", namespace="ludwigsburgalpin"),
-    ),
+    # The pages Django rendered before the frontend: forwarded there (see
+    # jdav_web.legacy), as the old mails link them.
+    re_path(r"^newsletter/", include(legacy.prefix_patterns)),
+    re_path(r"^members/", include(legacy.prefix_patterns)),
+    re_path(r"^login/", include(legacy.prefix_patterns)),
+    re_path(r"^LBAlpin/", include(legacy.prefix_patterns)),
     re_path(r"^_nested_admin/", include("nested_admin.urls")),
     # Stays inside i18n_patterns, where it has always been: every registered
     # OAuth2 client is configured with the language-prefixed URL, and the OIDC
@@ -165,11 +165,9 @@ urlpatterns += i18n_patterns(
     # claim and the discovery document with it. The frontend reaches it on its
     # own domain, whose nginx rewrites `/o/` onto the prefix for that host only.
     path("o/", include((oauth2_urlpatterns, oauth2_urls.app_name))),
-    re_path(r"^", include("startpage.urls", namespace="startpage")),
+    re_path(r"^", include(legacy.website_patterns)),
 )
 
-handler404 = "startpage.views.handler404"
-handler500 = "startpage.views.handler500"
 
 # TODO: django serving from MEDIA_URL should be disabled in production stage
 # see

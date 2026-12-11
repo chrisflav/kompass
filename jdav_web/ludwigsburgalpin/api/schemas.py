@@ -134,7 +134,7 @@ class TerminIn(Schema):
 
 
 class TerminSubmit(Schema):
-    """Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.
+    """Public submission payload mirroring the former ``ludwigsburgalpin.views.TerminForm``.
 
     Field requiredness follows the public form, which is looser than the model's
     ``blank=False`` flags: the titles, the choice, date and numeric fields are

@@ -18,4 +18,3 @@ from .routing import *
 from .rules import *
 from .tasks import *
 from .templating import *
-from .views import *

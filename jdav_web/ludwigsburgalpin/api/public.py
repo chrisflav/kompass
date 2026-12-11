@@ -1,6 +1,6 @@
 """Public (unauthenticated) ludwigsburgalpin endpoints.
 
-Mirrors the public ``TerminForm`` submission in ``ludwigsburgalpin.views.index``:
+Mirrors the public ``TerminForm`` submission in the former ``ludwigsburgalpin.views.index``:
 anyone may propose an event (``Termin``) via the section's website. The routes
 take ``auth=None``; the submission gets the checks the form gave it -- the
 choices, the minimum numbers, the lengths and the address format of the model's

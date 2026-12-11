@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:01+0100\n"
+"POT-Creation-Date: 2026-12-11 22:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -402,29 +402,6 @@ msgstr "Senden"
 
 msgid "Cancel"
 msgstr "Abbruch"
-
-msgid "Unsubscribe"
-msgstr "Vom Newsletter abmelden"
-
-#, python-format
-msgid ""
-"If <b>%(email)s</b> belongs to one of our members, we have sent a "
-"confirmation mail to it."
-msgstr ""
-"Falls <b>%(email)s</b> zu einem unserer Mitglieder gehört, haben wir eine "
-"Bestätigungsmail an diese Adresse gesendet."
-
-msgid "Follow the link in your mail to confirm your unsubscription."
-msgstr "Folge dem Link in der Email, um die Abmeldung zu bestätigen."
-
-msgid "Here you can unsubscribe from the newsletter"
-msgstr "Hier kannst du dich vom Newsletter abmelden"
-
-msgid "Email address"
-msgstr "Email-Adresse"
-
-msgid "Successfully unsubscribed from the newsletter for "
-msgstr "Newsletter erfolgreich abbestellt für "
 
 #, python-format
 msgid "Invalid template: %(error)s"

@@ -1,6 +1,6 @@
 """Public (unauthenticated) mailer endpoints.
 
-Mirrors :func:`mailer.views.unsubscribe`: a newsletter recipient unsubscribes by
+Mirrors the former :func:`mailer.views.unsubscribe`: a newsletter recipient unsubscribes by
 following an emailed link carrying their per-member ``unsubscribe_key``. The
 legacy view verifies *and* consumes the key in a single GET; the API splits this
 into a non-destructive verify (GET) and the destructive confirm (POST) so a
@@ -42,7 +42,7 @@ router = Router()
 def _member_for_unsubscribe_key(key):
     """Return the member for a valid, unexpired ``unsubscribe_key`` or raise 404.
 
-    Mirrors the guard in ``mailer.views.unsubscribe``. An empty or whitespace
+    Mirrors the guard in the former ``mailer.views.unsubscribe``. An empty or whitespace
     key is rejected outright: the field default is ``""``, so it must never
     resolve a member.
     """

@@ -1,7 +1,7 @@
 """Tests for the startpage public read API and the write-hardening (full_clean).
 
 The ``/public/*`` endpoints are unauthenticated (``auth=None``) and mirror the
-public website views in ``startpage/views.py``; the hardening tests exercise the
+public website views in the former ``startpage/views.py``; the hardening tests exercise the
 ``full_clean`` validation added to the authenticated create/update endpoints,
 which the root API maps to HTTP 422.
 """
@@ -148,7 +148,7 @@ class StartpagePublicReadApiTestCase(TestCase):
 
     # --- the deployment's own texts ----------------------------------------
 
-    def test_public_content_is_empty_while_the_placeholders_are_in_place(self):
+    def test_public_content_is_empty_where_the_deployment_wrote_none(self):
         r = self.client.get("/api/startpage/public/content")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json(), {"impressum": "", "faq": "", "group_introduction": ""})

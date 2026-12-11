@@ -9,6 +9,19 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
+- **Django renders no public pages any more.** The old member self-service pages (`/members/…`),
+  the newsletter unsubscribe page (`/newsletter/…`), the login-data page (`/login/register`), the
+  Ludwigsburg event form (`/LBAlpin/Programm…`) and the old website (`/`, `/aktuelles`,
+  `/gruppen/…`, sections and posts) are gone with their templates and static files; the
+  frontend has all of them. On the administration's hostname, which still reaches Django, those
+  addresses answer with a redirect to the same address at `frontend_base_url`, whose router
+  forwards it to the new page with its key (`404` where `frontend_base_url` is that very host).
+  The administration itself (`/kompass`) stays there until 3.0. The frontend's nginx no longer
+  hands `/newsletter` and `/LBAlpin` to Django. A template a deployment overrode for those pages
+  is no longer used, except `startpage/impressum_content.html`, `faq_content.html` and
+  `group_introduction.html`, which the frontend shows. Django's own 404 and 500 pages are plain
+  now. The `URL` of a section or post (`absolute_urlname` in the API and the admin) is its page in
+  the frontend, `/bereich/<section>` and `/beitrag/<section>/<post>`.
 - **`[django] frontend_base_url` can no longer be empty, and every link in a mail goes to the
   new frontend.** It defaults to the main domain (`<protocol>://<base_url>`); an installation
   that set it to `''` has to remove it or set it to the address the frontend is served from
@@ -21,7 +34,7 @@ work. Numbers in parentheses are pull requests on
   `equipment.W001` is gone with that fallback. Links in mails sent earlier keep working on the
   main domain: the frontend forwards `/de/members/…`, `/de/newsletter/…`, `/login/register`,
   `/LBAlpin/Programm…`, `/de/gruppen/<name>`, `/<section>` and `/<section>/<post>` to their new
-  pages, keeping the key. The administration's own hostname still serves the old pages.
+  pages, keeping the key.
 
 ### New features
 

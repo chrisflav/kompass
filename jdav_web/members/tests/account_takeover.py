@@ -45,8 +45,6 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 
 from .api import grant
-from .basic import EMERGENCY_CONTACT_DATA
-from .utils import ECHO_DATA
 
 DOMAIN = "test-organization.org"
 
@@ -797,8 +795,6 @@ class LoginKeyTestCase(TestCase):
         Group.objects.create(name="Gemsen").leiters.add(self.member)
         r = self.client.get(self.REGISTER, {"key": self.member.invite_as_user_key})
         self.assertEqual(r.status_code, 404)
-        r = self.client.get(reverse("logindata:register"), {"key": self.member.invite_as_user_key})
-        self.assertTemplateUsed(r, "logindata/register_failed.html")
 
     def test_a_partial_save_of_the_email_clears_the_key_too(self):
         self.member.invite_as_user(self.issuer)
@@ -830,21 +826,6 @@ class EchoTestCase(TestCase):
         self.member.refresh_from_db()
         self.assertEqual(self.member.email, "leiterin@{}".format(DOMAIN))
         self.assertEqual(self.member.alternative_email, "leiterin@elsewhere.example")
-
-    def test_the_echo_form_keeps_the_addresses(self):
-        data = dict(
-            ECHO_DATA,
-            email="mine@{}".format(DOMAIN),
-            alternative_email="mine@else.example",
-            key=self.key,
-            password=self.member.echo_password,
-            save="",
-        )
-        data.update(EMERGENCY_CONTACT_DATA)
-        self.client.post(reverse("members:echo"), data=data)
-        self.member.refresh_from_db()
-        self.assertTrue(self.member.echoed)
-        self.assertAddressesKept()
 
     def test_the_echo_api_keeps_the_addresses(self):
         r = self.client.post(

@@ -1,7 +1,7 @@
 """End-to-end tests for the public mailer (unsubscribe) API.
 
 These hit the unauthenticated endpoints that back the emailed unsubscribe link,
-mirroring the guarantees of ``mailer.views.unsubscribe`` through the HTTP API.
+mirroring the guarantees of the former ``mailer.views.unsubscribe`` through the HTTP API.
 """
 
 from django.conf import settings

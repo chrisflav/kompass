@@ -16,10 +16,8 @@ scoped lists below repeat the defaults.
 """
 
 import hashlib
-from functools import wraps
 
 from django.conf import settings
-from django.shortcuts import render
 from ninja.throttling import AnonRateThrottle
 from ninja.throttling import AuthRateThrottle
 from ninja.throttling import SimpleRateThrottle
@@ -82,16 +80,6 @@ class ScopedThrottle(_SettingsRate, SimpleRateThrottle):
     def get_cache_key(self, request):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
-    def record(self, request):
-        """Count a request, for views that count only some (see ``throttle_posts``)."""
-        key, _num_requests, duration = self._count_key(request)
-        self._incr(key, duration)
-
-    def exceeded(self, request):
-        """Whether the window's count is used up, without counting this request."""
-        key, num_requests, _duration = self._count_key(request)
-        return (self.cache.get(key) or 0) >= num_requests
-
 
 DEFAULT_THROTTLES = [
     AnonThrottle("API_ANON_THROTTLE_RATE"),
@@ -112,33 +100,3 @@ PUBLIC_FORM_THROTTLES = [*DEFAULT_THROTTLES, PUBLIC_FORM_THROTTLE]
 # Routes that mail members on a leader's request (excursion invitations).
 INVITATION_THROTTLE = ScopedThrottle("invitation", "API_INVITATION_THROTTLE_RATE")
 INVITATION_THROTTLES = [*DEFAULT_THROTTLES, INVITATION_THROTTLE]
-
-
-def too_many_requests(request):
-    return render(request, "general/too_many_requests.html", status=429)
-
-
-def throttle_posts(throttle, *, count=True):
-    """Hold a plain Django view's POSTs to an API throttle.
-
-    For the Django pages that check the same passwords, or do the same as the
-    API: sharing the count means neither is a way around the other's limit.
-    With ``count=False`` a POST is only refused once the count is used up, and
-    the view counts what it wants counted with ``throttle.record(request)``.
-    """
-
-    def decorator(view):
-        @wraps(view)
-        def wrapped(request, *args, **kwargs):
-            if request.method == "POST":
-                if count:
-                    allowed = throttle.allow_request(request)
-                else:
-                    allowed = not throttle.exceeded(request)
-                if not allowed:
-                    return too_many_requests(request)
-            return view(request, *args, **kwargs)
-
-        return wrapped
-
-    return decorator

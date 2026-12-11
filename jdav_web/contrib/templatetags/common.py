@@ -1,6 +1,7 @@
 from django import template
 from django.conf import settings
 from django.utils.html import format_html
+from mailer import mailutils
 
 register = template.Library()
 
@@ -12,9 +13,9 @@ def settings_value(name):
 
 
 @register.simple_tag
-def kompass_url():
-    """The start page of the administration: the frontend's, wherever it is served."""
-    return "{}/kompass".format(settings.FRONTEND_BASE_URL.rstrip("/"))
+def frontend_url(path=""):
+    """An address in the frontend, as the mails link it (see ``mailutils.frontend_url``)."""
+    return mailutils.frontend_url(path)
 
 
 @register.simple_tag

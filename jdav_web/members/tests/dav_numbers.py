@@ -295,24 +295,6 @@ class DavEchoTestCase(AuditTestMixin, TestCase):
         self.assertEqual(list(dav.pending()), [self.member])
 
 
-@override_settings(SEKTION_DAV_NUMBER_PREFIX="114/")
-class DavEchoViewTestCase(TestCase):
-    """The old echo page checks the number like the frontend's."""
-
-    def test_the_form_checks_a_new_number(self):
-        from members.views import MemberForm
-
-        member = new_member(dav_badge_no="12345")
-        data = {"prename": "Dora", "lastname": "Dav", "gender": DIVERSE, "dav_badge_no": "12345"}
-        self.assertTrue(MemberForm(data=data, instance=member).is_valid())
-        data["dav_badge_no"] = "115/00/123456"
-        form = MemberForm(data=data, instance=member)
-        self.assertFalse(form.is_valid())
-        self.assertEqual(form.errors["dav_badge_no"], [WRONG_SECTION])
-        member.dav_other_section = True
-        self.assertTrue(MemberForm(data=data, instance=member).is_valid())
-
-
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/", SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)
 class DavMemberApiTestCase(ApiTestMixin, TestCase):
     @classmethod

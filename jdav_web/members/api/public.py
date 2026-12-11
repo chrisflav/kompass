@@ -1,6 +1,6 @@
 """PUBLIC (unauthenticated) members API — the secret-key self-service flows.
 
-Every endpoint here is the JSON counterpart of a view in ``members/views.py``
+Every endpoint here is the JSON counterpart of a view in the former ``members/views.py``
 and is keyed by one of the secret tokens on the models (``echo_key``,
 ``upload_registration_form_key``, ``confirm_mail_key`` /
 ``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``,
@@ -408,7 +408,7 @@ def upload_registration_form_verify(request, key: str):
 def download_registration_form(request, key: str):
     """Serve the applicant's pre-filled registration form as a PDF.
 
-    The JSON counterpart of ``members.views.download_registration_form``: the
+    The JSON counterpart of the former ``members.views.download_registration_form``: the
     person downloads this LaTeX-rendered form, signs it and uploads the scan via
     ``/upload-registration-form/{key}``. Without it there is nothing to sign.
 
