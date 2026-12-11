@@ -192,6 +192,7 @@ LEGACY = {
         _crud("mailer", "maildeliverystate")
         + _crud("mailer", "deliveryattempt", ("view", "change"))
     ),
+    "notifications.manage": Old(("notify.manage_notificationrule",)),
     # Other areas
     "equipment.inventory": Old(("equipment.manage_inventory",)),
     "equipment.lending": Old(("equipment.manage_lending",)),

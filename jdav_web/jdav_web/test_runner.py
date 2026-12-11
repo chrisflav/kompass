@@ -32,6 +32,10 @@ def test_settings(media_root):
         # Uploads and generated documents go to a directory of the run's own,
         # removed when it ends, not to the media directory of the checkout.
         "MEDIA_ROOT": media_root,
+        # A task is run in the test's process when it is queued: there is no
+        # broker. Tasks queued after a commit, like ``notify.emit``'s, run
+        # when a test runs the commit callbacks.
+        "CELERY_ALWAYS_EAGER": True,
     }
 
 

@@ -128,6 +128,8 @@ MAPPING = {
     **_each("mailer", _CRUDV, ["emailaddress"], "mail.addresses.manage"),
     **_each("mailer", _CRUDV, ["maildeliverystate"], "mail.delivery.manage"),
     **_each("mailer", ["view", "change"], ["deliveryattempt"], "mail.delivery.manage"),
+    # notify
+    "notify.manage_notificationrule": ("notifications.manage",),
     # other areas
     "equipment.manage_inventory": ("equipment.inventory",),
     "equipment.manage_lending": ("equipment.lending",),

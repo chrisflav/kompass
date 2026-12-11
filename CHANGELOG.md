@@ -139,6 +139,23 @@ work. Numbers in parentheses are pull requests on
   sent: today's notifications are unchanged. `send_personalised` now gives each mail its own
   Message-ID when the texts differ, takes a single reply-to address as a string, and its Celery
   task calls only `per_recipient` functions registered for it.
+- The four notifications Kompass sends on its own now go through the notification system (#28,
+  phase N2): "new registration ready" to the group's youth leaders, and "group invitation
+  confirmed", "rejected" and "left the waiting list" to the group's youth leaders and the inviter.
+  A migration creates one rule for each (no opt-out). They reach the same people, also those
+  without an account, at their main address only, with the texts from `texts.toml`. What changes:
+  the mails are rendered in the Celery worker after the transaction commits instead of during the
+  request; they end with a line saying why
+  the recipient gets them ("Du erhältst diese Mail als Jugendleiter*in der Gruppe …"); they no
+  longer carry a `List-Unsubscribe` header; and an inviter who also leads the group gets one mail,
+  not two. These rules are never held back by `max_per_rule_per_hour`. The notification machinery
+  also changed: a rule that went beyond the hourly limit stays on the digest for the rest of the
+  hour; a delivery belongs to one event, so the same registration being ready again notifies
+  again while a retried task still sends nothing twice; two dispatches of one event running at
+  once no longer both mail a recipient; a recipient whose address is missing or suspended is no
+  longer retried by every digest; and every dispatch records its `notification.sent` audit
+  event, also when everybody was skipped. The permission `notify.manage_notificationrule` is
+  mapped to the new capability `notifications.manage` (office role template, `access_report`).
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only

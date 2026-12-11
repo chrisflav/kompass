@@ -21,6 +21,8 @@ def emit(name, obj):
     fails in the tests rather than staying silent. A rolled-back transaction
     notifies nobody, and the request does not wait for any mail.
     """
+    import uuid
+
     from django.db import transaction
 
     from . import tasks
@@ -29,5 +31,7 @@ def emit(name, obj):
     trigger = get(name)
     if not isinstance(obj, trigger.model):
         raise TypeError(f"{name!r} is about {trigger.model.__name__}, not {type(obj).__name__}")
-    label, pk = trigger.model._meta.label, obj.pk
-    transaction.on_commit(lambda: tasks.dispatch.delay(name, label, pk))
+    # Each call is an event of its own: dispatching it twice sends nothing
+    # twice, calling ``emit`` again notifies again.
+    label, pk, event = trigger.model._meta.label, obj.pk, uuid.uuid4().hex
+    transaction.on_commit(lambda: tasks.dispatch.delay(name, label, pk, event))

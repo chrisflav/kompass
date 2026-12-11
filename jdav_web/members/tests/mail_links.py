@@ -33,7 +33,8 @@ class AdministrationLinksInMailTestCase(BasicMemberTestCase):
     @override_settings(FRONTEND_BASE_URL="https://neu.example.org/")
     def test_new_registration_links_to_the_spa(self):
         self.peter.group.add(self.alp)
-        self.peter.notify_jugendleiters_about_confirmed_mail()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.peter.notify_jugendleiters_about_confirmed_mail()
         self.assertIn(
             "https://neu.example.org/kompass/registrations/{}\n".format(self.peter.pk),
             self._bodies(),

@@ -99,9 +99,11 @@ class NotificationOptOut(models.Model):
 class NotificationDelivery(models.Model):
     """That ``member`` was notified by ``rule`` about an object, or is to be.
 
-    One row per (rule, object, member): a retried dispatch sends nothing
-    twice. A row without ``sent_at`` waits for the daily digest. Ids only, and
-    pruned after ``RETENTION_DAYS``.
+    One row per (rule, event, member), where the event is one ``notify.emit``:
+    a retried or doubled dispatch of the event sends nothing twice, and the
+    next event about the same object, a registration that is ready again for
+    example, notifies again. A row without ``sent_at`` waits for the daily
+    digest. Ids only, and pruned after ``RETENTION_DAYS``.
     """
 
     RETENTION_DAYS = 90
@@ -109,6 +111,8 @@ class NotificationDelivery(models.Model):
     rule = models.ForeignKey(NotificationRule, on_delete=models.CASCADE, related_name="+")
     content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE, related_name="+")
     object_id = models.PositiveBigIntegerField()
+    #: the ``notify.emit`` this row is for
+    event = models.CharField(max_length=32)
     member = models.ForeignKey("members.Member", on_delete=models.CASCADE, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     sent_at = models.DateTimeField(null=True, blank=True)
@@ -118,8 +122,7 @@ class NotificationDelivery(models.Model):
         verbose_name_plural = _("notification deliveries")
         constraints = [
             models.UniqueConstraint(
-                fields=["rule", "content_type", "object_id", "member"],
-                name="notify_delivery_unique",
+                fields=["rule", "event", "member"], name="notify_delivery_event_unique"
             ),
         ]
         indexes = [models.Index(fields=["rule", "sent_at"], name="notify_delivery_sent")]

@@ -31,7 +31,8 @@ def prune_delivery_attempts():
 
 #: The functions ``send_personalised`` may call for per-recipient values, by
 #: dotted path. A task's arguments come from the broker, so it calls only
-#: functions registered here, not whatever path it is handed.
+#: functions registered here, not whatever path it is handed. Declare them in
+#: an app's ``per_recipient`` module: ``MailerConfig.ready`` imports those.
 PER_RECIPIENT = {}
 
 

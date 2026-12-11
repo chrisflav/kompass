@@ -1,3 +1,4 @@
+from unittest.mock import ANY
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -122,7 +123,7 @@ class EmitTestCase(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 emit("test.duty", m)
                 delay.assert_not_called()
-            delay.assert_called_once_with("test.duty", "members.Member", m.pk)
+            delay.assert_called_once_with("test.duty", "members.Member", m.pk, ANY)
             with self.assertRaises(TypeError):
                 emit("test.duty", Group.objects.create(name="G"))
         with self.assertRaises(KeyError):

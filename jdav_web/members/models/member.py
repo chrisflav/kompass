@@ -4,6 +4,7 @@ from datetime import datetime
 from datetime import timedelta
 
 import audit
+import notify
 import rules
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -22,7 +23,6 @@ from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
 from mailer.mailutils import get_invite_as_user_key
-from mailer.mailutils import kompass_link
 from mailer.mailutils import send as send_mail
 from members.rules import may_change
 from members.rules import may_delete
@@ -493,19 +493,12 @@ class Member(Person):
         self.send_upload_registration_form_link()
 
     def notify_jugendleiters_about_confirmed_mail(self):
-        group = ", ".join([g.name for g in self.group.all()])
-        # notify jugendleiters of group of registration
-        jls = [jl for group in self.group.all() for jl in group.leiters.all()]
-        for jl in jls:
-            link = kompass_link("/registrations/{}".format(self.pk))
-            send_mail(
-                _("New unconfirmed registration for group %(group)s") % {"group": group},
-                settings.NEW_UNCONFIRMED_REGISTRATION.format(
-                    name=jl.prename, group=group, link=link
-                ),
-                settings.DEFAULT_SENDING_MAIL,
-                jl.email,
-            )
+        """Tell the youth leaders of the member's groups that the registration is ready.
+
+        Each call notifies again: a registration that becomes ready a second
+        time, after a new registration form for example, is news again.
+        """
+        notify.emit("registration.ready", self)
 
     def filter_queryset_by_permissions(
         self, queryset=None, annotate=False, model=None

@@ -529,9 +529,11 @@ New app ``notify`` with one migration:
      - ``created_by`` declared on the model (``CommonModel`` has none)
    * - ``NotificationOptOut(rule, member)``
      - unique pair. A member who opted out of a rule.
-   * - ``NotificationDelivery(rule, content_type, object_id, member, sent_at)``
-     - unique ``(rule, content_type, object_id, member)``: idempotency for
-       retries and the queue for ``daily``. Pruned after 90 days, like
+   * - ``NotificationDelivery(rule, content_type, object_id, event, member, sent_at)``
+     - unique ``(rule, event, member)``, where ``event`` is one ``notify.emit``:
+       idempotency for retries and the queue for ``daily``. The next event
+       about the same object (a registration that is ready again) notifies
+       again (N2). Pruned after 90 days, like
        ``prune_delivery_attempts`` (``mailer/tasks.py:11``).
 
 A **data migration** seeds four rules, one per duty trigger:

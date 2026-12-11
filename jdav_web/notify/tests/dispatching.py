@@ -4,11 +4,14 @@ from unittest.mock import patch
 
 from audit.models import AuditEntry
 from django.apps import apps
+from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
+from mailer.models import MailDeliveryState
+from members.models import Member
 from notify import delivery
 from notify import tasks
 from notify.models import NotificationDelivery
@@ -26,11 +29,11 @@ def failing():
 
 
 class DispatchTestCase(NotifyTestCase):
-    def dispatch(self, trigger, obj=None):
+    def dispatch(self, trigger, obj=None, event=None):
         """Dispatch, and return the ``notification.sent`` entries it recorded."""
         obj = obj or self.subject
         with self.recorded() as entries:
-            tasks.dispatch.apply(args=(trigger.name, "members.Member", obj.pk)).get()
+            tasks.dispatch.apply(args=(trigger.name, "members.Member", obj.pk, event)).get()
         return [e for e in entries if e.action == "notification.sent"]
 
     def mails(self):
@@ -59,10 +62,42 @@ class DispatchTestCase(NotifyTestCase):
         )
 
     def test_retry_sends_nothing_twice(self):
-        self.rule(DUTY, ["leaders_of_object"])
-        self.assertEqual(len(self.dispatch(DUTY)), 1)
-        self.assertEqual(self.dispatch(DUTY), [])
+        rule = self.rule(DUTY, ["leaders_of_object"])
+        self.assertEqual(len(self.dispatch(DUTY, event="e1")), 1)
+        # The retry still records its dispatch, with nobody left to mail.
+        [entry] = self.dispatch(DUTY, event="e1")
+        self.assertEqual(entry.data, {"rule": rule.pk, "recipients": 0, "skipped": 0})
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_next_event_notifies_again(self):
+        """Another emit about the same object is news again, not a retry."""
+        self.rule(DUTY, ["leaders_of_object"])
+        self.dispatch(DUTY, event="e1")
+        self.dispatch(DUTY, event="e2")
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_claimed_by_a_concurrent_dispatch(self):
+        """A member another run of the same event already claimed is not mailed again."""
+        rule = self.rule(DUTY, ["leaders_of_object"])
+        NotificationDelivery.objects.create(
+            rule=rule,
+            event="e1",
+            member=self.leader,
+            content_type=ContentType.objects.get_for_model(Member),
+            object_id=self.subject.pk,
+        )
+        [entry] = self.dispatch(DUTY, event="e1")
+        self.assertEqual(entry.data["recipients"], 0)
+        self.assertEqual(mail.outbox, [])
+
+    def test_unreachable_is_done(self):
+        """A recipient without an address to send to is not retried by the digest."""
+        rule = self.rule(DUTY, ["leaders_of_object"])
+        MailDeliveryState.objects.create(email=self.leader.email, suspended=True)
+        self.dispatch(DUTY)
+        self.assertEqual(mail.outbox, [])
+        self.assertIsNotNone(NotificationDelivery.objects.get(rule=rule).sent_at)
+        self.assertEqual(delivery.send_digests(), 0)
 
     def test_view_filter(self):
         """Only members whose account may view the object get a configurable notification."""
@@ -70,7 +105,9 @@ class DispatchTestCase(NotifyTestCase):
         rule.to_groups.add(self.board)
         self.boss.user.is_active = False
         self.boss.user.save()
-        self.assertEqual(self.dispatch(VIEWED), [])
+        [entry] = self.dispatch(VIEWED)
+        # Everybody skipped is recorded too.
+        self.assertEqual(entry.data, {"rule": rule.pk, "recipients": 0, "skipped": 3})
         self.assertEqual(mail.outbox, [])
         self.boss.user.is_active = True
         self.boss.user.save()
@@ -125,6 +162,30 @@ class DispatchTestCase(NotifyTestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(NotificationDelivery.objects.filter(sent_at=None).count(), 1)
 
+    @override_settings(NOTIFY_MAX_PER_RULE_PER_HOUR=2)
+    def test_flood_guard_is_sticky(self):
+        """Once beyond the limit, a rule stays held back for the rest of the hour."""
+        rule = self.rule(VIEWED)
+        rule.to_members.add(self.boss)
+        content_type = ContentType.objects.get_for_model(Member)
+        for event in ("a", "b", "c"):
+            NotificationDelivery.objects.create(
+                rule=rule,
+                event=event,
+                member=self.boss,
+                content_type=content_type,
+                object_id=self.leader.pk,
+            )
+        with self.assertLogs("notify.delivery", "WARNING"):
+            self.dispatch(VIEWED)
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(NOTIFY_MAX_PER_RULE_PER_HOUR=0)
+    def test_duty_rules_are_not_held_back(self):
+        self.rule(DUTY, ["leaders_of_object"])
+        self.dispatch(DUTY)
+        self.assertEqual(len(mail.outbox), 1)
+
 
 class DigestTestCase(NotifyTestCase):
     def queue(self, trigger, *objs, **kwargs):
@@ -169,6 +230,18 @@ class DigestTestCase(NotifyTestCase):
             self.assertEqual(delivery.send_digests(), 0)
         finally:
             REGISTRY[VIEWED.name] = VIEWED
+
+    def test_same_object_once(self):
+        """Two events about one object are one item of the digest."""
+        self.queue(VIEWED, self.subject, self.subject)
+        self.assertEqual(delivery.send_digests(), 1)
+        self.assertEqual(mail.outbox[0].body.count("Mitglied Gruppe"), 1)
+
+    def test_unreachable_is_done(self):
+        self.queue(VIEWED, self.subject)
+        MailDeliveryState.objects.create(email=self.boss.email, suspended=True)
+        self.assertEqual(delivery.send_digests(), 0)
+        self.assertFalse(NotificationDelivery.objects.filter(sent_at=None).exists())
 
     def test_failed_digest_stays(self):
         self.queue(VIEWED, self.subject)

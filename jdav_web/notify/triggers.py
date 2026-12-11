@@ -22,8 +22,10 @@ from dataclasses import field
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
+from mailer.mailutils import kompass_link
 from members.models import Freizeit
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Member
 
 CREATE = "create"
@@ -46,6 +48,9 @@ class Trigger:
     dynamic: tuple = ()
     #: the placeholder values for an object, a dict of strings
     context: Callable = field(default=lambda obj: {})
+    #: more values for each recipient, a dict of strings; they win over the
+    #: recipient's own placeholders (``prename``, ``name``)
+    recipient: Callable = field(default=lambda member: {})
     #: ``"create"`` to fire whenever a row of ``model`` is created
     on: str | None = None
 
@@ -109,8 +114,79 @@ DYNAMIC_SETS = {
     ]
 }
 
-#: The triggers. None is wired yet: today's notifications move here in N2.
-TRIGGERS = []
+
+def _registration(member):
+    return {
+        "group": ", ".join(group.name for group in member.group.all()),
+        "link": kompass_link(f"/registrations/{member.pk}"),
+    }
+
+
+def _invitation(invitation):
+    return {"waiter": str(invitation.waiter), "group": str(invitation.group)}
+
+
+def _greeting(member):
+    # The texts in ``texts.toml`` greet with ``{name}``, the prename.
+    return {"name": member.prename}
+
+
+def _duty(name, model, label, subject, default_text, dynamic, context):
+    return Trigger(
+        name,
+        model,
+        label,
+        subject,
+        default_text,
+        view=None,
+        dynamic=dynamic,
+        context=context,
+        recipient=_greeting,
+    )
+
+
+_INVITATION_RECIPIENTS = ("leaders_of_object", "creator_of_object")
+
+#: The triggers. The four duty triggers are the notifications Kompass sent on
+#: its own before rules existed; ``0003_seed_duty_rules`` gives each its rule.
+TRIGGERS = [
+    _duty(
+        "registration.ready",
+        Member,
+        _("New registration ready for confirmation"),
+        _("New unconfirmed registration for group {group}"),
+        "NEW_UNCONFIRMED_REGISTRATION",
+        ("leaders_of_object",),
+        _registration,
+    ),
+    _duty(
+        "invitation.confirmed",
+        InvitationToGroup,
+        _("Group invitation confirmed"),
+        _("Group invitation confirmed by {waiter}"),
+        "GROUP_INVITATION_CONFIRMED_TEXT",
+        _INVITATION_RECIPIENTS,
+        _invitation,
+    ),
+    _duty(
+        "invitation.rejected",
+        InvitationToGroup,
+        _("Group invitation rejected"),
+        _("Group invitation rejected by {waiter}"),
+        "GROUP_INVITATION_REJECTED",
+        _INVITATION_RECIPIENTS,
+        _invitation,
+    ),
+    _duty(
+        "invitation.left_waitinglist",
+        InvitationToGroup,
+        _("Invited waiter left the waiting list"),
+        _("{waiter} left the waiting list"),
+        "GROUP_INVITATION_LEFT_WAITINGLIST",
+        _INVITATION_RECIPIENTS,
+        _invitation,
+    ),
+]
 
 REGISTRY = {}
 
@@ -183,6 +259,3 @@ def _on_create(sender, instance, created, raw=False, **kwargs):
     if created and not raw:
         for trigger in _creates(sender):
             notify.emit(trigger.name, instance)
-
-
-list(map(register, TRIGGERS))

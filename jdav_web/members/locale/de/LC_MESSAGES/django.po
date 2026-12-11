@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 09:59+0100\n"
+"POT-Creation-Date: 2026-12-11 11:14+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1082,18 +1082,6 @@ msgstr "Abgelehnt"
 msgid "Expired"
 msgstr "Abgelaufen"
 
-#, python-format
-msgid "%(waiter)s left the waiting list"
-msgstr "%(waiter)s hat die Warteliste verlassen"
-
-#, python-format
-msgid "Group invitation rejected by %(waiter)s"
-msgstr "Einladung zur Schnupperstunde von %(waiter)s abgelehnt"
-
-#, python-format
-msgid "Group invitation confirmed by %(waiter)s"
-msgstr "Teilnahme an Schnupperstunde von %(waiter)s bestätigt"
-
 msgid "Trial group meeting confirmed"
 msgstr "Teilnahme an Schnupperstunde bestätigt"
 
@@ -1366,10 +1354,6 @@ msgstr "Anmeldeformular"
 
 msgid "Upload registration form"
 msgstr "Anmeldeformular hochladen"
-
-#, python-format
-msgid "New unconfirmed registration for group %(group)s"
-msgstr "Neue unbestätigte Registrierung für Gruppe %(group)s"
 
 msgid "Set login data for Kompass"
 msgstr "Zugangsdaten für Kompass wählen"
