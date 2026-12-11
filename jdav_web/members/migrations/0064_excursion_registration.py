@@ -9,7 +9,7 @@ from django.db import models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("members", "0061_member_dav_badge_confirmed_date"),
+        ("members", "0063_schedule_dav_confirmation_digest"),
     ]
 
     operations = [
@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
                     "deadline",
                     models.DateTimeField(
                         blank=True,
-                        help_text="Empty means the begin of the excursion.",
+                        help_text="Empty means the begin of the excursion. At the latest its end.",
                         null=True,
                         verbose_name="Registration deadline",
                     ),
@@ -161,6 +161,14 @@ class Migration(migrations.Migration):
                         related_name="+",
                         to="members.newmemberonlist",
                         verbose_name="Participant",
+                    ),
+                ),
+                (
+                    "participant_created",
+                    models.BooleanField(
+                        default=False,
+                        help_text="Only an entry the registration created is removed when the member withdraws.",
+                        verbose_name="Participant entry created by the registration",
                     ),
                 ),
             ],

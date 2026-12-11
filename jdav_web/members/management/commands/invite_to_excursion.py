@@ -16,7 +16,8 @@ REGISTRATION_PATH = "/freizeit/anmelden"
 class Command(BaseCommand):
     help = (
         "Invite members to register for an excursion by a personal link, for a trial run. "
-        "Opens the excursion's registration and prints one link per member; it sends no mail."
+        "Opens the excursion's registration and prints one link per member; it sends no mail. "
+        "The excursion's own leaders are skipped: they are on it already."
     )
 
     def add_arguments(self, parser):
@@ -25,7 +26,9 @@ class Command(BaseCommand):
         parser.add_argument("--question", help="The prompt of the free-text answer")
         parser.add_argument("--capacity", type=int, help="The maximum number of participants")
         parser.add_argument(
-            "--deadline", help="The registration deadline (ISO 8601), default the excursion's begin"
+            "--deadline",
+            help="The registration deadline (ISO 8601), default the excursion's begin, "
+            "at the latest its end",
         )
 
     def handle(self, *args, **options):
@@ -37,9 +40,13 @@ class Command(BaseCommand):
         missing = set(options["members"]) - {member.pk for member in members}
         if missing:
             raise CommandError("There are no members {}.".format(sorted(missing)))
+        leaders = set(excursion.jugendleiter.values_list("pk", flat=True))
         with transaction.atomic():
             registration = self._open(excursion, options)
             for member in members.order_by("pk"):
+                if member.pk in leaders:
+                    self.stdout.write("{} (leader): skipped".format(member.name))
+                    continue
                 invitation, created = ExcursionInvitation.objects.get_or_create(
                     excursion=excursion, member=member
                 )

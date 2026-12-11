@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 09:30+0100\n"
+"POT-Creation-Date: 2026-12-11 09:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -919,8 +919,8 @@ msgstr "Die Anmeldelinks funktionieren nur, solange die Anmeldung offen ist."
 msgid "Registration deadline"
 msgstr "Anmeldeschluss"
 
-msgid "Empty means the begin of the excursion."
-msgstr "Leer bedeutet: der Beginn der Ausfahrt."
+msgid "Empty means the begin of the excursion. At the latest its end."
+msgstr "Leer bedeutet: der Beginn der Ausfahrt. Spätestens ihr Ende."
 
 msgid "Maximum number of participants"
 msgstr "Höchstzahl an Teilnehmenden"
@@ -939,6 +939,9 @@ msgstr "Text der Einverständniserklärung"
 
 msgid "Excursion registration settings"
 msgstr "Anmeldeeinstellungen der Ausfahrt"
+
+msgid "The deadline must not be after the end of the excursion."
+msgstr "Die Anmeldefrist darf nicht nach dem Ende der Ausfahrt liegen."
 
 msgid "Pending"
 msgstr "Offen"
@@ -960,6 +963,15 @@ msgstr "Geantwortet am"
 
 msgid "Participant"
 msgstr "Teilnehmer*in"
+
+msgid "Participant entry created by the registration"
+msgstr "Teilnahme-Eintrag durch die Anmeldung angelegt"
+
+msgid ""
+"Only an entry the registration created is removed when the member withdraws."
+msgstr ""
+"Nur ein Eintrag, den die Anmeldung angelegt hat, wird bei einer Abmeldung "
+"entfernt."
 
 msgid "Created by"
 msgstr "Erstellt von"

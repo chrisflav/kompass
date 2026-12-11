@@ -8,12 +8,14 @@ from audit.testing import AuditTestMixin
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.db import transaction
 from django.test import TestCase
 from django.utils import timezone
+from django.utils import translation
 from members.models import DIVERSE
 from members.models import ExcursionInvitation
 from members.models import ExcursionRegistrationSettings
@@ -135,6 +137,27 @@ class ExcursionRegistrationTestCase(AuditTestMixin, TestCase):
         self.excursion.save()
         self.assertEqual(self.client.get(self.url()).status_code, 422)
 
+    def test_the_link_stops_working_once_the_excursion_is_over(self):
+        # A deadline set before the dates of the excursion moved forward.
+        self.registration.deadline = timezone.now() + datetime.timedelta(days=30)
+        self.registration.save()
+        self.excursion.date = timezone.now() - datetime.timedelta(days=2)
+        self.excursion.end = timezone.now() - datetime.timedelta(minutes=1)
+        self.excursion.save()
+        self.registration.refresh_from_db()
+        self.assertEqual(self.registration.effective_deadline(), self.excursion.end)
+        self.assertEqual(self.client.get(self.url()).status_code, 422)
+        self.assertEqual(self.answer().status_code, 422)
+
+    def test_a_deadline_after_the_end_is_refused(self):
+        self.registration.deadline = self.excursion.end + datetime.timedelta(minutes=1)
+        with self.assertRaises(ValidationError) as caught:
+            self.registration.full_clean()
+        self.assertIn("deadline", caught.exception.message_dict)
+        self.registration.deadline = self.excursion.end
+        self.registration.full_clean()
+        self.assertEqual(self.registration.effective_deadline(), self.excursion.end)
+
     def test_an_excursion_without_registration_settings_is_closed(self):
         other = registration_excursion()
         invitation = ExcursionInvitation.objects.create(excursion=other, member=self.member)
@@ -183,6 +206,63 @@ class ExcursionRegistrationTestCase(AuditTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         entry.refresh_from_db()
         self.assertEqual(entry.comments, "Bringt Seil mit\nAnmeldung: nichts")
+        self.assertEqual(self.entries().count(), 1)
+
+    def test_withdrawing_keeps_an_entry_the_leader_added(self):
+        entry = NewMemberOnList.objects.create(
+            memberlist=self.excursion, member=self.member, comments="Bringt Seil mit"
+        )
+        self.answer(answer="nichts")
+        with self.recorded() as entries:
+            r = self.answer(attending=False)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["status"], "declined")
+        self.assertEvent(entries, "excursion.registration_withdrawn", self.excursion)
+        # The leader's entry stays, without the registration's answer.
+        entry.refresh_from_db()
+        self.assertEqual(entry.comments, "Bringt Seil mit")
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.participant)
+        self.assertFalse(self.invitation.participant_created)
+        # Registering again reuses it, and still does not own it.
+        self.answer()
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.participant, entry)
+        self.assertFalse(self.invitation.participant_created)
+
+    def test_declining_keeps_an_entry_the_leader_added(self):
+        entry = NewMemberOnList.objects.create(memberlist=self.excursion, member=self.member)
+        r = self.answer(attending=False)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(NewMemberOnList.objects.filter(pk=entry.pk).exists())
+
+    def test_a_leader_entry_added_after_their_own_was_removed_is_kept(self):
+        self.answer()
+        self.entries().delete()
+        entry = NewMemberOnList.objects.create(memberlist=self.excursion, member=self.member)
+        self.answer()
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.participant, entry)
+        self.assertFalse(self.invitation.participant_created)
+        self.answer(attending=False)
+        self.assertTrue(NewMemberOnList.objects.filter(pk=entry.pk).exists())
+
+    def test_answers_through_a_stale_instance_see_the_current_state(self):
+        stale = ExcursionInvitation.objects.get(pk=self.invitation.pk)
+        self.invitation.respond(True, "vegan")
+        # The second answer was loaded before the first one was saved.
+        with self.recorded() as entries:
+            event = stale.respond(False)
+        self.assertEqual(event, "excursion.registration_withdrawn")
+        self.assertFalse(self.entries().exists())
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, ExcursionInvitation.DECLINED)
+        self.assertIsNone(self.invitation.participant)
+        self.assertEvent(entries, "excursion.registration_withdrawn", self.excursion)
+        # A double registration records one event and makes one entry.
+        stale = ExcursionInvitation.objects.get(pk=self.invitation.pk)
+        self.assertEqual(self.invitation.respond(True), "excursion.registered")
+        self.assertIsNone(stale.respond(True))
         self.assertEqual(self.entries().count(), 1)
 
     def test_without_a_question_no_answer_is_stored(self):
@@ -252,6 +332,9 @@ class ExcursionRegistrationTestCase(AuditTestMixin, TestCase):
         invitation = ExcursionInvitation.objects.create(excursion=self.excursion, member=other)
         self.assertEqual(self.answer(answer="vegan", invitation=invitation).status_code, 200)
         self.assertEqual(self.answer(attending=False, invitation=invitation).status_code, 200)
+        # The leader added Ole by hand, so the entry and the place stay theirs to free.
+        self.assertEqual(self.answer().status_code, 422)
+        NewMemberOnList.objects.filter(member=other).delete()
         self.assertEqual(self.answer().status_code, 200)
 
     def test_the_answer_is_read_from_the_registrations_line(self):
@@ -323,7 +406,28 @@ class InviteToExcursionCommandTestCase(TestCase):
         self.assertEqual(set(ExcursionInvitation.objects.values_list("key", flat=True)), keys)
         self.assertEqual(self.excursion.registration_settings.question, "Abfahrtsort?")
 
+    def test_skips_the_excursions_leaders(self):
+        self.excursion.jugendleiter.add(self.ole)
+        out = self.run_command(self.excursion.pk, self.mia.pk, self.ole.pk)
+        self.assertIn("Ole Tester (leader): skipped", out)
+        self.assertIn("Mia Tester (new)", out)
+        self.assertEqual(
+            list(ExcursionInvitation.objects.values_list("member", flat=True)), [self.mia.pk]
+        )
+
+    def test_refuses_a_deadline_after_the_end(self):
+        deadline = (self.excursion.end + datetime.timedelta(hours=1)).isoformat()
+        with (
+            translation.override("en"),
+            self.assertRaisesMessage(CommandError, "after the end of the excursion"),
+        ):
+            self.run_command(self.excursion.pk, self.mia.pk, "--deadline", deadline)
+        self.assertFalse(ExcursionInvitation.objects.exists())
+
     def test_sets_the_deadline(self):
+        self.excursion.date = datetime.datetime(2030, 1, 10, tzinfo=datetime.UTC)
+        self.excursion.end = datetime.datetime(2030, 1, 12, tzinfo=datetime.UTC)
+        self.excursion.save()
         out = self.run_command(self.excursion.pk, self.mia.pk, "--deadline", "2030-01-02T03:04")
         deadline = self.excursion.registration_settings.deadline
         self.assertEqual(

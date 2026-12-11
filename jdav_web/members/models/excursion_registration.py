@@ -4,6 +4,10 @@ A leader invites existing members; each invitation carries a random key, and
 the member registers or declines on a public page behind it, with one
 optional free-text answer. Registering puts the member on the excursion's
 participant list and writes the answer into the entry's comment.
+
+Withdrawing or declining removes only a list entry the registration itself
+created; an entry a leader added by hand stays on the list, without the
+answer.
 """
 
 import audit
@@ -47,7 +51,7 @@ class ExcursionRegistrationSettings(CommonModel):
         _("Registration deadline"),
         null=True,
         blank=True,
-        help_text=_("Empty means the begin of the excursion."),
+        help_text=_("Empty means the begin of the excursion. At the latest its end."),
     )
     capacity = models.PositiveIntegerField(
         _("Maximum number of participants"),
@@ -77,8 +81,20 @@ class ExcursionRegistrationSettings(CommonModel):
     def __str__(self):
         return str(self.excursion)
 
+    def clean(self):
+        super().clean()
+        if self.deadline is not None and self.deadline > self.excursion.end:
+            raise ValidationError(
+                {"deadline": _("The deadline must not be after the end of the excursion.")}
+            )
+
     def effective_deadline(self):
-        return self.deadline or self.excursion.date
+        """The deadline, but never after the end of the excursion.
+
+        The excursion's dates may move after the deadline was set; the links
+        stop working once it is over all the same.
+        """
+        return min(self.deadline or self.excursion.date, self.excursion.end)
 
     def accepts_answers(self, now=None):
         """Whether the links of this excursion work: open and before the deadline."""
@@ -128,6 +144,11 @@ class ExcursionInvitation(CommonModel):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    participant_created = models.BooleanField(
+        _("Participant entry created by the registration"),
+        default=False,
+        help_text=_("Only an entry the registration created is removed when the member withdraws."),
+    )
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
@@ -169,27 +190,36 @@ class ExcursionInvitation(CommonModel):
 
         Registering puts the member on the participant list, or keeps the
         entry a leader made already, and writes ``answer`` into its comment.
-        Declining after registering takes the entry off the list again. The
-        capacity is checked under a lock on the settings, so that two members
-        registering at once cannot both take the last place. Returns the name
-        of the audit event it recorded, or ``None`` when nothing changed.
+        Declining after registering takes the entry off the list again if the
+        registration created it; an entry a leader made stays, without the
+        answer. The capacity is checked under a lock on the settings, so that
+        two members registering at once cannot both take the last place. The
+        invitation is read again under that lock, so that two answers through
+        the same link at once act one after the other. Returns the name of the
+        audit event it recorded, or ``None`` when nothing changed.
         """
         with transaction.atomic():
             settings = ExcursionRegistrationSettings.objects.select_for_update().get(
                 excursion=self.excursion_id
             )
+            self.refresh_from_db(fields=["status", "participant", "participant_created"])
             if attending:
                 event = self._register(settings, answer)
             else:
                 event = self._decline()
             self.responded_at = timezone.now()
-            self.save(update_fields=["status", "participant", "responded_at"])
+            self.save(
+                update_fields=["status", "participant", "participant_created", "responded_at"]
+            )
             if event is not None:
                 audit.event(event, obj=self.excursion, member=self.member_id)
         return event
 
     def _register(self, settings, answer):
-        entry = self.participant or self._existing_entry()
+        entry = self.participant
+        if entry is None:
+            entry = self._existing_entry()
+            self.participant_created = entry is None
         if entry is None:
             if settings.is_full():
                 raise ValidationError(_("Sorry, the excursion is fully booked."))
@@ -211,14 +241,19 @@ class ExcursionInvitation(CommonModel):
     def _decline(self):
         if self.status == self.REGISTERED:
             event = "excursion.registration_withdrawn"
-            if self.participant is not None:
-                self.participant.delete()
+            entry = self.participant
+            if entry is not None and self.participant_created:
+                entry.delete()
+            elif entry is not None:
+                entry.comments = with_answer(entry.comments, "")
+                entry.save(update_fields=["comments"])
         elif self.status == self.PENDING:
             event = "excursion.registration_declined"
         else:
             event = None
         self.status = self.DECLINED
         self.participant = None
+        self.participant_created = False
         return event
 
 
