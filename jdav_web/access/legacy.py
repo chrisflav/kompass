@@ -111,6 +111,7 @@ LEGACY = {
     "members.edit_groups": Old(("members.may_change_member_group",)),
     "members.edit_organizational": Old(("members.may_change_organizationals",)),
     "members.view_qualifications": Old(("members.may_see_qualities",)),
+    "members.confirm_dav": Old(("members.confirm_dav_membership",)),
     "members.manage_logins": Old(LOGINS, rule="members.view_obj_member", requires=LOGINS),
     "registrations.list": Old(
         REGISTRATIONS, listing=_led_list("members.may_manage_all_registrations", "group")

@@ -948,10 +948,12 @@ def unconfirm(request, member_id: int):
 def confirm_dav_membership(request, member_id: int):
     """Confirm that the member's DAV membership number is one of the section's.
 
-    What the office's link does (``members.dav``), for whoever may edit the
-    member and so the number. Confirming a confirmed number changes nothing.
+    What the office's link does (``members.dav``), for the holders of
+    ``members.confirm_dav_membership``, and never on one's own membership (the
+    four-eyes rule, see :func:`guards.guard_confirm_dav_membership`).
+    Confirming a confirmed number changes nothing.
     """
-    member = get_authorized(request, Member, member_id, guards.guard_change_member)
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
     if not member.dav_badge_no:
         raise ValidationError(_("The member has no DAV membership number."))
     dav.confirm(member)
@@ -965,7 +967,7 @@ def unconfirm_dav_membership(request, member_id: int):
     Authorized like :func:`confirm_dav_membership`. The office is not asked
     again; changing the number does that, and takes the confirmation back too.
     """
-    member = get_authorized(request, Member, member_id, guards.guard_change_member)
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
     dav.unconfirm(member)
     return member
 

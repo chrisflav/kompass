@@ -58,10 +58,11 @@ work. Numbers in parentheses are pull requests on
   gets one mail a day listing every new unconfirmed number, each with its own link (valid
   `dav_confirmation_days`, default 30) to confirm the membership; the text is
   `dav_confirmation_digest` in `texts.toml`. Each number is listed once; the numbers members have
-  at the upgrade count as listed. Whoever may edit the member can also confirm the number, or take
-  the confirmation back, from the member's actions menu. The member's page and the old
-  administration show when it was confirmed. Changing the number, in any way, clears the
-  confirmation and invalidates the link. Both settings are off by default. See "DAV membership
+  at the upgrade count as listed. Holders of the new permission `members.confirm_dav_membership`
+  ("Darf DAV-Mitgliedschaften bestätigen") can also confirm the number, or take the confirmation
+  back, from the member's actions menu, but never their own (four-eyes rule; superusers
+  excepted). The member's page and the old administration show when it was confirmed. Changing
+  the number, in any way, clears the confirmation and invalidates the link. Both settings are off by default. See "DAV membership
   numbers" in the deployment documentation.
 
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
@@ -94,6 +95,13 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Confirming a DAV membership on the member's page needs its own permission,
+  `members.confirm_dav_membership`, and never works on one's own membership** (#47). Editing a
+  member, which includes one's own record, no longer allows it; superusers are exempt from the
+  four-eyes rule. Grant the permission to the office's group. The office's link from the daily
+  mail is unchanged and needs none. `GET /api/members/me` reports it as the capability
+  `confirm_dav_membership`, and the permissions redesign maps it to `members.confirm_dav`, part of
+  the "Geschäftsstelle" template.
 - **Messages resolve their recipients through the new `mailer.recipients.RecipientSet`**, the
   first part of the shared mail layer for templates, notifications and excursion registration
   (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a

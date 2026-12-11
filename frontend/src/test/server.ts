@@ -86,6 +86,7 @@ export const DEFAULT_ME = {
     view_training_categories: true,
     view_transactions: true,
     view_audit: false,
+    confirm_dav_membership: true,
   },
   // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
   hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },

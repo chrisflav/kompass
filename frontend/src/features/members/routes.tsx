@@ -2705,8 +2705,9 @@ function MemberActions({ member }: { member: MemberOut }) {
     // Offered as the member's `permissions` allow them.
   ].filter((a) => allows(member, a.flag));
   const mayUnconfirm = allows(member, "unconfirm");
-  // What the office's link does, for whoever may edit the member; taking it
-  // back does not ask the office again.
+  // What the office's link does, for the holders of `confirm_dav_membership`
+  // and never on one's own membership (the flag says both); taking it back
+  // does not ask the office again.
   const davConfirmed = Boolean(member.dav_badge_confirmed_date);
   const mayConfirmDav = Boolean(member.dav_badge_no) && allows(member, "confirm_dav_membership");
 

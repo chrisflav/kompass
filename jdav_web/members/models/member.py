@@ -222,6 +222,7 @@ class Member(Person):
             ("may_change_member_group", "Can change the group field"),
             ("may_invite_as_user", "Is allowed to invite a member to set login data."),
             ("may_change_organizationals", "Is allowed to set organizational settings on members."),
+            ("confirm_dav_membership", "Darf DAV-Mitgliedschaften bestätigen"),
         )
         rules_permissions = {
             "members": rules.always_allow,
