@@ -72,6 +72,7 @@ class RegistrationSettingsOut(Schema):
     effective_deadline: datetime
     capacity: int | None = None
     question: str
+    consent_text: str
     registered: int
     full: bool
 
@@ -81,6 +82,8 @@ class RegistrationSettingsIn(Schema):
     deadline: datetime | None = None
     capacity: int | None = Field(None, ge=0)
     question: str = ""
+    #: the text of a tick box registering needs; empty means none
+    consent_text: str = ""
 
 
 class InvitationOut(Schema):
@@ -91,6 +94,8 @@ class InvitationOut(Schema):
     responded_at: datetime | None = None
     #: the member's answer to the registration's question
     answer: str
+    #: when the member ticked the consent box, if one was asked for
+    consent_at: datetime | None = None
     created_by: MemberRef | None = None
 
     @staticmethod
@@ -155,6 +160,7 @@ def _settings_out(registration):
         "effective_deadline": registration.effective_deadline(),
         "capacity": registration.capacity,
         "question": registration.question,
+        "consent_text": registration.consent_text,
         "registered": registration.registered_count(),
         "full": registration.is_full(),
     }

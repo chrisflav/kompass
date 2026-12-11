@@ -76,6 +76,7 @@ function SettingsForm({
     deadline: settings.deadline ?? null,
     capacity: settings.capacity ?? null,
     question: settings.question,
+    consent_text: settings.consent_text,
   });
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const save = useApiMutation(
@@ -168,6 +169,17 @@ function SettingsForm({
         />
       </Field>
       {fieldError("question")}
+      <Field
+        label="Einverständnis"
+        hint="Text eines Kästchens, das zum Anmelden angekreuzt werden muss, z. B. das Einverständnis der Eltern. Ersetzt nicht die unterschriebene Erklärung. Leer: kein Kästchen."
+      >
+        <textarea
+          rows={2}
+          value={form.consent_text}
+          onChange={(e) => setForm({ ...form, consent_text: e.target.value })}
+        />
+      </Field>
+      {fieldError("consent_text")}
       <div className="row-actions">
         <Button busy={save.isPending} onClick={() => save.mutate(form)}>
           Speichern
@@ -383,6 +395,7 @@ function InvitationsList({
               { header: "Gesendet", cell: (row) => formatDateTime(row.sent_at) },
               { header: "Geantwortet", cell: (row) => formatDateTime(row.responded_at) },
               { header: "Antwort", cell: (row) => row.answer || "—" },
+              { header: "Einverständnis", cell: (row) => formatDateTime(row.consent_at) },
               {
                 header: "",
                 className: "inline-actions",

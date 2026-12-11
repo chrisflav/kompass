@@ -17,7 +17,8 @@ const RESULT: Record<ExcursionRegistrationOut["status"], string> = {
 /**
  * A member answers their invitation to an excursion
  * (``/api/members/public/excursion-registration/{key}``, #120): register with
- * the answer to the leaders' question, decline, or withdraw. Opening the link
+ * the answer to the leaders' question, decline, or withdraw. When the
+ * excursion asks for consent, registering needs its tick box (R4). Opening the link
  * only shows the excursion; the member may answer again until the deadline.
  */
 export function ExcursionRegistrationFlow() {
@@ -58,18 +59,20 @@ function ExcursionRegistrationStep({
   const [data, setData] = useState(initial);
   const [answered, setAnswered] = useState(false);
   const [answer, setAnswer] = useState(initial.answer);
+  const [consent, setConsent] = useState(initial.consent);
   const mutation = useApiMutation(
     (attending: boolean) =>
       unwrap(
         client.POST("/api/members/public/excursion-registration/{key}", {
           params: { path: { key: flowKey } },
-          body: { attending, answer },
+          body: { attending, answer, consent },
         }),
       ),
     {
       onSuccess: (next: ExcursionRegistrationOut) => {
         setData(next);
         setAnswer(next.answer);
+        setConsent(next.consent);
         setAnswered(true);
       },
     },
@@ -98,12 +101,23 @@ function ExcursionRegistrationStep({
           <textarea rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} />
         </Field>
       )}
+      {data.consent_text && (
+        <label>
+          <input
+            type="checkbox"
+            required
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+          />{" "}
+          {data.consent_text}
+        </label>
+      )}
       {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
       <div className="row-actions">
         <Button
           onClick={() => mutation.mutate(true)}
           busy={mutation.isPending}
-          disabled={data.full && !registered}
+          disabled={(data.full && !registered) || (data.consent_text !== "" && !consent)}
         >
           {registered ? "Antwort ändern" : "Ich nehme teil"}
         </Button>

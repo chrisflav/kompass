@@ -779,6 +779,15 @@ describe("activities — Ausfahrt detail", () => {
             age_at_excursion: null,
             may_view_member: false,
           },
+          {
+            id: 3,
+            comments: "",
+            member: { id: 44, name: "Ole Olsen" },
+            birth_date: "2008-01-01",
+            age: 18,
+            age_at_excursion: 18,
+            may_view_member: true,
+          },
         ]),
       ),
     );
@@ -799,6 +808,11 @@ describe("activities — Ausfahrt detail", () => {
     expect(table.getByText("Mila Nowak")).toBeInTheDocument();
     // The age on the trip, not today's.
     expect(table.getByText("13")).toBeInTheDocument();
+    // Under 18 on the trip's first day is marked; 18 and an unknown age are not.
+    const marker = table.getByText("U18");
+    expect(marker.closest("tr")).toHaveTextContent("Anna Ärmel");
+    expect(marker.parentElement).toHaveAttribute("title", expect.stringMatching(/unter 18/));
+    expect(table.getAllByText("U18")).toHaveLength(1);
 
     await user.click(toggle);
     expect(table.getByText("20.2.2012")).toBeInTheDocument();
@@ -2286,5 +2300,7 @@ describe("excursions — hidden fields ([fields] excursion_exclude)", () => {
     const table = within(link.closest("table") as HTMLElement);
     expect(table.queryByRole("button", { name: /^Alter/ })).toBeNull();
     expect(table.queryByText("13")).toBeNull();
+    // The under-18 marker is taken from the birth date, so it is hidden with it.
+    expect(table.queryByText("U18")).toBeNull();
   });
 });

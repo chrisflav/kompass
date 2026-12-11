@@ -5320,7 +5320,8 @@ export interface paths {
          * @description Register for the excursion, decline, or withdraw a registration.
          *
          *     May be answered again until the deadline. Registering when the excursion
-         *     is fully booked is refused with ``422``.
+         *     is fully booked is refused with ``422``, and so is registering without
+         *     ``consent`` when the excursion asks for it.
          */
         post: operations["members_api_public_excursion_registration_submit"];
         delete?: never;
@@ -8405,6 +8406,8 @@ export interface components {
             capacity?: number | null;
             /** Question */
             question: string;
+            /** Consent Text */
+            consent_text: string;
             /** Registered */
             registered: number;
             /** Full */
@@ -8426,6 +8429,11 @@ export interface components {
              * @default
              */
             question: string;
+            /**
+             * Consent Text
+             * @default
+             */
+            consent_text: string;
         };
         /** InvitationOut */
         InvitationOut: {
@@ -8443,6 +8451,8 @@ export interface components {
             responded_at?: string | null;
             /** Answer */
             answer: string;
+            /** Consent At */
+            consent_at?: string | null;
             created_by?: components["schemas"]["MemberRef"] | null;
         };
         /**
@@ -12866,6 +12876,8 @@ export interface components {
             deadline: string;
             /** Question */
             question: string;
+            /** Consent Text */
+            consent_text: string;
             /** Full */
             full: boolean;
             /**
@@ -12875,10 +12887,14 @@ export interface components {
             status: "pending" | "registered" | "declined";
             /** Answer */
             answer: string;
+            /** Consent */
+            consent: boolean;
         };
         /**
          * ExcursionRegistrationIn
          * @description Register for the excursion (``attending``) or decline, with the answer.
+         *
+         *     ``consent`` is the tick box; registering needs it when the excursion asks for it.
          */
         ExcursionRegistrationIn: {
             /** Attending */
@@ -12888,6 +12904,11 @@ export interface components {
              * @default
              */
             answer: string;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
         };
         /**
          * UnsubscribeInfo

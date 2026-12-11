@@ -97,6 +97,7 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         self.assertIsNone(data["deadline"])
         self.assertIsNone(data["capacity"])
         self.assertEqual(data["question"], "")
+        self.assertEqual(data["consent_text"], "")
         self.assertEqual(data["registered"], 0)
         self.assertFalse(data["full"])
         begin = datetime.datetime.fromisoformat(data["effective_deadline"])
@@ -110,14 +111,17 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             "deadline": deadline.isoformat(),
             "capacity": 0,
             "question": "Abfahrtsort?",
+            "consent_text": "Meine Eltern sind einverstanden.",
         }
         r = self.send("put", self.url("registration"), payload)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["full"])
+        self.assertEqual(r.json()["consent_text"], "Meine Eltern sind einverstanden.")
         registration = self.excursion.registration_settings
         self.assertTrue(registration.open)
         self.assertEqual(registration.deadline, deadline)
         self.assertEqual(registration.question, "Abfahrtsort?")
+        self.assertEqual(registration.consent_text, "Meine Eltern sind einverstanden.")
         payload["capacity"] = None
         r = self.send("put", self.url("registration"), payload)
         self.assertEqual(r.status_code, 200, r.content)
@@ -351,8 +355,18 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         self.assertEqual([row["member"]["name"] for row in data], ["Ben Tester", "Mia Tester"])
         self.assertEqual(data[0]["status"], "registered")
         self.assertEqual(data[0]["answer"], "vegetarisch")
+        self.assertIsNone(data[0]["consent_at"])
         self.assertEqual(data[0]["created_by"]["id"], self.leader.pk)
         self.assertEqual(data[1]["status"], "pending")
+
+    def test_the_list_shows_when_the_consent_was_given(self):
+        self.open(consent_text="Einverstanden.")
+        self.invite()
+        invitation = ExcursionInvitation.objects.get(member=self.ben)
+        invitation.respond(True, consent=True)
+        data = self.get(self.url("invitations")).json()
+        given = datetime.datetime.fromisoformat(data[0]["consent_at"])
+        self.assertLess(abs(given - invitation.consent_at), datetime.timedelta(milliseconds=1))
 
     def test_resending_mails_the_same_link(self):
         self.open()

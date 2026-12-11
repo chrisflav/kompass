@@ -13854,7 +13854,7 @@
             }
           }
         },
-        "description": "Register for the excursion, decline, or withdraw a registration.\n\nMay be answered again until the deadline. Registering when the excursion\nis fully booked is refused with ``422``.",
+        "description": "Register for the excursion, decline, or withdraw a registration.\n\nMay be answered again until the deadline. Registering when the excursion\nis fully booked is refused with ``422``, and so is registering without\n``consent`` when the excursion asks for it.",
         "tags": [
           "members-public"
         ],
@@ -21003,6 +21003,10 @@
             "title": "Question",
             "type": "string"
           },
+          "consent_text": {
+            "title": "Consent Text",
+            "type": "string"
+          },
           "registered": {
             "title": "Registered",
             "type": "integer"
@@ -21016,6 +21020,7 @@
           "open",
           "effective_deadline",
           "question",
+          "consent_text",
           "registered",
           "full"
         ],
@@ -21056,6 +21061,11 @@
           "question": {
             "default": "",
             "title": "Question",
+            "type": "string"
+          },
+          "consent_text": {
+            "default": "",
+            "title": "Consent Text",
             "type": "string"
           }
         },
@@ -21107,6 +21117,18 @@
           "answer": {
             "title": "Answer",
             "type": "string"
+          },
+          "consent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent At"
           },
           "created_by": {
             "anyOf": [
@@ -31722,6 +31744,10 @@
             "title": "Question",
             "type": "string"
           },
+          "consent_text": {
+            "title": "Consent Text",
+            "type": "string"
+          },
           "full": {
             "title": "Full",
             "type": "boolean"
@@ -31738,6 +31764,10 @@
           "answer": {
             "title": "Answer",
             "type": "string"
+          },
+          "consent": {
+            "title": "Consent",
+            "type": "boolean"
           }
         },
         "required": [
@@ -31750,15 +31780,17 @@
           "leaders",
           "deadline",
           "question",
+          "consent_text",
           "full",
           "status",
-          "answer"
+          "answer",
+          "consent"
         ],
         "title": "ExcursionRegistrationOut",
         "type": "object"
       },
       "ExcursionRegistrationIn": {
-        "description": "Register for the excursion (``attending``) or decline, with the answer.",
+        "description": "Register for the excursion (``attending``) or decline, with the answer.\n\n``consent`` is the tick box; registering needs it when the excursion asks for it.",
         "properties": {
           "attending": {
             "title": "Attending",
@@ -31769,6 +31801,11 @@
             "maxLength": 500,
             "title": "Answer",
             "type": "string"
+          },
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
           }
         },
         "required": [

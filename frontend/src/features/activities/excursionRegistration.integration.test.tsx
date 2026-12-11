@@ -12,6 +12,7 @@ import {
   server,
   useMe,
 } from "../../test/server";
+import { formatDateTime } from "../../components/ui";
 import { renderWithApp } from "../../test/utils";
 import { ExcursionRegistrationTab } from "./ExcursionRegistration";
 
@@ -22,6 +23,7 @@ const SETTINGS = {
   effective_deadline: "2026-02-14T08:00:00Z",
   capacity: 12,
   question: "Essenswünsche?",
+  consent_text: "",
   registered: 2,
   full: false,
 };
@@ -33,6 +35,7 @@ const INVITATIONS = [
     sent_at: "2026-01-10T09:00:00Z",
     responded_at: "2026-01-11T09:00:00Z",
     answer: "vegetarisch",
+    consent_at: "2026-01-11T09:00:00Z",
     created_by: null,
   },
   {
@@ -100,6 +103,9 @@ describe("excursion — Anmeldung tab", () => {
     expect(screen.getByText("Offen")).toBeInTheDocument();
     expect(screen.getByText("Abgesagt")).toBeInTheDocument();
     expect(screen.getByText("vegetarisch")).toBeInTheDocument();
+    // When Anna ticked the consent box, and that the others did not.
+    const anna = screen.getByText("Anna Ärmel").closest("tr") as HTMLElement;
+    expect(anna).toHaveTextContent(formatDateTime("2026-01-11T09:00:00Z"));
   });
 
   it("says when registration is closed or full, and when nobody is invited", async () => {
@@ -132,6 +138,10 @@ describe("excursion — Anmeldung tab", () => {
     await user.type(capacity, "20");
     await user.clear(screen.getByLabelText(/^Frage/));
     await user.type(screen.getByLabelText(/^Frage/), "Abfahrtsort?");
+    await user.type(
+      screen.getByLabelText(/^Einverständnis/),
+      "Meine Eltern sind einverstanden.",
+    );
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     expect(await screen.findByText("Anmeldung gespeichert.")).toBeInTheDocument();
@@ -140,6 +150,7 @@ describe("excursion — Anmeldung tab", () => {
       deadline: new Date("2026-02-10T18:00").toISOString(),
       capacity: 20,
       question: "Abfahrtsort?",
+      consent_text: "Meine Eltern sind einverstanden.",
     });
   });
 

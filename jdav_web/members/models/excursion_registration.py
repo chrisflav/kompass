@@ -70,7 +70,14 @@ class ExcursionRegistrationSettings(CommonModel):
         default="",
         help_text=_("The prompt of the free-text answer. Empty means no answer is asked for."),
     )
-    consent_text = models.TextField(_("Consent text"), blank=True, default="")
+    consent_text = models.TextField(
+        _("Consent text"),
+        blank=True,
+        default="",
+        help_text=_(
+            "The text of a tick box every member must tick to register. Empty means no tick box."
+        ),
+    )
 
     class Meta(CommonModel.Meta):
         verbose_name = _("Excursion registration settings")
@@ -153,6 +160,12 @@ class ExcursionInvitation(CommonModel):
         default=False,
         help_text=_("Only an entry the registration created is removed when the member withdraws."),
     )
+    consent_at = models.DateTimeField(
+        _("Consent given at"),
+        null=True,
+        blank=True,
+        help_text=_("When the member ticked the consent box on registering, if one was asked for."),
+    )
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
@@ -193,11 +206,13 @@ class ExcursionInvitation(CommonModel):
                 return line[len(ANSWER_PREFIX) :]
         return ""
 
-    def respond(self, attending, answer=""):
+    def respond(self, attending, answer="", consent=False):
         """Register or decline as the member, and say what happened.
 
         Registering puts the member on the participant list, or keeps the
         entry a leader made already, and writes ``answer`` into its comment.
+        When the registration asks for consent, registering needs ``consent``
+        and records when it was given; nothing else is stored of it.
         Declining after registering takes the entry off the list again if the
         registration created it; an entry a leader made stays, without the
         answer. The capacity is checked under a lock on the settings, so that
@@ -212,18 +227,27 @@ class ExcursionInvitation(CommonModel):
             )
             self.refresh_from_db(fields=["status", "participant", "participant_created"])
             if attending:
-                event = self._register(settings, answer)
+                event = self._register(settings, answer, consent)
             else:
                 event = self._decline()
             self.responded_at = timezone.now()
             self.save(
-                update_fields=["status", "participant", "participant_created", "responded_at"]
+                update_fields=[
+                    "status",
+                    "participant",
+                    "participant_created",
+                    "responded_at",
+                    "consent_at",
+                ]
             )
             if event is not None:
                 audit.event(event, obj=self.excursion, member=self.member_id)
         return event
 
-    def _register(self, settings, answer):
+    def _register(self, settings, answer, consent):
+        if settings.consent_text and not consent:
+            raise ValidationError(_("Please tick the consent box to register."))
+        self.consent_at = timezone.now() if settings.consent_text else None
         entry = self.participant
         if entry is None:
             entry = self._existing_entry()
@@ -260,6 +284,7 @@ class ExcursionInvitation(CommonModel):
         else:
             event = None
         self.status = self.DECLINED
+        self.consent_at = None
         self.participant = None
         self.participant_created = False
         return event
