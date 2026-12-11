@@ -34,6 +34,7 @@ anon_throttle_rate = '100000/m'
 password_throttle_rate = '100000/m'
 secret_key_throttle_rate = '100000/m'
 public_form_throttle_rate = '100000/m'
+invitation_throttle_rate = '100000/m'
 
 [mail]
 host = 'localhost'

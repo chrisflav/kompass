@@ -109,6 +109,9 @@ SECRET_KEY_THROTTLES = [*DEFAULT_THROTTLES, SECRET_KEY_THROTTLE]
 # Forms anyone may submit.
 PUBLIC_FORM_THROTTLE = ScopedThrottle("public_form", "API_PUBLIC_FORM_THROTTLE_RATE")
 PUBLIC_FORM_THROTTLES = [*DEFAULT_THROTTLES, PUBLIC_FORM_THROTTLE]
+# Routes that mail members on a leader's request (excursion invitations).
+INVITATION_THROTTLE = ScopedThrottle("invitation", "API_INVITATION_THROTTLE_RATE")
+INVITATION_THROTTLES = [*DEFAULT_THROTTLES, INVITATION_THROTTLE]
 
 
 def too_many_requests(request):

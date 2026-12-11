@@ -4,13 +4,10 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from mailer.mailutils import flow_link
 from members.models import ExcursionInvitation
 from members.models import ExcursionRegistrationSettings
 from members.models import Freizeit
 from members.models import Member
-
-REGISTRATION_PATH = "/freizeit/anmelden"
 
 
 class Command(BaseCommand):
@@ -51,7 +48,7 @@ class Command(BaseCommand):
                     excursion=excursion, member=member
                 )
                 state = "new" if created else invitation.status
-                link = flow_link(REGISTRATION_PATH, invitation.key)
+                link = invitation.link()
                 self.stdout.write("{} ({}): {}".format(member.name, state, link))
         self.stdout.write(
             "Registration is open until {:%Y-%m-%d %H:%M}.".format(

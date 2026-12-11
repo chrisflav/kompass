@@ -2017,6 +2017,100 @@ export interface paths {
         patch: operations["members_api_inlines_excursion_update_intervention"];
         trace?: never;
     };
+    "/api/members/excursions/{excursion_id}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Registration
+         * @description The registration settings of an excursion.
+         */
+        get: operations["members_api_excursion_registration_retrieve_registration"];
+        /**
+         * Update Registration
+         * @description Set the registration of an excursion; a deadline after its end is refused.
+         */
+        put: operations["members_api_excursion_registration_update_registration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursions/{excursion_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description The invitations of an excursion with their status.
+         */
+        get: operations["members_api_excursion_registration_list_invitations"];
+        put?: never;
+        /**
+         * Invite
+         * @description Invite the members of ``recipients`` and queue their mails.
+         *
+         *     Creates the invitations still missing, one per member, and mails only
+         *     those. Returns how many were invited, invited before and left out.
+         */
+        post: operations["members_api_excursion_registration_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-invitations/{invitation_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Invitation
+         * @description Mail one member's invitation again, with the same link.
+         */
+        post: operations["members_api_excursion_registration_resend_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Invitation
+         * @description Revoke an invitation: its link stops working.
+         *
+         *     A member who registered stays on the participant list; the leader takes
+         *     them off it there.
+         */
+        delete: operations["members_api_excursion_registration_revoke_invitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/youth-leaders/options": {
         parameters: {
             query?: never;
@@ -8288,6 +8382,128 @@ export interface components {
             duration?: number | string | null;
             /** Activity */
             activity?: string | null;
+        };
+        /**
+         * RegistrationSettingsOut
+         * @description The registration of an excursion; its defaults until it is first saved.
+         *
+         *     ``effective_deadline`` is the deadline that applies: the begin of the
+         *     excursion when none is set, and never after its end. ``registered``
+         *     counts the participants on the list, the leaders not counted.
+         */
+        RegistrationSettingsOut: {
+            /** Open */
+            open: boolean;
+            /** Deadline */
+            deadline?: string | null;
+            /**
+             * Effective Deadline
+             * Format: date-time
+             */
+            effective_deadline: string;
+            /** Capacity */
+            capacity?: number | null;
+            /** Question */
+            question: string;
+            /** Registered */
+            registered: number;
+            /** Full */
+            full: boolean;
+        };
+        /** RegistrationSettingsIn */
+        RegistrationSettingsIn: {
+            /**
+             * Open
+             * @default false
+             */
+            open: boolean;
+            /** Deadline */
+            deadline?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+        };
+        /** InvitationOut */
+        InvitationOut: {
+            /** Id */
+            id: number;
+            member: components["schemas"]["MemberRef"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "registered" | "declined";
+            /** Sent At */
+            sent_at?: string | null;
+            /** Responded At */
+            responded_at?: string | null;
+            /** Answer */
+            answer: string;
+            created_by?: components["schemas"]["MemberRef"] | null;
+        };
+        /**
+         * InviteOut
+         * @description What an invitation did, or would do with ``dry_run``.
+         *
+         *     ``invited``: members newly invited, whose mails are queued.
+         *     ``already_invited``: members invited before, who get no second mail.
+         *     ``skipped``: members left out because they opted out of the newsletter or
+         *     have no address, named in ``skipped_members``. The excursion's leaders are
+         *     never invited and not counted.
+         */
+        InviteOut: {
+            /** Invited */
+            invited: number;
+            /** Already Invited */
+            already_invited: number;
+            /** Skipped */
+            skipped: number;
+            /** Skipped Members */
+            skipped_members: components["schemas"]["MemberRef"][];
+            /** Dry Run */
+            dry_run: boolean;
+        };
+        /**
+         * InviteIn
+         * @description ``template_id`` names a template of the kind ``excursion_invitation``, shared or
+         *     the caller's own; without it the default shared one is used.
+         */
+        InviteIn: {
+            recipients: components["schemas"]["RecipientsIn"];
+            /** Template Id */
+            template_id?: number | null;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /**
+         * RecipientsIn
+         * @description Who to invite: the members of groups, single members and a note list's members.
+         */
+        RecipientsIn: {
+            /**
+             * Groups
+             * @default []
+             */
+            groups: number[];
+            /**
+             * Members
+             * @default []
+             */
+            members: number[];
+            /** Notelist */
+            notelist?: number | null;
+        };
+        /** ResendIn */
+        ResendIn: {
+            /** Template Id */
+            template_id?: number | null;
         };
         /** QualificationCategoryRef */
         QualificationCategoryRef: {
@@ -16130,6 +16346,148 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LJPInterventionOut"];
                 };
+            };
+        };
+    };
+    members_api_excursion_registration_retrieve_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationSettingsOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_update_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationSettingsOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_list_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"][];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_resend_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_revoke_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

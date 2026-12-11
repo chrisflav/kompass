@@ -534,6 +534,9 @@ msgstr "Einladung angenommen"
 msgid "Invitation rejected"
 msgstr "Einladung abgelehnt"
 
+msgid "Invitations to the excursion sent"
+msgstr "Einladungen zur Ausfahrt verschickt"
+
 msgid "Registered for the excursion"
 msgstr "Zur Ausfahrt angemeldet"
 

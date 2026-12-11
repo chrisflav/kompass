@@ -74,6 +74,25 @@ work. Numbers in parentheses are pull requests on
   leaders. New audit events
   `excursion.registered`, `excursion.registration_declined` and
   `excursion.registration_withdrawn`, without the answer.
+- **Leaders invite members to an excursion by mail** (#120, phase R2). Under
+  `/api/members/excursions/{id}/`, `GET/PUT registration` reads and sets the registration (open,
+  deadline, maximum number of participants, question), `GET invitations` lists the invitations
+  with their status and answer, and `POST invitations` with `{recipients: {groups, members,
+  notelist}, template_id, dry_run}` invites the members still missing and mails each one their
+  personal link. It answers with how many were invited, invited before and left out (opted out
+  of the newsletter or without an address, named); `dry_run` only counts, for a confirmation.
+  Inviting the same members again sends nothing again: `POST
+  /api/members/excursion-invitations/{id}/resend` mails one member's link again, and `DELETE` on
+  the same path revokes it. All of it needs the right to edit the excursion
+  (`members.change_obj_freizeit`), not the right to write messages; inviting a note list also
+  needs the right to view note lists (`members.view_membernotelist`). The mails go out from the
+  default sending address with the excursion's leaders as `Reply-To`, sent by a Celery worker,
+  which sends nothing if registration has closed in the meantime.
+  The text is a mail template of the kind "excursion invitation": the new shared template
+  "Einladung zur Ausfahrt" is used when none is chosen, and the office can edit it. Inviting and
+  resending have a rate limit of their own, `[api] invitation_throttle_rate` (default `60/h`).
+  New audit event `excursion.invitations_sent`, with the number of invitations only. The
+  frontend has no page for it yet.
 - **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
   `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
   of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and

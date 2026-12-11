@@ -52,11 +52,14 @@ CORS_ALLOW_CREDENTIALS = get_var("api", "cors_allow_credentials", default=False)
 #   secret_key   routes keyed by a random secret from a mail (confirmations,
 #                invitations, unsubscribing, uploads, setting a password)
 #   public_form  forms anyone may submit (waiting list, Ludwigsburg Alpin)
+# and the routes that mail members on a leader's request have their own:
+#   invitation   sending and resending excursion invitations
 API_ANON_THROTTLE_RATE = get_var("api", "anon_throttle_rate", default="120/m")
 API_AUTH_THROTTLE_RATE = get_var("api", "auth_throttle_rate", default="2000/m")
 API_PASSWORD_THROTTLE_RATE = get_var("api", "password_throttle_rate", default="30/h")
 API_SECRET_KEY_THROTTLE_RATE = get_var("api", "secret_key_throttle_rate", default="120/h")
 API_PUBLIC_FORM_THROTTLE_RATE = get_var("api", "public_form_throttle_rate", default="20/h")
+API_INVITATION_THROTTLE_RATE = get_var("api", "invitation_throttle_rate", default="60/h")
 
 # Allow the local Vite dev server (frontend prototype) during development.
 if DEBUG:
