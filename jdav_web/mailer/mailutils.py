@@ -14,7 +14,6 @@ NOT_SENT, SENT, PARTLY_SENT = 0, 1, 2
 def send(
     subject, content, sender, recipients, message_id=None, reply_to=None, attachments=None, cc=None
 ):
-    failed, succeeded = False, False
     if type(recipients) is not list:
         recipients = [recipients]
     if not cc:
@@ -25,11 +24,8 @@ def send(
         kwargs = {"reply_to": reply_to}
     else:
         kwargs = {}
-    if sender == settings.DEFAULT_SENDING_MAIL:
-        sender = addr_with_name(settings.DEFAULT_SENDING_MAIL, settings.DEFAULT_SENDING_NAME)
-    # The unsubscribe page asks for the address and mails a link to it.
-    url = frontend_url("/abmelden")
-    headers = {"List-Unsubscribe": "<{unsubscribe_url}>".format(unsubscribe_url=url)}
+    sender = from_address(sender)
+    headers = unsubscribe_headers()
     if message_id is not None:
         headers["Message-ID"] = message_id
 
@@ -43,6 +39,25 @@ def send(
             for attach in attachments:
                 email.attach_file(attach)
         mails.append(email)
+    return send_all(mails)
+
+
+def from_address(sender):
+    """``sender``, with the configured name if it is the default sending address."""
+    if sender == settings.DEFAULT_SENDING_MAIL:
+        return addr_with_name(settings.DEFAULT_SENDING_MAIL, settings.DEFAULT_SENDING_NAME)
+    return sender
+
+
+def unsubscribe_headers():
+    """The ``List-Unsubscribe`` header of every newsletter mail."""
+    # The unsubscribe page asks for the address and mails a link to it.
+    url = frontend_url("/abmelden")
+    return {"List-Unsubscribe": "<{unsubscribe_url}>".format(unsubscribe_url=url)}
+
+
+def send_all(mails):
+    """Hand ``mails`` to the mail backend over one connection: ``SENT`` or ``NOT_SENT``."""
     try:
         # connect to smtp server
         connection = mail.get_connection()
@@ -50,13 +65,8 @@ def send(
         connection.send_messages(mails)
     except Exception as e:
         logger.error(f"Caught exception while sending email: {e}")
-        failed = True
-    else:
-        succeeded = True
-
-    return (
-        NOT_SENT if failed and not succeeded else SENT if not failed and succeeded else PARTLY_SENT
-    )
+        return NOT_SENT
+    return SENT
 
 
 def get_content(content, registration_complete=True):

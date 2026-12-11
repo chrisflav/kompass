@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phase S1 is implemented so far. It covers three
+   This is a **design proposal**. Only phases S1 and S2 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -224,6 +224,9 @@ Mails stay ``text/plain`` as today, so there is nothing to escape.
   recipient list is resolved from data, so a request never renders hundreds of
   mails. Delivery stays rate-limited by ``djcelery_email`` as today. No new rate limit
   is needed for outgoing mail. Per-feature caps are in 2.6 and 3.6.
+  The task takes plain data only: the subject and body, member ids, the
+  context, and ``per_recipient`` as the dotted path of a function called as
+  ``function(member, *per_recipient_args)``.
 
 1.4 Shared, not built
 ---------------------
