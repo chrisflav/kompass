@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 02:42+0100\n"
+"POT-Creation-Date: 2026-12-11 09:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -338,6 +338,73 @@ msgstr "Email-Adresse"
 
 msgid "Successfully unsubscribed from the newsletter for "
 msgstr "Newsletter erfolgreich abbestellt für "
+
+#, python-format
+msgid "Invalid template: %(error)s"
+msgstr "Ungültige Vorlage: %(error)s"
+
+#, python-format
+msgid "Invalid placeholder {%(field)s}: only plain names are allowed."
+msgstr "Ungültiger Platzhalter {%(field)s}: nur einfache Namen sind erlaubt."
+
+#, python-format
+msgid "No value for placeholder {%(name)s}."
+msgstr "Kein Wert für den Platzhalter {%(name)s}."
+
+#, python-format
+msgid "Unknown placeholders: %(names)s"
+msgstr "Unbekannte Platzhalter: %(names)s"
+
+msgid "Recipient"
+msgstr "Empfänger*in"
+
+msgid "Prename of the recipient"
+msgstr "Vorname der Empfänger*in"
+
+msgid "Full name of the recipient"
+msgstr "Vollständiger Name der Empfänger*in"
+
+msgid "Excursion"
+msgstr "Ausfahrt"
+
+msgid "Name of the excursion"
+msgstr "Name der Ausfahrt"
+
+msgid "Place of the excursion"
+msgstr "Ort der Ausfahrt"
+
+msgid "Begin of the excursion"
+msgstr "Beginn der Ausfahrt"
+
+msgid "End of the excursion"
+msgstr "Ende der Ausfahrt"
+
+msgid "Link to the excursion in the Kompass"
+msgstr "Link zur Ausfahrt im Kompass"
+
+msgid "Youth leaders of the excursion"
+msgstr "Jugendleiter*innen der Ausfahrt"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
+msgid "Personal registration link"
+msgstr "Persönlicher Anmeldelink"
+
+msgid "Registration deadline"
+msgstr "Anmeldeschluss"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Name of the group"
+msgstr "Name der Gruppe"
+
+msgid "Meeting time of the group"
+msgstr "Gruppenstunde"
+
+msgid "Contact email of the group"
+msgstr "Kontakt-E-Mail der Gruppe"
 
 msgid "No member is linked to this account."
 msgstr "Diesem Konto ist kein Mitglied zugeordnet."

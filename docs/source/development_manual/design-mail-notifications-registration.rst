@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Nothing in it is implemented. It covers three
+   This is a **design proposal**. Only phase S1 is implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -415,6 +415,8 @@ use kind ``excursion_invitation``, which requires ``{registration_link}``.
 2.10 Decisions needed
 ---------------------
 
+Decided by Christian on 2026-12-11: all recommendations.
+
 D-T1
    Who may edit **shared** templates? *Recommendation:* a new
    ``mail_templates.manage``, given to the office role. Everyone with
@@ -700,6 +702,8 @@ mechanism.
 
 3.10 Decisions needed
 ---------------------
+
+Decided by Christian on 2026-12-11: all recommendations.
 
 D-N1
    Generic over *declared* triggers, or truly any model? *Recommendation:*
@@ -998,6 +1002,8 @@ Members with ``gets_newsletter=False`` are skipped and counted (D-R1). A second
 4.11 Decisions needed
 ---------------------
 
+Decided by Christian on 2026-12-11: all recommendations.
+
 D-R1
    Should invitations respect ``gets_newsletter=False``? *Recommendation:* yes.
    The member opted out of mass mail, and the leader sees who was skipped.
@@ -1043,6 +1049,8 @@ needs ``Grants``.
 
 6. Decisions needed (summary)
 =============================
+
+Decided by Christian on 2026-12-11: all recommendations.
 
 .. list-table::
    :header-rows: 1

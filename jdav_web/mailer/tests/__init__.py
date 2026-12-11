@@ -12,7 +12,9 @@ from .mailutils import *
 from .migrations import *
 from .models import *
 from .munge import *
+from .recipients import *
 from .routing import *
 from .rules import *
 from .tasks import *
+from .templating import *
 from .views import *
