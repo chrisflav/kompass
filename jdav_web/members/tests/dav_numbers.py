@@ -2,7 +2,6 @@
 confirmation of it (``members.dav``)."""
 
 import datetime
-import time
 import uuid
 from unittest import mock
 
@@ -10,12 +9,16 @@ from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
 from contrib.testing import make_member_user
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.test import override_settings
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 from members import dav
+from members.admin import DavNumberAdminForm
 from members.models import DIVERSE
 from members.models import Member
 from members.models import MemberUnconfirmedProxy
@@ -41,39 +44,164 @@ def new_member(**fields):
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/")
-class DavCheckNumberTestCase(TestCase):
+class DavCleanNumberTestCase(TestCase):
     def assertRefused(self, number, previous=""):
         with self.assertRaises(ValidationError) as caught:
-            dav.check_number(number, previous)
+            dav.clean_number(number, previous)
         return caught.exception.message_dict["dav_badge_no"]
 
     def test_a_number_of_the_section_passes(self):
-        dav.check_number("114/00/123456")
-        dav.check_number(" 114/00/123456 ", "999/00/1")
+        self.assertEqual(dav.clean_number("114/00/123456"), "114/00/123456")
+        self.assertEqual(dav.clean_number(" 114/00/123456 ", "999/00/1"), "114/00/123456")
+
+    def test_a_new_number_is_normalised(self):
+        self.assertEqual(dav.clean_number(" 114 / 00 /123456\t"), "114/00/123456")
 
     def test_a_number_of_another_section_is_refused(self):
         self.assertEqual(self.assertRefused("115/00/123456"), [WRONG_SECTION])
 
     def test_the_prefix_alone_is_refused(self):
         self.assertEqual(
-            self.assertRefused("114/ "), ["Bitte gib die vollständige DAV-Mitgliedsnummer an."]
+            self.assertRefused("114 / "), ["Bitte gib die vollständige DAV-Mitgliedsnummer an."]
         )
 
-    def test_the_number_a_member_already_has_passes(self):
-        dav.check_number("12345", "12345")
-        dav.check_number(" 12345", "12345 ")
+    def test_the_number_a_member_already_has_is_kept_as_it_is(self):
+        self.assertEqual(dav.clean_number("12345", "12345"), "12345")
+        self.assertEqual(dav.clean_number(" 12345", "12345 "), "12345 ")
+        self.assertEqual(dav.clean_number("12 / 345", "12/345"), "12/345")
+        self.assertEqual(dav.clean_number("12/345", "12 / 345"), "12 / 345")
 
     def test_an_empty_number_passes(self):
-        dav.check_number("", "114/00/1")
-        dav.check_number(None)
+        self.assertEqual(dav.clean_number("", "114/00/1"), "")
+        self.assertEqual(dav.clean_number(None), "")
 
     @override_settings(SEKTION_DAV_NUMBER_PREFIX="")
     def test_without_a_prefix_nothing_is_checked(self):
-        dav.check_number("anything")
+        self.assertEqual(dav.clean_number(" any / thing "), "any/thing")
+
+    def test_needs_confirmation(self):
+        self.assertTrue(dav.needs_confirmation("114/1", "114/2"))
+        self.assertFalse(dav.needs_confirmation("114/1", "114/1"))
+        self.assertFalse(dav.needs_confirmation("", "114/1"))
 
     def test_prefilled(self):
         self.assertEqual(dav.prefilled(""), "114/")
         self.assertEqual(dav.prefilled("12345"), "12345")
+
+
+class DavMemberSaveTestCase(TestCase):
+    """``Member.save`` drops the confirmation and its link whenever the number changes."""
+
+    def setUp(self):
+        self.member = new_member(
+            dav_badge_no="114/00/1",
+            dav_badge_confirmed_date=datetime.date(2020, 1, 1),
+            dav_confirmation_key="k" * 32,
+            dav_confirmation_key_expire=timezone.now() + datetime.timedelta(days=1),
+        )
+
+    def assertConfirmed(self, confirmed):
+        member = Member.all_objects.get(pk=self.member.pk)
+        if confirmed:
+            self.assertEqual(member.dav_badge_confirmed_date, datetime.date(2020, 1, 1))
+            self.assertEqual(member.dav_confirmation_key, "k" * 32)
+        else:
+            self.assertIsNone(member.dav_badge_confirmed_date)
+            self.assertEqual(member.dav_confirmation_key, "")
+            self.assertIsNone(member.dav_confirmation_key_expire)
+
+    def test_a_save_without_a_change_keeps_the_confirmation(self):
+        self.member.town = "Ludwigsburg"
+        self.member.save()
+        self.assertConfirmed(True)
+
+    def test_a_changed_number_is_unconfirmed(self):
+        self.member.dav_badge_no = "114/00/2"
+        self.member.save()
+        self.assertConfirmed(False)
+
+    def test_a_changed_number_saved_by_field_is_unconfirmed(self):
+        self.member.dav_badge_no = "114/00/2"
+        self.member.save(update_fields=["dav_badge_no"])
+        self.assertConfirmed(False)
+
+    def test_a_save_of_other_fields_ignores_a_stale_number(self):
+        self.member.dav_badge_no = "114/00/2"
+        self.member.town = "Ludwigsburg"
+        self.member.save(update_fields=["town"])
+        self.assertConfirmed(True)
+
+    def test_a_new_member_is_saved(self):
+        member = Member(
+            pk=987654,
+            prename="Neu",
+            lastname="Dav",
+            email=settings.TEST_MAIL,
+            gender=DIVERSE,
+            birth_date=datetime.date(2005, 4, 3),
+            dav_badge_no="114/00/3",
+            dav_badge_confirmed_date=datetime.date(2020, 1, 1),
+        )
+        member.save()
+        self.assertEqual(
+            Member.all_objects.get(pk=987654).dav_badge_confirmed_date, datetime.date(2020, 1, 1)
+        )
+
+
+@override_settings(SEKTION_DAV_NUMBER_PREFIX="114/")
+class DavAdminTestCase(TestCase):
+    """The old administration checks the number and shows the confirmation read-only."""
+
+    class Form(DavNumberAdminForm):
+        class Meta(DavNumberAdminForm.Meta):
+            fields = ["dav_badge_no"]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = new_member(
+            dav_badge_no="12345", dav_badge_confirmed_date=datetime.date(2020, 1, 1)
+        )
+        cls.superuser = User.objects.create_superuser("davadmin", "davadmin@example.org", "pw")
+
+    def form(self, number):
+        return self.Form(data={"dav_badge_no": number}, instance=self.member)
+
+    def test_a_number_of_another_section_is_refused(self):
+        form = self.form("115/00/1")
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors["dav_badge_no"], [WRONG_SECTION])
+
+    def test_a_legacy_number_passes_unchanged(self):
+        form = self.form("12345")
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.dav_badge_confirmed_date, datetime.date(2020, 1, 1))
+
+    def test_a_changed_number_is_normalised_and_unconfirmed(self):
+        form = self.form(" 114 / 00/7 ")
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.dav_badge_no, "114/00/7")
+        self.assertIsNone(self.member.dav_badge_confirmed_date)
+
+    def test_a_form_without_the_number_is_not_checked(self):
+        class Form(DavNumberAdminForm):
+            class Meta(DavNumberAdminForm.Meta):
+                fields = ["town"]
+
+        self.assertTrue(Form(data={"town": "Ludwigsburg"}, instance=self.member).is_valid())
+
+    def test_the_change_pages_show_the_confirmation(self):
+        self.assertTrue(self.client.login(username="davadmin", password="pw"))
+        for name in ("members_member_change", "members_memberunconfirmedproxy_change"):
+            if name == "members_memberunconfirmedproxy_change":
+                Member.all_objects.filter(pk=self.member.pk).update(confirmed=False)
+            r = self.client.get(reverse("admin:" + name, args=(self.member.pk,)))
+            self.assertEqual(r.status_code, 200, name)
+            self.assertContains(r, "field-dav_badge_confirmed_date")
+            self.assertNotIn("dav_badge_confirmed_date", r.context["adminform"].form.fields)
 
 
 @override_settings(SEKTION_DAV_NUMBER_PREFIX="114/", SEKTION_DAV_CONFIRMATION_MAIL=OFFICE)
@@ -91,7 +219,7 @@ class DavEchoTestCase(AuditTestMixin, TestCase):
         url = "{}/echo/{}/prefill".format(PUBLIC, self.member.echo_key)
         return json_post(self.client, url, {"password": self.member.echo_password})
 
-    def submit(self, number):
+    def submit(self, number, commit=True):
         payload = {
             "password": self.member.echo_password,
             "prename": "Dora",
@@ -100,7 +228,11 @@ class DavEchoTestCase(AuditTestMixin, TestCase):
             "dav_badge_no": number,
             "emergency_contacts": CONTACTS,
         }
-        return json_post(self.client, "{}/echo/{}".format(PUBLIC, self.member.echo_key), payload)
+        url = "{}/echo/{}".format(PUBLIC, self.member.echo_key)
+        if not commit:
+            return json_post(self.client, url, payload)
+        with self.captureOnCommitCallbacks(execute=True):
+            return json_post(self.client, url, payload)
 
     def test_prefill_keeps_the_members_number(self):
         self.assertEqual(self.prefill().json()["member"]["dav_badge_no"], "12345")
@@ -126,7 +258,7 @@ class DavEchoTestCase(AuditTestMixin, TestCase):
 
     def test_a_new_number_is_sent_to_the_office(self):
         with self.recorded() as entries:
-            r = self.submit("114/00/123456")
+            r = self.submit("114/00/123456", commit=False)
         self.assertEqual(r.status_code, 200, r.content)
         self.member.refresh_from_db()
         self.assertEqual(self.member.dav_badge_no, "114/00/123456")
@@ -151,12 +283,13 @@ class DavMemberApiTestCase(ApiTestMixin, TestCase):
         cls.editor = grant(user, "change_global_member")
 
     def patch(self, payload, member=None):
-        return self.client.patch(
-            "/api/members/{}".format((member or self.member).pk),
-            payload,
-            content_type="application/json",
-            **self.auth(self.editor),
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.patch(
+                "/api/members/{}".format((member or self.member).pk),
+                payload,
+                content_type="application/json",
+                **self.auth(self.editor),
+            )
 
     def test_a_number_of_another_section_is_refused(self):
         r = self.patch({"dav_badge_no": "115/00/1"})
@@ -174,10 +307,19 @@ class DavMemberApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(mail.outbox, [])
 
     def test_a_new_number_is_unconfirmed_and_sent_to_the_office(self):
-        r = self.patch({"dav_badge_no": "114/00/123456"})
+        r = self.patch({"dav_badge_no": " 114 / 00/123456 "})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNone(r.json()["dav_badge_confirmed_date"])
+        self.assertEqual(r.json()["dav_badge_no"], "114/00/123456")
         self.assertEqual([m.to for m in mail.outbox], [[OFFICE]])
+
+    def test_a_legacy_number_entered_with_other_blanks_is_kept(self):
+        Member.all_objects.filter(pk=self.member.pk).update(dav_badge_no="12 / 345")
+        r = self.patch({"dav_badge_no": "12/345"})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["dav_badge_no"], "12 / 345")
+        self.assertEqual(r.json()["dav_badge_confirmed_date"], "2020-01-01")
+        self.assertEqual(mail.outbox, [])
 
     def test_clearing_the_number_asks_nobody(self):
         r = self.patch({"dav_badge_no": ""})
@@ -210,7 +352,8 @@ class DavConfirmationTestCase(AuditTestMixin, TestCase):
 
     def key(self, member=None):
         member = member or self.member
-        dav.request_confirmation(member)
+        with self.captureOnCommitCallbacks(execute=True):
+            dav.request_confirmation(member)
         body = mail.outbox[-1].body
         return body.split("/dav/bestaetigen?key=", 1)[1].split()[0]
 
@@ -251,21 +394,62 @@ class DavConfirmationTestCase(AuditTestMixin, TestCase):
         self.assertEqual(self.client.get(self.url("forged")).status_code, 404)
         self.assertEqual(self.client.post(self.url("forged")).status_code, 404)
 
+    def test_the_link_names_neither_the_member_nor_the_number(self):
+        key = self.key()
+        self.member.refresh_from_db()
+        self.assertEqual(key, self.member.dav_confirmation_key)
+        self.assertRegex(key, "^[0-9a-f]{32}$")
+        self.assertNotIn("123456", key)
+
+    def test_a_blank_key_is_unknown(self):
+        self.assertEqual(self.client.get(self.url(" ")).status_code, 404)
+
+    def expired(self, key, days):
+        later = timezone.now() + datetime.timedelta(days=days)
+        with mock.patch("members.dav.timezone.now", return_value=later):
+            return self.client.post(self.url(key))
+
     def test_an_expired_key_is_refused(self):
         key = self.key()
-        later = time.time() + 31 * 24 * 3600
-        with mock.patch("django.core.signing.time.time", return_value=later):
-            r = self.client.post(self.url(key))
+        self.assertEqual(self.expired(key, 29).status_code, 200)
+        Member.all_objects.filter(pk=self.member.pk).update(dav_badge_confirmed_date=None)
+        r = self.expired(key, 31)
         self.assertEqual(r.status_code, 422, r.content)
         self.member.refresh_from_db()
         self.assertIsNone(self.member.dav_badge_confirmed_date)
 
-    def test_a_key_for_a_changed_number_is_refused(self):
+    @override_settings(SEKTION_DAV_CONFIRMATION_DAYS=3)
+    def test_the_validity_is_configurable(self):
         key = self.key()
-        Member.objects.filter(pk=self.member.pk).update(dav_badge_no="114/00/999")
-        self.assertEqual(self.client.post(self.url(key)).status_code, 422)
+        self.assertEqual(self.expired(key, 4).status_code, 422)
 
-    def test_a_key_for_a_deleted_member_is_refused(self):
+    def test_a_key_for_a_changed_number_is_unknown(self):
+        key = self.key()
+        self.member.refresh_from_db()
+        self.member.dav_badge_no = "114/00/999"
+        self.member.save()
+        self.assertEqual(self.client.get(self.url(key)).status_code, 404)
+        self.assertEqual(self.client.post(self.url(key)).status_code, 404)
+        self.member.refresh_from_db()
+        self.assertIsNone(self.member.dav_badge_confirmed_date)
+
+    def test_a_key_for_a_deleted_member_is_unknown(self):
         key = self.key()
         Member.objects.filter(pk=self.member.pk).delete()
-        self.assertEqual(self.client.get(self.url(key)).status_code, 422)
+        self.assertEqual(self.client.get(self.url(key)).status_code, 404)
+
+    def test_a_rolled_back_request_mails_nobody(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.assertRaises(RuntimeError):
+                with transaction.atomic():
+                    dav.request_confirmation(self.member)
+                    raise RuntimeError("rolled back")
+        self.assertEqual(mail.outbox, [])
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.dav_confirmation_key, "")
+
+    def test_the_mail_waits_for_the_commit(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            dav.request_confirmation(self.member)
+            self.assertEqual(mail.outbox, [])
+        self.assertEqual([m.to for m in mail.outbox], [[OFFICE]])

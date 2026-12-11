@@ -21,4 +21,16 @@ class Migration(migrations.Migration):
                 verbose_name="DAV membership confirmed on",
             ),
         ),
+        migrations.AddField(
+            model_name="member",
+            name="dav_confirmation_key",
+            field=models.CharField(
+                db_default="", db_index=True, default="", editable=False, max_length=32
+            ),
+        ),
+        migrations.AddField(
+            model_name="member",
+            name="dav_confirmation_key_expire",
+            field=models.DateTimeField(blank=True, editable=False, null=True),
+        ),
     ]

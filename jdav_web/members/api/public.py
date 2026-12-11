@@ -23,6 +23,7 @@ from contrib.uploads import accept_upload
 from contrib.uploads import store_file
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -315,19 +316,20 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
     member = _echo_member(key, payload.password)
     _require_emergency_contacts(payload.emergency_contacts)
     previous = member.dav_badge_no
-    dav.check_number(payload.dav_badge_no, previous)
+    number = dav.clean_number(payload.dav_badge_no, previous)
     for field in _ECHO_FIELDS:
         setattr(member, field, getattr(payload, field))
+    member.dav_badge_no = number
     _clean_fields(member, _ECHO_FIELDS)
     # The echo key is intentionally not invalidated (the view keeps it too), so
     # the member can echo again if desired.
     member.echoed = True
-    request_confirmation = dav.unconfirm_if_changed(member, member.dav_badge_no, previous)
-    member.save()
-    if request_confirmation:
-        dav.request_confirmation(member)
-    _replace_emergency_contacts(member, payload.emergency_contacts)
-    audit.event("member.echo_answered", obj=member)
+    with transaction.atomic():
+        member.save()
+        if dav.needs_confirmation(member.dav_badge_no, previous):
+            dav.request_confirmation(member)
+        _replace_emergency_contacts(member, payload.emergency_contacts)
+        audit.event("member.echo_answered", obj=member)
     if not member.registration_form:
         member.request_registration_form()
         return EchoSuccessOut(
@@ -583,9 +585,9 @@ def _dav_confirmation(member, already_confirmed):
 def dav_confirmation_verify(request, key: str):
     """The member and number the section's office is asked to confirm.
 
-    The key is a signed link mailed to ``[section] dav_confirmation_mail``
-    (``members.dav``); opening it changes nothing, so a mail scanner that
-    follows links does not confirm anything.
+    The key is the random one in the link mailed to the section's office
+    (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+    changes nothing, so a mail scanner that follows links confirms nothing.
     """
     member = dav.confirmation_member(key)
     return _dav_confirmation(member, member.dav_badge_confirmed_date is not None)

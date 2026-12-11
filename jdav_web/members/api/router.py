@@ -77,12 +77,12 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     if refusal:
         raise Forbidden(refusal)
     previous = member.dav_badge_no
-    number = data.get("dav_badge_no", previous)
-    dav.check_number(number, previous)
-    request_confirmation = dav.unconfirm_if_changed(member, number, previous)
-    member = save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
-    if request_confirmation:
-        dav.request_confirmation(member)
+    if "dav_badge_no" in data:
+        data["dav_badge_no"] = dav.clean_number(data["dav_badge_no"], previous)
+    with transaction.atomic():
+        member = save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
+        if dav.needs_confirmation(member.dav_badge_no, previous):
+            dav.request_confirmation(member)
     return member
 
 

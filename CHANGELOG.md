@@ -27,10 +27,12 @@ work. Numbers in parentheses are pull requests on
 
 - **DAV membership numbers of the section, confirmed by the office** (#47). With `[section]
   dav_number_prefix` (e.g. `"114/"`), the echo form and the member's page prefill the prefix and
-  refuse a new or changed number that does not start with it; numbers members already have stay
-  valid. With `[section] dav_confirmation_mail`, the office is mailed every new or changed number
-  with a link (valid `dav_confirmation_days`, default 30) to confirm the membership; the member's
-  page shows when it was confirmed. Both are off by default. See "DAV membership numbers" in the
+  refuse a new or changed number that does not start with it, as does the old administration;
+  numbers members already have stay valid. A new number is stored without blanks around `/`. With
+  `[section] dav_confirmation_mail`, the office is mailed every new or changed number with a link
+  (valid `dav_confirmation_days`, default 30) to confirm the membership; the member's page and the
+  old administration show when it was confirmed. Changing the number, in any way, clears the
+  confirmation and invalidates the link. Both are off by default. See "DAV membership numbers" in the
   deployment documentation.
 
 - **Test and development instances are marked** (#149). With `[django] instance_label` set

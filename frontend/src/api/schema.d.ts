@@ -5058,9 +5058,9 @@ export interface paths {
          * Dav Confirmation Verify
          * @description The member and number the section's office is asked to confirm.
          *
-         *     The key is a signed link mailed to ``[section] dav_confirmation_mail``
-         *     (``members.dav``); opening it changes nothing, so a mail scanner that
-         *     follows links does not confirm anything.
+         *     The key is the random one in the link mailed to the section's office
+         *     (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+         *     changes nothing, so a mail scanner that follows links confirms nothing.
          */
         get: operations["members_api_public_dav_confirmation_verify"];
         put?: never;
