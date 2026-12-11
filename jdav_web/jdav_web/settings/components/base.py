@@ -109,6 +109,7 @@ INSTALLED_APPS = [
     "equipment.apps.EquipmentConfig",
     "members.apps.MembersConfig",
     "mailer.apps.MailerConfig",
+    "notify.apps.NotifyConfig",
     "finance.apps.FinanceConfig",
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",

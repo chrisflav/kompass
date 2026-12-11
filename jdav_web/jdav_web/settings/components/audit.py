@@ -38,4 +38,7 @@ AUDIT_EXCLUDED_MODELS = [
     "oauth2_provider.grant",
     "oauth2_provider.idtoken",
     "mailer.deliveryattempt",
+    # One row per notified member: notify records ``notification.sent`` with counts instead.
+    "notify.notificationdelivery",
+    "notify.notificationoptout",
 ] + list(get_var("audit", "excluded_models", default=[]))

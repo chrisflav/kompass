@@ -99,3 +99,7 @@ MAIL_MAX_LIST_MESSAGE_SIZE = get_var("mail", "max_list_message_size", default=10
 # beyond that is deferred and the MTA delivers it later. 0 disables a limit.
 MAIL_SENDER_COPIES_PER_HOUR = get_var("mail", "sender_copies_per_hour", default=1000)
 MAIL_ADDRESS_COPIES_PER_HOUR = get_var("mail", "address_copies_per_hour", default=2000)
+
+# Notifications (#28): a rule that would send more mails than this in one hour
+# sends the rest of that hour's in the next daily digest.
+NOTIFY_MAX_PER_RULE_PER_HOUR = get_var("notify", "max_per_rule_per_hour", default=50)

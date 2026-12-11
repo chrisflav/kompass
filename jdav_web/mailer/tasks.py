@@ -4,7 +4,6 @@ from celery import shared_task
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
-from django.utils.module_loading import import_string
 from members.models import Member
 
 from . import outbox
@@ -30,6 +29,18 @@ def prune_delivery_attempts():
     return deleted
 
 
+#: The functions ``send_personalised`` may call for per-recipient values, by
+#: dotted path. A task's arguments come from the broker, so it calls only
+#: functions registered here, not whatever path it is handed.
+PER_RECIPIENT = {}
+
+
+def per_recipient(function):
+    """Register ``function`` as a ``per_recipient`` of ``send_personalised``."""
+    PER_RECIPIENT[f"{function.__module__}.{function.__qualname__}"] = function
+    return function
+
+
 @shared_task
 def send_personalised(
     subject,
@@ -48,11 +59,14 @@ def send_personalised(
     """``outbox.send_personalised`` in a worker, so a request never renders hundreds of mails.
 
     Every argument is plain data. The members are given by id, and
-    ``per_recipient``, if given, is the dotted path of a function called as
-    ``function(member, *per_recipient_args)``. Returns the ``Outcome`` as a dict.
+    ``per_recipient``, if given, is the dotted path of a function registered
+    with :func:`per_recipient`, called as ``function(member,
+    *per_recipient_args)``. Returns the ``Outcome`` as a dict.
     """
     if per_recipient is not None:
-        function = import_string(per_recipient)
+        if per_recipient not in PER_RECIPIENT:
+            raise ValueError(f"{per_recipient!r} is not a registered per_recipient function")
+        function = PER_RECIPIENT[per_recipient]
 
         def values(member):
             return function(member, *per_recipient_args)

@@ -23,6 +23,7 @@ Addresses suspended after bounces (``MailDeliveryState``) are skipped for both.
 
 import logging
 from dataclasses import dataclass
+from email.utils import make_msgid
 
 from django.core.mail import EmailMessage
 
@@ -100,9 +101,15 @@ def send_personalised(
 
     Every text is rendered before the first mail is sent, so a missing value
     raises ``TemplateError`` and sends nothing. Returns an ``Outcome``.
+
+    ``message_id`` is used as it is while every mail says the same. Once the
+    texts differ between recipients they are different messages, and each mail
+    gets its own id in the same domain.
     """
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}")
+    # A bare string would otherwise become one reply address per character.
+    reply_to = [reply_to] if isinstance(reply_to, str) else list(reply_to)
     if isinstance(recipients, RecipientSet):
         recipients = recipients.members_for()
 
@@ -120,15 +127,13 @@ def send_personalised(
 
     sender = from_address(sender)
     headers = unsubscribe_headers() if kind == NEWSLETTER else {}
-    if message_id is not None:
-        headers["Message-ID"] = message_id
 
     # Read every attachment once; all mails share its content.
     files = EmailMessage()
     for path in attachments:
         files.attach_file(path)
 
-    mails = []
+    rendered = []
     for member, addresses in addressed:
         to = [address for address in addresses if address not in suspended]
         outcome.suspended += len(addresses) - len(to)
@@ -141,9 +146,17 @@ def send_personalised(
         # A value with a line break must not break the subject header.
         subject = " ".join(templating.render(template.subject, values).split())
         body = templating.render(template.body, values)
+        rendered.append((to, subject, body))
+
+    shared_id = len({(subject, body) for _to, subject, body in rendered}) <= 1
+    mails = []
+    for to, subject, body in rendered:
         for address in to:
+            mail_headers = dict(headers)
+            if message_id is not None:
+                mail_headers["Message-ID"] = message_id if shared_id else own_id(message_id)
             mail = EmailMessage(
-                subject, body, sender, [address], headers=headers, reply_to=list(reply_to)
+                subject, body, sender, [address], headers=mail_headers, reply_to=reply_to
             )
             mail.attachments = list(files.attachments)
             mails.append(mail)
@@ -160,3 +173,9 @@ def send_personalised(
         outcome.suspended,
     )
     return outcome
+
+
+def own_id(message_id):
+    """A new Message-ID in the domain of ``message_id``."""
+    domain = message_id.strip().strip("<>").rpartition("@")[2]
+    return make_msgid(domain=domain or None)
