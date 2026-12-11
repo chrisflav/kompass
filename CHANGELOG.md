@@ -74,6 +74,17 @@ work. Numbers in parentheses are pull requests on
   leaders. New audit events
   `excursion.registered`, `excursion.registration_declined` and
   `excursion.registration_withdrawn`, without the answer.
+- **"Anmeldung" tab on the excursion page and the registration page for members** (#120, phase
+  R3). Whoever may edit an excursion sees an "Anmeldung" tab: the registration's settings (open
+  or closed, deadline, at most its end, maximum number of participants, question), "Einladen" for
+  groups, single members and a note list with a choice of the excursion-invitation templates,
+  which first counts who would be invited, invited before or left out and asks before sending,
+  and the invitations with their status and answer, each with "Erneut senden" and "Widerrufen".
+  The link in the mail opens `/freizeit/anmelden?key=…`, where the member sees the excursion
+  and their prename only, answers the question and registers, declines or withdraws until the
+  deadline. A nightly Celery beat task (`members.tasks.clear_excursion_registration_keys`, 03:30,
+  created by a migration) clears the keys of the excursions that are over; the invitations keep
+  their status.
 - **Leaders invite members to an excursion by mail** (#120, phase R2). Under
   `/api/members/excursions/{id}/`, `GET/PUT registration` reads and sets the registration (open,
   deadline, maximum number of participants, question), `GET invitations` lists the invitations
