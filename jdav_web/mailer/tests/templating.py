@@ -27,9 +27,10 @@ from members.models import MUSKELKRAFT_ANREISE
 class SafeFormatterTestCase(SimpleTestCase):
     def test_bare_names(self):
         self.assertEqual(
-            render("Hallo {prename}, {excursion} am {begin}.", {
-                "prename": "Fritz", "excursion": "Skitour", "begin": "01.02.2027"
-            }),
+            render(
+                "Hallo {prename}, {excursion} am {begin}.",
+                {"prename": "Fritz", "excursion": "Skitour", "begin": "01.02.2027"},
+            ),
             "Hallo Fritz, Skitour am 01.02.2027.",
         )
 
@@ -112,7 +113,10 @@ class RegistryTestCase(SimpleTestCase):
                     self.assertTrue(placeholder.name.isidentifier())
 
     def test_check_accepts_known(self):
-        check("Hallo {prename}, {registration_link} bis {registration_deadline}", "excursion_invitation")
+        check(
+            "Hallo {prename}, {registration_link} bis {registration_deadline}",
+            "excursion_invitation",
+        )
         check("Hallo {name}", "recipient")
 
     def test_check_rejects_unknown(self):
@@ -191,9 +195,7 @@ class ValuesTestCase(TestCase):
         self.assertEqual(values["begin"], "01.02.2027")
         self.assertEqual(values["end"], "03.02.2027")
         self.assertEqual(values["excursion_link"], kompass_link(f"/excursions/{self.freizeit.pk}"))
-        self.assertEqual(
-            sorted(values["leaders"].split(", ")), ["Fritz Wulter", "Paul Wulter"]
-        )
+        self.assertEqual(sorted(values["leaders"].split(", ")), ["Fritz Wulter", "Paul Wulter"])
 
     def test_excursion_invitation_leaves_personal_values_to_the_sender(self):
         values = values_for("excursion_invitation", self.freizeit)

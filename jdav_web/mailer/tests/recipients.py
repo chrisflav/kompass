@@ -94,9 +94,7 @@ class RecipientSetTestCase(BasicMailerTestCase):
         )
 
     def test_members(self):
-        self.assertSameAsSubmit(
-            self.message(members=[self.paul, self.unconfirmed]), [self.paul]
-        )
+        self.assertSameAsSubmit(self.message(members=[self.paul, self.unconfirmed]), [self.paul])
 
     def test_excursion(self):
         self.assertSameAsSubmit(
