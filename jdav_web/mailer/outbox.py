@@ -123,6 +123,11 @@ def send_personalised(
     if message_id is not None:
         headers["Message-ID"] = message_id
 
+    # Read every attachment once; all mails share its content.
+    files = EmailMessage()
+    for path in attachments:
+        files.attach_file(path)
+
     mails = []
     for member, addresses in addressed:
         to = [address for address in addresses if address not in suspended]
@@ -140,8 +145,7 @@ def send_personalised(
             mail = EmailMessage(
                 subject, body, sender, [address], headers=headers, reply_to=list(reply_to)
             )
-            for path in attachments:
-                mail.attach_file(path)
+            mail.attachments = list(files.attachments)
             mails.append(mail)
 
     if mails:

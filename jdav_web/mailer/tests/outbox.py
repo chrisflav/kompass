@@ -145,17 +145,17 @@ class SendPersonalisedTestCase(BasicMailerTestCase):
             f.flush()
             self.send(
                 [self.paul],
-                kind=NOTIFICATION,
                 sender=settings.DEFAULT_SENDING_MAIL,
                 reply_to=("leader@example.com",),
                 message_id="<42@example.com>",
                 attachments=[f.name],
             )
-        m = mail.outbox[0]
-        self.assertIn(settings.DEFAULT_SENDING_NAME, m.from_email)
-        self.assertEqual(m.reply_to, ["leader@example.com"])
-        self.assertEqual(m.extra_headers["Message-ID"], "<42@example.com>")
-        self.assertEqual(m.attachments[0][1], "Packliste")
+        self.assertEqual(len(mail.outbox), 2)
+        for m in mail.outbox:
+            self.assertIn(settings.DEFAULT_SENDING_NAME, m.from_email)
+            self.assertEqual(m.reply_to, ["leader@example.com"])
+            self.assertEqual(m.extra_headers["Message-ID"], "<42@example.com>")
+            self.assertEqual(m.attachments[0][1], "Packliste")
 
 
 class SendPersonalisedTaskTestCase(BasicMailerTestCase):
