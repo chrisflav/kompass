@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1 and N1 are implemented so far. It covers three
+   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1, R2 and N1 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -871,7 +871,8 @@ own notes stay.
 4.4 API and SPA
 ---------------
 
-Authenticated (``members/api``, next to ``inlines_excursion.py``):
+Authenticated (``members/api/excursion_registration.py``, next to
+``inlines_excursion.py``, and like it under ``/api/members``). Built in R2:
 
 .. list-table::
    :header-rows: 1
@@ -879,17 +880,24 @@ Authenticated (``members/api``, next to ``inlines_excursion.py``):
 
    * - Endpoint
      - Purpose
-   * - ``GET/PUT /api/excursions/{id}/registration``
+   * - ``GET/PUT /api/members/excursions/{id}/registration``
      - settings (4.3)
-   * - ``GET /api/excursions/{id}/invitations``
+   * - ``GET /api/members/excursions/{id}/invitations``
      - list with status
-   * - ``POST /api/excursions/{id}/invitations``
-       ``{recipients: RecipientSet, template_id}``
+   * - ``POST /api/members/excursions/{id}/invitations``
+       ``{recipients: {groups, members, notelist}, template_id, dry_run}``
      - creates missing invitations (idempotent per member), then queues the
        mails. Returns counts: new, already invited, skipped (no address,
-       ``gets_newsletter=False``).
-   * - ``POST /api/excursion-invitations/{id}/resend``, ``DELETE …/{id}``
+       ``gets_newsletter=False``, named). ``dry_run`` only counts, for the
+       client's confirmation. Without ``template_id`` the shared default
+       template is used. The excursion's leaders are never invited.
+   * - ``POST /api/members/excursion-invitations/{id}/resend``, ``DELETE …/{id}``
      - one member. Delete revokes the key.
+
+Inviting needs an open registration before its deadline, since the links
+would not work otherwise. Inviting and resending share a rate limit,
+``[api] invitation_throttle_rate`` (default ``60/h``); delivery stays
+rate-limited by ``djcelery_email``.
 
 Public (``members/api/public.py``, ``auth=None``, ``SECRET_KEY_THROTTLES``,
 ``is_blank_key`` first, ``404`` for unknown keys, ``422`` when closed, past the
@@ -939,8 +947,13 @@ No new capability.
        ``members.change_obj_freizeit``, the predicate the participant inline
        already uses.
    * - choosing recipients
-     - ``members.list``
-     - the same member picker scope as adding a participant (#487)
+     - single members: ``confirmed_members``; a note list:
+       ``members.view_membernotelist``
+     - single members are any confirmed members, as when adding a participant
+       (``confirmed_members``, #487). A note list needs the permission to view
+       it (``guard_view_note_lists``, as the note list pages and their API):
+       otherwise the answer, its ``skipped_members`` and the invitations would
+       tell who is on a list the caller may not see. Groups need nothing more.
    * - registering
      - the key
      - as every self-service flow

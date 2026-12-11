@@ -224,7 +224,8 @@ member’s page), <code class="docutils literal notranslate"><span class="pre">m
 <code class="docutils literal notranslate"><span class="pre">invitation.accepted</span></code>, <code class="docutils literal notranslate"><span class="pre">invitation.rejected</span></code></p></li>
 <li><p>excursions: <code class="docutils literal notranslate"><span class="pre">excursion.registered</span></code>, <code class="docutils literal notranslate"><span class="pre">excursion.registration_declined</span></code>,
 <code class="docutils literal notranslate"><span class="pre">excursion.registration_withdrawn</span></code> (a member answered an invitation by its link; the
-member’s id, never the answer)</p></li>
+member’s id, never the answer), <code class="docutils literal notranslate"><span class="pre">excursion.invitations_sent</span></code> (a leader invited members
+or resent one invitation; how many, and for a resend the member’s id)</p></li>
 <li><p>accounts: <code class="docutils literal notranslate"><span class="pre">auth.login</span></code>, <code class="docutils literal notranslate"><span class="pre">auth.logout</span></code>, <code class="docutils literal notranslate"><span class="pre">auth.login_failed</span></code> (password, second factor or
 passkey; a failed password sign-in does not keep the user name tried, which may be an
 e-mail address or a password typed into the wrong field, so it only says that a sign-in
