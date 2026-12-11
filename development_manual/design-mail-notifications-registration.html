@@ -140,7 +140,7 @@
 <span id="development-manual-design-mail-notifications-registration"></span><h1>Mail templates, notifications and excursion registration (proposal)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-templates-notifications-and-excursion-registration-proposal">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is a <strong>design proposal</strong>. Only phase S1 is implemented so far. It covers three
+<p>This is a <strong>design proposal</strong>. Only phases S1 and S2 are implemented so far. It covers three
 open issues: mail templates (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/44">#44</a>), a generic notification
 system (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/28">#28</a>) and
 registration for excursions by a personal link (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/120">#120</a>). The decisions it needs
@@ -406,7 +406,10 @@ link instead (3.6). Sends to <code class="docutils literal notranslate"><span cl
 <li><p>It runs in a Celery task (<code class="docutils literal notranslate"><span class="pre">mailer.tasks.send_personalised</span></code>) whenever the
 recipient list is resolved from data, so a request never renders hundreds of
 mails. Delivery stays rate-limited by <code class="docutils literal notranslate"><span class="pre">djcelery_email</span></code> as today. No new rate limit
-is needed for outgoing mail. Per-feature caps are in 2.6 and 3.6.</p></li>
+is needed for outgoing mail. Per-feature caps are in 2.6 and 3.6.
+The task takes plain data only: the subject and body, member ids, the
+context, and <code class="docutils literal notranslate"><span class="pre">per_recipient</span></code> as the dotted path of a function called as
+<code class="docutils literal notranslate"><span class="pre">function(member,</span> <span class="pre">*per_recipient_args)</span></code>.</p></li>
 </ul>
 </section>
 <section id="shared-not-built">
