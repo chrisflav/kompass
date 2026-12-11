@@ -23,6 +23,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer.api import router as mailer_router
 from mailer.mailutils import SENT
 from mailer.models import Attachment
 from mailer.models import DeliveryAttempt
@@ -760,6 +761,41 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
             self.assertFalse(flags["send"] or flags["change"] or flags["delete"])
         message.refresh_from_db()
         self.assertEqual(message.subject, "Hello")
+
+    def test_attachments_of_a_message_being_sent_are_kept(self):
+        message = self.make_message(self.owner)
+        attachment = Attachment.objects.create(
+            msg=message, f=SimpleUploadedFile("a.txt", b"x", content_type="text/plain")
+        )
+        Message.objects.filter(pk=message.pk).update(send_state=Message.SENDING)
+        r = self.client.delete(
+            "/api/mailer/attachments/{}".format(attachment.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
+        self.assertTrue(Attachment.objects.filter(pk=attachment.pk).exists())
+
+    def test_a_stale_edit_keeps_the_message_queued(self):
+        """An edit loaded before the message was queued does not undo that (no double send)."""
+        message = self.make_message(self.owner)
+        url = "/api/mailer/messages/{}".format(message.pk)
+        payload = {"subject": "Neu", "content": "Body", "to_members": [self.owner.pk]}
+        real_guard = mailer_router.guard_change_message
+
+        def queue_meanwhile(request, loaded):
+            real_guard(request, loaded)
+            with self.captureOnCommitCallbacks():
+                self.assertTrue(Message.objects.get(pk=loaded.pk).enqueue(self.owner))
+
+        with mock.patch.object(mailer_router, "guard_change_message", queue_meanwhile):
+            r = self.client.put(
+                url, payload, content_type="application/json", **self.auth(self.owner_user)
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Neu")
+        self.assertEqual(message.send_state, Message.QUEUED)
+        self.assertIsNotNone(message.send_state_changed_at)
 
     def test_submit_refused_when_queued_meanwhile(self):
         """Two requests at once: the one that does not queue the message is refused."""

@@ -387,7 +387,8 @@ separate change in behaviour, because the result becomes "queued" instead of
 ``SENT``/``PARTLY_SENT``. It is listed as T4 with its own decision (D-T3).
 
 As built (T4): ``Message.send_state`` is ``""`` (never sent), ``queued``,
-``sending``, ``sent`` or ``failed``. ``POST …/submit`` and the admin's *Senden*
+``sending``, ``sent``, ``partly_sent`` or ``failed``, with
+``send_state_changed_at``. ``POST …/submit`` and the admin's *Senden*
 call ``Message.enqueue``, which moves the message to ``queued`` in one
 conditional update (refused while it is ``queued`` or ``sending``) and starts
 ``mailer.tasks.send_message`` after the commit. The task claims the message by
@@ -398,6 +399,25 @@ sent again. The endpoint answers with the queued message, and the SPA polls it
 until it is done and reports the outcome. A message already sent may still be
 sent again on purpose, as the admin always allowed. ``personalised`` is decided
 in ``Message.save``, and ``message.sent`` counts the mails actually sent.
+
+The state changes only by conditional updates (``Message.set_send_state``):
+``Message.save`` leaves ``send_state`` and ``send_state_changed_at`` out, so an
+edit loaded before the message was queued cannot reset it and allow a second
+send, and ``submit`` records its outcome by an update, so a message deleted
+meanwhile is not written back. The admin refuses to change or delete a message
+on its way out, or its attachments, as the API does.
+
+Sending is **at most once**: a crash after the claim means the message is not
+sent, never that it is sent twice, since some of its mails may already have
+gone out. Every error in the task after the claim ends in ``failed`` (or in the
+outcome ``submit`` already recorded); if the broker refuses the task when the
+transaction commits, the message is marked ``failed`` at once. A worker killed
+while sending, or a task the broker lost, leaves the message ``queued`` or
+``sending``: the beat task ``mailer.tasks.fail_stale_messages`` (every ten
+minutes, scheduled by migration ``mailer.0019``) marks such a message ``failed``
+once its state is older than ``Message.STALE_AFTER`` (30 minutes), and it can
+then be sent again by hand. The SPA polls a message being sent every second at
+first and less often the longer it takes, at most every 30 seconds.
 
 2.7 Interplay
 -------------

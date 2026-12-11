@@ -1,3 +1,4 @@
+import datetime
 import logging
 import os
 import secrets
@@ -230,21 +231,36 @@ class Message(CommonModel):
     latest send went, and only a message that is not queued or being sent can
     be queued, so no message is sent twice by one request, a double click or a
     task delivered twice. ``sent`` stays true once a send succeeded.
+
+    Sending is at most once: a worker that dies after claiming a message leaves
+    it ``sending``, and the beat task ``mailer.tasks.fail_stale_messages`` marks
+    it ``failed`` after ``STALE_AFTER``, so it can be sent again by hand. It is
+    never sent again on its own, as some of its mails may have gone out.
+
+    The state only changes by a conditional update (:meth:`set_send_state`):
+    :meth:`save` leaves it out, so an edit loaded before the message was queued
+    cannot put it back.
     """
 
     QUEUED = "queued"
     SENDING = "sending"
     SENT = "sent"
+    PARTLY_SENT = "partly_sent"
     FAILED = "failed"
     SEND_STATES = [
         ("", _("Not sent")),
         (QUEUED, _("Queued")),
         (SENDING, _("Being sent")),
         (SENT, _("Sent")),
+        (PARTLY_SENT, _("Partly sent")),
         (FAILED, _("Failed")),
     ]
     #: the states of a message on its way out, which nobody may change or queue again
     BUSY = (QUEUED, SENDING)
+    #: the fields only :meth:`set_send_state` writes
+    STATE_FIELDS = ("send_state", "send_state_changed_at")
+    #: how long a message may stay queued or being sent before it counts as failed
+    STALE_AFTER = datetime.timedelta(minutes=30)
 
     subject = models.CharField(_("subject"), max_length=50)
     content = models.TextField(_("content"))
@@ -305,6 +321,9 @@ class Message(CommonModel):
     send_state = models.CharField(
         _("sending"), max_length=16, choices=SEND_STATES, default="", blank=True
     )
+    send_state_changed_at = models.DateTimeField(
+        _("sending state changed at"), null=True, blank=True
+    )
 
     def save(self, *args, **kwargs):
         # D-T2: only a message made from a template replaces {prename} and {name}.
@@ -312,7 +331,29 @@ class Message(CommonModel):
         self.personalised = self.template_id is not None and templating.personalisable(
             self.subject, self.content
         )
+        if not self._state.adding and self.pk is not None and "update_fields" not in kwargs:
+            # Only ``set_send_state`` changes the state (D-T3). This also never
+            # inserts a message deleted since it was loaded again.
+            kwargs["update_fields"] = [
+                f.name
+                for f in self._meta.concrete_fields
+                if not f.primary_key and f.name not in self.STATE_FIELDS
+            ]
         super().save(*args, **kwargs)
+
+    @classmethod
+    def set_send_state(cls, pk, state, *, only_from=None, **fields):
+        """Move message ``pk`` to ``state``, if it is in one of ``only_from`` (any if ``None``).
+
+        One conditional update, so two runs cannot both make the same move.
+        ``fields`` are written along. Returns whether the message moved.
+        """
+        messages = cls.objects.filter(pk=pk)
+        if only_from is not None:
+            messages = messages.filter(send_state__in=only_from)
+        return bool(
+            messages.update(send_state=state, send_state_changed_at=timezone.now(), **fields)
+        )
 
     @property
     def busy(self):
@@ -391,24 +432,35 @@ class Message(CommonModel):
         or being sent. The task is started once the current transaction is
         committed, so it finds the message queued.
         """
-        from .tasks import send_message  # tasks imports this module
-
         queued = (
             Message.objects.filter(pk=self.pk)
             .exclude(send_state__in=self.BUSY)
-            .update(send_state=self.QUEUED)
+            .update(send_state=self.QUEUED, send_state_changed_at=timezone.now())
         )
         if not queued:
             return False
         self.send_state = self.QUEUED
-        transaction.on_commit(lambda: send_message.delay(self.pk, sender.pk))
+        pk, sender_pk = self.pk, sender.pk
+        transaction.on_commit(lambda: Message._start_sending(pk, sender_pk))
         return True
+
+    @classmethod
+    def _start_sending(cls, pk, sender_pk):
+        """Hand the queued message ``pk`` to the task; if the broker refuses it, it failed."""
+        from .tasks import send_message  # tasks imports this module
+
+        try:
+            send_message.delay(pk, sender_pk)
+        except Exception:
+            logger.exception("Message %s could not be queued for sending.", pk)
+            cls.set_send_state(pk, cls.FAILED, only_from=(cls.QUEUED,))
 
     def submit(self, sender=None):
         """Sends the mail to the specified group of members
 
         Called by the task ``mailer.tasks.send_message``; queue a message with
-        :meth:`enqueue`. Sets ``send_state`` to ``sent`` or ``failed``.
+        :meth:`enqueue`. Sets ``send_state`` to ``sent``, ``partly_sent`` or
+        ``failed``, by an update, so a message deleted meanwhile stays deleted.
         """
         members = self.recipient_set().members_for()
         filtered = [m for m in members if m.gets_newsletter]
@@ -475,8 +527,10 @@ class Message(CommonModel):
             # ``success`` tells whether the mails were handed over before this
             logger.error(f"Caught exception while sending email: {e}")
         finally:
-            self.send_state = self.FAILED if success == NOT_SENT else self.SENT
-            self.save()
+            self.send_state = {SENT: self.SENT, PARTLY_SENT: self.PARTLY_SENT}.get(
+                success, self.FAILED
+            )
+            self.set_send_state(self.pk, self.send_state, subject=self.subject, sent=self.sent)
         if success == NOT_SENT:
             logger.error(f"Message {self.pk} could not be sent.")
         audit.event(

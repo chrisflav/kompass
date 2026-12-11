@@ -24570,6 +24570,7 @@
               "queued",
               "sending",
               "sent",
+              "partly_sent",
               "failed"
             ],
             "title": "Send State",
@@ -24677,6 +24678,7 @@
               "queued",
               "sending",
               "sent",
+              "partly_sent",
               "failed"
             ],
             "title": "Send State",

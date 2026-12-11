@@ -39,6 +39,13 @@ def guard_change_message(request, message):
         raise Forbidden(BEING_SENT)
 
 
+def guard_change_attachments(request, message):
+    """Who may remove a message's attachments: not while it is being sent."""
+    authorize(request, "mailer.change_obj_message", message)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
+
+
 def guard_delete_message(request, message):
     authorize(request, "mailer.delete_obj_message", message)
     if message.busy:

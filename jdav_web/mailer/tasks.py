@@ -8,6 +8,7 @@ from django.utils import timezone
 from members.models import Member
 
 from . import outbox
+from .mailutils import NOT_SENT
 from .models import DeliveryAttempt
 from .models import Message
 
@@ -42,16 +43,42 @@ def send_message(message_id, sender_id):
     twice sends nothing the second time, and neither does one whose message has
     been deleted. Returns ``Message.submit``'s result, or ``None`` if there was
     nothing to send.
+
+    Whatever goes wrong after the claim ends in ``failed`` (or in the state
+    ``submit`` recorded). A worker killed meanwhile leaves the message
+    ``sending``; :func:`fail_stale_messages` cleans that up.
     """
-    claimed = Message.objects.filter(pk=message_id, send_state=Message.QUEUED).update(
-        send_state=Message.SENDING
-    )
-    if not claimed:
+    if not Message.set_send_state(message_id, Message.SENDING, only_from=(Message.QUEUED,)):
         logger.info("Message %s is not queued, so it is not sent again.", message_id)
         return None
-    message = Message.objects.get(pk=message_id)
-    sender = Member._base_manager.filter(pk=sender_id).first()
-    return message.submit(sender)
+    try:
+        message = Message.objects.get(pk=message_id)
+        sender = Member._base_manager.filter(pk=sender_id).first()
+        return message.submit(sender)
+    except Exception:
+        logger.exception("Sending message %s failed.", message_id)
+        Message.set_send_state(message_id, Message.FAILED, only_from=(Message.SENDING,))
+        return NOT_SENT
+
+
+@shared_task
+def fail_stale_messages():
+    """Mark messages queued or being sent for longer than ``Message.STALE_AFTER`` as failed.
+
+    Their task was lost: the broker dropped it or the worker died while
+    sending. They are not sent again on their own, as some mails may have gone
+    out (at most once, D-T3), but can be sent again by hand. Returns how many.
+    """
+    stale = Message.objects.filter(
+        send_state__in=Message.BUSY,
+        send_state_changed_at__lt=timezone.now() - Message.STALE_AFTER,
+    )
+    pks = list(stale.values_list("pk", flat=True))
+    # The same conditions in the update: a task that finishes meanwhile wins.
+    failed = stale.update(send_state=Message.FAILED, send_state_changed_at=timezone.now())
+    if failed:
+        logger.warning("Messages %s were stuck on their way out and are marked failed.", pks)
+    return failed
 
 
 #: The functions ``send_personalised`` may call for per-recipient values, by

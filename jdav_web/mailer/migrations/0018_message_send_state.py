@@ -29,11 +29,19 @@ class Migration(migrations.Migration):
                     ("queued", "Queued"),
                     ("sending", "Being sent"),
                     ("sent", "Sent"),
+                    ("partly_sent", "Partly sent"),
                     ("failed", "Failed"),
                 ],
                 default="",
                 max_length=16,
                 verbose_name="sending",
+            ),
+        ),
+        migrations.AddField(
+            model_name="message",
+            name="send_state_changed_at",
+            field=models.DateTimeField(
+                blank=True, null=True, verbose_name="sending state changed at"
             ),
         ),
         migrations.RunPython(mark_sent, migrations.RunPython.noop),

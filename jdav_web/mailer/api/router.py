@@ -64,6 +64,7 @@ from ninja.files import UploadedFile
 from utils import file_size_validator
 
 from .guards import BEING_SENT
+from .guards import guard_change_attachments
 from .guards import guard_change_message
 from .guards import guard_change_template
 from .guards import guard_create_message
@@ -410,7 +411,7 @@ def create_attachment(request, message_id: int, f: UploadedFile = File(...)):
 def delete_attachment(request, attachment_id: int):
     """Delete an attachment (authorized through its parent message)."""
     attachment = get_object_or_404(Attachment, pk=attachment_id)
-    get_authorized(request, Message, attachment.msg_id, "mailer.change_obj_message")
+    get_authorized(request, Message, attachment.msg_id, guard_change_attachments)
     attachment.delete()
     return 204, None
 

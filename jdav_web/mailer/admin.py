@@ -27,6 +27,16 @@ class AttachmentInline(CommonAdminInlineMixin, admin.TabularInline):
     model = Attachment
     extra = 0
 
+    # ``obj`` is the message: its attachments are not touched while it is sent (D-T3).
+    def has_add_permission(self, request, obj):
+        return not (obj is not None and obj.busy) and super().has_add_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_delete_permission(request, obj)
+
 
 class EmailAddressAdmin(FilteredMemberFieldMixin, admin.ModelAdmin):
     list_display = ("email", "internal_only")
@@ -58,7 +68,14 @@ class MessageAdmin(
 ):
     """Message creation view"""
 
-    exclude = ("created_by", "to_notelist", "template", "personalised", "send_state")
+    exclude = (
+        "created_by",
+        "to_notelist",
+        "template",
+        "personalised",
+        "send_state",
+        "send_state_changed_at",
+    )
     list_display = (
         "subject",
         "get_recipients",
@@ -82,6 +99,13 @@ class MessageAdmin(
 
     def get_changelist(self, request, **kwargs):
         return MessageChangeList
+
+    # A message on its way out is neither changed nor deleted (D-T3).
+    def has_change_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_delete_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
         if not change and hasattr(request.user, "member"):

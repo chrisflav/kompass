@@ -10003,7 +10003,7 @@ export interface components {
              * Send State
              * @enum {string}
              */
-            send_state: "" | "queued" | "sending" | "sent" | "failed";
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             /** Subject */
             subject: string;
             /**
@@ -10051,7 +10051,7 @@ export interface components {
              * Send State
              * @enum {string}
              */
-            send_state: "" | "queued" | "sending" | "sent" | "failed";
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             created_by?: components["schemas"]["MemberRef"] | null;
             to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
             /** To Groups */

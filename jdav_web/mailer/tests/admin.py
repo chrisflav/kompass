@@ -27,6 +27,7 @@ from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
 from members.tests.utils import create_custom_user
 
+from ..admin import AttachmentInline
 from ..admin import DeliveryAttemptAdmin
 from ..admin import MailDeliveryStateAdmin
 from ..admin import MessageAdmin
@@ -107,6 +108,23 @@ class MessageAdminTestCase(AdminTestCase):
         self.message = Message.objects.create(subject="Test Message", content="Test content")
         self.message.to_groups.add(self.group)
         self.message.to_members.add(self.internal_member)
+
+    def test_a_message_being_sent_is_neither_changed_nor_deleted(self):
+        """D-T3: the admin keeps its hands off a message on its way out, attachments included."""
+        request = self.factory.get("/admin/mailer/message/")
+        request.user = User.objects.get(username="superuser")
+        inline = AttachmentInline(Message, AdminSite())
+        for state, allowed in (("", True), (Message.FAILED, True)) + tuple(
+            (busy, False) for busy in Message.BUSY
+        ):
+            self.message.send_state = state
+            self.assertEqual(self.admin.has_change_permission(request, self.message), allowed)
+            self.assertEqual(self.admin.has_delete_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_add_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_change_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_delete_permission(request, self.message), allowed)
+        self.assertTrue(self.admin.has_change_permission(request))
+        self.assertTrue(inline.has_add_permission(request, None))
 
     def test_save_model_sets_created_by(self):
         """Test that save_model sets created_by when creating new message."""

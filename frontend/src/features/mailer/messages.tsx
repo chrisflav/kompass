@@ -93,7 +93,8 @@ export function MessagesList() {
     {
       placeholderData: keepPreviousData,
       // Until every message on its way out is sent or has failed (D-T3).
-      refetchInterval: (q) => (q.state.data?.some(isBeingSent) ? SEND_POLL_MS : false),
+      refetchInterval: (q) =>
+        q.state.data?.some(isBeingSent) ? sendPollInterval(q.state.dataUpdateCount) : false,
     },
   );
   const rows = query.data ?? [];
@@ -543,7 +544,10 @@ export function MessageDetailPage() {
         }),
       ),
     // A message on its way out is sent by a task (D-T3): look again until it is done.
-    { refetchInterval: (q) => (isBeingSent(q.state.data) ? SEND_POLL_MS : false) },
+    {
+      refetchInterval: (q) =>
+        isBeingSent(q.state.data) ? sendPollInterval(q.state.dataUpdateCount) : false,
+    },
   );
 
   const crumbs: Crumb[] = [
@@ -708,18 +712,30 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   );
 }
 
-/** How often a message being sent is looked at again, in milliseconds. */
+/** How often a message being sent is looked at again at first, and at most, in milliseconds. */
 const SEND_POLL_MS = 1000;
+const SEND_POLL_MAX_MS = 30_000;
+
+/**
+ * How long to wait before looking again at a message on its way out, after
+ * `updates` answers: every second at first, twice as long after every 30
+ * answers, at most every 30 seconds. A message stuck there is marked failed
+ * by the server after half an hour (D-T3).
+ */
+export function sendPollInterval(updates: number): number {
+  return Math.min(SEND_POLL_MS * 2 ** Math.floor(updates / 30), SEND_POLL_MAX_MS);
+}
 
 /** Whether the task that sends the message has yet to finish (D-T3). */
 function isBeingSent(message: Pick<MessageBrief, "send_state"> | undefined): boolean {
   return message?.send_state === "queued" || message?.send_state === "sending";
 }
 
-/** Where the message stands: a draft, on its way out, sent, or the last send failed. */
+/** Where the message stands: a draft, on its way out, sent (to all or some), or the last send failed. */
 function SendStatus({ message }: { message: Pick<MessageBrief, "sent" | "send_state"> }) {
   if (isBeingSent(message)) return <Badge tone="info">Wird versendet</Badge>;
   if (message.send_state === "failed") return <Badge tone="danger">Versand fehlgeschlagen</Badge>;
+  if (message.send_state === "partly_sent") return <Badge tone="warning">Teilweise gesendet</Badge>;
   return message.sent ? (
     <Badge tone="success">Gesendet</Badge>
   ) : (
@@ -739,12 +755,16 @@ function useSendReport(message: MessageOut) {
     const busy = isBeingSent(message);
     if (wasBeingSent.current && !busy) {
       if (message.send_state === "failed") toast.error("Die Nachricht konnte nicht versendet werden.");
+      else if (message.send_state === "partly_sent")
+        toast.error("Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.");
       else toast.success("Nachricht versendet.");
       void queryClient.invalidateQueries({ queryKey: queryKeys.messages() });
     }
     wasBeingSent.current = busy;
   }, [message, toast, queryClient]);
 }
+
+/* --- placeholders -------------------------------------------------------- */
 
 /** The recipient's placeholders, filled in per recipient when the message is personalised. */
 const RECIPIENT_PLACEHOLDERS = ["prename", "name"];

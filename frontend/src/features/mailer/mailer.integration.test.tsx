@@ -1263,6 +1263,11 @@ describe("mailer — Nachrichten", () => {
   it.each([
     [{ sent: true, send_state: "sent" }, "Nachricht versendet.", "Gesendet"],
     [{ send_state: "failed" }, "Die Nachricht konnte nicht versendet werden.", "Versand fehlgeschlagen"],
+    [
+      { sent: true, send_state: "partly_sent" },
+      "Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.",
+      "Teilweise gesendet",
+    ],
   ])("shows a message being sent until it is done: %o", async (then, text, badge) => {
     messageBase();
     server.use(

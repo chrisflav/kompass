@@ -63,12 +63,18 @@ work. Numbers in parentheses are pull requests on
   message, and a Celery worker sends it, so a message to hundreds of members no longer holds the
   request. The message shows "Wird versendet" until it is sent or has failed, and the Kompass
   reports either when the worker is done; a failed message can be sent again. The new
-  `send_state` (`""`, `queued`, `sending`, `sent`, `failed`) in the message list and detail says
-  where it stands, and `POST /api/mailer/messages/{id}/submit` now answers with the queued
-  message instead of `result`. While a message is queued or being sent it cannot be sent again,
-  changed or deleted, and the worker claims it before sending, so no message goes out twice.
-  The admin's *Senden* queues the message the same way. Operators: messages are now sent only
-  while a Celery worker runs, as mails already were. Whether a message is personalised is now
+  `send_state` (`""`, `queued`, `sending`, `sent`, `partly_sent`, `failed`) in the message list
+  and detail says where it stands ("Teilweise gesendet" when some recipients could not be
+  mailed), and `POST /api/mailer/messages/{id}/submit` now answers with the queued message
+  instead of `result`. While a message is queued or being sent it cannot be sent again, changed
+  or deleted, nor its attachments changed, in the Kompass and in the admin, and the worker claims
+  it before sending, so no message goes out twice. Sending is *at most once*: if the worker dies
+  or the task is lost, the message is not sent again on its own. Every error in the worker marks
+  the message failed, and a new beat task, `mailer: fail stale messages` (every ten minutes,
+  created by a migration), marks a message still queued or being sent after 30 minutes failed,
+  so it can be sent again by hand. The SPA looks at a message being sent less often the longer
+  it takes. The admin's *Senden* queues the message the same way. Operators: messages are now
+  sent only while a Celery worker and beat run, as mails already were. Whether a message is personalised is now
   decided on every save, also in the admin, and the `message.sent` audit event counts the mails
   actually sent in `recipients`.
 - **Registration for excursions by a personal link, first step** (#120). An invitation per

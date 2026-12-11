@@ -185,8 +185,9 @@ class TemplateRenderOut(Schema):
 
 
 #: How the latest send of a message went (``Message.send_state``): ``""`` never
-#: sent, ``queued`` and ``sending`` on its way out, then ``sent`` or ``failed``.
-SendState = Literal["", "queued", "sending", "sent", "failed"]
+#: sent, ``queued`` and ``sending`` on its way out, then ``sent``, ``partly_sent``
+#: (some recipients could not be mailed) or ``failed``.
+SendState = Literal["", "queued", "sending", "sent", "partly_sent", "failed"]
 
 
 class MessageBrief(ModelSchema):

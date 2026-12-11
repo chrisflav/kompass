@@ -150,3 +150,14 @@ describe("mailer — attachments when the network fails", () => {
     expect(submitted).toBe(false);
   });
 });
+
+describe("sendPollInterval", () => {
+  it("looks less often the longer a message stays on its way out", async () => {
+    const { sendPollInterval } = await import("./messages");
+    expect(sendPollInterval(0)).toBe(1000);
+    expect(sendPollInterval(29)).toBe(1000);
+    expect(sendPollInterval(30)).toBe(2000);
+    expect(sendPollInterval(90)).toBe(8000);
+    expect(sendPollInterval(1000)).toBe(30_000);
+  });
+});
