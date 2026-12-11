@@ -142,6 +142,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "members", "finance", "mailer", prefixes=("change_global_", "view_global_")
             ),
         )
+        # Confirms DAV memberships, but never their own (the four-eyes rule).
+        role("dav_office", "members.confirm_dav_membership", "members.view_global_member")
         superuser = role("superuser")
         superuser.user.is_superuser = True
         superuser.user.save()
@@ -389,7 +391,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         }
 
     def test_members(self):
-        for member in (self.target, self.with_account, self.members["group_leader"]):
+        own = self.members["dav_office"]
+        for member in (self.target, self.with_account, self.members["group_leader"], own):
             actions, _ = self.member_actions(member.pk)
             del actions["view"]
             self.check("/api/members/{}".format(member.pk), actions)
@@ -630,6 +633,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             )
         if name == "create_klettertreff":
             return ("post", "/api/members/klettertreff", {"group_id": self.group.pk})
+        if name == "confirm_dav_membership":
+            return ("delete", "/api/members/{}/dav-confirmation".format(self.target.pk))
         if name == "manage_mail_templates":
             return (
                 "post",

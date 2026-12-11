@@ -1819,7 +1819,7 @@
             }
           }
         },
-        "description": "Confirm that the member's DAV membership number is one of the section's.\n\nWhat the office's link does (``members.dav``), for whoever may edit the\nmember and so the number. Confirming a confirmed number changes nothing.",
+        "description": "Confirm that the member's DAV membership number is one of the section's.\n\nWhat the office's link does (``members.dav``), for the holders of\n``members.confirm_dav_membership``, and never on one's own membership (the\nfour-eyes rule, see :func:`guards.guard_confirm_dav_membership`).\nConfirming a confirmed number changes nothing.",
         "tags": [
           "members"
         ],
@@ -16962,7 +16962,7 @@
         "type": "object"
       },
       "MemberPermissions": {
-        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user``, ``request_password_reset`` and\n``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
+        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user``, ``request_password_reset`` and\n``confirm_dav_membership`` (and taking it back; never on one's own\nmembership) are for confirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
         "properties": {
           "change": {
             "default": false,
@@ -17584,7 +17584,7 @@
         "type": "object"
       },
       "Capabilities": {
-        "description": "``has_member``: the account is linked to a member, which every personal\nview (the own material, statements and messages) needs. ``send_messages``:\nthe member may send messages (an internal e-mail address).",
+        "description": "``has_member``: the account is linked to a member, which every personal\nview (the own material, statements and messages) needs. ``send_messages``:\nthe member may send messages (an internal e-mail address).\n``confirm_dav_membership``: the caller may confirm DAV membership numbers,\nthough never their own (see the member's flag of the same name).",
         "properties": {
           "has_member": {
             "default": false,
@@ -17669,6 +17669,11 @@
           "view_audit": {
             "default": false,
             "title": "View Audit",
+            "type": "boolean"
+          },
+          "confirm_dav_membership": {
+            "default": false,
+            "title": "Confirm Dav Membership",
             "type": "boolean"
           }
         },

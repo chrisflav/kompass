@@ -76,6 +76,7 @@ TEMPLATES = [
             "members.edit_groups",
             "members.edit_organizational",
             "members.view_qualifications",
+            "members.confirm_dav",
         )
         + _at(ALL, "registrations.view", "registrations.manage", "registrations.delete")
         + _at(ALL, "waitinglist.view", "waitinglist.manage", "groups.view")

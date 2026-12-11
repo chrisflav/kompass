@@ -21,7 +21,9 @@ from . import guards
 class Capabilities(Schema):
     """``has_member``: the account is linked to a member, which every personal
     view (the own material, statements and messages) needs. ``send_messages``:
-    the member may send messages (an internal e-mail address)."""
+    the member may send messages (an internal e-mail address).
+    ``confirm_dav_membership``: the caller may confirm DAV membership numbers,
+    though never their own (see the member's flag of the same name)."""
 
     has_member: bool = False
     send_messages: bool = False
@@ -40,6 +42,7 @@ class Capabilities(Schema):
     view_training_categories: bool = False
     view_transactions: bool = False
     view_audit: bool = False
+    confirm_dav_membership: bool = False
 
 
 CAPABILITIES = {
@@ -59,6 +62,7 @@ CAPABILITIES = {
     "view_training_categories": guards.guard_view_training_categories,
     "view_transactions": guard_view_transactions,
     "view_audit": guard_view_audit,
+    "confirm_dav_membership": guards.guard_confirm_dav_membership,
 }
 
 

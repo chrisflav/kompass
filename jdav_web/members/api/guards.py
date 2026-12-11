@@ -75,7 +75,8 @@ class MemberPermissions(ObjectPermissions):
     ``change`` and ``delete`` are for the member endpoints or for the
     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
     ``unconfirm``, ``invite_as_user``, ``request_password_reset`` and
-    ``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and
+    ``confirm_dav_membership`` (and taking it back; never on one's own
+    membership) are for confirmed members; ``confirm`` (and ``force-confirm``) and
     ``demote_to_waiter`` for registrations. Whether the record holds what the
     action needs (a birth date for the echo, an internal e-mail address for
     an invitation) is not part of the flags; the endpoint still says so.
@@ -264,6 +265,28 @@ def guard_request_password_reset(request, member):
     _refuse_login(request, member)
 
 
+def guard_confirm_dav_membership(request, member=None):
+    """Confirming a member's DAV membership number, and taking it back.
+
+    The global ``members.confirm_dav_membership`` and viewing the member; not
+    whoever may edit the member, as that includes the member themself. The
+    **four-eyes rule**: nobody confirms (or unconfirms) their own membership,
+    even with the permission, unless they are a superuser. Without ``member``
+    (the capability of ``GET /members/me``), the permission alone.
+    """
+    authorize(request, "members.confirm_dav_membership")
+    if member is None:
+        return
+    authorize(request, "members.view_obj_member", member)
+    if is_own_dav_membership(request.user, member):
+        raise Forbidden(_("Nobody may confirm their own DAV membership."))
+
+
+def is_own_dav_membership(user, member):
+    """The four-eyes rule of :func:`guard_confirm_dav_membership`; superusers are exempt."""
+    return not user.is_superuser and member.user_id is not None and member.user_id == user.pk
+
+
 guard_change_registration = requires_on("members.change_obj_memberunconfirmedproxy")
 
 
@@ -293,7 +316,7 @@ def member_permissions(request, member):
             "request_echo": change,
             "unconfirm": change,
             "request_registration_form": change,
-            "confirm_dav_membership": change,
+            "confirm_dav_membership": allowed(guard_confirm_dav_membership, request, member),
             "invite_as_user": allowed(guard_invite_as_user, request, member),
             "request_password_reset": allowed(guard_request_password_reset, request, member),
         }

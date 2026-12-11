@@ -952,10 +952,13 @@ number invalidates it. The mail's text is ``dav_confirmation_digest`` in ``texts
 Without ``dav_confirmation_mail`` nothing is sent and nothing is noted, so the numbers entered
 meanwhile are in the first mail after it is set.
 
-Whoever may edit a member (and so the number) can confirm it on the member's page too, with
+The holders of the permission ``members.confirm_dav_membership`` ("Darf DAV-Mitgliedschaften
+bestätigen"; it is not part of editing a member) can confirm it on the member's page too, with
 "DAV-Mitgliedschaft bestätigen" (``POST /api/members/{id}/dav-confirmation``), and take the
 confirmation back with "DAV-Bestätigung zurücknehmen" (``DELETE``); taking it back does not ask
-the office again. The member's page shows the date of the confirmation; a changed number clears
+the office again. The **four-eyes rule**: nobody confirms or unconfirms their own membership,
+even with the permission, unless they are a superuser. Grant it to the office's group; the
+office's link from the daily mail needs no permission. The member's page shows the date of the confirmation; a changed number clears
 it, wherever it is changed.
 
 .. code-block:: toml

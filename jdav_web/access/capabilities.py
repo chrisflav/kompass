@@ -87,6 +87,8 @@ CAPABILITIES = [
     Capability("members.edit_groups", _("Change the groups of members")),
     Capability("members.edit_organizational", _("Edit organisational fields of members")),
     Capability("members.view_qualifications", _("View qualifications")),
+    # Never on one's own membership: the four-eyes rule of the guard, not a scope.
+    Capability("members.confirm_dav", _("Confirm DAV memberships")),
     _scoped(
         "members.manage_logins", _("Manage the logins of members"), MEMBER_SCOPES, "members.member"
     ),
