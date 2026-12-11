@@ -443,6 +443,16 @@ above passes <code class="docutils literal notranslate"><span class="pre">Host</
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
+<p>A test or staging instance can say so on every page: with <code class="docutils literal notranslate"><span class="pre">instance_label</span> <span class="pre">=</span> <span class="pre">'TEST'</span></code> in
+the <code class="docutils literal notranslate"><span class="pre">[django]</span></code> section, the frontend and the old administration show a banner reading
+<code class="docutils literal notranslate"><span class="pre">TEST</span> <span class="pre">·</span> <span class="pre">Kompass</span> <span class="pre">&lt;version&gt;</span></code> in <code class="docutils literal notranslate"><span class="pre">instance_color</span></code>, a CSS colour such as <code class="docutils literal notranslate"><span class="pre">'#b3261e'</span></code>
+(the default) or <code class="docutils literal notranslate"><span class="pre">'darkorange'</span></code>; any other value stops Kompass with an error. The
+text is white, so pick a dark enough colour. Production leaves <code class="docutils literal notranslate"><span class="pre">instance_label</span></code> empty,
+the default, and shows no banner. The version is the one the image was built with (see
+<a class="reference internal" href="releases.html#development-manual-releases"><span class="std std-ref">Releases</span></a>); it is also at the bottom of every page of the frontend.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
 <p>Kompass limits how often a client may call the public API (registration and echo
 passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
 form accepts. Both count per client address, so Django has to know the visitor’s address
