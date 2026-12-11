@@ -74,6 +74,14 @@ work. Numbers in parentheses are pull requests on
   leaders. New audit events
   `excursion.registered`, `excursion.registration_declined` and
   `excursion.registration_withdrawn`, without the answer.
+- **Leaders hear about answers to an excursion invitation** (#120, phase R5). Whenever a member
+  registers, declines or withdraws through their personal link, the new notification trigger
+  `excursion.participant_registered` fires for the excursion's youth leaders. A migration seeds
+  one rule for it: a daily digest to the leaders, which they can opt out of. It is not a duty
+  rule: it reaches only leaders whose account may view the excursion (`members.view_obj_freizeit`
+  until the permission redesign is switched on); leaders without an account get nothing. The mail
+  names the excursion, the member and the new status, with a link to the excursion, never the
+  member's answer. The default text is the new `[texts] excursion_participant_registered`.
 - **Leaders invite members to an excursion by mail** (#120, phase R2). Under
   `/api/members/excursions/{id}/`, `GET/PUT registration` reads and sets the registration (open,
   deadline, maximum number of participants, question), `GET invitations` lists the invitations
