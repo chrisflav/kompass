@@ -24,6 +24,7 @@ from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
 from finance.models import Statement
 from mailer.mailutils import kompass_link
+from members.models import ExcursionInvitation
 from members.models import Freizeit
 from members.models import Group
 from members.models import InvitationToGroup
@@ -54,6 +55,9 @@ class Trigger:
     recipient: Callable = field(default=lambda member: {})
     #: ``"create"`` to fire whenever a row of ``model`` is created
     on: str | None = None
+    #: the object ``view`` is asked on, for an object whose capability is
+    #: that of another (the excursion of an invitation)
+    viewed: Callable = field(default=lambda obj: obj)
 
     @property
     def duty(self):
@@ -81,6 +85,8 @@ def _leaders(obj):
         if obj.excursion is None:
             return []
         obj = obj.excursion
+    elif isinstance(obj, ExcursionInvitation):
+        obj = obj.excursion
     if isinstance(obj, Freizeit):
         reason = _("as a youth leader of the excursion %(name)s") % {"name": obj.name}
         return [(leader, reason) for leader in obj.jugendleiter.all()]
@@ -93,7 +99,7 @@ def _leaders(obj):
 
 
 def _has_groups(model):
-    if issubclass(model, (Freizeit, Statement)):
+    if issubclass(model, (Freizeit, Statement, ExcursionInvitation)):
         return True
     try:
         group = model._meta.get_field("group")
@@ -142,6 +148,16 @@ def _statement(statement):
 
 def _excursion(excursion):
     return {"excursion": excursion.name, "link": kompass_link(f"/excursions/{excursion.pk}")}
+
+
+def _excursion_answer(invitation):
+    # A label and a link: who answered and how, not the answer itself.
+    return {
+        "excursion": invitation.excursion.name,
+        "participant": str(invitation.member),
+        "status": str(invitation.get_status_display()),
+        "link": kompass_link(f"/excursions/{invitation.excursion_id}"),
+    }
 
 
 def _greeting(member):
@@ -228,6 +244,20 @@ TRIGGERS = [
         view="excursions.view",
         context=_excursion,
         on=CREATE,
+    ),
+    # Configurable (#120): a member registered, declined or withdrew through
+    # their link. ``0005_seed_excursion_registrations`` gives the leaders a
+    # daily digest of them.
+    Trigger(
+        "excursion.participant_registered",
+        ExcursionInvitation,
+        _("Answer to an excursion invitation"),
+        _("{excursion}: {participant} – {status}"),
+        "EXCURSION_PARTICIPANT_REGISTERED",
+        view="excursions.view",
+        dynamic=("leaders_of_object",),
+        context=_excursion_answer,
+        viewed=lambda invitation: invitation.excursion,
     ),
 ]
 

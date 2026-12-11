@@ -158,3 +158,10 @@ msgstr "Ausfahrt angelegt"
 #, python-brace-format
 msgid "New excursion: {excursion}"
 msgstr "Neue Ausfahrt: {excursion}"
+
+msgid "Answer to an excursion invitation"
+msgstr "Antwort auf eine Einladung zur Ausfahrt"
+
+#, python-brace-format
+msgid "{excursion}: {participant} – {status}"
+msgstr "{excursion}: {participant} – {status}"

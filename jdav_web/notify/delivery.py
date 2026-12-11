@@ -49,7 +49,7 @@ def may_view(member, trigger, obj):
     user = member.user
     if user is None or not user.is_active:
         return False
-    return legacy.check(user, trigger.view, obj)
+    return legacy.check(user, trigger.view, trigger.viewed(obj))
 
 
 def opted_out(rule, members):
