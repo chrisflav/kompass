@@ -967,100 +967,109 @@ so this is checked like a role assignment (2.7).</p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_see_qualities</span></code> (field, youth-leader search, nav)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.manage_logins</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.confirm_dav</span></code></p></td>
+<td><p>—</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">confirm_dav_membership</span></code> (<code class="docutils literal notranslate"><span class="pre">guard_confirm_dav_membership</span></code>: confirming
+a member’s DAV membership number and taking it back, plus
+<code class="docutils literal notranslate"><span class="pre">view_obj_member</span></code>). The <strong>four-eyes rule</strong> stays in the guard, not in
+a scope: nobody confirms their own membership, unless a superuser. The
+office’s link from the daily digest needs no capability. In the
+„Geschäftsstelle“ template.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.manage_logins</span></code></p></td>
 <td><p>scoped like <code class="docutils literal notranslate"><span class="pre">members.view</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_invite_as_user</span></code> + <code class="docutils literal notranslate"><span class="pre">view_obj_member</span></code>; <code class="docutils literal notranslate"><span class="pre">may_set_auth_user</span></code>
 (field gate <code class="docutils literal notranslate"><span class="pre">user</span></code>, <code class="docutils literal notranslate"><span class="pre">schemas.py:305,311</span></code>) (D6: merge the two?).
 Linking an account is taking it over (2.7).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.list</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.list</span></code></p></td>
 <td><p>all, led_groups, groups, members</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_manage_all_registrations</span></code>; the led-groups list scope
 (<code class="docutils literal notranslate"><span class="pre">router.py:467-473</span></code>), which is list-only today</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.view</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.view</span></code></p></td>
 <td><p>all, led_groups, groups, members</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_manage_all_registrations</span></code>; ACL <code class="docutils literal notranslate"><span class="pre">view_*</span></code> through <code class="docutils literal notranslate"><span class="pre">may_view</span></code>
 on <code class="docutils literal notranslate"><span class="pre">MemberUnconfirmedProxy</span></code> (<code class="docutils literal notranslate"><span class="pre">view_obj_memberunconfirmedproxy</span></code>,
 <code class="docutils literal notranslate"><span class="pre">router.py:488</span></code>, <code class="docutils literal notranslate"><span class="pre">inlines_member.py:232</span></code>, protected media)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.manage</span></code> (edit, confirm)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.manage</span></code> (edit, confirm)</p></td>
 <td><p>same</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_manage_all_registrations</span></code>; ACL <code class="docutils literal notranslate"><span class="pre">change_*</span></code> through <code class="docutils literal notranslate"><span class="pre">may_change</span></code>
 (<code class="docutils literal notranslate"><span class="pre">change_obj_memberunconfirmedproxy</span></code>, <code class="docutils literal notranslate"><span class="pre">guards.py:292</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.delete</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">registrations.delete</span></code></p></td>
 <td><p>same</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">may_manage_all_registrations</span></code>; ACL <code class="docutils literal notranslate"><span class="pre">delete_*</span></code> through
 <code class="docutils literal notranslate"><span class="pre">may_delete</span></code> (<code class="docutils literal notranslate"><span class="pre">delete_obj_memberunconfirmedproxy</span></code>, <code class="docutils literal notranslate"><span class="pre">guards.py:301</span></code>).
 The proxy’s plain <code class="docutils literal notranslate"><span class="pre">*_memberunconfirmedproxy</span></code> codenames are dropped.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.list</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.list</span></code></p></td>
 <td><p>all</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">list_global_memberwaitinglist</span></code> (list-only, <code class="docutils literal notranslate"><span class="pre">router.py:940</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.view</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.view</span></code></p></td>
 <td><p>all, led_groups</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_global_memberwaitinglist</span></code>;
 <code class="docutils literal notranslate"><span class="pre">is_leader_of_relevant_invitation</span></code> (led_groups = invited to a led
 group; <code class="docutils literal notranslate"><span class="pre">view_obj_memberwaitinglist</span></code>, <code class="docutils literal notranslate"><span class="pre">router.py:954</span></code>,
 <code class="docutils literal notranslate"><span class="pre">inlines_group.py:369</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.manage</span></code> (invite, edit, delete, add)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.manage</span></code> (invite, edit, delete, add)</p></td>
 <td><p>all</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{add,change,delete}_global_memberwaitinglist</span></code>. Also every
 <code class="docutils literal notranslate"><span class="pre">*_global_invitationtogroup</span></code> (no API check today).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">groups.list</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">groups.list</span></code></p></td>
 <td><p>all, led_groups</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">members.view_group</span></code>; the led-groups list scope
 (<code class="docutils literal notranslate"><span class="pre">router.py:220-225</span></code>), which is list-only today</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">groups.view</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">groups.view</span></code></p></td>
 <td><p>all, led_groups</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">members.view_group</span></code> (detail, group documents
 <code class="docutils literal notranslate"><span class="pre">documents.py:171,182</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">groups.manage</span></code> (create, edit, delete, <strong>leaders</strong>)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">groups.manage</span></code> (create, edit, delete, <strong>leaders</strong>)</p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">add_group</span></code>, <code class="docutils literal notranslate"><span class="pre">change_group</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_group</span></code>. Editing
 <code class="docutils literal notranslate"><span class="pre">leiters</span></code> changes <code class="docutils literal notranslate"><span class="pre">led_groups</span></code> scopes, so it is checked like a role
 assignment (2.7).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.list</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.list</span></code></p></td>
 <td><p>all</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">list_global_membertraining</span></code> (list-only). The list today also follows
 the member <em>list</em> ACL (1.4); that is intended difference X1 (3.2).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.view</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.view</span></code></p></td>
 <td><p>all, self</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_global_membertraining</span></code>; <code class="docutils literal notranslate"><span class="pre">is_oneself</span></code> (<code class="docutils literal notranslate"><span class="pre">view_obj_membertraining</span></code>
 on the member, <code class="docutils literal notranslate"><span class="pre">guards.py</span></code>, <code class="docutils literal notranslate"><span class="pre">training_forms</span></code> media)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.edit</span></code> (create, edit)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.edit</span></code> (create, edit)</p></td>
 <td><p>all, self</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{add,change}_global_membertraining</span></code>; <code class="docutils literal notranslate"><span class="pre">is_oneself</span></code>
 (<code class="docutils literal notranslate"><span class="pre">guard_create_training</span></code>, <code class="docutils literal notranslate"><span class="pre">change_obj_membertraining</span></code>,
 <code class="docutils literal notranslate"><span class="pre">guards.py:188</span></code>, <code class="docutils literal notranslate"><span class="pre">inlines_member.py:474,489</span></code>, <code class="docutils literal notranslate"><span class="pre">router.py:652-705</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.delete</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.delete</span></code></p></td>
 <td><p>all, self</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">delete_global_membertraining</span></code>; <code class="docutils literal notranslate"><span class="pre">is_oneself</span></code>
 (<code class="docutils literal notranslate"><span class="pre">delete_obj_membertraining</span></code>, <code class="docutils literal notranslate"><span class="pre">guards.py:192</span></code>). Separate from
 <code class="docutils literal notranslate"><span class="pre">edit</span></code> because the default group „Trainings“ holds add and change
 but not delete (3.1, step 6; D7).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.record_success</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trainings.record_success</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">manage_success_trainings</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">training_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">training_categories.manage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">training_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">training_categories.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_trainingcategory</span></code> (<code class="docutils literal notranslate"><span class="pre">guard_view_training_categories</span></code>, the
 pickers) / <code class="docutils literal notranslate"><span class="pre">{add,change,delete}_trainingcategory</span></code>
 (<code class="docutils literal notranslate"><span class="pre">router.py:1279-1309</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">activity_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">activity_categories.manage</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">activity_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">activity_categories.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_activitycategory</span></code> (<code class="docutils literal notranslate"><span class="pre">guard_view_activity_categories</span></code>) /
 <code class="docutils literal notranslate"><span class="pre">{add,change,delete}_activitycategory</span></code> (<code class="docutils literal notranslate"><span class="pre">router.py:1235-1265</span></code>).
@@ -1070,11 +1079,11 @@ activity-category one (3.1, step 6; D7). <code class="docutils literal notransla
 of its own: today the pickers are only for holders of the view
 codename, which the group „Standard“ doesn’t have.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">klettertreff.view</span></code> / <code class="docutils literal notranslate"><span class="pre">klettertreff.manage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">klettertreff.view</span></code> / <code class="docutils literal notranslate"><span class="pre">klettertreff.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_klettertreff</span></code> / <code class="docutils literal notranslate"><span class="pre">{add,change,delete}_klettertreff</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">notelists.view</span></code> / <code class="docutils literal notranslate"><span class="pre">notelists.manage</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">notelists.view</span></code> / <code class="docutils literal notranslate"><span class="pre">notelists.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">view_membernotelist</span></code> / <code class="docutils literal notranslate"><span class="pre">{add,change,delete}_membernotelist</span></code>.
 <code class="docutils literal notranslate"><span class="pre">manage</span></code> is also the „may change“ filter of the selection endpoints
@@ -2417,45 +2426,48 @@ this table doesn’t list.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">members.edit_groups</span></code>, <code class="docutils literal notranslate"><span class="pre">.edit_organizational</span></code>,
 <code class="docutils literal notranslate"><span class="pre">.view_qualifications</span></code>, <code class="docutils literal notranslate"><span class="pre">.manage_logins</span></code> (D6)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.may_manage_all_registrations</span></code>;
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.confirm_dav_membership</span></code> (<code class="docutils literal notranslate"><span class="pre">guard_confirm_dav_membership</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">members.confirm_dav</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.may_manage_all_registrations</span></code>;
 <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_obj_memberunconfirmedproxy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">registrations.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code> / <code class="docutils literal notranslate"><span class="pre">.delete</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_global_memberwaitinglist</span></code>,
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_global_memberwaitinglist</span></code>,
 <code class="docutils literal notranslate"><span class="pre">list_global_memberwaitinglist</span></code>;
 <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_obj_memberwaitinglist</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">waitinglist.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.view_group</span></code>, <code class="docutils literal notranslate"><span class="pre">add_group</span></code>, <code class="docutils literal notranslate"><span class="pre">change_group</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.view_group</span></code>, <code class="docutils literal notranslate"><span class="pre">add_group</span></code>, <code class="docutils literal notranslate"><span class="pre">change_group</span></code>,
 <code class="docutils literal notranslate"><span class="pre">delete_group</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">groups.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_global_membertraining</span></code>,
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_global_membertraining</span></code>,
 <code class="docutils literal notranslate"><span class="pre">list_global_membertraining</span></code>;
 <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_obj_membertraining</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">trainings.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.edit</span></code> (add, change) /
 <code class="docutils literal notranslate"><span class="pre">.delete</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.manage_success_trainings</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.manage_success_trainings</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">trainings.record_success</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_trainingcategory</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_trainingcategory</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">training_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_activitycategory</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_activitycategory</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">activity_categories.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_klettertreff</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_klettertreff</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">klettertreff.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_membernotelist</span></code> (incl. the plain
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_membernotelist</span></code> (incl. the plain
 <code class="docutils literal notranslate"><span class="pre">change_membernotelist</span></code> change filter)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">notelists.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_{permissionmember,permissiongroup}</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.{view,add,change,delete}_{permissionmember,permissiongroup}</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">roles.view</span></code> / <code class="docutils literal notranslate"><span class="pre">roles.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.list_global_freizeit</span></code>, <code class="docutils literal notranslate"><span class="pre">view_global_freizeit</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.list_global_freizeit</span></code>, <code class="docutils literal notranslate"><span class="pre">view_global_freizeit</span></code>,
 <code class="docutils literal notranslate"><span class="pre">change_global_freizeit</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_global_freizeit</span></code>,
 <code class="docutils literal notranslate"><span class="pre">add_global_freizeit</span></code>; <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_obj_freizeit</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">excursions.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.edit</span></code> / <code class="docutils literal notranslate"><span class="pre">.delete</span></code> / <code class="docutils literal notranslate"><span class="pre">.create</span></code>
@@ -2464,90 +2476,90 @@ and, with <code class="docutils literal notranslate"><span class="pre">add/chang
 leader pickers <code class="docutils literal notranslate"><span class="pre">youth_leaders.py:104-108</span></code>: those accept any of the
 four, i.e. <code class="docutils literal notranslate"><span class="pre">excursions.create</span> <span class="pre">|</span> <span class="pre">excursions.edit@all</span> <span class="pre">|</span> <span class="pre">groups.manage</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members.view_approval_excursion</span></code>, <code class="docutils literal notranslate"><span class="pre">manage_approval_excursion</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members.view_approval_excursion</span></code>, <code class="docutils literal notranslate"><span class="pre">manage_approval_excursion</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">excursions.view_approval</span></code> / <code class="docutils literal notranslate"><span class="pre">.approve</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.list_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">view_global_statement</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.list_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">view_global_statement</span></code>,
 <code class="docutils literal notranslate"><span class="pre">view_global_statementunsubmitted</span></code>, <code class="docutils literal notranslate"><span class="pre">view_obj_statement</span></code>,
 <code class="docutils literal notranslate"><span class="pre">view_global_billon{statement,excursion}proxy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.view_drafts</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.change_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">change_obj_statement</span></code>,
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.change_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">change_obj_statement</span></code>,
 <code class="docutils literal notranslate"><span class="pre">change_global_billon*proxy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.edit</span></code> (drafts) + <code class="docutils literal notranslate"><span class="pre">statements.edit_submitted</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.change_obj_statementonexcursionproxy</span></code>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.change_obj_statementonexcursionproxy</span></code>
 (<code class="docutils literal notranslate"><span class="pre">_guard_excursion_release</span></code>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.move_excursion</span></code>, <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> only, not folded
 into <code class="docutils literal notranslate"><span class="pre">statements.edit</span></code> (D10)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.delete_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_obj_statement</span></code>,
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.delete_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_obj_statement</span></code>,
 <code class="docutils literal notranslate"><span class="pre">delete_global_billon*proxy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.delete</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.add_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">add_obj_statementonexcursionproxy</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.add_global_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">add_obj_statementonexcursionproxy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.create</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.process_statementsubmitted</span></code> (guards, override, field gates
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.process_statementsubmitted</span></code> (guards, override, field gates
 <code class="docutils literal notranslate"><span class="pre">schemas.py:361,367</span></code>, <code class="docutils literal notranslate"><span class="pre">router.py:142</span></code>, the reference ruleset,
 <code class="docutils literal notranslate"><span class="pre">finance_upgrade_check</span></code>); <code class="docutils literal notranslate"><span class="pre">approve_obj_statement</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.process</span></code>; approval = <code class="docutils literal notranslate"><span class="pre">process</span></code> + routing</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.may_manage_confirmed_statements</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.may_manage_confirmed_statements</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">statements.manage_paid</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.view_transaction</span></code>;
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.view_transaction</span></code>;
 <code class="docutils literal notranslate"><span class="pre">add_transaction</span></code>, <code class="docutils literal notranslate"><span class="pre">change_transaction</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_transaction</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">transactions.view</span></code>; <code class="docutils literal notranslate"><span class="pre">transactions.edit</span></code> (+ <code class="docutils literal notranslate"><span class="pre">statements.edit_submitted</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.{view,add,change,delete}_ledger</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.{view,add,change,delete}_ledger</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ledgers.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finance.view_ruleset</span></code>, <code class="docutils literal notranslate"><span class="pre">change_ruleset</span></code>;
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finance.view_ruleset</span></code>, <code class="docutils literal notranslate"><span class="pre">change_ruleset</span></code>;
 <code class="docutils literal notranslate"><span class="pre">finance.{view,add,change,delete}_roleassignment</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rulesets.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code>; <code class="docutils literal notranslate"><span class="pre">finance_roles.manage</span></code> (D5)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.list_global_message</span></code>, <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_global_message</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.list_global_message</span></code>, <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_global_message</span></code>,
 <code class="docutils literal notranslate"><span class="pre">{view,change,delete}_obj_message</span></code>, <code class="docutils literal notranslate"><span class="pre">add_global_message</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">messages.list</span></code> / <code class="docutils literal notranslate"><span class="pre">.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.edit</span></code> / <code class="docutils literal notranslate"><span class="pre">.delete</span></code> / <code class="docutils literal notranslate"><span class="pre">.create</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.{view,add,change,delete}_emailaddress</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.{view,add,change,delete}_emailaddress</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">mail.addresses.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.{view,add,change,delete}_maildeliverystate</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mailer.{view,add,change,delete}_maildeliverystate</span></code>,
 <code class="docutils literal notranslate"><span class="pre">{view,change}_deliveryattempt</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">mail.delivery.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">equipment.manage_inventory</span></code>, <code class="docutils literal notranslate"><span class="pre">manage_lending</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">equipment.manage_inventory</span></code>, <code class="docutils literal notranslate"><span class="pre">manage_lending</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">equipment.inventory</span></code> / <code class="docutils literal notranslate"><span class="pre">.lending</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">startpage.{view,add,change,delete}_{post,section,faq,link,image,memberonpost}</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">startpage.{view,add,change,delete}_{post,section,faq,link,image,memberonpost}</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">website.manage</span></code> (D7)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">feedback.view_feedback</span></code>; <code class="docutils literal notranslate"><span class="pre">change_feedback</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_feedback</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">feedback.view_feedback</span></code>; <code class="docutils literal notranslate"><span class="pre">change_feedback</span></code>, <code class="docutils literal notranslate"><span class="pre">delete_feedback</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">feedback.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ludwigsburgalpin.{view,add,change,delete}_termin</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ludwigsburgalpin.{view,add,change,delete}_termin</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">events.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_logindatum</span></code>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_logindatum</span></code>
 (<code class="docutils literal notranslate"><span class="pre">admin_router.py</span></code>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">accounts.view</span></code> / <code class="docutils literal notranslate"><span class="pre">.manage</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_registrationpassword</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_registrationpassword</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">accounts.registration_passwords</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.create_personalaccesstoken</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.create_personalaccesstoken</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">accounts.tokens</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_authgroup</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">logindata.{view,add,change,delete}_authgroup</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">roles.view</span></code> / <code class="docutils literal notranslate"><span class="pre">roles.manage</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code> (<code class="docutils literal notranslate"><span class="pre">audit/permissions.py</span></code>, merged after
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code> (<code class="docutils literal notranslate"><span class="pre">audit/permissions.py</span></code>, merged after
 <code class="docutils literal notranslate"><span class="pre">20d9ae74</span></code> in #488–#490)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">audit.view</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">is_staff</span></code> (<code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py:58</span></code>, <code class="docutils literal notranslate"><span class="pre">rules.is_staff</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">is_staff</span></code> (<code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py:58</span></code>, <code class="docutils literal notranslate"><span class="pre">rules.is_staff</span></code>,
 <code class="docutils literal notranslate"><span class="pre">_may_use_kompass</span></code>), <code class="docutils literal notranslate"><span class="pre">is_superuser</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">kompass.use</span></code> (D2); break-glass (2.10) for every capability except
 <code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>, so a superuser without <code class="docutils literal notranslate"><span class="pre">is_staff</span></code> stays refused</p></td>

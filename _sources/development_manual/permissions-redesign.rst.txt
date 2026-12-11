@@ -801,6 +801,14 @@ dropped without replacement (2.4).
    * - ``members.view_qualifications``
      - —
      - ``may_see_qualities`` (field, youth-leader search, nav)
+   * - ``members.confirm_dav``
+     - —
+     - ``confirm_dav_membership`` (``guard_confirm_dav_membership``: confirming
+       a member's DAV membership number and taking it back, plus
+       ``view_obj_member``). The **four-eyes rule** stays in the guard, not in
+       a scope: nobody confirms their own membership, unless a superuser. The
+       office's link from the daily digest needs no capability. In the
+       "Geschäftsstelle" template.
    * - ``members.manage_logins``
      - scoped like ``members.view``
      - ``may_invite_as_user`` + ``view_obj_member``; ``may_set_auth_user``
@@ -2114,6 +2122,8 @@ this table doesn't list.
        ``schemas.py:305,311``)
      - ``members.edit_groups``, ``.edit_organizational``,
        ``.view_qualifications``, ``.manage_logins`` (D6)
+   * - ``members.confirm_dav_membership`` (``guard_confirm_dav_membership``)
+     - ``members.confirm_dav``
    * - ``members.may_manage_all_registrations``;
        ``{view,change,delete}_obj_memberunconfirmedproxy``
      - ``registrations.list`` / ``.view`` / ``.manage`` / ``.delete``

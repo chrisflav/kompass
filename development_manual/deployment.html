@@ -972,10 +972,13 @@ number invalidates it. The mail’s text is <code class="docutils literal notran
 (placeholders <code class="docutils literal notranslate"><span class="pre">{members}</span></code>, the list of names, numbers and links, <code class="docutils literal notranslate"><span class="pre">{count}</span></code> and <code class="docutils literal notranslate"><span class="pre">{days}</span></code>).
 Without <code class="docutils literal notranslate"><span class="pre">dav_confirmation_mail</span></code> nothing is sent and nothing is noted, so the numbers entered
 meanwhile are in the first mail after it is set.</p>
-<p>Whoever may edit a member (and so the number) can confirm it on the member’s page too, with
+<p>The holders of the permission <code class="docutils literal notranslate"><span class="pre">members.confirm_dav_membership</span></code> („Darf DAV-Mitgliedschaften
+bestätigen“; it is not part of editing a member) can confirm it on the member’s page too, with
 „DAV-Mitgliedschaft bestätigen“ (<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/members/{id}/dav-confirmation</span></code>), and take the
 confirmation back with „DAV-Bestätigung zurücknehmen“ (<code class="docutils literal notranslate"><span class="pre">DELETE</span></code>); taking it back does not ask
-the office again. The member’s page shows the date of the confirmation; a changed number clears
+the office again. The <strong>four-eyes rule</strong>: nobody confirms or unconfirms their own membership,
+even with the permission, unless they are a superuser. Grant it to the office’s group; the
+office’s link from the daily mail needs no permission. The member’s page shows the date of the confirmation; a changed number clears
 it, wherever it is changed.</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[section]</span>
 </span><span id="line-2"><span class="n">dav_number_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"114/"</span>
