@@ -99,6 +99,12 @@ work. Numbers in parentheses are pull requests on
   (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a
   formatter for `{placeholder}` texts that accepts only bare names, and the placeholders declared
   per kind (recipient, excursion, excursion invitation, group). Nothing uses it yet.
+- The second part of the shared mail layer adds `mailer.outbox.send_personalised` and the Celery
+  task `mailer.tasks.send_personalised`: one mail per member with the member's own placeholder
+  values (#44, #28). A `newsletter` mail skips members who unsubscribed and keeps the
+  `List-Unsubscribe` header; a `notification` reaches them at `email` only and has no such header.
+  Both skip addresses suspended after bounces. Nothing sends through it yet: messages and every
+  other mail are sent exactly as before.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
