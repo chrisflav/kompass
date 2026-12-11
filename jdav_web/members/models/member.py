@@ -830,10 +830,6 @@ class Member(Person):
         audit.event("member.password_reset_requested", obj=self)
         return True
 
-    def led_freizeiten(self, limit=5):
-        """Returns a queryset of freizeiten that this member is a youth leader of."""
-        return Freizeit.objects.filter(jugendleiter__pk=self.pk)[:limit]
-
     @classmethod
     def create_from_waiter(cls, waiter, group):
         """Promote a waiting-list applicant directly to an unconfirmed registration

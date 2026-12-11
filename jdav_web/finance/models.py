@@ -1445,12 +1445,6 @@ class Bill(CommonModel):
         else:
             materialise(statement)
 
-    def pretty_amount(self):
-        return f"{self.amount}€"
-
-    pretty_amount.admin_order_field = "amount"
-    pretty_amount.short_description = _("Amount")
-
     class Meta(CommonModel.Meta):
         verbose_name = _("Bill")
         verbose_name_plural = _("Bills")

@@ -11,7 +11,6 @@ which tokens to spare.
 """
 
 from django.contrib.auth import forms as auth_forms
-from django.contrib.auth.forms import AdminUserCreationForm
 from django.contrib.auth.forms import UserCreationForm
 
 from .models import LoginDatum
@@ -20,11 +19,6 @@ from .signals import revoke_tokens_on_save
 
 class LoginDatumCreationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
-        model = LoginDatum
-
-
-class AdminLoginDatumCreationForm(AdminUserCreationForm):
-    class Meta(AdminUserCreationForm.Meta):
         model = LoginDatum
 
 

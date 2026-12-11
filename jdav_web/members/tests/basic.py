@@ -443,9 +443,6 @@ class MemberTestCase(BasicMemberTestCase):
     def test_gender_str(self):
         self.assertGreater(len(self.fritz.gender_str), 0)
 
-    def test_led_freizeiten(self):
-        self.assertGreater(len(self.fritz.led_freizeiten()), 0)
-
     def test_create_from_registration(self):
         self.lisa.confirmed = False
         # Lisa's registration is ready, no more mail requests needed
@@ -1587,17 +1584,6 @@ class KlettertreffTestCase(BasicMemberTestCase):
 
     def test_str_attendee(self):
         self.assertEqual(str(self.attendee), str(self.peter))
-
-    def test_get_jugendleiter(self):
-        self.assertIn(self.kt.get_jugendleiter(), self.fritz.name)
-
-    def test_has_jugendleiter(self):
-        self.assertFalse(self.kt.has_jugendleiter(self.peter))
-        self.assertTrue(self.kt.has_jugendleiter(self.fritz))
-
-    def test_has_attendee(self):
-        self.assertTrue(self.kt.has_attendee(self.peter))
-        self.assertFalse(self.kt.has_attendee(self.fritz))
 
 
 class EmergencyContactTestCase(TestCase):

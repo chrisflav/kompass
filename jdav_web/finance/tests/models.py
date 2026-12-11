@@ -1281,19 +1281,6 @@ class BillTestCase(TestCase):
     def test_str(self):
         self.assertTrue("€" in str(self.bill))
 
-    def test_pretty_amount(self):
-        self.assertTrue("€" in self.bill.pretty_amount())
-
-    def test_pretty_amount_formatting(self):
-        """Test bill pretty_amount formatting with specific values"""
-        bill = Bill.objects.create(
-            statement=self.st, short_description="Test Bill", amount=Decimal("42.50")
-        )
-
-        pretty = bill.pretty_amount()
-        self.assertIn("42.50", pretty)
-        self.assertIn("€", pretty)
-
     def test_zero_amount(self):
         """Test bill with zero amount"""
         bill = Bill.objects.create(
@@ -1301,8 +1288,7 @@ class BillTestCase(TestCase):
         )
 
         self.assertEqual(bill.amount, Decimal("0.00"))
-        pretty = bill.pretty_amount()
-        self.assertIn("0.00", pretty)
+        self.assertIn("0.00", str(bill))
 
 
 class TransactionIssueTestCase(TestCase):
