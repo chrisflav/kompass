@@ -3,6 +3,7 @@ from decimal import Decimal
 from itertools import groupby
 
 import audit
+import notify
 import rules
 from contrib.media import discard_render
 from contrib.media import media_path
@@ -383,6 +384,7 @@ class Statement(CommonModel):
         self.submitted_by = submitter
         self.save()
         audit.event("statement.submitted", obj=self)
+        notify.emit("statement.submitted", self)
         # The rows the statement is handed in with are the ones it is settled
         # from: frozen here, read everywhere afterwards, never recomputed.
         freeze_obligations(self)

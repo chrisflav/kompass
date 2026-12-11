@@ -63,6 +63,32 @@ Viele Grüße
 Dein KOMPASS""",
 )
 
+# Notifications of rules on the configurable triggers (notify, #28). Like every
+# notification they carry a label and a link, not data.
+STATEMENT_SUBMITTED_NOTIFICATION = get_text(
+    "statement_submitted_notification",
+    default="""Hallo {prename},
+
+die Abrechnung {statement} wurde eingereicht. Du findest sie hier:
+
+{link}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
+EXCURSION_CREATED_NOTIFICATION = get_text(
+    "excursion_created_notification",
+    default="""Hallo {prename},
+
+die Ausfahrt {excursion} wurde angelegt. Du findest sie hier:
+
+{link}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
 
 TRIAL_GROUP_MEETING_CONFIRMED_TEXT = get_text(
     "trial_group_meeting_confirmed",
