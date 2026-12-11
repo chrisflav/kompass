@@ -1098,7 +1098,9 @@ over.</p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">participant</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">NewMemberOnList,</span> <span class="pre">null,</span> <span class="pre">SET_NULL</span></code></p></td>
-<td><p>the row created on registration. Withdrawing deletes it.</p></td>
+<td><p>the row the registration uses. Withdrawing deletes it only when the
+registration created it (<code class="docutils literal notranslate"><span class="pre">participant_created</span></code>), never an entry a
+leader added by hand.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">created_by</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Member,</span> <span class="pre">SET_NULL</span></code></p></td>
 <td><p>declared on the model (<code class="docutils literal notranslate"><span class="pre">CommonModel</span></code> has none). The leader who sent
@@ -1144,18 +1146,29 @@ mails. Returns counts: new, already invited, skipped (no address,
 </table>
 <p>Public (<code class="docutils literal notranslate"><span class="pre">members/api/public.py</span></code>, <code class="docutils literal notranslate"><span class="pre">auth=None</span></code>, <code class="docutils literal notranslate"><span class="pre">SECRET_KEY_THROTTLES</span></code>,
 <code class="docutils literal notranslate"><span class="pre">is_blank_key</span></code> first, <code class="docutils literal notranslate"><span class="pre">404</span></code> for unknown keys, <code class="docutils literal notranslate"><span class="pre">422</span></code> when closed, past the
-deadline or full):</p>
+deadline or full). Built in R1; the key is part of the path, as in the other
+public flows of <code class="docutils literal notranslate"><span class="pre">members/api/public.py</span></code>:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/public/excursion-registration?key=</span></code> → excursion name, place,
-begin/end, description, leaders‘ names, <code class="docutils literal notranslate"><span class="pre">question</span></code>, <code class="docutils literal notranslate"><span class="pre">consent_text</span></code>,
-the member’s <strong>prename only</strong>, current status and answer.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/public/excursion-registration</span></code> <code class="docutils literal notranslate"><span class="pre">{key,</span> <span class="pre">attending,</span> <span class="pre">answer,</span>
-<span class="pre">consent}</span></code> → registers, declines or withdraws. Allowed again until the deadline,
-so changing one’s mind needs no new link.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/public/excursion-registration/{key}</span></code> → excursion name,
+place, begin/end, description, leaders‘ names, deadline, <code class="docutils literal notranslate"><span class="pre">question</span></code>,
+whether it is full, the member’s <strong>prename only</strong>, current status and answer.
+Opening the link changes nothing.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/members/public/excursion-registration/{key}</span></code> <code class="docutils literal notranslate"><span class="pre">{attending,</span>
+<span class="pre">answer}</span></code> → registers, declines or withdraws. Allowed again until the
+deadline, so changing one’s mind needs no new link.</p></li>
 </ul>
+<p>The deadline is never later than the end of the excursion: a deadline after
+the end is refused, and the links stop working once the excursion is over
+even when its dates move. Consent (<code class="docutils literal notranslate"><span class="pre">consent_text</span></code> and a <code class="docutils literal notranslate"><span class="pre">consent</span></code> field in
+the request) is not part of R1; it comes with R4 (4.6).</p>
+<p>Withdrawing or declining removes only the list entry the registration itself
+created. When a leader had added the member by hand, registering reuses that
+entry, and withdrawing leaves it on the list (the answer line in its comment is
+removed); the leader decides about it.</p>
 <p>SPA: an <em>Anmeldung</em> tab on the excursion page (settings, „Einladen“ with the
 recipient select and template picker from #44, invitation list with status and
-„erneut senden“). A public flow page <code class="docutils literal notranslate"><span class="pre">/freizeit/anmelden?key=</span></code> in
+„erneut senden“). A public flow page <code class="docutils literal notranslate"><span class="pre">/freizeit/anmelden?key=</span></code> (the link the R1 management
+command prints already) in
 <code class="docutils literal notranslate"><span class="pre">features/public/flows</span></code> (where <code class="docutils literal notranslate"><span class="pre">/echo</span></code> and <code class="docutils literal notranslate"><span class="pre">/einladung/annehmen</span></code> already live).</p>
 </section>
 <section id="id16">
