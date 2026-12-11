@@ -1082,6 +1082,10 @@ dropped without replacement (2.4).
      - —
      - ``manage_mailtemplate`` (shared templates and other people's, added
        by the mail templates, :ref:`design_mnr/templates`)
+   * - ``notifications.manage``
+     - —
+     - ``manage_notificationrule`` (notification rules, added by the
+       notifications, :ref:`design_mnr/notifications`)
    * - ``mail.addresses.manage``
      - —
      - ``{add,change,delete,view}_emailaddress``

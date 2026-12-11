@@ -773,9 +773,11 @@ notifies, and the request never waits for mail.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationOptOut(rule,</span> <span class="pre">member)</span></code></p></td>
 <td><p>unique pair. A member who opted out of a rule.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery(rule,</span> <span class="pre">content_type,</span> <span class="pre">object_id,</span> <span class="pre">member,</span> <span class="pre">sent_at)</span></code></p></td>
-<td><p>unique <code class="docutils literal notranslate"><span class="pre">(rule,</span> <span class="pre">content_type,</span> <span class="pre">object_id,</span> <span class="pre">member)</span></code>: idempotency for
-retries and the queue for <code class="docutils literal notranslate"><span class="pre">daily</span></code>. Pruned after 90 days, like
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery(rule,</span> <span class="pre">content_type,</span> <span class="pre">object_id,</span> <span class="pre">event,</span> <span class="pre">member,</span> <span class="pre">sent_at)</span></code></p></td>
+<td><p>unique <code class="docutils literal notranslate"><span class="pre">(rule,</span> <span class="pre">event,</span> <span class="pre">member)</span></code>, where <code class="docutils literal notranslate"><span class="pre">event</span></code> is one <code class="docutils literal notranslate"><span class="pre">notify.emit</span></code>:
+idempotency for retries and the queue for <code class="docutils literal notranslate"><span class="pre">daily</span></code>. The next event
+about the same object (a registration that is ready again) notifies
+again (N2). Pruned after 90 days, like
 <code class="docutils literal notranslate"><span class="pre">prune_delivery_attempts</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/tasks.py:11</span></code>).</p></td>
 </tr>
 </tbody>
