@@ -544,7 +544,7 @@ describe("mailer — Vorlage im Composer", () => {
         return HttpResponse.json(MESSAGE);
       }),
       http.post(api("/api/mailer/messages/4/submit"), () =>
-        HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" }),
+        HttpResponse.json({ ...MESSAGE, send_state: "queued" }),
       ),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -590,7 +590,7 @@ describe("mailer — Vorlage im Composer", () => {
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
     );
     const { user } = renderRoute("/kompass/mailer/messages/4");

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 11:10+0100\n"
+"POT-Creation-Date: 2026-12-11 13:01+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,14 +58,11 @@ msgstr ""
 "Deine E-Mail Adresse ist keine DAV360 E-Mail Adresse. Bitte stelle sicher, "
 "dass deine E-Mail Adresse eine der folgenden Domains hat: %(domains)s."
 
-msgid "Failed to send message"
-msgstr "Fehler beim Senden der Email"
+msgid "The message is being sent."
+msgstr "Die Nachricht wird versendet."
 
-msgid "Failed to send some messages"
-msgstr "Fehler beim Senden der Emails"
-
-msgid "Successfully sent message"
-msgstr "Email wurde erfolgreich verschickt"
+msgid "This message is already being sent."
+msgstr "Diese Nachricht wird bereits versendet."
 
 msgid "Reactivate forwarding to the selected addresses"
 msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
@@ -73,6 +70,9 @@ msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
 #, python-format
 msgid "Reactivated %(count)d addresses."
 msgstr "%(count)d Adressen reaktiviert."
+
+msgid "This message is being sent."
+msgstr "Diese Nachricht wird gerade versendet."
 
 msgid "A sent message can no longer be edited."
 msgstr "Eine bereits versendete Nachricht kann nicht mehr bearbeitet werden."
@@ -234,6 +234,24 @@ msgstr ""
 "Eine Einladung zur Ausfahrt muss den Platzhalter {registration_link} "
 "enthalten."
 
+msgid "Not sent"
+msgstr "Nicht versendet"
+
+msgid "Queued"
+msgstr "Wartet auf Versand"
+
+msgid "Being sent"
+msgstr "Wird versendet"
+
+msgid "Sent"
+msgstr "Versendet"
+
+msgid "Partly sent"
+msgstr "Teilweise versendet"
+
+msgid "Failed"
+msgstr "Fehlgeschlagen"
+
 msgid "content"
 msgstr "Inhalt"
 
@@ -274,6 +292,12 @@ msgid ""
 msgstr ""
 "Aus einer Vorlage erstellt und mit {prename} oder {name}: Jede*r "
 "Empfänger*in bekommt eine eigene Mail, in der diese ausgefüllt sind."
+
+msgid "sending"
+msgstr "Versand"
+
+msgid "sending state changed at"
+msgstr "Versandstatus geändert am"
 
 msgid "recipients"
 msgstr "Empfänger*innen"

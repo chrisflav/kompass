@@ -3146,12 +3146,12 @@ export interface paths {
         put?: never;
         /**
          * Submit Message
-         * @description Send the message to its recipients (reproduces admin ``submit_message``).
+         * @description Queue the message for sending (D-T3).
          *
-         *     Requires the caller to be a member with an internal email address, then
-         *     delegates to ``Message.submit`` — this actually dispatches the emails and
-         *     deletes the attachments. The email/state logic is never reimplemented here.
-         *     Its outcome is reported as ``result``, as the admin reported it in a message.
+         *     Requires the caller to be a member with an internal email address. A
+         *     Celery task then sends it with ``Message.submit``, which dispatches the
+         *     emails and deletes the attachments. The answer is the queued message:
+         *     ``send_state`` becomes ``sent`` or ``failed`` once the task is done.
          */
         post: operations["mailer_api_router_submit_message"];
         delete?: never;
@@ -10135,6 +10135,11 @@ export interface components {
             id: number;
             /** Recipients */
             recipients: string;
+            /**
+             * Send State
+             * @enum {string}
+             */
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             /** Subject */
             subject: string;
             /**
@@ -10178,6 +10183,11 @@ export interface components {
             id: number;
             /** Recipients */
             recipients: string;
+            /**
+             * Send State
+             * @enum {string}
+             */
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             created_by?: components["schemas"]["MemberRef"] | null;
             to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
             /** To Groups */
@@ -10271,53 +10281,6 @@ export interface components {
             reply_to_email_address: number[];
             /** Template */
             template?: number | null;
-        };
-        /**
-         * MessageSubmitOut
-         * @description The message after ``submit``, with how the sending went.
-         *
-         *     The admin reported the outcome as a success, warning or error message; the
-         *     client shows the same three cases from ``result``.
-         */
-        MessageSubmitOut: {
-            /** Id */
-            id: number;
-            /** Recipients */
-            recipients: string;
-            created_by?: components["schemas"]["MemberRef"] | null;
-            to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
-            /** To Groups */
-            to_groups: components["schemas"]["GroupBrief"][];
-            /** To Members */
-            to_members: components["schemas"]["MemberRef"][];
-            /** Reply To */
-            reply_to: components["schemas"]["MemberRef"][];
-            /** Reply To Email Address */
-            reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
-            /** Attachments */
-            attachments: components["schemas"]["AttachmentOut"][];
-            template?: components["schemas"]["MailTemplateBrief"] | null;
-            permissions: components["schemas"]["MessagePermissions"];
-            /** Subject */
-            subject: string;
-            /** Content */
-            content: string;
-            /**
-             * Sent
-             * @default false
-             */
-            sent: boolean;
-            /**
-             * Personalised
-             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
-             * @default false
-             */
-            personalised: boolean;
-            /**
-             * Result
-             * @enum {string}
-             */
-            result: "sent" | "partly_sent" | "not_sent";
         };
         /** MailTemplateOut */
         MailTemplateOut: {
@@ -18298,7 +18261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageSubmitOut"];
+                    "application/json": components["schemas"]["MessageOut"];
                 };
             };
         };

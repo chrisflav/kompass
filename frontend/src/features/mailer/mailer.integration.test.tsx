@@ -443,6 +443,7 @@ const MESSAGE_BRIEF: Record<string, unknown> = {
   id: 4,
   subject: "Sommerfahrt",
   sent: false,
+  send_state: "",
   recipients: "Klettergruppe",
   created_by: { id: 7, name: "Hannah Beckers" },
   created_at: "2026-05-01T10:00:00Z",
@@ -453,6 +454,7 @@ const MESSAGE = {
   subject: "Sommerfahrt",
   content: "Bitte anmelden.",
   sent: false,
+  send_state: "",
   recipients: "Klettergruppe",
   created_by: { id: 7, name: "Hannah Beckers" },
   created: "2026-05-01T10:00:00Z",
@@ -476,6 +478,16 @@ describe("mailer — Nachrichten", () => {
   function listReturns(rows = [MESSAGE_BRIEF]) {
     messageBase();
     server.use(http.get(api("/api/mailer/messages"), () => HttpResponse.json(rows)));
+  }
+
+  /** The message is queued when first loaded, and `then` once the task is done (D-T3). */
+  function sendingThen(then: Record<string, unknown>) {
+    let loads = 0;
+    return http.get(api("/api/mailer/messages/4"), () =>
+      HttpResponse.json(
+        loads++ === 0 ? { ...MESSAGE, send_state: "queued" } : { ...MESSAGE, ...then },
+      ),
+    );
   }
 
   function detailReturns(overrides: Record<string, unknown> = {}) {
@@ -812,9 +824,9 @@ describe("mailer — Nachrichten", () => {
       http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
-      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
+      sendingThen({ sent: true, send_state: "sent" }),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
     );
     const { user } = renderRoute("/kompass/mailer/messages");
@@ -837,7 +849,11 @@ describe("mailer — Nachrichten", () => {
       }),
     );
     await waitFor(() => expect(submitted).toBe(true));
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    // The page looks again until the task is done, then tells how it went.
+    expect(await screen.findByText("Nachricht versendet.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText("Gesendet")).toBeInTheDocument();
   });
 
   it("reports a composed message that could not be sent, and opens the draft", async () => {
@@ -846,9 +862,9 @@ describe("mailer — Nachrichten", () => {
     server.use(
       http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
       http.post(api("/api/mailer/messages/4/submit"), () =>
-        HttpResponse.json({ ...MESSAGE, result: "not_sent" }),
+        HttpResponse.json({ ...MESSAGE, send_state: "queued" }),
       ),
-      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      sendingThen({ send_state: "failed" }),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
     );
     const { user } = renderRoute("/kompass/mailer/messages");
@@ -862,7 +878,10 @@ describe("mailer — Nachrichten", () => {
         name: "Bestätigen",
       }),
     );
-    expect(await screen.findByText("Die Nachricht konnte nicht versendet werden.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Die Nachricht konnte nicht versendet werden.", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Versand fehlgeschlagen")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
   });
 
@@ -1029,7 +1048,7 @@ describe("mailer — Nachrichten", () => {
       }),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         calls.push("submit");
-        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -1044,7 +1063,7 @@ describe("mailer — Nachrichten", () => {
         name: "Bestätigen",
       }),
     );
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
     expect(calls).toEqual(["create", "upload", "submit"]);
   });
 
@@ -1208,7 +1227,7 @@ describe("mailer — Nachrichten", () => {
     server.use(
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
     );
     const { user } = renderRoute("/kompass/mailer/messages/4");
@@ -1222,7 +1241,7 @@ describe("mailer — Nachrichten", () => {
       }),
     );
     await waitFor(() => expect(submitted).toBe(true));
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
   });
 
   it("offers a draft only the actions its permissions allow", async () => {
@@ -1242,26 +1261,45 @@ describe("mailer — Nachrichten", () => {
   });
 
   it.each([
-    ["partly_sent", "Die Nachricht konnte nicht an alle Empfänger*innen versendet werden."],
-    ["not_sent", "Die Nachricht konnte nicht versendet werden."],
-  ])("reports a send that came back %s", async (result, text) => {
-    detailReturns();
+    [{ sent: true, send_state: "sent" }, "Nachricht versendet.", "Gesendet"],
+    [{ send_state: "failed" }, "Die Nachricht konnte nicht versendet werden.", "Versand fehlgeschlagen"],
+    [
+      { sent: true, send_state: "partly_sent" },
+      "Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.",
+      "Teilweise gesendet",
+    ],
+  ])("shows a message being sent until it is done: %o", async (then, text, badge) => {
+    messageBase();
     server.use(
-      http.post(api("/api/mailer/messages/4/submit"), () =>
-        HttpResponse.json({ ...MESSAGE, sent: result === "partly_sent", result }),
+      sendingThen(then),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    expect(await screen.findByText(text, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+  });
+
+  it("shows a failed message as such, without reporting it again", async () => {
+    detailReturns({ send_state: "failed" });
+    renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Versand fehlgeschlagen")).toBeInTheDocument();
+    expect(screen.queryByText("Die Nachricht konnte nicht versendet werden.")).not.toBeInTheDocument();
+  });
+
+  it("looks at the list again until no message is being sent", async () => {
+    messageBase();
+    let loads = 0;
+    server.use(
+      http.get(api("/api/mailer/messages"), () =>
+        HttpResponse.json([
+          { ...MESSAGE_BRIEF, ...(loads++ === 0 ? { send_state: "queued" } : { sent: true, send_state: "sent" }) },
+        ]),
       ),
     );
-    const { user } = renderRoute("/kompass/mailer/messages/4");
-    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
-    await user.click(screen.getByRole("button", { name: "Versenden" }));
-    const confirmText = await screen.findByText("Nachricht jetzt an alle Empfänger*innen versenden?");
-    await user.click(
-      within(confirmText.closest(".modal") as HTMLElement).getByRole("button", {
-        name: "Bestätigen",
-      }),
-    );
-    expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(screen.queryByText("Nachricht versendet.")).not.toBeInTheDocument();
+    renderRoute("/kompass/mailer/messages");
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    expect(await screen.findByText("Gesendet", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it("reports a refused send", async () => {

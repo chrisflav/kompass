@@ -27,13 +27,11 @@ from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
 from members.tests.utils import create_custom_user
 
+from ..admin import AttachmentInline
 from ..admin import DeliveryAttemptAdmin
 from ..admin import MailDeliveryStateAdmin
 from ..admin import MessageAdmin
 from ..admin import submit_message
-from ..mailutils import NOT_SENT
-from ..mailutils import PARTLY_SENT
-from ..mailutils import SENT
 from ..models import DeliveryAttempt
 from ..models import EmailAddress
 from ..models import MailDeliveryState
@@ -111,6 +109,23 @@ class MessageAdminTestCase(AdminTestCase):
         self.message.to_groups.add(self.group)
         self.message.to_members.add(self.internal_member)
 
+    def test_a_message_being_sent_is_neither_changed_nor_deleted(self):
+        """D-T3: the admin keeps its hands off a message on its way out, attachments included."""
+        request = self.factory.get("/admin/mailer/message/")
+        request.user = User.objects.get(username="superuser")
+        inline = AttachmentInline(Message, AdminSite())
+        for state, allowed in (("", True), (Message.FAILED, True)) + tuple(
+            (busy, False) for busy in Message.BUSY
+        ):
+            self.message.send_state = state
+            self.assertEqual(self.admin.has_change_permission(request, self.message), allowed)
+            self.assertEqual(self.admin.has_delete_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_add_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_change_permission(request, self.message), allowed)
+            self.assertEqual(inline.has_delete_permission(request, self.message), allowed)
+        self.assertTrue(self.admin.has_change_permission(request))
+        self.assertTrue(inline.has_add_permission(request, None))
+
     def test_save_model_sets_created_by(self):
         """Test that save_model sets created_by when creating new message."""
         request = self.factory.post("/admin/mailer/message/add/")
@@ -137,59 +152,33 @@ class MessageAdminTestCase(AdminTestCase):
 
         self.assertEqual(self.message.created_by, self.external_member)
 
-    @patch("mailer.models.Message.submit")
-    def test_submit_message_success(self, mock_submit):
-        """Test submit_message with successful send."""
-        mock_submit.return_value = SENT
-
+    @patch("mailer.models.Message.enqueue", return_value=True)
+    def test_submit_message_success(self, mock_enqueue):
+        """The message is queued; a Celery task sends it (D-T3)."""
         request = self.factory.post("/admin/mailer/message/")
         request.user = self.user_with_internal_member
         self._add_middleware(request)
 
-        # Test submit_message
         submit_message(self.message, request)
 
-        # Verify submit was called with correct sender
-        mock_submit.assert_called_once_with(self.internal_member)
-
-        # Check success message
+        # Verify the message was queued with the correct sender
+        mock_enqueue.assert_called_once_with(self.internal_member)
         messages_list = list(get_messages(request))
         self.assertEqual(len(messages_list), 1)
-        self.assertIn(str(_("Successfully sent message")), str(messages_list[0]))
+        self.assertIn(str(_("The message is being sent.")), str(messages_list[0]))
 
-    @patch("mailer.models.Message.submit")
-    def test_submit_message_not_sent(self, mock_submit):
-        """Test submit_message when sending fails."""
-        mock_submit.return_value = NOT_SENT
-
+    @patch("mailer.models.Message.enqueue", return_value=False)
+    def test_submit_message_already_being_sent(self, mock_enqueue):
+        """A message already on its way out is not queued again."""
         request = self.factory.post("/admin/mailer/message/")
         request.user = self.user_with_internal_member
         self._add_middleware(request)
 
-        # Test submit_message
         submit_message(self.message, request)
 
-        # Check error message
         messages_list = list(get_messages(request))
         self.assertEqual(len(messages_list), 1)
-        self.assertIn(str(_("Failed to send message")), str(messages_list[0]))
-
-    @patch("mailer.models.Message.submit")
-    def test_submit_message_partly_sent(self, mock_submit):
-        """Test submit_message when partially sent."""
-        mock_submit.return_value = PARTLY_SENT
-
-        request = self.factory.post("/admin/mailer/message/")
-        request.user = self.user_with_internal_member
-        self._add_middleware(request)
-
-        # Test submit_message
-        submit_message(self.message, request)
-
-        # Check warning message
-        messages_list = list(get_messages(request))
-        self.assertEqual(len(messages_list), 1)
-        self.assertIn(str(_("Failed to send some messages")), str(messages_list[0]))
+        self.assertIn(str(_("This message is already being sent.")), str(messages_list[0]))
 
     def test_submit_message_user_has_no_member(self):
         """Test submit_message when user has no associated member."""

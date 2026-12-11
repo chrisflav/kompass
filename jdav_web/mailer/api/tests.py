@@ -23,8 +23,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from mailer.mailutils import NOT_SENT
-from mailer.mailutils import PARTLY_SENT
+from mailer.api import router as mailer_router
 from mailer.mailutils import SENT
 from mailer.models import Attachment
 from mailer.models import DeliveryAttempt
@@ -573,7 +572,9 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
             ["bare", "three", "two and unconfirmed", "two", "none"],
         )
         for row in rows:
-            self.assertEqual(set(row), {"id", "subject", "sent", "created_at", "recipients"})
+            self.assertEqual(
+                set(row), {"id", "subject", "sent", "send_state", "created_at", "recipients"}
+            )
             self.assertFalse(row["sent"])
         recipients = {row["subject"]: row["recipients"].split(", ") for row in rows}
         shared = ["Alpenfuechse", "Hüttentour", "Kletterliste"]
@@ -689,50 +690,120 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
 
     # --- submit action -----------------------------------------------------
 
+    def submit(self, message, user=None):
+        """Submit ``message`` and run the task it queued, as the worker would."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(
+                "/api/mailer/messages/{}/submit".format(message.pk),
+                **self.auth(user or self.owner_user),
+            )
+
     @mock.patch("mailer.models.send")
     def test_submit_sends_and_marks_sent(self, mock_send):
         mock_send.return_value = SENT
         message = self.make_message(self.owner)
-        r = self.client.post(
-            "/api/mailer/messages/{}/submit".format(message.pk), **self.auth(self.owner_user)
-        )
+        r = self.submit(message)
         self.assertEqual(r.status_code, 200, r.content)
+        # D-T3: the answer comes before the task: the message is on its way out.
+        self.assertEqual(r.json()["send_state"], "queued")
+        self.assertFalse(r.json()["sent"])
+        self.assertFalse(r.json()["permissions"]["send"])
+        self.assertFalse(r.json()["permissions"]["change"])
         self.assertTrue(mock_send.called)
         message.refresh_from_db()
         self.assertTrue(message.sent)
-        self.assertEqual(r.json()["result"], "sent")
-        self.assertTrue(r.json()["sent"])
+        self.assertEqual(message.send_state, Message.SENT)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(message.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.json()["send_state"], "sent")
 
     @mock.patch("mailer.models.send")
     def test_submit_reports_failure(self, mock_send):
-        # The admin said "Failed to send message"; the API says ``not_sent`` and
+        # The admin said "Failed to send message"; the API says ``failed`` and
         # the message stays a draft that can be sent again.
         mock_send.side_effect = RuntimeError("smtp down")
         message = self.make_message(self.owner)
-        r = self.client.post(
-            "/api/mailer/messages/{}/submit".format(message.pk), **self.auth(self.owner_user)
-        )
+        r = self.submit(message)
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["result"], "not_sent")
-        self.assertFalse(r.json()["sent"])
         message.refresh_from_db()
         self.assertFalse(message.sent)
+        self.assertEqual(message.send_state, Message.FAILED)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(message.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.json()["send_state"], "failed")
+        self.assertTrue(r.json()["permissions"]["send"])
+        mock_send.side_effect = None
+        mock_send.return_value = SENT
+        self.assertEqual(self.submit(message).status_code, 200)
+        message.refresh_from_db()
+        self.assertEqual(message.send_state, Message.SENT)
 
-    def test_submit_reports_each_outcome(self):
+    def test_a_message_being_sent_is_left_alone(self):
+        """Nothing is sent twice: while queued or sending it is not sent, changed or deleted."""
         message = self.make_message(self.owner)
-        for outcome, result in (
-            (SENT, "sent"),
-            (PARTLY_SENT, "partly_sent"),
-            (NOT_SENT, "not_sent"),
-        ):
-            with mock.patch("mailer.models.Message.submit", return_value=outcome) as submit:
-                r = self.client.post(
-                    "/api/mailer/messages/{}/submit".format(message.pk),
-                    **self.auth(self.owner_user),
-                )
-            self.assertEqual(r.status_code, 200, r.content)
-            self.assertEqual(r.json()["result"], result)
-            submit.assert_called_once_with(self.owner)
+        url = "/api/mailer/messages/{}".format(message.pk)
+        payload = {"subject": "Neu", "content": "Body", "to_members": [self.owner.pk]}
+        for state in Message.BUSY:
+            Message.objects.filter(pk=message.pk).update(send_state=state)
+            with mock.patch("mailer.tasks.send_message.delay") as delay:
+                r = self.submit(message)
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
+            delay.assert_not_called()
+            r = self.client.put(
+                url, payload, content_type="application/json", **self.auth(self.owner_user)
+            )
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(self.client.delete(url, **self.auth(self.owner_user)).status_code, 403)
+            flags = self.client.get(url, **self.auth(self.owner_user)).json()["permissions"]
+            self.assertFalse(flags["send"] or flags["change"] or flags["delete"])
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Hello")
+
+    def test_attachments_of_a_message_being_sent_are_kept(self):
+        message = self.make_message(self.owner)
+        attachment = Attachment.objects.create(
+            msg=message, f=SimpleUploadedFile("a.txt", b"x", content_type="text/plain")
+        )
+        Message.objects.filter(pk=message.pk).update(send_state=Message.SENDING)
+        r = self.client.delete(
+            "/api/mailer/attachments/{}".format(attachment.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
+        self.assertTrue(Attachment.objects.filter(pk=attachment.pk).exists())
+
+    def test_a_stale_edit_keeps_the_message_queued(self):
+        """An edit loaded before the message was queued does not undo that (no double send)."""
+        message = self.make_message(self.owner)
+        url = "/api/mailer/messages/{}".format(message.pk)
+        payload = {"subject": "Neu", "content": "Body", "to_members": [self.owner.pk]}
+        real_guard = mailer_router.guard_change_message
+
+        def queue_meanwhile(request, loaded):
+            real_guard(request, loaded)
+            with self.captureOnCommitCallbacks():
+                self.assertTrue(Message.objects.get(pk=loaded.pk).enqueue(self.owner))
+
+        with mock.patch.object(mailer_router, "guard_change_message", queue_meanwhile):
+            r = self.client.put(
+                url, payload, content_type="application/json", **self.auth(self.owner_user)
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Neu")
+        self.assertEqual(message.send_state, Message.QUEUED)
+        self.assertIsNotNone(message.send_state_changed_at)
+
+    def test_submit_refused_when_queued_meanwhile(self):
+        """Two requests at once: the one that does not queue the message is refused."""
+        message = self.make_message(self.owner)
+        with mock.patch("mailer.models.Message.enqueue", return_value=False):
+            r = self.submit(message)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
 
     @mock.patch("mailer.models.send")
     def test_submit_forbidden_without_internal_email(self, mock_send):

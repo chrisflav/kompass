@@ -14,8 +14,6 @@ from members.admin import FilteredMemberFieldMixin
 from members.models import Member
 from rules.contrib.admin import ObjectPermissionsModelAdmin
 
-from .mailutils import NOT_SENT
-from .mailutils import PARTLY_SENT
 from .models import Attachment
 from .models import DeliveryAttempt
 from .models import EmailAddress
@@ -28,6 +26,16 @@ from .models import MessageForm
 class AttachmentInline(CommonAdminInlineMixin, admin.TabularInline):
     model = Attachment
     extra = 0
+
+    # ``obj`` is the message: its attachments are not touched while it is sent (D-T3).
+    def has_add_permission(self, request, obj):
+        return not (obj is not None and obj.busy) and super().has_add_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_delete_permission(request, obj)
 
 
 class EmailAddressAdmin(FilteredMemberFieldMixin, admin.ModelAdmin):
@@ -60,11 +68,19 @@ class MessageAdmin(
 ):
     """Message creation view"""
 
-    exclude = ("created_by", "to_notelist", "template", "personalised")
+    exclude = (
+        "created_by",
+        "to_notelist",
+        "template",
+        "personalised",
+        "send_state",
+        "send_state_changed_at",
+    )
     list_display = (
         "subject",
         "get_recipients",
         "sent",
+        "send_state",
     )
     list_select_related = ("to_freizeit", "to_notelist")
     search_fields = ("subject",)
@@ -83,6 +99,13 @@ class MessageAdmin(
 
     def get_changelist(self, request, **kwargs):
         return MessageChangeList
+
+    # A message on its way out is neither changed nor deleted (D-T3).
+    def has_change_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj is not None and obj.busy) and super().has_delete_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
         if not change and hasattr(request.user, "member"):
@@ -150,19 +173,11 @@ def submit_message(msg, request):
             % {"domains": ", ".join(settings.ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER)},
         )
         return
-    success = msg.submit(sender)
-    if success == NOT_SENT:
-        messages.error(request, _("Failed to send message"))
-    elif success == PARTLY_SENT:
-        messages.warning(
-            request,
-            _("Failed to send some messages"),
-        )
+    # Sent by a Celery task (D-T3): its outcome shows in the list afterwards.
+    if msg.enqueue(sender):
+        messages.success(request, _("The message is being sent."))
     else:
-        messages.success(
-            request,
-            _("Successfully sent message"),
-        )
+        messages.error(request, _("This message is already being sent."))
 
 
 admin.site.register(Message, MessageAdmin)

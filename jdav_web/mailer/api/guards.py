@@ -27,14 +27,29 @@ def guard_create_message(request):
     get_member(request)
 
 
+#: Why a message on its way out may not be changed, deleted or sent again.
+BEING_SENT = _("This message is being sent.")
+
+
 def guard_change_message(request, message):
     authorize(request, "mailer.change_obj_message", message)
     if message.sent:
         raise Forbidden(_("A sent message can no longer be edited."))
+    if message.busy:
+        raise Forbidden(BEING_SENT)
+
+
+def guard_change_attachments(request, message):
+    """Who may remove a message's attachments: not while it is being sent."""
+    authorize(request, "mailer.change_obj_message", message)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
 
 
 def guard_delete_message(request, message):
     authorize(request, "mailer.delete_obj_message", message)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
 
 
 def guard_sender(request):
@@ -48,9 +63,12 @@ def guard_sender(request):
 
 
 def guard_send_message(request, message):
-    """Who may send ``message``; returns the sender."""
+    """Who may send ``message``; returns the sender. Not while it is being sent."""
     authorize(request, "mailer.change_obj_message", message)
-    return guard_sender(request)
+    sender = guard_sender(request)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
+    return sender
 
 
 #: ``mail_templates.manage`` of the permission redesign (D-T1), until it is switched on.
