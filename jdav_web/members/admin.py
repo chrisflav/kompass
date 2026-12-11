@@ -282,7 +282,9 @@ class DavNumberAdminForm(forms.ModelForm):
         cleaned = super().clean()
         if "dav_badge_no" in cleaned:
             cleaned["dav_badge_no"] = dav.clean_number(
-                cleaned["dav_badge_no"], self.instance.dav_badge_no
+                cleaned["dav_badge_no"],
+                self.instance.dav_badge_no,
+                cleaned.get("dav_other_section", self.instance.dav_other_section),
             )
         return cleaned
 
@@ -344,6 +346,7 @@ class MemberAdmin(AccountGuardAdminMixin, ExtraButtonsMixin, CommonAdminMixin, a
             {
                 "fields": [
                     ("dav_badge_no", "dav_badge_confirmed_date"),
+                    "dav_other_section",
                     "ticket_no",
                     "allergies",
                     "tetanus_vaccination",
@@ -419,6 +422,7 @@ class MemberAdmin(AccountGuardAdminMixin, ExtraButtonsMixin, CommonAdminMixin, a
         "good_conduct_certificate_presented_date": "members.may_change_organizationals",
         "has_key": "members.may_change_organizationals",
         "has_free_ticket_gym": "members.may_change_organizationals",
+        "dav_other_section": "members.may_change_organizationals",
     }
 
     def get_urls(self):
@@ -911,6 +915,7 @@ class MemberUnconfirmedAdmin(
                     "comments",
                     "legal_guardians",
                     ("dav_badge_no", "dav_badge_confirmed_date"),
+                    "dav_other_section",
                     "echoed",
                     "user",
                 ]
@@ -977,6 +982,7 @@ class MemberUnconfirmedAdmin(
         "good_conduct_certificate_presented_date": "members.may_change_organizationals",
         "has_key": "members.may_change_organizationals",
         "has_free_ticket_gym": "members.may_change_organizationals",
+        "dav_other_section": "members.may_change_organizationals",
     }
 
     @admin.display(description=_("Alternative email confirmed"))

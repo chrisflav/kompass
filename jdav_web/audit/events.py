@@ -34,6 +34,7 @@ EVENTS = {
         Event("member.account_invited", _("Invited to create an account")),
         Event("member.dav_confirmation_requested", _("DAV membership confirmation requested")),
         Event("member.dav_membership_confirmed", _("DAV membership confirmed")),
+        Event("member.dav_membership_unconfirmed", _("DAV membership confirmation taken back")),
         # Waiting list and invitations.
         Event("waiter.registered", _("Registered for the waiting list")),
         Event("waiter.wait_confirmation_requested", _("Asked to confirm waiting")),

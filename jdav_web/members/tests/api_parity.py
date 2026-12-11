@@ -266,12 +266,12 @@ class MembersApiParityTestCase(ApiTestMixin, TestCase):
         r = self.patch(
             "/api/members/{}".format(self.owner.pk),
             self.owner_user,
-            dav_badge_no="12345",
+            dav_badge_no="123/00/012345",
             climbing_badge="Toprope",
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.owner.refresh_from_db()
-        self.assertEqual(self.owner.dav_badge_no, "12345")
+        self.assertEqual(self.owner.dav_badge_no, "123/00/012345")
         self.assertEqual(self.owner.climbing_badge, "Toprope")
 
     # --- training PATCH: category / activity ------------------------------

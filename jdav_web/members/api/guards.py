@@ -74,8 +74,8 @@ class MemberPermissions(ObjectPermissions):
 
     ``change`` and ``delete`` are for the member endpoints or for the
     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
-    ``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for
-    confirmed members; ``confirm`` (and ``force-confirm``) and
+    ``unconfirm``, ``invite_as_user``, ``request_password_reset`` and
+    ``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and
     ``demote_to_waiter`` for registrations. Whether the record holds what the
     action needs (a birth date for the echo, an internal e-mail address for
     an invitation) is not part of the flags; the endpoint still says so.
@@ -87,6 +87,7 @@ class MemberPermissions(ObjectPermissions):
     invite_as_user: bool = False
     request_password_reset: bool = False
     request_registration_form: bool = False
+    confirm_dav_membership: bool = False
     confirm: bool = False
     demote_to_waiter: bool = False
 
@@ -292,6 +293,7 @@ def member_permissions(request, member):
             "request_echo": change,
             "unconfirm": change,
             "request_registration_form": change,
+            "confirm_dav_membership": change,
             "invite_as_user": allowed(guard_invite_as_user, request, member),
             "request_password_reset": allowed(guard_request_password_reset, request, member),
         }

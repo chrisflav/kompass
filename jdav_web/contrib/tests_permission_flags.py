@@ -363,6 +363,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "invite_as_user": ("post", base + "/invite-as-user"),
             "request_password_reset": ("post", base + "/request-password-reset"),
             "request_registration_form": ("post", base + "/request-registration-form"),
+            # Taking it back: confirming needs a number, which the flag leaves to the endpoint.
+            "confirm_dav_membership": ("delete", base + "/dav-confirmation"),
             "confirm": ("post", base + "/confirm"),
             "demote_to_waiter": ("post", base + "/demote-to-waiter"),
             "view_history": ("get", "/api/audit/history/members.member/{}".format(pk)),
@@ -387,6 +389,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "invite_as_user",
                 "request_password_reset",
                 "request_registration_form",
+                "confirm_dav_membership",
                 "confirm",
                 "demote_to_waiter",
                 "view_history",

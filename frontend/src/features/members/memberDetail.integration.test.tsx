@@ -243,6 +243,52 @@ describe("member detail", () => {
     expect(screen.getByText("am 1.12.2026")).toBeInTheDocument();
   });
 
+  it("confirms the DAV membership and takes the confirmation back", async () => {
+    detailReturns({ dav_badge_no: "114/00/123456", dav_badge_confirmed_date: null });
+    const calls: string[] = [];
+    server.use(
+      http.post(api("/api/members/42/dav-confirmation"), () => {
+        calls.push("confirm");
+        return HttpResponse.json({ ...MEMBER, dav_badge_confirmed_date: "2026-12-11" });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Mitgliedschaft bestätigen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/mit der Nummer 114\/00\/123456/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(calls).toEqual(["confirm"]));
+  });
+
+  it("offers to take a DAV confirmation back, and nothing without the permission", async () => {
+    detailReturns({ dav_badge_no: "114/00/123456", dav_badge_confirmed_date: "2026-12-01" });
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/42/dav-confirmation"), () => {
+        deleted = true;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Bestätigung zurücknehmen" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("hides the DAV confirmation from who may not edit the member", async () => {
+    detailReturns({
+      dav_badge_no: "114/00/123456",
+      permissions: denying("confirm_dav_membership"),
+    });
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(
+      screen.queryByRole("button", { name: "DAV-Mitgliedschaft bestätigen" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps edit mode and shows the field error when the save is rejected", async () => {
     detailReturns();
     server.use(
@@ -767,6 +813,7 @@ describe("member detail — hidden fields ([fields] member_exclude)", () => {
           "good_conduct_certificate_presented_date",
           "has_key",
           "has_free_ticket_gym",
+          "dav_other_section",
         ],
       },
     });

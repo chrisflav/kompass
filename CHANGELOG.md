@@ -32,15 +32,22 @@ work. Numbers in parentheses are pull requests on
   Excel/PDF exports still show them. Unknown or required names, and unknown keys in `[fields]`,
   stop the start with `members.E001`–`E004`; see "Hiding fields" in the deployment docs. `GET /api/members/me` sends the hidden fields as
   `hidden_fields`.
-- **DAV membership numbers of the section, confirmed by the office** (#47). With `[section]
-  dav_number_prefix` (e.g. `"114/"`), the echo form and the member's page prefill the prefix and
-  refuse a new or changed number that does not start with it, as does the old administration;
-  numbers members already have stay valid. A new number is stored without blanks around `/`. With
-  `[section] dav_confirmation_mail`, the office is mailed every new or changed number with a link
-  (valid `dav_confirmation_days`, default 30) to confirm the membership; the member's page and the
-  old administration show when it was confirmed. Changing the number, in any way, clears the
-  confirmation and invalidates the link. Both are off by default. See "DAV membership numbers" in the
-  deployment documentation.
+- **DAV membership numbers of the section, confirmed by the office** (#47, #512 and its
+  follow-up). A new or changed number must have the form `NNN/NN/NNNNNN` (e.g.
+  `114/00/123456`) in the echo, the old echo page, the member's page, the API and the old
+  administration; numbers members already have stay valid until they are changed. A new number
+  is stored without blanks around `/`. With `[section] dav_number_prefix` (e.g. `"114/"`), the
+  forms prefill the prefix and the number must also start with it, unless the member is marked
+  "DAV-Mitglied einer anderen Sektion" (`dav_other_section`, set by whoever may change the
+  organisational fields). With `[section] dav_confirmation_mail`, a setting of its own, the office
+  gets one mail a day listing every new unconfirmed number, each with its own link (valid
+  `dav_confirmation_days`, default 30) to confirm the membership; the text is
+  `dav_confirmation_digest` in `texts.toml`. Each number is listed once; the numbers members have
+  at the upgrade count as listed. Whoever may edit the member can also confirm the number, or take
+  the confirmation back, from the member's actions menu. The member's page and the old
+  administration show when it was confirmed. Changing the number, in any way, clears the
+  confirmation and invalidates the link. Both settings are off by default. See "DAV membership
+  numbers" in the deployment documentation.
 
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
   a submitted statement, its leaders get a mail with a link to create or submit it, repeated every
