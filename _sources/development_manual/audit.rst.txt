@@ -92,7 +92,9 @@ Events (``event``)
       expired or locked key, a wrong password), ``member.registration_submitted``,
       ``member.email_confirmed``, ``member.confirmed`` (``forced`` when the alternative address was
       not confirmed), ``member.unconfirmed``, ``member.demoted_to_waiter``,
-      ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``
+      ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``,
+      ``member.dav_confirmation_requested`` (the office was mailed to confirm a new DAV
+      membership number), ``member.dav_membership_confirmed``
     - waiting list: ``waiter.registered``, ``waiter.wait_confirmation_requested``,
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``

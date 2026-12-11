@@ -945,8 +945,30 @@ deploys without a ruleset settles its statements under Heidelberg’s rules.</p>
 </li>
 </ul>
 </section>
+<section id="dav-membership-numbers">
+<span id="development-manual-deployment-error-reports"></span><h2>DAV membership numbers<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#dav-membership-numbers" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#dav-membership-numbers'">¶</a></h2>
+<p>A DAV membership number starts with the number of the member’s section, e.g. <code class="docutils literal notranslate"><span class="pre">114/00/123456</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">dav_number_prefix</span></code> set, the member forms (the echo and the member’s page in the
+administration) prefill that start for a member without a number, and refuse a new or changed
+number that does not begin with it. A number a member already has is not checked, so members
+imported earlier keep saving whatever their number looks like. A new number is stored without
+surrounding blanks and without blanks around <code class="docutils literal notranslate"><span class="pre">/</span></code>. The old administration checks the same.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">dav_confirmation_mail</span></code> set as well, every new or changed number is mailed to that address
+(the section’s office), with a link to a page on which the office confirms that the number is a
+membership of the section. The member’s page then shows the date of the confirmation; a changed
+number clears it again, wherever it is changed. The link carries a random key that names neither
+the member nor the number; it expires after <code class="docutils literal notranslate"><span class="pre">dav_confirmation_days</span></code>, and a changed number
+invalidates it. The mail’s text is <code class="docutils literal notranslate"><span class="pre">dav_confirmation_request</span></code> in <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code>
+(placeholders <code class="docutils literal notranslate"><span class="pre">{name}</span></code>, <code class="docutils literal notranslate"><span class="pre">{number}</span></code>, <code class="docutils literal notranslate"><span class="pre">{link}</span></code> and <code class="docutils literal notranslate"><span class="pre">{days}</span></code>). Both are off by default.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[section]</span>
+</span><span id="line-2"><span class="n">dav_number_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"114/"</span>
+</span><span id="line-3"><span class="n">dav_confirmation_mail</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"geschaeftsstelle@dav-town.de"</span>
+</span><span id="line-4"><span class="n">dav_confirmation_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span>
+</span></code></pre></div>
+</div>
+</section>
 <section id="error-reports-to-the-admins">
-<span id="development-manual-deployment-error-reports"></span><h2>Error reports to the admins<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#error-reports-to-the-admins" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#error-reports-to-the-admins'">¶</a></h2>
+<h2>Error reports to the admins<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#error-reports-to-the-admins" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#error-reports-to-the-admins'">¶</a></h2>
 <p>With <code class="docutils literal notranslate"><span class="pre">[logging]</span> <span class="pre">email_admins</span> <span class="pre">=</span> <span class="pre">true</span></code>, Kompass mails errors to the addresses in <code class="docutils literal notranslate"><span class="pre">[section]</span>
 <span class="pre">admins</span></code>: errors in requests, failed Celery tasks (the <code class="docutils literal notranslate"><span class="pre">celery_worker</span></code> container, which sends
 all mail) and errors of the LMTP mail router (the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> container, <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">run_lmtp</span></code>).
@@ -1377,6 +1399,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 </ul>
 </li>
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
+<li><a :data-current="activeSection === '#dav-membership-numbers'" class="reference internal" href="#dav-membership-numbers">DAV membership numbers</a></li>
 <li><a :data-current="activeSection === '#error-reports-to-the-admins'" class="reference internal" href="#error-reports-to-the-admins">Error reports to the admins</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
 <li><a :data-current="activeSection === '#statement-reminders'" class="reference internal" href="#statement-reminders">Statement reminders</a></li>
