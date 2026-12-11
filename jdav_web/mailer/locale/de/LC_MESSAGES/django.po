@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 09:30+0100\n"
+"POT-Creation-Date: 2026-12-11 10:00+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -103,6 +103,15 @@ msgstr ""
 "Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
 "ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
 
+msgid "You may not use this template."
+msgstr "Diese Vorlage darfst du nicht verwenden."
+
+msgid "This template needs a group."
+msgstr "Diese Vorlage braucht eine Gruppe."
+
+msgid "This template needs an excursion."
+msgstr "Diese Vorlage braucht eine Ausfahrt."
+
 msgid "Some other members"
 msgstr "Andere Teilnehmer*innen"
 
@@ -179,8 +188,51 @@ msgstr ""
 "Leite nur E-Mails weiter, die von einer der folgenden Domains verschickt "
 "wurden: %(domains)s."
 
+msgid "No object"
+msgstr "Ohne Bezug"
+
+msgid "Excursion"
+msgstr "Ausfahrt"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
 msgid "subject"
 msgstr "Betreff"
+
+msgid "body"
+msgstr "Text"
+
+msgid "context"
+msgstr "Bezug"
+
+msgid "shared"
+msgstr "geteilt"
+
+msgid "Created by"
+msgstr "Erstellt von"
+
+msgid "archived"
+msgstr "archiviert"
+
+msgid "mail template"
+msgstr "E-Mail-Vorlage"
+
+msgid "mail templates"
+msgstr "E-Mail-Vorlagen"
+
+msgid "Can manage shared and other people's mail templates"
+msgstr "Kann geteilte und fremde E-Mail-Vorlagen verwalten"
+
+#, python-brace-format
+msgid ""
+"An excursion invitation must contain the placeholder {registration_link}."
+msgstr ""
+"Eine Einladung zur Ausfahrt muss den Platzhalter {registration_link} "
+"enthalten."
 
 msgid "content"
 msgstr "Inhalt"
@@ -206,11 +258,11 @@ msgstr "Antwort an Email-Adresse"
 msgid "sent"
 msgstr "Gesendet"
 
-msgid "Created by"
-msgstr "Erstellt von"
-
 msgid "created"
 msgstr "Erstellt"
+
+msgid "template"
+msgstr "Vorlage"
 
 msgid "recipients"
 msgstr "Empfänger*innen"
@@ -364,9 +416,6 @@ msgstr "Vorname der Empfänger*in"
 msgid "Full name of the recipient"
 msgstr "Vollständiger Name der Empfänger*in"
 
-msgid "Excursion"
-msgstr "Ausfahrt"
-
 msgid "Name of the excursion"
 msgstr "Name der Ausfahrt"
 
@@ -385,17 +434,11 @@ msgstr "Link zur Ausfahrt im Kompass"
 msgid "Youth leaders of the excursion"
 msgstr "Jugendleiter*innen der Ausfahrt"
 
-msgid "Excursion invitation"
-msgstr "Einladung zur Ausfahrt"
-
 msgid "Personal registration link"
 msgstr "Persönlicher Anmeldelink"
 
 msgid "Registration deadline"
 msgstr "Anmeldeschluss"
-
-msgid "Group"
-msgstr "Gruppe"
 
 msgid "Name of the group"
 msgstr "Name der Gruppe"

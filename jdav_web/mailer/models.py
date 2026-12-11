@@ -15,6 +15,7 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from utils import RestrictedFileField
 
+from . import templating
 from .addresses import name_unchanged
 from .addresses import username_conflict
 from .mailutils import addr_with_name
@@ -144,6 +145,81 @@ class EmailAddressForm(forms.ModelForm):
             raise ValidationError(error)
 
 
+class MailTemplate(models.Model):
+    """A subject and body to start a message from, with ``{placeholder}`` fields.
+
+    The placeholders a template may use depend on its ``context_kind`` (see
+    :mod:`mailer.templating`), and are checked when it is saved. A template is
+    a starting point: a message made from it is a copy, so editing the template
+    never changes a message.
+    """
+
+    NONE = "none"
+    EXCURSION = "excursion"
+    GROUP = "group"
+    EXCURSION_INVITATION = "excursion_invitation"
+    CONTEXT_KINDS = [
+        (NONE, _("No object")),
+        (EXCURSION, _("Excursion")),
+        (GROUP, _("Group")),
+        (EXCURSION_INVITATION, _("Excursion invitation")),
+    ]
+
+    name = models.CharField(_("name"), max_length=80)
+    subject = models.CharField(_("subject"), max_length=50)
+    body = models.TextField(_("body"))
+    context_kind = models.CharField(
+        _("context"), max_length=32, choices=CONTEXT_KINDS, default=NONE
+    )
+    shared = models.BooleanField(_("shared"), default=False)
+    created_by = models.ForeignKey(
+        "members.Member",
+        verbose_name=_("Created by"),
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="created_mail_templates",
+    )
+    archived = models.BooleanField(_("archived"), default=False)
+
+    class Meta:
+        verbose_name = _("mail template")
+        verbose_name_plural = _("mail templates")
+        ordering = ["name", "id"]
+        default_permissions = ()
+        # ``mail_templates.manage`` of the permission redesign (D-T1)
+        permissions = (
+            ("manage_mailtemplate", _("Can manage shared and other people's mail templates")),
+        )
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def templating_kind(self):
+        """The context kind of :mod:`mailer.templating` the placeholders come from."""
+        return templating.RECIPIENT if self.context_kind == self.NONE else self.context_kind
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        for field in ("subject", "body"):
+            try:
+                templating.check(getattr(self, field), self.templating_kind)
+            except templating.TemplateError as e:
+                errors[field] = [str(e)]
+        if (
+            "body" not in errors
+            and self.context_kind == self.EXCURSION_INVITATION
+            and "registration_link" not in templating.placeholders_in(self.body)
+        ):
+            errors["body"] = [
+                _("An excursion invitation must contain the placeholder {registration_link}.")
+            ]
+        if errors:
+            raise ValidationError(errors)
+
+
 # Create your models here.
 class Message(CommonModel):
     """Represents a message that can be sent to some members"""
@@ -188,6 +264,14 @@ class Message(CommonModel):
         related_name="created_messages",
     )
     created_at = models.DateTimeField(_("created"), auto_now_add=True)
+    template = models.ForeignKey(
+        MailTemplate,
+        verbose_name=_("template"),
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="messages",
+    )
 
     def __str__(self):
         return self.subject
@@ -313,7 +397,13 @@ class Message(CommonModel):
             success = NOT_SENT
         finally:
             self.save()
-        audit.event("message.sent", obj=self, result=success, recipients=len(emails))
+        audit.event(
+            "message.sent",
+            obj=self,
+            result=success,
+            recipients=len(emails),
+            **({"template": self.template_id} if self.template_id else {}),
+        )
         return success
 
     def add_members(self, queryset):
