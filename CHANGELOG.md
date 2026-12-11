@@ -213,7 +213,9 @@ work. Numbers in parentheses are pull requests on
   view the statement or excursion. The mails carry the statement's title or the excursion's name
   and a link, no amounts; their texts are `statement_submitted_notification` and
   `excursion_created_notification` in `texts.toml`. No rule is created for them, so nothing is
-  sent until someone sets one up. Migrating `notify` back before `0003_delivery_event` no
+  sent until someone sets one up. An excursion created through the API is now written in one
+  transaction, so the mail is filtered against the finished excursion (its youth leaders and the
+  leaders of its groups get it) and a failed create leaves no half-created excursion. Migrating `notify` back before `0003_delivery_event` no
   longer fails when one member was notified twice about the same object: the earliest delivery
   is kept.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
