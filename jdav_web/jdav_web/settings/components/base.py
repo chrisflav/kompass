@@ -112,6 +112,7 @@ INSTALLED_APPS = [
     "finance.apps.FinanceConfig",
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",
+    "access.apps.AccessConfig",
     "markdownify.apps.MarkdownifyConfig",
     "djcelery_email",
     "nested_admin",
