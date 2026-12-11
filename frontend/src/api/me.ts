@@ -7,6 +7,8 @@ import type { components } from "./schema";
 /** What the user may do beyond single objects: navigation and "Neu …" buttons. */
 export type Capabilities = components["schemas"]["Capabilities"];
 export type Capability = Exclude<keyof Capabilities, "has_member">;
+/** The fields this deployment hides, per model (`[fields] <model>_exclude`). */
+export type HiddenFields = components["schemas"]["HiddenFields"];
 
 /** The authenticated user's identity, from `GET /api/members/me`. */
 export interface Me {
@@ -24,6 +26,8 @@ export interface Me {
    * `create_statement` by `POST /finance/statements`'s.
    */
   capabilities: Partial<Capabilities>;
+  /** Fields the deployment does not use; see `useHiddenFields`. */
+  hidden_fields: Partial<HiddenFields>;
 }
 
 /** The fallback wording when the refusal carries no message of its own. */
@@ -71,6 +75,7 @@ async function fetchMe(): Promise<Me> {
     is_superuser: me.is_superuser ?? false,
     permissions: me.permissions ?? [],
     capabilities: me.capabilities ?? {},
+    hidden_fields: me.hidden_fields ?? {},
   };
 }
 
@@ -137,4 +142,44 @@ export function allows<T extends WithPermissions>(
 ): boolean {
   const flags = obj?.permissions as Record<string, boolean | undefined> | undefined;
   return flags?.[action] ?? false;
+}
+
+/** A model whose fields a deployment may hide. */
+export type FieldModel = keyof HiddenFields;
+
+/**
+ * The fields the deployment hides (`[fields] <model>_exclude` in its
+ * settings.toml): left out of forms, detail pages and list columns. The API
+ * still sends and accepts them, so their values are kept; a hidden field is
+ * just never shown or sent.
+ */
+export function useHiddenFields() {
+  const hidden = useMe().data?.hidden_fields;
+  const hides = (model: FieldModel, field: string) => hidden?.[model]?.includes(field) ?? false;
+  return {
+    /** Whether `field` of `model` is shown. */
+    shown: (model: FieldModel, field: string) => !hides(model, field),
+    /** `items` if `field` of `model` is shown, else none: spread into a list of rows, columns or inputs. */
+    when: <T>(model: FieldModel, field: string, ...items: T[]): T[] =>
+      hides(model, field) ? [] : items,
+    /** `rows` without those naming a hidden field. */
+    rows: <R extends { field?: string }>(rows: R[], model: FieldModel): R[] =>
+      rows.filter((row) => !row.field || !hides(model, row.field)),
+    /**
+     * `body` without the hidden fields of `model`, also under their id names
+     * (`user` as `user_id`, `leiters` as `leiter_ids`), so a save leaves them as
+     * they are.
+     */
+    omit: <B extends object>(body: B, model: FieldModel): B => {
+      const names = new Set(
+        (hidden?.[model] ?? []).flatMap((f) => [
+          f,
+          `${f}_id`,
+          `${f}_ids`,
+          `${f.replace(/s$/, "")}_ids`,
+        ]),
+      );
+      return Object.fromEntries(Object.entries(body).filter(([key]) => !names.has(key))) as B;
+    },
+  };
 }

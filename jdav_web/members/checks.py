@@ -1,0 +1,51 @@
+"""System checks for the hidden fields (see ``members.field_config``)."""
+
+from django.core import checks
+
+from .field_config import configured
+from .field_config import hideable_fields
+from .field_config import MODELS
+
+
+@checks.register()
+def check_field_exclude(app_configs, **kwargs):
+    """Refuse a ``[fields] <model>_exclude`` that names no hideable field.
+
+    A misspelt name would otherwise hide nothing without a word, and hiding a
+    required field would leave forms that can never be saved.
+    """
+    errors = []
+    for key in MODELS:
+        setting = f"[fields] {key}_exclude"
+        names = configured(key)
+        if names is None:
+            errors.append(
+                checks.Error(
+                    f"{setting} must be a list of field names.",
+                    hint=f'For example {key}_exclude = ["comments"].',
+                    id="members.E001",
+                )
+            )
+            continue
+        hideable, required = hideable_fields(key)
+        unknown = [name for name in names if name not in hideable | required]
+        if unknown:
+            errors.append(
+                checks.Error(
+                    "{} names unknown fields: {}.".format(setting, ", ".join(unknown)),
+                    hint="Fields that can be hidden: {}.".format(", ".join(sorted(hideable))),
+                    id="members.E002",
+                )
+            )
+        needed = [name for name in names if name in required]
+        if needed:
+            errors.append(
+                checks.Error(
+                    "{} names required fields: {}.".format(setting, ", ".join(needed)),
+                    hint="Required fields cannot be hidden: {}.".format(
+                        ", ".join(sorted(required))
+                    ),
+                    id="members.E003",
+                )
+            )
+    return errors

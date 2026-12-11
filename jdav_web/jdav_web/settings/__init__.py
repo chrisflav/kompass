@@ -222,6 +222,7 @@ base_settings = [
     "components/two_factor.py",
     "components/version.py",
     "components/audit.py",
+    "components/fields.py",
 ]
 
 include(*base_settings)

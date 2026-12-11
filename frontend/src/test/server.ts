@@ -87,6 +87,8 @@ export const DEFAULT_ME = {
     view_transactions: true,
     view_audit: false,
   },
+  // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
+  hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },
 };
 
 /** Every per-object flag the API sends, allowed: what a fixture without `permissions` gets. */

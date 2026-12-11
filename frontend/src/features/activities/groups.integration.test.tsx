@@ -987,3 +987,56 @@ describe("group detail — every field", () => {
     });
   });
 });
+
+describe("groups — hidden fields ([fields] group_exclude)", () => {
+  const hiding = (...fields: string[]) =>
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, group: fields } });
+
+  it("leaves hidden fields out of the create form and its body", async () => {
+    hiding("description", "year_from", "year_to");
+    groupsReturn();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/groups"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...GROUP, id: 9, name: "Neue Gruppe" }, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Neue Gruppe" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByLabelText("Beschreibung")).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Ab Jahrgang/)).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Bis Jahrgang/)).not.toBeInTheDocument();
+    // Without the years the name alone enables the submit.
+    await user.type(dialog.getByLabelText(/^Name \*/), "Neue Gruppe");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toEqual({ name: "Neue Gruppe", leiter_ids: [] });
+  });
+
+  it("hides the rows of hidden fields and keeps them out of the save", async () => {
+    hiding("leiters", "weekday");
+    fullDetailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/groups/7"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(FULL_GROUP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/groups/7");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText("Wochentag")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Auswählen…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ name: "Klettergruppe", year_from: 2010 });
+    expect(patched).not.toHaveProperty("weekday");
+    expect(patched).not.toHaveProperty("leiter_ids");
+  });
+});

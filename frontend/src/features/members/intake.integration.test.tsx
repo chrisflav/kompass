@@ -271,6 +271,50 @@ describe("Registrierungen", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("leaves out hidden fields, emptied tabs, and their values ([fields] member_exclude)", async () => {
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/registrations/50"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(REGISTRATION);
+      }),
+    );
+    useMe({
+      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: [
+          "birth_date",
+          "allergies",
+          "swimming_badge",
+          "climbing_badge",
+          "alpine_experience",
+          "good_conduct_certificate_presented_date",
+          "has_key",
+          "has_free_ticket_gym",
+        ],
+      },
+    });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // The age goes with the birth date it is computed from.
+    expect(screen.queryByText("Geburtsdatum")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alter")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Fähigkeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    expect(screen.queryByText("Allergien")).not.toBeInTheDocument();
+    expect(screen.getByText("Medikamente")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("prename", "Nils");
+    expect(patched).not.toHaveProperty("birth_date");
+    expect(patched).not.toHaveProperty("allergies");
+  });
+
   it("reports a rejected save and leaves edit mode on Abbrechen", async () => {
     detailReturns();
     server.use(

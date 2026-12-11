@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import {
   queryKeys,
@@ -241,6 +241,7 @@ function ExcursionCreateForm({
 }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const { shown } = useHiddenFields();
   const [form, setForm] = useState({
     name: "",
     place: "",
@@ -329,9 +330,11 @@ function ExcursionCreateForm({
         <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
-      <Field label="Stützpunkt / Ort">
-        <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
-      </Field>
+      {shown("excursion", "place") && (
+        <Field label="Stützpunkt / Ort">
+          <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
+        </Field>
+      )}
       <Field label="Von">
         <input
           type="datetime-local"
@@ -484,6 +487,7 @@ function ExcursionDetailBody({
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { can } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -940,35 +944,42 @@ function ExcursionDetailBody({
 
   async function submit() {
     setFieldErrors({});
-    const body: ExcursionUpdate = {
-      name: form.name,
-      place: form.place,
-      postcode: form.postcode || null,
-      destination: form.destination || null,
-      date: fromDatetimeLocal(form.date),
-      end: fromDatetimeLocal(form.end),
-      description: form.description || null,
-      difficulty: Number(form.difficulty),
-      tour_type: Number(form.tour_type),
-      tour_approach: Number(form.tour_approach),
-      kilometers_traveled: Number(form.kilometers_traveled),
-      group_ids: form.group_ids,
-      jugendleiter_ids: form.jugendleiter_ids,
-      activity_ids: form.activity_ids,
-    };
+    const body: ExcursionUpdate = hidden.omit<ExcursionUpdate>(
+      {
+        name: form.name,
+        place: form.place,
+        postcode: form.postcode || null,
+        destination: form.destination || null,
+        date: fromDatetimeLocal(form.date),
+        end: fromDatetimeLocal(form.end),
+        description: form.description || null,
+        difficulty: Number(form.difficulty),
+        tour_type: Number(form.tour_type),
+        tour_approach: Number(form.tour_approach),
+        kilometers_traveled: Number(form.kilometers_traveled),
+        group_ids: form.group_ids,
+        jugendleiter_ids: form.jugendleiter_ids,
+        activity_ids: form.activity_ids,
+      },
+      "excursion",
+    );
     // Approval status and comments are permission-gated server-side
     // (manage_approval_excursion and view_approval_excursion). Only send them
     // when the user actually changed one, so a non-approver editing the general
     // fields is not rejected with 403.
     const origApproved =
       excursion.approved === true ? "true" : excursion.approved === false ? "false" : "";
-    if (form.approved !== origApproved) {
+    if (hidden.shown("excursion", "approved") && form.approved !== origApproved) {
       body.approved = form.approved === "" ? null : form.approved === "true";
     }
-    if ((form.approval_comments || "") !== (excursion.approval_comments || "")) {
+    if (
+      hidden.shown("excursion", "approval_comments") &&
+      (form.approval_comments || "") !== (excursion.approval_comments || "")
+    ) {
       body.approval_comments = form.approval_comments || null;
     }
     if (
+      hidden.shown("excursion", "approved_extra_youth_leader_count") &&
       Number(form.approved_extra_youth_leader_count) !== excursion.approved_extra_youth_leader_count
     ) {
       body.approved_extra_youth_leader_count = Number(form.approved_extra_youth_leader_count);
@@ -1158,27 +1169,32 @@ function ExcursionDetailBody({
               <>
                 {fsetNote("name")}
                 <EditableDetail
-                  rows={withHints(generalRows, "freizeit")}
+                  rows={withHints(hidden.rows(generalRows, "excursion"), "freizeit")}
                   editing={editing}
                   errors={fieldErrors}
                 />
               </>
             ),
           },
-          {
-            id: "genehmigung",
-            label: "Genehmigung",
-            content: (
-              <>
-                {fsetNote("approved")}
-                <EditableDetail
-                  rows={withHints(approvalRows, "freizeit")}
-                  editing={editing}
-                  errors={fieldErrors}
-                />
-              </>
-            ),
-          },
+          // Left out when every field on it is hidden.
+          ...(hidden.rows(approvalRows, "excursion").length
+            ? [
+                {
+                  id: "genehmigung",
+                  label: "Genehmigung",
+                  content: (
+                    <>
+                      {fsetNote("approved")}
+                      <EditableDetail
+                        rows={withHints(hidden.rows(approvalRows, "excursion"), "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             id: "teilnehmer",
             label: "Teilnehmer*innen",

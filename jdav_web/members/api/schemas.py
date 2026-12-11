@@ -49,6 +49,18 @@ class ConflictOut(Schema):
     detail: str
 
 
+class HiddenFields(Schema):
+    """The fields this deployment hides, per model (``[fields] <model>_exclude``).
+
+    The SPA leaves them out of its forms, detail pages and list columns; the
+    API still sends and accepts them.
+    """
+
+    member: list[str] = []
+    excursion: list[str] = []
+    group: list[str] = []
+
+
 class MeOut(Schema):
     """The authenticated user's own identity.
 
@@ -72,6 +84,7 @@ class MeOut(Schema):
     # What the caller may do beyond single objects, each answered by the
     # endpoint's own guard (navigation entries and "new" buttons).
     capabilities: Capabilities
+    hidden_fields: HiddenFields = HiddenFields()
 
 
 #: The models whose gated fields the schemas below look up in

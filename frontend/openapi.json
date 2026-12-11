@@ -17104,6 +17104,37 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "HiddenFields": {
+        "description": "The fields this deployment hides, per model (``[fields] <model>_exclude``).\n\nThe SPA leaves them out of its forms, detail pages and list columns; the\nAPI still sends and accepts them.",
+        "properties": {
+          "member": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Member",
+            "type": "array"
+          },
+          "excursion": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Excursion",
+            "type": "array"
+          },
+          "group": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Group",
+            "type": "array"
+          }
+        },
+        "title": "HiddenFields",
+        "type": "object"
+      },
       "MeOut": {
         "description": "The authenticated user's own identity.\n\nDrives the SPA's top bar (name → profile link) and the personal (\"Meine …\")\nviews. ``member_id`` is null for accounts without a linked ``Member``; the\nfrontend then falls back to the username for display and hides the personal\nsection.",
         "properties": {
@@ -17150,6 +17181,18 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
+          },
+          "hidden_fields": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HiddenFields"
+              }
+            ],
+            "default": {
+              "member": [],
+              "excursion": [],
+              "group": []
+            }
           }
         },
         "required": [

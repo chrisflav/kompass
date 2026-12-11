@@ -2148,3 +2148,49 @@ describe("activities — Ausfahrt: every field", () => {
     }
   });
 });
+
+describe("excursions — hidden fields ([fields] excursion_exclude)", () => {
+  const hiding = (...fields: string[]) =>
+    useMe({
+      permissions: APPROVER,
+      hidden_fields: { ...DEFAULT_ME.hidden_fields, excursion: fields },
+    });
+
+  it("leaves a hidden field out of the create form", async () => {
+    hiding("place");
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Aktivität")).toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Stützpunkt/)).not.toBeInTheDocument();
+  });
+
+  it("drops hidden rows, an emptied tab, and their values from the save", async () => {
+    hiding("postcode", "approved", "approval_comments", "approved_extra_youth_leader_count");
+    detailReturns({ approved: true, approval_comments: "Passt so." });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText("PLZ")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Genehmigung" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("name");
+    for (const field of [
+      "postcode",
+      "approved",
+      "approval_comments",
+      "approved_extra_youth_leader_count",
+    ]) {
+      expect(patched).not.toHaveProperty(field);
+    }
+  });
+});

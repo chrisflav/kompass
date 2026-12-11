@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useEmailAddresses, useGroups, useMembers } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -175,6 +175,11 @@ export function GroupsList() {
 function GroupCreateForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const hidden = useHiddenFields();
+  const { shown } = hidden;
+  // A hidden year is left to the model's default.
+  const showYearFrom = shown("group", "year_from");
+  const showYearTo = shown("group", "year_to");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [yearFrom, setYearFrom] = useState("");
@@ -203,45 +208,65 @@ function GroupCreateForm({ onDone }: { onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         setFieldErrors({});
-        mutation.mutate({
-          name,
-          description: description || null,
-          year_from: Number(yearFrom),
-          year_to: Number(yearTo),
-          leiter_ids: [],
-        });
+        mutation.mutate(
+          hidden.omit<GroupCreate>(
+            {
+              name,
+              description: description || null,
+              year_from: Number(yearFrom),
+              year_to: Number(yearTo),
+              leiter_ids: [],
+            },
+            "group",
+          ),
+        );
       }}
     >
       <Field label="Name *">
         <input value={name} onChange={(e) => setName(e.target.value)} required />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
-      <Field label="Beschreibung">
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-        {fieldErrors.description && (
-          <div className="field-error">{fieldErrors.description.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Ab Jahrgang *" hint="Frühester Jahrgang, der zu dieser Gruppe gehört.">
-        <input
-          type="number"
-          value={yearFrom}
-          onChange={(e) => setYearFrom(e.target.value)}
-          required
-        />
-        {fieldErrors.year_from && (
-          <div className="field-error">{fieldErrors.year_from.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Bis Jahrgang *" hint="Spätester Jahrgang, der zu dieser Gruppe gehört.">
-        <input type="number" value={yearTo} onChange={(e) => setYearTo(e.target.value)} required />
-        {fieldErrors.year_to && <div className="field-error">{fieldErrors.year_to.join(" ")}</div>}
-      </Field>
+      {shown("group", "description") && (
+        <Field label="Beschreibung">
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+          {fieldErrors.description && (
+            <div className="field-error">{fieldErrors.description.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {showYearFrom && (
+        <Field label="Ab Jahrgang *" hint="Frühester Jahrgang, der zu dieser Gruppe gehört.">
+          <input
+            type="number"
+            value={yearFrom}
+            onChange={(e) => setYearFrom(e.target.value)}
+            required
+          />
+          {fieldErrors.year_from && (
+            <div className="field-error">{fieldErrors.year_from.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {showYearTo && (
+        <Field label="Bis Jahrgang *" hint="Spätester Jahrgang, der zu dieser Gruppe gehört.">
+          <input
+            type="number"
+            value={yearTo}
+            onChange={(e) => setYearTo(e.target.value)}
+            required
+          />
+          {fieldErrors.year_to && (
+            <div className="field-error">{fieldErrors.year_to.join(" ")}</div>
+          )}
+        </Field>
+      )}
       <div className="row-actions">
         <Button
           type="submit"
           busy={mutation.isPending}
-          disabled={!name.trim() || yearFrom === "" || yearTo === ""}
+          disabled={
+            !name.trim() || (showYearFrom && yearFrom === "") || (showYearTo && yearTo === "")
+          }
         >
           Anlegen
         </Button>
@@ -311,6 +336,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { canAny } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -527,23 +553,29 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
         setFieldErrors({});
         setSaving(true);
         try {
-          await mutation.mutateAsync({
-            name: form.name,
-            description: form.description,
-            show_website: form.show_website,
-            year_from: Number(form.year_from),
-            year_to: Number(form.year_to),
-            weekday: form.weekday === "" ? null : Number(form.weekday),
-            start_time: form.start_time || null,
-            end_time: form.end_time || null,
-            show_website_year: form.show_website_year,
-            show_website_weekday: form.show_website_weekday,
-            show_website_time: form.show_website_time,
-            show_website_contact_email: form.show_website_contact_email,
-            show_website_registration: form.show_website_registration,
-            contact_email_id: form.contact_email_id === "" ? null : Number(form.contact_email_id),
-            leiter_ids: form.leiter_ids,
-          });
+          await mutation.mutateAsync(
+            hidden.omit<GroupUpdate>(
+              {
+                name: form.name,
+                description: form.description,
+                show_website: form.show_website,
+                year_from: Number(form.year_from),
+                year_to: Number(form.year_to),
+                weekday: form.weekday === "" ? null : Number(form.weekday),
+                start_time: form.start_time || null,
+                end_time: form.end_time || null,
+                show_website_year: form.show_website_year,
+                show_website_weekday: form.show_website_weekday,
+                show_website_time: form.show_website_time,
+                show_website_contact_email: form.show_website_contact_email,
+                show_website_registration: form.show_website_registration,
+                contact_email_id:
+                  form.contact_email_id === "" ? null : Number(form.contact_email_id),
+                leiter_ids: form.leiter_ids,
+              },
+              "group",
+            ),
+          );
           await runFlushes();
           toast.success("Gespeichert.");
           setEditing(false);
@@ -605,7 +637,13 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
           {
             id: "allgemein",
             label: "Allgemein",
-            content: <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />,
+            content: (
+              <EditableDetail
+                rows={hidden.rows(rows, "group")}
+                editing={editing}
+                errors={fieldErrors}
+              />
+            ),
           },
           {
             id: "passwoerter",

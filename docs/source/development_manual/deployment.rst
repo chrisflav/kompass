@@ -994,6 +994,33 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
    [oauth]
    refresh_token_expire_days = 14
 
+Hiding fields
+=============
+
+A section that does not use some fields of members, excursions or groups can hide them in
+Kompass. List them, by their model field names, in the ``[fields]`` table of the
+``settings.toml``:
+
+.. code-block:: toml
+
+   [fields]
+   member_exclude = ["dav_badge_no", "ticket_no", "has_free_ticket_gym"]
+   excursion_exclude = ["postcode"]
+   group_exclude = ["contact_email"]
+
+A hidden field is left out of the forms, the detail pages and the list columns, and a tab whose
+every field is hidden is left out too. A value derived from a hidden field goes with it, such as
+the age with ``birth_date``. Hiding loses nothing: the field stays in the database, the API still
+reads and writes it, and saving a form leaves its value as it is. Remove the name and restart to
+show it again. The old administration is not affected.
+
+``manage.py check``, ``migrate`` and the ``master`` container stop with an error naming the
+setting when it is not a list of names (``members.E001``), names a field that does not exist or
+can't be hidden (``members.E002``, which lists the ones that can), or names a required field
+(``members.E003``). Required are the fields every record needs: a member's ``prename``,
+``lastname``, ``email``, ``gender`` and ``group``; an excursion's ``name``, ``date``, ``end``,
+``groups``, ``jugendleiter``, ``difficulty`` and ``tour_type``; a group's ``name``.
+
 Youth leader group
 ==================
 
