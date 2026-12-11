@@ -15,6 +15,7 @@ from mailer.mailutils import PARTLY_SENT
 from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.api.schemas import ExcursionBrief
 from members.api.schemas import GroupBrief
@@ -23,8 +24,10 @@ from members.api.schemas import prefetch_excursion_leaders
 from ninja import ModelSchema
 from ninja import Schema
 
+from .guards import MailTemplatePermissions
 from .guards import message_permissions
 from .guards import MessagePermissions
+from .guards import template_permissions
 
 
 class UnsubscribeInfo(Schema):
@@ -109,6 +112,67 @@ class AttachmentOut(Schema):
         return str(obj)
 
 
+ContextKind = Literal["none", "excursion", "group", "excursion_invitation"]
+
+
+class MailTemplateBrief(Schema):
+    """Which template a message was made from."""
+
+    id: int
+    name: str
+
+
+class MailTemplateOut(ModelSchema):
+    id: int
+    context_kind: ContextKind
+    created_by: MemberRef | None = None
+    permissions: MailTemplatePermissions
+
+    class Meta:
+        model = MailTemplate
+        fields = ["name", "subject", "body", "shared", "archived"]
+
+    resolve_permissions = flags_of(template_permissions, MailTemplatePermissions)
+
+
+class MailTemplateIn(Schema):
+    """Write payload of a template. A shared template needs ``mail_templates.manage``."""
+
+    name: str
+    subject: str
+    body: str
+    context_kind: ContextKind = "none"
+    shared: bool = False
+    archived: bool = False
+
+
+class PlaceholderOut(Schema):
+    name: str
+    label: str
+
+
+class TemplateContextOut(Schema):
+    """A context kind and every placeholder a template of that kind may use."""
+
+    context_kind: ContextKind
+    label: str
+    placeholders: list[PlaceholderOut]
+
+
+class TemplateRenderIn(Schema):
+    """The object to fill in: an excursion for the excursion kinds, a group for ``group``."""
+
+    excursion_id: int | None = None
+    group_id: int | None = None
+
+
+class TemplateRenderOut(Schema):
+    """Subject and body with the object's placeholders filled in, the recipient's left in."""
+
+    subject: str
+    body: str
+
+
 class MessageBrief(ModelSchema):
     id: int
     recipients: str
@@ -125,7 +189,7 @@ def message_detail():
 
     A message sent to a selection of members can name hundreds of them.
     """
-    return Message.objects.select_related("created_by", "to_freizeit").prefetch_related(
+    return Message.objects.select_related("created_by", "to_freizeit", "template").prefetch_related(
         "to_freizeit__groups",
         prefetch_excursion_leaders("to_freizeit__jugendleiter"),
         "to_freizeit__membersonlist",
@@ -147,6 +211,7 @@ class MessageOut(ModelSchema):
     reply_to: list[MemberRef]
     reply_to_email_address: list[EmailAddressBrief]
     attachments: list[AttachmentOut]
+    template: MailTemplateBrief | None = None
     permissions: MessagePermissions
 
     class Meta:
@@ -172,6 +237,8 @@ class MessageIn(Schema):
     to_freizeit: int | None = None
     reply_to: list[int] = []
     reply_to_email_address: list[int] = []
+    #: The template the text came from, if any; only a record, the text is not re-rendered.
+    template: int | None = None
 
 
 #: ``Message.submit``'s outcome, by the name the client acts on.

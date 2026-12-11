@@ -23,6 +23,7 @@ from finance.models import Transaction
 from logindata import two_factor
 from logindata.models import TOTPDevice
 from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.api.public import _echo_member
 from members.models import confirm_mail_by_key
@@ -195,6 +196,15 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             result = message.submit()
         entry = self.assertEvent(entries, "message.sent", message)
         self.assertEqual(entry.data, {"result": result, "recipients": 0})
+
+    def test_message_sent_from_template(self):
+        template = MailTemplate.objects.create(name="Vorlage", subject="Hallo", body="Text")
+        self.assertEqual(str(template), "Vorlage")
+        message = Message.objects.create(subject="Hallo", content="Text", template=template)
+        with self.recorded() as entries:
+            result = message.submit()
+        entry = self.assertEvent(entries, "message.sent", message)
+        self.assertEqual(entry.data, {"result": result, "recipients": 0, "template": template.pk})
 
     @override_settings(MAIL_HARD_BOUNCE_LIMIT=2)
     def test_suspended_by_bounces(self):

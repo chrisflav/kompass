@@ -174,6 +174,7 @@ CAPABILITIES = [
     _scoped("messages.view", _("View messages"), OWN, "mailer.message"),
     _scoped("messages.edit", _("Edit messages"), OWN, "mailer.message"),
     _scoped("messages.delete", _("Delete messages"), OWN, "mailer.message"),
+    Capability("mail_templates.manage", _("Manage shared mail templates")),
     Capability("mail.addresses.manage", _("Manage email addresses")),
     Capability("mail.delivery.manage", _("Manage mail delivery")),
     # Other areas

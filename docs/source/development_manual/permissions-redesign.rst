@@ -1078,6 +1078,10 @@ dropped without replacement (2.4).
        follow the message. ``edit@own`` is also the selection endpoints'
        "may change" filter, with ``sent=False`` as a stage lock
        (``mailer/models.py:325-331``).
+   * - ``mail_templates.manage``
+     - —
+     - ``manage_mailtemplate`` (shared templates and other people's, added
+       by the mail templates, :ref:`design_mnr/templates`)
    * - ``mail.addresses.manage``
      - —
      - ``{add,change,delete,view}_emailaddress``

@@ -11,6 +11,7 @@ from contrib.api.flags import allowed
 from finance.api.guards import guard_create_statement
 from finance.api.guards import guard_view_transactions
 from mailer.api.guards import guard_create_message
+from mailer.api.guards import guard_manage_templates
 from mailer.api.guards import guard_sender
 from ninja import Schema
 
@@ -34,6 +35,7 @@ class Capabilities(Schema):
     create_note_list: bool = False
     create_statement: bool = False
     create_message: bool = False
+    manage_mail_templates: bool = False
     view_klettertreff: bool = False
     view_note_lists: bool = False
     view_activity_categories: bool = False
@@ -53,6 +55,7 @@ CAPABILITIES = {
     "create_note_list": guards.guard_create_note_list,
     "create_statement": guard_create_statement,
     "create_message": guard_create_message,
+    "manage_mail_templates": guard_manage_templates,
     "view_klettertreff": guards.guard_view_klettertreff,
     "view_note_lists": guards.guard_view_note_lists,
     "view_activity_categories": guards.guard_view_activity_categories,

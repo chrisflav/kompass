@@ -3066,6 +3066,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mailer/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The shared templates and the caller's own, for the composer's picker.
+         *
+         *     ``context_kind`` keeps the templates of one kind, ``archived`` adds the
+         *     archived ones and ``others`` the personal templates of everybody else, which
+         *     only ``mail_templates.manage`` may ask for.
+         */
+        get: operations["mailer_api_router_list_templates"];
+        put?: never;
+        /**
+         * Create Template
+         * @description Create a template; a shared one needs ``mail_templates.manage``.
+         */
+        post: operations["mailer_api_router_create_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/placeholders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Placeholders
+         * @description The placeholders every context kind offers, for the editor's help panel.
+         */
+        get: operations["mailer_api_router_list_placeholders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Template
+         * @description A template the caller may see.
+         */
+        get: operations["mailer_api_router_retrieve_template"];
+        /**
+         * Update Template
+         * @description Change a template: the own personal ones, or any with ``mail_templates.manage``.
+         */
+        put: operations["mailer_api_router_update_template"];
+        post?: never;
+        /**
+         * Delete Template
+         * @description Delete a template, or archive it if a message was made from it.
+         */
+        delete: operations["mailer_api_router_delete_template"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/{template_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Template
+         * @description Fill in the placeholders of the excursion or group, leave the recipient's in.
+         *
+         *     The caller must be allowed to open the object. The result is meant for a
+         *     message draft, which the caller edits from there.
+         */
+        post: operations["mailer_api_router_render_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/messages/{message_id}/attachments": {
         parameters: {
             query?: never;
@@ -6849,6 +6948,11 @@ export interface components {
              */
             create_message: boolean;
             /**
+             * Manage Mail Templates
+             * @default false
+             */
+            manage_mail_templates: boolean;
+            /**
              * View Klettertreff
              * @default false
              */
@@ -9703,6 +9807,16 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /**
+         * MailTemplateBrief
+         * @description Which template a message was made from.
+         */
+        MailTemplateBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** MessageOut */
         MessageOut: {
             /** Id */
@@ -9721,6 +9835,7 @@ export interface components {
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
             attachments: components["schemas"]["AttachmentOut"][];
+            template?: components["schemas"]["MailTemplateBrief"] | null;
             permissions: components["schemas"]["MessagePermissions"];
             /** Subject */
             subject: string;
@@ -9793,6 +9908,8 @@ export interface components {
              * @default []
              */
             reply_to_email_address: number[];
+            /** Template */
+            template?: number | null;
         };
         /**
          * MessageSubmitOut
@@ -9818,6 +9935,7 @@ export interface components {
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
             attachments: components["schemas"]["AttachmentOut"][];
+            template?: components["schemas"]["MailTemplateBrief"] | null;
             permissions: components["schemas"]["MessagePermissions"];
             /** Subject */
             subject: string;
@@ -9833,6 +9951,120 @@ export interface components {
              * @enum {string}
              */
             result: "sent" | "partly_sent" | "not_sent";
+        };
+        /** MailTemplateOut */
+        MailTemplateOut: {
+            /** Id */
+            id: number;
+            /**
+             * Context Kind
+             * @enum {string}
+             */
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            created_by?: components["schemas"]["MemberRef"] | null;
+            permissions: components["schemas"]["MailTemplatePermissions"];
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+        };
+        /**
+         * MailTemplatePermissions
+         * @description ``change``: edit the template. ``delete``: delete or archive it.
+         */
+        MailTemplatePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+        };
+        /**
+         * MailTemplateIn
+         * @description Write payload of a template. A shared template needs ``mail_templates.manage``.
+         */
+        MailTemplateIn: {
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * Context Kind
+             * @default none
+             * @enum {string}
+             */
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+        };
+        /** PlaceholderOut */
+        PlaceholderOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * TemplateContextOut
+         * @description A context kind and every placeholder a template of that kind may use.
+         */
+        TemplateContextOut: {
+            /**
+             * Context Kind
+             * @enum {string}
+             */
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            /** Label */
+            label: string;
+            /** Placeholders */
+            placeholders: components["schemas"]["PlaceholderOut"][];
+        };
+        /**
+         * TemplateRenderOut
+         * @description Subject and body with the object's placeholders filled in, the recipient's left in.
+         */
+        TemplateRenderOut: {
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+        };
+        /**
+         * TemplateRenderIn
+         * @description The object to fill in: an excursion for the excursion kinds, a group for ``group``.
+         */
+        TemplateRenderIn: {
+            /** Excursion Id */
+            excursion_id?: number | null;
+            /** Group Id */
+            group_id?: number | null;
         };
         /**
          * MailDeliveryStateOut
@@ -17386,6 +17618,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageSubmitOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_list_templates: {
+        parameters: {
+            query?: {
+                context_kind?: string;
+                archived?: boolean;
+                others?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_create_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_list_placeholders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateContextOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_retrieve_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_update_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_delete_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mailer_api_router_render_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateRenderIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateRenderOut"];
                 };
             };
         };
