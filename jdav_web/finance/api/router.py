@@ -63,7 +63,7 @@ from .guards import guard_process_statement
 from .guards import guard_submit_statement
 from .guards import guard_transaction_inline
 from .guards import guard_upload_proof
-from .guards import guard_view_statement
+from .guards import guard_view_bill
 from .guards import guard_view_transactions
 from .schemas import ApprovalCreate
 from .schemas import ApprovalOverride
@@ -95,12 +95,7 @@ PROOF_MAX_UPLOAD_SIZE_MB = 5
 
 def validate_proof(upload):
     """Enforce the ``Bill.proof`` upload constraints (type by content + size)."""
-    accept_upload(upload, PROOF_CONTENT_TYPES)
-    limit = PROOF_MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    if upload.size > limit:
-        raise ValidationError(
-            _("Please keep filesize under %(mb)s MiB.") % {"mb": PROOF_MAX_UPLOAD_SIZE_MB}
-        )
+    accept_upload(upload, PROOF_CONTENT_TYPES, max_mb=PROOF_MAX_UPLOAD_SIZE_MB)
 
 
 # Sentinel distinguishing "field omitted from the PATCH" from "set to null".
@@ -307,7 +302,7 @@ def create_statement(request, payload: StatementCreate):
 def retrieve_statement(request, statement_id: int):
     """Full statement detail with computed figures, authorized per object."""
     statement = get_authorized(
-        request, Statement, statement_id, "finance.view_obj_statement", queryset=_statement_detail()
+        request, _statement_detail(), statement_id, "finance.view_obj_statement"
     )
     # Every figure of the detail is read off the rules' result: resolve it once.
     return statement.pin_rule_result()
@@ -322,7 +317,7 @@ def statement_finance_overview(request, statement_id: int):
     be tied to an excursion (there is nothing to estimate otherwise).
     """
     statement = get_authorized(
-        request, Statement, statement_id, "finance.view_obj_statement", queryset=_statement_detail()
+        request, _statement_detail(), statement_id, "finance.view_obj_statement"
     )
     excursion = statement.excursion
     if excursion is None:
@@ -389,8 +384,7 @@ def statement_finance_overview(request, statement_id: int):
 @router.patch("/statements/{statement_id}", response=StatementOut)
 def update_statement(request, statement_id: int, payload: StatementUpdate):
     """Update the editable subset of a draft statement, authorized per object."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_change_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_change_statement)
     data = payload.dict(exclude_unset=True)
     excursion_id = data.pop("excursion_id", _UNSET)
     # The answers, by declaration key. There is no second language any more:
@@ -432,9 +426,7 @@ def update_statement(request, statement_id: int, payload: StatementUpdate):
 @router.delete("/statements/{statement_id}", response={204: None})
 def delete_statement(request, statement_id: int):
     """Delete a draft statement (the rules guard forbids submitted ones)."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_delete_statement(request, statement)
-    statement.delete()
+    get_authorized(request, Statement, statement_id, guard_delete_statement).delete()
     return 204, None
 
 
@@ -444,8 +436,7 @@ def delete_statement(request, statement_id: int):
 @router.post("/statements/{statement_id}/submit", response=StatementOut)
 def submit_statement(request, statement_id: int):
     """Submit a draft statement to the finance department."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_submit_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_submit_statement)
     # Reproduce the excursion finance-overview submit guards (FreizeitAdmin.
     # finance_overview): valid allowance recipients, and a proof for every bill
     # when LJP contributions are claimed.
@@ -471,8 +462,7 @@ def submit_statement(request, statement_id: int):
 @router.post("/statements/{statement_id}/generate-transactions", response=StatementOut)
 def generate_transactions(request, statement_id: int):
     """Generate the payout transactions for a submitted statement."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_process_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_process_statement)
     if statement.transaction_set.count() > 0:
         raise ValidationError(_("Statement already has transactions."))
     if not statement.generate_transactions():
@@ -485,8 +475,7 @@ def generate_transactions(request, statement_id: int):
 @router.post("/statements/{statement_id}/reduce-transactions", response=StatementOut)
 def reduce_transactions(request, statement_id: int):
     """Bundle transactions to the same member/ledger to reduce bank transfers."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_process_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_process_statement)
     statement.reduce_transactions()
     return _statement_response(statement)
 
@@ -494,8 +483,7 @@ def reduce_transactions(request, statement_id: int):
 @router.post("/statements/{statement_id}/confirm", response=StatementConfirmOut)
 def confirm_statement(request, statement_id: int, send: bool = False):
     """Confirm (pay out) a submitted statement, optionally mailing the summary."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_confirm_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_confirm_statement)
     member = get_member(request)
     if not statement.confirm(member, user=request.user):
         # The signature is in and the rules ask for more, as with ``/approve``:
@@ -532,8 +520,7 @@ def reject_statement(request, statement_id: int):
 @router.post("/statements/{statement_id}/unconfirm", response=StatementOut)
 def unconfirm_statement(request, statement_id: int):
     """Revert a confirmed statement back to the submitted state."""
-    statement = get_object_or_404(Statement, pk=statement_id)
-    guard_confirmed_statement(request, statement)
+    statement = get_authorized(request, Statement, statement_id, guard_confirmed_statement)
     statement.status = Statement.SUBMITTED
     statement.confirmed_date = None
     statement.confirmed_by = None
@@ -578,8 +565,7 @@ def create_bill(
     proof: UploadedFile | None = File(None),
 ):
     """Create a bill on a statement the user may change."""
-    statement = get_object_or_404(Statement, pk=payload.statement_id)
-    guard_change_statement(request, statement)
+    statement = get_authorized(request, Statement, payload.statement_id, guard_change_statement)
     _guard_costs_covered(request, payload.costs_covered)
     if proof is not None:
         validate_proof(proof)
@@ -603,9 +589,7 @@ def create_bill(
 @router.get("/bills/{bill_id}", response=BillOut)
 def retrieve_bill(request, bill_id: int):
     """Bill detail, authorized through its parent statement."""
-    bill = get_object_or_404(Bill, pk=bill_id)
-    guard_view_statement(request, bill.statement)
-    return bill
+    return get_authorized(request, Bill, bill_id, guard_view_bill)
 
 
 @router.patch("/bills/{bill_id}", response=BillOut)
@@ -616,8 +600,7 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
     Django only populates ``request.FILES`` for POST, so a JSON PATCH is used for
     the remaining fields.
     """
-    bill = get_object_or_404(Bill, pk=bill_id)
-    guard_change_bill(request, bill)
+    bill = get_authorized(request, Bill, bill_id, guard_change_bill)
     data = payload.dict(exclude_unset=True)
     if "paid_by_id" in data:
         data["paid_by"] = data.pop("paid_by_id")
@@ -634,8 +617,7 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
 @router.post("/bills/{bill_id}/proof", response=BillOut)
 def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
     """Attach/replace a bill's proof file on a statement the user may change."""
-    bill = get_object_or_404(Bill, pk=bill_id)
-    guard_upload_proof(request, bill)
+    bill = get_authorized(request, Bill, bill_id, guard_upload_proof)
     validate_proof(proof)
     bill.proof = proof
     bill.save()
@@ -645,9 +627,7 @@ def upload_bill_proof(request, bill_id: int, proof: UploadedFile = File(...)):
 @router.delete("/bills/{bill_id}", response={204: None})
 def delete_bill(request, bill_id: int):
     """Delete a bill on a statement the user may change."""
-    bill = get_object_or_404(Bill, pk=bill_id)
-    guard_delete_bill(request, bill)
-    bill.delete()
+    get_authorized(request, Bill, bill_id, guard_delete_bill).delete()
     return 204, None
 
 
@@ -794,8 +774,7 @@ def approve_statement(request, statement_id: int, payload: ApprovalCreate):
     person still has anything to sign is the section's rules' business, and the
     object permission asks them both.
     """
-    statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.approve_obj_statement", statement)
+    statement = get_authorized(request, Statement, statement_id, "finance.approve_obj_statement")
     member = get_member(request)
     # The account goes on the row beside the member: a signature from an
     # administrator with no member record is one signature from one person.

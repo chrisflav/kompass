@@ -2,7 +2,6 @@
 
 import django.db.models.deletion
 import django.utils.timezone
-import markdownx.models
 import utils
 from django.db import migrations
 from django.db import models
@@ -29,9 +28,7 @@ class Migration(migrations.Migration):
                 ("urlname", models.CharField(max_length=25, verbose_name="URL")),
                 (
                     "website_text",
-                    markdownx.models.MarkdownxField(
-                        blank=True, default="", verbose_name="website text"
-                    ),
+                    models.TextField(blank=True, default="", verbose_name="website text"),
                 ),
             ],
             options={
@@ -62,9 +59,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "website_text",
-                    markdownx.models.MarkdownxField(
-                        blank=True, default="", verbose_name="website text"
-                    ),
+                    models.TextField(blank=True, default="", verbose_name="website text"),
                 ),
                 ("detailed", models.BooleanField(default=False, verbose_name="detailed")),
                 (

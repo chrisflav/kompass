@@ -81,6 +81,24 @@ def authorize(request, perm, obj=None):
         raise PermissionDenied(perm)
 
 
+def requires(perm):
+    """A guard admitting the holders of the global ``perm``, whatever the object."""
+
+    def guard(request, *objects):
+        authorize(request, perm)
+
+    return guard
+
+
+def requires_on(perm, attr=None):
+    """A guard admitting the holders of ``perm`` on its object, or on the object's ``attr``."""
+
+    def guard(request, obj):
+        authorize(request, perm, getattr(obj, attr) if attr else obj)
+
+    return guard
+
+
 def authorize_any(request, *perms):
     """Raise :class:`PermissionDenied` unless the user holds one of the global ``perms``.
 
@@ -91,17 +109,53 @@ def authorize_any(request, *perms):
         raise PermissionDenied(perms[0])
 
 
-def get_authorized(request, model, pk, perm, manager="objects", queryset=None):
-    """Fetch ``model`` instance ``pk`` and authorize ``perm`` on it, or 403/404.
+def get_authorized(request, source, pk, check):
+    """Fetch object ``pk`` of ``source`` (a model or a queryset) once ``check`` allows it, or 403/404.
 
-    ``queryset`` replaces ``model``'s manager, so a detail endpoint can load the
-    relations its schema resolves in bulk.
+    ``check`` is a permission codename, authorized on the object, or a guard,
+    called as ``check(request, obj)``. A queryset lets a detail endpoint load
+    the relations its schema resolves in bulk.
     """
-    if queryset is None:
-        queryset = getattr(model, manager).all()
-    obj = get_object_or_404(queryset, pk=pk)
-    authorize(request, perm, obj)
+    obj = get_object_or_404(source, pk=pk)
+    if callable(check):
+        check(request, obj)
+    else:
+        authorize(request, check, obj)
     return obj
+
+
+def save_payload(instance, data, fks=(), m2m=None):
+    """Write a create or PATCH payload ``data`` onto ``instance``, validate it and save.
+
+    ``fks`` names the foreign keys the payload sets by ``<name>_id`` and ``m2m``
+    maps payload keys to the many-to-many accessors set after ``save()``; every
+    other key is a scalar field (see :func:`set_scalar_fields`). Only the fields
+    the payload touches are validated (:func:`partial_clean`), so an unrelated
+    ``default="" blank=False`` field cannot fail. A new instance is re-read after
+    saving, so callable defaults reach the response in their stored form (a
+    ``DateField`` defaulting to ``datetime.today`` holds a ``datetime`` until then).
+    """
+    m2m = m2m or {}
+    relations = {f"{name}_id" for name in fks} | set(m2m)
+    changed = set_scalar_fields(instance, data, [key for key in data if key not in relations])
+    for name in fks:
+        if f"{name}_id" in data:
+            setattr(instance, f"{name}_id", data[f"{name}_id"])
+            changed.append(name)
+    partial_clean(instance, changed)
+    adding = instance._state.adding
+    instance.save()
+    if adding:
+        instance.refresh_from_db()
+    return set_relations(instance, data, m2m)
+
+
+def set_relations(instance, data, m2m):
+    """Set each many-to-many accessor of ``m2m`` whose payload key ``data`` carries."""
+    for key, accessor in m2m.items():
+        if data.get(key) is not None:
+            getattr(instance, accessor).set(data[key])
+    return instance
 
 
 def get_member(request):

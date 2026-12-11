@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 20:39+0100\n"
+"POT-Creation-Date: 2026-12-10 23:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -556,10 +556,6 @@ msgstr "Unbekannte Teilnehmendenliste."
 msgid "This excursion has no LJP proposal."
 msgstr "Diese Ausfahrt hat noch keinen Seminarbericht."
 
-#, python-format
-msgid "Please keep filesize under %(mb)s MiB."
-msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
-
 msgid ""
 "A wrong password was entered too often, so this link is locked. Please ask "
 "for a new one."
@@ -567,11 +563,14 @@ msgstr ""
 "Es wurde zu oft ein falsches Passwort eingegeben, deshalb ist dieser Link "
 "gesperrt. Bitte fordere einen neuen an."
 
-msgid "The echo key has expired."
-msgstr "Dieser Link ist abgelaufen. Bitte fordere einen neuen an."
+msgid "The invitation is no longer valid."
+msgstr "Diese Einladung ist nicht mehr gültig."
 
 msgid "The entered password is wrong."
 msgstr "Das eingegebene Passwort ist falsch."
+
+msgid "The echo key has expired."
+msgstr "Dieser Link ist abgelaufen. Bitte fordere einen neuen an."
 
 msgid "The invitation has expired."
 msgstr "Diese Einladung ist abgelaufen."
@@ -581,9 +580,6 @@ msgstr "Es muss mindestens ein Notfallkontakt angegeben werden."
 
 msgid "The waiting confirmation link is invalid or has expired."
 msgstr "Dieser Bestätigungslink ist ungültig oder abgelaufen."
-
-msgid "The invitation is no longer valid."
-msgstr "Diese Einladung ist nicht mehr gültig."
 
 msgid "Unknown action."
 msgstr "Unbekannte Aktion."

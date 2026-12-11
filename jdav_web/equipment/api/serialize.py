@@ -150,6 +150,11 @@ def size_ref(size):
     return {"id": size.pk, "name": size.name, "product_type": type_ref(size.product_type)}
 
 
+def size_count(obj, quantity):
+    """A ``SizeCount``: a size and how many, with the group it's reserved against."""
+    return {"size": size_ref(obj), "quantity": quantity, "group": ref(obj.group)}
+
+
 def size(obj, available=None):
     return {
         "id": obj.pk,
@@ -320,10 +325,7 @@ def reservation(obj, decidable_groups=(), dues=None):
             for pt, count in sorted(counts.items(), key=lambda item: item[0].name)
         ],
         "parts": [part_brief(p, dues.get(p.pk)) for p in parts],
-        "sizes": [
-            {"size": size_ref(r.size), "quantity": r.quantity, "group": ref(r.size.group)}
-            for r in sizes
-        ],
+        "sizes": [size_count(r.size, r.quantity) for r in sizes],
         "approvals": [
             {
                 "group": ref(a.group),

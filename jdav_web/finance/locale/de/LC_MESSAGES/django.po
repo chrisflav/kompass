@@ -245,10 +245,6 @@ msgid "Bills of a confirmed statement can no longer be edited."
 msgstr ""
 "Belege einer abgewickelten Abrechnung können nicht mehr bearbeitet werden."
 
-#, python-format
-msgid "Please keep filesize under %(mb)s MiB."
-msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
-
 msgid "Only the finance department decides which costs are covered."
 msgstr "Nur das Finanzreferat entscheidet, welche Kosten übernommen werden."
 

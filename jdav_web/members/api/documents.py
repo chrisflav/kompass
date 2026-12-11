@@ -23,6 +23,7 @@ the routes declare no ``response`` schema.
 from datetime import date
 
 from contrib.api.perms import authorize
+from contrib.api.perms import get_authorized
 from contrib.media import ensure_media_dir
 from contrib.media import serve_and_discard
 from contrib.tex import TexSafe
@@ -208,8 +209,7 @@ def group_checklist(request):
 @router.post("/excursions/{excursion_id}/crisis-intervention-list")
 def excursion_crisis_intervention_list(request, excursion_id: int):
     """Crisis intervention list PDF for an excursion (``crisis_intervention_list``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     members = [mol.member for mol in excursion.membersonlist.all()]
     return generate_crisis_intervention_list_pdf(
         name=excursion.name,
@@ -230,8 +230,7 @@ def excursion_crisis_intervention_list(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/notes-list")
 def excursion_notes_list(request, excursion_id: int):
     """Notes / skills overview PDF for an excursion (``notes_list``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     people, skills = excursion.skill_summary
     context = dict(memberlist=excursion, people=people, skills=skills, settings=settings)
     return render_tex(
@@ -245,8 +244,7 @@ def excursion_notes_list(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/seminar-vbk")
 def excursion_seminar_vbk(request, excursion_id: int):
     """Filled LJP V-BK Excel form for a seminar (``download_seminar_vbk``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    guard_ljp_documents(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     filename = generate_ljp_vbk(excursion)
     return serve_and_discard(filename, "application/xlsx")
 
@@ -254,8 +252,7 @@ def excursion_seminar_vbk(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/seminar-report-docx")
 def excursion_seminar_report_docx(request, excursion_id: int):
     """Seminar report as a Word document (``download_seminar_report_docx``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    guard_ljp_documents(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_docx(
@@ -269,8 +266,7 @@ def excursion_seminar_report_docx(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/seminar-report-costs")
 def excursion_seminar_report_costs(request, excursion_id: int):
     """Seminar cost / participant report PDF (``download_seminar_report_costs_and_participants``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    guard_ljp_documents(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_tex(
@@ -284,8 +280,7 @@ def excursion_seminar_report_costs(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/ljp-proofs")
 def excursion_ljp_proofs(request, excursion_id: int):
     """LJP proof PDF with the bill scans attached (``download_ljp_proofs``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    guard_ljp_proofs(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_proofs)
     # Five figures below read the rules' result; resolve the draft once.
     statement = excursion.statement.pin_rule_result()
     all_bills = list(statement.bill_set.all())
@@ -314,8 +309,7 @@ def excursion_sjr_invoices(request, excursion_id: int):
     The bills of the excursion's statement that carry an uploaded proof, gated
     like the application itself. Empty when the excursion has no statement.
     """
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     statement = getattr(excursion, "statement", None)
     if statement is None:
         return []
@@ -336,8 +330,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
     ``payload.bill_id`` selects the bill whose proof is embedded as the invoice;
     the bill must belong to the excursion's statement and carry a proof.
     """
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     selected_attachments = []
     if payload.bill_id is not None:
         bill = get_object_or_404(Bill, pk=payload.bill_id)
@@ -364,8 +357,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
 @router.post("/note-lists/{notelist_id}/summary")
 def note_list_summary(request, notelist_id: int):
     """PDF summary of a member note list (``MemberNoteListAdmin.summary``)."""
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    authorize_list_members(request, notelist)
+    notelist = get_authorized(request, MemberNoteList, notelist_id, authorize_list_members)
     context = dict(memberlist=notelist, settings=settings)
     return render_tex(
         f"{notelist.title}_Zusammenfassung",

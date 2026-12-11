@@ -8,7 +8,8 @@ otherwise mark the ``AutoField`` optional/nullable.
 
 from typing import Literal
 
-from contrib.api.flags import flags
+from contrib.api.resolvers import attr
+from contrib.api.resolvers import flags_of
 from mailer.mailutils import NOT_SENT
 from mailer.mailutils import PARTLY_SENT
 from mailer.models import DeliveryAttempt
@@ -60,10 +61,6 @@ class EmailAddressBrief(ModelSchema):
         model = EmailAddress
         fields = ["name", "external_email", "internal_only"]
 
-    @staticmethod
-    def resolve_email(obj) -> str:
-        return obj.email
-
 
 def email_address_detail():
     """Aliases with the relations :class:`EmailAddressOut` resolves loaded in bulk."""
@@ -86,22 +83,6 @@ class EmailAddressOut(ModelSchema):
         model = EmailAddress
         fields = ["name", "external_email", "internal_only"]
 
-    @staticmethod
-    def resolve_email(obj) -> str:
-        return obj.email
-
-    @staticmethod
-    def resolve_to_members(obj):
-        return obj.to_members.all()
-
-    @staticmethod
-    def resolve_to_groups(obj):
-        return obj.to_groups.all()
-
-    @staticmethod
-    def resolve_allowed_senders(obj):
-        return obj.allowed_senders.all()
-
 
 class EmailAddressIn(Schema):
     """Write payload for creating/updating a forwarding alias."""
@@ -120,17 +101,12 @@ class AttachmentOut(Schema):
     filename: str
     url: str | None = None
 
-    @staticmethod
-    def resolve_message_id(obj) -> int:
-        return obj.msg_id
+    resolve_message_id = attr("msg_id")
+    resolve_url = attr("f")
 
     @staticmethod
     def resolve_filename(obj) -> str:
         return str(obj)
-
-    @staticmethod
-    def resolve_url(obj) -> str | None:
-        return obj.f.url if obj.f and obj.f.name else None
 
 
 class MessageBrief(ModelSchema):
@@ -141,9 +117,7 @@ class MessageBrief(ModelSchema):
         model = Message
         fields = ["subject", "sent", "created_at"]
 
-    @staticmethod
-    def resolve_recipients(obj) -> str:
-        return obj.get_recipients()
+    resolve_recipients = attr("get_recipients")
 
 
 def message_detail():
@@ -179,33 +153,9 @@ class MessageOut(ModelSchema):
         model = Message
         fields = ["subject", "content", "sent"]
 
-    @staticmethod
-    def resolve_recipients(obj) -> str:
-        return obj.get_recipients()
-
-    @staticmethod
-    def resolve_to_groups(obj):
-        return obj.to_groups.all()
-
-    @staticmethod
-    def resolve_to_members(obj):
-        return obj.to_members.all()
-
-    @staticmethod
-    def resolve_reply_to(obj):
-        return obj.reply_to.all()
-
-    @staticmethod
-    def resolve_reply_to_email_address(obj):
-        return obj.reply_to_email_address.all()
-
-    @staticmethod
-    def resolve_attachments(obj):
-        return obj.attachment_set.all()
-
-    @staticmethod
-    def resolve_permissions(obj, context) -> MessagePermissions:
-        return flags(context, message_permissions, obj, MessagePermissions)
+    resolve_recipients = attr("get_recipients")
+    resolve_attachments = attr("attachment_set")
+    resolve_permissions = flags_of(message_permissions, MessagePermissions)
 
 
 class MessageIn(Schema):

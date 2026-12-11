@@ -15,13 +15,16 @@ from decimal import Decimal
 from typing import Any
 
 from contrib.api.field_permissions import field_permission
-from contrib.api.flags import flags
 from contrib.api.flags import request_of
+from contrib.api.resolvers import attr
+from contrib.api.resolvers import display
+from contrib.api.resolvers import flags_of
+from contrib.api.resolvers import gated
+from contrib.api.resolvers import text
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from members.api.schemas import ExcursionBrief
-from members.api.schemas import may_view_field
 from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema
@@ -144,15 +147,8 @@ class BillOut(ModelSchema):
         model = Bill
         fields = ["short_description", "explanation", "costs_covered", "refunded"]
 
-    @staticmethod
-    def resolve_permissions(obj, context) -> BillPermissions:
-        return flags(context, bill_permissions, obj, BillPermissions)
-
-    @staticmethod
-    def resolve_proof_url(obj) -> str | None:
-        if obj.proof:
-            return obj.proof.url
-        return None
+    resolve_permissions = flags_of(bill_permissions, BillPermissions)
+    resolve_proof_url = attr("proof")
 
     @staticmethod
     def resolve_has_proof(obj) -> bool:
@@ -177,21 +173,8 @@ class StatementBrief(ModelSchema):
         model = Statement
         fields = ["short_description", "status", "submitted_date", "confirmed_date"]
 
-    @staticmethod
-    def resolve_permissions(obj, context) -> StatementRowPermissions:
-        return flags(context, statement_row_permissions, obj, StatementRowPermissions)
-
-    @staticmethod
-    def resolve_status_display(obj) -> str:
-        return obj.get_status_display()
-
-    @staticmethod
-    def resolve_total(obj) -> float:
-        return obj.total
-
-    @staticmethod
-    def resolve_total_pretty(obj) -> str:
-        return obj.total_pretty()
+    resolve_permissions = flags_of(statement_row_permissions, StatementRowPermissions)
+    resolve_status_display = display("status")
 
 
 class StatementOut(ModelSchema):
@@ -263,41 +246,11 @@ class StatementOut(ModelSchema):
             "confirmed_date",
         ]
 
-    @staticmethod
-    def resolve_status_display(obj) -> str:
-        return obj.get_status_display()
-
-    @staticmethod
-    def resolve_is_valid(obj) -> bool:
-        return obj.is_valid()
-
-    @staticmethod
-    def resolve_validity_display(obj) -> str:
-        return str(obj.validity_display)
-
-    @staticmethod
-    def resolve_transaction_issues(obj):
-        return obj.transaction_issues
-
-    @staticmethod
-    def resolve_allowance_to(obj):
-        return obj.allowance_to
-
-    @staticmethod
-    def resolve_night_cost(obj) -> float:
-        return obj.night_cost
-
-    @staticmethod
-    def resolve_bills(obj):
-        return obj.bill_set.all()
-
-    @staticmethod
-    def resolve_transfers(obj):
-        return obj.transfer_payload()
-
-    @staticmethod
-    def resolve_permissions(obj, context) -> StatementPermissions:
-        return flags(context, statement_permissions, obj, StatementPermissions)
+    resolve_status_display = display("status")
+    resolve_validity_display = text("validity_display")
+    resolve_bills = attr("bill_set")
+    resolve_transfers = attr("transfer_payload")
+    resolve_permissions = flags_of(statement_permissions, StatementPermissions)
 
     @staticmethod
     def resolve_confirm_refusal(obj, context) -> str | None:
@@ -357,21 +310,9 @@ class TransactionOut(ModelSchema):
         model = Transaction
         fields = ["reference"]
 
-    @staticmethod
-    def resolve_code(obj, context) -> str | None:
-        if not may_view_field(context, field_permission("finance.transaction", "code")):
-            return None
-        return obj.code()
-
-    @staticmethod
-    def resolve_iban(obj, context) -> str | None:
-        if not may_view_field(context, field_permission("finance.transaction", "iban")):
-            return None
-        return obj.member.iban or ""
-
-    @staticmethod
-    def resolve_iban_valid(obj) -> bool:
-        return obj.member.iban_valid
+    resolve_code = gated(field_permission("finance.transaction", "code"), "code")
+    resolve_iban = gated(field_permission("finance.transaction", "iban"), "member.iban")
+    resolve_iban_valid = attr("member.iban_valid")
 
 
 class StatementCreate(Schema):

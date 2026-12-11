@@ -17,7 +17,6 @@ from django.db.models import F
 from django.db.models import Q
 from django.db.models import Value
 from django.db.models import When
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
@@ -452,11 +451,7 @@ class Member(Person):
             self.notify_jugendleiters_about_confirmed_mail()
 
     def get_upload_registration_form_link(self):
-        # reverse() keeps the language prefix this view carries inside
-        # i18n_patterns; without it the legacy link 302s to the prefixed URL.
-        return flow_link(
-            reverse("members:upload_registration_form"), self.upload_registration_form_key
-        )
+        return flow_link("/anmeldebogen", self.upload_registration_form_key)
 
     def send_upload_registration_form_link(self):
         if not self.upload_registration_form_key:
@@ -477,11 +472,7 @@ class Member(Person):
         # notify jugendleiters of group of registration
         jls = [jl for group in self.group.all() for jl in group.leiters.all()]
         for jl in jls:
-            link = kompass_link(
-                "/registrations/{}".format(self.pk),
-                "admin:members_memberunconfirmedproxy_change",
-                self.pk,
-            )
+            link = kompass_link("/registrations/{}".format(self.pk))
             send_mail(
                 _("New unconfirmed registration for group %(group)s") % {"group": group},
                 settings.NEW_UNCONFIRMED_REGISTRATION.format(

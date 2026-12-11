@@ -613,9 +613,7 @@ class Freizeit(CommonModel):
             sending_time = sending_time.strftime("%d.%m.%y %H:%M")
         start_date = timezone.localtime(self.date).strftime("%d.%m.%Y")
         end_date = timezone.localtime(self.end).strftime("%d.%m.%Y")
-        excursion_link = kompass_link(
-            "/excursions/{}".format(self.pk), "admin:members_freizeit_change", self.pk
-        )
+        excursion_link = kompass_link("/excursions/{}".format(self.pk))
         for yl in self.jugendleiter.all():
             yl.send_mail(
                 _("Participant list for %(excursion)s from %(start)s to %(end)s")

@@ -12,7 +12,6 @@ from django.test import TestCase
 from django.utils import timezone
 
 from . import services
-from .checks import check_frontend_base_url
 from .models import Approval
 from .models import CustodyEvent
 from .models import Deficit
@@ -601,17 +600,6 @@ class NoticeTestCase(MaterialFixture, TestCase):
             self.assertEqual(
                 services.material_link("/mine"), "https://app.example.com/kompass/material/mine"
             )
-            self.assertEqual(check_frontend_base_url(None), [])
-
-    def test_links_without_frontend(self):
-        # /kompass/material on this host is the old admin, so the link falls back
-        # to the start page, and the system check says why.
-        with self.settings(FRONTEND_BASE_URL=""):
-            self.assertEqual(services.material_link("/mine"), "http://localhost:8000/")
-            warnings = check_frontend_base_url(None)
-        self.assertEqual([w.id for w in warnings], ["equipment.W001"])
-        response = self.client.get("/", follow=True)
-        self.assertEqual(response.status_code, 200)
 
     def test_holder_notice_days(self):
         self.assertTrue(services.holder_notice_due(7, [7, 2]))

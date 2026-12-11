@@ -29,6 +29,7 @@ from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
+from contrib.api.resolvers import display
 from django.core.exceptions import ValidationError
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -197,9 +198,7 @@ class RuleSetListOut(Schema):
     cases_passed_at: datetime | None = None
     statement_count: int
 
-    @staticmethod
-    def resolve_state_display(obj):
-        return obj.get_state_display()
+    resolve_state_display = display("state")
 
 
 class RuleSetRef(Schema):
