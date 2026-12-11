@@ -1,5 +1,6 @@
 """System checks for the hidden fields (see ``members.field_config``)."""
 
+from django.conf import settings
 from django.core import checks
 
 from .field_config import configured
@@ -11,10 +12,21 @@ from .field_config import MODELS
 def check_field_exclude(app_configs, **kwargs):
     """Refuse a ``[fields] <model>_exclude`` that names no hideable field.
 
-    A misspelt name would otherwise hide nothing without a word, and hiding a
-    required field would leave forms that can never be saved.
+    A misspelt name, of a field or of a key in ``[fields]``, would otherwise
+    hide nothing without a word, and hiding a required field would leave forms
+    that can never be saved.
     """
     errors = []
+    known = [f"{key}_exclude" for key in MODELS]
+    unknown_keys = [key for key in settings.FIELDS_KEYS if key not in known]
+    if unknown_keys:
+        errors.append(
+            checks.Error(
+                "[fields] has unknown keys: {}.".format(", ".join(unknown_keys)),
+                hint="Known keys: {}.".format(", ".join(known)),
+                id="members.E004",
+            )
+        )
     for key in MODELS:
         setting = f"[fields] {key}_exclude"
         names = configured(key)

@@ -43,28 +43,32 @@ type PermissionGroupUpdate = components["schemas"]["PermissionGroupUpdate"];
 export function GroupsList() {
   const { can, capable } = usePermissions();
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
   const [creating, setCreating] = useState(false);
   const query = useGroups();
   const rows = query.data ?? [];
+  const websiteShown = hidden.shown("group", "show_website");
 
   const config: ListViewConfig<GroupOut> = useMemo(
     () => ({
       search: (g) => [g.name],
-      filters: [
-        {
-          key: "website",
-          label: "Webseite",
-          options: [
-            { value: "yes", label: "Ja" },
-            { value: "no", label: "Nein" },
-          ],
-          match: (g, v) => (v === "yes") === Boolean(g.show_website),
-        },
-      ],
+      filters: websiteShown
+        ? [
+            {
+              key: "website",
+              label: "Webseite",
+              options: [
+                { value: "yes", label: "Ja" },
+                { value: "no", label: "Nein" },
+              ],
+              match: (g: GroupOut, v: string) => (v === "yes") === Boolean(g.show_website),
+            },
+          ]
+        : [],
       sort: { name: (g) => g.name, year_from: (g) => g.year_from, year_to: (g) => g.year_to },
       defaultSort: { key: "name", dir: "asc" },
     }),
-    [],
+    [websiteShown],
   );
 
   const view = useListView(rows, config);
@@ -122,16 +126,39 @@ export function GroupsList() {
                     onSort={view.toggleSort}
                     columns={[
                       { header: "Name", cell: (g) => g.name, sortKey: "name" },
-                      { header: "Wochentag", cell: (g) => g.weekday_display || "—" },
-                      { header: "Zeit", cell: (g) => g.time_info || "—" },
-                      { header: "Jahrgänge", cell: (g) => g.age_info || "—" },
-                      { header: "Ab Jahrgang", cell: (g) => g.year_from, sortKey: "year_from" },
-                      { header: "Bis Jahrgang", cell: (g) => g.year_to, sortKey: "year_to" },
-                      {
+                      ...hidden.when("group", "weekday", {
+                        header: "Wochentag",
+                        cell: (g: GroupOut) => g.weekday_display || "—",
+                      }),
+                      // The time shows both halves, so it goes with either.
+                      ...hidden.when(
+                        "group",
+                        hidden.shown("group", "start_time") ? "end_time" : "start_time",
+                        { header: "Zeit", cell: (g: GroupOut) => g.time_info || "—" },
+                      ),
+                      ...hidden.when(
+                        "group",
+                        hidden.shown("group", "year_from") ? "year_to" : "year_from",
+                        {
+                          header: "Jahrgänge",
+                          cell: (g: GroupOut) => g.age_info || "—",
+                        },
+                      ),
+                      ...hidden.when("group", "year_from", {
+                        header: "Ab Jahrgang",
+                        cell: (g: GroupOut) => g.year_from,
+                        sortKey: "year_from",
+                      }),
+                      ...hidden.when("group", "year_to", {
+                        header: "Bis Jahrgang",
+                        cell: (g: GroupOut) => g.year_to,
+                        sortKey: "year_to",
+                      }),
+                      ...hidden.when("group", "show_website", {
                         header: "Webseite",
-                        cell: (g) =>
+                        cell: (g: GroupOut) =>
                           g.show_website ? <Badge tone="success">Ja</Badge> : <Badge>Nein</Badge>,
-                      },
+                      }),
                     ]}
                   />
                 ),
@@ -513,25 +540,49 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
       value: bool(group.show_website_weekday),
       edit: checkbox("show_website_weekday"),
     },
-    {
-      label: "Zeit",
-      field: "start_time",
-      value: group.time_info || "—",
-      edit: (
-        <div className="stack">
-          <input
-            type="time"
-            value={form.start_time}
-            onChange={(e) => setForm({ ...form, start_time: e.target.value })}
-          />
-          <input
-            type="time"
-            value={form.end_time}
-            onChange={(e) => setForm({ ...form, end_time: e.target.value })}
-          />
-        </div>
-      ),
-    },
+    // One row for the pair, with an input for each shown half: keyed on one
+    // of them, hiding that one would take the other's input with it, and
+    // hiding the other would leave an input whose edit the save drops.
+    ...(hidden.shown("group", "start_time") || hidden.shown("group", "end_time")
+      ? [
+          {
+            label: "Zeit",
+            value:
+              hidden.shown("group", "start_time") && hidden.shown("group", "end_time")
+                ? group.time_info || "—"
+                : (hidden.shown("group", "start_time") ? group.start_time : group.end_time)?.slice(
+                    0,
+                    5,
+                  ) || "—",
+            edit: (
+              <div className="stack">
+                {hidden.when(
+                  "group",
+                  "start_time",
+                  <input
+                    key="start"
+                    type="time"
+                    aria-label="Beginn"
+                    value={form.start_time}
+                    onChange={(e) => setForm({ ...form, start_time: e.target.value })}
+                  />,
+                )}
+                {hidden.when(
+                  "group",
+                  "end_time",
+                  <input
+                    key="end"
+                    type="time"
+                    aria-label="Ende"
+                    value={form.end_time}
+                    onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                  />,
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       label: "Zeit auf Webseite",
       field: "show_website_time",

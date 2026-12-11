@@ -14,7 +14,7 @@ NONE = {"member": [], "excursion": [], "group": []}
 
 
 def exclude(**models):
-    return override_settings(FIELDS_EXCLUDE={**NONE, **models})
+    return override_settings(FIELDS_EXCLUDE={**NONE, **models}, FIELDS_KEYS=[])
 
 
 class HideableFieldsTestCase(SimpleTestCase):
@@ -51,6 +51,14 @@ class CheckFieldExcludeTestCase(SimpleTestCase):
     @exclude(member=["dav_badge_no", "ticket_no"], excursion=["postcode"], group=["description"])
     def test_hideable_fields_pass(self):
         self.assertEqual(check_field_exclude(None), [])
+
+    @exclude()
+    @override_settings(FIELDS_KEYS=["member_exclude", "members_exclude", "group_exlude"])
+    def test_unknown_keys(self):
+        errors = check_field_exclude(None)
+        self.assertEqual([e.id for e in errors], ["members.E004"])
+        self.assertIn("members_exclude, group_exlude", errors[0].msg)
+        self.assertIn("member_exclude, excursion_exclude, group_exclude", errors[0].hint)
 
     @exclude(member="dav_badge_no", group=[1])
     def test_not_a_list_of_names(self):

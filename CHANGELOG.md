@@ -27,9 +27,10 @@ work. Numbers in parentheses are pull requests on
 
 - **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
   `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
-  of its forms, detail pages and list columns (#179). The values are kept and the API still reads
-  and writes them. Unknown or required names stop the start with `members.E001`–`E003`; see
-  "Hiding fields" in the deployment docs. `GET /api/members/me` sends the hidden fields as
+  of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and
+  the API still reads and writes them. The public pages (registration, data update) and the
+  Excel/PDF exports still show them. Unknown or required names, and unknown keys in `[fields]`,
+  stop the start with `members.E001`–`E004`; see "Hiding fields" in the deployment docs. `GET /api/members/me` sends the hidden fields as
   `hidden_fields`.
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
   a submitted statement, its leaders get a mail with a link to create or submit it, repeated every

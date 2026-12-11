@@ -134,6 +134,35 @@ describe("Registrierungen", () => {
     expect(screen.getByText("1.3.2012")).toBeInTheDocument();
   });
 
+  it("leaves the columns and filters of hidden fields out of the list", async () => {
+    useMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: ["birth_date", "confirmed_mail", "alternative_email", "registration_form"],
+      },
+    });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Gruppen"))).toBe(true);
+    for (const gone of ["Geburtsdatum", "Alter", "E-Mail bestätigt", "Anmeldeformular"]) {
+      expect(headers.some((h) => h?.includes(gone))).toBe(false);
+    }
+    expect(screen.queryByText("1.3.2012")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bestätigt|Anmeldeformular/ })).toBeNull();
+  });
+
+  it("keeps the confirmations' columns while their fields are shown", async () => {
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, member: ["confirmed_alternative_mail"] } });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.startsWith("E-Mail bestätigt"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Alt. E-Mail bestätigt"))).toBe(false);
+  });
+
   it("says so when there are none open", async () => {
     listReturns([]);
     renderRoute("/kompass/registrations");

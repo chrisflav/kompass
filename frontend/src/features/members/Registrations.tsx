@@ -37,6 +37,14 @@ type MemberOut = components["schemas"]["MemberOut"];
 
 export function RegistrationsList() {
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
+  const birthShown = hidden.shown("member", "birth_date");
+  const mailShown = hidden.shown("member", "confirmed_mail");
+  // Whether the alternative address is confirmed says nothing without it.
+  const altMailShown =
+    hidden.shown("member", "alternative_email") &&
+    hidden.shown("member", "confirmed_alternative_mail");
+  const formShown = hidden.shown("member", "registration_form");
   const query = useApiQuery(["registrations"], () =>
     unwrap(client.GET("/api/members/registrations")),
   );
@@ -56,7 +64,7 @@ export function RegistrationsList() {
           key: "group",
           label: "Gruppe",
           options: groupOptions,
-          match: (r, v) => r.groups.includes(v),
+          match: (r: RegistrationBrief, v: string) => r.groups.includes(v),
         },
         {
           key: "confirmed_mail",
@@ -65,7 +73,7 @@ export function RegistrationsList() {
             { value: "yes", label: "Ja" },
             { value: "no", label: "Nein" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.confirmed_mail),
+          match: (r: RegistrationBrief, v: string) => (v === "yes") === Boolean(r.confirmed_mail),
         },
         {
           key: "confirmed_alternative_mail",
@@ -74,7 +82,8 @@ export function RegistrationsList() {
             { value: "yes", label: "Ja" },
             { value: "no", label: "Nein" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.confirmed_alternative_mail),
+          match: (r: RegistrationBrief, v: string) =>
+            (v === "yes") === Boolean(r.confirmed_alternative_mail),
         },
         {
           key: "registration_form",
@@ -83,9 +92,17 @@ export function RegistrationsList() {
             { value: "yes", label: "Hochgeladen" },
             { value: "no", label: "Fehlt" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.registration_form_uploaded),
+          match: (r: RegistrationBrief, v: string) =>
+            (v === "yes") === Boolean(r.registration_form_uploaded),
         },
-      ],
+      ].filter(
+        (f) =>
+          ({
+            confirmed_mail: mailShown,
+            confirmed_alternative_mail: altMailShown,
+            registration_form: formShown,
+          })[f.key] ?? true,
+      ),
       sort: {
         name: (r) => r.lastname,
         birth_date: (r) => r.birth_date,
@@ -94,7 +111,7 @@ export function RegistrationsList() {
       },
       defaultSort: { key: "name", dir: "asc" },
     }),
-    [groupOptions],
+    [groupOptions, mailShown, altMailShown, formShown],
   );
 
   const view = useListView(rows, config);
@@ -116,27 +133,45 @@ export function RegistrationsList() {
             onSort={view.toggleSort}
             columns={[
               { header: "Name", cell: (r) => r.name, sortKey: "name" },
-              {
-                header: "Geburtsdatum",
-                cell: (r) => formatDate(r.birth_date),
-                sortKey: "birth_date",
-              },
-              { header: "Alter", cell: (r) => r.age ?? "—", sortKey: "age" },
+              ...(birthShown
+                ? [
+                    {
+                      header: "Geburtsdatum",
+                      cell: (r: RegistrationBrief) => formatDate(r.birth_date),
+                      sortKey: "birth_date",
+                    },
+                    {
+                      header: "Alter",
+                      cell: (r: RegistrationBrief) => r.age ?? "—",
+                      sortKey: "age",
+                    },
+                  ]
+                : []),
               { header: "Gruppen", cell: (r) => r.groups.join(", ") || "—" },
-              {
-                header: "E-Mail bestätigt",
-                cell: (r) => (r.confirmed_mail ? <Badge tone="success">Ja</Badge> : "—"),
-                sortKey: "confirmed_mail",
-              },
-              {
-                header: "Alt. E-Mail bestätigt",
-                cell: (r) => (r.alternative_email ? boolBadge(r.confirmed_alternative_mail) : "—"),
-              },
-              {
+              ...(mailShown
+                ? [
+                    {
+                      header: "E-Mail bestätigt",
+                      cell: (r: RegistrationBrief) =>
+                        r.confirmed_mail ? <Badge tone="success">Ja</Badge> : "—",
+                      sortKey: "confirmed_mail",
+                    },
+                  ]
+                : []),
+              ...(altMailShown
+                ? [
+                    {
+                      header: "Alt. E-Mail bestätigt",
+                      cell: (r: RegistrationBrief) =>
+                        r.alternative_email ? boolBadge(r.confirmed_alternative_mail) : "—",
+                    },
+                  ]
+                : []),
+              ...hidden.when("member", "registration_form", {
                 header: "Anmeldeformular",
-                cell: (r) =>
+                cell: (r: RegistrationBrief) =>
                   r.registration_form_uploaded ? <Badge tone="success">Ja</Badge> : "—",
-              },
+              }),
             ]}
           />
         )}

@@ -71,6 +71,23 @@ function approvedBadge(approved: boolean | null | undefined) {
   return <Badge tone="warning">Unbekannt</Badge>;
 }
 
+/** The list's "Genehmigt" filter, left out with the hidden `approved`. */
+const approvedFilter = {
+  key: "approved",
+  label: "Genehmigt",
+  options: [
+    { value: "yes", label: "Genehmigt" },
+    { value: "no", label: "Abgelehnt" },
+    { value: "unknown", label: "Unbekannt" },
+  ],
+  match: (e: ExcursionBrief, v: string) =>
+    v === "yes"
+      ? e.approved === true
+      : v === "no"
+        ? e.approved === false
+        : e.approved === null || e.approved === undefined,
+};
+
 /* --- list ----------------------------------------------------------------
  * Admin FreizeitAdmin: list_display (__str__/name, date "Begin", place,
  * approved), search_fields (name), ordering (-date), list_filter (has_participant,
@@ -80,6 +97,8 @@ function approvedBadge(approved: boolean | null | undefined) {
 export function ExcursionsList() {
   const { capable } = usePermissions();
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
+  const approvedShown = hidden.shown("excursion", "approved");
   const [creating, setCreating] = useState(false);
   // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
   // create form opens with those members as participants.
@@ -128,21 +147,7 @@ export function ExcursionsList() {
     () => ({
       search: (e) => [e.name, e.code, e.place],
       filters: [
-        {
-          key: "approved",
-          label: "Genehmigt",
-          options: [
-            { value: "yes", label: "Genehmigt" },
-            { value: "no", label: "Abgelehnt" },
-            { value: "unknown", label: "Unbekannt" },
-          ],
-          match: (e, v) =>
-            v === "yes"
-              ? e.approved === true
-              : v === "no"
-                ? e.approved === false
-                : e.approved === null || e.approved === undefined,
-        },
+        ...(approvedShown ? [approvedFilter] : []),
         {
           key: "group",
           label: "Gruppe",
@@ -167,7 +172,7 @@ export function ExcursionsList() {
       },
       defaultSort: { key: "date", dir: "desc" },
     }),
-    [groupOptions, memberOptions, membersQuery.isLoading],
+    [groupOptions, memberOptions, membersQuery.isLoading, approvedShown],
   );
 
   const view = useListView(rows, config);
@@ -218,8 +223,16 @@ export function ExcursionsList() {
               { header: "Code", cell: (e) => e.code, sortKey: "code" },
               { header: "Aktivität", cell: (e) => e.name || "—", sortKey: "name" },
               { header: "Datum", cell: (e) => formatDate(e.date), sortKey: "date" },
-              { header: "Ort", cell: (e) => e.place || "—", sortKey: "place" },
-              { header: "Genehmigt", cell: (e) => approvedBadge(e.approved), sortKey: "approved" },
+              ...hidden.when("excursion", "place", {
+                header: "Ort",
+                cell: (e: ExcursionBrief) => e.place || "—",
+                sortKey: "place",
+              }),
+              ...hidden.when("excursion", "approved", {
+                header: "Genehmigt",
+                cell: (e: ExcursionBrief) => approvedBadge(e.approved),
+                sortKey: "approved",
+              }),
             ]}
           />
         )}
