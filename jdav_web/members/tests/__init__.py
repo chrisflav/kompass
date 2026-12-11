@@ -32,3 +32,4 @@ from .permission_queries import *
 from .excel_queries import *
 from .document_authorisation import *
 from .dav_numbers import *
+from .field_config import *

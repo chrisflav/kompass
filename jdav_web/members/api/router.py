@@ -18,6 +18,8 @@ from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
 from members import dav
+from members.field_config import excluded_fields
+from members.field_config import MODELS as FIELD_CONFIG_MODELS
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
@@ -397,6 +399,7 @@ def retrieve_me(request):
         # short-circuits its checks.
         "permissions": [] if user.is_superuser else sorted(user.get_all_permissions()),
         "capabilities": capabilities(request),
+        "hidden_fields": {key: excluded_fields(key) for key in FIELD_CONFIG_MODELS},
     }
 
 

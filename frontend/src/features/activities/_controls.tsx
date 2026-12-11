@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { useMe } from "../../api/me";
+import { useHiddenFields, useMe } from "../../api/me";
 import { type MemberRefsFor, useMemberRefs, useYouthLeaders } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
@@ -268,6 +268,8 @@ export function ParticipantsInline({
   });
 
   const [birthColumn, setBirthColumn] = useState<BirthColumn>(readBirthColumn);
+  // The age goes with the hidden birth date it is taken from.
+  const birthShown = useHiddenFields().shown("member", "birth_date");
   const toggleBirthColumn = () => {
     const next = birthColumn === "age" ? "birth_date" : "age";
     setBirthColumn(next);
@@ -302,24 +304,30 @@ export function ParticipantsInline({
                 row.data.member_name || "—"
               ),
           },
-          {
-            header: "Alter / Geburtsdatum",
-            headerCell: (
-              <button
-                type="button"
-                className="th-sort"
-                onClick={toggleBirthColumn}
-                title={birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`}
-              >
-                {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
-                <span className="sort-arrow" aria-hidden="true">
-                  ⇄
-                </span>
-              </button>
-            ),
-            cell: (row) =>
-              birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
-          },
+          ...(birthShown
+            ? [
+                {
+                  header: "Alter / Geburtsdatum",
+                  headerCell: (
+                    <button
+                      type="button"
+                      className="th-sort"
+                      onClick={toggleBirthColumn}
+                      title={
+                        birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`
+                      }
+                    >
+                      {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
+                      <span className="sort-arrow" aria-hidden="true">
+                        ⇄
+                      </span>
+                    </button>
+                  ),
+                  cell: (row: { data: ParticipantData }) =>
+                    birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
+                },
+              ]
+            : []),
           {
             header: "Kommentar",
             cell: (row) =>

@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import climberIcon from "../../assets/climber.png";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
@@ -33,6 +33,7 @@ import {
   QueryBoundary,
   Select,
   Tabs,
+  type Column,
   type Crumb,
   type DetailRow,
   useConfirmDialog,
@@ -343,6 +344,7 @@ type MemberBoolKey =
 
 function MembersList() {
   const { capable } = usePermissions();
+  const { when } = useHiddenFields();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useMembers();
@@ -432,17 +434,29 @@ function MembersList() {
             }}
             columns={[
               { header: "Name", cell: (m) => m.name, sortKey: "lastname" },
-              { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
-              { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              // A hidden field's column is left out, and the age with the birth date.
+              ...when<Column<MemberBrief>>(
+                "member",
+                "birth_date",
+                { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
+                { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              ),
               { header: "Gruppen", cell: (m) => m.groups.join(", ") || "—" },
               { header: "E-Mail", cell: (m) => m.email || "—", sortKey: "email" },
-              { header: "Telefon", cell: (m) => m.phone_number || "—", sortKey: "phone" },
-              {
+              ...when<Column<MemberBrief>>("member", "phone_number", {
+                header: "Telefon",
+                cell: (m) => m.phone_number || "—",
+                sortKey: "phone",
+              }),
+              ...when<Column<MemberBrief>>("member", "echoed", {
                 header: "Echo",
                 cell: (m) => (m.echoed ? <Badge tone="success">Ja</Badge> : "—"),
                 sortKey: "echoed",
-              },
-              { header: "Kommentar", cell: (m) => m.comments || "—" },
+              }),
+              ...when<Column<MemberBrief>>("member", "comments", {
+                header: "Kommentar",
+                cell: (m) => m.comments || "—",
+              }),
               {
                 header: "Aktivität",
                 cell: (m) => activityClimbers(m.activity_score),
@@ -955,6 +969,7 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
   // Groups on create are gated server-side (may_change_member_group), as the
   // admin's add form shows them read-only without it.
   const mayChangeGroups = can("members.may_change_member_group");
+  const { shown } = useHiddenFields();
   const [prename, setPrename] = useState("");
   const [lastname, setLastname] = useState("");
   const [gender, setGender] = useState("");
@@ -1030,18 +1045,22 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         {fieldErrors.email && <div className="field-error">{fieldErrors.email.join(" ")}</div>}
       </Field>
-      <Field label="Geburtsdatum">
-        <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-        {fieldErrors.birth_date && (
-          <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Telefon">
-        <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
-        {fieldErrors.phone_number && (
-          <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
-        )}
-      </Field>
+      {shown("member", "birth_date") && (
+        <Field label="Geburtsdatum">
+          <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+          {fieldErrors.birth_date && (
+            <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {shown("member", "phone_number") && (
+        <Field label="Telefon">
+          <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+          {fieldErrors.phone_number && (
+            <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
+          )}
+        </Field>
+      )}
       {mayChangeGroups && (
         <Field group label="Gruppen">
           <MultiSelect
@@ -1187,6 +1206,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { can, canAny } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1359,7 +1379,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("birth_date", "date"),
       field: "birth_date",
     },
-    { label: "Alter", value: member.age ?? "—" },
+    // Derived from the birth date, so hidden with it.
+    ...hidden.when<DetailRow>("member", "birth_date", { label: "Alter", value: member.age ?? "—" }),
     {
       label: "Geschlecht",
       value: member.gender_display || member.gender_str,
@@ -1382,6 +1403,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <RegistrationFormEdit member={member} />,
+      field: "registration_form",
     },
     {
       label: "Bild",
@@ -1393,6 +1415,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <MemberImageEdit member={member} />,
+      field: "image",
     },
     {
       label: "Eintrittsdatum",
@@ -1419,13 +1442,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "legal_guardians",
     },
     { label: "Aktiv", value: boolBadge(member.active), edit: check("active"), field: "active" },
-    { label: "Echo erhalten", value: boolBadge(member.echoed) },
+    { label: "Echo erhalten", value: boolBadge(member.echoed), field: "echoed" },
     // Hidden without the field permission, as in the admin (the API sends null).
     ...(maySetAuthUser
       ? [{ label: "Nutzer*in", value: member.user_display || "—", edit: userEdit, field: "user" }]
       : []),
-    { label: "Newsletter", value: boolBadge(member.gets_newsletter) },
-    { label: "Bestätigt", value: boolBadge(member.confirmed) },
+    { label: "Newsletter", value: boolBadge(member.gets_newsletter), field: "gets_newsletter" },
+    { label: "Bestätigt", value: boolBadge(member.confirmed), field: "confirmed" },
   ];
 
   const contactRows: DetailRow[] = [
@@ -1499,7 +1522,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     },
     {
       // Set by the section's office through the link it is mailed when the
-      // number changes; read-only here.
+      // number changes; read-only here, and hidden with the number.
+      field: "dav_badge_no",
       label: "DAV-Mitgliedschaft bestätigt",
       value: member.dav_badge_confirmed_date ? (
         <Badge tone="success">am {formatDate(member.dav_badge_confirmed_date)}</Badge>
@@ -1552,7 +1576,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("good_conduct_certificate_presented_date", "date"),
       field: "good_conduct_certificate_presented_date",
     },
-    { label: "Führungszeugnis gültig", value: boolBadge(member.good_conduct_certificate_valid) },
+    ...hidden.when<DetailRow>("member", "good_conduct_certificate_presented_date", {
+      label: "Führungszeugnis gültig",
+      value: boolBadge(member.good_conduct_certificate_valid),
+    }),
     {
       label: "Schlüssel",
       value: boolBadge(member.has_key),
@@ -1623,7 +1650,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           body.user_id = form.user_id === "" ? null : Number(form.user_id);
         }
         try {
-          await mutation.mutateAsync(body);
+          // Hidden fields stay as they are.
+          await mutation.mutateAsync(hidden.omit(body, "member"));
           await runFlushes();
           toast.success("Gespeichert.");
           setEditing(false);
@@ -1688,53 +1716,64 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             label: "Stammdaten",
             content: (
               <EditableDetail
-                rows={withHints(mainRows, "member")}
+                rows={withHints(hidden.rows(mainRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "kontakt",
-            label: "Kontaktdaten",
-            content: (
-              <EditableDetail
-                rows={withHints(contactRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(contactRows, "member").length
+            ? [
+                {
+                  id: "kontakt",
+                  label: "Kontaktdaten",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(contactRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          // Never empty: the activities are no field of their own.
           {
             id: "skills",
             label: "Fähigkeiten",
             content: (
               <EditableDetail
-                rows={withHints(skillsRows, "member")}
+                rows={withHints(hidden.rows(skillsRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "sonstiges",
-            label: "Sonstiges",
-            content: (
-              <EditableDetail
-                rows={withHints(othersRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
-          ...(mayChangeOrganizationals
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(othersRows, "member").length
+            ? [
+                {
+                  id: "sonstiges",
+                  label: "Sonstiges",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(othersRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(mayChangeOrganizationals && hidden.rows(orgRows, "member").length
             ? [
                 {
                   id: "org",
                   label: "Organisatorisch",
                   content: (
                     <EditableDetail
-                      rows={withHints(orgRows, "member")}
+                      rows={withHints(hidden.rows(orgRows, "member"), "member")}
                       editing={editing}
                       errors={fieldErrors}
                     />

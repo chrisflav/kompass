@@ -1028,6 +1028,57 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
    [oauth]
    refresh_token_expire_days = 14
 
+Hiding fields
+=============
+
+A section that does not use some fields of members, excursions or groups can hide them in
+Kompass. List them, by their model field names, in the ``[fields]`` table of the
+``settings.toml``:
+
+.. code-block:: toml
+
+   [fields]
+   member_exclude = ["dav_badge_no", "ticket_no", "has_free_ticket_gym"]
+   excursion_exclude = ["postcode"]
+   group_exclude = ["contact_email"]
+
+A hidden field is left out of the forms, the detail pages and the list columns and filters of the
+internal Kompass frontend, and a tab whose every field is hidden is left out too. A value derived
+from a hidden field goes with it, such as the age with ``birth_date`` or a group's time with
+``start_time`` or ``end_time``. Hiding loses nothing: the field stays in the database, the API
+still reads and writes it, and saving a form leaves its value as it is. Remove the name and
+restart to show it again.
+
+Hiding is not complete. It does not reach:
+
+- the old administration;
+- the public pages: the registration forms still ask for every field they asked for before, and
+  the data update (Echo) still asks for ``phone_number`` and requires ``dav_badge_no``. Hiding
+  them there needs the setting on the public API and is left for a follow-up;
+- the exports: the Excel and PDF files (member lists, excursion participant lists, crisis
+  intervention list, notifications, SJR application, group checklist and the like) still carry
+  the hidden fields' values.
+
+Some hideable fields drive behaviour, which goes on with their stored value or the model's
+default once they are hidden, and nobody can change it in the frontend any more:
+
+- a member's ``active`` decides whether the member counts as active; ``confirmed`` whether the
+  member is confirmed rather than a registration; ``user`` the account the member signs in with;
+- a group's ``leiters`` are its youth leaders, who may see and edit its members and excursions;
+  ``show_website`` and the other ``show_website_*`` fields decide what the public website shows;
+- a group's ``year_from`` and ``year_to`` decide which members' birth years belong to it. Hidden,
+  a new group keeps the model default, 2010 for both;
+- an excursion's ``approved`` and ``no_costs`` decide the approval status and whether its
+  leaders are reminded of a missing statement.
+
+``manage.py check``, ``migrate`` and the ``master`` container stop with an error naming the
+setting when it is not a list of names (``members.E001``), names a field that does not exist or
+can't be hidden (``members.E002``, which lists the ones that can), or names a required field
+(``members.E003``), or when ``[fields]`` has a key other than these three, such as a misspelt
+``members_exclude`` (``members.E004``). Required are the fields every record needs: a member's ``prename``,
+``lastname``, ``email``, ``gender`` and ``group``; an excursion's ``name``, ``date``, ``end``,
+``groups``, ``jugendleiter``, ``difficulty`` and ``tour_type``; a group's ``name``.
+
 .. _statement-reminders:
 
 Statement reminders

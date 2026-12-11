@@ -25,6 +25,13 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
+  `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
+  of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and
+  the API still reads and writes them. The public pages (registration, data update) and the
+  Excel/PDF exports still show them. Unknown or required names, and unknown keys in `[fields]`,
+  stop the start with `members.E001`–`E004`; see "Hiding fields" in the deployment docs. `GET /api/members/me` sends the hidden fields as
+  `hidden_fields`.
 - **DAV membership numbers of the section, confirmed by the office** (#47). With `[section]
   dav_number_prefix` (e.g. `"114/"`), the echo form and the member's page prefill the prefix and
   refuse a new or changed number that does not start with it, as does the old administration;

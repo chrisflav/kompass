@@ -1,9 +1,9 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { usePermissions, useMe } from "./me";
+import { useHiddenFields, usePermissions, useMe } from "./me";
 import { renderHookWithApp } from "../test/utils";
-import { api, http, HttpResponse, server, useMe as mockMe } from "../test/server";
+import { api, DEFAULT_ME, http, HttpResponse, server, useMe as mockMe } from "../test/server";
 
 describe("usePermissions", () => {
   it("reports the caller's granted permissions", async () => {
@@ -70,7 +70,11 @@ describe("useMe fallbacks", () => {
     );
     const { captured } = renderHookWithApp(() => useMe());
     await waitFor(() => expect(captured.current?.data).toBeDefined());
-    expect(captured.current?.data).toMatchObject({ is_superuser: false, permissions: [] });
+    expect(captured.current?.data).toMatchObject({
+      is_superuser: false,
+      permissions: [],
+      hidden_fields: {},
+    });
   });
 
   it("does not fetch at all without a token", () => {
@@ -114,5 +118,44 @@ describe("useMe fallbacks", () => {
     const { captured } = renderHookWithApp(() => useMe());
     await waitFor(() => expect(captured.current?.error).toBeTruthy());
     expect(captured.current?.error?.message).toBe("Konnte aktuelle Anmeldung nicht laden.");
+  });
+});
+
+describe("useHiddenFields", () => {
+  it("shows every field until /me has answered", () => {
+    const { captured } = renderHookWithApp(() => useHiddenFields());
+    expect(captured.current?.shown("member", "phone_number")).toBe(true);
+    expect(captured.current?.omit({ phone_number: "1" }, "member")).toEqual({ phone_number: "1" });
+  });
+
+  it("shows every field of a model /me names no hidden fields for", async () => {
+    mockMe({ hidden_fields: { member: ["iban"] } as typeof DEFAULT_ME.hidden_fields });
+    const { captured } = renderHookWithApp(() => useHiddenFields());
+    await waitFor(() => expect(captured.current?.shown("member", "iban")).toBe(false));
+    expect(captured.current?.shown("group", "description")).toBe(true);
+    expect(captured.current?.when("group", "description", 1, 2)).toEqual([1, 2]);
+    expect(captured.current?.omit({ description: "" }, "group")).toEqual({ description: "" });
+  });
+
+  it("filters rows and items, and omits fields under their id names", async () => {
+    mockMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        group: ["leiters", "contact_email", "weekday"],
+      },
+    });
+    const { captured } = renderHookWithApp(() => useHiddenFields());
+    await waitFor(() => expect(captured.current?.shown("group", "weekday")).toBe(false));
+    const hidden = captured.current!;
+    expect(hidden.when("group", "weekday", "a")).toEqual([]);
+    expect(
+      hidden.rows([{ field: "name" }, { field: "weekday" }, { label: "derived" }], "group"),
+    ).toEqual([{ field: "name" }, { label: "derived" }]);
+    expect(
+      hidden.omit(
+        { name: "x", weekday: 1, leiter_ids: [1], contact_email_id: 2, start_time: null },
+        "group",
+      ),
+    ).toEqual({ name: "x", start_time: null });
   });
 });

@@ -6803,6 +6803,30 @@ export interface components {
             view_audit: boolean;
         };
         /**
+         * HiddenFields
+         * @description The fields this deployment hides, per model (``[fields] <model>_exclude``).
+         *
+         *     The SPA leaves them out of its forms, detail pages and list columns; the
+         *     API still sends and accepts them.
+         */
+        HiddenFields: {
+            /**
+             * Member
+             * @default []
+             */
+            member: string[];
+            /**
+             * Excursion
+             * @default []
+             */
+            excursion: string[];
+            /**
+             * Group
+             * @default []
+             */
+            group: string[];
+        };
+        /**
          * MeOut
          * @description The authenticated user's own identity.
          *
@@ -6836,6 +6860,14 @@ export interface components {
              */
             permissions: string[];
             capabilities: components["schemas"]["Capabilities"];
+            /**
+             * @default {
+             *       "member": [],
+             *       "excursion": [],
+             *       "group": []
+             *     }
+             */
+            hidden_fields: components["schemas"]["HiddenFields"];
         };
         /** TrainingBrief */
         TrainingBrief: {

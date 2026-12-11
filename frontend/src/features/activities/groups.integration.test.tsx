@@ -987,3 +987,120 @@ describe("group detail — every field", () => {
     });
   });
 });
+
+describe("groups — hidden fields ([fields] group_exclude)", () => {
+  const hiding = (...fields: string[]) =>
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, group: fields } });
+
+  it("leaves hidden fields out of the create form and its body", async () => {
+    hiding("description", "year_from", "year_to");
+    groupsReturn();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/groups"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...GROUP, id: 9, name: "Neue Gruppe" }, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Neue Gruppe" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByLabelText("Beschreibung")).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Ab Jahrgang/)).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Bis Jahrgang/)).not.toBeInTheDocument();
+    // Without the years the name alone enables the submit.
+    await user.type(dialog.getByLabelText(/^Name \*/), "Neue Gruppe");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toEqual({ name: "Neue Gruppe", leiter_ids: [] });
+  });
+
+  it("hides the rows of hidden fields and keeps them out of the save", async () => {
+    hiding("leiters", "weekday");
+    fullDetailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/groups/7"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(FULL_GROUP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/groups/7");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText("Wochentag")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Auswählen…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ name: "Klettergruppe", year_from: 2010 });
+    expect(patched).not.toHaveProperty("weekday");
+    expect(patched).not.toHaveProperty("leiter_ids");
+  });
+  it.each([
+    ["end_time", "start_time", "Beginn", "Ende", "18:00"],
+    ["start_time", "end_time", "Ende", "Beginn", "20:00"],
+  ])(
+    "with %s hidden, edits and saves %s alone",
+    async (hiddenField, shownField, shownLabel, hiddenLabel, shownValue) => {
+      hiding(hiddenField);
+      fullDetailReturns();
+      let patched: Record<string, unknown> | null = null;
+      server.use(
+        http.patch(api("/api/members/groups/7"), async ({ request }) => {
+          patched = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(FULL_GROUP);
+        }),
+      );
+      const { user } = renderRoute("/kompass/groups/7");
+      // The read view shows the shown half, not the time of both.
+      expect(await screen.findByText(shownValue)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+      expect(screen.queryByLabelText(hiddenLabel)).not.toBeInTheDocument();
+      const input = screen.getByLabelText(shownLabel);
+      await user.clear(input);
+      await user.type(input, "07:15");
+      await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+      await waitFor(() => expect(patched).not.toBeNull());
+      expect(patched).toMatchObject({ [shownField]: "07:15" });
+      expect(patched).not.toHaveProperty(hiddenField);
+    },
+  );
+
+  it("leaves out the time row when both halves are hidden", async () => {
+    hiding("start_time", "end_time");
+    fullDetailReturns();
+    const { user } = renderRoute("/kompass/groups/7");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByLabelText("Beginn")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ende")).not.toBeInTheDocument();
+    expect(screen.queryByText("Zeit")).not.toBeInTheDocument();
+  });
+
+  it("leaves the columns and filter of hidden fields out of the list", async () => {
+    hiding("weekday", "end_time", "year_to", "show_website");
+    groupsReturn();
+    renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Ab Jahrgang"))).toBe(true);
+    for (const gone of ["Wochentag", "Zeit", "Jahrgänge", "Bis Jahrgang", "Webseite"]) {
+      expect(headers.some((h) => h?.includes(gone))).toBe(false);
+    }
+    expect(screen.queryByRole("button", { name: /Webseite/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the time column while both halves are shown", async () => {
+    hiding("year_from");
+    groupsReturn();
+    renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Zeit"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Ab Jahrgang"))).toBe(false);
+    expect(headers.some((h) => h?.includes("Jahrgänge"))).toBe(false);
+  });
+});

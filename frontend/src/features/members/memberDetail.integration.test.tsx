@@ -733,3 +733,73 @@ describe("member detail — Berechtigungen", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("member detail — hidden fields ([fields] member_exclude)", () => {
+  it("drops hidden rows, emptied tabs, and their values from the save", async () => {
+    useMe({
+      permissions: [
+        ...DEFAULT_ME.permissions,
+        "members.may_set_auth_user",
+        "members.may_change_organizationals",
+      ],
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: [
+          "birth_date",
+          "user",
+          "swimming_badge",
+          // all of Kontaktdaten
+          "street",
+          "plz",
+          "town",
+          "address_extra",
+          "country",
+          "iban",
+          // all of Sonstiges
+          "dav_badge_no",
+          "ticket_no",
+          "allergies",
+          "tetanus_vaccination",
+          "medication",
+          "photos_may_be_taken",
+          "may_cancel_appointment_independently",
+          // all of Organisatorisch
+          "good_conduct_certificate_presented_date",
+          "has_key",
+          "has_free_ticket_gym",
+        ],
+      },
+    });
+    server.use(http.get(api("/api/members/auth-users"), () => HttpResponse.json([])));
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // The age is hidden with the birth date it is computed from.
+    for (const label of ["Geburtsdatum", "Alter", "Nutzer*in"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    expect(screen.getByDisplayValue("Anna")).toBeInTheDocument();
+    // Every field of these tabs is hidden, so the tabs go too.
+    expect(screen.queryByRole("tab", { name: "Kontaktdaten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Sonstiges" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Fähigkeiten" }));
+    expect(screen.queryByText("Schwimmabzeichen")).not.toBeInTheDocument();
+    expect(screen.getByText("Kletterabzeichen")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ prename: "Anna", lastname: "Ärmel" });
+    for (const field of ["birth_date", "street", "iban", "user_id", "swimming_badge", "has_key"]) {
+      expect(body).not.toHaveProperty(field);
+    }
+  });
+});

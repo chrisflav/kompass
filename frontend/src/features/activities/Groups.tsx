@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useEmailAddresses, useGroups, useMembers } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -43,28 +43,32 @@ type PermissionGroupUpdate = components["schemas"]["PermissionGroupUpdate"];
 export function GroupsList() {
   const { can, capable } = usePermissions();
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
   const [creating, setCreating] = useState(false);
   const query = useGroups();
   const rows = query.data ?? [];
+  const websiteShown = hidden.shown("group", "show_website");
 
   const config: ListViewConfig<GroupOut> = useMemo(
     () => ({
       search: (g) => [g.name],
-      filters: [
-        {
-          key: "website",
-          label: "Webseite",
-          options: [
-            { value: "yes", label: "Ja" },
-            { value: "no", label: "Nein" },
-          ],
-          match: (g, v) => (v === "yes") === Boolean(g.show_website),
-        },
-      ],
+      filters: websiteShown
+        ? [
+            {
+              key: "website",
+              label: "Webseite",
+              options: [
+                { value: "yes", label: "Ja" },
+                { value: "no", label: "Nein" },
+              ],
+              match: (g: GroupOut, v: string) => (v === "yes") === Boolean(g.show_website),
+            },
+          ]
+        : [],
       sort: { name: (g) => g.name, year_from: (g) => g.year_from, year_to: (g) => g.year_to },
       defaultSort: { key: "name", dir: "asc" },
     }),
-    [],
+    [websiteShown],
   );
 
   const view = useListView(rows, config);
@@ -122,16 +126,39 @@ export function GroupsList() {
                     onSort={view.toggleSort}
                     columns={[
                       { header: "Name", cell: (g) => g.name, sortKey: "name" },
-                      { header: "Wochentag", cell: (g) => g.weekday_display || "—" },
-                      { header: "Zeit", cell: (g) => g.time_info || "—" },
-                      { header: "Jahrgänge", cell: (g) => g.age_info || "—" },
-                      { header: "Ab Jahrgang", cell: (g) => g.year_from, sortKey: "year_from" },
-                      { header: "Bis Jahrgang", cell: (g) => g.year_to, sortKey: "year_to" },
-                      {
+                      ...hidden.when("group", "weekday", {
+                        header: "Wochentag",
+                        cell: (g: GroupOut) => g.weekday_display || "—",
+                      }),
+                      // The time shows both halves, so it goes with either.
+                      ...hidden.when(
+                        "group",
+                        hidden.shown("group", "start_time") ? "end_time" : "start_time",
+                        { header: "Zeit", cell: (g: GroupOut) => g.time_info || "—" },
+                      ),
+                      ...hidden.when(
+                        "group",
+                        hidden.shown("group", "year_from") ? "year_to" : "year_from",
+                        {
+                          header: "Jahrgänge",
+                          cell: (g: GroupOut) => g.age_info || "—",
+                        },
+                      ),
+                      ...hidden.when("group", "year_from", {
+                        header: "Ab Jahrgang",
+                        cell: (g: GroupOut) => g.year_from,
+                        sortKey: "year_from",
+                      }),
+                      ...hidden.when("group", "year_to", {
+                        header: "Bis Jahrgang",
+                        cell: (g: GroupOut) => g.year_to,
+                        sortKey: "year_to",
+                      }),
+                      ...hidden.when("group", "show_website", {
                         header: "Webseite",
-                        cell: (g) =>
+                        cell: (g: GroupOut) =>
                           g.show_website ? <Badge tone="success">Ja</Badge> : <Badge>Nein</Badge>,
-                      },
+                      }),
                     ]}
                   />
                 ),
@@ -175,6 +202,11 @@ export function GroupsList() {
 function GroupCreateForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const hidden = useHiddenFields();
+  const { shown } = hidden;
+  // A hidden year is left to the model's default.
+  const showYearFrom = shown("group", "year_from");
+  const showYearTo = shown("group", "year_to");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [yearFrom, setYearFrom] = useState("");
@@ -203,45 +235,65 @@ function GroupCreateForm({ onDone }: { onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         setFieldErrors({});
-        mutation.mutate({
-          name,
-          description: description || null,
-          year_from: Number(yearFrom),
-          year_to: Number(yearTo),
-          leiter_ids: [],
-        });
+        mutation.mutate(
+          hidden.omit<GroupCreate>(
+            {
+              name,
+              description: description || null,
+              year_from: Number(yearFrom),
+              year_to: Number(yearTo),
+              leiter_ids: [],
+            },
+            "group",
+          ),
+        );
       }}
     >
       <Field label="Name *">
         <input value={name} onChange={(e) => setName(e.target.value)} required />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
-      <Field label="Beschreibung">
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-        {fieldErrors.description && (
-          <div className="field-error">{fieldErrors.description.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Ab Jahrgang *" hint="Frühester Jahrgang, der zu dieser Gruppe gehört.">
-        <input
-          type="number"
-          value={yearFrom}
-          onChange={(e) => setYearFrom(e.target.value)}
-          required
-        />
-        {fieldErrors.year_from && (
-          <div className="field-error">{fieldErrors.year_from.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Bis Jahrgang *" hint="Spätester Jahrgang, der zu dieser Gruppe gehört.">
-        <input type="number" value={yearTo} onChange={(e) => setYearTo(e.target.value)} required />
-        {fieldErrors.year_to && <div className="field-error">{fieldErrors.year_to.join(" ")}</div>}
-      </Field>
+      {shown("group", "description") && (
+        <Field label="Beschreibung">
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+          {fieldErrors.description && (
+            <div className="field-error">{fieldErrors.description.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {showYearFrom && (
+        <Field label="Ab Jahrgang *" hint="Frühester Jahrgang, der zu dieser Gruppe gehört.">
+          <input
+            type="number"
+            value={yearFrom}
+            onChange={(e) => setYearFrom(e.target.value)}
+            required
+          />
+          {fieldErrors.year_from && (
+            <div className="field-error">{fieldErrors.year_from.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {showYearTo && (
+        <Field label="Bis Jahrgang *" hint="Spätester Jahrgang, der zu dieser Gruppe gehört.">
+          <input
+            type="number"
+            value={yearTo}
+            onChange={(e) => setYearTo(e.target.value)}
+            required
+          />
+          {fieldErrors.year_to && (
+            <div className="field-error">{fieldErrors.year_to.join(" ")}</div>
+          )}
+        </Field>
+      )}
       <div className="row-actions">
         <Button
           type="submit"
           busy={mutation.isPending}
-          disabled={!name.trim() || yearFrom === "" || yearTo === ""}
+          disabled={
+            !name.trim() || (showYearFrom && yearFrom === "") || (showYearTo && yearTo === "")
+          }
         >
           Anlegen
         </Button>
@@ -311,6 +363,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { canAny } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -487,25 +540,49 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
       value: bool(group.show_website_weekday),
       edit: checkbox("show_website_weekday"),
     },
-    {
-      label: "Zeit",
-      field: "start_time",
-      value: group.time_info || "—",
-      edit: (
-        <div className="stack">
-          <input
-            type="time"
-            value={form.start_time}
-            onChange={(e) => setForm({ ...form, start_time: e.target.value })}
-          />
-          <input
-            type="time"
-            value={form.end_time}
-            onChange={(e) => setForm({ ...form, end_time: e.target.value })}
-          />
-        </div>
-      ),
-    },
+    // One row for the pair, with an input for each shown half: keyed on one
+    // of them, hiding that one would take the other's input with it, and
+    // hiding the other would leave an input whose edit the save drops.
+    ...(hidden.shown("group", "start_time") || hidden.shown("group", "end_time")
+      ? [
+          {
+            label: "Zeit",
+            value:
+              hidden.shown("group", "start_time") && hidden.shown("group", "end_time")
+                ? group.time_info || "—"
+                : (hidden.shown("group", "start_time") ? group.start_time : group.end_time)?.slice(
+                    0,
+                    5,
+                  ) || "—",
+            edit: (
+              <div className="stack">
+                {hidden.when(
+                  "group",
+                  "start_time",
+                  <input
+                    key="start"
+                    type="time"
+                    aria-label="Beginn"
+                    value={form.start_time}
+                    onChange={(e) => setForm({ ...form, start_time: e.target.value })}
+                  />,
+                )}
+                {hidden.when(
+                  "group",
+                  "end_time",
+                  <input
+                    key="end"
+                    type="time"
+                    aria-label="Ende"
+                    value={form.end_time}
+                    onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                  />,
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       label: "Zeit auf Webseite",
       field: "show_website_time",
@@ -527,23 +604,29 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
         setFieldErrors({});
         setSaving(true);
         try {
-          await mutation.mutateAsync({
-            name: form.name,
-            description: form.description,
-            show_website: form.show_website,
-            year_from: Number(form.year_from),
-            year_to: Number(form.year_to),
-            weekday: form.weekday === "" ? null : Number(form.weekday),
-            start_time: form.start_time || null,
-            end_time: form.end_time || null,
-            show_website_year: form.show_website_year,
-            show_website_weekday: form.show_website_weekday,
-            show_website_time: form.show_website_time,
-            show_website_contact_email: form.show_website_contact_email,
-            show_website_registration: form.show_website_registration,
-            contact_email_id: form.contact_email_id === "" ? null : Number(form.contact_email_id),
-            leiter_ids: form.leiter_ids,
-          });
+          await mutation.mutateAsync(
+            hidden.omit<GroupUpdate>(
+              {
+                name: form.name,
+                description: form.description,
+                show_website: form.show_website,
+                year_from: Number(form.year_from),
+                year_to: Number(form.year_to),
+                weekday: form.weekday === "" ? null : Number(form.weekday),
+                start_time: form.start_time || null,
+                end_time: form.end_time || null,
+                show_website_year: form.show_website_year,
+                show_website_weekday: form.show_website_weekday,
+                show_website_time: form.show_website_time,
+                show_website_contact_email: form.show_website_contact_email,
+                show_website_registration: form.show_website_registration,
+                contact_email_id:
+                  form.contact_email_id === "" ? null : Number(form.contact_email_id),
+                leiter_ids: form.leiter_ids,
+              },
+              "group",
+            ),
+          );
           await runFlushes();
           toast.success("Gespeichert.");
           setEditing(false);
@@ -605,7 +688,13 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
           {
             id: "allgemein",
             label: "Allgemein",
-            content: <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />,
+            content: (
+              <EditableDetail
+                rows={hidden.rows(rows, "group")}
+                editing={editing}
+                errors={fieldErrors}
+              />
+            ),
           },
           {
             id: "passwoerter",
