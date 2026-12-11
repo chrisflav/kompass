@@ -51,6 +51,7 @@ MAPPING = {
     "members.may_see_qualities": ("members.view_qualifications",),
     "members.may_invite_as_user": ("members.manage_logins",),
     "members.may_set_auth_user": ("members.manage_logins",),
+    "members.confirm_dav_membership": ("members.confirm_dav",),
     "members.may_manage_all_registrations": (
         "registrations.list",
         "registrations.view",

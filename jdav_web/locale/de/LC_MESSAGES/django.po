@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 10:36+0100\n"
+"POT-Creation-Date: 2026-12-11 10:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -47,6 +47,9 @@ msgstr "Organisatorische Felder von Mitgliedern bearbeiten"
 
 msgid "View qualifications"
 msgstr "Qualifikationen ansehen"
+
+msgid "Confirm DAV memberships"
+msgstr "DAV-Mitgliedschaften bestätigen"
 
 msgid "Manage the logins of members"
 msgstr "Zugänge von Mitgliedern verwalten"
@@ -593,6 +596,9 @@ msgstr "Zustellung ausgesetzt"
 
 msgid "Delivery reactivated"
 msgstr "Zustellung wieder aufgenommen"
+
+msgid "Notification sent"
+msgstr "Benachrichtigung verschickt"
 
 msgid "Statement submitted"
 msgstr "Abrechnung eingereicht"

@@ -152,9 +152,11 @@ immer 30 Tage lang gültig und kann in dieser Zeit auch beliebig oft benutzt wer
    Ist eine Adresse der Geschäftsstelle eingestellt, bekommt diese einmal am Tag eine E-Mail mit
    allen neuen, noch nicht bestätigten Nummern, jede mit einem eigenen Link, über den sie die
    Mitgliedschaft in der Sektion bestätigt. Jede Nummer steht nur einmal darin, eine neu
-   eingetragene Nummer wieder. Wer das Mitglied bearbeiten darf, kann die Mitgliedschaft auch
-   selbst bestätigen: im Menü *Aktionen* des Mitglieds mit *DAV-Mitgliedschaft bestätigen*, und
-   mit *DAV-Bestätigung zurücknehmen* wieder zurücknehmen. Wann bestätigt wurde, steht in den
+   eingetragene Nummer wieder. Wer die Berechtigung *Darf DAV-Mitgliedschaften bestätigen* hat,
+   kann die Mitgliedschaft auch selbst bestätigen: im Menü *Aktionen* des Mitglieds mit
+   *DAV-Mitgliedschaft bestätigen*, und mit *DAV-Bestätigung zurücknehmen* wieder zurücknehmen.
+   Das Mitglied bearbeiten zu dürfen reicht dafür nicht. Es gilt das Vier-Augen-Prinzip: die
+   eigene Mitgliedschaft kann niemand selbst bestätigen, auch nicht mit der Berechtigung. Wann bestätigt wurde, steht in den
    Mitgliedsdaten unter *Sonstiges* bei *DAV-Mitgliedschaft bestätigt*. Ändert sich die Nummer,
    ist die Bestätigung hinfällig.
 

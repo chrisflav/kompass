@@ -87,6 +87,7 @@ export const DEFAULT_ME = {
     view_training_categories: true,
     view_transactions: true,
     view_audit: false,
+    confirm_dav_membership: true,
   },
   // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
   hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },
@@ -390,6 +391,8 @@ const baseHandlers = [
   http.get(api("/api/members/youth-leaders/options"), () =>
     HttpResponse.json([{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }]),
   ),
+  // The message composer offers the user's templates; none unless a test says so.
+  http.get(api("/api/mailer/templates"), () => HttpResponse.json([])),
 ];
 
 export const server = setupServer(...baseHandlers);

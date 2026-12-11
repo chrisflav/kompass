@@ -115,6 +115,8 @@ Events (``event``)
       permissions, or a group's)
     - mail: ``message.sent``, ``delivery.suspended`` (by bounces or by hand),
       ``delivery.reactivated``
+    - notifications: ``notification.sent`` (one per dispatch of a rule: the rule, how many
+      members it reached and how many it left out, no addresses)
     - finance: ``statement.submitted``, ``statement.approved`` (a signature),
       ``statement.confirmed`` (paid out), ``statement.rejected``, ``statement.unconfirmed``
     - documents: ``export.downloaded``

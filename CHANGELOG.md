@@ -36,6 +36,17 @@ work. Numbers in parentheses are pull requests on
   message was made from is archived instead of deleted. Messages record their template
   (`template`), which the `message.sent` audit event names. The frontend does not use templates
   yet, and messages are sent exactly as before.
+- **Mail templates in the Kompass** (#44, phase T2). Under *Kommunikation → Vorlagen* everyone who
+  may write messages lists, creates, edits, archives and deletes their own templates, with the
+  placeholders of the chosen context listed next to the text and a preview against a sample
+  excursion or group. Sharing a template, and listing other people's, is offered with
+  `mailer.manage_mailtemplate` only. *Neue Nachricht* has a "Vorlage" row: pick a template, and
+  for an excursion or group template the excursion or group (taken from the recipients when the
+  message goes to exactly one), then *Einsetzen* fills in subject and text, which stay editable.
+  A subject longer than 50 characters is cut with a warning. The message detail names the
+  template. An excursion's page has *Mail an Teilnehmende*, which opens the composer addressed to
+  the excursion and offers its excursion templates. Messages are sent exactly as before;
+  `{prename}` and `{name}` are not filled in yet.
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's
@@ -86,10 +97,11 @@ work. Numbers in parentheses are pull requests on
   gets one mail a day listing every new unconfirmed number, each with its own link (valid
   `dav_confirmation_days`, default 30) to confirm the membership; the text is
   `dav_confirmation_digest` in `texts.toml`. Each number is listed once; the numbers members have
-  at the upgrade count as listed. Whoever may edit the member can also confirm the number, or take
-  the confirmation back, from the member's actions menu. The member's page and the old
-  administration show when it was confirmed. Changing the number, in any way, clears the
-  confirmation and invalidates the link. Both settings are off by default. See "DAV membership
+  at the upgrade count as listed. Holders of the new permission `members.confirm_dav_membership`
+  ("Darf DAV-Mitgliedschaften bestätigen") can also confirm the number, or take the confirmation
+  back, from the member's actions menu, but never their own (four-eyes rule; superusers
+  excepted). The member's page and the old administration show when it was confirmed. Changing
+  the number, in any way, clears the confirmation and invalidates the link. Both settings are off by default. See "DAV membership
   numbers" in the deployment documentation.
 
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
@@ -122,6 +134,13 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Confirming a DAV membership on the member's page needs its own permission,
+  `members.confirm_dav_membership`, and never works on one's own membership** (#47). Editing a
+  member, which includes one's own record, no longer allows it; superusers are exempt from the
+  four-eyes rule. Grant the permission to the office's group. The office's link from the daily
+  mail is unchanged and needs none. `GET /api/members/me` reports it as the capability
+  `confirm_dav_membership`, and the permissions redesign maps it to `members.confirm_dav`, part of
+  the "Geschäftsstelle" template.
 - **Messages resolve their recipients through the new `mailer.recipients.RecipientSet`**, the
   first part of the shared mail layer for templates, notifications and excursion registration
   (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a
@@ -133,6 +152,18 @@ work. Numbers in parentheses are pull requests on
   `List-Unsubscribe` header; a `notification` reaches them at `email` only and has no such header.
   Both skip addresses suspended after bounces. Nothing sends through it yet: messages and every
   other mail are sent exactly as before.
+- The notification system's machinery (#28, phase N1): a new `notify` app with triggers declared in
+  code, notification rules, per-rule opt-outs and a delivery table. `notify.emit(trigger, obj)`
+  queues `notify.tasks.dispatch` after the transaction commits; it mails the rule's recipients
+  through `send_personalised` (kind `notification`). Recipients of a configurable trigger are
+  left out unless their account may view the object; a duty trigger reaches only the people the
+  object names. A rule that would send more than `[notify] max_per_rule_per_hour` (default 50)
+  mails in an hour sends the rest in the daily digest. Migrations schedule the digest (07:00) and
+  the pruning of deliveries older than 90 days (03:50). Each dispatch records a
+  `notification.sent` audit event with counts only. No trigger is declared yet, so nothing is
+  sent: today's notifications are unchanged. `send_personalised` now gives each mail its own
+  Message-ID when the texts differ, takes a single reply-to address as a string, and its Celery
+  task calls only `per_recipient` functions registered for it.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
