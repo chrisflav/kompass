@@ -134,7 +134,10 @@ class OwnOptOutTests(NotifyApiTestCase):
 
     def test_duty_rules_reach_leaders_but_cannot_be_opted_out_of(self):
         mine = self.mine(self.lena)
-        self.assertEqual(len(mine), 4)
+        # The four duty rules, plus the configurable excursion-registration
+        # rule seeded by 0005, which reaches every group leader too.
+        self.assertEqual(len([r for r in mine.values() if r["duty"]]), 4)
+        self.assertTrue(all(r["opt_out_allowed"] for r in mine.values() if not r["duty"]))
         duty = mine[self.duty.pk]
         self.assertEqual(
             (duty["duty"], duty["opt_out_allowed"], duty["opted_out"]), (True, False, False)
