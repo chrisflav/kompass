@@ -183,6 +183,34 @@ describe("layouts", () => {
     expect(await screen.findByText(/JDAV Ludwigsburg · Kompass/)).toBeInTheDocument();
   });
 
+  it("marks a test instance with a banner in its colour", async () => {
+    useSite({ instance_label: "TEST", instance_color: "#1565c0" });
+    renderWithApp(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/kompass" element={<p>Inhalt</p>} />
+        </Route>
+      </Routes>,
+      { route: "/kompass" },
+    );
+    const banner = await screen.findByText("TEST · Kompass 2.0.1");
+    expect(banner).toHaveStyle({ background: "#1565c0" });
+  });
+
+  it("marks production with nothing", async () => {
+    navReturns();
+    const { container } = renderWithApp(
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<p>Startseite</p>} />
+        </Route>
+      </Routes>,
+      { route: "/", authenticated: false },
+    );
+    expect(await screen.findByText(/JDAV Ludwigsburg · Kompass/)).toBeInTheDocument();
+    expect(container.querySelector(".instance-banner")).toBeNull();
+  });
+
   it("names the image's commit next to the version", async () => {
     useSite({ version: "2.1.0", build_sha: "15cb2527a3c1d9e8" });
     navReturns();

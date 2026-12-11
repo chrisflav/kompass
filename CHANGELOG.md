@@ -33,6 +33,11 @@ work. Numbers in parentheses are pull requests on
   page shows when it was confirmed. Both are off by default. See "DAV membership numbers" in the
   deployment documentation.
 
+- **Test and development instances are marked** (#149). With `[django] instance_label` set
+  (for example `'TEST'`), every page of the frontend, including the sign-in page, and of the old
+  administration carries a banner with the label and the running version in
+  `[django] instance_color` (default `#b3261e`). Production leaves the label empty and shows no
+  banner. The development and test configurations set `DEV` and `TEST`.
 - **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
   linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
   name and years, linking to the group's page. It lists the groups shown on the website that show
@@ -58,6 +63,11 @@ work. Numbers in parentheses are pull requests on
   directly through the relay, not through Celery, and each kind of error at most once an hour
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
   "Error reports to the admins" in the deployment docs (#501).
+- New `access` app, phase 1 of the permission redesign (#493): the tables for roles, their grants
+  and role assignments, the registry of capabilities, and the evaluator. **Nothing reads them
+  yet**: every permission works exactly as before. `migrate` creates three empty tables
+  (`access_role`, `access_grant`, `access_roleassignment`) and no new permissions. See "The
+  access app" in the developer docs.
 - django-markdownx is no longer a dependency (part of removing the Django admin for 3.0). The
   old admin's startpage forms edit sections and posts in a plain text box, without the markdown
   preview or image upload, and `/markdownx/upload/` and `/markdownx/markdownify/` are gone. The

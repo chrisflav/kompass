@@ -4279,7 +4279,8 @@ export interface paths {
          *     the imprint its postal details; none of that is section-independent, so it
          *     is served from the deployment's configuration rather than built into the
          *     frontend. The same goes for which Kompass it runs: the release version and
-         *     the commit the image was built from (empty outside a built image).
+         *     the commit the image was built from (empty outside a built image), and
+         *     whether it is a test or development instance rather than production.
          */
         get: operations["startpage_api_router_public_site"];
         put?: never;
@@ -11360,6 +11361,10 @@ export interface components {
             version: string;
             /** Build Sha */
             build_sha: string;
+            /** Instance Label */
+            instance_label: string;
+            /** Instance Color */
+            instance_color: string;
             /** Redirect Url */
             redirect_url: string;
         };
