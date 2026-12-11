@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+
+<html :class="{ 'dark' : darkMode === true }" data-content_root="../" lang="de" x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}">
+<head>
+<script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Mail templates, notifications and excursion registration (proposal) | Kompass 2.2.0 Dokumentation</title>
+<meta content="Mail templates, notifications and excursion registration (proposal) | Kompass 2.2.0 Dokumentation" property="og:title"/>
+<meta content="Mail templates, notifications and excursion registration (proposal) | Kompass 2.2.0 Dokumentation" name="twitter:title"/>
+<link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
+<link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
+<link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
+<link href="../_static/favicon.svg" rel="icon"/>
+<link href="../search.html" rel="search" title="Suche"/>
+<link href="../genindex.html" rel="index" title="Stichwortverzeichnis"/>
+<link href="testing.html" rel="next" title="Testing"/>
+<link href="permissions-redesign.html" rel="prev" title="Permission model redesign (proposal)"/>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" @scroll.window="showScrollTop = pageYOffset &gt; 100" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
+</a><nav class="flex items-center gap-6 text-sm font-medium">
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../index.html">Docs</a>
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../about.html">About</a>
+</nav></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="../search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center gap-1">
+<button @click="darkMode = !darkMode" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" title="Toggle color scheme" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="justify-start text-sm md:!hidden bg-background" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+<div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
+<a href="../index.html">Docs</a>
+<a href="../about.html">About</a>
+</nav><nav class="table w-full min-w-full my-6 lg:my-8">
+<ul>
+<li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../user_manual/index.html">Nutzer Dokumentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/getstarted.html">Erste Schritte</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/members.html">Teilnehmer*innenverwaltung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
+</ul>
+</li>
+</ul>
+<ul class="current">
+<li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="index.html">Development Documentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="contributing.html">Contributing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="setup.html">Development Setup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture.html">Architecture</a></li>
+<li class="toctree-l2"><a class="reference internal" href="authentication.html">Authentication</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mail_routing.html">Mail routing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="finance_rules.html">A section’s finance rules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="permissions-redesign.html">Permission model redesign (proposal)</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Mail templates, notifications and excursion registration (proposal)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="access.html">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deployment.html">Production Deployment</a></li>
+</ul>
+</li>
+</ul>
+</nav>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+<a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="../index.html">
+<span class="hidden md:inline">Kompass 2.2.0 Dokumentation</span>
+<svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
+<path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
+</svg>
+</a>
+<div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="index.html">Development Documentation</a>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">Mail templates, notifications and excursion registration (proposal)</span>
+</nav>
+<div id="content" role="main">
+<section id="mail-templates-notifications-and-excursion-registration-proposal">
+<span id="development-manual-design-mail-notifications-registration"></span><h1>Mail templates, notifications and excursion registration (proposal)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-templates-notifications-and-excursion-registration-proposal">¶</a></h1>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>This is a <strong>design proposal</strong>. Nothing in it is implemented. It covers three
+open issues: mail templates (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/44">#44</a>), a generic notification
+system (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/28">#28</a>) and
+registration for excursions by a personal link (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/120">#120</a>). The decisions it needs
+are collected at the end of each section and summarised in
+<a class="reference internal" href="#design-mnr-decisions"><span class="std std-ref">6. Decisions needed (summary)</span></a>.</p>
+<p>File and line references are to <code class="docutils literal notranslate"><span class="pre">main</span></code> at <code class="docutils literal notranslate"><span class="pre">61ff00cf</span></code> (2026-12-11).
+Capabilities are named as in the
+<a class="reference internal" href="permissions-redesign.html#development-manual-permissions-redesign"><span class="std std-ref">permission redesign</span></a>. Until
+that is switched on (its phase 3), each new capability maps to one new Django
+codename, as given in the tables.</p>
+</div>
+<p>The short version:</p>
+<ul class="simple">
+<li><p>One shared layer in <code class="docutils literal notranslate"><span class="pre">mailer</span></code>: <strong>recipient sets</strong> (who gets it),
+<strong>templates with placeholders</strong> (what it says) and a <strong>personalised send</strong>
+(one mail per recipient, through the existing Celery mail backend).</p></li>
+<li><p><strong>#44</strong> is that layer plus a template editor and a „choose a template“ field in the
+message composer.</p></li>
+<li><p><strong>#28</strong> is a registry of <em>triggers</em> in code plus <em>notification rules</em> in the
+database (trigger → recipients → template). The ad hoc notifications that
+exist today (new registration; group invitation confirmed, rejected, left)
+become the first four rules.</p></li>
+<li><p><strong>#120</strong> is an <em>invitation</em> per (excursion, member) with a random key, sent
+with a template, and a public page where the member registers with one click
+and one free-text answer. The answer goes into the existing participant
+comment.</p></li>
+</ul>
+<nav class="contents local" id="inhalt">
+<ul class="simple">
+<li><p><a class="reference internal" href="#what-exists-today" id="id22">0. What exists today</a></p></li>
+<li><p><a class="reference internal" href="#shared-layer-recipients-templates-personalised-send" id="id23">1. Shared layer: recipients, templates, personalised send</a></p>
+<ul>
+<li><p><a class="reference internal" href="#recipient-sets-mailer-recipients-py" id="id24">1.1 Recipient sets (<code class="docutils literal notranslate"><span class="pre">mailer/recipients.py</span></code>)</a></p></li>
+<li><p><a class="reference internal" href="#templates-and-placeholders-mailer-templating-py" id="id25">1.2 Templates and placeholders (<code class="docutils literal notranslate"><span class="pre">mailer/templating.py</span></code>)</a></p></li>
+<li><p><a class="reference internal" href="#personalised-send-mailer-outbox-py" id="id26">1.3 Personalised send (<code class="docutils literal notranslate"><span class="pre">mailer/outbox.py</span></code>)</a></p></li>
+<li><p><a class="reference internal" href="#shared-not-built" id="id27">1.4 Shared, not built</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#mail-templates-44" id="id28">2. Mail templates (#44)</a></p>
+<ul>
+<li><p><a class="reference internal" href="#goal-and-users" id="id29">2.1 Goal and users</a></p></li>
+<li><p><a class="reference internal" href="#data-model" id="id30">2.2 Data model</a></p></li>
+<li><p><a class="reference internal" href="#api-and-spa" id="id31">2.3 API and SPA</a></p></li>
+<li><p><a class="reference internal" href="#permissions" id="id32">2.4 Permissions</a></p></li>
+<li><p><a class="reference internal" href="#privacy-and-audit" id="id33">2.5 Privacy and audit</a></p></li>
+<li><p><a class="reference internal" href="#mail-sending" id="id34">2.6 Mail sending</a></p></li>
+<li><p><a class="reference internal" href="#interplay" id="id35">2.7 Interplay</a></p></li>
+<li><p><a class="reference internal" href="#alternatives-considered" id="id36">2.8 Alternatives considered</a></p></li>
+<li><p><a class="reference internal" href="#phases" id="id37">2.9 Phases</a></p></li>
+<li><p><a class="reference internal" href="#decisions-needed" id="id38">2.10 Decisions needed</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#notification-system-28" id="id39">3. Notification system (#28)</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id4" id="id40">3.1 Goal and users</a></p></li>
+<li><p><a class="reference internal" href="#triggers-code-and-rules-data" id="id41">3.2 Triggers (code) and rules (data)</a></p></li>
+<li><p><a class="reference internal" href="#id5" id="id42">3.3 API and SPA</a></p></li>
+<li><p><a class="reference internal" href="#id6" id="id43">3.4 Permissions</a></p></li>
+<li><p><a class="reference internal" href="#id7" id="id44">3.5 Privacy and audit</a></p></li>
+<li><p><a class="reference internal" href="#id8" id="id45">3.6 Mail sending</a></p></li>
+<li><p><a class="reference internal" href="#id9" id="id46">3.7 Interplay</a></p></li>
+<li><p><a class="reference internal" href="#id10" id="id47">3.8 Alternatives considered</a></p></li>
+<li><p><a class="reference internal" href="#id11" id="id48">3.9 Phases</a></p></li>
+<li><p><a class="reference internal" href="#id12" id="id49">3.10 Decisions needed</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#registration-for-excursions-120" id="id50">4. Registration for excursions (#120)</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id13" id="id51">4.1 Goal and users</a></p></li>
+<li><p><a class="reference internal" href="#fixed-minimal-form-vs-generic-custom-fields" id="id52">4.2 Fixed minimal form vs generic custom fields</a></p></li>
+<li><p><a class="reference internal" href="#id14" id="id53">4.3 Data model</a></p></li>
+<li><p><a class="reference internal" href="#id15" id="id54">4.4 API and SPA</a></p></li>
+<li><p><a class="reference internal" href="#id16" id="id55">4.5 Permissions</a></p></li>
+<li><p><a class="reference internal" href="#privacy-consent-and-audit" id="id56">4.6 Privacy, consent and audit</a></p></li>
+<li><p><a class="reference internal" href="#id17" id="id57">4.7 Mail sending</a></p></li>
+<li><p><a class="reference internal" href="#id18" id="id58">4.8 Interplay</a></p></li>
+<li><p><a class="reference internal" href="#id19" id="id59">4.9 Alternatives considered</a></p></li>
+<li><p><a class="reference internal" href="#id20" id="id60">4.10 Phases</a></p></li>
+<li><p><a class="reference internal" href="#id21" id="id61">4.11 Decisions needed</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#order-of-work" id="id62">5. Order of work</a></p></li>
+<li><p><a class="reference internal" href="#decisions-needed-summary" id="id63">6. Decisions needed (summary)</a></p></li>
+</ul>
+</nav>
+<section id="what-exists-today">
+<h2><a class="toc-backref" href="#id22" role="doc-backlink">0. What exists today</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#what-exists-today" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#what-exists-today'">¶</a></h2>
+<dl class="simple">
+<dt>Mail sending</dt><dd><p><code class="docutils literal notranslate"><span class="pre">mailer.mailutils.send</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/mailutils.py:14</span></code>) builds one
+<code class="docutils literal notranslate"><span class="pre">EmailMessage</span></code> per recipient and hands them to <code class="docutils literal notranslate"><span class="pre">EMAIL_BACKEND</span></code>, which is
+<code class="docutils literal notranslate"><span class="pre">djcelery_email</span></code> (<code class="docutils literal notranslate"><span class="pre">jdav_web/settings/components/emails.py:16</span></code>). So every
+mail is already sent by Celery, rate-limited to <code class="docutils literal notranslate"><span class="pre">10/m</span></code> chunks of 10
+(<code class="docutils literal notranslate"><span class="pre">CELERY_EMAIL_TASK_CONFIG</span></code>, line 20). Every mail carries a
+<code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header pointing to <code class="docutils literal notranslate"><span class="pre">/abmelden</span></code>. <code class="docutils literal notranslate"><span class="pre">send</span></code> returns
+<code class="docutils literal notranslate"><span class="pre">SENT</span></code> when the mails were <em>queued</em>, not delivered.</p>
+</dd>
+<dt>Messages</dt><dd><p><code class="docutils literal notranslate"><span class="pre">mailer.Message</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/models.py:147</span></code>) has a subject (50 characters),
+a body, and recipients as groups, an excursion, a note list and single members.
+<code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/models.py:247</span></code>) resolves them to members inline
+(lines 250–262), drops members with <code class="docutils literal notranslate"><span class="pre">gets_newsletter=False</span></code> (line 263) and
+sends the same text to everybody. <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/mailer/messages/{id}/submit</span></code>
+(<code class="docutils literal notranslate"><span class="pre">mailer/api/router.py:234</span></code>) calls it synchronously after
+<code class="docutils literal notranslate"><span class="pre">guard_send_message</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/api/guards.py:50</span></code>). There are no
+placeholders and no templates.</p>
+</dd>
+<dt>Fixed mail texts</dt><dd><p>37 texts in <code class="docutils literal notranslate"><span class="pre">jdav_web/settings/components/texts.py</span></code>, each read from the
+operator’s <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code> by <code class="docutils literal notranslate"><span class="pre">get_text</span></code> (<code class="docutils literal notranslate"><span class="pre">jdav_web/settings/__init__.py:86</span></code>)
+with a German default, and filled in with <code class="docutils literal notranslate"><span class="pre">str.format</span></code> at the call site
+(<code class="docutils literal notranslate"><span class="pre">{name}</span></code>, <code class="docutils literal notranslate"><span class="pre">{link}</span></code>, …). Operators can change them, users can’t.</p>
+</dd>
+<dt>Ad hoc notifications (the ones #28 means)</dt><dd><ul class="simple">
+<li><p>New registration ready for a group: <code class="docutils literal notranslate"><span class="pre">Member.notify_jugendleiters_about_confirmed_mail</span></code>
+(<code class="docutils literal notranslate"><span class="pre">members/models/member.py:470</span></code>) mails every leader of the member’s groups
+<code class="docutils literal notranslate"><span class="pre">NEW_UNCONFIRMED_REGISTRATION</span></code> with a link to <code class="docutils literal notranslate"><span class="pre">/kompass/registrations/{id}</span></code>.
+There is no permission check and no account is needed: every leader gets
+it, at <code class="docutils literal notranslate"><span class="pre">email</span></code> only.</p></li>
+<li><p>Group invitation confirmed, rejected or left the waiting list:
+<code class="docutils literal notranslate"><span class="pre">InvitationToGroup.send_*_notification_to</span></code> and <code class="docutils literal notranslate"><span class="pre">notify_left_waitinglist</span></code>
+(<code class="docutils literal notranslate"><span class="pre">members/models/invitation.py:87–178</span></code>) mail the inviter
+(<code class="docutils literal notranslate"><span class="pre">InvitationToGroup.created_by</span></code>) and the group leaders, again without a
+permission check and at <code class="docutils literal notranslate"><span class="pre">email</span></code> only.</p></li>
+<li><p>Operational mails that are not configurable and should stay so: crisis
+intervention list (<code class="docutils literal notranslate"><span class="pre">members/models/excursion.py:558</span></code>, <code class="docutils literal notranslate"><span class="pre">:596</span></code>),
+statement summary, material reminders (<code class="docutils literal notranslate"><span class="pre">equipment</span></code>).</p></li>
+</ul>
+</dd>
+<dt>Secret-key flows</dt><dd><p>Every self-service link (echo, unsubscribe, waiting list, group invitation,
+registration form upload, mail confirmation) uses a <strong>random key stored on
+the row</strong>: <code class="docutils literal notranslate"><span class="pre">uuid.uuid4().hex</span></code> in a <code class="docutils literal notranslate"><span class="pre">CharField(max_length=32,</span>
+<span class="pre">db_index=True)</span></code>, often with an expiry (for example <code class="docutils literal notranslate"><span class="pre">Member.generate_echo_key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">members/models/member.py:274</span></code>, and <code class="docutils literal notranslate"><span class="pre">may_echo</span></code>, <code class="docutils literal notranslate"><span class="pre">:321</span></code>). They are not
+<code class="docutils literal notranslate"><span class="pre">django.core.signing</span></code> tokens, and that is good: they can be revoked and used up. The
+public API checks them with <code class="docutils literal notranslate"><span class="pre">is_blank_key</span></code> (<code class="docutils literal notranslate"><span class="pre">members/models/base.py:23</span></code>),
+answers <code class="docutils literal notranslate"><span class="pre">404</span></code> for an unknown key and is throttled with
+<code class="docutils literal notranslate"><span class="pre">SECRET_KEY_THROTTLES</span></code> (<code class="docutils literal notranslate"><span class="pre">contrib/api/throttling.py:108</span></code>,
+<code class="docutils literal notranslate"><span class="pre">members/api/public.py</span></code>). Links are built with <code class="docutils literal notranslate"><span class="pre">flow_link</span></code>
+(<code class="docutils literal notranslate"><span class="pre">mailer/mailutils.py:119</span></code>).</p>
+</dd>
+<dt>Audit</dt><dd><p><code class="docutils literal notranslate"><span class="pre">audit.event(name,</span> <span class="pre">obj,</span> <span class="pre">**data)</span></code> (<code class="docutils literal notranslate"><span class="pre">audit/__init__.py:25</span></code>) records domain
+events from a code registry (<code class="docutils literal notranslate"><span class="pre">audit/events.py</span></code>). Transactional events are
+added on commit (<code class="docutils literal notranslate"><span class="pre">audit/context.py:320</span></code>). Every create and update of an audited
+model is recorded on its own (<code class="docutils literal notranslate"><span class="pre">audit/capture.py</span></code>, field names only).</p>
+</dd>
+<dt>Participants</dt><dd><p><code class="docutils literal notranslate"><span class="pre">NewMemberOnList</span></code> (<code class="docutils literal notranslate"><span class="pre">members/models/member_on_list.py:10</span></code>) links a member
+to an excursion (generic FK) and already has a free-text <code class="docutils literal notranslate"><span class="pre">comments</span></code> field
+(line 21).</p>
+</dd>
+</dl>
+</section>
+<section id="shared-layer-recipients-templates-personalised-send">
+<span id="design-mnr-shared"></span><h2><a class="toc-backref" href="#id23" role="doc-backlink">1. Shared layer: recipients, templates, personalised send</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#shared-layer-recipients-templates-personalised-send" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#shared-layer-recipients-templates-personalised-send'">¶</a></h2>
+<p>All three features need the same three things. They go into <code class="docutils literal notranslate"><span class="pre">mailer</span></code>, next to
+<code class="docutils literal notranslate"><span class="pre">send</span></code>, and nothing else in Kompass has to know how mails are built.</p>
+<section id="recipient-sets-mailer-recipients-py">
+<h3><a class="toc-backref" href="#id24" role="doc-backlink">1.1 Recipient sets (<code class="docutils literal notranslate"><span class="pre">mailer/recipients.py</span></code>)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#recipient-sets-mailer-recipients-py" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#recipient-sets-mailer-recipients-py'">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nd">@dataclass</span>
+</span><span id="line-2"><span class="k">class</span><span class="w"> </span><span class="nc">RecipientSet</span><span class="p">:</span>
+</span><span id="line-3">    <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Group</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>          <span class="c1"># members of these groups</span>
+</span><span id="line-4">    <span class="n">members</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Member</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>        <span class="c1"># single members</span>
+</span><span id="line-5">    <span class="n">excursion</span><span class="p">:</span> <span class="n">Freizeit</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span> <span class="c1"># participants + leaders</span>
+</span><span id="line-6">    <span class="n">notelist</span><span class="p">:</span> <span class="n">MemberNoteList</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-7">    <span class="n">dynamic</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>           <span class="c1"># "leaders_of_object", "creator_of_object", … (#28)</span>
+</span><span id="line-8">
+</span><span id="line-9">    <span class="k">def</span><span class="w"> </span><span class="nf">members_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">QuerySet</span><span class="p">[</span><span class="n">Member</span><span class="p">]:</span> <span class="o">...</span>
+</span></code></pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> lines 250–262 move here unchanged, as the static part.
+<code class="docutils literal notranslate"><span class="pre">Message</span></code> keeps its fields and builds a <code class="docutils literal notranslate"><span class="pre">RecipientSet</span></code> from them. This is a
+pure refactor PR with no change in behaviour.</p></li>
+<li><p>The <em>dynamic</em> part resolves relative to an object and is what #28 needs:
+<code class="docutils literal notranslate"><span class="pre">leaders_of_object</span></code> (<code class="docutils literal notranslate"><span class="pre">Group.leiters</span></code> of the object’s groups, or
+<code class="docutils literal notranslate"><span class="pre">Freizeit.jugendleiter</span></code>) and <code class="docutils literal notranslate"><span class="pre">creator_of_object</span></code> (<code class="docutils literal notranslate"><span class="pre">created_by</span></code>). Each
+trigger (3.2) says which dynamic sets make sense for it.
+<code class="docutils literal notranslate"><span class="pre">created_by</span></code> is <strong>not</strong> part of <code class="docutils literal notranslate"><span class="pre">CommonModel</span></code> (<code class="docutils literal notranslate"><span class="pre">contrib/models.py:7</span></code>):
+only the models that declare it have one, today <code class="docutils literal notranslate"><span class="pre">Message</span></code>
+(<code class="docutils literal notranslate"><span class="pre">mailer/models.py:181</span></code>), <code class="docutils literal notranslate"><span class="pre">InvitationToGroup</span></code>
+(<code class="docutils literal notranslate"><span class="pre">members/models/invitation.py:28</span></code>) and <code class="docutils literal notranslate"><span class="pre">Statement</span></code>
+(<code class="docutils literal notranslate"><span class="pre">finance/models.py:163</span></code>). <code class="docutils literal notranslate"><span class="pre">Freizeit</span></code>, <code class="docutils literal notranslate"><span class="pre">NewMemberOnList</span></code> and
+<code class="docutils literal notranslate"><span class="pre">MemberTraining</span></code> have none, so <code class="docutils literal notranslate"><span class="pre">creator_of_object</span></code> is not offered for
+their triggers. After the permission
+redesign, <code class="docutils literal notranslate"><span class="pre">holders_of:&lt;capability&gt;</span></code> („everyone who may process this
+statement“) is a third kind, resolved through <code class="docutils literal notranslate"><span class="pre">Grants</span></code> (3.4).</p></li>
+<li><p>Addresses: <code class="docutils literal notranslate"><span class="pre">email</span></code> plus <code class="docutils literal notranslate"><span class="pre">alternative_email</span></code> as <code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> does
+today (<code class="docutils literal notranslate"><span class="pre">mailer/models.py:268–269</span></code>), minus
+<code class="docutils literal notranslate"><span class="pre">MailDeliveryState.suspended_addresses</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/models.py:419</span></code>), which
+today only the forwarding path skips. Today’s ad hoc notifications go to
+<code class="docutils literal notranslate"><span class="pre">email</span></code> only (<code class="docutils literal notranslate"><span class="pre">members/models/member.py:482</span></code>,
+<code class="docutils literal notranslate"><span class="pre">members/models/invitation.py:94</span></code>). To keep N2 a pure parity change,
+<code class="docutils literal notranslate"><span class="pre">kind="notification"</span></code> (1.3) uses <code class="docutils literal notranslate"><span class="pre">email</span></code> only. Adding
+<code class="docutils literal notranslate"><span class="pre">alternative_email</span></code> to notifications later is its own decision (D-N5).</p></li>
+</ul>
+</section>
+<section id="templates-and-placeholders-mailer-templating-py">
+<h3><a class="toc-backref" href="#id25" role="doc-backlink">1.2 Templates and placeholders (<code class="docutils literal notranslate"><span class="pre">mailer/templating.py</span></code>)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#templates-and-placeholders-mailer-templating-py" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#templates-and-placeholders-mailer-templating-py'">¶</a></h3>
+<p>A template is a subject and a body with <code class="docutils literal notranslate"><span class="pre">{placeholder}</span></code> fields, the same
+syntax as <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code>, so operators and users learn one thing.</p>
+<p><strong>Not</strong> <code class="docutils literal notranslate"><span class="pre">str.format</span></code> and <strong>not</strong> the Django template engine. <code class="docutils literal notranslate"><span class="pre">str.format</span></code>
+follows attributes and indexes (<code class="docutils literal notranslate"><span class="pre">{member.user.password}</span></code>), and a
+user-editable Django template can reach anything in its context. That is the
+class of bug fixed for the start page in #454 (M8). Instead, a <code class="docutils literal notranslate"><span class="pre">SafeFormatter</span></code>
+(a <code class="docutils literal notranslate"><span class="pre">string.Formatter</span></code> subclass) accepts only bare names. A field with <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">[</span></code>,
+a conversion or a format spec is an error. Names are looked up in a flat dict of
+strings.</p>
+<p>Placeholders are declared in code per <strong>context kind</strong>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%"/>
+<col style="width: 80.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Context kind</p></th>
+<th class="head"><p>Placeholders</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">recipient</span></code> (always)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">prename</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">excursion</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excursion</span></code>, <code class="docutils literal notranslate"><span class="pre">place</span></code>, <code class="docutils literal notranslate"><span class="pre">begin</span></code>, <code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">excursion_link</span></code> (Kompass page),
+<code class="docutils literal notranslate"><span class="pre">leaders</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">excursion_invitation</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excursion</span></code> plus <code class="docutils literal notranslate"><span class="pre">registration_link</span></code>, <code class="docutils literal notranslate"><span class="pre">registration_deadline</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">group</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">group</span></code>, <code class="docutils literal notranslate"><span class="pre">group_time</span></code> (<code class="docutils literal notranslate"><span class="pre">Group.get_time_info</span></code>), <code class="docutils literal notranslate"><span class="pre">contact_email</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>one per trigger (#28)</p></td>
+<td><p>declared by the trigger, for example <code class="docutils literal notranslate"><span class="pre">statement</span></code>, <code class="docutils literal notranslate"><span class="pre">amount</span></code>, <code class="docutils literal notranslate"><span class="pre">link</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Saving a template checks that every placeholder exists for its kind, so a typo
+gives a <code class="docutils literal notranslate"><span class="pre">422</span></code> at save time and never reaches a recipient. Values are plain text.
+Mails stay <code class="docutils literal notranslate"><span class="pre">text/plain</span></code> as today, so there is nothing to escape.</p>
+</section>
+<section id="personalised-send-mailer-outbox-py">
+<h3><a class="toc-backref" href="#id26" role="doc-backlink">1.3 Personalised send (<code class="docutils literal notranslate"><span class="pre">mailer/outbox.py</span></code>)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#personalised-send-mailer-outbox-py" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#personalised-send-mailer-outbox-py'">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">def</span><span class="w"> </span><span class="nf">send_personalised</span><span class="p">(</span><span class="n">template</span><span class="p">,</span> <span class="n">recipients</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">sender</span><span class="p">,</span> <span class="n">reply_to</span><span class="o">=</span><span class="p">(),</span>
+</span><span id="line-2">                      <span class="n">per_recipient</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">message_id</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="p">()):</span>
+</span><span id="line-3"><span class="w">    </span><span class="sd">"""Render template once per recipient and hand every mail to ``send``."""</span>
+</span></code></pre></div>
+</div>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">send</span></code> already makes one <code class="docutils literal notranslate"><span class="pre">EmailMessage</span></code> per address, so personalising costs
+one render per recipient and no extra SMTP traffic.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">per_recipient(member)</span></code> adds per-recipient values, for example the
+<code class="docutils literal notranslate"><span class="pre">registration_link</span></code> of that member’s invitation (#120).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kind</span></code> decides the unsubscribe behaviour, and that difference matters:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">newsletter</span></code></dt><dd><p>Messages and excursion invitations. Skips <code class="docutils literal notranslate"><span class="pre">gets_newsletter=False</span></code> as
+<code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> does today. Keeps the <code class="docutils literal notranslate"><span class="pre">List-Unsubscribe</span></code> header.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">notification</span></code></dt><dd><p>#28. Ignores <code class="docutils literal notranslate"><span class="pre">gets_newsletter</span></code> (a group leader who unsubscribed from the
+newsletter still needs „new registration“), uses the rule’s own opt-out
+link instead (3.6). Sends to <code class="docutils literal notranslate"><span class="pre">email</span></code> only, as today’s notifications do
+(1.1, D-N5).</p>
+</dd>
+</dl>
+</li>
+<li><p>It runs in a Celery task (<code class="docutils literal notranslate"><span class="pre">mailer.tasks.send_personalised</span></code>) whenever the
+recipient list is resolved from data, so a request never renders hundreds of
+mails. Delivery stays rate-limited by <code class="docutils literal notranslate"><span class="pre">djcelery_email</span></code> as today. No new rate limit
+is needed for outgoing mail. Per-feature caps are in 2.6 and 3.6.</p></li>
+</ul>
+</section>
+<section id="shared-not-built">
+<h3><a class="toc-backref" href="#id27" role="doc-backlink">1.4 Shared, not built</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#shared-not-built" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#shared-not-built'">¶</a></h3>
+<ul class="simple">
+<li><p><strong>HTML mail.</strong> Everything stays plain text.</p></li>
+<li><p><strong>Moving the texts.toml texts into the database.</strong> The 37 system texts stay
+operator configuration (D-S1). The shared layer can read them as templates
+later, since they already use the same <code class="docutils literal notranslate"><span class="pre">{name}</span></code> syntax.</p></li>
+</ul>
+</section>
+</section>
+<section id="mail-templates-44">
+<span id="design-mnr-templates"></span><h2><a class="toc-backref" href="#id28" role="doc-backlink">2. Mail templates (#44)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-templates-44" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mail-templates-44'">¶</a></h2>
+<section id="goal-and-users">
+<h3><a class="toc-backref" href="#id29" role="doc-backlink">2.1 Goal and users</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#goal-and-users" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#goal-and-users'">¶</a></h3>
+<p>Youth leaders and the office write the same mails again and again
+(„Ausfahrt am …“, „Gruppenstunde fällt aus“, „Infos zur JVV“). A template is
+chosen in the composer, fills in subject and body, and fills in the excursion or
+group details. Users: anybody with <code class="docutils literal notranslate"><span class="pre">messages.create</span></code>. Editors of shared
+templates: the office or whoever Christian names.</p>
+</section>
+<section id="data-model">
+<h3><a class="toc-backref" href="#id30" role="doc-backlink">2.2 Data model</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#data-model" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#data-model'">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">mailer.MailTemplate</span></code> (one migration in <code class="docutils literal notranslate"><span class="pre">mailer</span></code>):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%"/>
+<col style="width: 75.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(80)</span></code></p></td>
+<td><p>shown in the picker</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subject</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(50)</span></code></p></td>
+<td><p>same length as <code class="docutils literal notranslate"><span class="pre">Message.subject</span></code> (rendered values can overflow. The
+composer truncates and warns, 2.3)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">body</span></code> <code class="docutils literal notranslate"><span class="pre">TextField</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">context_kind</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(32,</span> <span class="pre">choices)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">none</span></code> / <code class="docutils literal notranslate"><span class="pre">excursion</span></code> / <code class="docutils literal notranslate"><span class="pre">group</span></code> / <code class="docutils literal notranslate"><span class="pre">excursion_invitation</span></code>
+(1.2). Which placeholders are allowed and which object the composer asks for.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shared</span></code> <code class="docutils literal notranslate"><span class="pre">BooleanField</span></code></p></td>
+<td><p>visible to everyone with <code class="docutils literal notranslate"><span class="pre">messages.create</span></code>. Otherwise only to the creator.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">created_by</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Member,</span> <span class="pre">SET_NULL</span></code></p></td>
+<td><p>declared on the model, as <code class="docutils literal notranslate"><span class="pre">Message.created_by</span></code> (<code class="docutils literal notranslate"><span class="pre">CommonModel</span></code> has
+no such field). Scope <code class="docutils literal notranslate"><span class="pre">own</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">archived</span></code> <code class="docutils literal notranslate"><span class="pre">BooleanField</span></code></p></td>
+<td><p>hidden from the picker, kept for messages that reference it</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">Message</span></code> gains <code class="docutils literal notranslate"><span class="pre">template</span> <span class="pre">=</span> <span class="pre">FK(MailTemplate,</span> <span class="pre">null,</span> <span class="pre">SET_NULL)</span></code> (where the
+text came from, shown in the message detail) and <code class="docutils literal notranslate"><span class="pre">personalised</span> <span class="pre">=</span>
+<span class="pre">BooleanField(default=False)</span></code>. Only a personalised message replaces
+<code class="docutils literal notranslate"><span class="pre">{prename}</span></code>/<code class="docutils literal notranslate"><span class="pre">{name}</span></code> per recipient at send time. Existing messages and
+messages typed by hand are sent exactly as today, because a <code class="docutils literal notranslate"><span class="pre">{</span></code> in a
+hand-written mail must not suddenly become an error (D-T2).</p>
+</section>
+<section id="api-and-spa">
+<h3><a class="toc-backref" href="#id31" role="doc-backlink">2.3 API and SPA</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#api-and-spa" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#api-and-spa'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 45.0%"/>
+<col style="width: 55.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Endpoint</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/mailer/templates?context_kind=</span></code></p></td>
+<td><p>picker. Shared plus own, archived only with <code class="docutils literal notranslate"><span class="pre">?archived=1</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET/POST/PUT/DELETE</span> <span class="pre">/api/mailer/templates[/{id}]</span></code></p></td>
+<td><p>editor. <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> archives when messages reference it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/mailer/templates/placeholders</span></code></p></td>
+<td><p>the catalogue from 1.2, for the editor’s help panel</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/mailer/templates/{id}/render</span></code> <code class="docutils literal notranslate"><span class="pre">{excursion_id</span> <span class="pre">|</span> <span class="pre">group_id}</span></code></p></td>
+<td><p>returns subject and body with the <em>object</em> placeholders filled in and
+<code class="docutils literal notranslate"><span class="pre">{prename}</span></code>/<code class="docutils literal notranslate"><span class="pre">{name}</span></code> left in. The composer puts that into the draft, and the
+user edits it from there.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The render goes into a normal <code class="docutils literal notranslate"><span class="pre">Message</span></code> draft. The template is a starting
+point, not a live link, so the existing message endpoints, guards and the
+<code class="docutils literal notranslate"><span class="pre">message.sent</span></code> audit event need no change. <code class="docutils literal notranslate"><span class="pre">message.sent</span></code> gains
+<code class="docutils literal notranslate"><span class="pre">template=&lt;id&gt;</span></code> in its data.</p>
+<p>SPA (<code class="docutils literal notranslate"><span class="pre">frontend/src/features/mailer</span></code>):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">templates.tsx</span></code>: list and editor with a placeholder panel and a preview
+against a sample excursion or group.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">messages.tsx</span></code> composer: a „Vorlage“ select. For kind <code class="docutils literal notranslate"><span class="pre">excursion</span></code> or <code class="docutils literal notranslate"><span class="pre">group</span></code> it
+asks for the object, or takes it from the recipient field when the message
+goes to exactly one excursion or group.</p></li>
+<li><p>Excursion page (<code class="docutils literal notranslate"><span class="pre">features/activities/Excursions.tsx</span></code>): „Mail an
+Teilnehmende“ opens the composer with <code class="docutils literal notranslate"><span class="pre">to_freizeit</span></code> set and the picker
+filtered to <code class="docutils literal notranslate"><span class="pre">excursion</span></code>. This replaces the admin’s <code class="docutils literal notranslate"><span class="pre">send_mail_to</span></code> action
+(<code class="docutils literal notranslate"><span class="pre">members/admin.py:474</span></code>) for this case.</p></li>
+</ul>
+</section>
+<section id="permissions">
+<h3><a class="toc-backref" href="#id32" role="doc-backlink">2.4 Permissions</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#permissions" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#permissions'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 15.0%"/>
+<col style="width: 55.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Capability</p></th>
+<th class="head"><p>Scopes</p></th>
+<th class="head"><p>Covers (interim codename)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">messages.create</span></code> (exists)</p></td>
+<td><p>—</p></td>
+<td><p>use shared templates, create and edit <em>own</em> templates</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mail_templates.manage</span></code> (new)</p></td>
+<td><p>all</p></td>
+<td><p>create, edit, archive <em>shared</em> templates and other people’s
+(<code class="docutils literal notranslate"><span class="pre">mailer.manage_mailtemplate</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
+<p>Rendering against an excursion or group needs <code class="docutils literal notranslate"><span class="pre">excursions.view</span></code> /
+<code class="docutils literal notranslate"><span class="pre">groups.view</span></code> on that object (the same check as opening it). A template never
+shows more than its user could already see.</p>
+</section>
+<section id="privacy-and-audit">
+<h3><a class="toc-backref" href="#id33" role="doc-backlink">2.5 Privacy and audit</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#privacy-and-audit" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#privacy-and-audit'">¶</a></h3>
+<p>Templates hold no personal data. Placeholders are filled from objects the user
+may view, and per-recipient values only at send time, in the worker. Writes to
+<code class="docutils literal notranslate"><span class="pre">MailTemplate</span></code> are recorded by <code class="docutils literal notranslate"><span class="pre">audit.capture</span></code> without further work. No new
+event.</p>
+</section>
+<section id="mail-sending">
+<h3><a class="toc-backref" href="#id34" role="doc-backlink">2.6 Mail sending</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-sending" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mail-sending'">¶</a></h3>
+<p>Unchanged path: <code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> → <code class="docutils literal notranslate"><span class="pre">send_personalised(kind="newsletter")</span></code>
+→ <code class="docutils literal notranslate"><span class="pre">send</span></code> → <code class="docutils literal notranslate"><span class="pre">djcelery_email</span></code>. Moving <code class="docutils literal notranslate"><span class="pre">submit</span></code> itself into a Celery task
+(so a send to 400 members doesn’t hold the request) is worth doing but is a
+separate change in behaviour, because the result becomes „queued“ instead of
+<code class="docutils literal notranslate"><span class="pre">SENT</span></code>/<code class="docutils literal notranslate"><span class="pre">PARTLY_SENT</span></code>. It is listed as T4 with its own decision (D-T3).</p>
+</section>
+<section id="interplay">
+<h3><a class="toc-backref" href="#id35" role="doc-backlink">2.7 Interplay</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#interplay" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#interplay'">¶</a></h3>
+<p>#28 rules point at a <code class="docutils literal notranslate"><span class="pre">MailTemplate</span></code> (kind = the trigger). #120 invitations
+use kind <code class="docutils literal notranslate"><span class="pre">excursion_invitation</span></code>, which requires <code class="docutils literal notranslate"><span class="pre">{registration_link}</span></code>.</p>
+</section>
+<section id="alternatives-considered">
+<h3><a class="toc-backref" href="#id36" role="doc-backlink">2.8 Alternatives considered</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#alternatives-considered" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#alternatives-considered'">¶</a></h3>
+<ul class="simple">
+<li><p><strong>Django templates in the database.</strong> More powerful, but a user-editable
+template engine is a privilege escalation path (M8, #454). Rejected.</p></li>
+<li><p><strong>Templates as live links</strong>, with the message re-rendered at send time. Edits to the
+template would change drafts behind the user’s back. Rejected. The draft is
+a copy.</p></li>
+<li><p><strong>Personal templates only.</strong> Simpler, but the office’s
+templates are the point of #44. Shared templates with a <code class="docutils literal notranslate"><span class="pre">manage</span></code> capability are
+cheap.</p></li>
+</ul>
+</section>
+<section id="phases">
+<h3><a class="toc-backref" href="#id37" role="doc-backlink">2.9 Phases</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#phases" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#phases'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 6.0%"/>
+<col style="width: 64.0%"/>
+<col style="width: 12.0%"/>
+<col style="width: 18.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>PR</p></th>
+<th class="head"><p>Risk</p></th>
+<th class="head"><p>Depends on</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>S1</p></td>
+<td><p>Shared layer part 1: <code class="docutils literal notranslate"><span class="pre">recipients.py</span></code> (extract from <code class="docutils literal notranslate"><span class="pre">Message.submit</span></code>, no
+behaviour change), <code class="docutils literal notranslate"><span class="pre">templating.SafeFormatter</span></code> and the placeholder registry, with unit tests.</p></td>
+<td><p>low</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p>T1</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MailTemplate</span></code> model, migration, API, capability codename, tests.</p></td>
+<td><p>low</p></td>
+<td><p>S1</p></td>
+</tr>
+<tr class="row-even"><td><p>T2</p></td>
+<td><p>SPA: template editor, composer picker, „Mail an Teilnehmende“.</p></td>
+<td><p>low</p></td>
+<td><p>T1</p></td>
+</tr>
+<tr class="row-odd"><td><p>T3</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Message.personalised</span></code> + <code class="docutils literal notranslate"><span class="pre">outbox.send_personalised</span></code> for
+<code class="docutils literal notranslate"><span class="pre">{prename}</span></code>/<code class="docutils literal notranslate"><span class="pre">{name}</span></code>.</p></td>
+<td><p>medium (changes what is sent)</p></td>
+<td><p>T1, D-T2</p></td>
+</tr>
+<tr class="row-even"><td><p>T4</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">submit</span></code> in a Celery task, SPA shows „wird versendet“.</p></td>
+<td><p>medium</p></td>
+<td><p>D-T3</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="decisions-needed">
+<h3><a class="toc-backref" href="#id38" role="doc-backlink">2.10 Decisions needed</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#decisions-needed" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#decisions-needed'">¶</a></h3>
+<dl class="simple">
+<dt>D-T1</dt><dd><p>Who may edit <strong>shared</strong> templates? <em>Recommendation:</em> a new
+<code class="docutils literal notranslate"><span class="pre">mail_templates.manage</span></code>, given to the office role. Everyone with
+<code class="docutils literal notranslate"><span class="pre">messages.create</span></code> keeps personal templates.</p>
+</dd>
+<dt>D-T2</dt><dd><p>Per-recipient placeholders (<code class="docutils literal notranslate"><span class="pre">{prename}</span></code>) at send time, opt-in per message?
+<em>Recommendation:</em> yes, only for messages created from a template
+(<code class="docutils literal notranslate"><span class="pre">personalised=True</span></code>). Hand-written messages stay byte-for-byte as today.</p>
+</dd>
+<dt>D-T3</dt><dd><p>Send messages from a Celery task instead of in the request? <em>Recommendation:</em>
+yes, as T4, after T1–T3. Not needed for #44 itself.</p>
+</dd>
+</dl>
+</section>
+</section>
+<section id="notification-system-28">
+<span id="design-mnr-notifications"></span><h2><a class="toc-backref" href="#id39" role="doc-backlink">3. Notification system (#28)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#notification-system-28" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#notification-system-28'">¶</a></h2>
+<section id="id4">
+<h3><a class="toc-backref" href="#id40" role="doc-backlink">3.1 Goal and users</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id4" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id4'">¶</a></h3>
+<p>„When X is created (or happens), mail a configured set of people.“ Examples
+from the issue: new statement, new registration for a group (ad hoc today), new
+excursion, new training. Configured by whoever administers Kompass. Received by
+group leaders, the office, the treasurers.</p>
+</section>
+<section id="triggers-code-and-rules-data">
+<h3><a class="toc-backref" href="#id41" role="doc-backlink">3.2 Triggers (code) and rules (data)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#triggers-code-and-rules-data" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#triggers-code-and-rules-data'">¶</a></h3>
+<p>The issue asks for something generic „applicable to all models“. Fully generic,
+„any model, any field change“, is easy to build and hard to make safe: the mail would
+have to show an arbitrary object to recipients that may not be allowed to see it.
+The proposal is generic in the <strong>machinery</strong>, with each event <strong>declared</strong> in
+code in three lines:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="c1"># notify/triggers.py</span>
+</span><span id="line-2"><span class="n">TRIGGERS</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="line-3">    <span class="c1"># duty triggers: today's ad hoc mails, no view filter (see below)</span>
+</span><span id="line-4">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"registration.ready"</span><span class="p">,</span> <span class="n">Member</span><span class="p">,</span>
+</span><span id="line-5">            <span class="n">view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">],</span>
+</span><span id="line-6">            <span class="n">context</span><span class="o">=</span><span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="p">{</span><span class="s2">"group"</span><span class="p">:</span> <span class="o">...</span><span class="p">,</span> <span class="s2">"link"</span><span class="p">:</span> <span class="n">kompass_link</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/registrations/</span><span class="si">{</span><span class="n">m</span><span class="o">.</span><span class="n">pk</span><span class="si">}</span><span class="s2">"</span><span class="p">)},</span>
+</span><span id="line-7">            <span class="n">default_text</span><span class="o">=</span><span class="s2">"NEW_UNCONFIRMED_REGISTRATION"</span><span class="p">),</span>
+</span><span id="line-8">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"invitation.confirmed"</span><span class="p">,</span> <span class="n">InvitationToGroup</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span><span id="line-9">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">,</span> <span class="s2">"creator_of_object"</span><span class="p">],</span> <span class="o">...</span><span class="p">),</span>
+</span><span id="line-10">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"invitation.rejected"</span><span class="p">,</span> <span class="n">InvitationToGroup</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span><span id="line-11">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">,</span> <span class="s2">"creator_of_object"</span><span class="p">],</span> <span class="o">...</span><span class="p">),</span>
+</span><span id="line-12">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"invitation.left_waitinglist"</span><span class="p">,</span> <span class="n">InvitationToGroup</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span><span id="line-13">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">,</span> <span class="s2">"creator_of_object"</span><span class="p">],</span> <span class="o">...</span><span class="p">),</span>
+</span><span id="line-14">    <span class="c1"># configurable triggers: recipients filtered by ``view`` (3.4)</span>
+</span><span id="line-15">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"statement.submitted"</span><span class="p">,</span> <span class="n">Statement</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="s2">"statements.view"</span><span class="p">,</span>
+</span><span id="line-16">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">,</span> <span class="s2">"creator_of_object"</span><span class="p">],</span> <span class="o">...</span><span class="p">),</span>
+</span><span id="line-17">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"excursion.created"</span><span class="p">,</span> <span class="n">Freizeit</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="s2">"excursions.view"</span><span class="p">,</span>
+</span><span id="line-18">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[],</span> <span class="o">...</span><span class="p">),</span>        <span class="c1"># no created_by on Freizeit</span>
+</span><span id="line-19">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"training.created"</span><span class="p">,</span> <span class="n">MemberTraining</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="s2">"trainings.view"</span><span class="p">,</span>
+</span><span id="line-20">            <span class="n">dynamic</span><span class="o">=</span><span class="p">[],</span> <span class="o">...</span><span class="p">),</span>        <span class="c1"># no created_by on MemberTraining</span>
+</span><span id="line-21">    <span class="n">Trigger</span><span class="p">(</span><span class="s2">"excursion.participant_registered"</span><span class="p">,</span> <span class="n">NewMemberOnList</span><span class="p">,</span>
+</span><span id="line-22">            <span class="n">view</span><span class="o">=</span><span class="s2">"excursions.view"</span><span class="p">,</span> <span class="n">dynamic</span><span class="o">=</span><span class="p">[</span><span class="s2">"leaders_of_object"</span><span class="p">],</span> <span class="o">...</span><span class="p">),</span>  <span class="c1"># #120</span>
+</span><span id="line-23"><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<p>A trigger declared with <code class="docutils literal notranslate"><span class="pre">view=None</span></code> is a <strong>duty trigger</strong>. It reaches
+exactly the people the object itself names (its dynamic sets), with or
+without an account, as the ad hoc mails do today. Rules on a duty trigger may
+<strong>not</strong> have static recipients (<code class="docutils literal notranslate"><span class="pre">to_groups</span></code>, <code class="docutils literal notranslate"><span class="pre">to_members</span></code>): the editor and
+the API refuse them. So <code class="docutils literal notranslate"><span class="pre">view=None</span></code> cannot be used to send a registration
+link to a group that may not see it, and the view filter (3.4) still holds for
+everything a rule adds.</p>
+<p>A trigger fires from one of two sources:</p>
+<ul class="simple">
+<li><p><strong>Domain events</strong>: <code class="docutils literal notranslate"><span class="pre">notify.emit(name,</span> <span class="pre">obj)</span></code>, called next to the existing
+<code class="docutils literal notranslate"><span class="pre">audit.event</span></code> call (<code class="docutils literal notranslate"><span class="pre">statement.submitted</span></code>, <code class="docutils literal notranslate"><span class="pre">invitation.accepted</span></code>, …) or
+in place of today’s ad hoc mail (<code class="docutils literal notranslate"><span class="pre">notify_jugendleiters_about_confirmed_mail</span></code>).</p></li>
+<li><p><strong>Creates</strong>: a trigger declared with <code class="docutils literal notranslate"><span class="pre">on="create"</span></code> gets a
+<code class="docutils literal notranslate"><span class="pre">post_save(created=True)</span></code> receiver, connected by <code class="docutils literal notranslate"><span class="pre">NotifyConfig.ready</span></code> for
+exactly the models in the registry (as <code class="docutils literal notranslate"><span class="pre">audit.capture.install</span></code> does for
+audited models).</p></li>
+</ul>
+<p>Both defer to <code class="docutils literal notranslate"><span class="pre">transaction.on_commit</span></code> and enqueue
+<code class="docutils literal notranslate"><span class="pre">notify.tasks.dispatch(trigger,</span> <span class="pre">model,</span> <span class="pre">pk)</span></code>, so a rolled-back create never
+notifies, and the request never waits for mail.</p>
+<p>New app <code class="docutils literal notranslate"><span class="pre">notify</span></code> with one migration:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 70.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model / field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationRule</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trigger</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(64,</span> <span class="pre">choices</span> <span class="pre">from</span> <span class="pre">registry)</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">to_groups</span></code> <code class="docutils literal notranslate"><span class="pre">M2M</span> <span class="pre">members.Group</span></code>, <code class="docutils literal notranslate"><span class="pre">to_members</span></code> <code class="docutils literal notranslate"><span class="pre">M2M</span> <span class="pre">Member</span></code></p></td>
+<td><p>static recipients (1.1)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dynamic</span></code> <code class="docutils literal notranslate"><span class="pre">JSONField(list)</span></code></p></td>
+<td><p>subset of the trigger’s <code class="docutils literal notranslate"><span class="pre">dynamic</span></code> sets</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">template</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">MailTemplate,</span> <span class="pre">null</span></code></p></td>
+<td><p>null = the trigger’s default text from <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code> <code class="docutils literal notranslate"><span class="pre">immediate</span></code> / <code class="docutils literal notranslate"><span class="pre">daily</span></code></p></td>
+<td><p>daily = one digest mail per recipient and rule</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">opt_out_allowed</span></code> <code class="docutils literal notranslate"><span class="pre">Boolean(default=True)</span></code></p></td>
+<td><p>3.6</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">active</span></code>, <code class="docutils literal notranslate"><span class="pre">created_by</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Member,</span> <span class="pre">SET_NULL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">created_by</span></code> declared on the model (<code class="docutils literal notranslate"><span class="pre">CommonModel</span></code> has none)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationOptOut(rule,</span> <span class="pre">member)</span></code></p></td>
+<td><p>unique pair. A member who opted out of a rule.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery(rule,</span> <span class="pre">content_type,</span> <span class="pre">object_id,</span> <span class="pre">member,</span> <span class="pre">sent_at)</span></code></p></td>
+<td><p>unique <code class="docutils literal notranslate"><span class="pre">(rule,</span> <span class="pre">content_type,</span> <span class="pre">object_id,</span> <span class="pre">member)</span></code>: idempotency for
+retries and the queue for <code class="docutils literal notranslate"><span class="pre">daily</span></code>. Pruned after 90 days, like
+<code class="docutils literal notranslate"><span class="pre">prune_delivery_attempts</span></code> (<code class="docutils literal notranslate"><span class="pre">mailer/tasks.py:11</span></code>).</p></td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>data migration</strong> seeds four rules, one per duty trigger:
+<code class="docutils literal notranslate"><span class="pre">registration.ready</span> <span class="pre">→</span> <span class="pre">leaders_of_object</span></code> and
+<code class="docutils literal notranslate"><span class="pre">invitation.{confirmed,rejected,left_waitinglist}</span> <span class="pre">→</span> <span class="pre">leaders_of_object</span> <span class="pre">+</span>
+<span class="pre">creator_of_object</span></code>, with <code class="docutils literal notranslate"><span class="pre">template</span> <span class="pre">=</span> <span class="pre">null</span></code> (the existing <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code>
+texts) and <code class="docutils literal notranslate"><span class="pre">opt_out_allowed</span> <span class="pre">=</span> <span class="pre">False</span></code>. Then the ad hoc methods in
+<code class="docutils literal notranslate"><span class="pre">members/models/member.py:470</span></code> and <code class="docutils literal notranslate"><span class="pre">members/models/invitation.py:87–178</span></code>
+turn into <code class="docutils literal notranslate"><span class="pre">notify.emit</span></code> calls.</p>
+<p>Because the four triggers have <code class="docutils literal notranslate"><span class="pre">view=None</span></code> (no account or permission
+needed) and <code class="docutils literal notranslate"><span class="pre">kind="notification"</span></code> sends to <code class="docutils literal notranslate"><span class="pre">email</span></code> only, the seeded rules
+reach the same people at the same addresses with the same texts as today.
+This matters: with a view filter, <code class="docutils literal notranslate"><span class="pre">registration.ready</span></code> would need
+<code class="docutils literal notranslate"><span class="pre">registrations.view</span></code>, but the permission redesign gives plain leaders only
+<code class="docutils literal notranslate"><span class="pre">registrations.list@led_groups</span></code> (base role „Kompass“,
+<a class="reference internal" href="permissions-redesign.html#development-manual-permissions-redesign"><span class="std std-ref">permission redesign</span></a> 3.1
+step 5), and leaders or inviters without an account would get nothing. The
+only differences are when the mail leaves (after commit, from Celery, instead
+of inside the request) and the duty footer (3.6). The tests that check those
+mails today must pass unchanged, apart from running the Celery task. They are
+the parity test.</p>
+</section>
+<section id="id5">
+<h3><a class="toc-backref" href="#id42" role="doc-backlink">3.3 API and SPA</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id5" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id5'">¶</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/notify/triggers</span></code>: registry with labels, allowed dynamic sets and
+placeholders.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET/POST/PUT/DELETE</span> <span class="pre">/api/notify/rules[/{id}]</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/notify/me</span></code>: the rules that reach me, with opt-out state.
+<code class="docutils literal notranslate"><span class="pre">PUT</span> <span class="pre">/api/notify/me/{rule_id}</span></code> <code class="docutils literal notranslate"><span class="pre">{opted_out}</span></code>.</p></li>
+<li><p>Public <code class="docutils literal notranslate"><span class="pre">GET/POST</span> <span class="pre">/api/public/notify/opt-out?key=</span></code>: the link in every
+notification. It works without login and uses the same key pattern as unsubscribe
+(<code class="docutils literal notranslate"><span class="pre">mailer/api/public.py:42</span></code>).</p></li>
+</ul>
+<p>SPA: <em>Verwaltung → Benachrichtigungen</em> (rule list and editor: trigger, recipients
+with the existing group and member selects from <code class="docutils literal notranslate"><span class="pre">features/mailer/selects.tsx</span></code>,
+template, mode), and a <em>Benachrichtigungen</em> panel on the user’s own profile
+page. A public page <code class="docutils literal notranslate"><span class="pre">/benachrichtigung/abbestellen</span></code>.</p>
+</section>
+<section id="id6">
+<h3><a class="toc-backref" href="#id43" role="doc-backlink">3.4 Permissions</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id6" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id6'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 15.0%"/>
+<col style="width: 55.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Capability</p></th>
+<th class="head"><p>Scopes</p></th>
+<th class="head"><p>Covers (interim codename)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">notifications.manage</span></code> (new)</p></td>
+<td><p>—</p></td>
+<td><p>rules CRUD (<code class="docutils literal notranslate"><span class="pre">notify.manage_notificationrule</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kompass.use</span></code> (exists)</p></td>
+<td><p>—</p></td>
+<td><p>own opt-outs (<code class="docutils literal notranslate"><span class="pre">/api/notify/me</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recipients of configurable triggers are filtered by the trigger’s view
+capability.</strong> At dispatch time a recipient only gets the mail if their account
+may view the object: <code class="docutils literal notranslate"><span class="pre">Grants.for_user(account).can(trigger.view,</span> <span class="pre">obj)</span></code> after
+the redesign’s phase 3, <code class="docutils literal notranslate"><span class="pre">user.has_perm(&lt;legacy</span> <span class="pre">codename&gt;,</span> <span class="pre">obj)</span></code> before.
+Dispatch runs in a Celery task with no request, so it cannot use
+<code class="docutils literal notranslate"><span class="pre">Grants.for_request(request)</span></code>, the only constructor the
+<a class="reference internal" href="permissions-redesign.html#development-manual-permissions-redesign"><span class="std std-ref">permission redesign</span></a> names. It
+needs a constructor from an account. Phase 1 on <code class="docutils literal notranslate"><span class="pre">main</span></code> already has it,
+<code class="docutils literal notranslate"><span class="pre">Grants.for_user(user,</span> <span class="pre">day=None)</span></code> (<code class="docutils literal notranslate"><span class="pre">access/policy.py:69</span></code>, documented in
+<a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app (phase 1)</span></a>), so nothing new is needed there. Members
+without an account are skipped. So a rule „statement.submitted → group
+Vorstand“ can never show a statement to a board member without finance
+rights, and a misconfigured rule only sends too few mails. The editor shows how
+many of the selected members would be skipped.</p>
+<p><strong>Duty triggers</strong> (<code class="docutils literal notranslate"><span class="pre">view=None</span></code>, 3.2) are not filtered. They only reach the
+object’s own dynamic sets (the group’s leaders, the inviter) and allow no
+static recipients, which is today’s behaviour for the four seeded rules.</p>
+</section>
+<section id="id7">
+<h3><a class="toc-backref" href="#id44" role="doc-backlink">3.5 Privacy and audit</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id7" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id7'">¶</a></h3>
+<ul class="simple">
+<li><p>Default texts carry <strong>a label and a link, not data</strong>: „Neue Abrechnung von
+<em>Ausfahrt X</em> eingereicht“ plus a Kompass link, never the amount, IBAN or member data.
+Placeholders per trigger are limited to what the <code class="docutils literal notranslate"><span class="pre">view</span></code> capability shows anyway.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery</span></code> stores ids only and is pruned.</p></li>
+<li><p>Audit: rule writes are captured automatically. One event per dispatch,
+<code class="docutils literal notranslate"><span class="pre">notification.sent</span></code> (obj = the triggering object, data = <code class="docutils literal notranslate"><span class="pre">rule</span></code>,
+<code class="docutils literal notranslate"><span class="pre">recipients</span></code> count, <code class="docutils literal notranslate"><span class="pre">skipped</span></code> count). No per-recipient rows in the audit table.
+<code class="docutils literal notranslate"><span class="pre">notification.opted_out</span></code> / <code class="docutils literal notranslate"><span class="pre">notification.opted_in</span></code> per member.</p></li>
+</ul>
+</section>
+<section id="id8">
+<h3><a class="toc-backref" href="#id45" role="doc-backlink">3.6 Mail sending</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id8" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id8'">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">dispatch</span></code> resolves recipients, filters them (3.4) and opt-outs, inserts
+<code class="docutils literal notranslate"><span class="pre">NotificationDelivery</span></code> rows (<code class="docutils literal notranslate"><span class="pre">ignore_conflicts</span></code> makes retries idempotent) and calls
+<code class="docutils literal notranslate"><span class="pre">send_personalised(kind="notification")</span></code> for <code class="docutils literal notranslate"><span class="pre">immediate</span></code> rules. A beat task
+(scheduled by migration, as <code class="docutils literal notranslate"><span class="pre">mailer/migrations/0014_schedule_prune_delivery_attempts.py</span></code>
+does) sends the <code class="docutils literal notranslate"><span class="pre">daily</span></code> digests at 07:00. Guard against floods: a rule that
+would send more than <code class="docutils literal notranslate"><span class="pre">[notify]</span> <span class="pre">max_per_rule_per_hour</span></code> (default 50) mails
+switches to the digest for the rest of the hour and logs a warning. The
+operational mails (crisis list, statement summary, material) stay as they are.</p>
+<p>Opt-out: every notification mail has a footer link with a per-(member, rule)
+key (<code class="docutils literal notranslate"><span class="pre">NotificationOptOut</span></code>). A rule with <code class="docutils literal notranslate"><span class="pre">opt_out_allowed=False</span></code> (duty
+notifications such as the seeded ones) shows „Du erhältst diese Mail als
+Jugendleiter*in der Gruppe X“ instead.</p>
+</section>
+<section id="id9">
+<h3><a class="toc-backref" href="#id46" role="doc-backlink">3.7 Interplay</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id9" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id9'">¶</a></h3>
+<p>Uses 1.1 (static and dynamic recipients), 1.2 (trigger-kind templates) and 1.3.
+#120 adds <code class="docutils literal notranslate"><span class="pre">excursion.participant_registered</span></code> with <code class="docutils literal notranslate"><span class="pre">leaders_of_object</span></code>
+(daily digest recommended) so leaders hear about registrations without a new
+mechanism.</p>
+</section>
+<section id="id10">
+<h3><a class="toc-backref" href="#id47" role="doc-backlink">3.8 Alternatives considered</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id10" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id10'">¶</a></h3>
+<ul class="simple">
+<li><p><strong>Hook into the audit trail</strong> (every create is already captured,
+<code class="docutils literal notranslate"><span class="pre">audit/capture.py</span></code>, and flushed on commit). Tempting and truly generic, but
+it couples notifications to <code class="docutils literal notranslate"><span class="pre">AUDIT_EXCLUDED_MODELS</span></code> and the audit flush,
+carries only field names, and turns every model into a possible trigger
+without a view check. Rejected. Calling <code class="docutils literal notranslate"><span class="pre">notify.emit</span></code> next to <code class="docutils literal notranslate"><span class="pre">audit.event</span></code>
+is the same one line.</p></li>
+<li><p><strong>Per-model boolean „notify on create“ + group FK</strong> on each model. Simple, but it
+repeats itself across models and needs a migration per model. Rejected.</p></li>
+<li><p><strong>Subscriptions only</strong> (members subscribe themselves, nobody configures).
+Does not cover „the treasurers must know“. Possible later as rules with
+self-service recipients.</p></li>
+<li><p><strong>Mails sent synchronously</strong> as today. Rejected for anything resolved from data.</p></li>
+</ul>
+</section>
+<section id="id11">
+<h3><a class="toc-backref" href="#id48" role="doc-backlink">3.9 Phases</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id11" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id11'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 6.0%"/>
+<col style="width: 64.0%"/>
+<col style="width: 12.0%"/>
+<col style="width: 18.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>PR</p></th>
+<th class="head"><p>Risk</p></th>
+<th class="head"><p>Depends on</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>S2</p></td>
+<td><p>Shared layer part 2: <code class="docutils literal notranslate"><span class="pre">outbox.send_personalised</span></code> + Celery task,
+<code class="docutils literal notranslate"><span class="pre">kind</span></code> handling, suspended-address filter.</p></td>
+<td><p>low</p></td>
+<td><p>S1</p></td>
+</tr>
+<tr class="row-odd"><td><p>N1</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">notify</span></code> app: registry, models, <code class="docutils literal notranslate"><span class="pre">emit</span></code>, <code class="docutils literal notranslate"><span class="pre">dispatch</span></code> with the view
+filter, delivery table and pruning. No triggers wired.</p></td>
+<td><p>low</p></td>
+<td><p>S2</p></td>
+</tr>
+<tr class="row-even"><td><p>N2</p></td>
+<td><p>Four duty triggers (<code class="docutils literal notranslate"><span class="pre">view=None</span></code>), seed migration with four rules,
+switch <code class="docutils literal notranslate"><span class="pre">registration.ready</span></code> and the three invitation notifications to
+<code class="docutils literal notranslate"><span class="pre">emit</span></code>. Existing mail tests unchanged (same recipients, also those
+without an account, same <code class="docutils literal notranslate"><span class="pre">email</span></code> address).</p></td>
+<td><p>medium (replaces working code; parity relies on <code class="docutils literal notranslate"><span class="pre">view=None</span></code>)</p></td>
+<td><p>N1</p></td>
+</tr>
+<tr class="row-odd"><td><p>N3</p></td>
+<td><p>API + SPA rule editor, own opt-outs, public opt-out page.</p></td>
+<td><p>low</p></td>
+<td><p>N1, T1</p></td>
+</tr>
+<tr class="row-even"><td><p>N4</p></td>
+<td><p>New triggers: <code class="docutils literal notranslate"><span class="pre">statement.submitted</span></code>, <code class="docutils literal notranslate"><span class="pre">excursion.created</span></code>,
+<code class="docutils literal notranslate"><span class="pre">training.created</span></code>. Digest beat task.</p></td>
+<td><p>low</p></td>
+<td><p>N1</p></td>
+</tr>
+<tr class="row-odd"><td><p>N5</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">holders_of:&lt;capability&gt;</span></code> dynamic set.</p></td>
+<td><p>low</p></td>
+<td><p>permission redesign phase 3</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="id12">
+<h3><a class="toc-backref" href="#id49" role="doc-backlink">3.10 Decisions needed</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id12" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id12'">¶</a></h3>
+<dl class="simple">
+<dt>D-N1</dt><dd><p>Generic over <em>declared</em> triggers, or truly any model? <em>Recommendation:</em>
+declared triggers (3.2). Each new one is a small PR with its <code class="docutils literal notranslate"><span class="pre">view</span></code>
+capability and placeholder list.</p>
+</dd>
+<dt>D-N2</dt><dd><p>Filter recipients by the view capability (members without an account get
+nothing)? <em>Recommendation:</em> yes for configurable triggers. It is the only way
+a rule can’t leak. Not for the four duty triggers (<code class="docutils literal notranslate"><span class="pre">view=None</span></code>), which only
+reach the object’s own leaders and inviter and allow no static recipients,
+so today’s recipients, with or without an account, keep their mail.</p>
+</dd>
+<dt>D-N3</dt><dd><p>May members opt out of a rule? <em>Recommendation:</em> yes by default. No for the
+seeded duty rules (<code class="docutils literal notranslate"><span class="pre">opt_out_allowed=False</span></code>). Together with <code class="docutils literal notranslate"><span class="pre">view=None</span></code>
+(D-N2) and <code class="docutils literal notranslate"><span class="pre">email</span></code> only (D-N5), today’s behaviour stays.</p>
+</dd>
+<dt>D-N4</dt><dd><p>Which triggers first? <em>Recommendation:</em> the four existing ones (N2), then
+<code class="docutils literal notranslate"><span class="pre">statement.submitted</span></code> and <code class="docutils literal notranslate"><span class="pre">excursion.created</span></code> (N4). <code class="docutils literal notranslate"><span class="pre">training.created</span></code> only if
+someone asks for it.</p>
+</dd>
+<dt>D-N5</dt><dd><p>Should notifications also go to <code class="docutils literal notranslate"><span class="pre">alternative_email</span></code>, as messages do?
+<em>Recommendation:</em> not in N2. Today’s notifications go to <code class="docutils literal notranslate"><span class="pre">email</span></code> only,
+and N2 is meant to change nothing. Decide separately afterwards.</p>
+</dd>
+</dl>
+</section>
+</section>
+<section id="registration-for-excursions-120">
+<span id="design-mnr-registration"></span><h2><a class="toc-backref" href="#id50" role="doc-backlink">4. Registration for excursions (#120)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#registration-for-excursions-120" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#registration-for-excursions-120'">¶</a></h2>
+<section id="id13">
+<h3><a class="toc-backref" href="#id51" role="doc-backlink">4.1 Goal and users</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id13" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id13'">¶</a></h3>
+<p>Leaders of an excursion (JVV, Grüfi, JuMa and Kletterfrauen activities,
+activities for youth leaders) send a personal link to selected <strong>existing
+members</strong>. A member opens the link, sees what the excursion is, answers one
+optional question and registers. They are added as a participant with no manual
+work and with no data entered beyond the answer. Today this is done by
+hand or with Microsoft/Google Forms (issue comments). Non-members and
+waiting-list applicants are out of scope (D-R3).</p>
+</section>
+<section id="fixed-minimal-form-vs-generic-custom-fields">
+<h3><a class="toc-backref" href="#id52" role="doc-backlink">4.2 Fixed minimal form vs generic custom fields</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#fixed-minimal-form-vs-generic-custom-fields" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#fixed-minimal-form-vs-generic-custom-fields'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%"/>
+<col style="width: 39.0%"/>
+<col style="width: 39.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p><strong>Fixed form + free text</strong> (recommended)</p></th>
+<th class="head"><p>Generic custom fields</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>What the member sees</p></td>
+<td><p>name (from the invitation, not editable), excursion details,
+„Ich nehme teil“ / „Ich nehme nicht teil“, one free-text field whose
+prompt the leader sets („Essenswünsche, Abfahrtsort?“), and an optional
+consent tick box (4.6)</p></td>
+<td><p>leader-defined list: text, number, choice, yes/no, required flags</p></td>
+</tr>
+<tr class="row-odd"><td><p>Storage</p></td>
+<td><p>existing <code class="docutils literal notranslate"><span class="pre">NewMemberOnList.comments</span></code>. Christian’s own suggestion in the
+issue. Visible where leaders already look and exported with the participant
+list.</p></td>
+<td><p>new <code class="docutils literal notranslate"><span class="pre">RegistrationField</span></code> + <code class="docutils literal notranslate"><span class="pre">answers</span> <span class="pre">JSONField</span></code>, plus migrations of the
+LJP/Excel/crisis-list exports to show them</p></td>
+</tr>
+<tr class="row-even"><td><p>Data minimisation</p></td>
+<td><p>one field, one prompt. Easy to say what is collected and why.</p></td>
+<td><p>every excursion can ask for anything, including health data (Art. 9 GDPR).
+Needs a review per form.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Effort</p></td>
+<td><p>~3 PRs</p></td>
+<td><p>~3 PRs more (form builder in the SPA, validation, rendering, exports)</p></td>
+</tr>
+<tr class="row-even"><td><p>Covers the comments‘ cases</p></td>
+<td><p>dietary needs, departure point, skills: yes, as text. Fine for the
+group sizes (10–60).</p></td>
+<td><p>yes, typed and sortable</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recommendation: the fixed form plus one free-text field</strong>, with the prompt
+configured per excursion. Revisit custom fields only if leaders show they need
+to sort or count answers. The data model below leaves room for it (an
+<code class="docutils literal notranslate"><span class="pre">answers</span></code> JSON column can be added to the invitation later without touching
+the flow).</p>
+</section>
+<section id="id14">
+<h3><a class="toc-backref" href="#id53" role="doc-backlink">4.3 Data model</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id14" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id14'">¶</a></h3>
+<p>Two models in <code class="docutils literal notranslate"><span class="pre">members</span></code> (one migration):</p>
+<p><code class="docutils literal notranslate"><span class="pre">ExcursionRegistrationSettings</span></code> (one-to-one <code class="docutils literal notranslate"><span class="pre">Freizeit</span></code>, created on first
+use):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 70.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">open</span></code> <code class="docutils literal notranslate"><span class="pre">Boolean</span></code></p></td>
+<td><p>links work only while open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">deadline</span></code> <code class="docutils literal notranslate"><span class="pre">DateTimeField(null)</span></code></p></td>
+<td><p>default: excursion begin (<code class="docutils literal notranslate"><span class="pre">Freizeit.date</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">capacity</span></code> <code class="docutils literal notranslate"><span class="pre">PositiveIntegerField(null)</span></code></p></td>
+<td><p>optional. Registering beyond it is refused with a friendly message, no
+waiting list (D-R4).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">question</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(200,</span> <span class="pre">blank)</span></code></p></td>
+<td><p>prompt for the free-text field. Empty = no field.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">consent_text</span></code> <code class="docutils literal notranslate"><span class="pre">TextField(blank)</span></code></p></td>
+<td><p>optional tick box text (4.6)</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">ExcursionInvitation</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 70.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">excursion</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Freizeit,</span> <span class="pre">CASCADE</span></code>; <code class="docutils literal notranslate"><span class="pre">member</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Member,</span> <span class="pre">CASCADE</span></code></p></td>
+<td><p>unique together</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code> <code class="docutils literal notranslate"><span class="pre">CharField(32,</span> <span class="pre">db_index)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gen_key()</span></code> (<code class="docutils literal notranslate"><span class="pre">members/models/base.py:19</span></code>), as all other flows. Valid
+while <code class="docutils literal notranslate"><span class="pre">open</span></code> and before <code class="docutils literal notranslate"><span class="pre">deadline</span></code>. Cleared when the excursion is
+over.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pending</span></code> / <code class="docutils literal notranslate"><span class="pre">registered</span></code> / <code class="docutils literal notranslate"><span class="pre">declined</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sent_at</span></code>, <code class="docutils literal notranslate"><span class="pre">responded_at</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">participant</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">NewMemberOnList,</span> <span class="pre">null,</span> <span class="pre">SET_NULL</span></code></p></td>
+<td><p>the row created on registration. Withdrawing deletes it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">created_by</span></code> <code class="docutils literal notranslate"><span class="pre">FK</span> <span class="pre">Member,</span> <span class="pre">SET_NULL</span></code></p></td>
+<td><p>declared on the model (<code class="docutils literal notranslate"><span class="pre">CommonModel</span></code> has none). The leader who sent
+the invitation.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Registering creates the <code class="docutils literal notranslate"><span class="pre">NewMemberOnList</span></code> (or reuses it when the leader had
+added the member already) and writes the answer into <code class="docutils literal notranslate"><span class="pre">comments</span></code>, prefixed
+„Anmeldung:“. When the member answers again, the prefixed part is replaced. The leader’s
+own notes stay.</p>
+</section>
+<section id="id15">
+<h3><a class="toc-backref" href="#id54" role="doc-backlink">4.4 API and SPA</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id15" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id15'">¶</a></h3>
+<p>Authenticated (<code class="docutils literal notranslate"><span class="pre">members/api</span></code>, next to <code class="docutils literal notranslate"><span class="pre">inlines_excursion.py</span></code>):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%"/>
+<col style="width: 50.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Endpoint</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET/PUT</span> <span class="pre">/api/excursions/{id}/registration</span></code></p></td>
+<td><p>settings (4.3)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/excursions/{id}/invitations</span></code></p></td>
+<td><p>list with status</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/excursions/{id}/invitations</span></code>
+<code class="docutils literal notranslate"><span class="pre">{recipients:</span> <span class="pre">RecipientSet,</span> <span class="pre">template_id}</span></code></p></td>
+<td><p>creates missing invitations (idempotent per member), then queues the
+mails. Returns counts: new, already invited, skipped (no address,
+<code class="docutils literal notranslate"><span class="pre">gets_newsletter=False</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/excursion-invitations/{id}/resend</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">…/{id}</span></code></p></td>
+<td><p>one member. Delete revokes the key.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Public (<code class="docutils literal notranslate"><span class="pre">members/api/public.py</span></code>, <code class="docutils literal notranslate"><span class="pre">auth=None</span></code>, <code class="docutils literal notranslate"><span class="pre">SECRET_KEY_THROTTLES</span></code>,
+<code class="docutils literal notranslate"><span class="pre">is_blank_key</span></code> first, <code class="docutils literal notranslate"><span class="pre">404</span></code> for unknown keys, <code class="docutils literal notranslate"><span class="pre">422</span></code> when closed, past the
+deadline or full):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/public/excursion-registration?key=</span></code> → excursion name, place,
+begin/end, description, leaders‘ names, <code class="docutils literal notranslate"><span class="pre">question</span></code>, <code class="docutils literal notranslate"><span class="pre">consent_text</span></code>,
+the member’s <strong>prename only</strong>, current status and answer.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/public/excursion-registration</span></code> <code class="docutils literal notranslate"><span class="pre">{key,</span> <span class="pre">attending,</span> <span class="pre">answer,</span>
+<span class="pre">consent}</span></code> → registers, declines or withdraws. Allowed again until the deadline,
+so changing one’s mind needs no new link.</p></li>
+</ul>
+<p>SPA: an <em>Anmeldung</em> tab on the excursion page (settings, „Einladen“ with the
+recipient select and template picker from #44, invitation list with status and
+„erneut senden“). A public flow page <code class="docutils literal notranslate"><span class="pre">/freizeit/anmelden?key=</span></code> in
+<code class="docutils literal notranslate"><span class="pre">features/public/flows</span></code> (where <code class="docutils literal notranslate"><span class="pre">/echo</span></code> and <code class="docutils literal notranslate"><span class="pre">/einladung/annehmen</span></code> already live).</p>
+</section>
+<section id="id16">
+<h3><a class="toc-backref" href="#id55" role="doc-backlink">4.5 Permissions</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id16" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id16'">¶</a></h3>
+<p>No new capability.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%"/>
+<col style="width: 15.0%"/>
+<col style="width: 55.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Action</p></th>
+<th class="head"><p>Capability</p></th>
+<th class="head"><p>Notes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>settings, invitations, resend, revoke</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excursions.edit</span></code> (<code class="docutils literal notranslate"><span class="pre">all</span></code>, <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code>)</p></td>
+<td><p>inviting is „managing the participants“, which <code class="docutils literal notranslate"><span class="pre">excursions.edit</span></code>
+covers (permission redesign 2.3). Today:
+<code class="docutils literal notranslate"><span class="pre">members.change_obj_freizeit</span></code>, the predicate the participant inline
+already uses.</p></td>
+</tr>
+<tr class="row-odd"><td><p>choosing recipients</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">members.list</span></code></p></td>
+<td><p>the same member picker scope as adding a participant (#487)</p></td>
+</tr>
+<tr class="row-even"><td><p>registering</p></td>
+<td><p>the key</p></td>
+<td><p>as every self-service flow</p></td>
+</tr>
+</tbody>
+</table>
+<p>The mail goes out from <code class="docutils literal notranslate"><span class="pre">DEFAULT_SENDING_MAIL</span></code> with the excursion leaders as
+<code class="docutils literal notranslate"><span class="pre">Reply-To</span></code>. Sending it does <strong>not</strong> require <code class="docutils literal notranslate"><span class="pre">messages.create</span></code> or an internal
+address of the leader, because no free-form message is sent to arbitrary
+recipients from the leader’s address. The text is a template with a required
+link (D-R2).</p>
+</section>
+<section id="privacy-consent-and-audit">
+<h3><a class="toc-backref" href="#id56" role="doc-backlink">4.6 Privacy, consent and audit</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#privacy-consent-and-audit" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#privacy-consent-and-audit'">¶</a></h3>
+<ul class="simple">
+<li><p><strong>No new personal data</strong> except the answer and, if configured, a tick. The
+public page shows the prename only, never address, birth date or other
+participants. A forwarded link can register or unregister <em>that</em> member and
+nothing more. No password step, unlike echo (which shows the full record).</p></li>
+<li><p>The key stops working at the deadline and is cleared after the excursion ends
+(daily beat task). Declined invitations keep only the status.</p></li>
+<li><p>Under-18s (Marius’s point): a signed consent per excursion is still needed on
+paper. Phase R4 offers an optional <code class="docutils literal notranslate"><span class="pre">consent_text</span></code> tick box that records
+<em>that</em> the member (or parent using the child’s mail) ticked it, and the
+participant list marks under-18s without an uploaded form. It does not replace the
+signature. Uploading a signed form by key, like <code class="docutils literal notranslate"><span class="pre">/anmeldebogen</span></code>
+(<code class="docutils literal notranslate"><span class="pre">Member.request_registration_form</span></code>, <code class="docutils literal notranslate"><span class="pre">members/models/member.py:465</span></code>),
+is a possible follow-up, not part of this proposal (D-R5).</p></li>
+<li><p>Audit events (<code class="docutils literal notranslate"><span class="pre">audit/events.py</span></code>): <code class="docutils literal notranslate"><span class="pre">excursion.invitations_sent</span></code> (count),
+<code class="docutils literal notranslate"><span class="pre">excursion.registered</span></code>, <code class="docutils literal notranslate"><span class="pre">excursion.registration_declined</span></code>,
+<code class="docutils literal notranslate"><span class="pre">excursion.registration_withdrawn</span></code>, each with <code class="docutils literal notranslate"><span class="pre">obj</span></code> = the excursion and the
+member in <code class="docutils literal notranslate"><span class="pre">data</span></code> as id. Invitation rows are audited by <code class="docutils literal notranslate"><span class="pre">capture</span></code>.</p></li>
+</ul>
+</section>
+<section id="id17">
+<h3><a class="toc-backref" href="#id57" role="doc-backlink">4.7 Mail sending</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id17" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id17'">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">send_personalised(template,</span> <span class="pre">kind="newsletter",</span> <span class="pre">per_recipient=lambda</span> <span class="pre">m:</span>
+<span class="pre">{"registration_link":</span> <span class="pre">flow_link("/freizeit/anmelden",</span> <span class="pre">inv.key)})</span></code> from a
+Celery task, so 300 invitations to the JVV don’t hold the request.
+Members with <code class="docutils literal notranslate"><span class="pre">gets_newsletter=False</span></code> are skipped and counted (D-R1). A second
+„Einladen“ to the same people does not create new keys or send again. Use
+„erneut senden“ per member. No reminder mails in this proposal.</p>
+</section>
+<section id="id18">
+<h3><a class="toc-backref" href="#id58" role="doc-backlink">4.8 Interplay</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id18" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id18'">¶</a></h3>
+<ul class="simple">
+<li><p>#44: invitation text is a <code class="docutils literal notranslate"><span class="pre">MailTemplate</span></code> of kind <code class="docutils literal notranslate"><span class="pre">excursion_invitation</span></code>.
+A shared default template ships with a data migration, the text from the
+issue’s examples. The editor refuses a template without <code class="docutils literal notranslate"><span class="pre">{registration_link}</span></code>.</p></li>
+<li><p>#28: trigger <code class="docutils literal notranslate"><span class="pre">excursion.participant_registered</span></code> → <code class="docutils literal notranslate"><span class="pre">leaders_of_object</span></code>,
+seeded as a <code class="docutils literal notranslate"><span class="pre">daily</span></code> rule, so leaders get one digest instead of 60 mails.</p></li>
+<li><p>1.1: „Einladen“ takes the same <code class="docutils literal notranslate"><span class="pre">RecipientSet</span></code> as the composer (groups,
+members, note list).</p></li>
+</ul>
+</section>
+<section id="id19">
+<h3><a class="toc-backref" href="#id59" role="doc-backlink">4.9 Alternatives considered</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id19" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id19'">¶</a></h3>
+<ul class="simple">
+<li><p><strong>Generic custom fields</strong>: see 4.2.</p></li>
+<li><p><strong>One public link per excursion</strong> (no personal key) with a name/e-mail form.
+Easy to share, but it collects data, needs matching against members and is
+open to spam. Rejected for members. It is the shape a later „guests“ feature
+would take (D-R3).</p></li>
+<li><p><strong>Signed tokens</strong> (<code class="docutils literal notranslate"><span class="pre">django.core.signing</span></code>) instead of stored keys. No table,
+but they can’t be revoked or listed with status. Rejected. Every other flow uses stored keys.</p></li>
+<li><p><strong>An external form</strong> (Forms, nuudel) as today. Keeps the break between systems the
+issue wants to remove.</p></li>
+</ul>
+</section>
+<section id="id20">
+<h3><a class="toc-backref" href="#id60" role="doc-backlink">4.10 Phases</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id20" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id20'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 6.0%"/>
+<col style="width: 64.0%"/>
+<col style="width: 12.0%"/>
+<col style="width: 18.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>PR</p></th>
+<th class="head"><p>Risk</p></th>
+<th class="head"><p>Depends on</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>R1</p></td>
+<td><p>Models, migration, public API (GET/POST by key), audit events, tests.
+Invitations can be created from a management command for a trial run.</p></td>
+<td><p>low</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p>R2</p></td>
+<td><p>Authenticated API (settings, invite with <code class="docutils literal notranslate"><span class="pre">RecipientSet</span></code> + template,
+resend, revoke), Celery task, default template migration.</p></td>
+<td><p>medium (mass mail)</p></td>
+<td><p>R1, S2, T1</p></td>
+</tr>
+<tr class="row-even"><td><p>R3</p></td>
+<td><p>SPA: <em>Anmeldung</em> tab and public flow page. Key cleanup beat task.</p></td>
+<td><p>low</p></td>
+<td><p>R2, T2</p></td>
+</tr>
+<tr class="row-odd"><td><p>R4</p></td>
+<td><p>Consent tick box and under-18 marker in the participant list.</p></td>
+<td><p>low</p></td>
+<td><p>R3, D-R5</p></td>
+</tr>
+<tr class="row-even"><td><p>R5</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excursion.participant_registered</span></code> trigger.</p></td>
+<td><p>low</p></td>
+<td><p>R1, N1</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="id21">
+<h3><a class="toc-backref" href="#id61" role="doc-backlink">4.11 Decisions needed</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id21" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id21'">¶</a></h3>
+<dl class="simple">
+<dt>D-R1</dt><dd><p>Should invitations respect <code class="docutils literal notranslate"><span class="pre">gets_newsletter=False</span></code>? <em>Recommendation:</em> yes.
+The member opted out of mass mail, and the leader sees who was skipped.</p>
+</dd>
+<dt>D-R2</dt><dd><p>Who may send invitations: <code class="docutils literal notranslate"><span class="pre">excursions.edit</span></code> alone, or also
+<code class="docutils literal notranslate"><span class="pre">messages.create</span></code> with an internal sender address? <em>Recommendation:</em>
+<code class="docutils literal notranslate"><span class="pre">excursions.edit</span></code> alone, sent from the default address with the leaders as
+<code class="docutils literal notranslate"><span class="pre">Reply-To</span></code>.</p>
+</dd>
+<dt>D-R3</dt><dd><p>Members only, or also guests and non-members? <em>Recommendation:</em> members only.
+Guests need a different, data-collecting flow.</p>
+</dd>
+<dt>D-R4</dt><dd><p>Capacity: hard limit, or a waiting list? <em>Recommendation:</em> optional hard
+limit, no waiting list. Leaders handle the few edge cases by hand.</p>
+</dd>
+<dt>D-R5</dt><dd><p>Under-18 consent: tick box only (R4), or upload of a signed form by key?
+<em>Recommendation:</em> tick box plus marker now. Decide on uploads after the first
+season.</p>
+</dd>
+<dt>D-R6</dt><dd><p>Fixed form plus free text, or custom fields (4.2)? <em>Recommendation:</em> fixed
+form plus free text.</p>
+</dd>
+</dl>
+</section>
+</section>
+<section id="order-of-work">
+<span id="design-mnr-order"></span><h2><a class="toc-backref" href="#id62" role="doc-backlink">5. Order of work</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#order-of-work" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#order-of-work'">¶</a></h2>
+<p>The three features share S1/S2. A sensible order where every step ships something
+on its own:</p>
+<ol class="arabic simple">
+<li><p>S1 → T1 → T2 (templates usable, #44 mostly done)</p></li>
+<li><p>S2 → R1 → R2 → R3 (registration by link, #120)</p></li>
+<li><p>N1 → N2 → N3 → N4 (notifications, #28)</p></li>
+<li><p>T3, T4, R4, R5, N5 as follow-ups</p></li>
+</ol>
+<p>Nothing here waits for the permission redesign. Each new capability is one
+codename until its phase 3 and maps 1:1 afterwards. N5 is the only step that
+needs <code class="docutils literal notranslate"><span class="pre">Grants</span></code>.</p>
+</section>
+<section id="decisions-needed-summary">
+<span id="design-mnr-decisions"></span><h2><a class="toc-backref" href="#id63" role="doc-backlink">6. Decisions needed (summary)</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#decisions-needed-summary" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#decisions-needed-summary'">¶</a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 8.0%"/>
+<col style="width: 46.0%"/>
+<col style="width: 46.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>Question</p></th>
+<th class="head"><p>Recommendation</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>D-S1</p></td>
+<td><p>Move the <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code> system texts into editable DB templates?</p></td>
+<td><p>No, not now. They stay operator config. The shared layer can read them later.</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-T1</p></td>
+<td><p>Who edits shared templates?</p></td>
+<td><p>new <code class="docutils literal notranslate"><span class="pre">mail_templates.manage</span></code>. Own templates for everyone with <code class="docutils literal notranslate"><span class="pre">messages.create</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p>D-T2</p></td>
+<td><p>Per-recipient <code class="docutils literal notranslate"><span class="pre">{prename}</span></code> at send time?</p></td>
+<td><p>opt-in, only for messages created from a template</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-T3</p></td>
+<td><p>Send messages from Celery instead of in the request?</p></td>
+<td><p>yes, as a separate later step (T4)</p></td>
+</tr>
+<tr class="row-even"><td><p>D-N1</p></td>
+<td><p>Declared triggers or any model?</p></td>
+<td><p>declared triggers</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-N2</p></td>
+<td><p>Filter notification recipients by the view capability?</p></td>
+<td><p>yes, except the four duty triggers (<code class="docutils literal notranslate"><span class="pre">view=None</span></code>, no static recipients)</p></td>
+</tr>
+<tr class="row-even"><td><p>D-N3</p></td>
+<td><p>Opt-out per rule?</p></td>
+<td><p>yes, except seeded duty rules</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-N4</p></td>
+<td><p>First triggers?</p></td>
+<td><p>the four existing ones, then <code class="docutils literal notranslate"><span class="pre">statement.submitted</span></code>, <code class="docutils literal notranslate"><span class="pre">excursion.created</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>D-N5</p></td>
+<td><p>Notifications also to <code class="docutils literal notranslate"><span class="pre">alternative_email</span></code>?</p></td>
+<td><p>not in N2 (<code class="docutils literal notranslate"><span class="pre">email</span></code> only, as today), decide later</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-R1</p></td>
+<td><p>Invitations respect <code class="docutils literal notranslate"><span class="pre">gets_newsletter</span></code>?</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p>D-R2</p></td>
+<td><p>Capability for sending invitations?</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excursions.edit</span></code> only</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-R3</p></td>
+<td><p>Guests and non-members?</p></td>
+<td><p>members only</p></td>
+</tr>
+<tr class="row-even"><td><p>D-R4</p></td>
+<td><p>Capacity handling?</p></td>
+<td><p>optional hard limit, no waiting list</p></td>
+</tr>
+<tr class="row-odd"><td><p>D-R5</p></td>
+<td><p>Under-18 consent?</p></td>
+<td><p>tick box and marker, upload later</p></td>
+</tr>
+<tr class="row-even"><td><p>D-R6</p></td>
+<td><p>Form shape?</p></td>
+<td><p>fixed form plus one free-text field</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+</div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
+<div class="mr-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="permissions-redesign.html">
+<svg class="mr-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="15 18 9 12 15 6"></polyline>
+</svg>
+        Permission model redesign (proposal)
+      </a>
+</div>
+<div class="ml-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="testing.html">
+        Testing
+        <svg class="ml-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="9 18 15 12 9 6"></polyline>
+</svg>
+</a>
+</div>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#what-exists-today'" class="reference internal" href="#what-exists-today">0. What exists today</a></li>
+<li><a :data-current="activeSection === '#shared-layer-recipients-templates-personalised-send'" class="reference internal" href="#shared-layer-recipients-templates-personalised-send">1. Shared layer: recipients, templates, personalised send</a><ul>
+<li><a :data-current="activeSection === '#recipient-sets-mailer-recipients-py'" class="reference internal" href="#recipient-sets-mailer-recipients-py">1.1 Recipient sets (<code class="docutils literal notranslate"><span class="pre">mailer/recipients.py</span></code>)</a></li>
+<li><a :data-current="activeSection === '#templates-and-placeholders-mailer-templating-py'" class="reference internal" href="#templates-and-placeholders-mailer-templating-py">1.2 Templates and placeholders (<code class="docutils literal notranslate"><span class="pre">mailer/templating.py</span></code>)</a></li>
+<li><a :data-current="activeSection === '#personalised-send-mailer-outbox-py'" class="reference internal" href="#personalised-send-mailer-outbox-py">1.3 Personalised send (<code class="docutils literal notranslate"><span class="pre">mailer/outbox.py</span></code>)</a></li>
+<li><a :data-current="activeSection === '#shared-not-built'" class="reference internal" href="#shared-not-built">1.4 Shared, not built</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#mail-templates-44'" class="reference internal" href="#mail-templates-44">2. Mail templates (#44)</a><ul>
+<li><a :data-current="activeSection === '#goal-and-users'" class="reference internal" href="#goal-and-users">2.1 Goal and users</a></li>
+<li><a :data-current="activeSection === '#data-model'" class="reference internal" href="#data-model">2.2 Data model</a></li>
+<li><a :data-current="activeSection === '#api-and-spa'" class="reference internal" href="#api-and-spa">2.3 API and SPA</a></li>
+<li><a :data-current="activeSection === '#permissions'" class="reference internal" href="#permissions">2.4 Permissions</a></li>
+<li><a :data-current="activeSection === '#privacy-and-audit'" class="reference internal" href="#privacy-and-audit">2.5 Privacy and audit</a></li>
+<li><a :data-current="activeSection === '#mail-sending'" class="reference internal" href="#mail-sending">2.6 Mail sending</a></li>
+<li><a :data-current="activeSection === '#interplay'" class="reference internal" href="#interplay">2.7 Interplay</a></li>
+<li><a :data-current="activeSection === '#alternatives-considered'" class="reference internal" href="#alternatives-considered">2.8 Alternatives considered</a></li>
+<li><a :data-current="activeSection === '#phases'" class="reference internal" href="#phases">2.9 Phases</a></li>
+<li><a :data-current="activeSection === '#decisions-needed'" class="reference internal" href="#decisions-needed">2.10 Decisions needed</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#notification-system-28'" class="reference internal" href="#notification-system-28">3. Notification system (#28)</a><ul>
+<li><a :data-current="activeSection === '#id4'" class="reference internal" href="#id4">3.1 Goal and users</a></li>
+<li><a :data-current="activeSection === '#triggers-code-and-rules-data'" class="reference internal" href="#triggers-code-and-rules-data">3.2 Triggers (code) and rules (data)</a></li>
+<li><a :data-current="activeSection === '#id5'" class="reference internal" href="#id5">3.3 API and SPA</a></li>
+<li><a :data-current="activeSection === '#id6'" class="reference internal" href="#id6">3.4 Permissions</a></li>
+<li><a :data-current="activeSection === '#id7'" class="reference internal" href="#id7">3.5 Privacy and audit</a></li>
+<li><a :data-current="activeSection === '#id8'" class="reference internal" href="#id8">3.6 Mail sending</a></li>
+<li><a :data-current="activeSection === '#id9'" class="reference internal" href="#id9">3.7 Interplay</a></li>
+<li><a :data-current="activeSection === '#id10'" class="reference internal" href="#id10">3.8 Alternatives considered</a></li>
+<li><a :data-current="activeSection === '#id11'" class="reference internal" href="#id11">3.9 Phases</a></li>
+<li><a :data-current="activeSection === '#id12'" class="reference internal" href="#id12">3.10 Decisions needed</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#registration-for-excursions-120'" class="reference internal" href="#registration-for-excursions-120">4. Registration for excursions (#120)</a><ul>
+<li><a :data-current="activeSection === '#id13'" class="reference internal" href="#id13">4.1 Goal and users</a></li>
+<li><a :data-current="activeSection === '#fixed-minimal-form-vs-generic-custom-fields'" class="reference internal" href="#fixed-minimal-form-vs-generic-custom-fields">4.2 Fixed minimal form vs generic custom fields</a></li>
+<li><a :data-current="activeSection === '#id14'" class="reference internal" href="#id14">4.3 Data model</a></li>
+<li><a :data-current="activeSection === '#id15'" class="reference internal" href="#id15">4.4 API and SPA</a></li>
+<li><a :data-current="activeSection === '#id16'" class="reference internal" href="#id16">4.5 Permissions</a></li>
+<li><a :data-current="activeSection === '#privacy-consent-and-audit'" class="reference internal" href="#privacy-consent-and-audit">4.6 Privacy, consent and audit</a></li>
+<li><a :data-current="activeSection === '#id17'" class="reference internal" href="#id17">4.7 Mail sending</a></li>
+<li><a :data-current="activeSection === '#id18'" class="reference internal" href="#id18">4.8 Interplay</a></li>
+<li><a :data-current="activeSection === '#id19'" class="reference internal" href="#id19">4.9 Alternatives considered</a></li>
+<li><a :data-current="activeSection === '#id20'" class="reference internal" href="#id20">4.10 Phases</a></li>
+<li><a :data-current="activeSection === '#id21'" class="reference internal" href="#id21">4.11 Decisions needed</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#order-of-work'" class="reference internal" href="#order-of-work">5. Order of work</a></li>
+<li><a :data-current="activeSection === '#decisions-needed-summary'" class="reference internal" href="#decisions-needed-summary">6. Decisions needed (summary)</a></li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2025, The Kompass Team Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+</div><button :class="{'opacity-0 invisible' : !showScrollTop}" @click="window.scrollTo({top: 0, behavior: 'smooth'})" class="fixed bottom-8 right-8 p-2 z-10 rounded-sm bg-gray-700 text-xs text-white transition-all duration-1000 hover:bg-gray-950 focus:bg-gray-950" id="scrolltop" x-cloak="">
+<svg aria-hidden="true" class="inline fill-current mb-[2px]" height="14" viewbox="0 96 960 960" width="14" xmlns="http://www.w3.org/2000/svg">
+<path d="M450 896V370L202 618l-42-42 320-320 320 320-42 42-248-248v526h-60Z"></path>
+</svg>
+  Back to top
+</button>
+<script src="../_static/documentation_options.js?v=cf623f0b"></script>
+<script src="../_static/doctools.js?v=fd6eb6e6"></script>
+<script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+<script defer="defer" src="../_static/theme.js?v=d6a9845b"></script>
+<script src="../_static/translations.js?v=9bf55d28"></script>
+</body>
+</html>
