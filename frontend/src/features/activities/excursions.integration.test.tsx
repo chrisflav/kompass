@@ -1147,6 +1147,40 @@ describe("activities — Ausfahrt detail", () => {
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
   });
 
+  it("hides the Anmeldung tab without the change flag", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(screen.queryByRole("tab", { name: "Anmeldung" })).not.toBeInTheDocument();
+  });
+
+  it("loads the Anmeldung tab once it is opened", async () => {
+    detailReturns();
+    let loaded = 0;
+    server.use(
+      http.get(api("/api/members/excursions/3/registration"), () => {
+        loaded += 1;
+        return HttpResponse.json({
+          open: false,
+          deadline: null,
+          effective_deadline: "2026-02-14T08:00:00Z",
+          capacity: null,
+          question: "",
+          registered: 0,
+          full: false,
+        });
+      }),
+      http.get(api("/api/members/excursions/3/invitations"), () => HttpResponse.json([])),
+      http.get(api("/api/members/note-lists"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(loaded).toBe(0);
+    await user.click(screen.getByRole("tab", { name: "Anmeldung" }));
+    expect(await screen.findByText("Noch niemand eingeladen.")).toBeInTheDocument();
+    expect(loaded).toBe(1);
+  });
+
   it("shows the Verlauf tab via the view_history flag alone", async () => {
     // Without the change permission and without the audit capability.
     detailReturns({ permissions: denying("change") });

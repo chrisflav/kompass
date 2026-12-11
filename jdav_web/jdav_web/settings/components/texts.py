@@ -30,6 +30,20 @@ Viele Grüße
 Dein KOMPASS""",
 )
 
+EXCURSION_PARTICIPANT_REGISTERED = get_text(
+    "excursion_participant_registered",
+    default="""Hallo {prename},
+
+bei der Anmeldung zur Ausfahrt {excursion} gibt es Neues: {participant} – {status}.
+
+Zur Ausfahrt kommst du hier:
+
+{link}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
 GROUP_INVITATION_LEFT_WAITINGLIST = get_text(
     "group_invitation_left_waitinglist",
     default="""Hallo {name},
