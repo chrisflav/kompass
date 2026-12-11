@@ -2,6 +2,9 @@
 mail = "test@localhost"
 
 [django]
+# Not production: every page carries a banner saying so, in this colour.
+instance_label = 'TEST'
+instance_color = '#b3261e'
 # As for the API rate limits below.
 login_failure_limit = 100000
 login_failure_ip_limit = 100000

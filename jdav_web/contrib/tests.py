@@ -414,3 +414,24 @@ class KompassUrlTagTestCase(TestCase):
     def test_stays_on_this_host_without_a_frontend(self):
         with self.settings(FRONTEND_BASE_URL=""):
             self.assertEqual(self.render(), "/kompass")
+
+
+class InstanceBannerTagTestCase(TestCase):
+    """The admin's banner for a test instance, through ``{% instance_banner %}``."""
+
+    def render(self):
+        return Template("{% load common %}{% instance_banner %}").render(Context())
+
+    def test_production_shows_none(self):
+        with self.settings(INSTANCE_LABEL=""):
+            self.assertEqual(self.render(), "")
+
+    def test_a_test_instance_is_marked(self):
+        with self.settings(
+            INSTANCE_LABEL="<TEST>", INSTANCE_COLOR="#1565c0", KOMPASS_VERSION="2.2.0"
+        ):
+            self.assertHTMLEqual(
+                self.render(),
+                '<div class="instance-banner" style="background: #1565c0">'
+                "&lt;TEST&gt; · Kompass 2.2.0</div>",
+            )

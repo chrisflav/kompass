@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 23:44+0100\n"
+"POT-Creation-Date: 2026-12-11 00:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,429 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Access"
+msgstr "Zugriff"
+
+msgid "Use Kompass"
+msgstr "Kompass nutzen"
+
+msgid "List members (name only)"
+msgstr "Mitglieder auflisten (nur Name)"
+
+msgid "View members"
+msgstr "Mitglieder ansehen"
+
+msgid "Edit members"
+msgstr "Mitglieder bearbeiten"
+
+msgid "Delete members"
+msgstr "Mitglieder löschen"
+
+msgid "Create members"
+msgstr "Mitglieder anlegen"
+
+msgid "Change the groups of members"
+msgstr "Gruppen von Mitgliedern ändern"
+
+msgid "Edit organisational fields of members"
+msgstr "Organisatorische Felder von Mitgliedern bearbeiten"
+
+msgid "View qualifications"
+msgstr "Qualifikationen ansehen"
+
+msgid "Manage the logins of members"
+msgstr "Zugänge von Mitgliedern verwalten"
+
+msgid "List registrations"
+msgstr "Anmeldungen auflisten"
+
+msgid "View registrations"
+msgstr "Anmeldungen ansehen"
+
+msgid "Edit and confirm registrations"
+msgstr "Anmeldungen bearbeiten und bestätigen"
+
+msgid "Delete registrations"
+msgstr "Anmeldungen löschen"
+
+msgid "List the waiting list"
+msgstr "Warteliste auflisten"
+
+msgid "View waiters"
+msgstr "Wartende ansehen"
+
+msgid "Manage the waiting list"
+msgstr "Warteliste verwalten"
+
+msgid "List groups"
+msgstr "Gruppen auflisten"
+
+msgid "View groups"
+msgstr "Gruppen ansehen"
+
+msgid "Create, edit and delete groups"
+msgstr "Gruppen anlegen, bearbeiten und löschen"
+
+msgid "List trainings"
+msgstr "Fortbildungen auflisten"
+
+msgid "View trainings"
+msgstr "Fortbildungen ansehen"
+
+msgid "Create and edit trainings"
+msgstr "Fortbildungen anlegen und bearbeiten"
+
+msgid "Delete trainings"
+msgstr "Fortbildungen löschen"
+
+msgid "Record the success of trainings"
+msgstr "Erfolg von Fortbildungen eintragen"
+
+msgid "View training categories"
+msgstr "Fortbildungskategorien ansehen"
+
+msgid "Manage training categories"
+msgstr "Fortbildungskategorien verwalten"
+
+msgid "View activity categories"
+msgstr "Aktivitätskategorien ansehen"
+
+msgid "Manage activity categories"
+msgstr "Aktivitätskategorien verwalten"
+
+msgid "View climbing meetings"
+msgstr "Klettertreffs ansehen"
+
+msgid "Manage climbing meetings"
+msgstr "Klettertreffs verwalten"
+
+msgid "View note lists"
+msgstr "Notizlisten ansehen"
+
+msgid "Manage note lists"
+msgstr "Notizlisten verwalten"
+
+msgid "List excursions"
+msgstr "Ausfahrten auflisten"
+
+msgid "View excursions"
+msgstr "Ausfahrten ansehen"
+
+msgid "Edit excursions"
+msgstr "Ausfahrten bearbeiten"
+
+msgid "Delete excursions"
+msgstr "Ausfahrten löschen"
+
+msgid "Create excursions"
+msgstr "Ausfahrten anlegen"
+
+msgid "View the approval of excursions"
+msgstr "Genehmigung von Ausfahrten ansehen"
+
+msgid "Approve excursions"
+msgstr "Ausfahrten genehmigen"
+
+msgid "List statements"
+msgstr "Abrechnungen auflisten"
+
+msgid "View statements"
+msgstr "Abrechnungen ansehen"
+
+msgid "View draft statements"
+msgstr "Abrechnungsentwürfe ansehen"
+
+msgid "Edit draft statements"
+msgstr "Abrechnungsentwürfe bearbeiten"
+
+msgid "Edit submitted statements"
+msgstr "Eingereichte Abrechnungen bearbeiten"
+
+msgid "Move statements to another excursion"
+msgstr "Abrechnungen einer anderen Ausfahrt zuordnen"
+
+msgid "Delete draft statements"
+msgstr "Abrechnungsentwürfe löschen"
+
+msgid "Create statements"
+msgstr "Abrechnungen anlegen"
+
+msgid "Process submitted statements"
+msgstr "Eingereichte Abrechnungen prüfen und abschließen"
+
+msgid "Manage completed statements"
+msgstr "Abgeschlossene Abrechnungen verwalten"
+
+msgid "View transactions"
+msgstr "Überweisungen ansehen"
+
+msgid "Edit transactions"
+msgstr "Überweisungen bearbeiten"
+
+msgid "Manage ledgers"
+msgstr "Geldtöpfe verwalten"
+
+msgid "View the finance rules"
+msgstr "Finanzregeln ansehen"
+
+msgid "Manage the finance rules"
+msgstr "Finanzregeln verwalten"
+
+msgid "Manage the finance role assignments"
+msgstr "Finanzrollen zuweisen"
+
+msgid "Write messages"
+msgstr "Nachrichten schreiben"
+
+msgid "List messages"
+msgstr "Nachrichten auflisten"
+
+msgid "View messages"
+msgstr "Nachrichten ansehen"
+
+msgid "Edit messages"
+msgstr "Nachrichten bearbeiten"
+
+msgid "Delete messages"
+msgstr "Nachrichten löschen"
+
+msgid "Manage email addresses"
+msgstr "E-Mail-Adressen verwalten"
+
+msgid "Manage mail delivery"
+msgstr "Mailzustellung verwalten"
+
+msgid "Manage the equipment inventory"
+msgstr "Materialbestand verwalten"
+
+msgid "Manage equipment lending"
+msgstr "Materialausleihe verwalten"
+
+msgid "Manage the website"
+msgstr "Website verwalten"
+
+msgid "View feedback"
+msgstr "Feedback ansehen"
+
+msgid "Manage feedback"
+msgstr "Feedback verwalten"
+
+msgid "Manage events"
+msgstr "Termine verwalten"
+
+msgid "View accounts"
+msgstr "Zugänge ansehen"
+
+msgid "Manage accounts"
+msgstr "Zugänge verwalten"
+
+msgid "Manage registration passwords"
+msgstr "Registrierungspasswörter verwalten"
+
+msgid "Create personal access tokens"
+msgstr "Persönliche Zugangstoken erstellen"
+
+msgid "View roles"
+msgstr "Rollen ansehen"
+
+msgid "Manage roles"
+msgstr "Rollen verwalten"
+
+msgid "Read the audit log"
+msgstr "Protokoll lesen"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "Key"
+msgstr "Schlüssel"
+
+msgid ""
+"The name the finance rules read the holders of this role under, e.g. "
+"'kassenwart'. Empty for a role the rules don't route by."
+msgstr ""
+"Der Name, unter dem die Finanzregeln die Inhaber*innen dieser Rolle lesen, "
+"z. B. 'kassenwart'. Leer für eine Rolle, nach der die Regeln nicht leiten."
+
+msgid "OIDC groups"
+msgstr "OIDC-Gruppen"
+
+msgid "Groups of the identity provider whose members hold this role."
+msgstr "Gruppen des Identitätsanbieters, deren Mitglieder diese Rolle haben."
+
+msgid "Assign on sign-up"
+msgstr "Bei der Registrierung vergeben"
+
+msgid "Every new account gets this role. At most one role has it."
+msgstr ""
+"Jeder neue Zugang erhält diese Rolle. Höchstens eine Rolle hat diese "
+"Einstellung."
+
+msgid "Template"
+msgstr "Vorlage"
+
+msgid "The built-in template this role was created from, if any."
+msgstr ""
+"Die eingebaute Vorlage, aus der diese Rolle angelegt wurde, falls vorhanden."
+
+msgid "Role"
+msgstr "Rolle"
+
+msgid "Roles"
+msgstr "Rollen"
+
+msgid "Another role is already assigned on sign-up."
+msgstr "Eine andere Rolle wird bereits bei der Registrierung vergeben."
+
+msgid "Capability"
+msgstr "Recht"
+
+msgid "Scope"
+msgstr "Umfang"
+
+msgid "Groups"
+msgstr "Gruppen"
+
+msgid "Members"
+msgstr "Mitglieder"
+
+msgid "Grant"
+msgstr "Recht der Rolle"
+
+msgid "Grants"
+msgstr "Rechte der Rolle"
+
+msgid "Unknown capability."
+msgstr "Unbekanntes Recht."
+
+msgid "This capability takes no scope."
+msgstr "Dieses Recht hat keinen Umfang."
+
+msgid "This capability can't be granted with this scope."
+msgstr "Dieses Recht kann nicht mit diesem Umfang vergeben werden."
+
+msgid "manual"
+msgstr "manuell"
+
+msgid "OIDC"
+msgstr "OIDC"
+
+msgid "migration"
+msgstr "Migration"
+
+msgid "Account"
+msgstr "Zugang"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Member"
+msgstr "Mitglied"
+
+msgid "Valid from"
+msgstr "Gültig ab"
+
+msgid "Valid to"
+msgstr "Gültig bis"
+
+msgid "Source"
+msgstr "Quelle"
+
+msgid "Origin"
+msgstr "Herkunft"
+
+msgid "Comment"
+msgstr "Kommentar"
+
+msgid "Role assignment"
+msgstr "Rollenzuweisung"
+
+msgid "Role assignments"
+msgstr "Rollenzuweisungen"
+
+msgid "The end must not be before the start."
+msgstr "Das Ende darf nicht vor dem Beginn liegen."
+
+msgid "Kompass"
+msgstr "Kompass"
+
+msgid "Using Kompass: one's own record, and what one created or leads."
+msgstr ""
+"Kompass nutzen: der eigene Datensatz und was man angelegt hat oder leitet."
+
+msgid "Youth leader"
+msgstr "Jugendleiter*in"
+
+msgid ""
+"Excursions, messages and statements; the groups they lead and their "
+"registrations."
+msgstr ""
+"Ausfahrten, Nachrichten und Abrechnungen; die geleiteten Gruppen und ihre "
+"Anmeldungen."
+
+msgid "Office"
+msgstr "Geschäftsstelle"
+
+msgid ""
+"Members, registrations, the waiting list, groups, excursions and messages."
+msgstr ""
+"Mitglieder, Anmeldungen, Warteliste, Gruppen, Ausfahrten und Nachrichten."
+
+msgid "Finance"
+msgstr "Finanzen"
+
+msgid "Checks, processes and pays statements; transactions and ledgers."
+msgstr ""
+"Prüft, bearbeitet und zahlt Abrechnungen aus; Überweisungen und Geldtöpfe."
+
+msgid "Auditing the accounts"
+msgstr "Kassenprüfung"
+
+msgid "Reads every statement and transaction, changes nothing."
+msgstr "Liest alle Abrechnungen und Überweisungen, ändert nichts."
+
+msgid "Equipment"
+msgstr "Materialwart*in"
+
+msgid "The equipment inventory and lending."
+msgstr "Materialbestand und Ausleihe."
+
+msgid "Website"
+msgstr "Website"
+
+msgid "The public website and its events."
+msgstr "Die öffentliche Website und ihre Termine."
+
+msgid "Administration"
+msgstr "Administration"
+
+msgid "Accounts, roles, the finance rules, mail delivery and the audit log."
+msgstr "Zugänge, Rollen, Finanzregeln, Mailzustellung und Protokoll."
+
+msgid "all"
+msgstr "alle"
+
+msgid "groups I lead"
+msgstr "meine Gruppen"
+
+msgid "excursions I lead"
+msgstr "meine Ausfahrten"
+
+msgid "created by me"
+msgstr "eigene"
+
+msgid "only myself"
+msgstr "nur ich selbst"
+
+msgid "selected groups"
+msgstr "bestimmte Gruppen"
+
+msgid "selected members"
+msgstr "bestimmte Mitglieder"
 
 msgid "Created"
 msgstr "Angelegt"
@@ -970,9 +1393,6 @@ msgstr "In der Authenticator-App öffnen"
 
 msgid "Key:"
 msgstr "Schlüssel:"
-
-msgid "Name"
-msgstr "Name"
 
 msgid "Set up authenticator app"
 msgstr "Authenticator-App einrichten"

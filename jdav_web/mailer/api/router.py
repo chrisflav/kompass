@@ -218,16 +218,14 @@ def create_message(request, payload: MessageIn):
 @router.put("/messages/{message_id}", response=MessageOut)
 def update_message(request, message_id: int, payload: MessageIn):
     """Update an unsent message, authorized per object."""
-    message = get_object_or_404(Message, pk=message_id)
-    guard_change_message(request, message)
+    message = get_authorized(request, Message, message_id, guard_change_message)
     return _apply_message(request, message, payload)
 
 
 @router.delete("/messages/{message_id}", response={204: None})
 def delete_message(request, message_id: int):
     """Delete a message, authorized per object."""
-    message = get_object_or_404(Message, pk=message_id)
-    guard_delete_message(request, message)
+    message = get_authorized(request, Message, message_id, guard_delete_message)
     message.delete()
     return 204, None
 
@@ -264,8 +262,7 @@ def create_attachment(request, message_id: int, f: UploadedFile = File(...)):
     Reproduces ``RestrictedFileField(max_upload_size=10)`` by reusing the shared
     ``file_size_validator`` (10 MiB cap).
     """
-    message = get_object_or_404(Message, pk=message_id)
-    guard_change_message(request, message)
+    message = get_authorized(request, Message, message_id, guard_change_message)
     file_size_validator(10)(f)
     return Attachment.objects.create(msg=message, f=f)
 

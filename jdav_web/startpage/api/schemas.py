@@ -452,6 +452,11 @@ class PublicSiteOut(Schema):
     # image. Public on purpose: it is what a bug report has to name.
     version: str
     build_sha: str
+    # ``[django] instance_label`` and ``instance_color``: the banner marking a
+    # test or development instance. The label is empty in production, where
+    # no banner is shown.
+    instance_label: str
+    instance_color: str
     # ``[startpage] redirect_url``: where the deployment's own website lives
     # instead of this one. Empty when this is the website.
     redirect_url: str

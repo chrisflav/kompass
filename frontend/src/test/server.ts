@@ -174,6 +174,8 @@ export const DEFAULT_SITE: Site = {
   longitude: 9.1916,
   version: "2.0.1",
   build_sha: "",
+  instance_label: "",
+  instance_color: "",
   redirect_url: "",
 };
 
