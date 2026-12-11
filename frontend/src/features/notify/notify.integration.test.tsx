@@ -299,7 +299,7 @@ describe("my notifications", () => {
   });
 
   it("needs a member", async () => {
-    useMe({ member_id: null });
+    useMe({ member_id: null as unknown as number });
     renderRoute("/kompass/notifications/mine");
     expect(
       await screen.findByText("Dein Konto ist mit keinem Mitglied verknüpft."),
