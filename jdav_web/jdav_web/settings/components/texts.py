@@ -589,3 +589,20 @@ Du hattest geschrieben:
 Viele Grüße
 Dein KOMPASS""",
 )
+
+STATEMENT_REMINDER_TEXT = get_text(
+    "statement_reminder",
+    default="""Hallo {name},
+
+deine Ausfahrt {excursion} ({time_period}) ist seit dem {end} vorbei. {status}
+
+Bitte lege die Abrechnung an bzw. vervollständige sie und reiche sie ein:
+
+{link}
+
+Ohne eingereichte Abrechnung kann die Sektion weder Auslagen erstatten noch Zuschüsse
+auszahlen. Falls ihr bereits anders abgerechnet habt, melde dich bitte bei {finance_mail}.
+
+Viele Grüße
+Dein KOMPASS""",
+)

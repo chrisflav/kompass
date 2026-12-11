@@ -20,6 +20,7 @@ from finance.engine import configured_directory
 from finance.engine import import_from_directory
 from finance.engine import verify
 from finance.models import Statement
+from finance.reminders import send_statement_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,15 @@ def import_ruleset():
     if problems:
         logger.error("the finance ruleset %s was not activated: %s", row.short_hash, problems)
     return row.hash
+
+
+@shared_task
+def remind_missing_statements():
+    """Every morning at 07:00: remind the leaders of excursions whose statement is missing.
+
+    Returns the number of excursions reminded about; see `finance.reminders`.
+    """
+    return send_statement_reminders()
 
 
 def statements_to_verify():

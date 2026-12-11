@@ -6041,6 +6041,12 @@ export interface components {
              * @default 0
              */
             kilometers_traveled: number;
+            /**
+             * No costs, no statement needed
+             * @description Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement.
+             * @default false
+             */
+            no_costs: boolean;
             /** Difficulty */
             difficulty: number;
             /**
@@ -6130,6 +6136,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /**
              * Group Ids
              * @default []
@@ -6186,6 +6194,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /** Group Ids */
             group_ids?: number[] | null;
             /** Jugendleiter Ids */

@@ -18,6 +18,8 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
       "Die Anzahl der genehmigten Leiter*innen pro Ausfahrt wird grundsätzlich durch die Anzahl der Teilnehmer*innen festgelegt. In besonderen Fällen, zum Beispiel bei einer fachlich herausfordernden Ausfahrt, können zusätzliche Leiter*innen genehmigt werden.",
     kilometers_traveled:
       "Gesamte Fahrtstrecke (Hin- und Rückfahrt). Die Angabe ist relevant für die Berechnung der Zuschüsse durch den Jugendetat.",
+    no_costs:
+      "Wähle dies, wenn bei der Ausfahrt keine Kosten zu erstatten sind und keine Aufwandsentschädigung oder Zuschüsse beantragt werden, also keine Abrechnung nötig ist. Die Leiter*innen werden dann nicht an eine fehlende Abrechnung erinnert.",
     approved:
       "Wähle Ja bei Genehmigung, Nein bei Ablehung und Unbekannt, falls noch keine Entscheidung getroffen wurde.",
   },

@@ -19,5 +19,6 @@ from .parity import *
 from .parity_extra import *
 from .rules import *
 from .store import *
+from .reminders import *
 from .upgrade import *
 from .ruleset_memo import *
