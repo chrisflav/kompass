@@ -15,7 +15,7 @@ Mail templates, notifications and excursion registration (proposal)
    are collected at the end of each section and summarised in
    :ref:`design_mnr/decisions`.
 
-   File and line references are to ``main`` at ``bab9a8dc`` (2026-12-10).
+   File and line references are to ``main`` at ``61ff00cf`` (2026-12-11).
    Capabilities are named as in the
    :ref:`permission redesign <development_manual/permissions_redesign>`. Until
    that is switched on (its phase 3), each new capability maps to one new Django
@@ -29,8 +29,9 @@ The short version:
 * **#44** is that layer plus a template editor and a "choose a template" field in the
   message composer.
 * **#28** is a registry of *triggers* in code plus *notification rules* in the
-  database (trigger → recipients → template). The two ad hoc notifications that
-  exist today become the first two rules.
+  database (trigger → recipients → template). The ad hoc notifications that
+  exist today (new registration; group invitation confirmed, rejected, left)
+  become the first four rules.
 * **#120** is an *invitation* per (excursion, member) with a random key, sent
   with a template, and a public page where the member registers with one click
   and one free-text answer. The answer goes into the existing participant
@@ -59,13 +60,13 @@ Messages
    ``Message.submit`` (``mailer/models.py:247``) resolves them to members inline
    (lines 250–262), drops members with ``gets_newsletter=False`` (line 263) and
    sends the same text to everybody. ``POST /api/mailer/messages/{id}/submit``
-   (``mailer/api/router.py:235``) calls it synchronously after
+   (``mailer/api/router.py:234``) calls it synchronously after
    ``guard_send_message`` (``mailer/api/guards.py:50``). There are no
    placeholders and no templates.
 
 Fixed mail texts
    37 texts in ``jdav_web/settings/components/texts.py``, each read from the
-   operator's ``texts.toml`` by ``get_text`` (``jdav_web/settings/__init__.py:85``)
+   operator's ``texts.toml`` by ``get_text`` (``jdav_web/settings/__init__.py:86``)
    with a German default, and filled in with ``str.format`` at the call site
    (``{name}``, ``{link}``, …). Operators can change them, users can't.
 
@@ -73,9 +74,13 @@ Ad hoc notifications (the ones #28 means)
    * New registration ready for a group: ``Member.notify_jugendleiters_about_confirmed_mail``
      (``members/models/member.py:470``) mails every leader of the member's groups
      ``NEW_UNCONFIRMED_REGISTRATION`` with a link to ``/kompass/registrations/{id}``.
+     There is no permission check and no account is needed: every leader gets
+     it, at ``email`` only.
    * Group invitation confirmed, rejected or left the waiting list:
      ``InvitationToGroup.send_*_notification_to`` and ``notify_left_waitinglist``
-     (``members/models/invitation.py:87–137``) mail the inviter and the group leaders.
+     (``members/models/invitation.py:87–178``) mail the inviter
+     (``InvitationToGroup.created_by``) and the group leaders, again without a
+     permission check and at ``email`` only.
    * Operational mails that are not configurable and should stay so: crisis
      intervention list (``members/models/excursion.py:558``, ``:596``),
      statement summary, material reminders (``equipment``).
@@ -134,12 +139,24 @@ All three features need the same three things. They go into ``mailer``, next to
 * The *dynamic* part resolves relative to an object and is what #28 needs:
   ``leaders_of_object`` (``Group.leiters`` of the object's groups, or
   ``Freizeit.jugendleiter``) and ``creator_of_object`` (``created_by``). Each
-  trigger (2.2) says which dynamic sets make sense for it. After the permission
+  trigger (3.2) says which dynamic sets make sense for it.
+  ``created_by`` is **not** part of ``CommonModel`` (``contrib/models.py:7``):
+  only the models that declare it have one, today ``Message``
+  (``mailer/models.py:181``), ``InvitationToGroup``
+  (``members/models/invitation.py:28``) and ``Statement``
+  (``finance/models.py:163``). ``Freizeit``, ``NewMemberOnList`` and
+  ``MemberTraining`` have none, so ``creator_of_object`` is not offered for
+  their triggers. After the permission
   redesign, ``holders_of:<capability>`` ("everyone who may process this
-  statement") is a third kind, resolved through ``Grants`` (2.4).
-* Addresses: ``email`` plus ``alternative_email`` as today, minus
+  statement") is a third kind, resolved through ``Grants`` (3.4).
+* Addresses: ``email`` plus ``alternative_email`` as ``Message.submit`` does
+  today (``mailer/models.py:268–269``), minus
   ``MailDeliveryState.suspended_addresses`` (``mailer/models.py:419``), which
-  today only the forwarding path skips.
+  today only the forwarding path skips. Today's ad hoc notifications go to
+  ``email`` only (``members/models/member.py:482``,
+  ``members/models/invitation.py:94``). To keep N2 a pure parity change,
+  ``kind="notification"`` (1.3) uses ``email`` only. Adding
+  ``alternative_email`` to notifications later is its own decision (D-N5).
 
 1.2 Templates and placeholders (``mailer/templating.py``)
 ---------------------------------------------------------
@@ -200,7 +217,8 @@ Mails stay ``text/plain`` as today, so there is nothing to escape.
   ``notification``
      #28. Ignores ``gets_newsletter`` (a group leader who unsubscribed from the
      newsletter still needs "new registration"), uses the rule's own opt-out
-     link instead (2.5).
+     link instead (3.6). Sends to ``email`` only, as today's notifications do
+     (1.1, D-N5).
 
 * It runs in a Celery task (``mailer.tasks.send_personalised``) whenever the
   recipient list is resolved from data, so a request never renders hundreds of
@@ -254,7 +272,8 @@ templates: the office or whoever Christian names.
    * - ``shared`` ``BooleanField``
      - visible to everyone with ``messages.create``. Otherwise only to the creator.
    * - ``created_by`` ``FK Member, SET_NULL``
-     - from ``CommonModel`` (as ``Message.created_by``). Scope ``own``.
+     - declared on the model, as ``Message.created_by`` (``CommonModel`` has
+       no such field). Scope ``own``.
    * - ``archived`` ``BooleanField``
      - hidden from the picker, kept for messages that reference it
 
@@ -435,17 +454,35 @@ code in three lines:
 
    # notify/triggers.py
    TRIGGERS = [
+       # duty triggers: today's ad hoc mails, no view filter (see below)
        Trigger("registration.ready", Member,
-               view="registrations.view", dynamic=["leaders_of_object"],
+               view=None, dynamic=["leaders_of_object"],
                context=lambda m: {"group": ..., "link": kompass_link(f"/registrations/{m.pk}")},
                default_text="NEW_UNCONFIRMED_REGISTRATION"),
-       Trigger("invitation.confirmed", InvitationToGroup, view="waitinglist.view",
+       Trigger("invitation.confirmed", InvitationToGroup, view=None,
                dynamic=["leaders_of_object", "creator_of_object"], ...),
-       Trigger("statement.submitted", Statement, view="statements.view", ...),
-       Trigger("excursion.created", Freizeit, view="excursions.view", ...),
-       Trigger("training.created", MemberTraining, view="trainings.view", ...),
-       Trigger("excursion.participant_registered", NewMemberOnList, ...),  # #120
+       Trigger("invitation.rejected", InvitationToGroup, view=None,
+               dynamic=["leaders_of_object", "creator_of_object"], ...),
+       Trigger("invitation.left_waitinglist", InvitationToGroup, view=None,
+               dynamic=["leaders_of_object", "creator_of_object"], ...),
+       # configurable triggers: recipients filtered by ``view`` (3.4)
+       Trigger("statement.submitted", Statement, view="statements.view",
+               dynamic=["leaders_of_object", "creator_of_object"], ...),
+       Trigger("excursion.created", Freizeit, view="excursions.view",
+               dynamic=[], ...),        # no created_by on Freizeit
+       Trigger("training.created", MemberTraining, view="trainings.view",
+               dynamic=[], ...),        # no created_by on MemberTraining
+       Trigger("excursion.participant_registered", NewMemberOnList,
+               view="excursions.view", dynamic=["leaders_of_object"], ...),  # #120
    ]
+
+A trigger declared with ``view=None`` is a **duty trigger**. It reaches
+exactly the people the object itself names (its dynamic sets), with or
+without an account, as the ad hoc mails do today. Rules on a duty trigger may
+**not** have static recipients (``to_groups``, ``to_members``): the editor and
+the API refuse them. So ``view=None`` cannot be used to send a registration
+link to a group that may not see it, and the view filter (3.4) still holds for
+everything a rule adds.
 
 A trigger fires from one of two sources:
 
@@ -483,8 +520,8 @@ New app ``notify`` with one migration:
      - daily = one digest mail per recipient and rule
    * - ``opt_out_allowed`` ``Boolean(default=True)``
      - 3.6
-   * - ``active``, ``created_by``
-     -
+   * - ``active``, ``created_by`` ``FK Member, SET_NULL``
+     - ``created_by`` declared on the model (``CommonModel`` has none)
    * - ``NotificationOptOut(rule, member)``
      - unique pair. A member who opted out of a rule.
    * - ``NotificationDelivery(rule, content_type, object_id, member, sent_at)``
@@ -492,13 +529,26 @@ New app ``notify`` with one migration:
        retries and the queue for ``daily``. Pruned after 90 days, like
        ``prune_delivery_attempts`` (``mailer/tasks.py:11``).
 
-A **data migration** seeds two rules that reproduce today's behaviour exactly:
-``registration.ready → leaders_of_object`` and ``invitation.{confirmed,rejected,left} →
-leaders_of_object + creator_of_object``, with ``template = null`` (the
-existing ``texts.toml`` texts) and ``opt_out_allowed = False``. Then the ad hoc
-methods in ``member.py:470`` and ``invitation.py:87–137`` turn into ``notify.emit`` calls.
-The tests that check those mails today must pass unchanged. They are the
-parity test.
+A **data migration** seeds four rules, one per duty trigger:
+``registration.ready → leaders_of_object`` and
+``invitation.{confirmed,rejected,left_waitinglist} → leaders_of_object +
+creator_of_object``, with ``template = null`` (the existing ``texts.toml``
+texts) and ``opt_out_allowed = False``. Then the ad hoc methods in
+``members/models/member.py:470`` and ``members/models/invitation.py:87–178``
+turn into ``notify.emit`` calls.
+
+Because the four triggers have ``view=None`` (no account or permission
+needed) and ``kind="notification"`` sends to ``email`` only, the seeded rules
+reach the same people at the same addresses with the same texts as today.
+This matters: with a view filter, ``registration.ready`` would need
+``registrations.view``, but the permission redesign gives plain leaders only
+``registrations.list@led_groups`` (base role "Kompass",
+:ref:`permission redesign <development_manual/permissions_redesign>` 3.1
+step 5), and leaders or inviters without an account would get nothing. The
+only differences are when the mail leaves (after commit, from Celery, instead
+of inside the request) and the duty footer (3.6). The tests that check those
+mails today must pass unchanged, apart from running the Celery task. They are
+the parity test.
 
 3.3 API and SPA
 ---------------
@@ -534,14 +584,24 @@ page. A public page ``/benachrichtigung/abbestellen``.
      - —
      - own opt-outs (``/api/notify/me``)
 
-**Recipients are filtered by the trigger's view capability.** At dispatch
-time a recipient only gets the mail if their account may view the object
-(``Grants.for_user(account).can(trigger.view, obj)`` after the redesign's phase
-3, ``user.has_perm(<legacy codename>, obj)`` before). Members without an account
-are skipped for every trigger except those that declare ``view=None``. So a rule
-"statement.submitted → group Vorstand" can never show a statement to a board
-member without finance rights, and a misconfigured rule only sends too few mails.
-The editor shows how many of the selected members would be skipped.
+**Recipients of configurable triggers are filtered by the trigger's view
+capability.** At dispatch time a recipient only gets the mail if their account
+may view the object: ``Grants.for_user(account).can(trigger.view, obj)`` after
+the redesign's phase 3, ``user.has_perm(<legacy codename>, obj)`` before.
+Dispatch runs in a Celery task with no request, so it cannot use
+``Grants.for_request(request)``, the only constructor the
+:ref:`permission redesign <development_manual/permissions_redesign>` names. It
+needs a constructor from an account. Phase 1 on ``main`` already has it,
+``Grants.for_user(user, day=None)`` (``access/policy.py:69``, documented in
+:ref:`development_manual/access`), so nothing new is needed there. Members
+without an account are skipped. So a rule "statement.submitted → group
+Vorstand" can never show a statement to a board member without finance
+rights, and a misconfigured rule only sends too few mails. The editor shows how
+many of the selected members would be skipped.
+
+**Duty triggers** (``view=None``, 3.2) are not filtered. They only reach the
+object's own dynamic sets (the group's leaders, the inviter) and allow no
+static recipients, which is today's behaviour for the four seeded rules.
 
 3.5 Privacy and audit
 ---------------------
@@ -618,9 +678,11 @@ mechanism.
      - low
      - S2
    * - N2
-     - Seed migration + switch ``registration.ready`` and the three invitation
-       notifications to ``emit``. Existing mail tests unchanged.
-     - medium (replaces working code)
+     - Four duty triggers (``view=None``), seed migration with four rules,
+       switch ``registration.ready`` and the three invitation notifications to
+       ``emit``. Existing mail tests unchanged (same recipients, also those
+       without an account, same ``email`` address).
+     - medium (replaces working code; parity relies on ``view=None``)
      - N1
    * - N3
      - API + SPA rule editor, own opt-outs, public opt-out page.
@@ -645,14 +707,22 @@ D-N1
    capability and placeholder list.
 D-N2
    Filter recipients by the view capability (members without an account get
-   nothing)? *Recommendation:* yes. It is the only way a rule can't leak.
+   nothing)? *Recommendation:* yes for configurable triggers. It is the only way
+   a rule can't leak. Not for the four duty triggers (``view=None``), which only
+   reach the object's own leaders and inviter and allow no static recipients,
+   so today's recipients, with or without an account, keep their mail.
 D-N3
    May members opt out of a rule? *Recommendation:* yes by default. No for the
-   seeded duty rules (``opt_out_allowed=False``), so today's behaviour stays.
+   seeded duty rules (``opt_out_allowed=False``). Together with ``view=None``
+   (D-N2) and ``email`` only (D-N5), today's behaviour stays.
 D-N4
-   Which triggers first? *Recommendation:* the two existing ones (N2), then
+   Which triggers first? *Recommendation:* the four existing ones (N2), then
    ``statement.submitted`` and ``excursion.created`` (N4). ``training.created`` only if
    someone asks for it.
+D-N5
+   Should notifications also go to ``alternative_email``, as messages do?
+   *Recommendation:* not in N2. Today's notifications go to ``email`` only,
+   and N2 is meant to change nothing. Decide separately afterwards.
 
 
 .. _design_mnr/registration:
@@ -757,8 +827,9 @@ use):
      -
    * - ``participant`` ``FK NewMemberOnList, null, SET_NULL``
      - the row created on registration. Withdrawing deletes it.
-   * - ``created_by``
-     - from ``CommonModel``
+   * - ``created_by`` ``FK Member, SET_NULL``
+     - declared on the model (``CommonModel`` has none). The leader who sent
+       the invitation.
 
 Registering creates the ``NewMemberOnList`` (or reuses it when the leader had
 added the member already) and writes the answer into ``comments``, prefixed
@@ -997,13 +1068,16 @@ needs ``Grants``.
      - declared triggers
    * - D-N2
      - Filter notification recipients by the view capability?
-     - yes
+     - yes, except the four duty triggers (``view=None``, no static recipients)
    * - D-N3
      - Opt-out per rule?
      - yes, except seeded duty rules
    * - D-N4
      - First triggers?
-     - the two existing ones, then ``statement.submitted``, ``excursion.created``
+     - the four existing ones, then ``statement.submitted``, ``excursion.created``
+   * - D-N5
+     - Notifications also to ``alternative_email``?
+     - not in N2 (``email`` only, as today), decide later
    * - D-R1
      - Invitations respect ``gets_newsletter``?
      - yes
