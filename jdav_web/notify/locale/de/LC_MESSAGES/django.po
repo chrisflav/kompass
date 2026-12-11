@@ -163,3 +163,10 @@ msgstr "Eingeladene*r Wartende*r hat die Warteliste verlassen"
 #, python-brace-format
 msgid "{waiter} left the waiting list"
 msgstr "{waiter} hat die Warteliste verlassen"
+
+msgid "Answer to an excursion invitation"
+msgstr "Antwort auf eine Einladung zur Ausfahrt"
+
+#, python-brace-format
+msgid "{excursion}: {participant} – {status}"
+msgstr "{excursion}: {participant} – {status}"

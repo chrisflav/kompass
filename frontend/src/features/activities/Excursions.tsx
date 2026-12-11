@@ -13,6 +13,7 @@ import {
 } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
 import { AuditHistoryTab } from "../audit/AuditHistoryTab";
+import { ExcursionRegistrationTab } from "./ExcursionRegistration";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -503,6 +504,7 @@ function ExcursionDetailBody({
   const confirm = useConfirmDialog();
   const { can, capable } = usePermissions();
   const hidden = useHiddenFields();
+  const [searchParams] = useSearchParams();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1291,6 +1293,19 @@ function ExcursionDetailBody({
               </>
             ),
           },
+          // Registration by link (#120): its routes need the excursion's `change`.
+          // Every panel stays mounted, so it is fetched only once opened.
+          ...(allows(excursion, "change")
+            ? [
+                {
+                  id: "anmeldung",
+                  label: "Anmeldung",
+                  content: searchParams.get("tab") === "anmeldung" && (
+                    <ExcursionRegistrationTab excursionId={excursion.id} />
+                  ),
+                },
+              ]
+            : []),
           // The history endpoint's own rule (`view_history`): whoever may
           // change the object, and auditors.
           ...(allows(excursion, "view_history")

@@ -641,6 +641,12 @@ export function formatDate(value: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
 }
 
+/** Date and time as `dd.mm.yy, hh:mm`, or "—" when there is none. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+}
+
 /** A yes/no badge for a boolean, or "—" when it is unknown. */
 export function boolBadge(value: boolean | null | undefined) {
   if (value === null || value === undefined) return "—";

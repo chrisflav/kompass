@@ -140,3 +140,18 @@ def send_excursion_invitations(invitation_ids, subject, body):
     if outcome.sent:
         ExcursionInvitation.objects.filter(pk__in=mailed).update(sent_at=timezone.now())
     return outcome.as_dict()
+
+
+@shared_task
+def clear_excursion_registration_keys():
+    """Every night: clear the registration links of the excursions that are over.
+
+    The links stop working at the deadline already; clearing the keys makes sure
+    they never work again, even when the excursion's dates move. The invitations
+    stay with their status. Returns the number of keys cleared.
+    """
+    return (
+        ExcursionInvitation.objects.filter(excursion__end__lt=timezone.now())
+        .exclude(key="")
+        .update(key="")
+    )
