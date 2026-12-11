@@ -23,6 +23,7 @@ from finance.models import Transaction
 from logindata import two_factor
 from logindata.models import TOTPDevice
 from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.api.public import _echo_member
 from members.models import confirm_mail_by_key
@@ -195,6 +196,46 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             result = message.submit()
         entry = self.assertEvent(entries, "message.sent", message)
         self.assertEqual(entry.data, {"result": result, "recipients": 0})
+
+    def test_message_sent_from_template(self):
+        template = MailTemplate.objects.create(name="Vorlage", subject="Hallo", body="Text")
+        self.assertEqual(str(template), "Vorlage")
+        message = Message.objects.create(subject="Hallo", content="Text", template=template)
+        with self.recorded() as entries:
+            result = message.submit()
+        entry = self.assertEvent(entries, "message.sent", message)
+        self.assertEqual(entry.data, {"result": result, "recipients": 0, "template": template.pk})
+
+    def test_message_sent_counts_the_mails_sent(self):
+        """``recipients`` is what went out, plain and personalised (T3 review)."""
+        template = MailTemplate.objects.create(name="Vorlage", subject="Hallo", body="Text")
+
+        def member(prename, email, **kwargs):
+            return Member.objects.create(
+                prename=prename,
+                lastname="Muster",
+                birth_date=datetime.date(2000, 1, 1),
+                email=email,
+                gender=DIVERSE,
+                **kwargs,
+            )
+
+        members = [
+            member("Ana", "ana@example.org", alternative_email="eltern@example.org"),
+            member("Bo", "bo@example.org", gets_newsletter=False),
+            member("Cy", "weg@example.org"),
+        ]
+        MailDeliveryState.objects.create(email="weg@example.org", suspended=True)
+        for content, kwargs, sent in (
+            ("Text", {}, 3),
+            ("Hallo {prename}", {"template": template}, 2),
+        ):
+            message = Message.objects.create(subject="Hallo", content=content, **kwargs)
+            message.to_members.add(*members)
+            with self.recorded() as entries:
+                message.submit()
+            entry = self.assertEvent(entries, "message.sent", message)
+            self.assertEqual(entry.data["recipients"], sent)
 
     @override_settings(MAIL_HARD_BOUNCE_LIMIT=2)
     def test_suspended_by_bounces(self):

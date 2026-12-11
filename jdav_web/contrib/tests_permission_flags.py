@@ -30,6 +30,7 @@ from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -106,6 +107,9 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         excursion_leader = role("excursion_leader", youth_leader=True)
         role("material_warden", *_all_permissions("equipment"))
         role("treasurer", *_all_permissions("finance"))
+        template_manager = role(
+            "template_manager", "mailer.add_global_message", "mailer.manage_mailtemplate"
+        )
         role(
             "board",
             "members.may_see_qualities",
@@ -138,6 +142,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "members", "finance", "mailer", prefixes=("change_global_", "view_global_")
             ),
         )
+        # Confirms DAV memberships, but never their own (the four-eyes rule).
+        role("dav_office", "members.confirm_dav_membership", "members.view_global_member")
         superuser = role("superuser")
         superuser.user.is_superuser = True
         superuser.user.save()
@@ -224,6 +230,17 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             subject="Weg", content="x", created_by=group_leader, sent=True
         )
         cls.sent.to_groups.add(cls.group)
+        cls.templates = [
+            MailTemplate.objects.create(
+                name="Eigen", subject="x", body="x", created_by=group_leader
+            ),
+            MailTemplate.objects.create(
+                name="Geteilt", subject="x", body="x", shared=True, created_by=template_manager
+            ),
+            MailTemplate.objects.create(
+                name="Fremd", subject="x", body="x", created_by=cls.members["youth_leader"]
+            ),
+        ]
 
         cls.waiter = MemberWaitingList.objects.create(
             prename="Warte",
@@ -363,6 +380,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             "invite_as_user": ("post", base + "/invite-as-user"),
             "request_password_reset": ("post", base + "/request-password-reset"),
             "request_registration_form": ("post", base + "/request-registration-form"),
+            # Taking it back: confirming needs a number, which the flag leaves to the endpoint.
+            "confirm_dav_membership": ("delete", base + "/dav-confirmation"),
             "confirm": ("post", base + "/confirm"),
             "demote_to_waiter": ("post", base + "/demote-to-waiter"),
             "view_history": ("get", "/api/audit/history/members.member/{}".format(pk)),
@@ -372,7 +391,8 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         }
 
     def test_members(self):
-        for member in (self.target, self.with_account, self.members["group_leader"]):
+        own = self.members["dav_office"]
+        for member in (self.target, self.with_account, self.members["group_leader"], own):
             actions, _ = self.member_actions(member.pk)
             del actions["view"]
             self.check("/api/members/{}".format(member.pk), actions)
@@ -387,6 +407,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 "invite_as_user",
                 "request_password_reset",
                 "request_registration_form",
+                "confirm_dav_membership",
                 "confirm",
                 "demote_to_waiter",
                 "view_history",
@@ -569,6 +590,12 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 },
             )
 
+    def test_templates(self):
+        for template in self.templates:
+            path = "/api/mailer/templates/{}".format(template.pk)
+            payload = {"name": "Neu", "subject": "x", "body": "x", "shared": template.shared}
+            self.check(path, {"change": ("put", path, payload), "delete": ("delete", path)})
+
     # --- capabilities ---------------------------------------------------------
 
     CAPABILITIES = {
@@ -595,6 +622,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         "view_training_categories": ("get", "/api/members/training-categories"),
         "view_transactions": ("get", "/api/finance/transactions"),
         "view_audit": ("get", "/api/audit/entries"),
+        "manage_notification_rules": ("get", "/api/notify/rules"),
     }
 
     def capability_action(self, name):
@@ -606,6 +634,14 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             )
         if name == "create_klettertreff":
             return ("post", "/api/members/klettertreff", {"group_id": self.group.pk})
+        if name == "confirm_dav_membership":
+            return ("delete", "/api/members/{}/dav-confirmation".format(self.target.pk))
+        if name == "manage_mail_templates":
+            return (
+                "post",
+                "/api/mailer/templates",
+                {"name": "Neu", "subject": "Neu", "body": "x", "shared": True},
+            )
         if name == "create_message":
             return (
                 "post",

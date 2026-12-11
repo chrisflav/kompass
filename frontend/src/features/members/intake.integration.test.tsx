@@ -134,6 +134,35 @@ describe("Registrierungen", () => {
     expect(screen.getByText("1.3.2012")).toBeInTheDocument();
   });
 
+  it("leaves the columns and filters of hidden fields out of the list", async () => {
+    useMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: ["birth_date", "confirmed_mail", "alternative_email", "registration_form"],
+      },
+    });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Gruppen"))).toBe(true);
+    for (const gone of ["Geburtsdatum", "Alter", "E-Mail bestätigt", "Anmeldeformular"]) {
+      expect(headers.some((h) => h?.includes(gone))).toBe(false);
+    }
+    expect(screen.queryByText("1.3.2012")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bestätigt|Anmeldeformular/ })).toBeNull();
+  });
+
+  it("keeps the confirmations' columns while their fields are shown", async () => {
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, member: ["confirmed_alternative_mail"] } });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.startsWith("E-Mail bestätigt"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Alt. E-Mail bestätigt"))).toBe(false);
+  });
+
   it("says so when there are none open", async () => {
     listReturns([]);
     renderRoute("/kompass/registrations");
@@ -269,6 +298,50 @@ describe("Registrierungen", () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toMatchObject({ prename: "Niels", gender: 0 });
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+  });
+
+  it("leaves out hidden fields, emptied tabs, and their values ([fields] member_exclude)", async () => {
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/registrations/50"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(REGISTRATION);
+      }),
+    );
+    useMe({
+      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: [
+          "birth_date",
+          "allergies",
+          "swimming_badge",
+          "climbing_badge",
+          "alpine_experience",
+          "good_conduct_certificate_presented_date",
+          "has_key",
+          "has_free_ticket_gym",
+        ],
+      },
+    });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // The age goes with the birth date it is computed from.
+    expect(screen.queryByText("Geburtsdatum")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alter")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Fähigkeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    expect(screen.queryByText("Allergien")).not.toBeInTheDocument();
+    expect(screen.getByText("Medikamente")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("prename", "Nils");
+    expect(patched).not.toHaveProperty("birth_date");
+    expect(patched).not.toHaveProperty("allergies");
   });
 
   it("reports a rejected save and leaves edit mode on Abbrechen", async () => {

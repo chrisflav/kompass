@@ -2,7 +2,8 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import climberIcon from "../../assets/climber.png";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
+import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
@@ -32,6 +33,7 @@ import {
   QueryBoundary,
   Select,
   Tabs,
+  type Column,
   type Crumb,
   type DetailRow,
   useConfirmDialog,
@@ -255,7 +257,12 @@ function MemberImageEdit({ member }: { member: MemberOut }) {
   );
 }
 
-function makeMemberDraft(m: MemberOut) {
+/**
+ * The draft of the edit form. A member without a DAV membership number gets
+ * the section's prefix (`[section] dav_number_prefix`) to complete; left as it
+ * is, it is saved as no number (see {@link davBadgeNoToSave}).
+ */
+function makeMemberDraft(m: MemberOut, davNumberPrefix = "") {
   return {
     prename: m.prename ?? "",
     lastname: m.lastname ?? "",
@@ -281,7 +288,7 @@ function makeMemberDraft(m: MemberOut) {
     swimming_badge: m.swimming_badge ?? false,
     climbing_badge: m.climbing_badge ?? "",
     alpine_experience: m.alpine_experience ?? "",
-    dav_badge_no: m.dav_badge_no ?? "",
+    dav_badge_no: m.dav_badge_no || davNumberPrefix,
     ticket_no: m.ticket_no ?? "",
     allergies: m.allergies ?? "",
     tetanus_vaccination: m.tetanus_vaccination ?? "",
@@ -295,10 +302,16 @@ function makeMemberDraft(m: MemberOut) {
     good_conduct_certificate_presented_date: m.good_conduct_certificate_presented_date ?? "",
     has_key: m.has_key ?? false,
     has_free_ticket_gym: m.has_free_ticket_gym ?? false,
+    dav_other_section: m.dav_other_section ?? false,
   };
 }
 
 type MemberDraft = ReturnType<typeof makeMemberDraft>;
+
+/** The number to save: the prefilled prefix alone, left untouched, is no number. */
+function davBadgeNoToSave(m: MemberOut, draft: string, davNumberPrefix: string) {
+  return !m.dav_badge_no && draft === davNumberPrefix ? "" : draft;
+}
 type MemberTextKey =
   | "prename"
   | "lastname"
@@ -322,7 +335,12 @@ type MemberTextKey =
   | "good_conduct_certificate_presented_date";
 type MemberAreaKey = "comments" | "alpine_experience" | "allergies" | "medication";
 type MemberBoolKey =
-  "active" | "swimming_badge" | "photos_may_be_taken" | "has_key" | "has_free_ticket_gym";
+  | "active"
+  | "swimming_badge"
+  | "photos_may_be_taken"
+  | "has_key"
+  | "has_free_ticket_gym"
+  | "dav_other_section";
 
 /* --- list ----------------------------------------------------------------
  * Full parity with the Django MemberAdmin changelist: all list_display columns
@@ -332,6 +350,7 @@ type MemberBoolKey =
 
 function MembersList() {
   const { capable } = usePermissions();
+  const { when } = useHiddenFields();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useMembers();
@@ -421,17 +440,29 @@ function MembersList() {
             }}
             columns={[
               { header: "Name", cell: (m) => m.name, sortKey: "lastname" },
-              { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
-              { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              // A hidden field's column is left out, and the age with the birth date.
+              ...when<Column<MemberBrief>>(
+                "member",
+                "birth_date",
+                { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
+                { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              ),
               { header: "Gruppen", cell: (m) => m.groups.join(", ") || "—" },
               { header: "E-Mail", cell: (m) => m.email || "—", sortKey: "email" },
-              { header: "Telefon", cell: (m) => m.phone_number || "—", sortKey: "phone" },
-              {
+              ...when<Column<MemberBrief>>("member", "phone_number", {
+                header: "Telefon",
+                cell: (m) => m.phone_number || "—",
+                sortKey: "phone",
+              }),
+              ...when<Column<MemberBrief>>("member", "echoed", {
                 header: "Echo",
                 cell: (m) => (m.echoed ? <Badge tone="success">Ja</Badge> : "—"),
                 sortKey: "echoed",
-              },
-              { header: "Kommentar", cell: (m) => m.comments || "—" },
+              }),
+              ...when<Column<MemberBrief>>("member", "comments", {
+                header: "Kommentar",
+                cell: (m) => m.comments || "—",
+              }),
               {
                 header: "Aktivität",
                 cell: (m) => activityClimbers(m.activity_score),
@@ -944,6 +975,7 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
   // Groups on create are gated server-side (may_change_member_group), as the
   // admin's add form shows them read-only without it.
   const mayChangeGroups = can("members.may_change_member_group");
+  const { shown } = useHiddenFields();
   const [prename, setPrename] = useState("");
   const [lastname, setLastname] = useState("");
   const [gender, setGender] = useState("");
@@ -1019,18 +1051,22 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         {fieldErrors.email && <div className="field-error">{fieldErrors.email.join(" ")}</div>}
       </Field>
-      <Field label="Geburtsdatum">
-        <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-        {fieldErrors.birth_date && (
-          <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Telefon">
-        <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
-        {fieldErrors.phone_number && (
-          <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
-        )}
-      </Field>
+      {shown("member", "birth_date") && (
+        <Field label="Geburtsdatum">
+          <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+          {fieldErrors.birth_date && (
+            <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {shown("member", "phone_number") && (
+        <Field label="Telefon">
+          <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+          {fieldErrors.phone_number && (
+            <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
+          )}
+        </Field>
+      )}
       {mayChangeGroups && (
         <Field group label="Gruppen">
           <MultiSelect
@@ -1176,6 +1212,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { can, canAny } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -1202,7 +1239,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     return note ? <p className="fieldset-help">{note}</p> : null;
   };
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(() => makeMemberDraft(member));
+  const davNumberPrefix = useSite().dav_number_prefix;
+  const [form, setForm] = useState(() => makeMemberDraft(member, davNumberPrefix));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const enumsQuery = useApiQuery(
@@ -1250,7 +1288,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
 
   function startEditing() {
     // Re-sync the draft from the (possibly refetched) member before editing.
-    setForm(makeMemberDraft(member));
+    setForm(makeMemberDraft(member, davNumberPrefix));
     setFieldErrors({});
     setEditing(true);
   }
@@ -1347,7 +1385,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("birth_date", "date"),
       field: "birth_date",
     },
-    { label: "Alter", value: member.age ?? "—" },
+    // Derived from the birth date, so hidden with it.
+    ...hidden.when<DetailRow>("member", "birth_date", { label: "Alter", value: member.age ?? "—" }),
     {
       label: "Geschlecht",
       value: member.gender_display || member.gender_str,
@@ -1370,6 +1409,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <RegistrationFormEdit member={member} />,
+      field: "registration_form",
     },
     {
       label: "Bild",
@@ -1381,6 +1421,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <MemberImageEdit member={member} />,
+      field: "image",
     },
     {
       label: "Eintrittsdatum",
@@ -1407,13 +1448,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "legal_guardians",
     },
     { label: "Aktiv", value: boolBadge(member.active), edit: check("active"), field: "active" },
-    { label: "Echo erhalten", value: boolBadge(member.echoed) },
+    { label: "Echo erhalten", value: boolBadge(member.echoed), field: "echoed" },
     // Hidden without the field permission, as in the admin (the API sends null).
     ...(maySetAuthUser
       ? [{ label: "Nutzer*in", value: member.user_display || "—", edit: userEdit, field: "user" }]
       : []),
-    { label: "Newsletter", value: boolBadge(member.gets_newsletter) },
-    { label: "Bestätigt", value: boolBadge(member.confirmed) },
+    { label: "Newsletter", value: boolBadge(member.gets_newsletter), field: "gets_newsletter" },
+    { label: "Bestätigt", value: boolBadge(member.confirmed), field: "confirmed" },
   ];
 
   const contactRows: DetailRow[] = [
@@ -1486,6 +1527,18 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "dav_badge_no",
     },
     {
+      // Set by the section's office through the link of its daily digest, or
+      // with the action "DAV-Mitgliedschaft bestätigen"; cleared when the
+      // number changes. Read-only here, and hidden with the number.
+      field: "dav_badge_no",
+      label: "DAV-Mitgliedschaft bestätigt",
+      value: member.dav_badge_confirmed_date ? (
+        <Badge tone="success">am {formatDate(member.dav_badge_confirmed_date)}</Badge>
+      ) : (
+        "—"
+      ),
+    },
+    {
       label: "Ticketnummer",
       value: member.ticket_no || "—",
       edit: text("ticket_no"),
@@ -1530,7 +1583,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("good_conduct_certificate_presented_date", "date"),
       field: "good_conduct_certificate_presented_date",
     },
-    { label: "Führungszeugnis gültig", value: boolBadge(member.good_conduct_certificate_valid) },
+    ...hidden.when<DetailRow>("member", "good_conduct_certificate_presented_date", {
+      label: "Führungszeugnis gültig",
+      value: boolBadge(member.good_conduct_certificate_valid),
+    }),
     {
       label: "Schlüssel",
       value: boolBadge(member.has_key),
@@ -1542,6 +1598,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       value: boolBadge(member.has_free_ticket_gym),
       edit: check("has_free_ticket_gym"),
       field: "has_free_ticket_gym",
+    },
+    {
+      // A guest: the number need not be the section's, and the office is not asked.
+      label: "DAV-Mitglied einer anderen Sektion",
+      value: boolBadge(member.dav_other_section),
+      edit: check("dav_other_section"),
+      field: "dav_other_section",
     },
   ];
 
@@ -1573,7 +1636,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           swimming_badge: form.swimming_badge,
           climbing_badge: form.climbing_badge,
           alpine_experience: form.alpine_experience,
-          dav_badge_no: form.dav_badge_no,
+          dav_badge_no: davBadgeNoToSave(member, form.dav_badge_no, davNumberPrefix),
           ticket_no: form.ticket_no,
           allergies: form.allergies,
           tetanus_vaccination: form.tetanus_vaccination,
@@ -1587,6 +1650,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             form.good_conduct_certificate_presented_date || null;
           body.has_key = form.has_key;
           body.has_free_ticket_gym = form.has_free_ticket_gym;
+          body.dav_other_section = form.dav_other_section;
         }
         // The login-account link is permission-gated server-side
         // (may_set_auth_user), so it only travels when it actually changed —
@@ -1601,7 +1665,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           body.user_id = form.user_id === "" ? null : Number(form.user_id);
         }
         try {
-          await mutation.mutateAsync(body);
+          // Hidden fields stay as they are.
+          await mutation.mutateAsync(hidden.omit(body, "member"));
           await runFlushes();
           toast.success("Gespeichert.");
           setEditing(false);
@@ -1666,53 +1731,64 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             label: "Stammdaten",
             content: (
               <EditableDetail
-                rows={withHints(mainRows, "member")}
+                rows={withHints(hidden.rows(mainRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "kontakt",
-            label: "Kontaktdaten",
-            content: (
-              <EditableDetail
-                rows={withHints(contactRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(contactRows, "member").length
+            ? [
+                {
+                  id: "kontakt",
+                  label: "Kontaktdaten",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(contactRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          // Never empty: the activities are no field of their own.
           {
             id: "skills",
             label: "Fähigkeiten",
             content: (
               <EditableDetail
-                rows={withHints(skillsRows, "member")}
+                rows={withHints(hidden.rows(skillsRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "sonstiges",
-            label: "Sonstiges",
-            content: (
-              <EditableDetail
-                rows={withHints(othersRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
-          ...(mayChangeOrganizationals
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(othersRows, "member").length
+            ? [
+                {
+                  id: "sonstiges",
+                  label: "Sonstiges",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(othersRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(mayChangeOrganizationals && hidden.rows(orgRows, "member").length
             ? [
                 {
                   id: "org",
                   label: "Organisatorisch",
                   content: (
                     <EditableDetail
-                      rows={withHints(orgRows, "member")}
+                      rows={withHints(hidden.rows(orgRows, "member"), "member")}
                       editing={editing}
                       errors={fieldErrors}
                     />
@@ -2629,6 +2705,11 @@ function MemberActions({ member }: { member: MemberOut }) {
     // Offered as the member's `permissions` allow them.
   ].filter((a) => allows(member, a.flag));
   const mayUnconfirm = allows(member, "unconfirm");
+  // What the office's link does, for the holders of `confirm_dav_membership`
+  // and never on one's own membership (the flag says both); taking it back
+  // does not ask the office again.
+  const davConfirmed = Boolean(member.dav_badge_confirmed_date);
+  const mayConfirmDav = Boolean(member.dav_badge_no) && allows(member, "confirm_dav_membership");
 
   const mutation = useApiMutation((a: (typeof actions)[number]) => a.run(), {
     invalidate: [["members"], ["members", member.id]],
@@ -2656,9 +2737,30 @@ function MemberActions({ member }: { member: MemberOut }) {
     },
   );
 
-  const busy = mutation.isPending || unconfirmMutation.isPending;
+  const davMutation = useApiMutation<unknown, void>(
+    () => {
+      const params = { params: { path: { member_id: member.id } } };
+      return unwrap(
+        davConfirmed
+          ? client.DELETE("/api/members/{member_id}/dav-confirmation", params)
+          : client.POST("/api/members/{member_id}/dav-confirmation", params),
+      );
+    },
+    {
+      invalidate: [["members"], ["members", member.id]],
+      onSuccess: () =>
+        toast.success(
+          davConfirmed
+            ? "Bestätigung der DAV-Mitgliedschaft zurückgenommen."
+            : "DAV-Mitgliedschaft bestätigt.",
+        ),
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
 
-  if (actions.length === 0 && !mayUnconfirm) return null;
+  const busy = mutation.isPending || unconfirmMutation.isPending || davMutation.isPending;
+
+  if (actions.length === 0 && !mayUnconfirm && !mayConfirmDav) return null;
   return (
     <Menu label="Aktionen">
       {actions.map((a) => (
@@ -2675,6 +2777,24 @@ function MemberActions({ member }: { member: MemberOut }) {
           {a.label}
         </Button>
       ))}
+      {mayConfirmDav && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            const label = davConfirmed
+              ? "DAV-Bestätigung zurücknehmen"
+              : "DAV-Mitgliedschaft bestätigen";
+            const message = davConfirmed
+              ? `Die Bestätigung der DAV-Mitgliedsnummer ${member.dav_badge_no} von ${member.name} zurücknehmen?`
+              : `Bestätigen, dass ${member.name} mit der Nummer ${member.dav_badge_no} Mitglied der Sektion ist?`;
+            if (await confirm({ title: label, message, confirmLabel: "Ja" })) davMutation.mutate();
+          }}
+        >
+          {davConfirmed ? "DAV-Bestätigung zurücknehmen" : "DAV-Mitgliedschaft bestätigen"}
+        </Button>
+      )}
       {mayUnconfirm && (
         <Button
           type="button"

@@ -3049,6 +3049,8 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
         cls.waiter.invite_to_group(cls.alp)
         cls.invitation = InvitationToGroup.objects.get(group=cls.alp, waiter=cls.waiter)
         cls.invitation.created_by = cls.fritz
+        # The notifications read the invitation from the database.
+        cls.invitation.save()
 
     def test_status(self):
         self.assertEqual(self.invitation.status(), _("Undecided"))
@@ -3095,7 +3097,8 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
 
     def test_notify_left_waitinglist(self):
         mail.outbox = []
-        self.invitation.notify_left_waitinglist()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.notify_left_waitinglist()
         # One mail to the inviter and one to each youth leader of the group.
         self.assertEqual(len(mail.outbox), 1 + self.alp.leiters.count())
         for message in mail.outbox:

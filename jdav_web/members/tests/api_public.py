@@ -898,7 +898,7 @@ class PublicFieldValidationApiTestCase(TestCase):
             "lastname": "Test",
             "gender": DIVERSE,
             "street": "x" * 31,
-            "dav_badge_no": "123",
+            "dav_badge_no": "123/00/456789",
             "emergency_contacts": CONTACTS,
         }
         url = "{}/echo/{}".format(BASE, self.member.echo_key)

@@ -8,7 +8,9 @@ model secret tokens rather than by the object's primary key.
 """
 
 from datetime import date
+from datetime import datetime
 from typing import Annotated
+from typing import Literal
 
 from ninja import Schema
 from pydantic import StringConstraints
@@ -86,6 +88,50 @@ class EchoMemberData(EchoMemberFields):
 class EchoPrefillOut(Schema):
     member: EchoMemberFields
     emergency_contacts: list[EmergencyContactOut] = []
+
+
+class DavConfirmationOut(Schema):
+    """The member whose DAV membership number the office is asked to confirm."""
+
+    name: str
+    dav_badge_no: str
+    already_confirmed: bool
+
+
+class ExcursionRegistrationOut(Schema):
+    """What a member invited to an excursion sees: the excursion and their answer.
+
+    Of the member only the prename: whoever holds a forwarded link learns
+    nothing else about them.
+    """
+
+    prename: str
+    excursion: str
+    place: str
+    begin: datetime
+    end: datetime
+    description: str
+    leaders: list[str]
+    deadline: datetime
+    question: str
+    #: the text of the tick box registering needs; empty when none is asked for
+    consent_text: str
+    full: bool
+    status: Literal["pending", "registered", "declined"]
+    answer: str
+    #: whether the member ticked the consent box when registering
+    consent: bool
+
+
+class ExcursionRegistrationIn(Schema):
+    """Register for the excursion (``attending``) or decline, with the answer.
+
+    ``consent`` is the tick box; registering needs it when the excursion asks for it.
+    """
+
+    attending: bool
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    consent: bool = False
 
 
 class EchoSubmitIn(EchoMemberData):

@@ -801,6 +801,14 @@ dropped without replacement (2.4).
    * - ``members.view_qualifications``
      - —
      - ``may_see_qualities`` (field, youth-leader search, nav)
+   * - ``members.confirm_dav``
+     - —
+     - ``confirm_dav_membership`` (``guard_confirm_dav_membership``: confirming
+       a member's DAV membership number and taking it back, plus
+       ``view_obj_member``). The **four-eyes rule** stays in the guard, not in
+       a scope: nobody confirms their own membership, unless a superuser. The
+       office's link from the daily digest needs no capability. In the
+       "Geschäftsstelle" template.
    * - ``members.manage_logins``
      - scoped like ``members.view``
      - ``may_invite_as_user`` + ``view_obj_member``; ``may_set_auth_user``
@@ -1070,6 +1078,14 @@ dropped without replacement (2.4).
        follow the message. ``edit@own`` is also the selection endpoints'
        "may change" filter, with ``sent=False`` as a stage lock
        (``mailer/models.py:325-331``).
+   * - ``mail_templates.manage``
+     - —
+     - ``manage_mailtemplate`` (shared templates and other people's, added
+       by the mail templates, :ref:`design_mnr/templates`)
+   * - ``notifications.manage``
+     - —
+     - ``manage_notificationrule`` (notification rules, added by the
+       notifications, :ref:`design_mnr/notifications`)
    * - ``mail.addresses.manage``
      - —
      - ``{add,change,delete,view}_emailaddress``
@@ -2110,6 +2126,8 @@ this table doesn't list.
        ``schemas.py:305,311``)
      - ``members.edit_groups``, ``.edit_organizational``,
        ``.view_qualifications``, ``.manage_logins`` (D6)
+   * - ``members.confirm_dav_membership`` (``guard_confirm_dav_membership``)
+     - ``members.confirm_dav``
    * - ``members.may_manage_all_registrations``;
        ``{view,change,delete}_obj_memberunconfirmedproxy``
      - ``registrations.list`` / ``.view`` / ``.manage`` / ``.delete``

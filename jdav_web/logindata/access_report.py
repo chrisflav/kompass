@@ -51,6 +51,7 @@ MAPPING = {
     "members.may_see_qualities": ("members.view_qualifications",),
     "members.may_invite_as_user": ("members.manage_logins",),
     "members.may_set_auth_user": ("members.manage_logins",),
+    "members.confirm_dav_membership": ("members.confirm_dav",),
     "members.may_manage_all_registrations": (
         "registrations.list",
         "registrations.view",
@@ -124,9 +125,12 @@ MAPPING = {
     "mailer.change_global_message": ("messages.edit",),
     "mailer.delete_global_message": ("messages.delete",),
     "mailer.add_global_message": ("messages.create",),
+    "mailer.manage_mailtemplate": ("mail_templates.manage",),
     **_each("mailer", _CRUDV, ["emailaddress"], "mail.addresses.manage"),
     **_each("mailer", _CRUDV, ["maildeliverystate"], "mail.delivery.manage"),
     **_each("mailer", ["view", "change"], ["deliveryattempt"], "mail.delivery.manage"),
+    # notify
+    "notify.manage_notificationrule": ("notifications.manage",),
     # other areas
     "equipment.manage_inventory": ("equipment.inventory",),
     "equipment.manage_lending": ("equipment.lending",),

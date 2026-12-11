@@ -3,8 +3,8 @@
 Every endpoint here is the JSON counterpart of a view in the former ``members/views.py``
 and is keyed by one of the secret tokens on the models (``echo_key``,
 ``upload_registration_form_key``, ``confirm_mail_key`` /
-``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``
-and the ``InvitationToGroup.key``). They carry no OAuth
+``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``,
+the ``InvitationToGroup.key`` and the ``ExcursionInvitation.key``). They carry no OAuth
 requirement (``auth=None``) because the bearer of a valid secret is the
 authorization — exactly as the corresponding views operate.
 
@@ -23,11 +23,14 @@ from contrib.uploads import accept_upload
 from contrib.uploads import store_file
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
+from members import dav
 from members.models import confirm_mail_by_key
 from members.models import EmergencyContact
+from members.models import ExcursionInvitation
 from members.models import InvitationToGroup
 from members.models import is_blank_key
 from members.models import Member
@@ -42,11 +45,15 @@ from .choices import gender_choice_options
 from .public_schemas import ConfirmInvitationOut
 from .public_schemas import ConfirmMailOut
 from .public_schemas import ConfirmWaitingOut
+from .public_schemas import DavConfirmationOut
+from .public_schemas import EchoMemberFields
 from .public_schemas import EchoPasswordIn
 from .public_schemas import EchoPrefillOut
 from .public_schemas import EchoSubmitIn
 from .public_schemas import EchoSuccessOut
 from .public_schemas import EchoVerifyOut
+from .public_schemas import ExcursionRegistrationIn
+from .public_schemas import ExcursionRegistrationOut
 from .public_schemas import InvitationDetailOut
 from .public_schemas import InvitedRegisterPrefillOut
 from .public_schemas import InvitedRegisterSubmitIn
@@ -298,8 +305,10 @@ def echo_verify(request, key: str):
 def echo_prefill(request, key: str, payload: EchoPasswordIn):
     """Return the prefilled member edit form after the echo password check."""
     member = _echo_member(key, payload.password)
+    fields = {name: getattr(member, name) for name in EchoMemberFields.model_fields}
+    fields["dav_badge_no"] = dav.prefilled(member.dav_badge_no)
     return {
-        "member": member,
+        "member": fields,
         "emergency_contacts": member.emergencycontact_set.all(),
     }
 
@@ -309,15 +318,18 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
     """Persist the echoed member data and emergency contacts."""
     member = _echo_member(key, payload.password)
     _require_emergency_contacts(payload.emergency_contacts)
+    number = dav.clean_number(payload.dav_badge_no, member.dav_badge_no, member.dav_other_section)
     for field in _ECHO_FIELDS:
         setattr(member, field, getattr(payload, field))
+    member.dav_badge_no = number
     _clean_fields(member, _ECHO_FIELDS)
     # The echo key is intentionally not invalidated (the view keeps it too), so
     # the member can echo again if desired.
     member.echoed = True
-    member.save()
-    _replace_emergency_contacts(member, payload.emergency_contacts)
-    audit.event("member.echo_answered", obj=member)
+    with transaction.atomic():
+        member.save()
+        _replace_emergency_contacts(member, payload.emergency_contacts)
+        audit.event("member.echo_answered", obj=member)
     if not member.registration_form:
         member.request_registration_form()
         return EchoSuccessOut(
@@ -558,3 +570,95 @@ def confirm_mail(request, key: str):
         raise Http404("No pending confirmation matches the given key.")
     person, email = res
     return ConfirmMailOut(name=person.prename, email=email)
+
+
+# --- confirm a DAV membership number --------------------------------------
+
+
+def _dav_confirmation(member, already_confirmed):
+    return DavConfirmationOut(
+        name=member.name, dav_badge_no=member.dav_badge_no, already_confirmed=already_confirmed
+    )
+
+
+@public("get", "/dav-confirmation/{key}", DavConfirmationOut)
+def dav_confirmation_verify(request, key: str):
+    """The member and number the section's office is asked to confirm.
+
+    The key is the random one in the link of the daily digest mailed to the
+    section's office (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+    changes nothing, so a mail scanner that follows links confirms nothing.
+    """
+    member = dav.confirmation_member(key)
+    return _dav_confirmation(member, member.dav_badge_confirmed_date is not None)
+
+
+@public("post", "/dav-confirmation/{key}", DavConfirmationOut)
+def dav_confirmation_submit(request, key: str):
+    """Confirm that the member's DAV membership number is one of the section's."""
+    member = dav.confirmation_member(key)
+    return _dav_confirmation(member, not dav.confirm(member))
+
+
+# --- register for an excursion --------------------------------------------
+
+
+def _excursion_invitation(key):
+    """The invitation behind ``key`` while the excursion takes registrations.
+
+    ``404`` for an unknown key, ``422`` when registration is closed or past
+    its deadline: the key then works no more, whatever was answered before.
+    """
+    invitation = _by_key(
+        ExcursionInvitation.objects.select_related(
+            "member", "excursion", "excursion__registration_settings", "participant"
+        ),
+        key=key,
+    )
+    registration = getattr(invitation.excursion, "registration_settings", None)
+    if registration is None or not registration.accepts_answers():
+        raise ValidationError(_("Registration for this excursion is closed."))
+    return invitation
+
+
+def _excursion_registration(invitation):
+    excursion = invitation.excursion
+    registration = excursion.registration_settings
+    return ExcursionRegistrationOut(
+        prename=invitation.member.prename,
+        excursion=excursion.name,
+        place=excursion.place,
+        begin=excursion.date,
+        end=excursion.end,
+        description=excursion.description,
+        leaders=sorted(leader.name for leader in excursion.jugendleiter.all()),
+        deadline=registration.effective_deadline(),
+        question=registration.question,
+        consent_text=registration.consent_text,
+        full=registration.is_full(),
+        status=invitation.status,
+        answer=invitation.answer(),
+        consent=invitation.consent_at is not None,
+    )
+
+
+@public("get", "/excursion-registration/{key}", ExcursionRegistrationOut)
+def excursion_registration_verify(request, key: str):
+    """The excursion a member is invited to, and what they answered so far.
+
+    Opening the link changes nothing, so a mail scanner registers nobody.
+    """
+    return _excursion_registration(_excursion_invitation(key))
+
+
+@public("post", "/excursion-registration/{key}", ExcursionRegistrationOut)
+def excursion_registration_submit(request, key: str, payload: ExcursionRegistrationIn):
+    """Register for the excursion, decline, or withdraw a registration.
+
+    May be answered again until the deadline. Registering when the excursion
+    is fully booked is refused with ``422``, and so is registering without
+    ``consent`` when the excursion asks for it.
+    """
+    invitation = _excursion_invitation(key)
+    invitation.respond(payload.attending, payload.answer, payload.consent)
+    return _excursion_registration(invitation)

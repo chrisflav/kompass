@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { useMe } from "../../api/me";
+import { useHiddenFields, useMe } from "../../api/me";
 import { type MemberRefsFor, useMemberRefs, useYouthLeaders } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
-import { AddPicker, MultiSelect, Select, formatDate } from "../../components/ui";
+import { AddPicker, Badge, MultiSelect, Select, formatDate } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 // Re-export the shared searchable-badge MultiSelect so activities call sites
@@ -167,8 +167,17 @@ type ParticipantData = {
   /** Read-only facts from the server; unknown for a row not yet saved. */
   age?: number | null;
   birth_date?: string | null;
+  /** The age on the excursion's first day; null for note lists. */
+  age_at_excursion?: number | null;
   may_view_member?: boolean;
 };
+
+const MINOR_HINT = "Am ersten Tag der Ausfahrt unter 18: Einverständnis der Eltern nötig";
+
+/** Under 18 on the excursion's first day: a signed consent of the parents is needed (#120). */
+function isMinorOnExcursion(data: ParticipantData): boolean {
+  return data.age_at_excursion != null && data.age_at_excursion < 18;
+}
 
 type BirthColumn = "age" | "birth_date";
 const BIRTH_COLUMN_KEY = "kompass.participants.birthColumn";
@@ -254,6 +263,7 @@ export function ParticipantsInline({
       comments: r.comments ?? "",
       age: r.age_at_excursion ?? r.age,
       birth_date: r.birth_date,
+      age_at_excursion: r.age_at_excursion,
       may_view_member: r.may_view_member,
     } as ParticipantData,
   }));
@@ -268,6 +278,8 @@ export function ParticipantsInline({
   });
 
   const [birthColumn, setBirthColumn] = useState<BirthColumn>(readBirthColumn);
+  // The age goes with the hidden birth date it is taken from.
+  const birthShown = useHiddenFields().shown("member", "birth_date");
   const toggleBirthColumn = () => {
     const next = birthColumn === "age" ? "birth_date" : "age";
     setBirthColumn(next);
@@ -294,32 +306,52 @@ export function ParticipantsInline({
         columns={[
           {
             header: "Teilnehmende",
-            cell: (row) =>
-              // No link while editing: leaving the page would drop the unsaved draft.
-              !editing && row.data.may_view_member && row.data.member_id !== null ? (
-                <Link to={`/kompass/members/${row.data.member_id}`}>{row.data.member_name}</Link>
-              ) : (
-                row.data.member_name || "—"
-              ),
-          },
-          {
-            header: "Alter / Geburtsdatum",
-            headerCell: (
-              <button
-                type="button"
-                className="th-sort"
-                onClick={toggleBirthColumn}
-                title={birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`}
-              >
-                {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
-                <span className="sort-arrow" aria-hidden="true">
-                  ⇄
-                </span>
-              </button>
+            cell: (row) => (
+              <>
+                {
+                  // No link while editing: leaving the page would drop the unsaved draft.
+                  !editing && row.data.may_view_member && row.data.member_id !== null ? (
+                    <Link to={`/kompass/members/${row.data.member_id}`}>{row.data.member_name}</Link>
+                  ) : (
+                    row.data.member_name || "—"
+                  )
+                }
+                {/* Taken from the birth date, so hidden with it. */}
+                {birthShown && isMinorOnExcursion(row.data) && (
+                  <>
+                    {" "}
+                    <span title={MINOR_HINT}>
+                      <Badge tone="warning">U18</Badge>
+                    </span>
+                  </>
+                )}
+              </>
             ),
-            cell: (row) =>
-              birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
           },
+          ...(birthShown
+            ? [
+                {
+                  header: "Alter / Geburtsdatum",
+                  headerCell: (
+                    <button
+                      type="button"
+                      className="th-sort"
+                      onClick={toggleBirthColumn}
+                      title={
+                        birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`
+                      }
+                    >
+                      {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
+                      <span className="sort-arrow" aria-hidden="true">
+                        ⇄
+                      </span>
+                    </button>
+                  ),
+                  cell: (row: { data: ParticipantData }) =>
+                    birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
+                },
+              ]
+            : []),
           {
             header: "Kommentar",
             cell: (row) =>

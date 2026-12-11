@@ -363,6 +363,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``use_x_forwarded_host = true``.
 
    .. note::
+      A test or staging instance can say so on every page: with ``instance_label = 'TEST'`` in
+      the ``[django]`` section, the frontend and the old administration show a banner reading
+      ``TEST · Kompass <version>`` in ``instance_color``, a CSS colour such as ``'#b3261e'``
+      (the default) or ``'darkorange'``; any other value stops Kompass with an error. The
+      text is white, so pick a dark enough colour. Production leaves ``instance_label`` empty,
+      the default, and shows no banner. The version is the one the image was built with (see
+      :ref:`development_manual/releases`); it is also at the bottom of every page of the frontend.
+
+   .. note::
       Kompass limits how often a client may call the public API (registration and echo
       passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
       form accepts. Both count per client address, so Django has to know the visitor's address
@@ -912,6 +921,53 @@ or texts used in automatically generated emails. Here we will explain how to con
 
 .. _development_manual/deployment/error-reports:
 
+DAV membership numbers
+======================
+
+A DAV membership number has the form ``NNN/NN/NNNNNN``: the section, the local group and the
+member, e.g. ``114/00/123456``. Every new or changed number must have that form, in every form
+that takes it (the echo, the old echo page, the member's page, the API and the old
+administration). A number a member already has is not checked, so members imported earlier keep
+saving whatever their number looks like. A new number is stored without surrounding blanks and
+without blanks around ``/``.
+
+With ``dav_number_prefix`` set, the member forms also prefill that start for a member without a
+number, and refuse a new or changed number that does not begin with it. A guest from another
+section is marked with "DAV-Mitglied einer anderen Sektion" (``dav_other_section``) on the
+member's page, which whoever may change the organisational fields
+(``members.may_change_organizationals``) may set: their number need not begin with the prefix,
+still has to have the form, and is not sent to the office.
+
+``dav_confirmation_mail`` is the office that confirms the numbers, the section's
+"Geschäftsstelle". It is a setting of its own, empty and so off by default; it is not one of the
+addresses Kompass otherwise mails. With it set, the office gets **one mail a day** (07:00, the
+beat entry "members: DAV membership confirmation digest") listing every number that is set,
+not confirmed, not a guest's, and not listed before, each with its own link to a page on which
+the office confirms that the number is a membership of the section. Every number is listed once;
+a new number is listed again. Numbers members had when this was installed count as listed, so the
+first mail does not ask about the whole section. The link carries a random key that names
+neither the member nor the number; it expires after ``dav_confirmation_days``, and a changed
+number invalidates it. The mail's text is ``dav_confirmation_digest`` in ``texts.toml``
+(placeholders ``{members}``, the list of names, numbers and links, ``{count}`` and ``{days}``).
+Without ``dav_confirmation_mail`` nothing is sent and nothing is noted, so the numbers entered
+meanwhile are in the first mail after it is set.
+
+The holders of the permission ``members.confirm_dav_membership`` ("Darf DAV-Mitgliedschaften
+bestätigen"; it is not part of editing a member) can confirm it on the member's page too, with
+"DAV-Mitgliedschaft bestätigen" (``POST /api/members/{id}/dav-confirmation``), and take the
+confirmation back with "DAV-Bestätigung zurücknehmen" (``DELETE``); taking it back does not ask
+the office again. The **four-eyes rule**: nobody confirms or unconfirms their own membership,
+even with the permission, unless they are a superuser. Grant it to the office's group; the
+office's link from the daily mail needs no permission. The member's page shows the date of the confirmation; a changed number clears
+it, wherever it is changed.
+
+.. code-block:: toml
+
+   [section]
+   dav_number_prefix = "114/"
+   dav_confirmation_mail = "geschaeftsstelle@dav-town.de"
+   dav_confirmation_days = 30
+
 Error reports to the admins
 ===========================
 
@@ -993,6 +1049,102 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
 
    [oauth]
    refresh_token_expire_days = 14
+
+Hiding fields
+=============
+
+A section that does not use some fields of members, excursions or groups can hide them in
+Kompass. List them, by their model field names, in the ``[fields]`` table of the
+``settings.toml``:
+
+.. code-block:: toml
+
+   [fields]
+   member_exclude = ["dav_badge_no", "ticket_no", "has_free_ticket_gym"]
+   excursion_exclude = ["postcode"]
+   group_exclude = ["contact_email"]
+
+A hidden field is left out of the forms, the detail pages and the list columns and filters of the
+internal Kompass frontend, and a tab whose every field is hidden is left out too. A value derived
+from a hidden field goes with it, such as the age with ``birth_date`` or a group's time with
+``start_time`` or ``end_time``. Hiding loses nothing: the field stays in the database, the API
+still reads and writes it, and saving a form leaves its value as it is. Remove the name and
+restart to show it again.
+
+Hiding is not complete. It does not reach:
+
+- the old administration;
+- the public pages: the registration forms still ask for every field they asked for before, and
+  the data update (Echo) still asks for ``phone_number`` and requires ``dav_badge_no``. Hiding
+  them there needs the setting on the public API and is left for a follow-up;
+- the exports: the Excel and PDF files (member lists, excursion participant lists, crisis
+  intervention list, notifications, SJR application, group checklist and the like) still carry
+  the hidden fields' values.
+
+Some hideable fields drive behaviour, which goes on with their stored value or the model's
+default once they are hidden, and nobody can change it in the frontend any more:
+
+- a member's ``active`` decides whether the member counts as active; ``confirmed`` whether the
+  member is confirmed rather than a registration; ``user`` the account the member signs in with;
+- a group's ``leiters`` are its youth leaders, who may see and edit its members and excursions;
+  ``show_website`` and the other ``show_website_*`` fields decide what the public website shows;
+- a group's ``year_from`` and ``year_to`` decide which members' birth years belong to it. Hidden,
+  a new group keeps the model default, 2010 for both;
+- an excursion's ``approved`` and ``no_costs`` decide the approval status and whether its
+  leaders are reminded of a missing statement.
+
+``manage.py check``, ``migrate`` and the ``master`` container stop with an error naming the
+setting when it is not a list of names (``members.E001``), names a field that does not exist or
+can't be hidden (``members.E002``, which lists the ones that can), or names a required field
+(``members.E003``), or when ``[fields]`` has a key other than these three, such as a misspelt
+``members_exclude`` (``members.E004``). Required are the fields every record needs: a member's ``prename``,
+``lastname``, ``email``, ``gender`` and ``group``; an excursion's ``name``, ``date``, ``end``,
+``groups``, ``jugendleiter``, ``difficulty`` and ``tour_type``; a group's ``name``.
+
+.. _statement-reminders:
+
+Statement reminders
+===================
+
+The leaders of an excursion are mailed a reminder when its statement is missing:
+``statement_reminder_days`` days after the excursion's end there is still no statement, or only
+one in preparation. The reminder repeats every as many days until the statement is submitted,
+at most ``statement_reminder_count`` times. It links to the frontend's page that creates the
+statement for the excursion, or to the draft. Rejected excursions, excursions without leaders and
+excursions marked *No costs, no statement needed* are left out, and only excursions that ended within ``statement_reminder_days`` ×
+``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
+every old excursion. ``statement_reminder_days = 0`` turns them off.
+
+An excursion's end is the later of its begin and its end: the end is optional and defaults to the
+moment the excursion was created, so an excursion planned ahead may store an end before its begin.
+
+The reminders are counted from the last one sent, not from the end, and they stop once the
+window is over. An excursion that is first reminded about late in its window, e.g. because the
+reminders were just turned on, its statement was taken back into preparation, or the end was
+moved, therefore gets fewer than ``statement_reminder_count`` reminders. A reminder for an
+excursion none of whose leaders has an e-mail address is not recorded.
+
+*No costs, no statement needed* (``no_costs`` in the API) is a checkbox on the excursion, editable
+by everyone who may edit the excursion. Nothing else in the data says that an excursion had no
+costs: a statement in preparation without bills or allowances may just not have been filled in
+yet, so it does not count, and the kilometres or the means of transport say nothing about
+whether anything is claimed.
+
+Each reminder is recorded before its mails go out, in a transaction that locks the excursion's
+reminder record and checks again that the reminder is due. Two runs at once therefore never mail
+a leader the same reminder twice, and a run that crashes while mailing uses the reminder up
+rather than repeating it the next morning.
+
+.. code-block:: toml
+
+   [finance]
+   statement_reminder_days = 14
+   statement_reminder_count = 3
+
+The ``celery_beat`` container runs them every morning at 07:00; the periodic task ``finance:
+remind leaders of missing statements`` is created by a migration. The mail text is
+``statement_reminder`` in ``texts.toml``, with the placeholders ``{name}``, ``{excursion}``,
+``{time_period}``, ``{end}``, ``{status}``, ``{link}`` and ``{finance_mail}``.
 
 Youth leader group
 ==================

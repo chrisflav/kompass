@@ -15,6 +15,7 @@ import {
 } from "../../test/server";
 import {
   currentSearch,
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -545,6 +546,28 @@ describe("activities — Ausfahrt detail", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the composer addressed to the trip from „Mail an Teilnehmende“", async () => {
+    detailReturns();
+    // The composer it opens loads its pickers.
+    server.use(
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      http.get(api("/api/members/groups"), () => HttpResponse.json([])),
+      http.get(api("/api/members/excursions"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Mail an Teilnehmende" }));
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/mailer/messages/new?excursion=3"));
+  });
+
+  it("offers no „Mail an Teilnehmende“ to whoever may not write messages", async () => {
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, create_message: false } });
+    detailReturns();
+    renderRoute("/kompass/excursions/3");
+    await screen.findAllByText("F26-01");
+    expect(screen.queryByRole("button", { name: "Mail an Teilnehmende" })).not.toBeInTheDocument();
+  });
+
   it("hides the approval status and comments without view_approval_excursion", async () => {
     // Like the admin's field_view_permissions, the API sends both as null.
     detailReturns({ approved: null, approval_comments: null });
@@ -756,6 +779,15 @@ describe("activities — Ausfahrt detail", () => {
             age_at_excursion: null,
             may_view_member: false,
           },
+          {
+            id: 3,
+            comments: "",
+            member: { id: 44, name: "Ole Olsen" },
+            birth_date: "2008-01-01",
+            age: 18,
+            age_at_excursion: 18,
+            may_view_member: true,
+          },
         ]),
       ),
     );
@@ -776,6 +808,11 @@ describe("activities — Ausfahrt detail", () => {
     expect(table.getByText("Mila Nowak")).toBeInTheDocument();
     // The age on the trip, not today's.
     expect(table.getByText("13")).toBeInTheDocument();
+    // Under 18 on the trip's first day is marked; 18 and an unknown age are not.
+    const marker = table.getByText("U18");
+    expect(marker.closest("tr")).toHaveTextContent("Anna Ärmel");
+    expect(marker.parentElement).toHaveAttribute("title", expect.stringMatching(/unter 18/));
+    expect(table.getAllByText("U18")).toHaveLength(1);
 
     await user.click(toggle);
     expect(table.getByText("20.2.2012")).toBeInTheDocument();
@@ -1122,6 +1159,40 @@ describe("activities — Ausfahrt detail", () => {
     renderRoute("/kompass/excursions/3");
     await screen.findByText("Südtirol");
     expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("hides the Anmeldung tab without the change flag", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(screen.queryByRole("tab", { name: "Anmeldung" })).not.toBeInTheDocument();
+  });
+
+  it("loads the Anmeldung tab once it is opened", async () => {
+    detailReturns();
+    let loaded = 0;
+    server.use(
+      http.get(api("/api/members/excursions/3/registration"), () => {
+        loaded += 1;
+        return HttpResponse.json({
+          open: false,
+          deadline: null,
+          effective_deadline: "2026-02-14T08:00:00Z",
+          capacity: null,
+          question: "",
+          registered: 0,
+          full: false,
+        });
+      }),
+      http.get(api("/api/members/excursions/3/invitations"), () => HttpResponse.json([])),
+      http.get(api("/api/members/note-lists"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(loaded).toBe(0);
+    await user.click(screen.getByRole("tab", { name: "Anmeldung" }));
+    expect(await screen.findByText("Noch niemand eingeladen.")).toBeInTheDocument();
+    expect(loaded).toBe(1);
   });
 
   it("shows the Verlauf tab via the view_history flag alone", async () => {
@@ -2146,5 +2217,90 @@ describe("activities — Ausfahrt: every field", () => {
       const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
       expect(panel.textContent).toContain("—");
     }
+  });
+});
+
+describe("excursions — hidden fields ([fields] excursion_exclude)", () => {
+  const hiding = (...fields: string[]) =>
+    useMe({
+      permissions: APPROVER,
+      hidden_fields: { ...DEFAULT_ME.hidden_fields, excursion: fields },
+    });
+
+  it("leaves a hidden field out of the create form", async () => {
+    hiding("place");
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Aktivität")).toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Stützpunkt/)).not.toBeInTheDocument();
+  });
+
+  it("drops hidden rows, an emptied tab, and their values from the save", async () => {
+    hiding("postcode", "approved", "approval_comments", "approved_extra_youth_leader_count");
+    detailReturns({ approved: true, approval_comments: "Passt so." });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText("PLZ")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Genehmigung" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("name");
+    for (const field of [
+      "postcode",
+      "approved",
+      "approval_comments",
+      "approved_extra_youth_leader_count",
+    ]) {
+      expect(patched).not.toHaveProperty(field);
+    }
+  });
+  it("leaves the columns and filter of hidden fields out of the list", async () => {
+    hiding("place", "approved");
+    listReturns();
+    renderRoute("/kompass/excursions");
+    await waitFor(() => expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0));
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Datum"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Ort"))).toBe(false);
+    expect(headers.some((h) => h?.includes("Genehmigt"))).toBe(false);
+    expect(screen.queryByRole("button", { name: /Genehmigt/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves the age column out of the participants with the birth date hidden", async () => {
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, member: ["birth_date"] } });
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/excursions/3/participants"), () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            comments: "",
+            member: { id: 42, name: "Anna Ärmel" },
+            birth_date: "2012-02-20",
+            age: 14,
+            age_at_excursion: 13,
+            may_view_member: true,
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: /Teilnehmer/ }));
+    const link = await screen.findByRole("link", { name: "Anna Ärmel" });
+    const table = within(link.closest("table") as HTMLElement);
+    expect(table.queryByRole("button", { name: /^Alter/ })).toBeNull();
+    expect(table.queryByText("13")).toBeNull();
+    // The under-18 marker is taken from the birth date, so it is hidden with it.
+    expect(table.queryByText("U18")).toBeNull();
   });
 });

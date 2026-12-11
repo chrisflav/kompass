@@ -19,6 +19,8 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import models
+from django.template import Context
+from django.template import Template
 from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import translation
@@ -397,3 +399,24 @@ class EnsureSuperuserTestCase(TestCase):
         self.assertFalse(Member.objects.exists())
         self.run_it()
         self.assertEqual(Member.objects.get(user__username="kompass").lastname, "(Administration)")
+
+
+class InstanceBannerTagTestCase(TestCase):
+    """The admin's banner for a test instance, through ``{% instance_banner %}``."""
+
+    def render(self):
+        return Template("{% load common %}{% instance_banner %}").render(Context())
+
+    def test_production_shows_none(self):
+        with self.settings(INSTANCE_LABEL=""):
+            self.assertEqual(self.render(), "")
+
+    def test_a_test_instance_is_marked(self):
+        with self.settings(
+            INSTANCE_LABEL="<TEST>", INSTANCE_COLOR="#1565c0", KOMPASS_VERSION="2.2.0"
+        ):
+            self.assertHTMLEqual(
+                self.render(),
+                '<div class="instance-banner" style="background: #1565c0">'
+                "&lt;TEST&gt; · Kompass 2.2.0</div>",
+            )

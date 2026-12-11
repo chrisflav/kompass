@@ -17,6 +17,9 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
+from members import dav
+from members.field_config import excluded_fields
+from members.field_config import MODELS as FIELD_CONFIG_MODELS
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
@@ -75,6 +78,12 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     refusal = member_change_refusal(request.user, member, changes)
     if refusal:
         raise Forbidden(refusal)
+    if "dav_badge_no" in data:
+        data["dav_badge_no"] = dav.clean_number(
+            data["dav_badge_no"],
+            member.dav_badge_no,
+            data.get("dav_other_section", member.dav_other_section),
+        )
     return save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
 
 
@@ -221,9 +230,13 @@ def create_excursion(request, payload: schemas.ExcursionCreate):
     participants = (
         confirmed_members(participant_ids, "participant_ids") if participant_ids else None
     )
-    excursion = save_payload(Freizeit(), data, m2m=EXCURSION_M2M)
-    if participants is not None:
-        excursion.add_members(participants)
+    # One transaction: ``excursion.created`` is sent on commit, so its
+    # recipients are filtered against the finished excursion, with its leaders,
+    # groups and participants, and an error leaves no half of one.
+    with transaction.atomic():
+        excursion = save_payload(Freizeit(), data, m2m=EXCURSION_M2M)
+        if participants is not None:
+            excursion.add_members(participants)
     return 201, excursion
 
 
@@ -389,6 +402,7 @@ def retrieve_me(request):
         # short-circuits its checks.
         "permissions": [] if user.is_superuser else sorted(user.get_all_permissions()),
         "capabilities": capabilities(request),
+        "hidden_fields": {key: excluded_fields(key) for key in FIELD_CONFIG_MODELS},
     }
 
 
@@ -931,6 +945,34 @@ def unconfirm(request, member_id: int):
     """Revoke a member's confirmed status."""
     member = get_authorized(request, Member, member_id, guards.guard_change_member)
     member.unconfirm()
+    return member
+
+
+@router.post("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def confirm_dav_membership(request, member_id: int):
+    """Confirm that the member's DAV membership number is one of the section's.
+
+    What the office's link does (``members.dav``), for the holders of
+    ``members.confirm_dav_membership``, and never on one's own membership (the
+    four-eyes rule, see :func:`guards.guard_confirm_dav_membership`).
+    Confirming a confirmed number changes nothing.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
+    if not member.dav_badge_no:
+        raise ValidationError(_("The member has no DAV membership number."))
+    dav.confirm(member)
+    return member
+
+
+@router.delete("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def unconfirm_dav_membership(request, member_id: int):
+    """Take the confirmation of the member's DAV membership number back.
+
+    Authorized like :func:`confirm_dav_membership`. The office is not asked
+    again; changing the number does that, and takes the confirmation back too.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
+    dav.unconfirm(member)
     return member
 
 

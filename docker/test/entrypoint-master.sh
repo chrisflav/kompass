@@ -59,7 +59,7 @@ if [[ "$DJANGO_TEST_KEEPDB" == 1 ]]; then
 fi
 
 coverage erase
-coverage run manage.py test startpage finance members contrib logindata mailer material equipment ludwigsburgalpin feedback audit test_data jdav_web -v $VERBOSITY --noinput --parallel $PARALLEL $KEEPDB_ARG 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
+coverage run manage.py test startpage finance members contrib logindata mailer notify material equipment ludwigsburgalpin feedback audit access test_data jdav_web -v $VERBOSITY --noinput --parallel $PARALLEL $KEEPDB_ARG 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
 TEST_EXIT_CODE=${PIPESTATUS[0]}
 
 set -o errexit

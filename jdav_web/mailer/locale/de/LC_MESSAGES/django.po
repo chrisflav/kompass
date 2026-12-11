@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 04:03+0100\n"
+"POT-Creation-Date: 2026-12-11 22:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,14 +58,11 @@ msgstr ""
 "Deine E-Mail Adresse ist keine DAV360 E-Mail Adresse. Bitte stelle sicher, "
 "dass deine E-Mail Adresse eine der folgenden Domains hat: %(domains)s."
 
-msgid "Failed to send message"
-msgstr "Fehler beim Senden der Email"
+msgid "The message is being sent."
+msgstr "Die Nachricht wird versendet."
 
-msgid "Failed to send some messages"
-msgstr "Fehler beim Senden der Emails"
-
-msgid "Successfully sent message"
-msgstr "Email wurde erfolgreich verschickt"
+msgid "This message is already being sent."
+msgstr "Diese Nachricht wird bereits versendet."
 
 msgid "Reactivate forwarding to the selected addresses"
 msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
@@ -73,6 +70,9 @@ msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
 #, python-format
 msgid "Reactivated %(count)d addresses."
 msgstr "%(count)d Adressen reaktiviert."
+
+msgid "This message is being sent."
+msgstr "Diese Nachricht wird gerade versendet."
 
 msgid "A sent message can no longer be edited."
 msgstr "Eine bereits versendete Nachricht kann nicht mehr bearbeitet werden."
@@ -102,6 +102,15 @@ msgid ""
 msgstr ""
 "Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
 "ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
+
+msgid "You may not use this template."
+msgstr "Diese Vorlage darfst du nicht verwenden."
+
+msgid "This template needs a group."
+msgstr "Diese Vorlage braucht eine Gruppe."
+
+msgid "This template needs an excursion."
+msgstr "Diese Vorlage braucht eine Ausfahrt."
 
 msgid "Some other members"
 msgstr "Andere Teilnehmer*innen"
@@ -179,8 +188,69 @@ msgstr ""
 "Leite nur E-Mails weiter, die von einer der folgenden Domains verschickt "
 "wurden: %(domains)s."
 
+msgid "No object"
+msgstr "Ohne Bezug"
+
+msgid "Excursion"
+msgstr "Ausfahrt"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
 msgid "subject"
 msgstr "Betreff"
+
+msgid "body"
+msgstr "Text"
+
+msgid "context"
+msgstr "Bezug"
+
+msgid "shared"
+msgstr "geteilt"
+
+msgid "Created by"
+msgstr "Erstellt von"
+
+msgid "archived"
+msgstr "archiviert"
+
+msgid "mail template"
+msgstr "E-Mail-Vorlage"
+
+msgid "mail templates"
+msgstr "E-Mail-Vorlagen"
+
+msgid "Can manage shared and other people's mail templates"
+msgstr "Kann geteilte und fremde E-Mail-Vorlagen verwalten"
+
+#, python-brace-format
+msgid ""
+"An excursion invitation must contain the placeholder {registration_link}."
+msgstr ""
+"Eine Einladung zur Ausfahrt muss den Platzhalter {registration_link} "
+"enthalten."
+
+msgid "Not sent"
+msgstr "Nicht versendet"
+
+msgid "Queued"
+msgstr "Wartet auf Versand"
+
+msgid "Being sent"
+msgstr "Wird versendet"
+
+msgid "Sent"
+msgstr "Versendet"
+
+msgid "Partly sent"
+msgstr "Teilweise versendet"
+
+msgid "Failed"
+msgstr "Fehlgeschlagen"
 
 msgid "content"
 msgstr "Inhalt"
@@ -206,11 +276,28 @@ msgstr "Antwort an Email-Adresse"
 msgid "sent"
 msgstr "Gesendet"
 
-msgid "Created by"
-msgstr "Erstellt von"
-
 msgid "created"
 msgstr "Erstellt"
+
+msgid "template"
+msgstr "Vorlage"
+
+msgid "personalised"
+msgstr "personalisiert"
+
+#, python-brace-format
+msgid ""
+"Made from a template and naming {prename} or {name}: every recipient gets a "
+"mail of their own with these filled in."
+msgstr ""
+"Aus einer Vorlage erstellt und mit {prename} oder {name}: Jede*r "
+"Empfänger*in bekommt eine eigene Mail, in der diese ausgefüllt sind."
+
+msgid "sending"
+msgstr "Versand"
+
+msgid "sending state changed at"
+msgstr "Versandstatus geändert am"
 
 msgid "recipients"
 msgstr "Empfänger*innen"
@@ -315,6 +402,64 @@ msgstr "Senden"
 
 msgid "Cancel"
 msgstr "Abbruch"
+
+#, python-format
+msgid "Invalid template: %(error)s"
+msgstr "Ungültige Vorlage: %(error)s"
+
+#, python-format
+msgid "Invalid placeholder {%(field)s}: only plain names are allowed."
+msgstr "Ungültiger Platzhalter {%(field)s}: nur einfache Namen sind erlaubt."
+
+#, python-format
+msgid "No value for placeholder {%(name)s}."
+msgstr "Kein Wert für den Platzhalter {%(name)s}."
+
+#, python-format
+msgid "Unknown placeholders: %(names)s"
+msgstr "Unbekannte Platzhalter: %(names)s"
+
+msgid "Recipient"
+msgstr "Empfänger*in"
+
+msgid "Prename of the recipient"
+msgstr "Vorname der Empfänger*in"
+
+msgid "Full name of the recipient"
+msgstr "Vollständiger Name der Empfänger*in"
+
+msgid "Name of the excursion"
+msgstr "Name der Ausfahrt"
+
+msgid "Place of the excursion"
+msgstr "Ort der Ausfahrt"
+
+msgid "Begin of the excursion"
+msgstr "Beginn der Ausfahrt"
+
+msgid "End of the excursion"
+msgstr "Ende der Ausfahrt"
+
+msgid "Link to the excursion in the Kompass"
+msgstr "Link zur Ausfahrt im Kompass"
+
+msgid "Youth leaders of the excursion"
+msgstr "Jugendleiter*innen der Ausfahrt"
+
+msgid "Personal registration link"
+msgstr "Persönlicher Anmeldelink"
+
+msgid "Registration deadline"
+msgstr "Anmeldeschluss"
+
+msgid "Name of the group"
+msgstr "Name der Gruppe"
+
+msgid "Meeting time of the group"
+msgstr "Gruppenstunde"
+
+msgid "Contact email of the group"
+msgstr "Kontakt-E-Mail der Gruppe"
 
 msgid "No member is linked to this account."
 msgstr "Diesem Konto ist kein Mitglied zugeordnet."

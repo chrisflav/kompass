@@ -92,10 +92,17 @@ Events (``event``)
       expired or locked key, a wrong password), ``member.registration_submitted``,
       ``member.email_confirmed``, ``member.confirmed`` (``forced`` when the alternative address was
       not confirmed), ``member.unconfirmed``, ``member.demoted_to_waiter``,
-      ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``
+      ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``,
+      ``member.dav_confirmation_requested`` (a new DAV membership number was listed in the
+      office's daily digest), ``member.dav_membership_confirmed`` (by the office's link or on the
+      member's page), ``member.dav_membership_unconfirmed`` (taken back on the member's page)
     - waiting list: ``waiter.registered``, ``waiter.wait_confirmation_requested``,
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``
+    - excursions: ``excursion.registered``, ``excursion.registration_declined``,
+      ``excursion.registration_withdrawn`` (a member answered an invitation by its link; the
+      member's id, never the answer), ``excursion.invitations_sent`` (a leader invited members
+      or resent one invitation; how many, and for a resend the member's id)
     - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
       passkey; a failed password sign-in does not keep the user name tried, which may be an
       e-mail address or a password typed into the wrong field, so it only says that a sign-in
@@ -108,6 +115,8 @@ Events (``event``)
       permissions, or a group's)
     - mail: ``message.sent``, ``delivery.suspended`` (by bounces or by hand),
       ``delivery.reactivated``
+    - notifications: ``notification.sent`` (one per dispatch of a rule: the rule, how many
+      members it reached and how many it left out, no addresses)
     - finance: ``statement.submitted``, ``statement.approved`` (a signature),
       ``statement.confirmed`` (paid out), ``statement.rejected``, ``statement.unconfirmed``
     - documents: ``export.downloaded``

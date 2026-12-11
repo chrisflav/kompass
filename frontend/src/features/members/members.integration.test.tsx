@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
+  DEFAULT_ME,
   http,
   HttpResponse,
   NO_CAPABILITIES,
@@ -202,5 +203,32 @@ describe("members list — permission errors", () => {
 
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
     expect(screen.queryByText(/members\.view_member/)).not.toBeInTheDocument();
+  });
+});
+
+describe("members list — hidden fields ([fields] member_exclude)", () => {
+  it("leaves out the columns and create inputs of hidden fields", async () => {
+    useMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: ["birth_date", "phone_number", "echoed", "comments"],
+      },
+    });
+    listReturns();
+    const { user } = renderRoute("/kompass/members");
+    await waitForList();
+
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.join(" ")).toContain("E-Mail");
+    // The age goes with the birth date it is computed from.
+    for (const header of ["Geburtsdatum", "Alter", "Telefon", "Echo", "Kommentar"]) {
+      expect(headers.some((h) => h?.includes(header))).toBe(false);
+    }
+
+    await user.click(screen.getByRole("button", { name: "Neues Mitglied" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("E-Mail")).toBeInTheDocument();
+    expect(dialog.queryByLabelText("Geburtsdatum")).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText("Telefon")).not.toBeInTheDocument();
   });
 });

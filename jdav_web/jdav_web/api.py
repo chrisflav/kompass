@@ -94,6 +94,7 @@ def _register_routers():
     from mailer.api.public import router as mailer_public_router
     from mailer.api.router import router as mailer_router
     from members.api.documents import router as members_documents_router
+    from members.api.excursion_registration import router as members_excursion_registration_router
     from members.api.inlines_excursion import router as members_inlines_excursion_router
     from members.api.inlines_group import router as members_inlines_group_router
     from members.api.inlines_member import router as members_inlines_router
@@ -101,6 +102,8 @@ def _register_routers():
     from members.api.router import router as members_router
     from members.api.selection import router as members_selection_router
     from members.api.youth_leaders import router as members_youth_leaders_router
+    from notify.api.public import router as notify_public_router
+    from notify.api.router import router as notify_router
     from startpage.api.router import router as startpage_router
 
     # Authenticated (OAuth2 bearer) surfaces.
@@ -112,6 +115,7 @@ def _register_routers():
     api.add_router("/members", members_inlines_router, tags=["members-inlines"])
     api.add_router("/members", members_inlines_group_router, tags=["members-inlines"])
     api.add_router("/members", members_inlines_excursion_router, tags=["members-inlines"])
+    api.add_router("/members", members_excursion_registration_router, tags=["members-inlines"])
     # Static-prefixed (``/youth-leaders/...``), like the inline routers.
     api.add_router("/members", members_youth_leaders_router, tags=["members"])
     api.add_router("/members", members_selection_router, tags=["members"])
@@ -122,6 +126,7 @@ def _register_routers():
     # Static-prefixed (``/roles``, ``/rulesets``), like the inline router.
     api.add_router("/finance", finance_rulesets_router, tags=["finance"])
     api.add_router("/mailer", mailer_router, tags=["mailer"])
+    api.add_router("/notify", notify_router, tags=["notify"])
     # The SPA's material management; the old ``material`` app is admin-only.
     api.add_router("/material", equipment_router, tags=["material"])
     api.add_router("/ludwigsburgalpin", ludwigsburgalpin_router, tags=["ludwigsburgalpin"])
@@ -142,6 +147,7 @@ def _register_routers():
     # these routers sets auth=None itself, so the prefix carries no ambient auth.
     api.add_router("/members/public", members_public_router, tags=["members-public"])
     api.add_router("/mailer/public", mailer_public_router, tags=["mailer", "public"])
+    api.add_router("/notify/public", notify_public_router, tags=["notify", "public"])
     api.add_router("/logindata", logindata_router, tags=["logindata", "public"])
     api.add_router("/logindata", logindata_admin_router, tags=["logindata"])
     api.add_router("/logindata", logindata_tokens_router, tags=["logindata"])

@@ -49,6 +49,18 @@ class ConflictOut(Schema):
     detail: str
 
 
+class HiddenFields(Schema):
+    """The fields this deployment hides, per model (``[fields] <model>_exclude``).
+
+    The SPA leaves them out of its forms, detail pages and list columns; the
+    API still sends and accepts them.
+    """
+
+    member: list[str] = []
+    excursion: list[str] = []
+    group: list[str] = []
+
+
 class MeOut(Schema):
     """The authenticated user's own identity.
 
@@ -72,6 +84,7 @@ class MeOut(Schema):
     # What the caller may do beyond single objects, each answered by the
     # endpoint's own guard (navigation entries and "new" buttons).
     capabilities: Capabilities
+    hidden_fields: HiddenFields = HiddenFields()
 
 
 #: The models whose gated fields the schemas below look up in
@@ -207,6 +220,8 @@ class MemberOut(ModelSchema):
             "address_extra",
             "country",
             "dav_badge_no",
+            "dav_badge_confirmed_date",
+            "dav_other_section",
             "ticket_no",
             "iban",
             "join_date",
@@ -410,6 +425,7 @@ class ExcursionOut(ModelSchema):
             "tour_type",
             "tour_approach",
             "kilometers_traveled",
+            "no_costs",
             "difficulty",
             "approved_extra_youth_leader_count",
         ]
@@ -454,6 +470,7 @@ class ExcursionUpdate(Schema):
     tour_type: int | None = None
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] | None = None
     jugendleiter_ids: list[int] | None = None
     activity_ids: list[int] | None = None
@@ -493,6 +510,7 @@ class ExcursionCreate(Schema):
     tour_type: int
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] = []
     jugendleiter_ids: list[int] = []
     activity_ids: list[int] = []
@@ -541,6 +559,7 @@ class MemberUpdate(Schema):
     user_id: int | None = None
     # Per-field permission-gated (members.may_change_organizationals).
     good_conduct_certificate_presented_date: Date | None = None
+    dav_other_section: bool | None = None
     has_key: bool | None = None
     has_free_ticket_gym: bool | None = None
 
@@ -550,6 +569,7 @@ MEMBER_ORGANIZATIONAL_FIELDS = (
     "good_conduct_certificate_presented_date",
     "has_key",
     "has_free_ticket_gym",
+    "dav_other_section",
 )
 
 

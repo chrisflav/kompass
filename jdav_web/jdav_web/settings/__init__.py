@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 """
 
 import os
+import re
 import tomllib
 from urllib.parse import quote
 from urllib.parse import urlsplit
@@ -120,6 +121,24 @@ def as_int(value, name):
     raise ImproperlyConfigured(f"{name} must be a whole number of zero or more, not {value!r}.")
 
 
+# A CSS colour as `settings.toml` may give it: `#rgb`, `#rrggbb` (with or
+# without alpha) or a name such as `darkorange`.
+_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+")
+
+
+def as_color(value, name):
+    """
+    Read a config value as a CSS colour (see `_COLOR`). The value ends up in a
+    `style` attribute, so anything else, such as `red; display: none`, stops
+    Kompass with a message naming `name`.
+    """
+    if isinstance(value, str) and _COLOR.fullmatch(value.strip()):
+        return value.strip()
+    raise ImproperlyConfigured(
+        f"{name} must be a colour such as #b3261e or darkorange, not {value!r}."
+    )
+
+
 def with_password(url, password):
     """
     `url` with `password` put into it, e.g. `redis://:password@redis:6379/0`,
@@ -222,6 +241,7 @@ base_settings = [
     "components/two_factor.py",
     "components/version.py",
     "components/audit.py",
+    "components/fields.py",
 ]
 
 include(*base_settings)

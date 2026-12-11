@@ -80,13 +80,18 @@ export const DEFAULT_ME = {
     create_note_list: true,
     create_statement: true,
     create_message: true,
+    manage_mail_templates: true,
+    manage_notification_rules: true,
     view_klettertreff: true,
     view_note_lists: true,
     view_activity_categories: true,
     view_training_categories: true,
     view_transactions: true,
     view_audit: false,
+    confirm_dav_membership: true,
   },
+  // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
+  hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },
 };
 
 /** Every per-object flag the API sends, allowed: what a fixture without `permissions` gets. */
@@ -115,6 +120,7 @@ export const ALL_ALLOWED = Object.fromEntries(
     "invite_as_user",
     "request_password_reset",
     "request_registration_form",
+    "confirm_dav_membership",
     "demote_to_waiter",
     "promote",
     "view_history",
@@ -165,6 +171,7 @@ export const DEFAULT_SITE: Site = {
   name: "Ludwigsburg",
   display_name: "JDAV Ludwigsburg",
   dav_section: "Schwaben",
+  dav_number_prefix: "114/",
   street: "Musterweg 1",
   town: "71634 Ludwigsburg",
   telephone: "07141 123456",
@@ -174,6 +181,8 @@ export const DEFAULT_SITE: Site = {
   longitude: 9.1916,
   version: "2.0.1",
   build_sha: "",
+  instance_label: "",
+  instance_color: "",
   redirect_url: "",
 };
 
@@ -383,6 +392,8 @@ const baseHandlers = [
   http.get(api("/api/members/youth-leaders/options"), () =>
     HttpResponse.json([{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }]),
   ),
+  // The message composer offers the user's templates; none unless a test says so.
+  http.get(api("/api/mailer/templates"), () => HttpResponse.json([])),
 ];
 
 export const server = setupServer(...baseHandlers);

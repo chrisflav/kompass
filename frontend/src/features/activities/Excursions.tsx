@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
-import { allows, usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import {
   queryKeys,
@@ -13,12 +13,14 @@ import {
 } from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
 import { AuditHistoryTab } from "../audit/AuditHistoryTab";
+import { ExcursionRegistrationTab } from "./ExcursionRegistration";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { parseMemberSelection } from "../../components/memberSelection";
 import {
   Badge,
+  boolBadge,
   Button,
   DataTable,
   DownloadButton,
@@ -70,6 +72,23 @@ function approvedBadge(approved: boolean | null | undefined) {
   return <Badge tone="warning">Unbekannt</Badge>;
 }
 
+/** The list's "Genehmigt" filter, left out with the hidden `approved`. */
+const approvedFilter = {
+  key: "approved",
+  label: "Genehmigt",
+  options: [
+    { value: "yes", label: "Genehmigt" },
+    { value: "no", label: "Abgelehnt" },
+    { value: "unknown", label: "Unbekannt" },
+  ],
+  match: (e: ExcursionBrief, v: string) =>
+    v === "yes"
+      ? e.approved === true
+      : v === "no"
+        ? e.approved === false
+        : e.approved === null || e.approved === undefined,
+};
+
 /* --- list ----------------------------------------------------------------
  * Admin FreizeitAdmin: list_display (__str__/name, date "Begin", place,
  * approved), search_fields (name), ordering (-date), list_filter (has_participant,
@@ -79,6 +98,8 @@ function approvedBadge(approved: boolean | null | undefined) {
 export function ExcursionsList() {
   const { capable } = usePermissions();
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
+  const approvedShown = hidden.shown("excursion", "approved");
   const [creating, setCreating] = useState(false);
   // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
   // create form opens with those members as participants.
@@ -127,21 +148,7 @@ export function ExcursionsList() {
     () => ({
       search: (e) => [e.name, e.code, e.place],
       filters: [
-        {
-          key: "approved",
-          label: "Genehmigt",
-          options: [
-            { value: "yes", label: "Genehmigt" },
-            { value: "no", label: "Abgelehnt" },
-            { value: "unknown", label: "Unbekannt" },
-          ],
-          match: (e, v) =>
-            v === "yes"
-              ? e.approved === true
-              : v === "no"
-                ? e.approved === false
-                : e.approved === null || e.approved === undefined,
-        },
+        ...(approvedShown ? [approvedFilter] : []),
         {
           key: "group",
           label: "Gruppe",
@@ -166,7 +173,7 @@ export function ExcursionsList() {
       },
       defaultSort: { key: "date", dir: "desc" },
     }),
-    [groupOptions, memberOptions, membersQuery.isLoading],
+    [groupOptions, memberOptions, membersQuery.isLoading, approvedShown],
   );
 
   const view = useListView(rows, config);
@@ -217,8 +224,16 @@ export function ExcursionsList() {
               { header: "Code", cell: (e) => e.code, sortKey: "code" },
               { header: "Aktivität", cell: (e) => e.name || "—", sortKey: "name" },
               { header: "Datum", cell: (e) => formatDate(e.date), sortKey: "date" },
-              { header: "Ort", cell: (e) => e.place || "—", sortKey: "place" },
-              { header: "Genehmigt", cell: (e) => approvedBadge(e.approved), sortKey: "approved" },
+              ...hidden.when("excursion", "place", {
+                header: "Ort",
+                cell: (e: ExcursionBrief) => e.place || "—",
+                sortKey: "place",
+              }),
+              ...hidden.when("excursion", "approved", {
+                header: "Genehmigt",
+                cell: (e: ExcursionBrief) => approvedBadge(e.approved),
+                sortKey: "approved",
+              }),
             ]}
           />
         )}
@@ -241,6 +256,7 @@ function ExcursionCreateForm({
 }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const { shown } = useHiddenFields();
   const [form, setForm] = useState({
     name: "",
     place: "",
@@ -329,9 +345,11 @@ function ExcursionCreateForm({
         <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
-      <Field label="Stützpunkt / Ort">
-        <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
-      </Field>
+      {shown("excursion", "place") && (
+        <Field label="Stützpunkt / Ort">
+          <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
+        </Field>
+      )}
       <Field label="Von">
         <input
           type="datetime-local"
@@ -451,6 +469,7 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     tour_type: String(e.tour_type),
     tour_approach: String(e.tour_approach),
     kilometers_traveled: String(e.kilometers_traveled),
+    no_costs: e.no_costs,
     group_ids: e.groups.map((g) => g.id),
     jugendleiter_ids: e.jugendleiter.map((j) => j.id),
     activity_ids: e.activity.map((a) => a.id),
@@ -483,7 +502,9 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
+  const hidden = useHiddenFields();
+  const [searchParams] = useSearchParams();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -787,6 +808,18 @@ function ExcursionDetailBody({
         />
       ),
     },
+    {
+      label: "Keine Kosten / keine Abrechnung nötig",
+      field: "no_costs",
+      value: boolBadge(excursion.no_costs),
+      edit: (
+        <input
+          type="checkbox"
+          checked={form.no_costs}
+          onChange={(e) => setForm({ ...form, no_costs: e.target.checked })}
+        />
+      ),
+    },
   ];
 
   // Approval status and comments are hidden without view_approval_excursion,
@@ -940,35 +973,43 @@ function ExcursionDetailBody({
 
   async function submit() {
     setFieldErrors({});
-    const body: ExcursionUpdate = {
-      name: form.name,
-      place: form.place,
-      postcode: form.postcode || null,
-      destination: form.destination || null,
-      date: fromDatetimeLocal(form.date),
-      end: fromDatetimeLocal(form.end),
-      description: form.description || null,
-      difficulty: Number(form.difficulty),
-      tour_type: Number(form.tour_type),
-      tour_approach: Number(form.tour_approach),
-      kilometers_traveled: Number(form.kilometers_traveled),
-      group_ids: form.group_ids,
-      jugendleiter_ids: form.jugendleiter_ids,
-      activity_ids: form.activity_ids,
-    };
+    const body: ExcursionUpdate = hidden.omit<ExcursionUpdate>(
+      {
+        name: form.name,
+        place: form.place,
+        postcode: form.postcode || null,
+        destination: form.destination || null,
+        date: fromDatetimeLocal(form.date),
+        end: fromDatetimeLocal(form.end),
+        description: form.description || null,
+        difficulty: Number(form.difficulty),
+        tour_type: Number(form.tour_type),
+        tour_approach: Number(form.tour_approach),
+        kilometers_traveled: Number(form.kilometers_traveled),
+        no_costs: form.no_costs,
+        group_ids: form.group_ids,
+        jugendleiter_ids: form.jugendleiter_ids,
+        activity_ids: form.activity_ids,
+      },
+      "excursion",
+    );
     // Approval status and comments are permission-gated server-side
     // (manage_approval_excursion and view_approval_excursion). Only send them
     // when the user actually changed one, so a non-approver editing the general
     // fields is not rejected with 403.
     const origApproved =
       excursion.approved === true ? "true" : excursion.approved === false ? "false" : "";
-    if (form.approved !== origApproved) {
+    if (hidden.shown("excursion", "approved") && form.approved !== origApproved) {
       body.approved = form.approved === "" ? null : form.approved === "true";
     }
-    if ((form.approval_comments || "") !== (excursion.approval_comments || "")) {
+    if (
+      hidden.shown("excursion", "approval_comments") &&
+      (form.approval_comments || "") !== (excursion.approval_comments || "")
+    ) {
       body.approval_comments = form.approval_comments || null;
     }
     if (
+      hidden.shown("excursion", "approved_extra_youth_leader_count") &&
       Number(form.approved_extra_youth_leader_count) !== excursion.approved_extra_youth_leader_count
     ) {
       body.approved_extra_youth_leader_count = Number(form.approved_extra_youth_leader_count);
@@ -1060,6 +1101,17 @@ function ExcursionDetailBody({
               {excursion.statement_id != null && (
                 <Button type="button" variant="ghost" onClick={() => setShowFinance(true)}>
                   Finanzübersicht
+                </Button>
+              )}
+              {/* The composer, addressed to this trip and offering its
+                  templates (the admin's "send_mail_to" action). */}
+              {capable("create_message") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => navigate(`/kompass/mailer/messages/new?excursion=${excursion.id}`)}
+                >
+                  Mail an Teilnehmende
                 </Button>
               )}
               {/* Every document lists the participants, so it needs each of
@@ -1158,27 +1210,32 @@ function ExcursionDetailBody({
               <>
                 {fsetNote("name")}
                 <EditableDetail
-                  rows={withHints(generalRows, "freizeit")}
+                  rows={withHints(hidden.rows(generalRows, "excursion"), "freizeit")}
                   editing={editing}
                   errors={fieldErrors}
                 />
               </>
             ),
           },
-          {
-            id: "genehmigung",
-            label: "Genehmigung",
-            content: (
-              <>
-                {fsetNote("approved")}
-                <EditableDetail
-                  rows={withHints(approvalRows, "freizeit")}
-                  editing={editing}
-                  errors={fieldErrors}
-                />
-              </>
-            ),
-          },
+          // Left out when every field on it is hidden.
+          ...(hidden.rows(approvalRows, "excursion").length
+            ? [
+                {
+                  id: "genehmigung",
+                  label: "Genehmigung",
+                  content: (
+                    <>
+                      {fsetNote("approved")}
+                      <EditableDetail
+                        rows={withHints(hidden.rows(approvalRows, "excursion"), "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             id: "teilnehmer",
             label: "Teilnehmer*innen",
@@ -1236,6 +1293,19 @@ function ExcursionDetailBody({
               </>
             ),
           },
+          // Registration by link (#120): its routes need the excursion's `change`.
+          // Every panel stays mounted, so it is fetched only once opened.
+          ...(allows(excursion, "change")
+            ? [
+                {
+                  id: "anmeldung",
+                  label: "Anmeldung",
+                  content: searchParams.get("tab") === "anmeldung" && (
+                    <ExcursionRegistrationTab excursionId={excursion.id} />
+                  ),
+                },
+              ]
+            : []),
           // The history endpoint's own rule (`view_history`): whoever may
           // change the object, and auditors.
           ...(allows(excursion, "view_history")

@@ -4,6 +4,7 @@ from datetime import datetime
 from datetime import timedelta
 
 import audit
+import notify
 import rules
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -22,7 +23,6 @@ from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
 from mailer.mailutils import get_invite_as_user_key
-from mailer.mailutils import kompass_link
 from mailer.mailutils import send as send_mail
 from members.rules import may_change
 from members.rules import may_delete
@@ -85,6 +85,31 @@ class Member(Person):
     )
     dav_badge_no = models.CharField(
         max_length=20, verbose_name=_("DAV badge number"), default="", blank=True
+    )
+    # Set when the section's office confirms the number (``members.dav``), and
+    # cleared again whenever the number changes.
+    dav_badge_confirmed_date = models.DateField(
+        _("DAV membership confirmed on"), default=None, blank=True, null=True, editable=False
+    )
+    # The key of the confirmation link mailed to the office, valid until
+    # ``dav_confirmation_key_expire`` and only for the number it was sent for.
+    dav_confirmation_key = models.CharField(
+        max_length=32, default="", db_default="", db_index=True, editable=False
+    )
+    dav_confirmation_key_expire = models.DateTimeField(null=True, blank=True, editable=False)
+    # When the number was listed in the office's daily digest, so that it is
+    # listed once; cleared, and so listed again, when the number changes.
+    dav_confirmation_requested = models.DateTimeField(null=True, blank=True, editable=False)
+    # A guest from another section: the number need not start with the
+    # section's prefix, and the office is not asked to confirm it.
+    dav_other_section = models.BooleanField(
+        _("DAV member of another section"),
+        default=False,
+        db_default=False,
+        help_text=_(
+            "The number is not checked against the section's and the office is not asked to "
+            "confirm it."
+        ),
     )
 
     # use this to store a climbing gym customer or membership id, used to print on meeting checklists
@@ -197,6 +222,7 @@ class Member(Person):
             ("may_change_member_group", "Can change the group field"),
             ("may_invite_as_user", "Is allowed to invite a member to set login data."),
             ("may_change_organizationals", "Is allowed to set organizational settings on members."),
+            ("confirm_dav_membership", "Darf DAV-Mitgliedschaften bestätigen"),
         )
         rules_permissions = {
             "members": rules.always_allow,
@@ -468,19 +494,12 @@ class Member(Person):
         self.send_upload_registration_form_link()
 
     def notify_jugendleiters_about_confirmed_mail(self):
-        group = ", ".join([g.name for g in self.group.all()])
-        # notify jugendleiters of group of registration
-        jls = [jl for group in self.group.all() for jl in group.leiters.all()]
-        for jl in jls:
-            link = kompass_link("/registrations/{}".format(self.pk))
-            send_mail(
-                _("New unconfirmed registration for group %(group)s") % {"group": group},
-                settings.NEW_UNCONFIRMED_REGISTRATION.format(
-                    name=jl.prename, group=group, link=link
-                ),
-                settings.DEFAULT_SENDING_MAIL,
-                jl.email,
-            )
+        """Tell the youth leaders of the member's groups that the registration is ready.
+
+        Each call notifies again: a registration that becomes ready a second
+        time, after a new registration form for example, is news again.
+        """
+        notify.emit("registration.ready", self)
 
     def filter_queryset_by_permissions(
         self, queryset=None, annotate=False, model=None
@@ -748,20 +767,44 @@ class Member(Person):
         return member
 
     def save(self, *args, **kwargs):
-        # A key mailed to the old address, or issued for the old account, must
-        # not outlive a change of either.
-        if self.pk and self.invite_as_user_key:
-            stored = type(self).all_objects.filter(pk=self.pk).values("user_id", "email").first()
-            if stored and (stored["user_id"], stored["email"]) != (self.user_id, self.email):
+        update_fields = kwargs.get("update_fields")
+        saves_number = update_fields is None or "dav_badge_no" in update_fields
+        cleared = set()
+        if self.pk and (self.invite_as_user_key or saves_number):
+            stored = (
+                type(self)
+                .all_objects.filter(pk=self.pk)
+                .values("user_id", "email", "dav_badge_no")
+                .first()
+            )
+            # A key mailed to the old address, or issued for the old account, must
+            # not outlive a change of either.
+            if (
+                stored
+                and self.invite_as_user_key
+                and (stored["user_id"], stored["email"]) != (self.user_id, self.email)
+            ):
                 self.clear_login_key()
-                update_fields = kwargs.get("update_fields")
-                if update_fields is not None:
-                    kwargs["update_fields"] = set(update_fields) | {
-                        "invite_as_user_key",
-                        "invite_as_user_key_expire",
-                        "invite_as_user_key_user",
-                        "invite_as_user_key_issuer",
-                    }
+                cleared |= {
+                    "invite_as_user_key",
+                    "invite_as_user_key_expire",
+                    "invite_as_user_key_user",
+                    "invite_as_user_key_issuer",
+                }
+            # The office confirmed the old number, and its link was sent for it.
+            if stored and saves_number and stored["dav_badge_no"] != self.dav_badge_no:
+                self.dav_badge_confirmed_date = None
+                self.dav_confirmation_key = ""
+                self.dav_confirmation_key_expire = None
+                self.dav_confirmation_requested = None
+                cleared |= {
+                    "dav_badge_confirmed_date",
+                    "dav_confirmation_key",
+                    "dav_confirmation_key_expire",
+                    "dav_confirmation_requested",
+                }
+        if update_fields is not None and cleared:
+            kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)
 
     def _send_login_link(self, subject, text):

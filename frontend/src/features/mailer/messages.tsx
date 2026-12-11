@@ -39,11 +39,11 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects";
+import { TemplatePicker } from "./templates";
 
 type MessageBrief = components["schemas"]["MessageBrief"];
 type MessageOut = components["schemas"]["MessageOut"];
 type MessageIn = components["schemas"]["MessageIn"];
-type MessageSubmitOut = components["schemas"]["MessageSubmitOut"];
 
 /* --- list ---------------------------------------------------------------- */
 
@@ -90,7 +90,12 @@ export function MessagesList() {
           params: { query: since === null ? {} : { since } },
         }),
       ),
-    { placeholderData: keepPreviousData },
+    {
+      placeholderData: keepPreviousData,
+      // Until every message on its way out is sent or has failed (D-T3).
+      refetchInterval: (q) =>
+        q.state.data?.some(isBeingSent) ? sendPollInterval(q.state.dataUpdateCount) : false,
+    },
   );
   const rows = query.data ?? [];
   const toast = useToast();
@@ -178,12 +183,7 @@ export function MessagesList() {
               { header: "Erstellt", cell: (m) => formatDate(m.created_at), sortKey: "created" },
               {
                 header: "Status",
-                cell: (m) =>
-                  m.sent ? (
-                    <Badge tone="success">Gesendet</Badge>
-                  ) : (
-                    <Badge tone="warning">Entwurf</Badge>
-                  ),
+                cell: (m) => <SendStatus message={m} />,
                 sortKey: "sent",
               },
             ]}
@@ -227,11 +227,14 @@ function MessageComposer() {
   const toast = useToast();
   const confirm = useConfirmDialog();
   // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
-  // admin's add form did: those members start as recipients.
+  // admin's add form did: those members start as recipients. An excursion's
+  // "Mail an Teilnehmende" arrives with `?excursion=` and offers its templates.
   const [searchParams] = useSearchParams();
+  const excursion = Number(searchParams.get("excursion")) || null;
   const [form, setForm] = useState<MessageFormState>(() => ({
     ...emptyMessage(),
     to_members: parseMemberSelection(searchParams.get("members")),
+    to_freizeit: excursion,
   }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
@@ -256,14 +259,29 @@ function MessageComposer() {
   );
 
   // The read-only rows (status, author, …) only exist once the message does.
-  const rows = useMessageRows(null, form, setForm, true).filter((r) => r.edit !== undefined);
+  const fieldRows = useMessageRows(null, form, setForm, true).filter((r) => r.edit !== undefined);
+  const rows: DetailRow[] = [
+    {
+      label: "Vorlage",
+      value: null,
+      hint: "Mit {prename} und {name} aus einer Vorlage bekommt jede*r Empfänger*in eine eigene Mail mit dem eigenen Namen.",
+      edit: (
+        <TemplatePicker
+          kind={excursion === null ? undefined : "excursion"}
+          form={form}
+          setForm={setForm}
+        />
+      ),
+    },
+    ...fieldRows,
+  ];
 
   const dirty =
     form.subject.trim() !== "" ||
     form.content.trim() !== "" ||
     form.to_groups.length > 0 ||
     form.to_members.length > 0 ||
-    form.to_freizeit !== null ||
+    form.to_freizeit !== excursion ||
     form.reply_to.length > 0 ||
     form.reply_to_email_address.length > 0 ||
     staged > 0;
@@ -283,15 +301,17 @@ function MessageComposer() {
       toast.error("Betreff und Inhalt sind erforderlich.");
       return;
     }
-    if (send && !(await confirm("Nachricht jetzt an alle Empfänger*innen versenden?"))) return;
+    if (send && !(await confirm(sendQuestion(form)))) return;
     setFieldErrors({});
     setBusy(true);
     try {
       const msg = await create.mutateAsync(form);
       createdId.current = msg.id;
       await runFlushes();
-      if (send) reportSubmit(toast, (await submit.mutateAsync(msg.id)).result);
-      else toast.success("Als Entwurf gespeichert.");
+      if (send) {
+        await submit.mutateAsync(msg.id);
+        toast.success("Nachricht wird versendet.");
+      } else toast.success("Als Entwurf gespeichert.");
       navigate(`/kompass/mailer/messages/${msg.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Speichern fehlgeschlagen.");
@@ -415,7 +435,7 @@ function useMessageRows(
           aria-label="Inhalt"
           rows={14}
           value={form.content}
-          onChange={(e) => setForm({ ...form, content: e.target.value })}
+          onChange={(e) => setForm(withContent(form, e.target.value))}
           required
         />
       ),
@@ -424,14 +444,21 @@ function useMessageRows(
       ? [
           {
             label: "Status",
-            value: message.sent ? (
-              <Badge tone="success">Gesendet</Badge>
-            ) : (
-              <Badge tone="warning">Entwurf</Badge>
-            ),
+            value: <SendStatus message={message} />,
           },
           { label: "Empfänger*innen", value: message.recipients },
           { label: "Erstellt von", value: message.created_by?.name ?? "—" },
+          ...(message.template
+            ? [
+                {
+                  label: "Vorlage",
+                  // A personal template of somebody else is not named.
+                  value: `${message.template.name ?? "Persönliche Vorlage"}${
+                    message.personalised ? " · personalisiert" : ""
+                  }`,
+                },
+              ]
+            : []),
         ]
       : []),
     {
@@ -508,12 +535,19 @@ function useMessageRows(
 export function MessageDetailPage() {
   const { id } = useParams();
   const messageId = Number(id);
-  const query = useApiQuery(["mailer", "messages", messageId], () =>
-    unwrap(
-      client.GET("/api/mailer/messages/{message_id}", {
-        params: { path: { message_id: messageId } },
-      }),
-    ),
+  const query = useApiQuery(
+    ["mailer", "messages", messageId],
+    () =>
+      unwrap(
+        client.GET("/api/mailer/messages/{message_id}", {
+          params: { path: { message_id: messageId } },
+        }),
+      ),
+    // A message on its way out is sent by a task (D-T3): look again until it is done.
+    {
+      refetchInterval: (q) =>
+        isBeingSent(q.state.data) ? sendPollInterval(q.state.dataUpdateCount) : false,
+    },
   );
 
   const crumbs: Crumb[] = [
@@ -576,6 +610,7 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   }
 
   const rows = useMessageRows(message, form, setForm, editing);
+  useSendReport(message);
 
   return (
     <form
@@ -677,15 +712,114 @@ function MessageDetailBody({ message, crumbs }: { message: MessageOut; crumbs: C
   );
 }
 
+/** How often a message being sent is looked at again at first, and at most, in milliseconds. */
+const SEND_POLL_MS = 1000;
+const SEND_POLL_MAX_MS = 30_000;
+
 /**
- * Tell how sending went, as the admin did after `submit_message`. A message
- * that failed stays a draft and can be sent again.
+ * How long to wait before looking again at a message on its way out, after
+ * `updates` answers: every second at first, twice as long after every 30
+ * answers, at most every 30 seconds. A message stuck there is marked failed
+ * by the server after half an hour (D-T3).
  */
-function reportSubmit(toast: ReturnType<typeof useToast>, result: MessageSubmitOut["result"]) {
-  if (result === "sent") toast.success("Nachricht versendet.");
-  else if (result === "partly_sent")
-    toast.error("Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.");
-  else toast.error("Die Nachricht konnte nicht versendet werden.");
+export function sendPollInterval(updates: number): number {
+  return Math.min(SEND_POLL_MS * 2 ** Math.floor(updates / 30), SEND_POLL_MAX_MS);
+}
+
+/** Whether the task that sends the message has yet to finish (D-T3). */
+function isBeingSent(message: Pick<MessageBrief, "send_state"> | undefined): boolean {
+  return message?.send_state === "queued" || message?.send_state === "sending";
+}
+
+/** Where the message stands: a draft, on its way out, sent (to all or some), or the last send failed. */
+function SendStatus({ message }: { message: Pick<MessageBrief, "sent" | "send_state"> }) {
+  if (isBeingSent(message)) return <Badge tone="info">Wird versendet</Badge>;
+  if (message.send_state === "failed") return <Badge tone="danger">Versand fehlgeschlagen</Badge>;
+  if (message.send_state === "partly_sent") return <Badge tone="warning">Teilweise gesendet</Badge>;
+  return message.sent ? (
+    <Badge tone="success">Gesendet</Badge>
+  ) : (
+    <Badge tone="warning">Entwurf</Badge>
+  );
+}
+
+/**
+ * Tell how sending went once the task is done, as the admin did after
+ * `submit_message`. A message that failed stays a draft and can be sent again.
+ */
+function useSendReport(message: MessageOut) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const wasBeingSent = useRef(isBeingSent(message));
+  useEffect(() => {
+    const busy = isBeingSent(message);
+    if (wasBeingSent.current && !busy) {
+      if (message.send_state === "failed") toast.error("Die Nachricht konnte nicht versendet werden.");
+      else if (message.send_state === "partly_sent")
+        toast.error("Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.");
+      else toast.success("Nachricht versendet.");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.messages() });
+    }
+    wasBeingSent.current = busy;
+  }, [message, toast, queryClient]);
+}
+
+/* --- placeholders -------------------------------------------------------- */
+
+/** The recipient's placeholders, filled in per recipient when the message is personalised. */
+const RECIPIENT_PLACEHOLDERS = ["prename", "name"];
+
+/**
+ * Whether the message is sent personalised, as the API decides it (D-T2): it
+ * was made from a template and names `{prename}` or `{name}`.
+ */
+export function isPersonalised(m: { subject: string; content: string; template?: unknown }) {
+  return (
+    m.template != null &&
+    RECIPIENT_PLACEHOLDERS.some((p) => `${m.subject}\n${m.content}`.includes(`{${p}}`))
+  );
+}
+
+/** The `{placeholders}` that would reach the recipients as written, each once. */
+export function literalPlaceholders(m: { subject: string; content: string; template?: unknown }) {
+  const personalised = isPersonalised(m);
+  const found = [...`${m.subject}\n${m.content}`.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)]
+    .map((match) => match[1])
+    .filter((name) => !(personalised && RECIPIENT_PLACEHOLDERS.includes(name)));
+  return [...new Set(found)].map((name) => `{${name}}`);
+}
+
+/** The question before sending, with a warning about placeholders sent as written. */
+function sendQuestion(m: { subject: string; content: string; template?: unknown }) {
+  const literal = literalPlaceholders(m);
+  if (literal.length === 0) return "Nachricht jetzt an alle Empfänger*innen versenden?";
+  return (
+    `Die Nachricht enthält Platzhalter, die nicht ersetzt werden: ${literal.join(", ")}. ` +
+    "Sie werden so verschickt, wie sie dastehen. Trotzdem jetzt an alle Empfänger*innen versenden?"
+  );
+}
+
+/**
+ * The form with a new text. Replacing the whole text of a template in one
+ * edit, by clearing it or typing or pasting over all of it, drops the
+ * template: the message is then the user's own and is sent as written.
+ */
+export function withContent(form: MessageFormState, content: string): MessageFormState {
+  const old = form.content;
+  let prefix = 0;
+  while (prefix < old.length && prefix < content.length && old[prefix] === content[prefix])
+    prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < old.length - prefix &&
+    suffix < content.length - prefix &&
+    old[old.length - 1 - suffix] === content[content.length - 1 - suffix]
+  )
+    suffix += 1;
+  // At most a tenth kept: a character or two a new text happens to share
+  // with the old one at either end do not keep the template.
+  const replacedAll = old.length > 0 && (prefix + suffix) * 10 <= old.length;
+  return replacedAll ? { ...form, content, template: null } : { ...form, content };
 }
 
 /** Submit/send action — POST /submit, guarded to unsent messages only. */
@@ -701,7 +835,7 @@ function SubmitAction({ message }: { message: MessageOut }) {
       ),
     {
       invalidate: [queryKeys.messages(), ["mailer", "messages", message.id]],
-      onSuccess: (sent) => reportSubmit(toast, sent.result),
+      onSuccess: () => toast.success("Nachricht wird versendet."),
       onError: (e: Error) => toast.error(e.message),
     },
   );
@@ -713,8 +847,7 @@ function SubmitAction({ message }: { message: MessageOut }) {
       variant="ghost"
       busy={mutation.isPending}
       onClick={async () => {
-        if (await confirm("Nachricht jetzt an alle Empfänger*innen versenden?"))
-          mutation.mutate(undefined);
+        if (await confirm(sendQuestion(message))) mutation.mutate(undefined);
       }}
     >
       Versenden
@@ -916,5 +1049,7 @@ function messageToForm(m: MessageOut): MessageFormState {
     to_freizeit: m.to_freizeit ? m.to_freizeit.id : null,
     reply_to: m.reply_to.map((x) => x.id),
     reply_to_email_address: m.reply_to_email_address.map((a) => a.id),
+    // Kept on every save: the API records whatever template the payload names.
+    template: m.template?.id ?? null,
   };
 }

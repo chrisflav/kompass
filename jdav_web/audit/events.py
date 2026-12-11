@@ -32,6 +32,9 @@ EVENTS = {
         Event("member.unsubscribed", _("Unsubscribed from emails")),
         Event("member.password_reset_requested", _("Password reset requested")),
         Event("member.account_invited", _("Invited to create an account")),
+        Event("member.dav_confirmation_requested", _("DAV membership confirmation requested")),
+        Event("member.dav_membership_confirmed", _("DAV membership confirmed")),
+        Event("member.dav_membership_unconfirmed", _("DAV membership confirmation taken back")),
         # Waiting list and invitations.
         Event("waiter.registered", _("Registered for the waiting list")),
         Event("waiter.wait_confirmation_requested", _("Asked to confirm waiting")),
@@ -40,6 +43,11 @@ EVENTS = {
         Event("invitation.sent", _("Invitation sent")),
         Event("invitation.accepted", _("Invitation accepted")),
         Event("invitation.rejected", _("Invitation rejected")),
+        # Registration for excursions by a personal link.
+        Event("excursion.invitations_sent", _("Invitations to the excursion sent")),
+        Event("excursion.registered", _("Registered for the excursion")),
+        Event("excursion.registration_declined", _("Declined the excursion")),
+        Event("excursion.registration_withdrawn", _("Withdrew from the excursion")),
         # Accounts and authentication.
         Event("auth.login", _("Signed in")),
         Event("auth.logout", _("Signed out")),
@@ -59,6 +67,10 @@ EVENTS = {
         Event("message.sent", _("Message sent")),
         Event("delivery.suspended", _("Delivery suspended")),
         Event("delivery.reactivated", _("Delivery reactivated")),
+        # Notifications: one per dispatch of a rule, with counts only.
+        Event("notification.sent", _("Notification sent")),
+        Event("notification.opted_out", _("Notification opted out of")),
+        Event("notification.opted_in", _("Notification opted into again")),
         # Finance.
         Event("statement.submitted", _("Statement submitted")),
         Event("statement.approved", _("Statement signed")),

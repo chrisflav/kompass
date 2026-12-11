@@ -52,6 +52,7 @@ from utils import get_member
 from utils import mondays_until_nth
 from utils import RestrictedFileField
 
+from . import dav
 from .excel import generate_group_overview
 from .excel import generate_ljp_vbk
 from .models import ActivityCategory
@@ -270,11 +271,25 @@ class CrisisInterventionListForm(forms.Form):
     )
 
 
-class MemberAdminForm(forms.ModelForm):
+class DavNumberAdminForm(forms.ModelForm):
+    """Checks a new or changed DAV membership number like the API does (``members.dav``)."""
+
     class Meta:
         model = Member
         fields = "__all__"
 
+    def clean(self):
+        cleaned = super().clean()
+        if "dav_badge_no" in cleaned:
+            cleaned["dav_badge_no"] = dav.clean_number(
+                cleaned["dav_badge_no"],
+                self.instance.dav_badge_no,
+                cleaned.get("dav_other_section", self.instance.dav_other_section),
+            )
+        return cleaned
+
+
+class MemberAdminForm(DavNumberAdminForm):
     # check iban validity using schwifty package
     def clean_iban(self):
         iban_str = self.cleaned_data.get("iban")
@@ -330,7 +345,8 @@ class MemberAdmin(AccountGuardAdminMixin, ExtraButtonsMixin, CommonAdminMixin, a
             _("Others"),
             {
                 "fields": [
-                    "dav_badge_no",
+                    ("dav_badge_no", "dav_badge_confirmed_date"),
+                    "dav_other_section",
                     "ticket_no",
                     "allergies",
                     "tetanus_vaccination",
@@ -365,7 +381,12 @@ class MemberAdmin(AccountGuardAdminMixin, ExtraButtonsMixin, CommonAdminMixin, a
     search_fields = ("prename", "lastname", "email")
     list_filter = ("echoed", "group")
     list_display_links = None
-    readonly_fields = ["echoed", "good_conduct_certificate_valid", "show_excursions_link"]
+    readonly_fields = [
+        "echoed",
+        "good_conduct_certificate_valid",
+        "show_excursions_link",
+        "dav_badge_confirmed_date",
+    ]
     inlines = [
         EmergencyContactInline,
         MemberDocumentInline,
@@ -401,6 +422,7 @@ class MemberAdmin(AccountGuardAdminMixin, ExtraButtonsMixin, CommonAdminMixin, a
         "good_conduct_certificate_presented_date": "members.may_change_organizationals",
         "has_key": "members.may_change_organizationals",
         "has_free_ticket_gym": "members.may_change_organizationals",
+        "dav_other_section": "members.may_change_organizationals",
     }
 
     def get_urls(self):
@@ -892,7 +914,8 @@ class MemberUnconfirmedAdmin(
                     ("join_date", "leave_date"),
                     "comments",
                     "legal_guardians",
-                    "dav_badge_no",
+                    ("dav_badge_no", "dav_badge_confirmed_date"),
+                    "dav_other_section",
                     "echoed",
                     "user",
                 ]
@@ -934,6 +957,7 @@ class MemberUnconfirmedAdmin(
         "display_confirmed_alternative_mail",
         "good_conduct_certificate_valid",
         "echoed",
+        "dav_badge_confirmed_date",
     ]
     actions = [
         "request_mail_confirmation",
@@ -942,6 +966,7 @@ class MemberUnconfirmedAdmin(
         "demote_to_waiter_action",
     ]
     inlines = [EmergencyContactInline]
+    form = DavNumberAdminForm
     change_form_template = "members/change_member_unconfirmed.html"
 
     field_view_permissions = {
@@ -957,6 +982,7 @@ class MemberUnconfirmedAdmin(
         "good_conduct_certificate_presented_date": "members.may_change_organizationals",
         "has_key": "members.may_change_organizationals",
         "has_free_ticket_gym": "members.may_change_organizationals",
+        "dav_other_section": "members.may_change_organizationals",
     }
 
     @admin.display(description=_("Alternative email confirmed"))
@@ -1972,6 +1998,7 @@ class FreizeitAdmin(ExtraButtonsMixin, CommonAdminMixin, nested_admin.NestedMode
                     "tour_type",
                     "tour_approach",
                     "kilometers_traveled",
+                    "no_costs",
                 ),
                 "description": _(
                     "General information on your excursion. These are partly relevant for the amount of financial compensation (means of transport, travel distance, etc.)."

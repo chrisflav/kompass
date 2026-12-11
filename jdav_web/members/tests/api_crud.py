@@ -255,6 +255,30 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(excursion.place, "Zillertal")
         self.assertEqual(excursion.kilometers_traveled, 120)
 
+    def test_leader_marks_excursion_without_costs(self):
+        excursion = self._excursion()
+        excursion.jugendleiter.add(self.member)
+        r = self.patch(
+            "/api/members/excursions/{}".format(excursion.pk),
+            {"no_costs": True},
+            **self.auth(self.user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["no_costs"])
+        excursion.refresh_from_db()
+        self.assertTrue(excursion.no_costs)
+
+    def test_no_costs_needs_the_change_permission(self):
+        excursion = self._excursion()
+        r = self.patch(
+            "/api/members/excursions/{}".format(excursion.pk),
+            {"no_costs": True},
+            **self.auth(self.plain_user),
+        )
+        self.assertIn(r.status_code, (403, 404))
+        excursion.refresh_from_db()
+        self.assertFalse(excursion.no_costs)
+
     def test_delete_excursion(self):
         excursion = self._excursion()
         r = self.client.delete(

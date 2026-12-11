@@ -209,6 +209,86 @@ describe("member detail", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("prefills the section's prefix and saves it untouched as no number", async () => {
+    detailReturns();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    // DEFAULT_SITE's section numbers start with 114/.
+    expect(screen.getByDisplayValue("114/")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].dav_badge_no).toBe("");
+
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    await user.type(screen.getByDisplayValue("114/"), "00/123456");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].dav_badge_no).toBe("114/00/123456");
+  });
+
+  it("shows when the office confirmed the DAV membership", async () => {
+    detailReturns({ dav_badge_no: "114/00/1", dav_badge_confirmed_date: "2026-12-01" });
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("tab", { name: "Sonstiges" }));
+    expect(screen.getByText("DAV-Mitgliedschaft bestätigt")).toBeInTheDocument();
+    expect(screen.getByText("am 1.12.2026")).toBeInTheDocument();
+  });
+
+  it("confirms the DAV membership and takes the confirmation back", async () => {
+    detailReturns({ dav_badge_no: "114/00/123456", dav_badge_confirmed_date: null });
+    const calls: string[] = [];
+    server.use(
+      http.post(api("/api/members/42/dav-confirmation"), () => {
+        calls.push("confirm");
+        return HttpResponse.json({ ...MEMBER, dav_badge_confirmed_date: "2026-12-11" });
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Mitgliedschaft bestätigen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/mit der Nummer 114\/00\/123456/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(calls).toEqual(["confirm"]));
+  });
+
+  it("offers to take a DAV confirmation back, and nothing without the permission", async () => {
+    detailReturns({ dav_badge_no: "114/00/123456", dav_badge_confirmed_date: "2026-12-01" });
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/42/dav-confirmation"), () => {
+        deleted = true;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Bestätigung zurücknehmen" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("hides the DAV confirmation from who may not edit the member", async () => {
+    detailReturns({
+      dav_badge_no: "114/00/123456",
+      permissions: denying("confirm_dav_membership"),
+    });
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(
+      screen.queryByRole("button", { name: "DAV-Mitgliedschaft bestätigen" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps edit mode and shows the field error when the save is rejected", async () => {
     detailReturns();
     server.use(
@@ -697,5 +777,76 @@ describe("member detail — Berechtigungen", () => {
     expect(
       within(panel).queryByRole("button", { name: "+ Berechtigungssatz" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("member detail — hidden fields ([fields] member_exclude)", () => {
+  it("drops hidden rows, emptied tabs, and their values from the save", async () => {
+    useMe({
+      permissions: [
+        ...DEFAULT_ME.permissions,
+        "members.may_set_auth_user",
+        "members.may_change_organizationals",
+      ],
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: [
+          "birth_date",
+          "user",
+          "swimming_badge",
+          // all of Kontaktdaten
+          "street",
+          "plz",
+          "town",
+          "address_extra",
+          "country",
+          "iban",
+          // all of Sonstiges
+          "dav_badge_no",
+          "ticket_no",
+          "allergies",
+          "tetanus_vaccination",
+          "medication",
+          "photos_may_be_taken",
+          "may_cancel_appointment_independently",
+          // all of Organisatorisch
+          "good_conduct_certificate_presented_date",
+          "has_key",
+          "has_free_ticket_gym",
+          "dav_other_section",
+        ],
+      },
+    });
+    server.use(http.get(api("/api/members/auth-users"), () => HttpResponse.json([])));
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // The age is hidden with the birth date it is computed from.
+    for (const label of ["Geburtsdatum", "Alter", "Nutzer*in"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    expect(screen.getByDisplayValue("Anna")).toBeInTheDocument();
+    // Every field of these tabs is hidden, so the tabs go too.
+    expect(screen.queryByRole("tab", { name: "Kontaktdaten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Sonstiges" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Fähigkeiten" }));
+    expect(screen.queryByText("Schwimmabzeichen")).not.toBeInTheDocument();
+    expect(screen.getByText("Kletterabzeichen")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ prename: "Anna", lastname: "Ärmel" });
+    for (const field of ["birth_date", "street", "iban", "user_id", "swimming_badge", "has_key"]) {
+      expect(body).not.toHaveProperty(field);
+    }
   });
 });

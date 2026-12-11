@@ -27,14 +27,29 @@ def guard_create_message(request):
     get_member(request)
 
 
+#: Why a message on its way out may not be changed, deleted or sent again.
+BEING_SENT = _("This message is being sent.")
+
+
 def guard_change_message(request, message):
     authorize(request, "mailer.change_obj_message", message)
     if message.sent:
         raise Forbidden(_("A sent message can no longer be edited."))
+    if message.busy:
+        raise Forbidden(BEING_SENT)
+
+
+def guard_change_attachments(request, message):
+    """Who may remove a message's attachments: not while it is being sent."""
+    authorize(request, "mailer.change_obj_message", message)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
 
 
 def guard_delete_message(request, message):
     authorize(request, "mailer.delete_obj_message", message)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
 
 
 def guard_sender(request):
@@ -48,9 +63,65 @@ def guard_sender(request):
 
 
 def guard_send_message(request, message):
-    """Who may send ``message``; returns the sender."""
+    """Who may send ``message``; returns the sender. Not while it is being sent."""
     authorize(request, "mailer.change_obj_message", message)
-    return guard_sender(request)
+    sender = guard_sender(request)
+    if message.busy:
+        raise Forbidden(BEING_SENT)
+    return sender
+
+
+#: ``mail_templates.manage`` of the permission redesign (D-T1), until it is switched on.
+MANAGE_TEMPLATES = "mailer.manage_mailtemplate"
+
+
+def guard_use_templates(request):
+    """Who may use templates and keep their own: whoever may write messages."""
+    guard_create_message(request)
+
+
+def guard_manage_templates(request):
+    """Who may write shared templates and other people's."""
+    guard_use_templates(request)
+    authorize(request, MANAGE_TEMPLATES)
+
+
+def guard_view_template(request, template):
+    """A shared template is everybody's, a personal one its creator's (and the managers')."""
+    guard_use_templates(request)
+    if template.shared or template.created_by_id == get_member(request).pk:
+        return
+    authorize(request, MANAGE_TEMPLATES)
+
+
+def guard_change_template(request, template):
+    """Only the creator changes a personal template; shared ones and other people's
+    need ``mail_templates.manage``."""
+    guard_use_templates(request)
+    if not template.shared and template.created_by_id == get_member(request).pk:
+        return
+    authorize(request, MANAGE_TEMPLATES)
+
+
+def may_see_template_name(request, template):
+    """Whether a message's viewer sees the name of the template it was made from.
+
+    A shared template is named to everybody. A personal one only to its
+    creator and to whoever manages templates, as only they see it in the list.
+    """
+    if template.shared or request.user.has_perm(MANAGE_TEMPLATES):
+        return True
+    member = getattr(request.user, "member", None)
+    return member is not None and template.created_by_id == member.pk
+
+
+class MailTemplatePermissions(ObjectPermissions):
+    """``change``: edit the template. ``delete``: delete or archive it."""
+
+
+def template_permissions(request, template):
+    change = allowed(guard_change_template, request, template)
+    return {"change": change, "delete": change}
 
 
 def message_permissions(request, message):

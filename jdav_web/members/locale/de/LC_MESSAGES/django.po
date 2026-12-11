@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 23:50+0100\n"
+"POT-Creation-Date: 2026-12-11 22:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -541,6 +541,29 @@ msgstr "Der ausgewählte Beleg gehört nicht zu dieser Ausfahrt."
 msgid "The selected invoice has no uploaded proof."
 msgstr "Zu dem ausgewählten Beleg wurde kein Scan hochgeladen."
 
+msgid ""
+"Registration for this excursion is not open. Open it before inviting members."
+msgstr ""
+"Die Anmeldung zu dieser Ausfahrt ist nicht offen. Öffne sie, bevor du "
+"Mitglieder einlädst."
+
+msgid "There is no shared template for excursion invitations."
+msgstr "Es gibt keine geteilte Vorlage für Einladungen zu Ausfahrten."
+
+msgid "You may not use this template."
+msgstr "Diese Vorlage darfst du nicht verwenden."
+
+#, python-format
+msgid "Unknown groups: %(ids)s"
+msgstr "Unbekannte Gruppen: %(ids)s"
+
+msgid "Unknown note list."
+msgstr "Unbekannte Notizliste."
+
+msgid "This member opted out of the newsletter or has no email address."
+msgstr ""
+"Dieses Mitglied hat den Newsletter abbestellt oder keine E-Mail-Adresse."
+
 msgid "Member has no internal email address or is already registered."
 msgstr ""
 "Diese Person hat keine interne E-Mail-Adresse oder ist bereits registriert."
@@ -549,6 +572,9 @@ msgid "Member has no linked account or no internal email address."
 msgstr ""
 "Diese Person hat kein verknüpftes Benutzerkonto oder keine interne E-Mail-"
 "Adresse."
+
+msgid "Nobody may confirm their own DAV membership."
+msgstr "Niemand darf die eigene DAV-Mitgliedschaft bestätigen."
 
 msgid "Unknown participant list."
 msgstr "Unbekannte Teilnehmendenliste."
@@ -584,6 +610,9 @@ msgstr "Dieser Bestätigungslink ist ungültig oder abgelaufen."
 msgid "Unknown action."
 msgstr "Unbekannte Aktion."
 
+msgid "Registration for this excursion is closed."
+msgstr "Die Anmeldung zu dieser Ausfahrt ist geschlossen."
+
 #, python-format
 msgid ""
 "The group %(group)s does not have a contact email address configured. It is "
@@ -599,6 +628,9 @@ msgid "Member has no birth date set, which is mandatory for echo requests."
 msgstr ""
 "Diese Person hat kein Geburtsdatum. Für eine Rückmeldungsanforderung muss es "
 "gesetzt sein."
+
+msgid "The member has no DAV membership number."
+msgstr "Das Mitglied hat keine DAV-Mitgliedsnummer."
 
 msgid "Member has unconfirmed email addresses."
 msgstr ""
@@ -705,6 +737,26 @@ msgstr ""
 
 msgid "member administration"
 msgstr "Teilnehmer*innenverwaltung"
+
+#, python-format
+msgid ""
+"The DAV membership number must be one of the section's and start with "
+"%(prefix)s."
+msgstr ""
+"Die DAV-Mitgliedsnummer muss eine Nummer der Sektion sein und mit %(prefix)s "
+"beginnen."
+
+msgid "The DAV membership number must have the form 123/45/678901."
+msgstr "Die DAV-Mitgliedsnummer muss die Form 123/45/678901 haben."
+
+#, python-format
+msgid "Please confirm %(count)d DAV membership"
+msgid_plural "Please confirm %(count)d DAV memberships"
+msgstr[0] "Bitte bestätigt %(count)d DAV-Mitgliedschaft"
+msgstr[1] "Bitte bestätigt %(count)d DAV-Mitgliedschaften"
+
+msgid "This confirmation link has expired."
+msgstr "Dieser Bestätigungslink ist abgelaufen."
 
 msgid "winter"
 msgstr "Winter"
@@ -832,6 +884,19 @@ msgstr ""
 "Gesamte Fahrtstrecke (Hin- und Rückfahrt). Die Angabe ist relevant für die "
 "Berechnung der Zuschüsse durch den Jugendetat."
 
+msgid "No costs, no statement needed"
+msgstr "Keine Kosten / keine Abrechnung nötig"
+
+msgid ""
+"Check this if the excursion caused no costs to be refunded and no allowances "
+"or subsidies are claimed, so no statement is needed. The leaders are then "
+"not reminded of a missing statement."
+msgstr ""
+"Wähle dies, wenn bei der Ausfahrt keine Kosten zu erstatten sind und keine "
+"Aufwandsentschädigung oder Zuschüsse beantragt werden, also keine Abrechnung "
+"nötig ist. Die Leiter*innen werden dann nicht an eine fehlende Abrechnung "
+"erinnert."
+
 msgid "Categories"
 msgstr "Kategorien"
 
@@ -870,6 +935,100 @@ msgstr "Kriseninterventionsliste für %(excursion)s vom %(start)s bis %(end)s"
 #, python-format
 msgid "Participant list for %(excursion)s from %(start)s to %(end)s"
 msgstr "Teilnehmendenliste für %(excursion)s vom %(start)s bis %(end)s"
+
+msgid "Registration open"
+msgstr "Anmeldung offen"
+
+msgid "Registration links work only while registration is open."
+msgstr "Die Anmeldelinks funktionieren nur, solange die Anmeldung offen ist."
+
+msgid "Registration deadline"
+msgstr "Anmeldeschluss"
+
+msgid "Empty means the begin of the excursion. At the latest its end."
+msgstr "Leer bedeutet: der Beginn der Ausfahrt. Spätestens ihr Ende."
+
+msgid "Maximum number of participants"
+msgstr "Höchstzahl an Teilnehmenden"
+
+msgid "Registrations beyond it are refused. Empty means no limit."
+msgstr "Weitere Anmeldungen werden abgelehnt. Leer bedeutet: keine Begrenzung."
+
+msgid "Question"
+msgstr "Frage"
+
+msgid "The prompt of the free-text answer. Empty means no answer is asked for."
+msgstr "Die Frage zum Freitextfeld. Leer bedeutet: es wird nichts gefragt."
+
+msgid "Consent text"
+msgstr "Text der Einverständniserklärung"
+
+msgid ""
+"The text of a tick box every member must tick to register. Empty means no "
+"tick box."
+msgstr ""
+"Der Text eines Kästchens, das alle zum Anmelden ankreuzen müssen. Leer "
+"bedeutet: kein Kästchen."
+
+msgid "Excursion registration settings"
+msgstr "Anmeldeeinstellungen der Ausfahrt"
+
+msgid "The deadline must not be after the end of the excursion."
+msgstr "Die Anmeldefrist darf nicht nach dem Ende der Ausfahrt liegen."
+
+msgid "Pending"
+msgstr "Offen"
+
+msgid "Registered"
+msgstr "Angemeldet"
+
+msgid "Declined"
+msgstr "Abgesagt"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Sent at"
+msgstr "Gesendet am"
+
+msgid "Responded at"
+msgstr "Geantwortet am"
+
+msgid "Participant"
+msgstr "Teilnehmer*in"
+
+msgid "Participant entry created by the registration"
+msgstr "Teilnahme-Eintrag durch die Anmeldung angelegt"
+
+msgid ""
+"Only an entry the registration created is removed when the member withdraws."
+msgstr ""
+"Nur ein Eintrag, den die Anmeldung angelegt hat, wird bei einer Abmeldung "
+"entfernt."
+
+msgid "Consent given at"
+msgstr "Einverständnis erklärt am"
+
+msgid ""
+"When the member ticked the consent box on registering, if one was asked for."
+msgstr ""
+"Wann das Mitglied beim Anmelden das Einverständnis angekreuzt hat, falls "
+"danach gefragt wurde."
+
+msgid "Created by"
+msgstr "Erstellt von"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
+msgid "Excursion invitations"
+msgstr "Einladungen zu Ausfahrten"
+
+msgid "Please tick the consent box to register."
+msgstr "Bitte kreuze zum Anmelden das Einverständnis an."
+
+msgid "Sorry, the excursion is fully booked."
+msgstr "Leider ist die Ausfahrt ausgebucht."
 
 #, python-format
 msgid "The youth leader group %(name)s cannot be deleted."
@@ -950,9 +1109,6 @@ msgstr "Einladung abgelehnt"
 msgid "Invitation confirmed at"
 msgstr "Einladung bestätigt am"
 
-msgid "Created by"
-msgstr "Erstellt von"
-
 msgid "Invitation to group"
 msgstr "Gruppeneinladung"
 
@@ -970,21 +1126,6 @@ msgstr "Abgelehnt"
 
 msgid "Expired"
 msgstr "Abgelaufen"
-
-msgid "Status"
-msgstr "Status"
-
-#, python-format
-msgid "%(waiter)s left the waiting list"
-msgstr "%(waiter)s hat die Warteliste verlassen"
-
-#, python-format
-msgid "Group invitation rejected by %(waiter)s"
-msgstr "Einladung zur Schnupperstunde von %(waiter)s abgelehnt"
-
-#, python-format
-msgid "Group invitation confirmed by %(waiter)s"
-msgstr "Teilnahme an Schnupperstunde von %(waiter)s bestätigt"
 
 msgid "Trial group meeting confirmed"
 msgstr "Teilnahme an Schnupperstunde bestätigt"
@@ -1167,6 +1308,19 @@ msgstr "Hat Freikarte für Kletterhalle"
 msgid "DAV badge number"
 msgstr "DAV Mitgliedsnummer"
 
+msgid "DAV membership confirmed on"
+msgstr "DAV-Mitgliedschaft bestätigt am"
+
+msgid "DAV member of another section"
+msgstr "DAV-Mitglied einer anderen Sektion"
+
+msgid ""
+"The number is not checked against the section's and the office is not asked "
+"to confirm it."
+msgstr ""
+"Die Nummer muss nicht mit der der Sektion beginnen, und die Geschäftsstelle "
+"wird nicht um Bestätigung gebeten."
+
 msgid "entrance ticket number"
 msgstr "Eintrittskarten Nummer"
 
@@ -1245,10 +1399,6 @@ msgstr "Anmeldeformular"
 
 msgid "Upload registration form"
 msgstr "Anmeldeformular hochladen"
-
-#, python-format
-msgid "New unconfirmed registration for group %(group)s"
-msgstr "Neue unbestätigte Registrierung für Gruppe %(group)s"
 
 msgid "Set login data for Kompass"
 msgstr "Zugangsdaten für Kompass wählen"

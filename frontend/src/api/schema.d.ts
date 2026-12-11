@@ -791,6 +791,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/{member_id}/dav-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Dav Membership
+         * @description Confirm that the member's DAV membership number is one of the section's.
+         *
+         *     What the office's link does (``members.dav``), for the holders of
+         *     ``members.confirm_dav_membership``, and never on one's own membership (the
+         *     four-eyes rule, see :func:`guards.guard_confirm_dav_membership`).
+         *     Confirming a confirmed number changes nothing.
+         */
+        post: operations["members_api_router_confirm_dav_membership"];
+        /**
+         * Unconfirm Dav Membership
+         * @description Take the confirmation of the member's DAV membership number back.
+         *
+         *     Authorized like :func:`confirm_dav_membership`. The office is not asked
+         *     again; changing the number does that, and takes the confirmation back too.
+         */
+        delete: operations["members_api_router_unconfirm_dav_membership"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/{member_id}/confirm": {
         parameters: {
             query?: never;
@@ -1985,6 +2017,100 @@ export interface paths {
         patch: operations["members_api_inlines_excursion_update_intervention"];
         trace?: never;
     };
+    "/api/members/excursions/{excursion_id}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Registration
+         * @description The registration settings of an excursion.
+         */
+        get: operations["members_api_excursion_registration_retrieve_registration"];
+        /**
+         * Update Registration
+         * @description Set the registration of an excursion; a deadline after its end is refused.
+         */
+        put: operations["members_api_excursion_registration_update_registration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursions/{excursion_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description The invitations of an excursion with their status.
+         */
+        get: operations["members_api_excursion_registration_list_invitations"];
+        put?: never;
+        /**
+         * Invite
+         * @description Invite the members of ``recipients`` and queue their mails.
+         *
+         *     Creates the invitations still missing, one per member, and mails only
+         *     those. Returns how many were invited, invited before and left out.
+         */
+        post: operations["members_api_excursion_registration_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-invitations/{invitation_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Invitation
+         * @description Mail one member's invitation again, with the same link.
+         */
+        post: operations["members_api_excursion_registration_resend_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/excursion-invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Invitation
+         * @description Revoke an invitation: its link stops working.
+         *
+         *     A member who registered stays on the participant list; the leader takes
+         *     them off it there.
+         */
+        delete: operations["members_api_excursion_registration_revoke_invitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/youth-leaders/options": {
         parameters: {
             query?: never;
@@ -3020,14 +3146,113 @@ export interface paths {
         put?: never;
         /**
          * Submit Message
-         * @description Send the message to its recipients (reproduces admin ``submit_message``).
+         * @description Queue the message for sending (D-T3).
          *
-         *     Requires the caller to be a member with an internal email address, then
-         *     delegates to ``Message.submit`` — this actually dispatches the emails and
-         *     deletes the attachments. The email/state logic is never reimplemented here.
-         *     Its outcome is reported as ``result``, as the admin reported it in a message.
+         *     Requires the caller to be a member with an internal email address. A
+         *     Celery task then sends it with ``Message.submit``, which dispatches the
+         *     emails and deletes the attachments. The answer is the queued message:
+         *     ``send_state`` becomes ``sent`` or ``failed`` once the task is done.
          */
         post: operations["mailer_api_router_submit_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The shared templates and the caller's own, for the composer's picker.
+         *
+         *     ``context_kind`` keeps the templates of one kind, ``archived`` adds the
+         *     archived ones and ``others`` the personal templates of everybody else, which
+         *     only ``mail_templates.manage`` may ask for.
+         */
+        get: operations["mailer_api_router_list_templates"];
+        put?: never;
+        /**
+         * Create Template
+         * @description Create a template; a shared one needs ``mail_templates.manage``.
+         */
+        post: operations["mailer_api_router_create_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/placeholders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Placeholders
+         * @description The placeholders every context kind offers, for the editor's help panel.
+         */
+        get: operations["mailer_api_router_list_placeholders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve Template
+         * @description A template the caller may see.
+         */
+        get: operations["mailer_api_router_retrieve_template"];
+        /**
+         * Update Template
+         * @description Change a template: the own personal ones, or any with ``mail_templates.manage``.
+         */
+        put: operations["mailer_api_router_update_template"];
+        post?: never;
+        /**
+         * Delete Template
+         * @description Delete a template, or archive it if a message was made from it.
+         */
+        delete: operations["mailer_api_router_delete_template"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailer/templates/{template_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Template
+         * @description Fill in the placeholders of the excursion or group, leave the recipient's in.
+         *
+         *     The caller must be allowed to open the object. The result is meant for a
+         *     message draft, which the caller edits from there.
+         */
+        post: operations["mailer_api_router_render_template"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3186,6 +3411,103 @@ export interface paths {
          */
         get: operations["mailer_api_router_list_delivery_attempts"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Triggers
+         * @description The triggers, with the recipients relative to the object each offers.
+         */
+        get: operations["notify_api_router_list_triggers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rules */
+        get: operations["notify_api_router_list_rules"];
+        put?: never;
+        /** Create Rule */
+        post: operations["notify_api_router_create_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve Rule */
+        get: operations["notify_api_router_retrieve_rule"];
+        /** Update Rule */
+        put: operations["notify_api_router_update_rule"];
+        post?: never;
+        /** Delete Rule */
+        delete: operations["notify_api_router_delete_rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Rules
+         * @description The notifications that reach the caller, with their opt-out state.
+         */
+        get: operations["notify_api_router_list_my_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/me/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update My Rule
+         * @description Opt out of a notification that reaches the caller, or back in.
+         */
+        put: operations["notify_api_router_update_my_rule"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4279,7 +4601,8 @@ export interface paths {
          *     the imprint its postal details; none of that is section-independent, so it
          *     is served from the deployment's configuration rather than built into the
          *     frontend. The same goes for which Kompass it runs: the release version and
-         *     the commit the image was built from (empty outside a built image).
+         *     the commit the image was built from (empty outside a built image), and
+         *     whether it is a test or development instance rather than production.
          */
         get: operations["startpage_api_router_public_site"];
         put?: never;
@@ -5046,6 +5369,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/public/dav-confirmation/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dav Confirmation Verify
+         * @description The member and number the section's office is asked to confirm.
+         *
+         *     The key is the random one in the link of the daily digest mailed to the
+         *     section's office (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+         *     changes nothing, so a mail scanner that follows links confirms nothing.
+         */
+        get: operations["members_api_public_dav_confirmation_verify"];
+        put?: never;
+        /**
+         * Dav Confirmation Submit
+         * @description Confirm that the member's DAV membership number is one of the section's.
+         */
+        post: operations["members_api_public_dav_confirmation_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/public/excursion-registration/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Excursion Registration Verify
+         * @description The excursion a member is invited to, and what they answered so far.
+         *
+         *     Opening the link changes nothing, so a mail scanner registers nobody.
+         */
+        get: operations["members_api_public_excursion_registration_verify"];
+        put?: never;
+        /**
+         * Excursion Registration Submit
+         * @description Register for the excursion, decline, or withdraw a registration.
+         *
+         *     May be answered again until the deadline. Registering when the excursion
+         *     is fully booked is refused with ``422``, and so is registering without
+         *     ``consent`` when the excursion asks for it.
+         */
+        post: operations["members_api_public_excursion_registration_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/public/unsubscribe": {
         parameters: {
             query?: never;
@@ -5088,6 +5469,30 @@ export interface paths {
          * @description Mail an unsubscribe link to ``email``, answering the same either way.
          */
         post: operations["mailer_api_public_request_unsubscribe_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/public/opt-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Opt Out Key
+         * @description The notification behind an opt-out key, changing nothing.
+         */
+        get: operations["notify_api_public_verify_opt_out_key"];
+        put?: never;
+        /**
+         * Opt Out
+         * @description Opt out of the notification behind the key, or back in.
+         */
+        post: operations["notify_api_public_opt_out"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6040,6 +6445,12 @@ export interface components {
              * @default 0
              */
             kilometers_traveled: number;
+            /**
+             * No costs, no statement needed
+             * @description Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement.
+             * @default false
+             */
+            no_costs: boolean;
             /** Difficulty */
             difficulty: number;
             /**
@@ -6129,6 +6540,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /**
              * Group Ids
              * @default []
@@ -6185,6 +6598,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /** Group Ids */
             group_ids?: number[] | null;
             /** Jugendleiter Ids */
@@ -6358,6 +6773,14 @@ export interface components {
              * @default
              */
             dav_badge_no: string | null;
+            /** DAV membership confirmed on */
+            dav_badge_confirmed_date?: string | null;
+            /**
+             * DAV member of another section
+             * @description The number is not checked against the section's and the office is not asked to confirm it.
+             * @default false
+             */
+            dav_other_section: boolean;
             /**
              * Entrance Ticket Number
              * @default
@@ -6458,8 +6881,9 @@ export interface components {
          *
          *     ``change`` and ``delete`` are for the member endpoints or for the
          *     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
-         *     ``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for
-         *     confirmed members; ``confirm`` (and ``force-confirm``) and
+         *     ``unconfirm``, ``invite_as_user``, ``request_password_reset`` and
+         *     ``confirm_dav_membership`` (and taking it back; never on one's own
+         *     membership) are for confirmed members; ``confirm`` (and ``force-confirm``) and
          *     ``demote_to_waiter`` for registrations. Whether the record holds what the
          *     action needs (a birth date for the echo, an internal e-mail address for
          *     an invitation) is not part of the flags; the endpoint still says so.
@@ -6505,6 +6929,11 @@ export interface components {
              * @default false
              */
             request_registration_form: boolean;
+            /**
+             * Confirm Dav Membership
+             * @default false
+             */
+            confirm_dav_membership: boolean;
             /**
              * Confirm
              * @default false
@@ -6668,6 +7097,8 @@ export interface components {
             user_id?: number | null;
             /** Good Conduct Certificate Presented Date */
             good_conduct_certificate_presented_date?: string | null;
+            /** Dav Other Section */
+            dav_other_section?: boolean | null;
             /** Has Key */
             has_key?: boolean | null;
             /** Has Free Ticket Gym */
@@ -6678,6 +7109,8 @@ export interface components {
          * @description ``has_member``: the account is linked to a member, which every personal
          *     view (the own material, statements and messages) needs. ``send_messages``:
          *     the member may send messages (an internal e-mail address).
+         *     ``confirm_dav_membership``: the caller may confirm DAV membership numbers,
+         *     though never their own (see the member's flag of the same name).
          */
         Capabilities: {
             /**
@@ -6731,6 +7164,16 @@ export interface components {
              */
             create_message: boolean;
             /**
+             * Manage Mail Templates
+             * @default false
+             */
+            manage_mail_templates: boolean;
+            /**
+             * Manage Notification Rules
+             * @default false
+             */
+            manage_notification_rules: boolean;
+            /**
              * View Klettertreff
              * @default false
              */
@@ -6760,6 +7203,35 @@ export interface components {
              * @default false
              */
             view_audit: boolean;
+            /**
+             * Confirm Dav Membership
+             * @default false
+             */
+            confirm_dav_membership: boolean;
+        };
+        /**
+         * HiddenFields
+         * @description The fields this deployment hides, per model (``[fields] <model>_exclude``).
+         *
+         *     The SPA leaves them out of its forms, detail pages and list columns; the
+         *     API still sends and accepts them.
+         */
+        HiddenFields: {
+            /**
+             * Member
+             * @default []
+             */
+            member: string[];
+            /**
+             * Excursion
+             * @default []
+             */
+            excursion: string[];
+            /**
+             * Group
+             * @default []
+             */
+            group: string[];
         };
         /**
          * MeOut
@@ -6795,6 +7267,14 @@ export interface components {
              */
             permissions: string[];
             capabilities: components["schemas"]["Capabilities"];
+            /**
+             * @default {
+             *       "member": [],
+             *       "excursion": [],
+             *       "group": []
+             *     }
+             */
+            hidden_fields: components["schemas"]["HiddenFields"];
         };
         /** TrainingBrief */
         TrainingBrief: {
@@ -8029,6 +8509,137 @@ export interface components {
             duration?: number | string | null;
             /** Activity */
             activity?: string | null;
+        };
+        /**
+         * RegistrationSettingsOut
+         * @description The registration of an excursion; its defaults until it is first saved.
+         *
+         *     ``effective_deadline`` is the deadline that applies: the begin of the
+         *     excursion when none is set, and never after its end. ``registered``
+         *     counts the participants on the list, the leaders not counted.
+         */
+        RegistrationSettingsOut: {
+            /** Open */
+            open: boolean;
+            /** Deadline */
+            deadline?: string | null;
+            /**
+             * Effective Deadline
+             * Format: date-time
+             */
+            effective_deadline: string;
+            /** Capacity */
+            capacity?: number | null;
+            /** Question */
+            question: string;
+            /** Consent Text */
+            consent_text: string;
+            /** Registered */
+            registered: number;
+            /** Full */
+            full: boolean;
+        };
+        /** RegistrationSettingsIn */
+        RegistrationSettingsIn: {
+            /**
+             * Open
+             * @default false
+             */
+            open: boolean;
+            /** Deadline */
+            deadline?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /**
+             * Consent Text
+             * @default
+             */
+            consent_text: string;
+        };
+        /** InvitationOut */
+        InvitationOut: {
+            /** Id */
+            id: number;
+            member: components["schemas"]["MemberRef"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "registered" | "declined";
+            /** Sent At */
+            sent_at?: string | null;
+            /** Responded At */
+            responded_at?: string | null;
+            /** Answer */
+            answer: string;
+            /** Consent At */
+            consent_at?: string | null;
+            created_by?: components["schemas"]["MemberRef"] | null;
+        };
+        /**
+         * InviteOut
+         * @description What an invitation did, or would do with ``dry_run``.
+         *
+         *     ``invited``: members newly invited, whose mails are queued.
+         *     ``already_invited``: members invited before, who get no second mail.
+         *     ``skipped``: members left out because they opted out of the newsletter or
+         *     have no address, named in ``skipped_members``. The excursion's leaders are
+         *     never invited and not counted.
+         */
+        InviteOut: {
+            /** Invited */
+            invited: number;
+            /** Already Invited */
+            already_invited: number;
+            /** Skipped */
+            skipped: number;
+            /** Skipped Members */
+            skipped_members: components["schemas"]["MemberRef"][];
+            /** Dry Run */
+            dry_run: boolean;
+        };
+        /**
+         * InviteIn
+         * @description ``template_id`` names a template of the kind ``excursion_invitation``, shared or
+         *     the caller's own; without it the default shared one is used.
+         */
+        InviteIn: {
+            recipients: components["schemas"]["RecipientsIn"];
+            /** Template Id */
+            template_id?: number | null;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /**
+         * RecipientsIn
+         * @description Who to invite: the members of groups, single members and a note list's members.
+         */
+        RecipientsIn: {
+            /**
+             * Groups
+             * @default []
+             */
+            groups: number[];
+            /**
+             * Members
+             * @default []
+             */
+            members: number[];
+            /** Notelist */
+            notelist?: number | null;
+        };
+        /** ResendIn */
+        ResendIn: {
+            /** Template Id */
+            template_id?: number | null;
         };
         /** QualificationCategoryRef */
         QualificationCategoryRef: {
@@ -9524,6 +10135,11 @@ export interface components {
             id: number;
             /** Recipients */
             recipients: string;
+            /**
+             * Send State
+             * @enum {string}
+             */
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             /** Subject */
             subject: string;
             /**
@@ -9548,12 +10164,30 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /**
+         * MailTemplateBrief
+         * @description Which template a message was made from.
+         *
+         *     ``name`` is ``null`` for a personal template of somebody else: only its
+         *     creator and the template managers see it (``may_see_template_name``).
+         */
+        MailTemplateBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | null;
+        };
         /** MessageOut */
         MessageOut: {
             /** Id */
             id: number;
             /** Recipients */
             recipients: string;
+            /**
+             * Send State
+             * @enum {string}
+             */
+            send_state: "" | "queued" | "sending" | "sent" | "partly_sent" | "failed";
             created_by?: components["schemas"]["MemberRef"] | null;
             to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
             /** To Groups */
@@ -9566,6 +10200,7 @@ export interface components {
             reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
             /** Attachments */
             attachments: components["schemas"]["AttachmentOut"][];
+            template?: components["schemas"]["MailTemplateBrief"] | null;
             permissions: components["schemas"]["MessagePermissions"];
             /** Subject */
             subject: string;
@@ -9576,6 +10211,12 @@ export interface components {
              * @default false
              */
             sent: boolean;
+            /**
+             * Personalised
+             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
+             * @default false
+             */
+            personalised: boolean;
         };
         /**
          * MessagePermissions
@@ -9638,46 +10279,122 @@ export interface components {
              * @default []
              */
             reply_to_email_address: number[];
+            /** Template */
+            template?: number | null;
         };
-        /**
-         * MessageSubmitOut
-         * @description The message after ``submit``, with how the sending went.
-         *
-         *     The admin reported the outcome as a success, warning or error message; the
-         *     client shows the same three cases from ``result``.
-         */
-        MessageSubmitOut: {
+        /** MailTemplateOut */
+        MailTemplateOut: {
             /** Id */
             id: number;
-            /** Recipients */
-            recipients: string;
-            created_by?: components["schemas"]["MemberRef"] | null;
-            to_freizeit?: components["schemas"]["ExcursionBrief"] | null;
-            /** To Groups */
-            to_groups: components["schemas"]["GroupBrief"][];
-            /** To Members */
-            to_members: components["schemas"]["MemberRef"][];
-            /** Reply To */
-            reply_to: components["schemas"]["MemberRef"][];
-            /** Reply To Email Address */
-            reply_to_email_address: components["schemas"]["EmailAddressBrief"][];
-            /** Attachments */
-            attachments: components["schemas"]["AttachmentOut"][];
-            permissions: components["schemas"]["MessagePermissions"];
-            /** Subject */
-            subject: string;
-            /** Content */
-            content: string;
             /**
-             * Sent
-             * @default false
-             */
-            sent: boolean;
-            /**
-             * Result
+             * Context Kind
              * @enum {string}
              */
-            result: "sent" | "partly_sent" | "not_sent";
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            created_by?: components["schemas"]["MemberRef"] | null;
+            permissions: components["schemas"]["MailTemplatePermissions"];
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+        };
+        /**
+         * MailTemplatePermissions
+         * @description ``change``: edit the template. ``delete``: delete or archive it.
+         */
+        MailTemplatePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+        };
+        /**
+         * MailTemplateIn
+         * @description Write payload of a template. A shared template needs ``mail_templates.manage``.
+         */
+        MailTemplateIn: {
+            /** Name */
+            name: string;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /**
+             * Context Kind
+             * @default none
+             * @enum {string}
+             */
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+        };
+        /** PlaceholderOut */
+        PlaceholderOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * TemplateContextOut
+         * @description A context kind and every placeholder a template of that kind may use.
+         */
+        TemplateContextOut: {
+            /**
+             * Context Kind
+             * @enum {string}
+             */
+            context_kind: "none" | "excursion" | "group" | "excursion_invitation";
+            /** Label */
+            label: string;
+            /** Placeholders */
+            placeholders: components["schemas"]["PlaceholderOut"][];
+        };
+        /**
+         * TemplateRenderOut
+         * @description Subject and body with the object's placeholders filled in, the recipient's left in.
+         */
+        TemplateRenderOut: {
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+        };
+        /**
+         * TemplateRenderIn
+         * @description The object to fill in: an excursion for the excursion kinds, a group for ``group``.
+         */
+        TemplateRenderIn: {
+            /** Excursion Id */
+            excursion_id?: number | null;
+            /** Group Id */
+            group_id?: number | null;
         };
         /**
          * MailDeliveryStateOut
@@ -9779,6 +10496,143 @@ export interface components {
             items: components["schemas"]["DeliveryAttemptOut"][];
             /** Addresses */
             addresses: string[];
+        };
+        /** DynamicSetOut */
+        DynamicSetOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * TriggerOut
+         * @description A trigger a rule can be about. ``duty``: Kompass's own, with a seeded
+         *     rule that cannot be changed; no new rule can be made for it.
+         */
+        TriggerOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Dynamic */
+            dynamic: components["schemas"]["DynamicSetOut"][];
+        };
+        /**
+         * RuleOut
+         * @description A rule. ``without_account``: how many of the single members and the
+         *     groups' members have no account, so a configurable trigger never mails
+         *     them (D-N2); always 0 for a duty rule.
+         */
+        RuleOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Dynamic */
+            dynamic: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "immediate" | "daily";
+            /** To Groups */
+            to_groups: components["schemas"]["GroupBrief"][];
+            /** To Members */
+            to_members: components["schemas"]["MemberRef"][];
+            created_by?: components["schemas"]["MemberRef"] | null;
+            /** Without Account */
+            without_account: number;
+            permissions: components["schemas"]["RulePermissions"];
+            /** Trigger */
+            trigger: string;
+            /**
+             * Recipients May Opt Out
+             * @default true
+             */
+            opt_out_allowed: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * RulePermissions
+         * @description ``change``, ``delete``: edit or delete the rule; never for a duty rule.
+         */
+        RulePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+        };
+        /** RuleIn */
+        RuleIn: {
+            /** Trigger */
+            trigger: string;
+            /**
+             * Dynamic
+             * @default []
+             */
+            dynamic: string[];
+            /**
+             * To Groups
+             * @default []
+             */
+            to_groups: number[];
+            /**
+             * To Members
+             * @default []
+             */
+            to_members: number[];
+            /**
+             * Mode
+             * @default immediate
+             * @enum {string}
+             */
+            mode: "immediate" | "daily";
+            /**
+             * Opt Out Allowed
+             * @default true
+             */
+            opt_out_allowed: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * MyRuleOut
+         * @description A rule that reaches the caller. A duty rule (``opt_out_allowed`` false)
+         *     cannot be opted out of.
+         */
+        MyRuleOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Opt Out Allowed */
+            opt_out_allowed: boolean;
+            /** Opted Out */
+            opted_out: boolean;
+        };
+        /** MyOptOutIn */
+        MyOptOutIn: {
+            /** Opted Out */
+            opted_out: boolean;
         };
         /** TagBrief */
         TagBrief: {
@@ -11307,6 +12161,11 @@ export interface components {
             display_name: string;
             /** Dav Section */
             dav_section: string;
+            /**
+             * Dav Number Prefix
+             * @default
+             */
+            dav_number_prefix: string;
             /** Street */
             street: string;
             /** Town */
@@ -11325,6 +12184,10 @@ export interface components {
             version: string;
             /** Build Sha */
             build_sha: string;
+            /** Instance Label */
+            instance_label: string;
+            /** Instance Color */
+            instance_color: string;
             /** Redirect Url */
             redirect_url: string;
         };
@@ -12193,6 +13056,87 @@ export interface components {
             email: string;
         };
         /**
+         * DavConfirmationOut
+         * @description The member whose DAV membership number the office is asked to confirm.
+         */
+        DavConfirmationOut: {
+            /** Name */
+            name: string;
+            /** Dav Badge No */
+            dav_badge_no: string;
+            /** Already Confirmed */
+            already_confirmed: boolean;
+        };
+        /**
+         * ExcursionRegistrationOut
+         * @description What a member invited to an excursion sees: the excursion and their answer.
+         *
+         *     Of the member only the prename: whoever holds a forwarded link learns
+         *     nothing else about them.
+         */
+        ExcursionRegistrationOut: {
+            /** Prename */
+            prename: string;
+            /** Excursion */
+            excursion: string;
+            /** Place */
+            place: string;
+            /**
+             * Begin
+             * Format: date-time
+             */
+            begin: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Description */
+            description: string;
+            /** Leaders */
+            leaders: string[];
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /** Question */
+            question: string;
+            /** Consent Text */
+            consent_text: string;
+            /** Full */
+            full: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "registered" | "declined";
+            /** Answer */
+            answer: string;
+            /** Consent */
+            consent: boolean;
+        };
+        /**
+         * ExcursionRegistrationIn
+         * @description Register for the excursion (``attending``) or decline, with the answer.
+         *
+         *     ``consent`` is the tick box; registering needs it when the excursion asks for it.
+         */
+        ExcursionRegistrationIn: {
+            /** Attending */
+            attending: boolean;
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+        };
+        /**
          * UnsubscribeInfo
          * @description Public unsubscribe context: the address that will be / was unsubscribed.
          */
@@ -12225,6 +13169,30 @@ export interface components {
         UnsubscribeRequestIn: {
             /** Email */
             email: string;
+        };
+        /**
+         * OptOutInfo
+         * @description The rule behind an opt-out link, and whether its member has opted out.
+         */
+        OptOutInfo: {
+            /** Rule */
+            rule: string;
+            /** Name */
+            name: string;
+            /** Opt Out Allowed */
+            opt_out_allowed: boolean;
+            /** Opted Out */
+            opted_out: boolean;
+        };
+        /** OptOutIn */
+        OptOutIn: {
+            /** Key */
+            key: string;
+            /**
+             * Opted Out
+             * @default true
+             */
+            opted_out: boolean;
         };
         /**
          * RegisterInfo
@@ -13819,6 +14787,50 @@ export interface operations {
         };
     };
     members_api_router_unconfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+        };
+    };
+    members_api_router_confirm_dav_membership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+        };
+    };
+    members_api_router_unconfirm_dav_membership: {
         parameters: {
             query?: never;
             header?: never;
@@ -15608,6 +16620,148 @@ export interface operations {
             };
         };
     };
+    members_api_excursion_registration_retrieve_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationSettingsOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_update_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationSettingsOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_list_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"][];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                excursion_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_resend_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"];
+                };
+            };
+        };
+    };
+    members_api_excursion_registration_revoke_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     members_api_youth_leaders_youth_leader_options: {
         parameters: {
             query?: never;
@@ -17107,7 +18261,169 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageSubmitOut"];
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_list_templates: {
+        parameters: {
+            query?: {
+                context_kind?: string;
+                archived?: boolean;
+                others?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_create_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_list_placeholders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateContextOut"][];
+                };
+            };
+        };
+    };
+    mailer_api_router_retrieve_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_update_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplateOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_delete_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mailer_api_router_render_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateRenderIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateRenderOut"];
                 };
             };
         };
@@ -17295,6 +18611,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliveryAttemptPage"];
+                };
+            };
+        };
+    };
+    notify_api_router_list_triggers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_list_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_create_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_retrieve_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_update_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_delete_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notify_api_router_list_my_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRuleOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_update_my_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyOptOutIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRuleOut"];
                 };
             };
         };
@@ -20380,6 +21874,98 @@ export interface operations {
             };
         };
     };
+    members_api_public_dav_confirmation_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DavConfirmationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_dav_confirmation_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DavConfirmationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_excursion_registration_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionRegistrationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_excursion_registration_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionRegistrationIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionRegistrationOut"];
+                };
+            };
+        };
+    };
     mailer_api_public_verify_unsubscribe_key: {
         parameters: {
             query: {
@@ -20446,6 +22032,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnsubscribeRequestOut"];
+                };
+            };
+        };
+    };
+    notify_api_public_verify_opt_out_key: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptOutInfo"];
+                };
+            };
+        };
+    };
+    notify_api_public_opt_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptOutIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptOutInfo"];
                 };
             };
         };

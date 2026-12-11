@@ -120,6 +120,17 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["version"], "2.0.1")
         self.assertEqual(body["build_sha"], "15cb2527")
 
+    @override_settings(INSTANCE_LABEL="TEST", INSTANCE_COLOR="#1565c0")
+    def test_public_site_marks_a_test_instance(self):
+        """A test instance says so, for the banner that tells it from production."""
+        body = self.client.get("/api/startpage/public/site").json()
+        self.assertEqual(body["instance_label"], "TEST")
+        self.assertEqual(body["instance_color"], "#1565c0")
+
+    @override_settings(INSTANCE_LABEL="")
+    def test_public_site_marks_no_production_instance(self):
+        self.assertEqual(self.client.get("/api/startpage/public/site").json()["instance_label"], "")
+
     @override_settings(SEKTION_LATITUDE=None, SEKTION_LONGITUDE=None)
     def test_public_site_omits_unconfigured_coordinates(self):
         """A deployment that set no position gets no coordinate readout."""

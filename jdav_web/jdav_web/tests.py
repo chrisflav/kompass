@@ -63,6 +63,7 @@ from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
 from jdav_web.settings import _project_version
 from jdav_web.settings import as_bool
+from jdav_web.settings import as_color
 from jdav_web.settings import as_int
 from jdav_web.settings import check_deployment
 from jdav_web.settings import PLACEHOLDER_SECRET_KEYS
@@ -165,6 +166,19 @@ class AsIntTestCase(TestCase):
             with self.subTest(value=value):
                 with self.assertRaisesMessage(ImproperlyConfigured, "`n` must be a whole number"):
                     as_int(value, "`n`")
+
+
+class AsColorTestCase(TestCase):
+    def test_colours_are_read(self):
+        for value in ("#b3261e", "#B3261E80", "#fff", "#fff8", " darkorange "):
+            with self.subTest(value=value):
+                self.assertEqual(as_color(value, "c"), value.strip())
+
+    def test_other_values_are_refused(self):
+        for value in ("", "#12", "#12345", "red; display: none", "rgb(1,2,3)", None, 1):
+            with self.subTest(value=value):
+                with self.assertRaisesMessage(ImproperlyConfigured, "`c` must be a colour"):
+                    as_color(value, "`c`")
 
 
 class WithPasswordTestCase(TestCase):

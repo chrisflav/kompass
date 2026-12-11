@@ -38,6 +38,175 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Notification rules and opt-outs** (#28, phase N3). *Verwaltung → Benachrichtigungen* lists the
+  notification rules and edits them (trigger, recipients relative to the object, groups and single
+  members, immediately or as a daily digest, whether recipients may opt out); it needs the
+  permission `notify.manage_notificationrule` (the capability `notifications.manage`). The four
+  rules Kompass sends on its own (new registration, invitation confirmed, rejected, left the
+  waiting list) are shown read-only: they cannot be changed, deleted, opted out of or given more
+  recipients. Everyone finds the notifications that reach them under *Benachrichtigungen* in the
+  user menu and can opt out of each one that allows it. The link at the foot of a notification,
+  `/benachrichtigung/abbestellen?key=…`, now opens a page that opts out without login, or back
+  in. API: `GET /api/notify/triggers`, `GET/POST/PUT/DELETE /api/notify/rules`,
+  `GET /api/notify/me`, `PUT /api/notify/me/{rule_id}` and `GET/POST /api/notify/public/opt-out`;
+  opting out and back in is recorded as `notification.opted_out` / `notification.opted_in`.
+
+- **Mail templates in the API** (#44, phase T1). `GET/POST/PUT/DELETE /api/mailer/templates`
+  stores a name, subject and body with `{placeholder}` fields for one context (none, excursion,
+  group, excursion invitation); `GET /api/mailer/templates/placeholders` lists the placeholders
+  and `POST /api/mailer/templates/{id}/render` fills in an excursion or group, leaving
+  `{prename}`/`{name}` in. Placeholders are checked when a template is saved. Everyone who may
+  write messages keeps personal templates; shared templates, and other people's, need the new
+  permission `mailer.manage_mailtemplate` ("Kann geteilte und fremde E-Mail-Vorlagen verwalten",
+  `mail_templates.manage`), which no group has by default: give it to the office. A template a
+  message was made from is archived instead of deleted. Messages record their template
+  (`template`), which the `message.sent` audit event names. The frontend does not use templates
+  yet, and messages are sent exactly as before.
+- **Mail templates in the Kompass** (#44, phase T2). Under *Kommunikation → Vorlagen* everyone who
+  may write messages lists, creates, edits, archives and deletes their own templates, with the
+  placeholders of the chosen context listed next to the text and a preview against a sample
+  excursion or group. Sharing a template, and listing other people's, is offered with
+  `mailer.manage_mailtemplate` only. *Neue Nachricht* has a "Vorlage" row: pick a template, and
+  for an excursion or group template the excursion or group (taken from the recipients when the
+  message goes to exactly one), then *Einsetzen* fills in subject and text, which stay editable.
+  A subject longer than 50 characters is cut with a warning. The message detail names the
+  template. An excursion's page has *Mail an Teilnehmende*, which opens the composer addressed to
+  the excursion and offers its excursion templates. Messages are sent exactly as before;
+  `{prename}` and `{name}` are not filled in yet.
+- **Personalised messages from templates** (#44, phase T3). A message made from a template whose
+  subject or text names `{prename}` or `{name}` is sent personalised: every recipient gets a mail
+  of their own with their prename and full name filled in, and its own `Message-ID`; addresses
+  suspended after bounces are skipped. Only these two fields are replaced, any other brace is
+  sent as written. Messages typed by hand, and template messages without these fields, are sent
+  exactly as before. The message detail (`personalised` in the API) says when a message is
+  personalised. *Senden* and *Versenden* warn when `{placeholders}` would be sent as written.
+  Replacing the whole text of an inserted template drops the template from the message. The
+  template editor asks before *Zurück* drops unsaved changes, and before the tab is closed.
+  Clearing the excursion or group of a template in the composer now clears it. A message names
+  a personal template only to its creator and to template managers; others see
+  "Persönliche Vorlage".
+- **Messages are sent in the background** (#44, phase T4). *Senden* and *Versenden* queue the
+  message, and a Celery worker sends it, so a message to hundreds of members no longer holds the
+  request. The message shows "Wird versendet" until it is sent or has failed, and the Kompass
+  reports either when the worker is done; a failed message can be sent again. The new
+  `send_state` (`""`, `queued`, `sending`, `sent`, `partly_sent`, `failed`) in the message list
+  and detail says where it stands ("Teilweise gesendet" when some recipients could not be
+  mailed), and `POST /api/mailer/messages/{id}/submit` now answers with the queued message
+  instead of `result`. While a message is queued or being sent it cannot be sent again, changed
+  or deleted, nor its attachments changed, in the Kompass and in the admin, and the worker claims
+  it before sending, so no message goes out twice. Sending is *at most once*: if the worker dies
+  or the task is lost, the message is not sent again on its own. Every error in the worker marks
+  the message failed, and a new beat task, `mailer: fail stale messages` (every ten minutes,
+  created by a migration), marks a message still queued or being sent after 30 minutes failed,
+  so it can be sent again by hand. The SPA looks at a message being sent less often the longer
+  it takes. The admin's *Senden* queues the message the same way. Operators: messages are now
+  sent only while a Celery worker and beat run, as mails already were. Whether a message is personalised is now
+  decided on every save, also in the admin, and the `message.sent` audit event counts the mails
+  actually sent in `recipients`.
+- **Registration for excursions by a personal link, first step** (#120). An invitation per
+  excursion and member carries a random key. Behind it,
+  `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's
+  prename, and `POST` on the same path registers, declines or withdraws, with one optional
+  free-text answer that lands in the participant's comment (`Anmeldung: …`). The link works while
+  the excursion's registration is open and before its deadline (default: the excursion's begin,
+  never later than its end; a deadline after the end is refused). An optional maximum number of
+  participants refuses further registrations, without a waiting list. Withdrawing removes the
+  participant entry only when the registration created it: an entry a leader added by hand stays
+  on the list. There is no page in the frontend and no invitation mail yet: for a trial run,
+  `manage.py invite_to_excursion <excursion id> <member ids…> [--question …] [--capacity …]
+  [--deadline …]` opens the registration and prints the links; it skips the excursion's own
+  leaders. New audit events
+  `excursion.registered`, `excursion.registration_declined` and
+  `excursion.registration_withdrawn`, without the answer.
+- **Consent tick box for excursion registrations and an under-18 marker** (#120, phase R4). In
+  the "Anmeldung" tab a leader can set a consent text ("Einverständnis", e.g. that the parents
+  agree); the registration page then shows it as a tick box, and registering needs it ticked.
+  Only the time of the tick is stored (`consent_at` on the invitation, shown in the invitation
+  list as "Einverständnis"); withdrawing clears it. No health data is asked for, and the tick
+  does not replace the parents' signed consent on paper. The excursion's participant list marks
+  members who are under 18 on its first day with "U18", only for those who may see their birth
+  date, and not at all when `birth_date` is hidden (`[fields] member_exclude`). API:
+  `consent_text` in `GET/PUT /api/members/excursions/{id}/registration`, `consent_at` in the
+  invitations, `consent_text` and `consent` on the public registration page and `consent` in its
+  `POST`. Migration `members/0067`.
+- **Leaders hear about answers to an excursion invitation** (#120, phase R5). Whenever a member
+  registers, declines or withdraws through their personal link, the new notification trigger
+  `excursion.participant_registered` fires for the excursion's youth leaders. A migration seeds
+  one rule for it: a daily digest to the leaders, which they can opt out of. It is not a duty
+  rule: it reaches only leaders whose account may view the excursion (`members.view_obj_freizeit`
+  until the permission redesign is switched on); leaders without an account get nothing. The mail
+  names the excursion, the member and the new status, with a link to the excursion, never the
+  member's answer. The default text is the new `[texts] excursion_participant_registered`.
+- **"Anmeldung" tab on the excursion page and the registration page for members** (#120, phase
+  R3). Whoever may edit an excursion sees an "Anmeldung" tab: the registration's settings (open
+  or closed, deadline, at most its end, maximum number of participants, question), "Einladen" for
+  groups, single members and a note list with a choice of the excursion-invitation templates,
+  which first counts who would be invited, invited before or left out and asks before sending,
+  and the invitations with their status and answer, each with "Erneut senden" and "Widerrufen".
+  The link in the mail opens `/freizeit/anmelden?key=…`, where the member sees the excursion
+  and their prename only, answers the question and registers, declines or withdraws until the
+  deadline. A nightly Celery beat task (`members.tasks.clear_excursion_registration_keys`, 03:30,
+  created by a migration) clears the keys of the excursions that are over; the invitations keep
+  their status.
+- **Leaders invite members to an excursion by mail** (#120, phase R2). Under
+  `/api/members/excursions/{id}/`, `GET/PUT registration` reads and sets the registration (open,
+  deadline, maximum number of participants, question), `GET invitations` lists the invitations
+  with their status and answer, and `POST invitations` with `{recipients: {groups, members,
+  notelist}, template_id, dry_run}` invites the members still missing and mails each one their
+  personal link. It answers with how many were invited, invited before and left out (opted out
+  of the newsletter or without an address, named); `dry_run` only counts, for a confirmation.
+  Inviting the same members again sends nothing again: `POST
+  /api/members/excursion-invitations/{id}/resend` mails one member's link again, and `DELETE` on
+  the same path revokes it. All of it needs the right to edit the excursion
+  (`members.change_obj_freizeit`), not the right to write messages; inviting a note list also
+  needs the right to view note lists (`members.view_membernotelist`). The mails go out from the
+  default sending address with the excursion's leaders as `Reply-To`, sent by a Celery worker,
+  which sends nothing if registration has closed in the meantime.
+  The text is a mail template of the kind "excursion invitation": the new shared template
+  "Einladung zur Ausfahrt" is used when none is chosen, and the office can edit it. Inviting and
+  resending have a rate limit of their own, `[api] invitation_throttle_rate` (default `60/h`).
+  New audit event `excursion.invitations_sent`, with the number of invitations only. The
+  frontend has no page for it yet.
+- **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
+  `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
+  of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and
+  the API still reads and writes them. The public pages (registration, data update) and the
+  Excel/PDF exports still show them. Unknown or required names, and unknown keys in `[fields]`,
+  stop the start with `members.E001`–`E004`; see "Hiding fields" in the deployment docs. `GET /api/members/me` sends the hidden fields as
+  `hidden_fields`.
+- **DAV membership numbers of the section, confirmed by the office** (#47, #512 and its
+  follow-up). A new or changed number must have the form `NNN/NN/NNNNNN` (e.g.
+  `114/00/123456`) in the echo, the old echo page, the member's page, the API and the old
+  administration; numbers members already have stay valid until they are changed. A new number
+  is stored without blanks around `/`. With `[section] dav_number_prefix` (e.g. `"114/"`), the
+  forms prefill the prefix and the number must also start with it, unless the member is marked
+  "DAV-Mitglied einer anderen Sektion" (`dav_other_section`, set by whoever may change the
+  organisational fields). With `[section] dav_confirmation_mail`, a setting of its own, the office
+  gets one mail a day listing every new unconfirmed number, each with its own link (valid
+  `dav_confirmation_days`, default 30) to confirm the membership; the text is
+  `dav_confirmation_digest` in `texts.toml`. Each number is listed once; the numbers members have
+  at the upgrade count as listed. Holders of the new permission `members.confirm_dav_membership`
+  ("Darf DAV-Mitgliedschaften bestätigen") can also confirm the number, or take the confirmation
+  back, from the member's actions menu, but never their own (four-eyes rule; superusers
+  excepted). The member's page and the old administration show when it was confirmed. Changing
+  the number, in any way, clears the confirmation and invalidates the link. Both settings are off by default. See "DAV membership
+  numbers" in the deployment documentation.
+
+- **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
+  a submitted statement, its leaders get a mail with a link to create or submit it, repeated every
+  14 days, at most three times. Configure with `[finance] statement_reminder_days` (`0` = off) and
+  `statement_reminder_count`; the text is `statement_reminder` in `texts.toml`. Only excursions
+  that ended within that window are reminded about, so the first run after the upgrade does not
+  mail about old excursions. An end before the begin, e.g. an untouched default, counts as the
+  begin. Excursions without costs are exempt: the excursion has a new checkbox "Keine Kosten /
+  keine Abrechnung nötig" (`no_costs` in the API), editable by whoever may edit the excursion.
+  Each reminder is recorded before its mails go out, so a crash or two runs at once never mail
+  a leader the same reminder twice (#504).
+- **Test and development instances are marked** (#149). With `[django] instance_label` set
+  (for example `'TEST'`), every page of the frontend, including the sign-in page, and of the old
+  administration carries a banner with the label and the running version in
+  `[django] instance_color` (default `#b3261e`). Production leaves the label empty and shows no
+  banner. The development and test configurations set `DEV` and `TEST`.
 - **Timetable of the youth groups (Stundenplan)** on the website, at `/gruppen/stundenplan`,
   linked from the Gruppen page and menu (#184). One row per weekday, each group with its time,
   name and years, linking to the group's page. It lists the groups shown on the website that show
@@ -53,6 +222,65 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Confirming a DAV membership on the member's page needs its own permission,
+  `members.confirm_dav_membership`, and never works on one's own membership** (#47). Editing a
+  member, which includes one's own record, no longer allows it; superusers are exempt from the
+  four-eyes rule. Grant the permission to the office's group. The office's link from the daily
+  mail is unchanged and needs none. `GET /api/members/me` reports it as the capability
+  `confirm_dav_membership`, and the permissions redesign maps it to `members.confirm_dav`, part of
+  the "Geschäftsstelle" template.
+- **Messages resolve their recipients through the new `mailer.recipients.RecipientSet`**, the
+  first part of the shared mail layer for templates, notifications and excursion registration
+  (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a
+  formatter for `{placeholder}` texts that accepts only bare names, and the placeholders declared
+  per kind (recipient, excursion, excursion invitation, group). Nothing uses it yet.
+- The second part of the shared mail layer adds `mailer.outbox.send_personalised` and the Celery
+  task `mailer.tasks.send_personalised`: one mail per member with the member's own placeholder
+  values (#44, #28). A `newsletter` mail skips members who unsubscribed and keeps the
+  `List-Unsubscribe` header; a `notification` reaches them at `email` only and has no such header.
+  Both skip addresses suspended after bounces. Nothing sends through it yet: messages and every
+  other mail are sent exactly as before.
+- The notification system's machinery (#28, phase N1): a new `notify` app with triggers declared in
+  code, notification rules, per-rule opt-outs and a delivery table. `notify.emit(trigger, obj)`
+  queues `notify.tasks.dispatch` after the transaction commits; it mails the rule's recipients
+  through `send_personalised` (kind `notification`). Recipients of a configurable trigger are
+  left out unless their account may view the object; a duty trigger reaches only the people the
+  object names. A rule that would send more than `[notify] max_per_rule_per_hour` (default 50)
+  mails in an hour sends the rest in the daily digest. Migrations schedule the digest (07:00) and
+  the pruning of deliveries older than 90 days (03:50). Each dispatch records a
+  `notification.sent` audit event with counts only. No trigger is declared yet, so nothing is
+  sent: today's notifications are unchanged. `send_personalised` now gives each mail its own
+  Message-ID when the texts differ, takes a single reply-to address as a string, and its Celery
+  task calls only `per_recipient` functions registered for it.
+- The four notifications Kompass sends on its own now go through the notification system (#28,
+  phase N2): "new registration ready" to the group's youth leaders, and "group invitation
+  confirmed", "rejected" and "left the waiting list" to the group's youth leaders and the inviter.
+  A migration creates one rule for each (no opt-out). They reach the same people, also those
+  without an account, at their main address only, with the texts from `texts.toml`. What changes:
+  the mails are rendered in the Celery worker after the transaction commits instead of during the
+  request; they end with a line saying why
+  the recipient gets them ("Du erhältst diese Mail als Jugendleiter*in der Gruppe …"); they no
+  longer carry a `List-Unsubscribe` header; and an inviter who also leads the group gets one mail,
+  not two. These rules are never held back by `max_per_rule_per_hour`. The notification machinery
+  also changed: a rule that went beyond the hourly limit stays on the digest for the rest of the
+  hour; a delivery belongs to one event, so the same registration being ready again notifies
+  again while a retried task still sends nothing twice; two dispatches of one event running at
+  once no longer both mail a recipient; a recipient whose address is missing or suspended is no
+  longer retried by every digest; and every dispatch records its `notification.sent` audit
+  event, also when everybody was skipped. The permission `notify.manage_notificationrule` is
+  mapped to the new capability `notifications.manage` (office role template, `access_report`).
+- Two new notification triggers (#28, phase N4): `statement.submitted` fires when a statement is
+  handed in, and can reach the youth leaders of its excursion, its creator and chosen groups or
+  members; `excursion.created` fires when an excursion is created, and reaches chosen groups or
+  members (an excursion records no creator). Recipients get the mail only if their account may
+  view the statement or excursion. The mails carry the statement's title or the excursion's name
+  and a link, no amounts; their texts are `statement_submitted_notification` and
+  `excursion_created_notification` in `texts.toml`. No rule is created for them, so nothing is
+  sent until someone sets one up. An excursion created through the API is now written in one
+  transaction, so the mail is filtered against the finished excursion (its youth leaders and the
+  leaders of its groups get it) and a failed create leaves no half-created excursion. Migrating `notify` back before `0003_delivery_event` no
+  longer fails when one member was notified twice about the same object: the earliest delivery
+  is kept.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
@@ -63,6 +291,11 @@ work. Numbers in parentheses are pull requests on
   directly through the relay, not through Celery, and each kind of error at most once an hour
   (`[logging] error_email_interval`); `[logging] email_worker_errors = false` turns them off. See
   "Error reports to the admins" in the deployment docs (#501).
+- New `access` app, phase 1 of the permission redesign (#493): the tables for roles, their grants
+  and role assignments, the registry of capabilities, and the evaluator. **Nothing reads them
+  yet**: every permission works exactly as before. `migrate` creates three empty tables
+  (`access_role`, `access_grant`, `access_roleassignment`) and no new permissions. See "The
+  access app" in the developer docs.
 - django-markdownx is no longer a dependency (part of removing the Django admin for 3.0). The
   old admin's startpage forms edit sections and posts in a plain text box, without the markdown
   preview or image upload, and `/markdownx/upload/` and `/markdownx/markdownify/` are gone. The

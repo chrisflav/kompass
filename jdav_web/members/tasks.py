@@ -3,7 +3,11 @@ import logging
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
+from mailer import outbox
+from mailer import templating
 
+from . import dav
+from .models import ExcursionInvitation
 from .models import Freizeit
 from .models import MemberWaitingList
 
@@ -74,3 +78,80 @@ def send_notification_crisis_intervention_list():
         excursion.notify_leaders_crisis_intervention_list()
         no += 1
     return no
+
+
+@shared_task
+def send_dav_confirmation_digest():
+    """Every morning at 07:00: mail the office the DAV membership numbers to confirm.
+
+    Returns the number of members listed; see ``members.dav.send_digest``.
+    """
+    return dav.send_digest()
+
+
+@shared_task
+def send_excursion_invitations(invitation_ids, subject, body):
+    """Mail the invitations ``invitation_ids`` of one excursion, each with its member's link.
+
+    ``subject`` and ``body`` are the texts of a template of the kind
+    ``excursion_invitation``. The mails go out from the default address with
+    the excursion's leaders as ``Reply-To`` (D-R2), as a newsletter: members
+    who opted out of it are left out (D-R1). Invitations revoked since they
+    were queued are not mailed, and none is if registration has closed since
+    (``accepts_answers``): the links would not work. Each invitation that was mailed records when.
+    Returns the ``Outcome`` as a dict.
+    """
+    invitations = {
+        invitation.member_id: invitation
+        for invitation in ExcursionInvitation.objects.filter(pk__in=invitation_ids)
+        .exclude(key="")
+        .select_related("excursion", "excursion__registration_settings", "member")
+    }
+    if not invitations:
+        return outbox.Outcome().as_dict()
+    excursion = next(iter(invitations.values())).excursion
+    registration = excursion.registration_settings
+    if not registration.accepts_answers():
+        logger.info(
+            "Not sending %d invitations of excursion %s: registration is closed.",
+            len(invitations),
+            excursion.pk,
+        )
+        return outbox.Outcome().as_dict()
+    deadline = registration.effective_deadline()
+    context = templating.values_for("excursion", excursion)
+    context["registration_deadline"] = timezone.localtime(deadline).strftime("%d.%m.%Y %H:%M")
+    reply_to = [leader.email for leader in excursion.jugendleiter.all() if leader.email]
+    mailed = []
+
+    def values(member):
+        mailed.append(invitations[member.pk].pk)
+        return {"registration_link": invitations[member.pk].link()}
+
+    outcome = outbox.send_personalised(
+        outbox.Template(subject, body),
+        [invitation.member for invitation in invitations.values()],
+        context,
+        kind=outbox.NEWSLETTER,
+        sender=settings.DEFAULT_SENDING_MAIL,
+        reply_to=reply_to,
+        per_recipient=values,
+    )
+    if outcome.sent:
+        ExcursionInvitation.objects.filter(pk__in=mailed).update(sent_at=timezone.now())
+    return outcome.as_dict()
+
+
+@shared_task
+def clear_excursion_registration_keys():
+    """Every night: clear the registration links of the excursions that are over.
+
+    The links stop working at the deadline already; clearing the keys makes sure
+    they never work again, even when the excursion's dates move. The invitations
+    stay with their status. Returns the number of keys cleared.
+    """
+    return (
+        ExcursionInvitation.objects.filter(excursion__end__lt=timezone.now())
+        .exclude(key="")
+        .update(key="")
+    )

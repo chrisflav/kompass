@@ -138,6 +138,28 @@ immer 30 Tage lang gültig und kann in dieser Zeit auch beliebig oft benutzt wer
    abgeschickt werden, wenn die DAV Mitgliedsnummer angegeben ist. Sie steht auf dem
    DAV Mitgliedsausweis.
 
+.. note::
+   Eine neue oder geänderte DAV-Mitgliedsnummer muss die Form ``123/45/678901`` haben
+   (Sektion/Ortsgruppe/Mitglied). Ist für die Sektion ein Präfix eingestellt (z.B. ``114/``),
+   ist es im Formular schon eingetragen, und die Nummer muss damit beginnen. Nummern, die ein
+   Mitglied schon hat, bleiben gültig, auch wenn sie anders aussehen.
+
+   Gastmitglieder aus einer anderen Sektion bekommen in den Mitgliedsdaten unter
+   *Organisatorisch* den Haken *DAV-Mitglied einer anderen Sektion*. Ihre Nummer muss dann nicht
+   mit dem Präfix beginnen (die Form wird weiter geprüft), und die Geschäftsstelle wird nicht
+   gefragt. Den Haken setzen kann, wer die organisatorischen Felder ändern darf.
+
+   Ist eine Adresse der Geschäftsstelle eingestellt, bekommt diese einmal am Tag eine E-Mail mit
+   allen neuen, noch nicht bestätigten Nummern, jede mit einem eigenen Link, über den sie die
+   Mitgliedschaft in der Sektion bestätigt. Jede Nummer steht nur einmal darin, eine neu
+   eingetragene Nummer wieder. Wer die Berechtigung *Darf DAV-Mitgliedschaften bestätigen* hat,
+   kann die Mitgliedschaft auch selbst bestätigen: im Menü *Aktionen* des Mitglieds mit
+   *DAV-Mitgliedschaft bestätigen*, und mit *DAV-Bestätigung zurücknehmen* wieder zurücknehmen.
+   Das Mitglied bearbeiten zu dürfen reicht dafür nicht. Es gilt das Vier-Augen-Prinzip: die
+   eigene Mitgliedschaft kann niemand selbst bestätigen, auch nicht mit der Berechtigung. Wann bestätigt wurde, steht in den
+   Mitgliedsdaten unter *Sonstiges* bei *DAV-Mitgliedschaft bestätigt*. Ändert sich die Nummer,
+   ist die Bestätigung hinfällig.
+
 Klingt alles noch abstrakt? Dann fordere dich doch mal selbst zur Rückmeldung auf und probiere es aus.
 
 .. _emergency-contacts:

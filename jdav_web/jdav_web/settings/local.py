@@ -25,6 +25,16 @@ SEKTION_ACCOUNT_HOLDER = get_var("section", "account_holder", default="Foo")
 SEKTION_LATITUDE = get_var("section", "latitude", default=None)
 SEKTION_LONGITUDE = get_var("section", "longitude", default=None)
 
+# The start every DAV membership number of the section has, e.g. "114/": the
+# forms prefill it and refuse a new number that does not start with it. Empty
+# turns the check off.
+SEKTION_DAV_NUMBER_PREFIX = get_var("section", "dav_number_prefix", default="")
+# Where a member's new DAV membership number is sent for the section's office
+# to confirm, and for how many days the confirmation link works. Empty sends
+# no such requests.
+SEKTION_DAV_CONFIRMATION_MAIL = get_var("section", "dav_confirmation_mail", default="")
+SEKTION_DAV_CONFIRMATION_DAYS = get_var("section", "dav_confirmation_days", default=30)
+
 RESPONSIBLE_MAIL = get_var("section", "responsible_mail", default="foo@example.org")
 DIGITAL_MAIL = get_var("section", "digital_mail", default="bar@example.org")
 
@@ -106,6 +116,13 @@ FINANCE_RULESET_POLL_MINUTES = get_var("finance", "ruleset_poll_minutes", defaul
 # store's immutability — the model refuses the ordinary edit, this notices the
 # ones it cannot refuse — so 0 (off) means trusting the database alone.
 FINANCE_VERIFY_HOURS = get_var("finance", "verify_hours", default=24)
+# Days after an excursion's end on which its leaders are reminded that its
+# statement is missing or not yet handed in, and between two such reminders;
+# 0 turns the reminders off. At most `statement_reminder_count` go out per
+# excursion, and only excursions that ended within that many intervals are
+# looked at, so turning it on does not mail about every old excursion.
+FINANCE_STATEMENT_REMINDER_DAYS = get_var("finance", "statement_reminder_days", default=14)
+FINANCE_STATEMENT_REMINDER_COUNT = get_var("finance", "statement_reminder_count", default=3)
 
 # Days before a material reservation starts on which the holders of its pieces
 # are asked to bring them back. From the last of these days on they are asked

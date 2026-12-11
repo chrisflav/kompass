@@ -1792,6 +1792,80 @@
         ]
       }
     },
+    "/api/members/{member_id}/dav-confirmation": {
+      "post": {
+        "operationId": "members_api_router_confirm_dav_membership",
+        "summary": "Confirm Dav Membership",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Confirm that the member's DAV membership number is one of the section's.\n\nWhat the office's link does (``members.dav``), for the holders of\n``members.confirm_dav_membership``, and never on one's own membership (the\nfour-eyes rule, see :func:`guards.guard_confirm_dav_membership`).\nConfirming a confirmed number changes nothing.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "members_api_router_unconfirm_dav_membership",
+        "summary": "Unconfirm Dav Membership",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take the confirmation of the member's DAV membership number back.\n\nAuthorized like :func:`confirm_dav_membership`. The office is not asked\nagain; changing the number does that, and takes the confirmation back too.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/{member_id}/confirm": {
       "post": {
         "operationId": "members_api_router_confirm",
@@ -4802,6 +4876,257 @@
         ]
       }
     },
+    "/api/members/excursions/{excursion_id}/registration": {
+      "get": {
+        "operationId": "members_api_excursion_registration_retrieve_registration",
+        "summary": "Retrieve Registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The registration settings of an excursion.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "members_api_excursion_registration_update_registration",
+        "summary": "Update Registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Set the registration of an excursion; a deadline after its end is refused.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursions/{excursion_id}/invitations": {
+      "get": {
+        "operationId": "members_api_excursion_registration_list_invitations",
+        "summary": "List Invitations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The invitations of an excursion with their status.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "members_api_excursion_registration_invite",
+        "summary": "Invite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Invite the members of ``recipients`` and queue their mails.\n\nCreates the invitations still missing, one per member, and mails only\nthose. Returns how many were invited, invited before and left out.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-invitations/{invitation_id}/resend": {
+      "post": {
+        "operationId": "members_api_excursion_registration_resend_invitation",
+        "summary": "Resend Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Mail one member's invitation again, with the same link.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-invitations/{invitation_id}": {
+      "delete": {
+        "operationId": "members_api_excursion_registration_revoke_invitation",
+        "summary": "Revoke Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Revoke an invitation: its link stops working.\n\nA member who registered stays on the participant list; the leader takes\nthem off it there.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/youth-leaders/options": {
       "get": {
         "operationId": "members_api_youth_leaders_youth_leader_options",
@@ -7351,16 +7676,308 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageSubmitOut"
+                  "$ref": "#/components/schemas/MessageOut"
                 }
               }
             }
           }
         },
-        "description": "Send the message to its recipients (reproduces admin ``submit_message``).\n\nRequires the caller to be a member with an internal email address, then\ndelegates to ``Message.submit`` — this actually dispatches the emails and\ndeletes the attachments. The email/state logic is never reimplemented here.\nIts outcome is reported as ``result``, as the admin reported it in a message.",
+        "description": "Queue the message for sending (D-T3).\n\nRequires the caller to be a member with an internal email address. A\nCelery task then sends it with ``Message.submit``, which dispatches the\nemails and deletes the attachments. The answer is the queued message:\n``send_state`` becomes ``sent`` or ``failed`` once the task is done.",
         "tags": [
           "mailer"
         ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates": {
+      "get": {
+        "operationId": "mailer_api_router_list_templates",
+        "summary": "List Templates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "context_kind",
+            "schema": {
+              "default": "",
+              "title": "Context Kind",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "others",
+            "schema": {
+              "default": false,
+              "title": "Others",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailTemplateOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The shared templates and the caller's own, for the composer's picker.\n\n``context_kind`` keeps the templates of one kind, ``archived`` adds the\narchived ones and ``others`` the personal templates of everybody else, which\nonly ``mail_templates.manage`` may ask for.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "mailer_api_router_create_template",
+        "summary": "Create Template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Create a template; a shared one needs ``mail_templates.manage``.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/placeholders": {
+      "get": {
+        "operationId": "mailer_api_router_list_placeholders",
+        "summary": "List Placeholders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateContextOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The placeholders every context kind offers, for the editor's help panel.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/{template_id}": {
+      "get": {
+        "operationId": "mailer_api_router_retrieve_template",
+        "summary": "Retrieve Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "A template the caller may see.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "mailer_api_router_update_template",
+        "summary": "Update Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Change a template: the own personal ones, or any with ``mail_templates.manage``.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "mailer_api_router_delete_template",
+        "summary": "Delete Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete a template, or archive it if a message was made from it.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/{template_id}/render": {
+      "post": {
+        "operationId": "mailer_api_router_render_template",
+        "summary": "Render Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateRenderOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Fill in the placeholders of the excursion or group, leave the recipient's in.\n\nThe caller must be allowed to open the object. The result is meant for a\nmessage draft, which the caller edits from there.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateRenderIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "OAuth2Bearer": []
@@ -7699,6 +8316,294 @@
         "tags": [
           "mailer"
         ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/triggers": {
+      "get": {
+        "operationId": "notify_api_router_list_triggers",
+        "summary": "List Triggers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TriggerOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The triggers, with the recipients relative to the object each offers.",
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/rules": {
+      "get": {
+        "operationId": "notify_api_router_list_rules",
+        "summary": "List Rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "notify_api_router_create_rule",
+        "summary": "Create Rule",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/rules/{rule_id}": {
+      "get": {
+        "operationId": "notify_api_router_retrieve_rule",
+        "summary": "Retrieve Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "notify_api_router_update_rule",
+        "summary": "Update Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "notify_api_router_delete_rule",
+        "summary": "Delete Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/me": {
+      "get": {
+        "operationId": "notify_api_router_list_my_rules",
+        "summary": "List My Rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyRuleOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The notifications that reach the caller, with their opt-out state.",
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/me/{rule_id}": {
+      "put": {
+        "operationId": "notify_api_router_update_my_rule",
+        "summary": "Update My Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRuleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Opt out of a notification that reaches the caller, or back in.",
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyOptOutIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "OAuth2Bearer": []
@@ -11393,7 +12298,7 @@
             }
           }
         },
-        "description": "Which section this deployment belongs to (``settings.SEKTION*``).\n\nThe public site and the Kompass chrome both carry the section's name, and\nthe imprint its postal details; none of that is section-independent, so it\nis served from the deployment's configuration rather than built into the\nfrontend. The same goes for which Kompass it runs: the release version and\nthe commit the image was built from (empty outside a built image).",
+        "description": "Which section this deployment belongs to (``settings.SEKTION*``).\n\nThe public site and the Kompass chrome both carry the section's name, and\nthe imprint its postal details; none of that is section-independent, so it\nis served from the deployment's configuration rather than built into the\nfrontend. The same goes for which Kompass it runs: the release version and\nthe commit the image was built from (empty outside a built image), and\nwhether it is a test or development instance rather than production.",
         "tags": [
           "startpage"
         ]
@@ -13115,6 +14020,144 @@
         ]
       }
     },
+    "/api/members/public/dav-confirmation/{key}": {
+      "get": {
+        "operationId": "members_api_public_dav_confirmation_verify",
+        "summary": "Dav Confirmation Verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavConfirmationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The member and number the section's office is asked to confirm.\n\nThe key is the random one in the link of the daily digest mailed to the\nsection's office (``[section] dav_confirmation_mail``, see ``members.dav``); opening it\nchanges nothing, so a mail scanner that follows links confirms nothing.",
+        "tags": [
+          "members-public"
+        ]
+      },
+      "post": {
+        "operationId": "members_api_public_dav_confirmation_submit",
+        "summary": "Dav Confirmation Submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DavConfirmationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Confirm that the member's DAV membership number is one of the section's.",
+        "tags": [
+          "members-public"
+        ]
+      }
+    },
+    "/api/members/public/excursion-registration/{key}": {
+      "get": {
+        "operationId": "members_api_public_excursion_registration_verify",
+        "summary": "Excursion Registration Verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionRegistrationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The excursion a member is invited to, and what they answered so far.\n\nOpening the link changes nothing, so a mail scanner registers nobody.",
+        "tags": [
+          "members-public"
+        ]
+      },
+      "post": {
+        "operationId": "members_api_public_excursion_registration_submit",
+        "summary": "Excursion Registration Submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionRegistrationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Register for the excursion, decline, or withdraw a registration.\n\nMay be answered again until the deadline. Registering when the excursion\nis fully booked is refused with ``422``, and so is registering without\n``consent`` when the excursion asks for it.",
+        "tags": [
+          "members-public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcursionRegistrationIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/mailer/public/unsubscribe": {
       "get": {
         "operationId": "mailer_api_public_verify_unsubscribe_key",
@@ -13208,6 +14251,72 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UnsubscribeRequestIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/notify/public/opt-out": {
+      "get": {
+        "operationId": "notify_api_public_verify_opt_out_key",
+        "summary": "Verify Opt Out Key",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutInfo"
+                }
+              }
+            }
+          }
+        },
+        "description": "The notification behind an opt-out key, changing nothing.",
+        "tags": [
+          "notify",
+          "public"
+        ]
+      },
+      "post": {
+        "operationId": "notify_api_public_opt_out",
+        "summary": "Opt Out",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutInfo"
+                }
+              }
+            }
+          }
+        },
+        "description": "Opt out of the notification behind the key, or back in.",
+        "tags": [
+          "notify",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptOutIn"
               }
             }
           },
@@ -15337,6 +16446,12 @@
             "title": "Kilometers traveled",
             "type": "integer"
           },
+          "no_costs": {
+            "default": false,
+            "description": "Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement.",
+            "title": "No costs, no statement needed",
+            "type": "boolean"
+          },
           "difficulty": {
             "title": "Difficulty",
             "type": "integer"
@@ -15525,6 +16640,17 @@
             ],
             "title": "Kilometers Traveled"
           },
+          "no_costs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Costs"
+          },
           "group_ids": {
             "default": [],
             "items": {
@@ -15690,6 +16816,17 @@
               }
             ],
             "title": "Kilometers Traveled"
+          },
+          "no_costs": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Costs"
           },
           "group_ids": {
             "anyOf": [
@@ -16201,6 +17338,24 @@
             "default": "",
             "title": "DAV badge number"
           },
+          "dav_badge_confirmed_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "DAV membership confirmed on"
+          },
+          "dav_other_section": {
+            "default": false,
+            "description": "The number is not checked against the section's and the office is not asked to confirm it.",
+            "title": "DAV member of another section",
+            "type": "boolean"
+          },
           "ticket_no": {
             "anyOf": [
               {
@@ -16412,7 +17567,7 @@
         "type": "object"
       },
       "MemberPermissions": {
-        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for\nconfirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
+        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user``, ``request_password_reset`` and\n``confirm_dav_membership`` (and taking it back; never on one's own\nmembership) are for confirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
         "properties": {
           "change": {
             "default": false,
@@ -16452,6 +17607,11 @@
           "request_registration_form": {
             "default": false,
             "title": "Request Registration Form",
+            "type": "boolean"
+          },
+          "confirm_dav_membership": {
+            "default": false,
+            "title": "Confirm Dav Membership",
             "type": "boolean"
           },
           "confirm": {
@@ -16991,6 +18151,17 @@
             ],
             "title": "Good Conduct Certificate Presented Date"
           },
+          "dav_other_section": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dav Other Section"
+          },
           "has_key": {
             "anyOf": [
               {
@@ -17018,7 +18189,7 @@
         "type": "object"
       },
       "Capabilities": {
-        "description": "``has_member``: the account is linked to a member, which every personal\nview (the own material, statements and messages) needs. ``send_messages``:\nthe member may send messages (an internal e-mail address).",
+        "description": "``has_member``: the account is linked to a member, which every personal\nview (the own material, statements and messages) needs. ``send_messages``:\nthe member may send messages (an internal e-mail address).\n``confirm_dav_membership``: the caller may confirm DAV membership numbers,\nthough never their own (see the member's flag of the same name).",
         "properties": {
           "has_member": {
             "default": false,
@@ -17070,6 +18241,16 @@
             "title": "Create Message",
             "type": "boolean"
           },
+          "manage_mail_templates": {
+            "default": false,
+            "title": "Manage Mail Templates",
+            "type": "boolean"
+          },
+          "manage_notification_rules": {
+            "default": false,
+            "title": "Manage Notification Rules",
+            "type": "boolean"
+          },
           "view_klettertreff": {
             "default": false,
             "title": "View Klettertreff",
@@ -17099,9 +18280,45 @@
             "default": false,
             "title": "View Audit",
             "type": "boolean"
+          },
+          "confirm_dav_membership": {
+            "default": false,
+            "title": "Confirm Dav Membership",
+            "type": "boolean"
           }
         },
         "title": "Capabilities",
+        "type": "object"
+      },
+      "HiddenFields": {
+        "description": "The fields this deployment hides, per model (``[fields] <model>_exclude``).\n\nThe SPA leaves them out of its forms, detail pages and list columns; the\nAPI still sends and accepts them.",
+        "properties": {
+          "member": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Member",
+            "type": "array"
+          },
+          "excursion": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Excursion",
+            "type": "array"
+          },
+          "group": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Group",
+            "type": "array"
+          }
+        },
+        "title": "HiddenFields",
         "type": "object"
       },
       "MeOut": {
@@ -17150,6 +18367,18 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
+          },
+          "hidden_fields": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HiddenFields"
+              }
+            ],
+            "default": {
+              "member": [],
+              "excursion": [],
+              "group": []
+            }
           }
         },
         "required": [
@@ -20092,6 +21321,309 @@
           }
         },
         "title": "LJPInterventionUpdate",
+        "type": "object"
+      },
+      "RegistrationSettingsOut": {
+        "description": "The registration of an excursion; its defaults until it is first saved.\n\n``effective_deadline`` is the deadline that applies: the begin of the\nexcursion when none is set, and never after its end. ``registered``\ncounts the participants on the list, the leaders not counted.",
+        "properties": {
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "effective_deadline": {
+            "format": "date-time",
+            "title": "Effective Deadline",
+            "type": "string"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "consent_text": {
+            "title": "Consent Text",
+            "type": "string"
+          },
+          "registered": {
+            "title": "Registered",
+            "type": "integer"
+          },
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "effective_deadline",
+          "question",
+          "consent_text",
+          "registered",
+          "full"
+        ],
+        "title": "RegistrationSettingsOut",
+        "type": "object"
+      },
+      "RegistrationSettingsIn": {
+        "properties": {
+          "open": {
+            "default": false,
+            "title": "Open",
+            "type": "boolean"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "question": {
+            "default": "",
+            "title": "Question",
+            "type": "string"
+          },
+          "consent_text": {
+            "default": "",
+            "title": "Consent Text",
+            "type": "string"
+          }
+        },
+        "title": "RegistrationSettingsIn",
+        "type": "object"
+      },
+      "InvitationOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "registered",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "responded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responded At"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "consent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "member",
+          "status",
+          "answer"
+        ],
+        "title": "InvitationOut",
+        "type": "object"
+      },
+      "InviteOut": {
+        "description": "What an invitation did, or would do with ``dry_run``.\n\n``invited``: members newly invited, whose mails are queued.\n``already_invited``: members invited before, who get no second mail.\n``skipped``: members left out because they opted out of the newsletter or\nhave no address, named in ``skipped_members``. The excursion's leaders are\nnever invited and not counted.",
+        "properties": {
+          "invited": {
+            "title": "Invited",
+            "type": "integer"
+          },
+          "already_invited": {
+            "title": "Already Invited",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "skipped_members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "Skipped Members",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invited",
+          "already_invited",
+          "skipped",
+          "skipped_members",
+          "dry_run"
+        ],
+        "title": "InviteOut",
+        "type": "object"
+      },
+      "InviteIn": {
+        "description": "``template_id`` names a template of the kind ``excursion_invitation``, shared or\nthe caller's own; without it the default shared one is used.",
+        "properties": {
+          "recipients": {
+            "$ref": "#/components/schemas/RecipientsIn"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recipients"
+        ],
+        "title": "InviteIn",
+        "type": "object"
+      },
+      "RecipientsIn": {
+        "description": "Who to invite: the members of groups, single members and a note list's members.",
+        "properties": {
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "members": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "notelist": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notelist"
+          }
+        },
+        "title": "RecipientsIn",
+        "type": "object"
+      },
+      "ResendIn": {
+        "properties": {
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "title": "ResendIn",
         "type": "object"
       },
       "QualificationCategoryRef": {
@@ -23413,6 +24945,18 @@
             "title": "Recipients",
             "type": "string"
           },
+          "send_state": {
+            "enum": [
+              "",
+              "queued",
+              "sending",
+              "sent",
+              "partly_sent",
+              "failed"
+            ],
+            "title": "Send State",
+            "type": "string"
+          },
           "subject": {
             "maxLength": 50,
             "title": "Subject",
@@ -23432,6 +24976,7 @@
         "required": [
           "id",
           "recipients",
+          "send_state",
           "subject",
           "created_at"
         ],
@@ -23472,6 +25017,32 @@
         "title": "AttachmentOut",
         "type": "object"
       },
+      "MailTemplateBrief": {
+        "description": "Which template a message was made from.\n\n``name`` is ``null`` for a personal template of somebody else: only its\ncreator and the template managers see it (``may_see_template_name``).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MailTemplateBrief",
+        "type": "object"
+      },
       "MessageOut": {
         "properties": {
           "id": {
@@ -23480,6 +25051,18 @@
           },
           "recipients": {
             "title": "Recipients",
+            "type": "string"
+          },
+          "send_state": {
+            "enum": [
+              "",
+              "queued",
+              "sending",
+              "sent",
+              "partly_sent",
+              "failed"
+            ],
+            "title": "Send State",
             "type": "string"
           },
           "created_by": {
@@ -23537,6 +25120,16 @@
             "title": "Attachments",
             "type": "array"
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailTemplateBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "permissions": {
             "$ref": "#/components/schemas/MessagePermissions"
           },
@@ -23553,11 +25146,18 @@
             "default": false,
             "title": "Sent",
             "type": "boolean"
+          },
+          "personalised": {
+            "default": false,
+            "description": "Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.",
+            "title": "Personalised",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "recipients",
+          "send_state",
           "to_groups",
           "to_members",
           "reply_to",
@@ -23650,6 +25250,17 @@
             },
             "title": "Reply To Email Address",
             "type": "array"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
           }
         },
         "required": [
@@ -23659,15 +25270,20 @@
         "title": "MessageIn",
         "type": "object"
       },
-      "MessageSubmitOut": {
-        "description": "The message after ``submit``, with how the sending went.\n\nThe admin reported the outcome as a success, warning or error message; the\nclient shows the same three cases from ``result``.",
+      "MailTemplateOut": {
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
           },
-          "recipients": {
-            "title": "Recipients",
+          "context_kind": {
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
             "type": "string"
           },
           "created_by": {
@@ -23680,92 +25296,204 @@
               }
             ]
           },
-          "to_freizeit": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExcursionBrief"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "to_groups": {
-            "items": {
-              "$ref": "#/components/schemas/GroupBrief"
-            },
-            "title": "To Groups",
-            "type": "array"
-          },
-          "to_members": {
-            "items": {
-              "$ref": "#/components/schemas/MemberRef"
-            },
-            "title": "To Members",
-            "type": "array"
-          },
-          "reply_to": {
-            "items": {
-              "$ref": "#/components/schemas/MemberRef"
-            },
-            "title": "Reply To",
-            "type": "array"
-          },
-          "reply_to_email_address": {
-            "items": {
-              "$ref": "#/components/schemas/EmailAddressBrief"
-            },
-            "title": "Reply To Email Address",
-            "type": "array"
-          },
-          "attachments": {
-            "items": {
-              "$ref": "#/components/schemas/AttachmentOut"
-            },
-            "title": "Attachments",
-            "type": "array"
-          },
           "permissions": {
-            "$ref": "#/components/schemas/MessagePermissions"
+            "$ref": "#/components/schemas/MailTemplatePermissions"
+          },
+          "name": {
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
           },
           "subject": {
             "maxLength": 50,
             "title": "Subject",
             "type": "string"
           },
-          "content": {
-            "title": "Content",
+          "body": {
+            "title": "Body",
             "type": "string"
           },
-          "sent": {
+          "shared": {
             "default": false,
-            "title": "Sent",
+            "title": "Shared",
             "type": "boolean"
           },
-          "result": {
-            "enum": [
-              "sent",
-              "partly_sent",
-              "not_sent"
-            ],
-            "title": "Result",
-            "type": "string"
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
-          "recipients",
-          "to_groups",
-          "to_members",
-          "reply_to",
-          "reply_to_email_address",
-          "attachments",
+          "context_kind",
           "permissions",
+          "name",
           "subject",
-          "content",
-          "result"
+          "body"
         ],
-        "title": "MessageSubmitOut",
+        "title": "MailTemplateOut",
+        "type": "object"
+      },
+      "MailTemplatePermissions": {
+        "description": "``change``: edit the template. ``delete``: delete or archive it.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "MailTemplatePermissions",
+        "type": "object"
+      },
+      "MailTemplateIn": {
+        "description": "Write payload of a template. A shared template needs ``mail_templates.manage``.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "context_kind": {
+            "default": "none",
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
+            "type": "string"
+          },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "body"
+        ],
+        "title": "MailTemplateIn",
+        "type": "object"
+      },
+      "PlaceholderOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "PlaceholderOut",
+        "type": "object"
+      },
+      "TemplateContextOut": {
+        "description": "A context kind and every placeholder a template of that kind may use.",
+        "properties": {
+          "context_kind": {
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "placeholders": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceholderOut"
+            },
+            "title": "Placeholders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context_kind",
+          "label",
+          "placeholders"
+        ],
+        "title": "TemplateContextOut",
+        "type": "object"
+      },
+      "TemplateRenderOut": {
+        "description": "Subject and body with the object's placeholders filled in, the recipient's left in.",
+        "properties": {
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ],
+        "title": "TemplateRenderOut",
+        "type": "object"
+      },
+      "TemplateRenderIn": {
+        "description": "The object to fill in: an excursion for the excursion kinds, a group for ``group``.",
+        "properties": {
+          "excursion_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excursion Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          }
+        },
+        "title": "TemplateRenderIn",
         "type": "object"
       },
       "MailDeliveryStateOut": {
@@ -24010,6 +25738,268 @@
           "addresses"
         ],
         "title": "DeliveryAttemptPage",
+        "type": "object"
+      },
+      "DynamicSetOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "DynamicSetOut",
+        "type": "object"
+      },
+      "TriggerOut": {
+        "description": "A trigger a rule can be about. ``duty``: Kompass's own, with a seeded\nrule that cannot be changed; no new rule can be made for it.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "dynamic": {
+            "items": {
+              "$ref": "#/components/schemas/DynamicSetOut"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "duty",
+          "dynamic"
+        ],
+        "title": "TriggerOut",
+        "type": "object"
+      },
+      "RuleOut": {
+        "description": "A rule. ``without_account``: how many of the single members and the\ngroups' members have no account, so a configurable trigger never mails\nthem (D-N2); always 0 for a duty rule.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "dynamic": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "immediate",
+              "daily"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "to_groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupBrief"
+            },
+            "title": "To Groups",
+            "type": "array"
+          },
+          "to_members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "To Members",
+            "type": "array"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "without_account": {
+            "title": "Without Account",
+            "type": "integer"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/RulePermissions"
+          },
+          "trigger": {
+            "maxLength": 64,
+            "title": "Trigger",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "default": true,
+            "title": "Recipients May Opt Out",
+            "type": "boolean"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "duty",
+          "dynamic",
+          "mode",
+          "to_groups",
+          "to_members",
+          "without_account",
+          "permissions",
+          "trigger"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RulePermissions": {
+        "description": "``change``, ``delete``: edit or delete the rule; never for a duty rule.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "RulePermissions",
+        "type": "object"
+      },
+      "RuleIn": {
+        "properties": {
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "dynamic": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          },
+          "to_groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "To Groups",
+            "type": "array"
+          },
+          "to_members": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "To Members",
+            "type": "array"
+          },
+          "mode": {
+            "default": "immediate",
+            "enum": [
+              "immediate",
+              "daily"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "default": true,
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trigger"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "MyRuleOut": {
+        "description": "A rule that reaches the caller. A duty rule (``opt_out_allowed`` false)\ncannot be opted out of.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "opt_out_allowed": {
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "duty",
+          "opt_out_allowed",
+          "opted_out"
+        ],
+        "title": "MyRuleOut",
+        "type": "object"
+      },
+      "MyOptOutIn": {
+        "properties": {
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opted_out"
+        ],
+        "title": "MyOptOutIn",
         "type": "object"
       },
       "TagBrief": {
@@ -28267,6 +30257,11 @@
             "title": "Dav Section",
             "type": "string"
           },
+          "dav_number_prefix": {
+            "default": "",
+            "title": "Dav Number Prefix",
+            "type": "string"
+          },
           "street": {
             "title": "Street",
             "type": "string"
@@ -28317,6 +30312,14 @@
             "title": "Build Sha",
             "type": "string"
           },
+          "instance_label": {
+            "title": "Instance Label",
+            "type": "string"
+          },
+          "instance_color": {
+            "title": "Instance Color",
+            "type": "string"
+          },
           "redirect_url": {
             "title": "Redirect Url",
             "type": "string"
@@ -28333,6 +30336,8 @@
           "responsible_mail",
           "version",
           "build_sha",
+          "instance_label",
+          "instance_color",
           "redirect_url"
         ],
         "title": "PublicSiteOut",
@@ -30192,6 +32197,145 @@
         "title": "ConfirmMailOut",
         "type": "object"
       },
+      "DavConfirmationOut": {
+        "description": "The member whose DAV membership number the office is asked to confirm.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "dav_badge_no": {
+            "title": "Dav Badge No",
+            "type": "string"
+          },
+          "already_confirmed": {
+            "title": "Already Confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "dav_badge_no",
+          "already_confirmed"
+        ],
+        "title": "DavConfirmationOut",
+        "type": "object"
+      },
+      "ExcursionRegistrationOut": {
+        "description": "What a member invited to an excursion sees: the excursion and their answer.\n\nOf the member only the prename: whoever holds a forwarded link learns\nnothing else about them.",
+        "properties": {
+          "prename": {
+            "title": "Prename",
+            "type": "string"
+          },
+          "excursion": {
+            "title": "Excursion",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "begin": {
+            "format": "date-time",
+            "title": "Begin",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "leaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Leaders",
+            "type": "array"
+          },
+          "deadline": {
+            "format": "date-time",
+            "title": "Deadline",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "consent_text": {
+            "title": "Consent Text",
+            "type": "string"
+          },
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "registered",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "consent": {
+            "title": "Consent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prename",
+          "excursion",
+          "place",
+          "begin",
+          "end",
+          "description",
+          "leaders",
+          "deadline",
+          "question",
+          "consent_text",
+          "full",
+          "status",
+          "answer",
+          "consent"
+        ],
+        "title": "ExcursionRegistrationOut",
+        "type": "object"
+      },
+      "ExcursionRegistrationIn": {
+        "description": "Register for the excursion (``attending``) or decline, with the answer.\n\n``consent`` is the tick box; registering needs it when the excursion asks for it.",
+        "properties": {
+          "attending": {
+            "title": "Attending",
+            "type": "boolean"
+          },
+          "answer": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Answer",
+            "type": "string"
+          },
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attending"
+        ],
+        "title": "ExcursionRegistrationIn",
+        "type": "object"
+      },
       "UnsubscribeInfo": {
         "description": "Public unsubscribe context: the address that will be / was unsubscribed.",
         "properties": {
@@ -30251,6 +32395,53 @@
           "email"
         ],
         "title": "UnsubscribeRequestIn",
+        "type": "object"
+      },
+      "OptOutInfo": {
+        "description": "The rule behind an opt-out link, and whether its member has opted out.",
+        "properties": {
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rule",
+          "name",
+          "opt_out_allowed",
+          "opted_out"
+        ],
+        "title": "OptOutInfo",
+        "type": "object"
+      },
+      "OptOutIn": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "opted_out": {
+            "default": true,
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "OptOutIn",
         "type": "object"
       },
       "RegisterInfo": {
