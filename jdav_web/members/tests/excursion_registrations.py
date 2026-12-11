@@ -97,6 +97,8 @@ class ExcursionRegistrationTestCase(AuditTestMixin, TestCase):
         self.assertEqual(data["question"], "Essenswünsche?")
         self.assertEqual(data["status"], "pending")
         self.assertEqual(data["answer"], "")
+        self.assertEqual(data["consent_text"], "")
+        self.assertFalse(data["consent"])
         self.assertFalse(data["full"])
         deadline = datetime.datetime.fromisoformat(data["deadline"])
         self.assertLess(abs(deadline - self.excursion.date), datetime.timedelta(milliseconds=1))
@@ -336,6 +338,39 @@ class ExcursionRegistrationTestCase(AuditTestMixin, TestCase):
         self.assertEqual(self.answer().status_code, 422)
         NewMemberOnList.objects.filter(member=other).delete()
         self.assertEqual(self.answer().status_code, 200)
+
+    def test_registering_needs_the_consent_when_asked_for(self):
+        self.registration.consent_text = "Meine Eltern sind einverstanden."
+        self.registration.save()
+        data = self.client.get(self.url()).json()
+        self.assertEqual(data["consent_text"], "Meine Eltern sind einverstanden.")
+        self.assertFalse(data["consent"])
+        r = self.answer()
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(self.entries().exists())
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, ExcursionInvitation.PENDING)
+        self.assertIsNone(self.invitation.consent_at)
+        before = timezone.now()
+        r = json_post(self.client, self.url(), {"attending": True, "consent": True})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["consent"])
+        self.assertTrue(self.entries().exists())
+        self.invitation.refresh_from_db()
+        self.assertGreaterEqual(self.invitation.consent_at, before)
+        # Withdrawing takes the consent back with the registration.
+        r = self.answer(attending=False)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["consent"])
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.consent_at)
+
+    def test_a_tick_is_not_stored_when_no_consent_is_asked_for(self):
+        r = json_post(self.client, self.url(), {"attending": True, "consent": True})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["consent"])
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.consent_at)
 
     def test_the_answer_is_read_from_the_registrations_line(self):
         entry = NewMemberOnList.objects.create(

@@ -22,6 +22,7 @@ from dataclasses import field
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models.signals import post_save
 from django.utils.translation import gettext_lazy as _
+from finance.models import Statement
 from mailer.mailutils import kompass_link
 from members.models import ExcursionInvitation
 from members.models import Freizeit
@@ -79,7 +80,12 @@ class DynamicSet:
 
 
 def _leaders(obj):
-    if isinstance(obj, ExcursionInvitation):
+    if isinstance(obj, Statement):
+        # The leaders of the excursion it settles; one without has none.
+        if obj.excursion is None:
+            return []
+        obj = obj.excursion
+    elif isinstance(obj, ExcursionInvitation):
         obj = obj.excursion
     if isinstance(obj, Freizeit):
         reason = _("as a youth leader of the excursion %(name)s") % {"name": obj.name}
@@ -93,7 +99,7 @@ def _leaders(obj):
 
 
 def _has_groups(model):
-    if issubclass(model, (Freizeit, ExcursionInvitation)):
+    if issubclass(model, (Freizeit, Statement, ExcursionInvitation)):
         return True
     try:
         group = model._meta.get_field("group")
@@ -132,6 +138,18 @@ def _invitation(invitation):
     return {"waiter": str(invitation.waiter), "group": str(invitation.group)}
 
 
+def _statement(statement):
+    # A label and a link, no amounts (3.5).
+    return {
+        "statement": str(statement),
+        "link": kompass_link(f"/finance/statements/{statement.pk}"),
+    }
+
+
+def _excursion(excursion):
+    return {"excursion": excursion.name, "link": kompass_link(f"/excursions/{excursion.pk}")}
+
+
 def _excursion_answer(invitation):
     # A label and a link: who answered and how, not the answer itself.
     return {
@@ -164,7 +182,10 @@ def _duty(name, model, label, subject, default_text, dynamic, context):
 _INVITATION_RECIPIENTS = ("leaders_of_object", "creator_of_object")
 
 #: The triggers. The four duty triggers are the notifications Kompass sent on
-#: its own before rules existed; ``0003_seed_duty_rules`` gives each its rule.
+#: its own before rules existed; ``0004_seed_duty_rules`` gives each its rule.
+#: The configurable ones reach only those who may view the object, and only
+#: once someone sets up a rule. ``training.created`` waits until someone asks
+#: for it (D-N4).
 TRIGGERS = [
     _duty(
         "registration.ready",
@@ -201,6 +222,28 @@ TRIGGERS = [
         "GROUP_INVITATION_LEFT_WAITINGLIST",
         _INVITATION_RECIPIENTS,
         _invitation,
+    ),
+    Trigger(
+        "statement.submitted",
+        Statement,
+        _("Statement submitted"),
+        _("Statement submitted: {statement}"),
+        "STATEMENT_SUBMITTED_NOTIFICATION",
+        view="statements.view",
+        dynamic=("leaders_of_object", "creator_of_object"),
+        context=_statement,
+    ),
+    # Freizeit declares no ``created_by``, so there is no creator to offer,
+    # and the leaders of a new excursion are the ones who created it.
+    Trigger(
+        "excursion.created",
+        Freizeit,
+        _("Excursion created"),
+        _("New excursion: {excursion}"),
+        "EXCURSION_CREATED_NOTIFICATION",
+        view="excursions.view",
+        context=_excursion,
+        on=CREATE,
     ),
     # Configurable (#120): a member registered, declined or withdrew through
     # their link. ``0005_seed_excursion_registrations`` gives the leaders a

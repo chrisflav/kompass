@@ -190,6 +190,11 @@ const ADMIN_NAV: NavArea[] = [
     },
     { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
     { to: "/kompass/protokoll", label: "Protokoll", capabilities: ["view_audit"] },
+    {
+      to: "/kompass/notifications/rules",
+      label: "Benachrichtigungen",
+      capabilities: ["manage_notification_rules"],
+    },
   ] },
 ];
 
@@ -305,6 +310,11 @@ function UserMenu({ memberId, name }: { memberId: number | null; name: string })
             </Link>
           ) : (
             <span className="nav-drop-item muted">Kein Teilnehmenden-Profil</span>
+          )}
+          {memberId !== null && (
+            <Link to="/kompass/notifications/mine" className="nav-drop-item">
+              Benachrichtigungen
+            </Link>
           )}
           <Link to="/kompass/security" className="nav-drop-item">
             Zwei-Faktor-Authentifizierung
@@ -584,6 +594,11 @@ export function SiteHeader({ variant }: { variant: "public" | "app" }) {
               {memberId !== null && (
                 <NavLink to={`/kompass/members/${memberId}`} className="drawer-item">
                   Mein Profil
+                </NavLink>
+              )}
+              {memberId !== null && (
+                <NavLink to="/kompass/notifications/mine" className="drawer-item">
+                  Benachrichtigungen
                 </NavLink>
               )}
               <NavLink to="/kompass/security" className="drawer-item">

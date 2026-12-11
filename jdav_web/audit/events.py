@@ -69,6 +69,8 @@ EVENTS = {
         Event("delivery.reactivated", _("Delivery reactivated")),
         # Notifications: one per dispatch of a rule, with counts only.
         Event("notification.sent", _("Notification sent")),
+        Event("notification.opted_out", _("Notification opted out of")),
+        Event("notification.opted_in", _("Notification opted into again")),
         # Finance.
         Event("statement.submitted", _("Statement submitted")),
         Event("statement.approved", _("Statement signed")),

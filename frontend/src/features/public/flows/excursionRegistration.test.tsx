@@ -17,9 +17,11 @@ const DATA = {
   leaders: ["Lea Tester"],
   deadline: "2026-02-10T18:00:00Z",
   question: "Essenswünsche?",
+  consent_text: "",
   full: false,
   status: "pending",
   answer: "",
+  consent: false,
 };
 
 function renderFlow(key: string | null = KEY) {
@@ -64,12 +66,48 @@ describe("register for an excursion by link", () => {
     await user.type(screen.getByLabelText("Essenswünsche?"), "vegetarisch");
     await user.click(screen.getByRole("button", { name: "Ich nehme teil" }));
     expect(await screen.findByText("Du bist angemeldet.")).toBeInTheDocument();
-    expect(bodies).toEqual([{ attending: true, answer: "vegetarisch" }]);
+    expect(bodies).toEqual([{ attending: true, answer: "vegetarisch", consent: false }]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByRole("button", { name: "Antwort ändern" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Anmeldung zurückziehen" }));
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies[1]).toEqual({ attending: false, answer: "vegetarisch" });
+    expect(bodies[1]).toEqual({ attending: false, answer: "vegetarisch", consent: false });
+  });
+
+  it("registers only with the consent ticked when the excursion asks for it", async () => {
+    const asking = { ...DATA, question: "", consent_text: "Meine Eltern sind einverstanden." };
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api(URL), () => HttpResponse.json(asking)),
+      http.post(api(URL), async ({ request }) => {
+        const body = (await request.json()) as { attending: boolean; consent: boolean };
+        bodies.push(body);
+        return HttpResponse.json({
+          ...asking,
+          status: body.attending ? "registered" : "declined",
+          consent: body.attending && body.consent,
+        });
+      }),
+    );
+    const { user } = renderFlow();
+
+    const consent = await screen.findByRole("checkbox", {
+      name: "Meine Eltern sind einverstanden.",
+    });
+    expect(consent).toBeRequired();
+    expect(consent).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Ich nehme teil" })).toBeDisabled();
+    await user.click(consent);
+    await user.click(screen.getByRole("button", { name: "Ich nehme teil" }));
+    expect(await screen.findByText("Du bist angemeldet.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ attending: true, answer: "", consent: true }]);
+    expect(consent).toBeChecked();
+
+    // Withdrawing takes the consent back, as the server says.
+    await user.click(screen.getByRole("button", { name: "Anmeldung zurückziehen" }));
+    expect(await screen.findByText("Du hast abgesagt.")).toBeInTheDocument();
+    expect(consent).not.toBeChecked();
   });
 
   it("declines an excursion without a question, place or leaders", async () => {

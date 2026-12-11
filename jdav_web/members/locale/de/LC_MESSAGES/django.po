@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 11:14+0100\n"
+"POT-Creation-Date: 2026-12-11 12:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -963,6 +963,13 @@ msgstr "Die Frage zum Freitextfeld. Leer bedeutet: es wird nichts gefragt."
 msgid "Consent text"
 msgstr "Text der Einverständniserklärung"
 
+msgid ""
+"The text of a tick box every member must tick to register. Empty means no "
+"tick box."
+msgstr ""
+"Der Text eines Kästchens, das alle zum Anmelden ankreuzen müssen. Leer "
+"bedeutet: kein Kästchen."
+
 msgid "Excursion registration settings"
 msgstr "Anmeldeeinstellungen der Ausfahrt"
 
@@ -999,6 +1006,15 @@ msgstr ""
 "Nur ein Eintrag, den die Anmeldung angelegt hat, wird bei einer Abmeldung "
 "entfernt."
 
+msgid "Consent given at"
+msgstr "Einverständnis erklärt am"
+
+msgid ""
+"When the member ticked the consent box on registering, if one was asked for."
+msgstr ""
+"Wann das Mitglied beim Anmelden das Einverständnis angekreuzt hat, falls "
+"danach gefragt wurde."
+
 msgid "Created by"
 msgstr "Erstellt von"
 
@@ -1007,6 +1023,9 @@ msgstr "Einladung zur Ausfahrt"
 
 msgid "Excursion invitations"
 msgstr "Einladungen zu Ausfahrten"
+
+msgid "Please tick the consent box to register."
+msgstr "Bitte kreuze zum Anmelden das Einverständnis an."
 
 msgid "Sorry, the excursion is fully booked."
 msgstr "Leider ist die Ausfahrt ausgebucht."

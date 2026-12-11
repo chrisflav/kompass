@@ -114,16 +114,24 @@ class ExcursionRegistrationOut(Schema):
     leaders: list[str]
     deadline: datetime
     question: str
+    #: the text of the tick box registering needs; empty when none is asked for
+    consent_text: str
     full: bool
     status: Literal["pending", "registered", "declined"]
     answer: str
+    #: whether the member ticked the consent box when registering
+    consent: bool
 
 
 class ExcursionRegistrationIn(Schema):
-    """Register for the excursion (``attending``) or decline, with the answer."""
+    """Register for the excursion (``attending``) or decline, with the answer.
+
+    ``consent`` is the tick box; registering needs it when the excursion asks for it.
+    """
 
     attending: bool
     answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    consent: bool = False
 
 
 class EchoSubmitIn(EchoMemberData):

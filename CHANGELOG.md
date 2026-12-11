@@ -25,6 +25,19 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Notification rules and opt-outs** (#28, phase N3). *Verwaltung → Benachrichtigungen* lists the
+  notification rules and edits them (trigger, recipients relative to the object, groups and single
+  members, immediately or as a daily digest, whether recipients may opt out); it needs the
+  permission `notify.manage_notificationrule` (the capability `notifications.manage`). The four
+  rules Kompass sends on its own (new registration, invitation confirmed, rejected, left the
+  waiting list) are shown read-only: they cannot be changed, deleted, opted out of or given more
+  recipients. Everyone finds the notifications that reach them under *Benachrichtigungen* in the
+  user menu and can opt out of each one that allows it. The link at the foot of a notification,
+  `/benachrichtigung/abbestellen?key=…`, now opens a page that opts out without login, or back
+  in. API: `GET /api/notify/triggers`, `GET/POST/PUT/DELETE /api/notify/rules`,
+  `GET /api/notify/me`, `PUT /api/notify/me/{rule_id}` and `GET/POST /api/notify/public/opt-out`;
+  opting out and back in is recorded as `notification.opted_out` / `notification.opted_in`.
+
 - **Mail templates in the API** (#44, phase T1). `GET/POST/PUT/DELETE /api/mailer/templates`
   stores a name, subject and body with `{placeholder}` fields for one context (none, excursion,
   group, excursion invitation); `GET /api/mailer/templates/placeholders` lists the placeholders
@@ -92,6 +105,17 @@ work. Numbers in parentheses are pull requests on
   leaders. New audit events
   `excursion.registered`, `excursion.registration_declined` and
   `excursion.registration_withdrawn`, without the answer.
+- **Consent tick box for excursion registrations and an under-18 marker** (#120, phase R4). In
+  the "Anmeldung" tab a leader can set a consent text ("Einverständnis", e.g. that the parents
+  agree); the registration page then shows it as a tick box, and registering needs it ticked.
+  Only the time of the tick is stored (`consent_at` on the invitation, shown in the invitation
+  list as "Einverständnis"); withdrawing clears it. No health data is asked for, and the tick
+  does not replace the parents' signed consent on paper. The excursion's participant list marks
+  members who are under 18 on its first day with "U18", only for those who may see their birth
+  date, and not at all when `birth_date` is hidden (`[fields] member_exclude`). API:
+  `consent_text` in `GET/PUT /api/members/excursions/{id}/registration`, `consent_at` in the
+  invitations, `consent_text` and `consent` on the public registration page and `consent` in its
+  `POST`. Migration `members/0067`.
 - **Leaders hear about answers to an excursion invitation** (#120, phase R5). Whenever a member
   registers, declines or withdraws through their personal link, the new notification trigger
   `excursion.participant_registered` fires for the excursion's youth leaders. A migration seeds
@@ -232,6 +256,18 @@ work. Numbers in parentheses are pull requests on
   longer retried by every digest; and every dispatch records its `notification.sent` audit
   event, also when everybody was skipped. The permission `notify.manage_notificationrule` is
   mapped to the new capability `notifications.manage` (office role template, `access_report`).
+- Two new notification triggers (#28, phase N4): `statement.submitted` fires when a statement is
+  handed in, and can reach the youth leaders of its excursion, its creator and chosen groups or
+  members; `excursion.created` fires when an excursion is created, and reaches chosen groups or
+  members (an excursion records no creator). Recipients get the mail only if their account may
+  view the statement or excursion. The mails carry the statement's title or the excursion's name
+  and a link, no amounts; their texts are `statement_submitted_notification` and
+  `excursion_created_notification` in `texts.toml`. No rule is created for them, so nothing is
+  sent until someone sets one up. An excursion created through the API is now written in one
+  transaction, so the mail is filtered against the finished excursion (its youth leaders and the
+  leaders of its groups get it) and a failed create leaves no half-created excursion. Migrating `notify` back before `0003_delivery_event` no
+  longer fails when one member was notified twice about the same object: the earliest delivery
+  is kept.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only

@@ -81,6 +81,7 @@ export const DEFAULT_ME = {
     create_statement: true,
     create_message: true,
     manage_mail_templates: true,
+    manage_notification_rules: true,
     view_klettertreff: true,
     view_note_lists: true,
     view_activity_categories: true,
