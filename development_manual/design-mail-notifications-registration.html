@@ -140,7 +140,7 @@
 <span id="development-manual-design-mail-notifications-registration"></span><h1>Mail templates, notifications and excursion registration (proposal)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-templates-notifications-and-excursion-registration-proposal">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is a <strong>design proposal</strong>. Only phases S1, S2, T1, T2, T3, R1, R2, R3, N1, N2 and N4 are implemented so far. It covers three
+<p>This is a <strong>design proposal</strong>. Phases S1, S2, T1–T4, R1–R5 and N1–N4 are implemented; N5 waits for the permission switch. It covers three
 open issues: mail templates (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/44">#44</a>), a generic notification
 system (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/28">#28</a>) and
 registration for excursions by a personal link (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/120">#120</a>). The decisions it needs
@@ -589,6 +589,36 @@ event.</p>
 (so a send to 400 members doesn’t hold the request) is worth doing but is a
 separate change in behaviour, because the result becomes „queued“ instead of
 <code class="docutils literal notranslate"><span class="pre">SENT</span></code>/<code class="docutils literal notranslate"><span class="pre">PARTLY_SENT</span></code>. It is listed as T4 with its own decision (D-T3).</p>
+<p>As built (T4): <code class="docutils literal notranslate"><span class="pre">Message.send_state</span></code> is <code class="docutils literal notranslate"><span class="pre">""</span></code> (never sent), <code class="docutils literal notranslate"><span class="pre">queued</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sending</span></code>, <code class="docutils literal notranslate"><span class="pre">sent</span></code>, <code class="docutils literal notranslate"><span class="pre">partly_sent</span></code> or <code class="docutils literal notranslate"><span class="pre">failed</span></code>, with
+<code class="docutils literal notranslate"><span class="pre">send_state_changed_at</span></code>. <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">…/submit</span></code> and the admin’s <em>Senden</em>
+call <code class="docutils literal notranslate"><span class="pre">Message.enqueue</span></code>, which moves the message to <code class="docutils literal notranslate"><span class="pre">queued</span></code> in one
+conditional update (refused while it is <code class="docutils literal notranslate"><span class="pre">queued</span></code> or <code class="docutils literal notranslate"><span class="pre">sending</span></code>) and starts
+<code class="docutils literal notranslate"><span class="pre">mailer.tasks.send_message</span></code> after the commit. The task claims the message by
+moving it from <code class="docutils literal notranslate"><span class="pre">queued</span></code> to <code class="docutils literal notranslate"><span class="pre">sending</span></code> the same way, so a task delivered twice
+sends nothing the second time, and then calls <code class="docutils literal notranslate"><span class="pre">Message.submit</span></code>, which sets
+<code class="docutils literal notranslate"><span class="pre">sent</span></code> or <code class="docutils literal notranslate"><span class="pre">failed</span></code>. A message on its way out cannot be changed, deleted or
+sent again. The endpoint answers with the queued message, and the SPA polls it
+until it is done and reports the outcome. A message already sent may still be
+sent again on purpose, as the admin always allowed. <code class="docutils literal notranslate"><span class="pre">personalised</span></code> is decided
+in <code class="docutils literal notranslate"><span class="pre">Message.save</span></code>, and <code class="docutils literal notranslate"><span class="pre">message.sent</span></code> counts the mails actually sent.</p>
+<p>The state changes only by conditional updates (<code class="docutils literal notranslate"><span class="pre">Message.set_send_state</span></code>):
+<code class="docutils literal notranslate"><span class="pre">Message.save</span></code> leaves <code class="docutils literal notranslate"><span class="pre">send_state</span></code> and <code class="docutils literal notranslate"><span class="pre">send_state_changed_at</span></code> out, so an
+edit loaded before the message was queued cannot reset it and allow a second
+send, and <code class="docutils literal notranslate"><span class="pre">submit</span></code> records its outcome by an update, so a message deleted
+meanwhile is not written back. The admin refuses to change or delete a message
+on its way out, or its attachments, as the API does.</p>
+<p>Sending is <strong>at most once</strong>: a crash after the claim means the message is not
+sent, never that it is sent twice, since some of its mails may already have
+gone out. Every error in the task after the claim ends in <code class="docutils literal notranslate"><span class="pre">failed</span></code> (or in the
+outcome <code class="docutils literal notranslate"><span class="pre">submit</span></code> already recorded); if the broker refuses the task when the
+transaction commits, the message is marked <code class="docutils literal notranslate"><span class="pre">failed</span></code> at once. A worker killed
+while sending, or a task the broker lost, leaves the message <code class="docutils literal notranslate"><span class="pre">queued</span></code> or
+<code class="docutils literal notranslate"><span class="pre">sending</span></code>: the beat task <code class="docutils literal notranslate"><span class="pre">mailer.tasks.fail_stale_messages</span></code> (every ten
+minutes, scheduled by migration <code class="docutils literal notranslate"><span class="pre">mailer.0019</span></code>) marks such a message <code class="docutils literal notranslate"><span class="pre">failed</span></code>
+once its state is older than <code class="docutils literal notranslate"><span class="pre">Message.STALE_AFTER</span></code> (30 minutes), and it can
+then be sent again by hand. The SPA polls a message being sent every second at
+first and less often the longer it takes, at most every 30 seconds.</p>
 </section>
 <section id="interplay">
 <h3><a class="toc-backref" href="#id35" role="doc-backlink">2.7 Interplay</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#interplay" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#interplay'">¶</a></h3>
