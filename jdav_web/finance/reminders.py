@@ -93,16 +93,8 @@ def excursions_to_remind(today=None):
 def statement_link(excursion):
     """Where the leaders create the statement, or finish and submit the draft."""
     if excursion.statement_pk is None:
-        return kompass_link(
-            f"/finance/statements/new?excursion={excursion.pk}",
-            "admin:members_freizeit_change",
-            excursion.pk,
-        )
-    return kompass_link(
-        f"/finance/statements/{excursion.statement_pk}/edit",
-        "admin:finance_statement_change",
-        excursion.statement_pk,
-    )
+        return kompass_link(f"/finance/statements/new?excursion={excursion.pk}")
+    return kompass_link(f"/finance/statements/{excursion.statement_pk}/edit")
 
 
 def _has_address(member):
