@@ -1042,6 +1042,53 @@ by a migration.</p></li>
 </span></code></pre></div>
 </div>
 </section>
+<section id="hiding-fields">
+<h2>Hiding fields<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#hiding-fields" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#hiding-fields'">¶</a></h2>
+<p>A section that does not use some fields of members, excursions or groups can hide them in
+Kompass. List them, by their model field names, in the <code class="docutils literal notranslate"><span class="pre">[fields]</span></code> table of the
+<code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[fields]</span>
+</span><span id="line-2"><span class="n">member_exclude</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"dav_badge_no"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ticket_no"</span><span class="p">,</span><span class="w"> </span><span class="s2">"has_free_ticket_gym"</span><span class="p">]</span>
+</span><span id="line-3"><span class="n">excursion_exclude</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"postcode"</span><span class="p">]</span>
+</span><span id="line-4"><span class="n">group_exclude</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"contact_email"</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<p>A hidden field is left out of the forms, the detail pages and the list columns and filters of the
+internal Kompass frontend, and a tab whose every field is hidden is left out too. A value derived
+from a hidden field goes with it, such as the age with <code class="docutils literal notranslate"><span class="pre">birth_date</span></code> or a group’s time with
+<code class="docutils literal notranslate"><span class="pre">start_time</span></code> or <code class="docutils literal notranslate"><span class="pre">end_time</span></code>. Hiding loses nothing: the field stays in the database, the API
+still reads and writes it, and saving a form leaves its value as it is. Remove the name and
+restart to show it again.</p>
+<p>Hiding is not complete. It does not reach:</p>
+<ul class="simple">
+<li><p>the old administration;</p></li>
+<li><p>the public pages: the registration forms still ask for every field they asked for before, and
+the data update (Echo) still asks for <code class="docutils literal notranslate"><span class="pre">phone_number</span></code> and requires <code class="docutils literal notranslate"><span class="pre">dav_badge_no</span></code>. Hiding
+them there needs the setting on the public API and is left for a follow-up;</p></li>
+<li><p>the exports: the Excel and PDF files (member lists, excursion participant lists, crisis
+intervention list, notifications, SJR application, group checklist and the like) still carry
+the hidden fields‘ values.</p></li>
+</ul>
+<p>Some hideable fields drive behaviour, which goes on with their stored value or the model’s
+default once they are hidden, and nobody can change it in the frontend any more:</p>
+<ul class="simple">
+<li><p>a member’s <code class="docutils literal notranslate"><span class="pre">active</span></code> decides whether the member counts as active; <code class="docutils literal notranslate"><span class="pre">confirmed</span></code> whether the
+member is confirmed rather than a registration; <code class="docutils literal notranslate"><span class="pre">user</span></code> the account the member signs in with;</p></li>
+<li><p>a group’s <code class="docutils literal notranslate"><span class="pre">leiters</span></code> are its youth leaders, who may see and edit its members and excursions;
+<code class="docutils literal notranslate"><span class="pre">show_website</span></code> and the other <code class="docutils literal notranslate"><span class="pre">show_website_*</span></code> fields decide what the public website shows;</p></li>
+<li><p>a group’s <code class="docutils literal notranslate"><span class="pre">year_from</span></code> and <code class="docutils literal notranslate"><span class="pre">year_to</span></code> decide which members‘ birth years belong to it. Hidden,
+a new group keeps the model default, 2010 for both;</p></li>
+<li><p>an excursion’s <code class="docutils literal notranslate"><span class="pre">approved</span></code> and <code class="docutils literal notranslate"><span class="pre">no_costs</span></code> decide the approval status and whether its
+leaders are reminded of a missing statement.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">migrate</span></code> and the <code class="docutils literal notranslate"><span class="pre">master</span></code> container stop with an error naming the
+setting when it is not a list of names (<code class="docutils literal notranslate"><span class="pre">members.E001</span></code>), names a field that does not exist or
+can’t be hidden (<code class="docutils literal notranslate"><span class="pre">members.E002</span></code>, which lists the ones that can), or names a required field
+(<code class="docutils literal notranslate"><span class="pre">members.E003</span></code>), or when <code class="docutils literal notranslate"><span class="pre">[fields]</span></code> has a key other than these three, such as a misspelt
+<code class="docutils literal notranslate"><span class="pre">members_exclude</span></code> (<code class="docutils literal notranslate"><span class="pre">members.E004</span></code>). Required are the fields every record needs: a member’s <code class="docutils literal notranslate"><span class="pre">prename</span></code>,
+<code class="docutils literal notranslate"><span class="pre">lastname</span></code>, <code class="docutils literal notranslate"><span class="pre">email</span></code>, <code class="docutils literal notranslate"><span class="pre">gender</span></code> and <code class="docutils literal notranslate"><span class="pre">group</span></code>; an excursion’s <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">date</span></code>, <code class="docutils literal notranslate"><span class="pre">end</span></code>,
+<code class="docutils literal notranslate"><span class="pre">groups</span></code>, <code class="docutils literal notranslate"><span class="pre">jugendleiter</span></code>, <code class="docutils literal notranslate"><span class="pre">difficulty</span></code> and <code class="docutils literal notranslate"><span class="pre">tour_type</span></code>; a group’s <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p>
+</section>
 <section id="statement-reminders">
 <span id="id2"></span><h2>Statement reminders<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#statement-reminders" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#statement-reminders'">¶</a></h2>
 <p>The leaders of an excursion are mailed a reminder when its statement is missing:
@@ -1402,6 +1449,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#dav-membership-numbers'" class="reference internal" href="#dav-membership-numbers">DAV membership numbers</a></li>
 <li><a :data-current="activeSection === '#error-reports-to-the-admins'" class="reference internal" href="#error-reports-to-the-admins">Error reports to the admins</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
+<li><a :data-current="activeSection === '#hiding-fields'" class="reference internal" href="#hiding-fields">Hiding fields</a></li>
 <li><a :data-current="activeSection === '#statement-reminders'" class="reference internal" href="#statement-reminders">Statement reminders</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-1'" class="reference internal" href="#upgrading-from-2-1">Upgrading from 2.1</a></li>
