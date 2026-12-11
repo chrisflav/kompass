@@ -302,6 +302,7 @@ function makeMemberDraft(m: MemberOut, davNumberPrefix = "") {
     good_conduct_certificate_presented_date: m.good_conduct_certificate_presented_date ?? "",
     has_key: m.has_key ?? false,
     has_free_ticket_gym: m.has_free_ticket_gym ?? false,
+    dav_other_section: m.dav_other_section ?? false,
   };
 }
 
@@ -334,7 +335,12 @@ type MemberTextKey =
   | "good_conduct_certificate_presented_date";
 type MemberAreaKey = "comments" | "alpine_experience" | "allergies" | "medication";
 type MemberBoolKey =
-  "active" | "swimming_badge" | "photos_may_be_taken" | "has_key" | "has_free_ticket_gym";
+  | "active"
+  | "swimming_badge"
+  | "photos_may_be_taken"
+  | "has_key"
+  | "has_free_ticket_gym"
+  | "dav_other_section";
 
 /* --- list ----------------------------------------------------------------
  * Full parity with the Django MemberAdmin changelist: all list_display columns
@@ -1521,8 +1527,9 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "dav_badge_no",
     },
     {
-      // Set by the section's office through the link it is mailed when the
-      // number changes; read-only here, and hidden with the number.
+      // Set by the section's office through the link of its daily digest, or
+      // with the action "DAV-Mitgliedschaft bestätigen"; cleared when the
+      // number changes. Read-only here, and hidden with the number.
       field: "dav_badge_no",
       label: "DAV-Mitgliedschaft bestätigt",
       value: member.dav_badge_confirmed_date ? (
@@ -1592,6 +1599,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: check("has_free_ticket_gym"),
       field: "has_free_ticket_gym",
     },
+    {
+      // A guest: the number need not be the section's, and the office is not asked.
+      label: "DAV-Mitglied einer anderen Sektion",
+      value: boolBadge(member.dav_other_section),
+      edit: check("dav_other_section"),
+      field: "dav_other_section",
+    },
   ];
 
   return (
@@ -1636,6 +1650,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             form.good_conduct_certificate_presented_date || null;
           body.has_key = form.has_key;
           body.has_free_ticket_gym = form.has_free_ticket_gym;
+          body.dav_other_section = form.dav_other_section;
         }
         // The login-account link is permission-gated server-side
         // (may_set_auth_user), so it only travels when it actually changed —
@@ -2690,6 +2705,10 @@ function MemberActions({ member }: { member: MemberOut }) {
     // Offered as the member's `permissions` allow them.
   ].filter((a) => allows(member, a.flag));
   const mayUnconfirm = allows(member, "unconfirm");
+  // What the office's link does, for whoever may edit the member; taking it
+  // back does not ask the office again.
+  const davConfirmed = Boolean(member.dav_badge_confirmed_date);
+  const mayConfirmDav = Boolean(member.dav_badge_no) && allows(member, "confirm_dav_membership");
 
   const mutation = useApiMutation((a: (typeof actions)[number]) => a.run(), {
     invalidate: [["members"], ["members", member.id]],
@@ -2717,9 +2736,30 @@ function MemberActions({ member }: { member: MemberOut }) {
     },
   );
 
-  const busy = mutation.isPending || unconfirmMutation.isPending;
+  const davMutation = useApiMutation<unknown, void>(
+    () => {
+      const params = { params: { path: { member_id: member.id } } };
+      return unwrap(
+        davConfirmed
+          ? client.DELETE("/api/members/{member_id}/dav-confirmation", params)
+          : client.POST("/api/members/{member_id}/dav-confirmation", params),
+      );
+    },
+    {
+      invalidate: [["members"], ["members", member.id]],
+      onSuccess: () =>
+        toast.success(
+          davConfirmed
+            ? "Bestätigung der DAV-Mitgliedschaft zurückgenommen."
+            : "DAV-Mitgliedschaft bestätigt.",
+        ),
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
 
-  if (actions.length === 0 && !mayUnconfirm) return null;
+  const busy = mutation.isPending || unconfirmMutation.isPending || davMutation.isPending;
+
+  if (actions.length === 0 && !mayUnconfirm && !mayConfirmDav) return null;
   return (
     <Menu label="Aktionen">
       {actions.map((a) => (
@@ -2736,6 +2776,24 @@ function MemberActions({ member }: { member: MemberOut }) {
           {a.label}
         </Button>
       ))}
+      {mayConfirmDav && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            const label = davConfirmed
+              ? "DAV-Bestätigung zurücknehmen"
+              : "DAV-Mitgliedschaft bestätigen";
+            const message = davConfirmed
+              ? `Die Bestätigung der DAV-Mitgliedsnummer ${member.dav_badge_no} von ${member.name} zurücknehmen?`
+              : `Bestätigen, dass ${member.name} mit der Nummer ${member.dav_badge_no} Mitglied der Sektion ist?`;
+            if (await confirm({ title: label, message, confirmLabel: "Ja" })) davMutation.mutate();
+          }}
+        >
+          {davConfirmed ? "DAV-Bestätigung zurücknehmen" : "DAV-Mitgliedschaft bestätigen"}
+        </Button>
+      )}
       {mayUnconfirm && (
         <Button
           type="button"

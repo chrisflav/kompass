@@ -117,6 +117,7 @@ export const ALL_ALLOWED = Object.fromEntries(
     "invite_as_user",
     "request_password_reset",
     "request_registration_form",
+    "confirm_dav_membership",
     "demote_to_waiter",
     "promote",
     "view_history",

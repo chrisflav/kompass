@@ -791,6 +791,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/{member_id}/dav-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Dav Membership
+         * @description Confirm that the member's DAV membership number is one of the section's.
+         *
+         *     What the office's link does (``members.dav``), for whoever may edit the
+         *     member and so the number. Confirming a confirmed number changes nothing.
+         */
+        post: operations["members_api_router_confirm_dav_membership"];
+        /**
+         * Unconfirm Dav Membership
+         * @description Take the confirmation of the member's DAV membership number back.
+         *
+         *     Authorized like :func:`confirm_dav_membership`. The office is not asked
+         *     again; changing the number does that, and takes the confirmation back too.
+         */
+        delete: operations["members_api_router_unconfirm_dav_membership"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/{member_id}/confirm": {
         parameters: {
             query?: never;
@@ -5058,8 +5088,8 @@ export interface paths {
          * Dav Confirmation Verify
          * @description The member and number the section's office is asked to confirm.
          *
-         *     The key is the random one in the link mailed to the section's office
-         *     (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+         *     The key is the random one in the link of the daily digest mailed to the
+         *     section's office (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
          *     changes nothing, so a mail scanner that follows links confirms nothing.
          */
         get: operations["members_api_public_dav_confirmation_verify"];
@@ -6400,6 +6430,12 @@ export interface components {
             /** DAV membership confirmed on */
             dav_badge_confirmed_date?: string | null;
             /**
+             * DAV member of another section
+             * @description The number is not checked against the section's and the office is not asked to confirm it.
+             * @default false
+             */
+            dav_other_section: boolean;
+            /**
              * Entrance Ticket Number
              * @default
              */
@@ -6499,8 +6535,8 @@ export interface components {
          *
          *     ``change`` and ``delete`` are for the member endpoints or for the
          *     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
-         *     ``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for
-         *     confirmed members; ``confirm`` (and ``force-confirm``) and
+         *     ``unconfirm``, ``invite_as_user``, ``request_password_reset`` and
+         *     ``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and
          *     ``demote_to_waiter`` for registrations. Whether the record holds what the
          *     action needs (a birth date for the echo, an internal e-mail address for
          *     an invitation) is not part of the flags; the endpoint still says so.
@@ -6546,6 +6582,11 @@ export interface components {
              * @default false
              */
             request_registration_form: boolean;
+            /**
+             * Confirm Dav Membership
+             * @default false
+             */
+            confirm_dav_membership: boolean;
             /**
              * Confirm
              * @default false
@@ -6709,6 +6750,8 @@ export interface components {
             user_id?: number | null;
             /** Good Conduct Certificate Presented Date */
             good_conduct_certificate_presented_date?: string | null;
+            /** Dav Other Section */
+            dav_other_section?: boolean | null;
             /** Has Key */
             has_key?: boolean | null;
             /** Has Free Ticket Gym */
@@ -13913,6 +13956,50 @@ export interface operations {
         };
     };
     members_api_router_unconfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+        };
+    };
+    members_api_router_confirm_dav_membership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+        };
+    };
+    members_api_router_unconfirm_dav_membership: {
         parameters: {
             query?: never;
             header?: never;

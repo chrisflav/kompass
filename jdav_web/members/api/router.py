@@ -78,14 +78,13 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     refusal = member_change_refusal(request.user, member, changes)
     if refusal:
         raise Forbidden(refusal)
-    previous = member.dav_badge_no
     if "dav_badge_no" in data:
-        data["dav_badge_no"] = dav.clean_number(data["dav_badge_no"], previous)
-    with transaction.atomic():
-        member = save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
-        if dav.needs_confirmation(member.dav_badge_no, previous):
-            dav.request_confirmation(member)
-    return member
+        data["dav_badge_no"] = dav.clean_number(
+            data["dav_badge_no"],
+            member.dav_badge_no,
+            data.get("dav_other_section", member.dav_other_section),
+        )
+    return save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
 
 
 # --- groups ---------------------------------------------------------------
@@ -942,6 +941,32 @@ def unconfirm(request, member_id: int):
     """Revoke a member's confirmed status."""
     member = get_authorized(request, Member, member_id, guards.guard_change_member)
     member.unconfirm()
+    return member
+
+
+@router.post("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def confirm_dav_membership(request, member_id: int):
+    """Confirm that the member's DAV membership number is one of the section's.
+
+    What the office's link does (``members.dav``), for whoever may edit the
+    member and so the number. Confirming a confirmed number changes nothing.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_change_member)
+    if not member.dav_badge_no:
+        raise ValidationError(_("The member has no DAV membership number."))
+    dav.confirm(member)
+    return member
+
+
+@router.delete("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def unconfirm_dav_membership(request, member_id: int):
+    """Take the confirmation of the member's DAV membership number back.
+
+    Authorized like :func:`confirm_dav_membership`. The office is not asked
+    again; changing the number does that, and takes the confirmation back too.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_change_member)
+    dav.unconfirm(member)
     return member
 
 

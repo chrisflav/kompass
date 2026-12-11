@@ -97,6 +97,20 @@ class Member(Person):
         max_length=32, default="", db_default="", db_index=True, editable=False
     )
     dav_confirmation_key_expire = models.DateTimeField(null=True, blank=True, editable=False)
+    # When the number was listed in the office's daily digest, so that it is
+    # listed once; cleared, and so listed again, when the number changes.
+    dav_confirmation_requested = models.DateTimeField(null=True, blank=True, editable=False)
+    # A guest from another section: the number need not start with the
+    # section's prefix, and the office is not asked to confirm it.
+    dav_other_section = models.BooleanField(
+        _("DAV member of another section"),
+        default=False,
+        db_default=False,
+        help_text=_(
+            "The number is not checked against the section's and the office is not asked to "
+            "confirm it."
+        ),
+    )
 
     # use this to store a climbing gym customer or membership id, used to print on meeting checklists
     ticket_no = models.CharField(
@@ -788,10 +802,12 @@ class Member(Person):
                 self.dav_badge_confirmed_date = None
                 self.dav_confirmation_key = ""
                 self.dav_confirmation_key_expire = None
+                self.dav_confirmation_requested = None
                 cleared |= {
                     "dav_badge_confirmed_date",
                     "dav_confirmation_key",
                     "dav_confirmation_key_expire",
+                    "dav_confirmation_requested",
                 }
         if update_fields is not None and cleared:
             kwargs["update_fields"] = set(update_fields) | cleared
