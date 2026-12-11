@@ -25,6 +25,19 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Notification rules and opt-outs** (#28, phase N3). *Verwaltung → Benachrichtigungen* lists the
+  notification rules and edits them (trigger, recipients relative to the object, groups and single
+  members, immediately or as a daily digest, whether recipients may opt out); it needs the
+  permission `notify.manage_notificationrule` (the capability `notifications.manage`). The four
+  rules Kompass sends on its own (new registration, invitation confirmed, rejected, left the
+  waiting list) are shown read-only: they cannot be changed, deleted, opted out of or given more
+  recipients. Everyone finds the notifications that reach them under *Benachrichtigungen* in the
+  user menu and can opt out of each one that allows it. The link at the foot of a notification,
+  `/benachrichtigung/abbestellen?key=…`, now opens a page that opts out without login, or back
+  in. API: `GET /api/notify/triggers`, `GET/POST/PUT/DELETE /api/notify/rules`,
+  `GET /api/notify/me`, `PUT /api/notify/me/{rule_id}` and `GET/POST /api/notify/public/opt-out`;
+  opting out and back in is recorded as `notification.opted_out` / `notification.opted_in`.
+
 - **Mail templates in the API** (#44, phase T1). `GET/POST/PUT/DELETE /api/mailer/templates`
   stores a name, subject and body with `{placeholder}` fields for one context (none, excursion,
   group, excursion invitation); `GET /api/mailer/templates/placeholders` lists the placeholders

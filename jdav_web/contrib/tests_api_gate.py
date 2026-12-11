@@ -41,6 +41,8 @@ PUBLIC = {
     "GET /api/mailer/public/unsubscribe",
     "POST /api/mailer/public/unsubscribe",
     "POST /api/mailer/public/unsubscribe/request",
+    "GET /api/notify/public/opt-out",
+    "POST /api/notify/public/opt-out",
     "GET /api/members/public/enums",
     "POST /api/members/public/register",
     "POST /api/members/public/register/verify",

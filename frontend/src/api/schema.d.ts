@@ -3418,6 +3418,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notify/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Triggers
+         * @description The triggers, with the recipients relative to the object each offers.
+         */
+        get: operations["notify_api_router_list_triggers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rules */
+        get: operations["notify_api_router_list_rules"];
+        put?: never;
+        /** Create Rule */
+        post: operations["notify_api_router_create_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve Rule */
+        get: operations["notify_api_router_retrieve_rule"];
+        /** Update Rule */
+        put: operations["notify_api_router_update_rule"];
+        post?: never;
+        /** Delete Rule */
+        delete: operations["notify_api_router_delete_rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Rules
+         * @description The notifications that reach the caller, with their opt-out state.
+         */
+        get: operations["notify_api_router_list_my_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/me/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update My Rule
+         * @description Opt out of a notification that reaches the caller, or back in.
+         */
+        put: operations["notify_api_router_update_my_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/material/categories": {
         parameters: {
             query?: never;
@@ -5378,6 +5475,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notify/public/opt-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Opt Out Key
+         * @description The notification behind an opt-out key, changing nothing.
+         */
+        get: operations["notify_api_public_verify_opt_out_key"];
+        put?: never;
+        /**
+         * Opt Out
+         * @description Opt out of the notification behind the key, or back in.
+         */
+        post: operations["notify_api_public_opt_out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logindata/register": {
         parameters: {
             query?: never;
@@ -7047,6 +7168,11 @@ export interface components {
              * @default false
              */
             manage_mail_templates: boolean;
+            /**
+             * Manage Notification Rules
+             * @default false
+             */
+            manage_notification_rules: boolean;
             /**
              * View Klettertreff
              * @default false
@@ -10408,6 +10534,143 @@ export interface components {
             /** Addresses */
             addresses: string[];
         };
+        /** DynamicSetOut */
+        DynamicSetOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * TriggerOut
+         * @description A trigger a rule can be about. ``duty``: Kompass's own, with a seeded
+         *     rule that cannot be changed; no new rule can be made for it.
+         */
+        TriggerOut: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Dynamic */
+            dynamic: components["schemas"]["DynamicSetOut"][];
+        };
+        /**
+         * RuleOut
+         * @description A rule. ``without_account``: how many of the single members and the
+         *     groups' members have no account, so a configurable trigger never mails
+         *     them (D-N2); always 0 for a duty rule.
+         */
+        RuleOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Dynamic */
+            dynamic: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "immediate" | "daily";
+            /** To Groups */
+            to_groups: components["schemas"]["GroupBrief"][];
+            /** To Members */
+            to_members: components["schemas"]["MemberRef"][];
+            created_by?: components["schemas"]["MemberRef"] | null;
+            /** Without Account */
+            without_account: number;
+            permissions: components["schemas"]["RulePermissions"];
+            /** Trigger */
+            trigger: string;
+            /**
+             * Recipients May Opt Out
+             * @default true
+             */
+            opt_out_allowed: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * RulePermissions
+         * @description ``change``, ``delete``: edit or delete the rule; never for a duty rule.
+         */
+        RulePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+        };
+        /** RuleIn */
+        RuleIn: {
+            /** Trigger */
+            trigger: string;
+            /**
+             * Dynamic
+             * @default []
+             */
+            dynamic: string[];
+            /**
+             * To Groups
+             * @default []
+             */
+            to_groups: number[];
+            /**
+             * To Members
+             * @default []
+             */
+            to_members: number[];
+            /**
+             * Mode
+             * @default immediate
+             * @enum {string}
+             */
+            mode: "immediate" | "daily";
+            /**
+             * Opt Out Allowed
+             * @default true
+             */
+            opt_out_allowed: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * MyRuleOut
+         * @description A rule that reaches the caller. A duty rule (``opt_out_allowed`` false)
+         *     cannot be opted out of.
+         */
+        MyRuleOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Duty */
+            duty: boolean;
+            /** Opt Out Allowed */
+            opt_out_allowed: boolean;
+            /** Opted Out */
+            opted_out: boolean;
+        };
+        /** MyOptOutIn */
+        MyOptOutIn: {
+            /** Opted Out */
+            opted_out: boolean;
+        };
         /** TagBrief */
         TagBrief: {
             /** Id */
@@ -12943,6 +13206,30 @@ export interface components {
         UnsubscribeRequestIn: {
             /** Email */
             email: string;
+        };
+        /**
+         * OptOutInfo
+         * @description The rule behind an opt-out link, and whether its member has opted out.
+         */
+        OptOutInfo: {
+            /** Rule */
+            rule: string;
+            /** Name */
+            name: string;
+            /** Opt Out Allowed */
+            opt_out_allowed: boolean;
+            /** Opted Out */
+            opted_out: boolean;
+        };
+        /** OptOutIn */
+        OptOutIn: {
+            /** Key */
+            key: string;
+            /**
+             * Opted Out
+             * @default true
+             */
+            opted_out: boolean;
         };
         /**
          * RegisterInfo
@@ -18365,6 +18652,184 @@ export interface operations {
             };
         };
     };
+    notify_api_router_list_triggers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_list_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_create_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_retrieve_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_update_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+        };
+    };
+    notify_api_router_delete_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    notify_api_router_list_my_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRuleOut"][];
+                };
+            };
+        };
+    };
+    notify_api_router_update_my_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyOptOutIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRuleOut"];
+                };
+            };
+        };
+    };
     equipment_api_router_list_categories: {
         parameters: {
             query?: never;
@@ -21604,6 +22069,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnsubscribeRequestOut"];
+                };
+            };
+        };
+    };
+    notify_api_public_verify_opt_out_key: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptOutInfo"];
+                };
+            };
+        };
+    };
+    notify_api_public_opt_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptOutIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptOutInfo"];
                 };
             };
         };

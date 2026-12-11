@@ -8,3 +8,4 @@ from .excursion_registrations import *
 from .migrations import *
 from .registry import *
 from .rules import *
+from .endpoints import *
