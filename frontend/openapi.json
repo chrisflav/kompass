@@ -8323,6 +8323,294 @@
         ]
       }
     },
+    "/api/notify/triggers": {
+      "get": {
+        "operationId": "notify_api_router_list_triggers",
+        "summary": "List Triggers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TriggerOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The triggers, with the recipients relative to the object each offers.",
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/rules": {
+      "get": {
+        "operationId": "notify_api_router_list_rules",
+        "summary": "List Rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "notify_api_router_create_rule",
+        "summary": "Create Rule",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/rules/{rule_id}": {
+      "get": {
+        "operationId": "notify_api_router_retrieve_rule",
+        "summary": "Retrieve Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "notify_api_router_update_rule",
+        "summary": "Update Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "notify_api_router_delete_rule",
+        "summary": "Delete Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/me": {
+      "get": {
+        "operationId": "notify_api_router_list_my_rules",
+        "summary": "List My Rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyRuleOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The notifications that reach the caller, with their opt-out state.",
+        "tags": [
+          "notify"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/notify/me/{rule_id}": {
+      "put": {
+        "operationId": "notify_api_router_update_my_rule",
+        "summary": "Update My Rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRuleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Opt out of a notification that reaches the caller, or back in.",
+        "tags": [
+          "notify"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyOptOutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/material/categories": {
       "get": {
         "operationId": "equipment_api_router_list_categories",
@@ -13970,6 +14258,72 @@
         }
       }
     },
+    "/api/notify/public/opt-out": {
+      "get": {
+        "operationId": "notify_api_public_verify_opt_out_key",
+        "summary": "Verify Opt Out Key",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutInfo"
+                }
+              }
+            }
+          }
+        },
+        "description": "The notification behind an opt-out key, changing nothing.",
+        "tags": [
+          "notify",
+          "public"
+        ]
+      },
+      "post": {
+        "operationId": "notify_api_public_opt_out",
+        "summary": "Opt Out",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutInfo"
+                }
+              }
+            }
+          }
+        },
+        "description": "Opt out of the notification behind the key, or back in.",
+        "tags": [
+          "notify",
+          "public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptOutIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/logindata/register": {
       "get": {
         "operationId": "logindata_api_router_verify_register_key",
@@ -17890,6 +18244,11 @@
           "manage_mail_templates": {
             "default": false,
             "title": "Manage Mail Templates",
+            "type": "boolean"
+          },
+          "manage_notification_rules": {
+            "default": false,
+            "title": "Manage Notification Rules",
             "type": "boolean"
           },
           "view_klettertreff": {
@@ -25458,6 +25817,268 @@
         "title": "DeliveryAttemptPage",
         "type": "object"
       },
+      "DynamicSetOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "DynamicSetOut",
+        "type": "object"
+      },
+      "TriggerOut": {
+        "description": "A trigger a rule can be about. ``duty``: Kompass's own, with a seeded\nrule that cannot be changed; no new rule can be made for it.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "dynamic": {
+            "items": {
+              "$ref": "#/components/schemas/DynamicSetOut"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "duty",
+          "dynamic"
+        ],
+        "title": "TriggerOut",
+        "type": "object"
+      },
+      "RuleOut": {
+        "description": "A rule. ``without_account``: how many of the single members and the\ngroups' members have no account, so a configurable trigger never mails\nthem (D-N2); always 0 for a duty rule.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "dynamic": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "immediate",
+              "daily"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "to_groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupBrief"
+            },
+            "title": "To Groups",
+            "type": "array"
+          },
+          "to_members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "To Members",
+            "type": "array"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "without_account": {
+            "title": "Without Account",
+            "type": "integer"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/RulePermissions"
+          },
+          "trigger": {
+            "maxLength": 64,
+            "title": "Trigger",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "default": true,
+            "title": "Recipients May Opt Out",
+            "type": "boolean"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "duty",
+          "dynamic",
+          "mode",
+          "to_groups",
+          "to_members",
+          "without_account",
+          "permissions",
+          "trigger"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RulePermissions": {
+        "description": "``change``, ``delete``: edit or delete the rule; never for a duty rule.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "RulePermissions",
+        "type": "object"
+      },
+      "RuleIn": {
+        "properties": {
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          },
+          "dynamic": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dynamic",
+            "type": "array"
+          },
+          "to_groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "To Groups",
+            "type": "array"
+          },
+          "to_members": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "To Members",
+            "type": "array"
+          },
+          "mode": {
+            "default": "immediate",
+            "enum": [
+              "immediate",
+              "daily"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "default": true,
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trigger"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "MyRuleOut": {
+        "description": "A rule that reaches the caller. A duty rule (``opt_out_allowed`` false)\ncannot be opted out of.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "duty": {
+            "title": "Duty",
+            "type": "boolean"
+          },
+          "opt_out_allowed": {
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "duty",
+          "opt_out_allowed",
+          "opted_out"
+        ],
+        "title": "MyRuleOut",
+        "type": "object"
+      },
+      "MyOptOutIn": {
+        "properties": {
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opted_out"
+        ],
+        "title": "MyOptOutIn",
+        "type": "object"
+      },
       "TagBrief": {
         "properties": {
           "id": {
@@ -31836,6 +32457,53 @@
           "email"
         ],
         "title": "UnsubscribeRequestIn",
+        "type": "object"
+      },
+      "OptOutInfo": {
+        "description": "The rule behind an opt-out link, and whether its member has opted out.",
+        "properties": {
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opt_out_allowed": {
+            "title": "Opt Out Allowed",
+            "type": "boolean"
+          },
+          "opted_out": {
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rule",
+          "name",
+          "opt_out_allowed",
+          "opted_out"
+        ],
+        "title": "OptOutInfo",
+        "type": "object"
+      },
+      "OptOutIn": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "opted_out": {
+            "default": true,
+            "title": "Opted Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "OptOutIn",
         "type": "object"
       },
       "RegisterInfo": {

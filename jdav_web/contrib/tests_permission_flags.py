@@ -622,6 +622,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         "view_training_categories": ("get", "/api/members/training-categories"),
         "view_transactions": ("get", "/api/finance/transactions"),
         "view_audit": ("get", "/api/audit/entries"),
+        "manage_notification_rules": ("get", "/api/notify/rules"),
     }
 
     def capability_action(self, name):

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 11:14+0100\n"
+"POT-Creation-Date: 2026-12-11 12:09+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,6 +16,24 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "This notification is a duty and cannot be changed."
+msgstr "Diese Benachrichtigung ist eine Pflichtbenachrichtigung und kann nicht geändert werden."
+
+msgid "Can't verify this link. Try again!"
+msgstr "Der Link kann nicht überprüft werden. Versuche es erneut!"
+
+msgid "This notification cannot be opted out of."
+msgstr "Diese Benachrichtigung kann nicht abbestellt werden."
+
+msgid "Unknown trigger."
+msgstr "Unbekannter Auslöser."
+
+msgid "This notification is a duty and has its own rule."
+msgstr "Diese Benachrichtigung ist eine Pflichtbenachrichtigung und hat ihre eigene Regel."
+
+msgid "Unknown group or member."
+msgstr "Unbekannte Gruppe oder unbekanntes Mitglied."
 
 msgid "Notifications"
 msgstr "Benachrichtigungen"
@@ -78,9 +96,6 @@ msgstr "Benachrichtigungsregeln"
 
 msgid "Can manage notification rules"
 msgstr "Kann Benachrichtigungsregeln verwalten"
-
-msgid "Unknown trigger."
-msgstr "Unbekannter Auslöser."
 
 msgid "Choose among the recipients this trigger offers."
 msgstr "Wähle unter den Empfänger*innen, die dieser Auslöser anbietet."

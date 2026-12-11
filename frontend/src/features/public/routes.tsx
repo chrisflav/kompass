@@ -22,6 +22,7 @@ import { RejectInvitationFlow } from "./flows/RejectInvitation";
 import { ConfirmMailFlow } from "./flows/ConfirmMail";
 import { DavConfirmationFlow } from "./flows/DavConfirmation";
 import { UnsubscribeFlow } from "./flows/Unsubscribe";
+import { NotificationOptOutFlow } from "./flows/NotificationOptOut";
 import { PasswordFlow } from "./flows/Password";
 import { SubmitTerminFlow } from "./flows/SubmitTermin";
 
@@ -137,6 +138,7 @@ export const publicFlowRoutes = (
     <Route path="mail/bestaetigen" element={<ConfirmMailFlow />} />
     <Route path="dav/bestaetigen" element={<DavConfirmationFlow />} />
     <Route path="abmelden" element={<UnsubscribeFlow />} />
+    <Route path="benachrichtigung/abbestellen" element={<NotificationOptOutFlow />} />
     <Route path="passwort" element={<PasswordFlow />} />
     <Route path="termin-einreichen" element={<SubmitTerminFlow />} />
   </>

@@ -12,6 +12,7 @@ import { financeRoutes } from "./features/finance/routes";
 import { mailerRoutes } from "./features/mailer/routes";
 import { materialRoutes } from "./features/material/routes";
 import { membersRoutes } from "./features/members/routes";
+import { notifyRoutes } from "./features/notify/routes";
 
 /**
  * The authenticated administration app, everything under /kompass.
@@ -40,6 +41,7 @@ export default function KompassRoutes() {
         {cmsRoutes}
         {adminRoutes}
         {auditRoutes}
+        {notifyRoutes}
       </Route>
       {/* An unknown workspace path answers as it did before the split: the bare
           not-found page, without the guard or the chrome. */}

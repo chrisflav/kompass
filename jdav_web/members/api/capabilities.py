@@ -14,6 +14,7 @@ from mailer.api.guards import guard_create_message
 from mailer.api.guards import guard_manage_templates
 from mailer.api.guards import guard_sender
 from ninja import Schema
+from notify.api.guards import guard_manage_rules
 
 from . import guards
 
@@ -36,6 +37,7 @@ class Capabilities(Schema):
     create_statement: bool = False
     create_message: bool = False
     manage_mail_templates: bool = False
+    manage_notification_rules: bool = False
     view_klettertreff: bool = False
     view_note_lists: bool = False
     view_activity_categories: bool = False
@@ -56,6 +58,7 @@ CAPABILITIES = {
     "create_statement": guard_create_statement,
     "create_message": guard_create_message,
     "manage_mail_templates": guard_manage_templates,
+    "manage_notification_rules": guard_manage_rules,
     "view_klettertreff": guards.guard_view_klettertreff,
     "view_note_lists": guards.guard_view_note_lists,
     "view_activity_categories": guards.guard_view_activity_categories,
