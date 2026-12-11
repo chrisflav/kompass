@@ -272,6 +272,14 @@ class Message(CommonModel):
         on_delete=models.SET_NULL,
         related_name="messages",
     )
+    personalised = models.BooleanField(
+        _("personalised"),
+        default=False,
+        help_text=_(
+            "Made from a template and naming {prename} or {name}: every recipient gets "
+            "a mail of their own with these filled in."
+        ),
+    )
 
     def __str__(self):
         return self.subject
@@ -376,15 +384,20 @@ class Message(CommonModel):
         ):
             reply_to.append(addr_with_name(sender.email, sender.name))
         try:
-            success = send(
-                self.subject,
-                get_content(self.content, registration_complete=True),
-                from_addr,
-                emails,
-                message_id=message_id,
-                attachments=attach,
-                reply_to=reply_to,
-            )
+            if self.personalised:
+                success = self._submit_personalised(
+                    members, from_addr, reply_to, message_id, attach
+                )
+            else:
+                success = send(
+                    self.subject,
+                    get_content(self.content, registration_complete=True),
+                    from_addr,
+                    emails,
+                    message_id=message_id,
+                    attachments=attach,
+                    reply_to=reply_to,
+                )
             if success == SENT or success == PARTLY_SENT:
                 self.sent = True
                 # A message that was not sent stays a draft, attachments included.
@@ -405,6 +418,28 @@ class Message(CommonModel):
             **({"template": self.template_id} if self.template_id else {}),
         )
         return success
+
+    def _submit_personalised(self, members, sender, reply_to, message_id, attachments):
+        """One mail per recipient, with their ``{prename}`` and ``{name}`` filled in (D-T2).
+
+        Only these two fields are replaced; every other brace is sent as written.
+        """
+        from . import outbox  # outbox imports this module
+
+        template = outbox.Template(
+            templating.recipient_template(self.subject),
+            templating.recipient_template(get_content(self.content, registration_complete=True)),
+        )
+        return outbox.send_personalised(
+            template,
+            members,
+            {},
+            kind=outbox.NEWSLETTER,
+            sender=sender,
+            reply_to=reply_to,
+            message_id=message_id,
+            attachments=attachments,
+        ).status
 
     def add_members(self, queryset):
         self.to_members.add(*queryset)
