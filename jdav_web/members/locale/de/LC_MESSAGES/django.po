@@ -603,6 +603,9 @@ msgstr ""
 "Diese Person hat kein Geburtsdatum. Für eine Rückmeldungsanforderung muss es "
 "gesetzt sein."
 
+msgid "The member has no DAV membership number."
+msgstr "Das Mitglied hat keine DAV-Mitgliedsnummer."
+
 msgid "Member has unconfirmed email addresses."
 msgstr ""
 "Bestätigung nicht möglich: Diese Person hat unbestätigte E-Mail-Adressen."
@@ -717,12 +720,14 @@ msgstr ""
 "Die DAV-Mitgliedsnummer muss eine Nummer der Sektion sein und mit %(prefix)s "
 "beginnen."
 
-msgid "Please enter the complete DAV membership number."
-msgstr "Bitte gib die vollständige DAV-Mitgliedsnummer an."
+msgid "The DAV membership number must have the form 123/45/678901."
+msgstr "Die DAV-Mitgliedsnummer muss die Form 123/45/678901 haben."
 
 #, python-format
-msgid "Please confirm the DAV membership of %(name)s"
-msgstr "Bitte bestätigt die DAV-Mitgliedschaft von %(name)s"
+msgid "Please confirm %(count)d DAV membership"
+msgid_plural "Please confirm %(count)d DAV memberships"
+msgstr[0] "Bitte bestätigt %(count)d DAV-Mitgliedschaft"
+msgstr[1] "Bitte bestätigt %(count)d DAV-Mitgliedschaften"
 
 msgid "This confirmation link has expired."
 msgstr "Dieser Bestätigungslink ist abgelaufen."
@@ -1260,6 +1265,16 @@ msgstr "DAV Mitgliedsnummer"
 
 msgid "DAV membership confirmed on"
 msgstr "DAV-Mitgliedschaft bestätigt am"
+
+msgid "DAV member of another section"
+msgstr "DAV-Mitglied einer anderen Sektion"
+
+msgid ""
+"The number is not checked against the section's and the office is not asked "
+"to confirm it."
+msgstr ""
+"Die Nummer muss nicht mit der der Sektion beginnen, und die Geschäftsstelle "
+"wird nicht um Bestätigung gebeten."
 
 msgid "entrance ticket number"
 msgstr "Eintrittskarten Nummer"

@@ -221,6 +221,7 @@ class MemberOut(ModelSchema):
             "country",
             "dav_badge_no",
             "dav_badge_confirmed_date",
+            "dav_other_section",
             "ticket_no",
             "iban",
             "join_date",
@@ -558,6 +559,7 @@ class MemberUpdate(Schema):
     user_id: int | None = None
     # Per-field permission-gated (members.may_change_organizationals).
     good_conduct_certificate_presented_date: Date | None = None
+    dav_other_section: bool | None = None
     has_key: bool | None = None
     has_free_ticket_gym: bool | None = None
 
@@ -567,6 +569,7 @@ MEMBER_ORGANIZATIONAL_FIELDS = (
     "good_conduct_certificate_presented_date",
     "has_key",
     "has_free_ticket_gym",
+    "dav_other_section",
 )
 
 

@@ -4,6 +4,7 @@ from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
+from . import dav
 from .models import Freizeit
 from .models import MemberWaitingList
 
@@ -74,3 +75,12 @@ def send_notification_crisis_intervention_list():
         excursion.notify_leaders_crisis_intervention_list()
         no += 1
     return no
+
+
+@shared_task
+def send_dav_confirmation_digest():
+    """Every morning at 07:00: mail the office the DAV membership numbers to confirm.
+
+    Returns the number of members listed; see ``members.dav.send_digest``.
+    """
+    return dav.send_digest()

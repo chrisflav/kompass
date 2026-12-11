@@ -590,17 +590,17 @@ Viele Grüße
 Dein KOMPASS""",
 )
 
-DAV_CONFIRMATION_REQUEST_TEXT = get_text(
-    "dav_confirmation_request",
+DAV_CONFIRMATION_DIGEST_TEXT = get_text(
+    "dav_confirmation_digest",
     default="""Hallo,
 
-{{name}} hat im Kompass der JDAV {SEKTION} die DAV-Mitgliedsnummer {{number}} angegeben.
-Bitte prüft, ob das eine Mitgliedschaft in unserer Sektion ist, und bestätigt sie dann über
-diesen Link:
+im Kompass der JDAV {SEKTION} wurden DAV-Mitgliedsnummern angegeben ({{count}}).
+Bitte prüft bei jeder, ob das eine Mitgliedschaft in unserer Sektion ist, und bestätigt
+sie dann über ihren Link:
 
-{{link}}
+{{members}}
 
-Der Link ist {{days}} Tage gültig.
+Die Links sind {{days}} Tage gültig.
 
 Viele Grüße
 Dein KOMPASS""".format(SEKTION=SEKTION),

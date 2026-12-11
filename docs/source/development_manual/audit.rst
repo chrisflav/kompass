@@ -93,8 +93,9 @@ Events (``event``)
       ``member.email_confirmed``, ``member.confirmed`` (``forced`` when the alternative address was
       not confirmed), ``member.unconfirmed``, ``member.demoted_to_waiter``,
       ``member.unsubscribed``, ``member.password_reset_requested``, ``member.account_invited``,
-      ``member.dav_confirmation_requested`` (the office was mailed to confirm a new DAV
-      membership number), ``member.dav_membership_confirmed``
+      ``member.dav_confirmation_requested`` (a new DAV membership number was listed in the
+      office's daily digest), ``member.dav_membership_confirmed`` (by the office's link or on the
+      member's page), ``member.dav_membership_unconfirmed`` (taken back on the member's page)
     - waiting list: ``waiter.registered``, ``waiter.wait_confirmation_requested``,
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``

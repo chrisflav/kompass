@@ -24,6 +24,7 @@ from members.models import MemberWaitingList
 from members.models import RegistrationPassword
 from startpage.views import render
 
+from . import dav
 from .pdf import render_tex
 
 
@@ -59,6 +60,15 @@ class MemberForm(RequiredFieldsMixin, ModelForm):
             ),
         }
         required = ["dav_badge_no"]
+
+    def clean(self):
+        # The same checks of a new or changed number as the echo of the frontend.
+        cleaned = super().clean()
+        if "dav_badge_no" in cleaned:
+            cleaned["dav_badge_no"] = dav.clean_number(
+                cleaned["dav_badge_no"], self.instance.dav_badge_no, self.instance.dav_other_section
+            )
+        return cleaned
 
 
 class MemberRegistrationForm(RequiredFieldsMixin, ModelForm):

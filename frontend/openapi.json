@@ -1792,6 +1792,80 @@
         ]
       }
     },
+    "/api/members/{member_id}/dav-confirmation": {
+      "post": {
+        "operationId": "members_api_router_confirm_dav_membership",
+        "summary": "Confirm Dav Membership",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Confirm that the member's DAV membership number is one of the section's.\n\nWhat the office's link does (``members.dav``), for whoever may edit the\nmember and so the number. Confirming a confirmed number changes nothing.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "members_api_router_unconfirm_dav_membership",
+        "summary": "Unconfirm Dav Membership",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "schema": {
+              "title": "Member Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take the confirmation of the member's DAV membership number back.\n\nAuthorized like :func:`confirm_dav_membership`. The office is not asked\nagain; changing the number does that, and takes the confirmation back too.",
+        "tags": [
+          "members"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/{member_id}/confirm": {
       "post": {
         "operationId": "members_api_router_confirm",
@@ -13142,7 +13216,7 @@
             }
           }
         },
-        "description": "The member and number the section's office is asked to confirm.\n\nThe key is the random one in the link mailed to the section's office\n(``[section] dav_confirmation_mail``, see ``members.dav``); opening it\nchanges nothing, so a mail scanner that follows links confirms nothing.",
+        "description": "The member and number the section's office is asked to confirm.\n\nThe key is the random one in the link of the daily digest mailed to the\nsection's office (``[section] dav_confirmation_mail``, see ``members.dav``); opening it\nchanges nothing, so a mail scanner that follows links confirms nothing.",
         "tags": [
           "members-public"
         ]
@@ -16379,6 +16453,12 @@
             ],
             "title": "DAV membership confirmed on"
           },
+          "dav_other_section": {
+            "default": false,
+            "description": "The number is not checked against the section's and the office is not asked to confirm it.",
+            "title": "DAV member of another section",
+            "type": "boolean"
+          },
           "ticket_no": {
             "anyOf": [
               {
@@ -16590,7 +16670,7 @@
         "type": "object"
       },
       "MemberPermissions": {
-        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user`` and ``request_password_reset`` are for\nconfirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
+        "description": "The actions on a member or, while it is unconfirmed, a registration.\n\n``change`` and ``delete`` are for the member endpoints or for the\nregistration endpoints, whichever ``confirmed`` says. ``request_echo``,\n``unconfirm``, ``invite_as_user``, ``request_password_reset`` and\n``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and\n``demote_to_waiter`` for registrations. Whether the record holds what the\naction needs (a birth date for the echo, an internal e-mail address for\nan invitation) is not part of the flags; the endpoint still says so.",
         "properties": {
           "change": {
             "default": false,
@@ -16630,6 +16710,11 @@
           "request_registration_form": {
             "default": false,
             "title": "Request Registration Form",
+            "type": "boolean"
+          },
+          "confirm_dav_membership": {
+            "default": false,
+            "title": "Confirm Dav Membership",
             "type": "boolean"
           },
           "confirm": {
@@ -17168,6 +17253,17 @@
               }
             ],
             "title": "Good Conduct Certificate Presented Date"
+          },
+          "dav_other_section": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dav Other Section"
           },
           "has_key": {
             "anyOf": [

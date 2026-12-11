@@ -23,6 +23,7 @@ from .mailutils import NOT_SENT
 from .mailutils import PARTLY_SENT
 from .mailutils import send
 from .mailutils import SENT
+from .recipients import RecipientSet
 from .rules import is_creator
 
 logger = logging.getLogger(__name__)
@@ -244,22 +245,18 @@ class Message(CommonModel):
         )
         return messages
 
+    def recipient_set(self):
+        """The recipients chosen in the ``to_*`` fields."""
+        return RecipientSet(
+            groups=self.to_groups.all(),
+            members=self.to_members.all(),
+            excursion=self.to_freizeit,
+            notelist=self.to_notelist,
+        )
+
     def submit(self, sender=None):
         """Sends the mail to the specified group of members"""
-        # recipients
-        members = set()
-        # get all the members of the selected groups
-        groups = [gr.member_set.all() for gr in self.to_groups.all()]
-        members.update([m for gr in groups for m in gr])
-        # get all the individually picked members
-        members.update(self.to_members.all())
-        # get all the members of the selected freizeit
-        if self.to_freizeit is not None:
-            members.update([mol.member for mol in self.to_freizeit.membersonlist.all()])
-            members.update(self.to_freizeit.jugendleiter.all())
-        # get all the members of the selected notes list
-        if self.to_notelist is not None:
-            members.update([mol.member for mol in self.to_notelist.membersonlist.all()])
+        members = self.recipient_set().members_for()
         filtered = [m for m in members if m.gets_newsletter]
         logger.info(f"sending mail to {filtered}")
 
