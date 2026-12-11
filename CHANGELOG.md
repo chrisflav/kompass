@@ -24,6 +24,10 @@ work. Numbers in parentheses are pull requests on
     domain), from those two settings and from the OIDC provider's redirect URIs, and delete the
     `nginx` service from `docker-compose.yaml`. See "The frontend and the old administration" in
     the deployment docs.
+  - **Old static files stay behind.** `collectstatic` never deletes, so the static volume
+    (`web_static`) keeps the admin's and django-jet's files (`/static/admin/`, `/static/jet/`).
+    They are harmless; to get rid of them, run `python jdav_web/manage.py collectstatic --clear
+    --noinput` once in the master container, or remove the volume while the stack is down.
   - **The admin's tables are dropped.** `migrate` imports the admin's history into the audit
     trail first (`audit.0002`, which now reads `django_admin_log` without the admin installed, so
     an installation upgrading from 2.x straight to 3.0 keeps it), then drops `django_admin_log`

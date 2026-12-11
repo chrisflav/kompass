@@ -244,10 +244,15 @@ body_has "admin host sign-in form" 'csrfmiddlewaretoken'
 grep -qi '^X-Robots-Tag: noindex' "$WORK/headers" \
     || fail "admin host: the sign-in form is not marked noindex"
 expect "admin host: static files" "$(request 3001 admin.localhost /static/downtime/502.html)" "200 text/html*"
-expect "admin host: no administration styles" \
-    "$(request 3001 admin.localhost /static/admin/css/base.css)" "404 *"
-expect "admin host: no django-jet styles" \
-    "$(request 3001 admin.localhost /static/jet/css/themes/default/base.css)" "404 *"
+# After an upgrade the static volume still holds what the old image collected:
+# `collectstatic` adds files and never removes them. Only a new deployment is
+# free of the admin's.
+if [ -z "$UPGRADE_FROM" ]; then
+    expect "admin host: no administration styles" \
+        "$(request 3001 admin.localhost /static/admin/css/base.css)" "404 *"
+    expect "admin host: no django-jet styles" \
+        "$(request 3001 admin.localhost /static/jet/css/themes/default/base.css)" "404 *"
+fi
 
 # Signing in on the admin host: the password, then the second factor.
 manage shell -c "
