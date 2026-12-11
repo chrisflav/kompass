@@ -39,6 +39,13 @@ aid_per_km_train = 0.15
 statement_reminder_days = 14
 statement_reminder_count = 3
 
+[schedules]
+# When the waiting list reminders and the crisis intervention list heads-up to the
+# leaders go out each day, "HH:MM"; "" switches the task off. The lists themselves
+# go out at midnight (see "Waiting list and crisis intervention lists" in the docs).
+# waiting_confirmation = "10:00"
+# crisis_intervention_notification = "10:00"
+
 [links]
 registration_form = "download-me"
 

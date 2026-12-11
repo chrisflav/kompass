@@ -2,9 +2,9 @@
 #
 # Starts deploy/complete/docker-compose.yaml, the full stack with its own
 # MariaDB, the way an operator does, and checks that the domains are served the
-# way the deployment docs say: the frontend on port 3000 (the main domain), the
-# old Django site with its administration on port 3001 (its own hostname until
-# 3.0).
+# way the deployment docs say: the frontend on port 3000 (the main domain), and
+# on port 3001 the deprecated hostname of the old administration, which 3.0
+# removed: it only forwards to the frontend and keeps the sign-in.
 #
 # With UPGRADE_FROM set to a published application image, the database is first
 # created by that image's master container, and the stack is then started on it
@@ -92,7 +92,8 @@ fi
 unset FRONTEND_OAUTH_REDIRECT_URIS
 
 # The template's [django] settings for the two domains, on localhost and plain
-# HTTP: `localhost` is the main domain, `admin.localhost` the administration's.
+# HTTP: `localhost` is the main domain, `admin.localhost` the old administration's
+# (deprecated: it only forwards to the main domain and keeps the sign-in).
 cat > "$WORK/config/settings.toml" <<EOF
 [django]
 deployed = true
@@ -224,21 +225,29 @@ expect "main domain: OAuth2 authorization" \
     "$(request 3000 localhost '/o/authorize/?response_type=code&client_id=kompass-frontend-dev')" "302 *"
 expect "main domain: static files" "$(request 3000 localhost /static/downtime/502.html)" "200 text/html*"
 
-# The administration's hostname: the old Django site, unchanged.
-expect "admin host: the administration" "$(request 3001 admin.localhost /de/kompass/)" "302 *"
+# The old administration's hostname (deprecated): the administration is gone, so
+# its addresses forward to the same page on the frontend, and its static files
+# (Django's admin, django-jet) are no longer there.
+expect_to_frontend() {
+    local what="$1" path="$2" location="$3"
+    expect "$what" "$(request 3001 admin.localhost "$path")" "302 *"
+    grep -qiE "^Location: http://localhost$location\s*\$" "$WORK/headers" \
+        || fail "$what: does not forward to the frontend's $location"
+}
+expect_to_frontend "admin host: the administration" /de/kompass/ /kompass/
+expect_to_frontend "admin host: an old admin bookmark" \
+    /de/kompass/members/member/1/change/ /kompass/members/member/1/change/
+expect_to_frontend "admin host: the administration's sign-in" /de/kompass/login/ /kompass/login/
+expect_to_frontend "admin host: django-jet's translations" /de/jet/jsi18n/ /jet/jsi18n/
 expect "admin host: its sign-in form" "$(request 3001 admin.localhost /accounts/login/)" "200 text/html*"
 body_has "admin host sign-in form" 'csrfmiddlewaretoken'
 grep -qi '^X-Robots-Tag: noindex' "$WORK/headers" \
     || fail "admin host: the sign-in form is not marked noindex"
 expect "admin host: static files" "$(request 3001 admin.localhost /static/downtime/502.html)" "200 text/html*"
-expect "admin host: the administration's styles" \
-    "$(request 3001 admin.localhost /static/admin/css/base.css)" "200 text/css*"
-expect "admin host: django-jet's styles" \
-    "$(request 3001 admin.localhost /static/jet/css/themes/default/base.css)" "200 text/css*"
-expect "admin host: django-jet's translations" \
-    "$(request 3001 admin.localhost /de/jet/jsi18n/)" "200 text/javascript*"
-expect "admin host: the administration's sign-in" \
-    "$(request 3001 admin.localhost /de/kompass/login/)" "302 *"
+expect "admin host: no administration styles" \
+    "$(request 3001 admin.localhost /static/admin/css/base.css)" "404 *"
+expect "admin host: no django-jet styles" \
+    "$(request 3001 admin.localhost /static/jet/css/themes/default/base.css)" "404 *"
 
 # Signing in on the admin host: the password, then the second factor.
 manage shell -c "
@@ -265,4 +274,4 @@ expect "admin host: the second factor" \
     "$(request 3001 admin.localhost /accounts/login/two-factor/ -b "$JAR" -c "$JAR")" "200 text/html*"
 body_has "second factor" 'name="code"'
 
-echo "The compose setup serves the frontend on the main domain and the administration beside it."
+echo "The compose setup serves the frontend on the main domain, and the old admin hostname forwards to it."

@@ -31,6 +31,14 @@ work. Numbers in parentheses are pull requests on
     types and permissions of both apps; a group that held one of them simply loses it. Kept, the
     log would keep anybody with history in the old admin from being deleted. Back up
     `django_admin_log` first if you want its raw rows.
+  - **Beat schedules of the waiting list and crisis intervention lists.** They used to be set up by
+    hand in the admin's periodic-task pages. `migrate` now keeps them: the waiting-list
+    confirmation requests and the leaders' heads-up about the crisis intervention list at the
+    times of the new `[schedules]` section (both `"10:00"` by default, `""` switches one off),
+    the crisis intervention lists themselves at midnight. An entry created by hand for one of
+    these tasks is taken over and rescheduled; an installation that never had one gets it, so
+    its waiting list starts receiving confirmation requests. See "Waiting list and crisis
+    intervention lists" in the deployment docs.
   - **Removed config key:** `[sidebar] disabled_apps`, which hid sections of the admin's sidebar.
     The frontend never read it; an installation that sets it can delete the section, it is
     ignored.

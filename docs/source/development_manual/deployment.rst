@@ -1153,6 +1153,35 @@ remind leaders of missing statements`` is created by a migration. The mail text 
 ``statement_reminder`` in ``texts.toml``, with the placeholders ``{name}``, ``{excursion}``,
 ``{time_period}``, ``{end}``, ``{status}``, ``{link}`` and ``{finance_mail}``.
 
+Waiting list and crisis intervention lists
+==========================================
+
+Three periodic tasks of the ``celery_beat`` container used to be set up by hand in the old
+administration's periodic-task pages. Since 3.0, ``migrate`` (which the master container runs on
+every start) creates their entries and sets their times from ``settings.toml``:
+
+- ``members: ask waiters to confirm`` asks everybody on the waiting list whose last confirmation
+  is older than ``[waitinglist] confirmation_frequency`` days to confirm again (at most
+  ``max_reminder_count`` reminders, ``confirmation_reminder_frequency`` days apart);
+- ``members: notify leaders of crisis intervention lists`` tells the leaders of every excursion
+  that starts within 48 hours which participants the list will have;
+- ``members: send crisis intervention lists`` sends the list of every excursion that starts within
+  24 hours to ``[section] crisis_intervention_mail``. It always runs at midnight, the time the
+  leaders' heads-up names.
+
+.. code-block:: toml
+
+   [schedules]
+   # Times of day, "HH:MM" in German time (Europe/Berlin); "" switches the task off.
+   waiting_confirmation = "10:00"
+   crisis_intervention_notification = "10:00"
+
+A changed time takes effect on the next start. An entry an installation created by hand for one of
+these tasks is taken over (renamed and rescheduled) instead of duplicated; if there were several,
+delete the others. Without the administration, ``manage.py shell`` is the way to look at the
+entries: ``PeriodicTask.objects.values("name", "task", "enabled", "crontab")`` from
+``django_celery_beat.models``.
+
 Youth leader group
 ==================
 
