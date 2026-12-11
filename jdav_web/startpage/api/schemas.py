@@ -438,6 +438,9 @@ class PublicSiteOut(Schema):
     # ``JDAV <name>``, so the wordmark is spelled in exactly one place.
     display_name: str
     dav_section: str
+    # The start of every DAV membership number of the section (``114/``), which
+    # the member forms prefill; empty where the deployment does not check it.
+    dav_number_prefix: str = ""
     street: str
     town: str
     telephone: str

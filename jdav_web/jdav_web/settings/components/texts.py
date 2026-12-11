@@ -590,6 +590,22 @@ Viele Grüße
 Dein KOMPASS""",
 )
 
+DAV_CONFIRMATION_REQUEST_TEXT = get_text(
+    "dav_confirmation_request",
+    default="""Hallo,
+
+{{name}} hat im Kompass der JDAV {SEKTION} die DAV-Mitgliedsnummer {{number}} angegeben.
+Bitte prüft, ob das eine Mitgliedschaft in unserer Sektion ist, und bestätigt sie dann über
+diesen Link:
+
+{{link}}
+
+Der Link ist {{days}} Tage gültig.
+
+Viele Grüße
+Dein KOMPASS""".format(SEKTION=SEKTION),
+)
+
 STATEMENT_REMINDER_TEXT = get_text(
     "statement_reminder",
     default="""Hallo {name},

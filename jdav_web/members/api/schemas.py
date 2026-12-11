@@ -220,6 +220,7 @@ class MemberOut(ModelSchema):
             "address_extra",
             "country",
             "dav_badge_no",
+            "dav_badge_confirmed_date",
             "ticket_no",
             "iban",
             "join_date",

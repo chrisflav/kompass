@@ -17,6 +17,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
+from members import dav
 from members.field_config import excluded_fields
 from members.field_config import MODELS as FIELD_CONFIG_MODELS
 from members.models import ActivityCategory
@@ -77,7 +78,14 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     refusal = member_change_refusal(request.user, member, changes)
     if refusal:
         raise Forbidden(refusal)
-    return save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
+    previous = member.dav_badge_no
+    if "dav_badge_no" in data:
+        data["dav_badge_no"] = dav.clean_number(data["dav_badge_no"], previous)
+    with transaction.atomic():
+        member = save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
+        if dav.needs_confirmation(member.dav_badge_no, previous):
+            dav.request_confirmation(member)
+    return member
 
 
 # --- groups ---------------------------------------------------------------

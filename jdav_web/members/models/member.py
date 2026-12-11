@@ -86,6 +86,17 @@ class Member(Person):
     dav_badge_no = models.CharField(
         max_length=20, verbose_name=_("DAV badge number"), default="", blank=True
     )
+    # Set when the section's office confirms the number (``members.dav``), and
+    # cleared again whenever the number changes.
+    dav_badge_confirmed_date = models.DateField(
+        _("DAV membership confirmed on"), default=None, blank=True, null=True, editable=False
+    )
+    # The key of the confirmation link mailed to the office, valid until
+    # ``dav_confirmation_key_expire`` and only for the number it was sent for.
+    dav_confirmation_key = models.CharField(
+        max_length=32, default="", db_default="", db_index=True, editable=False
+    )
+    dav_confirmation_key_expire = models.DateTimeField(null=True, blank=True, editable=False)
 
     # use this to store a climbing gym customer or membership id, used to print on meeting checklists
     ticket_no = models.CharField(
@@ -748,20 +759,42 @@ class Member(Person):
         return member
 
     def save(self, *args, **kwargs):
-        # A key mailed to the old address, or issued for the old account, must
-        # not outlive a change of either.
-        if self.pk and self.invite_as_user_key:
-            stored = type(self).all_objects.filter(pk=self.pk).values("user_id", "email").first()
-            if stored and (stored["user_id"], stored["email"]) != (self.user_id, self.email):
+        update_fields = kwargs.get("update_fields")
+        saves_number = update_fields is None or "dav_badge_no" in update_fields
+        cleared = set()
+        if self.pk and (self.invite_as_user_key or saves_number):
+            stored = (
+                type(self)
+                .all_objects.filter(pk=self.pk)
+                .values("user_id", "email", "dav_badge_no")
+                .first()
+            )
+            # A key mailed to the old address, or issued for the old account, must
+            # not outlive a change of either.
+            if (
+                stored
+                and self.invite_as_user_key
+                and (stored["user_id"], stored["email"]) != (self.user_id, self.email)
+            ):
                 self.clear_login_key()
-                update_fields = kwargs.get("update_fields")
-                if update_fields is not None:
-                    kwargs["update_fields"] = set(update_fields) | {
-                        "invite_as_user_key",
-                        "invite_as_user_key_expire",
-                        "invite_as_user_key_user",
-                        "invite_as_user_key_issuer",
-                    }
+                cleared |= {
+                    "invite_as_user_key",
+                    "invite_as_user_key_expire",
+                    "invite_as_user_key_user",
+                    "invite_as_user_key_issuer",
+                }
+            # The office confirmed the old number, and its link was sent for it.
+            if stored and saves_number and stored["dav_badge_no"] != self.dav_badge_no:
+                self.dav_badge_confirmed_date = None
+                self.dav_confirmation_key = ""
+                self.dav_confirmation_key_expire = None
+                cleared |= {
+                    "dav_badge_confirmed_date",
+                    "dav_confirmation_key",
+                    "dav_confirmation_key_expire",
+                }
+        if update_fields is not None and cleared:
+            kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)
 
     def _send_login_link(self, subject, text):
