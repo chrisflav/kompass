@@ -924,20 +924,39 @@ or texts used in automatically generated emails. Here we will explain how to con
 DAV membership numbers
 ======================
 
-A DAV membership number starts with the number of the member's section, e.g. ``114/00/123456``.
-With ``dav_number_prefix`` set, the member forms (the echo and the member's page in the
-administration) prefill that start for a member without a number, and refuse a new or changed
-number that does not begin with it. A number a member already has is not checked, so members
-imported earlier keep saving whatever their number looks like. A new number is stored without
-surrounding blanks and without blanks around ``/``. The old administration checks the same.
+A DAV membership number has the form ``NNN/NN/NNNNNN``: the section, the local group and the
+member, e.g. ``114/00/123456``. Every new or changed number must have that form, in every form
+that takes it (the echo, the old echo page, the member's page, the API and the old
+administration). A number a member already has is not checked, so members imported earlier keep
+saving whatever their number looks like. A new number is stored without surrounding blanks and
+without blanks around ``/``.
 
-With ``dav_confirmation_mail`` set as well, every new or changed number is mailed to that address
-(the section's office), with a link to a page on which the office confirms that the number is a
-membership of the section. The member's page then shows the date of the confirmation; a changed
-number clears it again, wherever it is changed. The link carries a random key that names neither
-the member nor the number; it expires after ``dav_confirmation_days``, and a changed number
-invalidates it. The mail's text is ``dav_confirmation_request`` in ``texts.toml``
-(placeholders ``{name}``, ``{number}``, ``{link}`` and ``{days}``). Both are off by default.
+With ``dav_number_prefix`` set, the member forms also prefill that start for a member without a
+number, and refuse a new or changed number that does not begin with it. A guest from another
+section is marked with "DAV-Mitglied einer anderen Sektion" (``dav_other_section``) on the
+member's page, which whoever may change the organisational fields
+(``members.may_change_organizationals``) may set: their number need not begin with the prefix,
+still has to have the form, and is not sent to the office.
+
+``dav_confirmation_mail`` is the office that confirms the numbers, the section's
+"Geschäftsstelle". It is a setting of its own, empty and so off by default; it is not one of the
+addresses Kompass otherwise mails. With it set, the office gets **one mail a day** (07:00, the
+beat entry "members: DAV membership confirmation digest") listing every number that is set,
+not confirmed, not a guest's, and not listed before, each with its own link to a page on which
+the office confirms that the number is a membership of the section. Every number is listed once;
+a new number is listed again. Numbers members had when this was installed count as listed, so the
+first mail does not ask about the whole section. The link carries a random key that names
+neither the member nor the number; it expires after ``dav_confirmation_days``, and a changed
+number invalidates it. The mail's text is ``dav_confirmation_digest`` in ``texts.toml``
+(placeholders ``{members}``, the list of names, numbers and links, ``{count}`` and ``{days}``).
+Without ``dav_confirmation_mail`` nothing is sent and nothing is noted, so the numbers entered
+meanwhile are in the first mail after it is set.
+
+Whoever may edit a member (and so the number) can confirm it on the member's page too, with
+"DAV-Mitgliedschaft bestätigen" (``POST /api/members/{id}/dav-confirmation``), and take the
+confirmation back with "DAV-Bestätigung zurücknehmen" (``DELETE``); taking it back does not ask
+the office again. The member's page shows the date of the confirmation; a changed number clears
+it, wherever it is changed.
 
 .. code-block:: toml
 
