@@ -152,7 +152,7 @@ domain the frontend is served from. See
 <section id="kompass-access-is-staff">
 <span id="development-manual-kompass-access"></span><h2>Kompass access (<code class="docutils literal notranslate"><span class="pre">is_staff</span></code>)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#kompass-access-is-staff" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#kompass-access-is-staff'">¶</a></h2>
 <p>Only an account with <em>Kompass access</em> may use the frontend and the REST API,
-just as only such an account could enter the Django admin. Kompass access is
+just as only such an account could enter the Django admin before 3.0. Kompass access is
 Django’s <code class="docutils literal notranslate"><span class="pre">is_staff</span></code> flag, shown as „Kompass-Zugang“ in the frontend’s user
 management; an inactive account has none. Without it, the account’s rights do
 not matter, not even superuser status.</p>
@@ -200,10 +200,8 @@ fingerprint and a five-minute deadline, and <code class="docutils literal notran
 calls <code class="docutils literal notranslate"><span class="pre">login()</span></code> once a factor checks out. <code class="docutils literal notranslate"><span class="pre">/o/authorize/</span></code> therefore never
 sees a half-authenticated session. A passkey (a discoverable credential created
 with user verification) also logs in on its own from the login page’s „Mit
-Sicherheitsschlüssel anmelden“ button. The admin’s own login form under
-<code class="docutils literal notranslate"><span class="pre">/kompass</span></code> is replaced by a redirect to <code class="docutils literal notranslate"><span class="pre">/accounts/login/</span></code>, and the OAuth2
-<em>password</em> grant is refused for accounts with a second factor, so neither is a
-way around it.</p>
+Sicherheitsschlüssel anmelden“ button. The OAuth2 <em>password</em> grant is refused
+for accounts with a second factor, so it is no way around it.</p>
 <p>Attempts are counted per account before they are checked: every five of them
 without a successful second factor lock the second step, first for fifteen
 minutes, then twice as long each further time, up to a day. Attempts to confirm
@@ -235,7 +233,7 @@ each with <code class="docutils literal notranslate"><span class="pre">{name}</s
 <p>A second factor can be made mandatory for every account, per permission group
 („Rechtegruppe“) and per account. Groups and accounts each have one of
 „inherit“ (the default), „required“ and „not required“, set on their pages in
-the frontend’s administration or in the classic admin. Whether a factor is
+the frontend’s administration. Whether a factor is
 mandatory for an account (<code class="docutils literal notranslate"><span class="pre">logindata.two_factor.mandatory_for</span></code>) is decided in
 this order:</p>
 <ol class="arabic simple">
@@ -295,11 +293,11 @@ it. The defaults usually fit:</p>
 </div>
 <p>In the production setup the frontend and <code class="docutils literal notranslate"><span class="pre">/accounts/</span></code> share one origin, the
 main domain, so a key registered in the frontend’s settings works on its login
-page. The old administration’s hostname until 3.0 (<code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code> next
-to <code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>, see <a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>) is a
-subdomain, so the default relying party ID covers both. If the frontend runs on
-an unrelated domain, set <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the frontend’s domain: keys then
-only work there, and the old interface’s login falls back to the other factors.</p>
+page. The old administration’s hostname (<code class="docutils literal notranslate"><span class="pre">admin.jdav-town.de</span></code> next to
+<code class="docutils literal notranslate"><span class="pre">jdav-town.de</span></code>, see <a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>), which since
+3.0 only forwards to the frontend, is a subdomain, so the default relying party
+ID covers both. If the frontend runs on an unrelated domain, set
+<code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> to the frontend’s domain: keys then only work there.</p>
 <p>Changing <code class="docutils literal notranslate"><span class="pre">webauthn_rp_id</span></code> later invalidates every registered security key.</p>
 <p>A browser only uses security keys on a page whose host is the relying party ID
 or a subdomain of it. Elsewhere it refuses with a <code class="docutils literal notranslate"><span class="pre">SecurityError</span></code> before any
@@ -393,7 +391,7 @@ asked. Refresh tokens expire after <code class="docutils literal notranslate"><s
 </span><span id="line-28"><span class="n">link_existing_by_username</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </span></code></pre></div>
 </div>
-<p>When OIDC is enabled, signing in to the frontend (and to the old administration) redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the <code class="docutils literal notranslate"><span class="pre">groups</span></code> claim contains <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> and <code class="docutils literal notranslate"><span class="pre">group_superuser</span></code>: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> signs in at the provider but cannot use the frontend or the REST API (see <a class="reference internal" href="#development-manual-kompass-access"><span class="std std-ref">Kompass access (is_staff)</span></a>).</p>
+<p>When OIDC is enabled, signing in to the frontend redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the <code class="docutils literal notranslate"><span class="pre">groups</span></code> claim contains <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> and <code class="docutils literal notranslate"><span class="pre">group_superuser</span></code>: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside <code class="docutils literal notranslate"><span class="pre">group_staff</span></code> signs in at the provider but cannot use the frontend or the REST API (see <a class="reference internal" href="#development-manual-kompass-access"><span class="std std-ref">Kompass access (is_staff)</span></a>).</p>
 </section>
 <section id="matching-logins-to-accounts">
 <span id="development-manual-oidc-accounts"></span><h3>Matching logins to accounts<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#matching-logins-to-accounts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#matching-logins-to-accounts'">¶</a></h3>
@@ -420,10 +418,9 @@ account of that name (and logs it). Turn it off again afterwards.</p>
 <h3>OIDC Provider Setup<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#oidc-provider-setup" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#oidc-provider-setup'">¶</a></h3>
 <p>When registering Kompass in your OIDC provider:</p>
 <ul class="simple">
-<li><p>Set the <strong>Redirect URI</strong> to: <code class="docutils literal notranslate"><span class="pre">https://your-kompass-domain.com/de/oidc/callback/</span></code>, and, as
-long as the old administration has a hostname of its own (see
-<a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>), also to
-<code class="docutils literal notranslate"><span class="pre">https://&lt;administration-hostname&gt;/de/oidc/callback/</span></code></p></li>
+<li><p>Set the <strong>Redirect URI</strong> to: <code class="docutils literal notranslate"><span class="pre">https://your-kompass-domain.com/de/oidc/callback/</span></code>. The
+callback on the old administration’s hostname (see
+<a class="reference internal" href="deployment.html#development-manual-deployment-frontend"><span class="std std-ref">The frontend and the old administration</span></a>) is no longer used since 3.0 and can be removed.</p></li>
 <li><p>Use <strong>Confidential</strong> client type</p></li>
 <li><p>Enable <strong>Authorization Code</strong> grant type</p></li>
 <li><p>Include scopes: <code class="docutils literal notranslate"><span class="pre">openid</span></code>, <code class="docutils literal notranslate"><span class="pre">email</span></code>, <code class="docutils literal notranslate"><span class="pre">profile</span></code></p></li>

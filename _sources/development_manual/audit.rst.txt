@@ -21,7 +21,7 @@ command run) share. Every response carries it as ``X-Request-ID``.
 
 Changes (``write``)
     Every create, update and delete of every model, whatever made it: the API, the remaining
-    Django views and the admin, Celery tasks, management commands, signal handlers. **Only the
+    Django views, Celery tasks, management commands, signal handlers. **Only the
     names of the fields that changed are stored, never a value**, old or new: an update stores
     ``{"fields": ["email", "phone_number"]}``, a create or a delete stores no fields at all. An
     object is named by its model and id only, never by what ``str()`` of it says (a member's
@@ -42,8 +42,7 @@ Changes (``write``)
     of a delete. Above 10 000 rows, it is recorded once, with the fields and the number of rows.
     ``bulk_update`` and ``bulk_create`` are recorded per object.
 
-    Not recorded are the trail itself, sessions, content types, permissions, the admin's own log,
-    the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
+    Not recorded are the trail itself, sessions, content types, permissions, the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
     every sign-in; the events below record sign-ins, OAuth tokens and personal tokens), and the
     delivery log of the mail forwarding (``mailer.DeliveryAttempt``, a log of its own). A change
     of ``last_login`` alone is not recorded either, as the sign-in event says the same, nor one of
@@ -70,8 +69,7 @@ Reads (``read``)
     a certificate, an attachment) records a ``media`` read of the object it belongs to (model and
     id), without the file's path, which is ``***`` in the entry's endpoint too. The
     public website's routes (``/api/startpage/public/``) are not recorded: they answer every
-    visitor alike. Downloads from the Django admin are not recorded either; it is about to be
-    removed.
+    visitor alike.
 
     Secrets in a path or query string (parameters called ``key``, ``…_key``, ``token``,
     ``secret``, ``password`` or ``code``, such as the key of an echo or confirmation link) are
@@ -240,7 +238,9 @@ the endpoint's own ``may_view_history``; the SPA shows the *Verlauf* tab by it. 
 
 The Django admin's own history (``django_admin_log``) is imported by the migration
 ``audit.0002_import_admin_log``, as ``write`` entries with the client ``admin``, so an object's
-history reaches back before the trail and survives the admin's removal. They keep what any entry
+history reaches back before the trail and survives the admin's removal in 3.0. The migration
+reads the table the admin left behind, and ``audit.0003_drop_admin_tables`` drops it afterwards,
+together with django-jet's tables and the content types and permissions of both apps. They keep what any entry
 keeps, nothing more: the admin's ``change_message`` (``[{"changed": {"fields": ["E-Mail"]}},
 {"added": {"name": "Notfallkontakt", "object": "Hans Müller"}}]``) is reduced to the names of the
 changed fields (``{"fields": ["email"]}``: the admin logged the fields' labels, which are mapped

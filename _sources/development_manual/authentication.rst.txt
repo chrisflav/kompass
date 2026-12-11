@@ -23,7 +23,7 @@ Kompass access (``is_staff``)
 -----------------------------
 
 Only an account with *Kompass access* may use the frontend and the REST API,
-just as only such an account could enter the Django admin. Kompass access is
+just as only such an account could enter the Django admin before 3.0. Kompass access is
 Django's ``is_staff`` flag, shown as "Kompass-Zugang" in the frontend's user
 management; an inactive account has none. Without it, the account's rights do
 not matter, not even superuser status.
@@ -73,10 +73,8 @@ fingerprint and a five-minute deadline, and ``/accounts/login/two-factor/``
 calls ``login()`` once a factor checks out. ``/o/authorize/`` therefore never
 sees a half-authenticated session. A passkey (a discoverable credential created
 with user verification) also logs in on its own from the login page's "Mit
-Sicherheitsschlüssel anmelden" button. The admin's own login form under
-``/kompass`` is replaced by a redirect to ``/accounts/login/``, and the OAuth2
-*password* grant is refused for accounts with a second factor, so neither is a
-way around it.
+Sicherheitsschlüssel anmelden" button. The OAuth2 *password* grant is refused
+for accounts with a second factor, so it is no way around it.
 
 Attempts are counted per account before they are checked: every five of them
 without a successful second factor lock the second step, first for fifteen
@@ -116,7 +114,7 @@ Mandatory second factor
 A second factor can be made mandatory for every account, per permission group
 ("Rechtegruppe") and per account. Groups and accounts each have one of
 "inherit" (the default), "required" and "not required", set on their pages in
-the frontend's administration or in the classic admin. Whether a factor is
+the frontend's administration. Whether a factor is
 mandatory for an account (``logindata.two_factor.mandatory_for``) is decided in
 this order:
 
@@ -181,11 +179,11 @@ it. The defaults usually fit:
 
 In the production setup the frontend and ``/accounts/`` share one origin, the
 main domain, so a key registered in the frontend's settings works on its login
-page. The old administration's hostname until 3.0 (``admin.jdav-town.de`` next
-to ``jdav-town.de``, see :ref:`development_manual/deployment/frontend`) is a
-subdomain, so the default relying party ID covers both. If the frontend runs on
-an unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
-only work there, and the old interface's login falls back to the other factors.
+page. The old administration's hostname (``admin.jdav-town.de`` next to
+``jdav-town.de``, see :ref:`development_manual/deployment/frontend`), which since
+3.0 only forwards to the frontend, is a subdomain, so the default relying party
+ID covers both. If the frontend runs on an unrelated domain, set
+``webauthn_rp_id`` to the frontend's domain: keys then only work there.
 
 Changing ``webauthn_rp_id`` later invalidates every registered security key.
 
@@ -293,7 +291,7 @@ Add the following section to your ``settings.toml`` file:
     # claim at the first login (default false). Only for migrating, see below.
     link_existing_by_username = false
 
-When OIDC is enabled, signing in to the frontend (and to the old administration) redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+When OIDC is enabled, signing in to the frontend redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
 
 .. _development_manual/oidc_accounts:
 
@@ -328,10 +326,9 @@ OIDC Provider Setup
 
 When registering Kompass in your OIDC provider:
 
-- Set the **Redirect URI** to: ``https://your-kompass-domain.com/de/oidc/callback/``, and, as
-  long as the old administration has a hostname of its own (see
-  :ref:`development_manual/deployment/frontend`), also to
-  ``https://<administration-hostname>/de/oidc/callback/``
+- Set the **Redirect URI** to: ``https://your-kompass-domain.com/de/oidc/callback/``. The
+  callback on the old administration's hostname (see
+  :ref:`development_manual/deployment/frontend`) is no longer used since 3.0 and can be removed.
 - Use **Confidential** client type
 - Enable **Authorization Code** grant type
 - Include scopes: ``openid``, ``email``, ``profile``

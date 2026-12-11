@@ -152,7 +152,7 @@ agent, the endpoint, and a <em>request id</em> that the entries of one request (
 command run) share. Every response carries it as <code class="docutils literal notranslate"><span class="pre">X-Request-ID</span></code>.</p>
 <dl>
 <dt>Changes (<code class="docutils literal notranslate"><span class="pre">write</span></code>)</dt><dd><p>Every create, update and delete of every model, whatever made it: the API, the remaining
-Django views and the admin, Celery tasks, management commands, signal handlers. <strong>Only the
+Django views, Celery tasks, management commands, signal handlers. <strong>Only the
 names of the fields that changed are stored, never a value</strong>, old or new: an update stores
 <code class="docutils literal notranslate"><span class="pre">{"fields":</span> <span class="pre">["email",</span> <span class="pre">"phone_number"]}</span></code>, a create or a delete stores no fields at all. An
 object is named by its model and id only, never by what <code class="docutils literal notranslate"><span class="pre">str()</span></code> of it says (a member’s
@@ -170,8 +170,7 @@ query per call, never one per row) and records an update of the changed fields f
 such a change appears in each object’s history too. That includes the <code class="docutils literal notranslate"><span class="pre">SET_NULL</span></code> updates
 of a delete. Above 10 000 rows, it is recorded once, with the fields and the number of rows.
 <code class="docutils literal notranslate"><span class="pre">bulk_update</span></code> and <code class="docutils literal notranslate"><span class="pre">bulk_create</span></code> are recorded per object.</p>
-<p>Not recorded are the trail itself, sessions, content types, permissions, the admin’s own log,
-the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
+<p>Not recorded are the trail itself, sessions, content types, permissions, the Celery beat schedule, OAuth access and refresh tokens, grants and ID tokens (created at
 every sign-in; the events below record sign-ins, OAuth tokens and personal tokens), and the
 delivery log of the mail forwarding (<code class="docutils literal notranslate"><span class="pre">mailer.DeliveryAttempt</span></code>, a log of its own). A change
 of <code class="docutils literal notranslate"><span class="pre">last_login</span></code> alone is not recorded either, as the sign-in event says the same, nor one of
@@ -196,8 +195,7 @@ can hold a member’s name; this <strong>whatever the HTTP method</strong>: most
 a certificate, an attachment) records a <code class="docutils literal notranslate"><span class="pre">media</span></code> read of the object it belongs to (model and
 id), without the file’s path, which is <code class="docutils literal notranslate"><span class="pre">***</span></code> in the entry’s endpoint too. The
 public website’s routes (<code class="docutils literal notranslate"><span class="pre">/api/startpage/public/</span></code>) are not recorded: they answer every
-visitor alike. Downloads from the Django admin are not recorded either; it is about to be
-removed.</p>
+visitor alike.</p>
 <p>Secrets in a path or query string (parameters called <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">…_key</span></code>, <code class="docutils literal notranslate"><span class="pre">token</span></code>,
 <code class="docutils literal notranslate"><span class="pre">secret</span></code>, <code class="docutils literal notranslate"><span class="pre">password</span></code> or <code class="docutils literal notranslate"><span class="pre">code</span></code>, such as the key of an echo or confirmation link) are
 stored as <code class="docutils literal notranslate"><span class="pre">***</span></code>, for reads and writes alike.</p>
@@ -354,7 +352,9 @@ the endpoint’s own <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">field_labels</span></code> give the changed fields‘ <code class="docutils literal notranslate"><span class="pre">verbose_name</span></code> in the request’s language.</p>
 <p>The Django admin’s own history (<code class="docutils literal notranslate"><span class="pre">django_admin_log</span></code>) is imported by the migration
 <code class="docutils literal notranslate"><span class="pre">audit.0002_import_admin_log</span></code>, as <code class="docutils literal notranslate"><span class="pre">write</span></code> entries with the client <code class="docutils literal notranslate"><span class="pre">admin</span></code>, so an object’s
-history reaches back before the trail and survives the admin’s removal. They keep what any entry
+history reaches back before the trail and survives the admin’s removal in 3.0. The migration
+reads the table the admin left behind, and <code class="docutils literal notranslate"><span class="pre">audit.0003_drop_admin_tables</span></code> drops it afterwards,
+together with django-jet’s tables and the content types and permissions of both apps. They keep what any entry
 keeps, nothing more: the admin’s <code class="docutils literal notranslate"><span class="pre">change_message</span></code> (<code class="docutils literal notranslate"><span class="pre">[{"changed":</span> <span class="pre">{"fields":</span> <span class="pre">["E-Mail"]}},</span>
 <span class="pre">{"added":</span> <span class="pre">{"name":</span> <span class="pre">"Notfallkontakt",</span> <span class="pre">"object":</span> <span class="pre">"Hans</span> <span class="pre">Müller"}}]</span></code>) is reduced to the names of the
 changed fields (<code class="docutils literal notranslate"><span class="pre">{"fields":</span> <span class="pre">["email"]}</span></code>: the admin logged the fields‘ labels, which are mapped
