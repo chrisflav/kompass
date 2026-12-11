@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 11:14+0100\n"
+"POT-Creation-Date: 2026-12-11 12:06+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -144,3 +144,10 @@ msgstr "Eingeladene*r Wartende*r hat die Warteliste verlassen"
 #, python-brace-format
 msgid "{waiter} left the waiting list"
 msgstr "{waiter} hat die Warteliste verlassen"
+
+msgid "Answer to an excursion invitation"
+msgstr "Antwort auf eine Einladung zur Ausfahrt"
+
+#, python-brace-format
+msgid "{excursion}: {participant} – {status}"
+msgstr "{excursion}: {participant} – {status}"
