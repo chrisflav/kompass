@@ -634,9 +634,11 @@ def _excursion_registration(invitation):
         leaders=sorted(leader.name for leader in excursion.jugendleiter.all()),
         deadline=registration.effective_deadline(),
         question=registration.question,
+        consent_text=registration.consent_text,
         full=registration.is_full(),
         status=invitation.status,
         answer=invitation.answer(),
+        consent=invitation.consent_at is not None,
     )
 
 
@@ -654,8 +656,9 @@ def excursion_registration_submit(request, key: str, payload: ExcursionRegistrat
     """Register for the excursion, decline, or withdraw a registration.
 
     May be answered again until the deadline. Registering when the excursion
-    is fully booked is refused with ``422``.
+    is fully booked is refused with ``422``, and so is registering without
+    ``consent`` when the excursion asks for it.
     """
     invitation = _excursion_invitation(key)
-    invitation.respond(payload.attending, payload.answer)
+    invitation.respond(payload.attending, payload.answer, payload.consent)
     return _excursion_registration(invitation)

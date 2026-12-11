@@ -74,6 +74,17 @@ work. Numbers in parentheses are pull requests on
   leaders. New audit events
   `excursion.registered`, `excursion.registration_declined` and
   `excursion.registration_withdrawn`, without the answer.
+- **Consent tick box for excursion registrations and an under-18 marker** (#120, phase R4). In
+  the "Anmeldung" tab a leader can set a consent text ("Einverständnis", e.g. that the parents
+  agree); the registration page then shows it as a tick box, and registering needs it ticked.
+  Only the time of the tick is stored (`consent_at` on the invitation, shown in the invitation
+  list as "Einverständnis"); withdrawing clears it. No health data is asked for, and the tick
+  does not replace the parents' signed consent on paper. The excursion's participant list marks
+  members who are under 18 on its first day with "U18", only for those who may see their birth
+  date, and not at all when `birth_date` is hidden (`[fields] member_exclude`). API:
+  `consent_text` in `GET/PUT /api/members/excursions/{id}/registration`, `consent_at` in the
+  invitations, `consent_text` and `consent` on the public registration page and `consent` in its
+  `POST`. Migration `members/0067`.
 - **Leaders hear about answers to an excursion invitation** (#120, phase R5). Whenever a member
   registers, declines or withdraws through their personal link, the new notification trigger
   `excursion.participant_registered` fires for the excursion's youth leaders. A migration seeds
