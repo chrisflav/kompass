@@ -33,3 +33,4 @@ from .excel_queries import *
 from .document_authorisation import *
 from .dav_numbers import *
 from .field_config import *
+from .excursion_registrations import *

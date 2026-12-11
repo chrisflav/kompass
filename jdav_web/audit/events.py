@@ -42,6 +42,10 @@ EVENTS = {
         Event("invitation.sent", _("Invitation sent")),
         Event("invitation.accepted", _("Invitation accepted")),
         Event("invitation.rejected", _("Invitation rejected")),
+        # Registration for excursions by a personal link.
+        Event("excursion.registered", _("Registered for the excursion")),
+        Event("excursion.registration_declined", _("Declined the excursion")),
+        Event("excursion.registration_withdrawn", _("Withdrew from the excursion")),
         # Accounts and authentication.
         Event("auth.login", _("Signed in")),
         Event("auth.logout", _("Signed out")),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 00:52+0100\n"
+"POT-Creation-Date: 2026-12-11 09:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -524,6 +524,15 @@ msgstr "Einladung angenommen"
 
 msgid "Invitation rejected"
 msgstr "Einladung abgelehnt"
+
+msgid "Registered for the excursion"
+msgstr "Zur Ausfahrt angemeldet"
+
+msgid "Declined the excursion"
+msgstr "Ausfahrt abgesagt"
+
+msgid "Withdrew from the excursion"
+msgstr "Von der Ausfahrt abgemeldet"
 
 msgid "Signed in"
 msgstr "Angemeldet"
