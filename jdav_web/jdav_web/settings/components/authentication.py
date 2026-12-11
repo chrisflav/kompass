@@ -34,18 +34,15 @@ OIDC_GROUP_SUPERUSER = get_var("oidc", "group_superuser", default="superuser")
 # the username claim; only safe while users cannot choose that claim.
 OIDC_LINK_EXISTING_BY_USERNAME = get_var("oidc", "link_existing_by_username", default=False)
 
-# Where a sign-in without a `next` page ends up. Relative on purpose: on the main
-# domain, which the frontend serves, `/kompass` is the frontend's administration;
-# on the hostname the old administration keeps until 3.0, it is that one. Each
-# continues on the host the session was just started on.
+# Where a sign-in without a `next` page ends up: the frontend's administration.
+# Relative, so it continues on the host the session was just started on; on the
+# old administration's hostname, `/kompass` forwards to the frontend.
 LOGIN_REDIRECT_URL = "/kompass"
 LOGOUT_REDIRECT_URL = "/"
 
 # Where anything `@login_required` sends an anonymous visitor — including the
 # OAuth2 authorization endpoint the frontend starts its login at. With OIDC the
 # provider handles it; without, Django's own form at `/accounts/login/` does.
-# Not the admin's login page: that one lives under `/kompass`, which the
-# frontend's own router owns on its domain.
 LOGIN_URL = (
     "/oidc/authenticate/" if get_var("oidc", "enabled", default=False) else "/accounts/login/"
 )

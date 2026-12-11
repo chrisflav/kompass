@@ -68,13 +68,6 @@ def cvt_to_decimal(f):
     return Decimal(f).quantize(Decimal(".01"), rounding=ROUND_HALF_DOWN)
 
 
-def get_member(request):
-    if not hasattr(request.user, "member"):
-        return None
-    else:
-        return request.user.member
-
-
 def normalize_name(raw, nospaces=True, noumlaut=True):
     if noumlaut:
         raw = raw.replace("ö", "oe").replace("ä", "ae").replace("ü", "ue")

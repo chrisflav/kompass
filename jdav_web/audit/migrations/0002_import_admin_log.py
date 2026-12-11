@@ -2,8 +2,10 @@
 
 Every ``LogEntry`` becomes a ``write`` entry, so the history of an object
 reaches back before the audit trail existed, and survives the admin's
-removal. They are marked with the client ``admin``. Without the admin's models
-(the admin removed before this ran), there is nothing to carry over.
+removal. They are marked with the client ``admin``. The log is read from its
+table, ``django_admin_log``, which the admin left behind when it was removed in
+3.0 (``0003_drop_admin_tables`` drops it after this). Without that table (a
+database the admin never ran on), there is nothing to carry over.
 
 An entry keeps what an entry of the trail keeps, and nothing more: who, when,
 which object (model and id: not the admin's ``object_repr``, which is a name),
@@ -25,14 +27,47 @@ there mean it ran.
 
 import json
 
+from django.apps.registry import Apps
 from django.conf import settings
 from django.db import migrations
+from django.db import models
 from django.db import transaction
 from django.utils import translation
 
 ACTIONS = {1: "create", 2: "update", 3: "delete"}
 CLIENT = "admin"
 BATCH = 2000
+
+
+def log_entry_model():
+    """The admin's ``LogEntry``, over its table, without the admin installed.
+
+    Registered with an empty app registry of its own, so it is known to no
+    migration state and to nothing else in Kompass.
+    """
+
+    class LogEntry(models.Model):
+        action_time = models.DateTimeField()
+        user_id = models.IntegerField()
+        content_type_id = models.IntegerField(null=True)
+        object_id = models.TextField(null=True)
+        action_flag = models.PositiveSmallIntegerField()
+        change_message = models.TextField(blank=True)
+
+        class Meta:
+            apps = Apps()
+            app_label = "admin"
+            db_table = "django_admin_log"
+            managed = False
+
+    return LogEntry
+
+
+def admin_log(connection):
+    """``log_entry_model()`` where ``connection`` has the admin's table, else ``None``."""
+    if "django_admin_log" not in connection.introspection.table_names():
+        return None
+    return log_entry_model()
 
 
 def concrete_label(app_label, model):
@@ -131,9 +166,8 @@ def reduced(message, fields, related):
 
 
 def import_admin_log(apps, schema_editor):
-    try:
-        LogEntry = apps.get_model("admin", "LogEntry")
-    except LookupError:
+    LogEntry = admin_log(schema_editor.connection)
+    if LogEntry is None:
         return
     AuditEntry = apps.get_model("audit", "AuditEntry")
     if AuditEntry.objects.filter(client=CLIENT).exists():

@@ -10,12 +10,14 @@ from contrib.api.perms import Forbidden
 from contrib.api.perms import get_member
 from contrib.permissions import scope_queryset
 from django.conf import settings
+from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import translation
+from members.models import Freizeit
 from members.models import Member
 from members.models.ljp import LJPProposal
 
@@ -39,6 +41,18 @@ class ScopeQuerysetTest(TestCase):
         user = User.objects.create_user("scoper", password="x")
         scoped = scope_queryset(user, Member.objects.all())
         self.assertEqual(scoped.model, Member)
+
+    def test_listing_without_a_member_views_nothing_in_full(self):
+        # ``list_global`` without ``view_global`` lists every row, and an
+        # account without a member of its own may view none of them in full.
+        user = User.objects.create_user("lister", password="x")
+        user.user_permissions.add(Permission.objects.get(codename="list_global_freizeit"))
+        user = User.objects.get(pk=user.pk)
+        excursion = Freizeit.objects.create(
+            name="Tour", kilometers_traveled=0, tour_type=0, tour_approach=0, difficulty=1
+        )
+        scoped = scope_queryset(user, Freizeit.objects.all())
+        self.assertEqual([(e.pk, e._viewable) for e in scoped], [(excursion.pk, False)])
 
 
 class ApiLocaleTest(TestCase):

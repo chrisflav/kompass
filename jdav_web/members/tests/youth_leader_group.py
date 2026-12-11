@@ -11,13 +11,9 @@ from contrib.testing import hybridmethod
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.forms import modelform_factory
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
-from members.admin import FreizeitAdminForm
-from members.admin import GroupAdminForm
-from members.admin import KlettertreffAdminForm
 from members.models import DIVERSE
 from members.models import Group
 from members.models import Member
@@ -150,10 +146,6 @@ class ConfiguredYouthLeaderGroupTestCase(TestCase):
         member.group.add(group)
         return member
 
-    def test_admin_forms(self):
-        for form in (FreizeitAdminForm(), KlettertreffAdminForm()):
-            self.assertQuerySetEqual(form.fields["jugendleiter"].queryset, [self.leader])
-
     def test_protection_follows_setting(self):
         self.assertTrue(self.leitende.is_youth_leader_group)
         self.jugendleiter.delete()
@@ -176,17 +168,6 @@ class DuplicateYouthLeaderGroupTestCase(TestCase):
             gender=DIVERSE,
         )
         cls.leader.group.add(cls.jl, cls.jl2)
-
-    def test_admin_forms_list_leader_once(self):
-        group_form = modelform_factory(Group, form=GroupAdminForm, fields=["leiters"])()
-        for field in (
-            group_form.fields["leiters"],
-            FreizeitAdminForm().fields["jugendleiter"],
-            KlettertreffAdminForm().fields["jugendleiter"],
-        ):
-            self.assertQuerySetEqual(field.queryset, [self.leader])
-            # The submitted pk resolves to one member.
-            self.assertQuerySetEqual(field.clean([self.leader.pk]), [self.leader])
 
     def test_both_groups_protected(self):
         for group in (self.jl, self.jl2):

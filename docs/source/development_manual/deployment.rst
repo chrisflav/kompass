@@ -172,9 +172,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    and don't use the same password as the one for the MySQL user above! With this account you
    sign in to Kompass under ``/kompass`` on your domain.
 
-   The frontend will be available on ``localhost`` on port ``3000``, the old administration on
-   port ``3001`` (see `The frontend and the old administration`_). To expose them to the
-   outer world, we need to setup a web server, such as ``apache2``.
+   The frontend will be available on ``localhost`` on port ``3000`` (see `The frontend and the
+   old administration`_). To expose it to the outer world, we need to setup a web server, such
+   as ``apache2``.
 
 4. Install a webserver: This is standard and not Kompass specific, but we still include the
    steps here for completeness. First, we need to install ``apache2``:
@@ -222,8 +222,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       </VirtualHost>
 
    Replace the ``jdav-town.de`` domain by a domain pointing to your server. This serves the
-   frontend; the old administration needs a second virtual host until it is removed in 3.0,
-   see `The frontend and the old administration`_. Now activate the site and restart apache:
+   frontend, and with it everything there is to Kompass; see `The frontend and the old
+   administration`_. Now activate the site and restart apache:
 
    .. code-block:: console
 
@@ -364,7 +364,7 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
    .. note::
       A test or staging instance can say so on every page: with ``instance_label = 'TEST'`` in
-      the ``[django]`` section, the frontend and the old administration show a banner reading
+      the ``[django]`` section, the frontend shows a banner reading
       ``TEST · Kompass <version>`` in ``instance_color``, a CSS colour such as ``'#b3261e'``
       (the default) or ``'darkorange'``; any other value stops Kompass with an error. The
       text is white, so pick a dark enough colour. Production leaves ``instance_label`` empty,
@@ -470,38 +470,38 @@ submission form. The addresses of the pages Django used to render
 ``/jet/``) are forwarded to their new pages by its router.
 
 The frontend proxies to ``spa_master``, a uwsgi of its own running the same
-application image. The ``master`` container, which runs the migrations on
-start, serves the old administration through the ``nginx``
-service on port ``3001``, until the administration is removed in 3.0. The
-frontend owns ``/kompass`` on the main domain, so the old administration needs a
-hostname of its own, e.g. ``admin.jdav-town.de``; give it one only as long as
-somebody still needs it.
+application image. The ``master`` container runs the migrations on start.
 
-Django answers every request for another host than ``frontend_base_url``'s with
-``X-Robots-Tag: noindex``, so nothing on the administration's hostname is
-indexed beside the frontend's public site. The administration's "View site" link leads to
-``frontend_base_url``.
-
-With OIDC, the identity provider has to allow the callback on both hostnames:
-``https://jdav-town.de/de/oidc/callback/`` and
-``https://admin.jdav-town.de/de/oidc/callback/``.
-
-The TLS proxy therefore has two virtual hosts. With the Apache configuration of
-the installation guide, the main domain's stays as it is (``127.0.0.1:3000``),
-and the administration's is a copy pointing at ``3001``:
+The old Django administration was removed in 3.0. In 2.2 it had moved to a
+hostname of its own (e.g. ``admin.jdav-town.de``, see `Making the SPA the
+default`_), served by the ``master`` container through the ``nginx`` service on
+port ``3001``. There is nothing left to serve there: every address on that
+hostname that Django used to answer with a page, the administration's included
+(``/de/kompass/members/freizeit/<id>/change/``, ``/admin``, ``/jet/``), is
+forwarded to the same address at ``frontend_base_url``, whose router leads to
+the matching page. The ``nginx`` service and the port stay in the compose files
+for 3.0 only so that bookmarks of the old administration keep working; both are
+deprecated. Once nobody uses that hostname any more, take its virtual host out
+of the TLS proxy and its name out of ``allowed_hosts`` and
+``csrf_trusted_origins``, and delete the ``nginx`` service from your
+``docker-compose.yaml``, or point the hostname's virtual host straight at the
+main domain:
 
 .. code-block::
 
-   MDomain jdav-town.de admin.jdav-town.de
-
    <VirtualHost *:443>
        ServerName admin.jdav-town.de
-       # ... as for jdav-town.de, but:
-       ProxyPass / http://127.0.0.1:3001/
-       ProxyPassReverse / http://127.0.0.1:3001/
+       # ... TLS as for jdav-town.de, then:
+       Redirect permanent / https://jdav-town.de/
    </VirtualHost>
 
-The settings for the two domains, as in ``deploy/config/settings.toml``:
+``frontend_base_url`` has to be the main domain, as before. Django answers every
+request for another host than ``frontend_base_url``'s with ``X-Robots-Tag:
+noindex``, so nothing on the old hostname is indexed beside the frontend's public
+site.
+
+The settings, as in ``deploy/config/settings.toml``, with the old hostname still
+listed:
 
 .. code-block:: toml
 
@@ -513,14 +513,14 @@ The settings for the two domains, as in ``deploy/config/settings.toml``:
    # The default: <protocol>://<base_url>.
    # frontend_base_url = 'https://jdav-town.de'
 
-``csrf_trusted_origins`` lists both, as the sign-in form is served on both
-(the frontend proxies ``/accounts/`` onto its domain) and posted back there.
+``csrf_trusted_origins`` lists every hostname the sign-in form is served on
+(the frontend proxies ``/accounts/`` onto its domain) and posted back from.
 ``trust_forwarded_proto_hosts`` makes Django believe the ``X-Forwarded-Proto``
 header from the TLS proxy for the frontend's domain: Django then knows the
 requests there came over HTTPS, and sends ``Strict-Transport-Security``
 (see ``hsts_seconds``). The setting is per host on purpose: Django's
 ``SECURE_PROXY_SSL_HEADER`` would apply to every domain this one process
-serves, and turning it on for the old site, which has always run without it,
+serves, and turning it on for the old hostname, which has always run without it,
 also turns on stricter CSRF ``Referer`` checking there — which can start
 refusing POSTs that used to be accepted. Only list hosts that cannot reach the
 container except through the TLS proxy.
@@ -540,7 +540,7 @@ the frontend forwards the old self-service and website addresses
 ``/de/gruppen/<name>``, ``/LBAlpin/Programm`` and the like) and those of the
 old administration (``/de/kompass/members/freizeit/<id>/change/``, ``/admin``,
 ``/jet/``) to the matching page, keeping the key. Django renders none of
-those pages any more: on the administration's hostname, it forwards their
+those pages any more: on the old administration's hostname, it forwards their
 addresses to the same address at ``frontend_base_url`` itself.
 
 The frontend signs in with Authorization Code + PKCE, through an OAuth2
@@ -588,8 +588,8 @@ as do keys registered on a subdomain such as the former pilot domain, as long
 as ``webauthn_rp_id`` does not change. **Never change ``webauthn_rp_id`` of a
 running installation**: that invalidates every registered key. An installation
 that sets ``webauthn_origins`` itself has to list every origin the sign-in
-form is served on: the main domain and the administration's hostname, and any
-other domain proxying ``/accounts/``. For example, an installation that serves
+form is served on: the main domain, the old administration's hostname as long as
+it is still served, and any other domain proxying ``/accounts/``. For example, an installation that serves
 Kompass on both ``jdav-ludwigsburg.de`` and ``wiki.jdav-ludwigsburg.de``:
 
 .. code-block:: toml
@@ -622,6 +622,14 @@ the main domain's, the old administration moves to a hostname of its own. An
 installation that pulls the new compose file and changes nothing else serves
 the frontend on its main domain after the next ``docker compose up -d``, so
 make the following changes together.
+
+.. note::
+
+   Since 3.0 the old administration is gone, and its hostname only forwards
+   to the frontend (see `The frontend and the old administration`_). An
+   installation upgrading from 2.1 straight to 3.0 makes the same changes;
+   it can leave the old administration's hostname out, unless bookmarks of
+   the old administration are to keep working for a while.
 
 Before you start, note the relying party ID and the origins security keys and
 passkeys are checked against:
@@ -717,7 +725,7 @@ certificate is needed.
       docker compose up -d
       docker compose exec master python jdav_web/manage.py check
       curl -sI https://jdav-town.de/de/kompass/   # 200, the frontend forwards it
-      curl -sI https://neu.jdav-town.de/de/kompass/   # 302 to the sign-in form
+      curl -sI https://neu.jdav-town.de/de/kompass/   # since 3.0: 302 to https://jdav-town.de/kompass/
 
    Sign in on the main domain with a passkey or security key if one is
    registered, and open an old bookmark of the administration.
@@ -1073,7 +1081,6 @@ restart to show it again.
 
 Hiding is not complete. It does not reach:
 
-- the old administration;
 - the public pages: the registration forms still ask for every field they asked for before, and
   the data update (Echo) still asks for ``phone_number`` and requires ``dav_badge_no``. Hiding
   them there needs the setting on the public API and is left for a follow-up;
@@ -1160,9 +1167,7 @@ as leaders of a group, an excursion or a Klettertreff. The group is called
 
 Kompass creates the group during ``migrate`` (which the ``master`` container runs when it starts),
 so it always exists. It can't be deleted or renamed, neither in Kompass nor through the API,
-and no other group can be created with or renamed to its name. If the group is among the groups
-selected for the old administration's "delete selected" action, the administration reports missing permission and deletes
-none of them; deselect it to delete the others.
+and no other group can be created with or renamed to its name.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
@@ -1237,7 +1242,8 @@ Migrating old material data
 ===========================
 
 Kompass has two material managements. The old one (the ``material`` app: categories, material
-parts and their owners) is only reachable through the Django admin and is removed in 3.0. The
+parts and their owners) was only reachable through the Django admin, which 3.0 removed, and is
+removed in 3.0 itself. The
 new one (the ``equipment`` app) is what the frontend shows. Upgrading does not touch either: the
 old data stays where it is, and the new material management starts empty.
 

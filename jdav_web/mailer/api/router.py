@@ -99,7 +99,7 @@ router = Router()
 def _check_member_choices(request, payload, instance, fields):
     """Refuse member ids in ``fields`` that the caller may not choose.
 
-    Reproduces the admin's ``FilteredMemberFieldMixin`` (members/admin.py): a
+    Reproduces the admin's ``FilteredMemberFieldMixin`` (removed in 3.0): a
     member is a valid choice if the caller may list it (``scope_queryset``, so
     ``members.list_global_member`` allows everyone). Members already set on the
     saved ``instance`` stay valid, so editing a record that someone with a wider

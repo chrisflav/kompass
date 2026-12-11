@@ -1,8 +1,7 @@
 """Shared, framework-agnostic permission helpers.
 
-The row-level queryset-scoping algorithm lives here so that the Django admin
-(`contrib.admin.FilteredQuerysetAdminMixin`) and the REST API use exactly one
-implementation and can never diverge on what a user is allowed to see.
+The row-level queryset-scoping algorithm the REST API uses, as the Django admin
+(``FilteredQuerysetAdminMixin``, removed in 3.0) used it before.
 """
 
 from django.db import models
@@ -11,8 +10,7 @@ from django.db import models
 def scope_queryset(user, queryset, model=None):
     """Restrict ``queryset`` to the objects ``user`` is allowed to list.
 
-    Mirrors the logic that previously lived inline in
-    ``FilteredQuerysetAdminMixin.get_queryset``:
+    The rules the admin's ``FilteredQuerysetAdminMixin.get_queryset`` applied:
 
     * ``list_global_<model>`` grants listing; ``view_global_<model>`` additionally
       grants full visibility of every row.

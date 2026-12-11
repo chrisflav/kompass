@@ -1,7 +1,9 @@
 """Helpers for tests that look at the audit trail."""
 
 import contextlib
+from importlib import import_module
 
+from django.db import connection
 from django.db.models import Max
 
 from . import context
@@ -51,3 +53,26 @@ class AuditTestMixin:
         ]
         self.assertEqual(len(found), 1, [(e.action, e.model, e.object_id) for e in entries])
         return found[0]
+
+
+class AdminLogTableMixin:
+    """For a ``TestCase``: the old admin's ``django_admin_log``, as ``cls.LogEntry``.
+
+    The admin is gone, and with it the table in a new database; the migrations
+    that read what an older one still has are tested against this one. It is
+    created before the class's transaction and dropped after it, as MySQL
+    commits on every schema change.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.LogEntry = import_module("audit.migrations.0002_import_admin_log").log_entry_model()
+        with connection.schema_editor() as editor:
+            editor.create_model(cls.LogEntry)
+        cls.addClassCleanup(cls._drop_admin_log)
+        super().setUpClass()
+
+    @classmethod
+    def _drop_admin_log(cls):
+        with connection.schema_editor() as editor:
+            editor.delete_model(cls.LogEntry)

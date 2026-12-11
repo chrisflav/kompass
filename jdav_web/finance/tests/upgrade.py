@@ -22,11 +22,9 @@ from tempfile import TemporaryDirectory
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
-from django.contrib.messages import get_messages
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
 from django.utils import translation
 from django.utils.translation import gettext as _
@@ -36,7 +34,6 @@ from finance.models import Ledger
 from finance.models import Statement
 from finance.tests.approval import a_user
 from finance.tests.approval import ANGRY_FORBID
-from finance.tests.approval import TWO_SIGNATURES
 from finance.tests.migrations import MigrationTestCase
 from members.models import MALE
 from members.models import Member
@@ -121,14 +118,6 @@ class NobodyMaySignTestCase(TestCase):
         self.assertIsNone(statement.confirm_refusal())
         self.assertTrue(statement.confirm(treasurer))
 
-    def test_the_admin_says_why_rather_than_please_try_again(self):
-        self.assertTrue(self.client.login(username="kasse", password="secret"))
-        url = reverse("admin:finance_statement_overview", args=(self.statement.pk,))
-        response = self.client.post(url, follow=True, data={"transaction_execution_confirm": ""})
-        messages = [str(message) for message in get_messages(response.wsgi_request)]
-        self.assertTrue(any(says(m, NOBODY, name="Freigabe") for m in messages), messages)
-        self.assertFalse(Statement.objects.get(pk=self.statement.pk).confirmed)
-
 
 class ConfirmRefusalTestCase(TestCase):
     """The other reasons a confirm gets nowhere, in words."""
@@ -184,25 +173,6 @@ class ConfirmRefusalTestCase(TestCase):
         )
         self.assertEqual(response.status_code, 422, response.content)
         self.assertTrue(says(response.json()["detail"], UNRESOLVED, name="Kasse"))
-
-    def test_the_admin_tells_a_signer_that_more_signatures_are_due(self):
-        with TemporaryDirectory() as directory:
-            (Path(directory) / "__init__.py").write_text(TWO_SIGNATURES, encoding="utf-8")
-            _row, problems = import_from_directory(Path(directory), name="two-signatures")
-        self.assertEqual(problems, [])
-        a_user("bernd", permitted=True)
-        self.user.is_staff = True
-        self.user.is_superuser = True
-        self.user.save()
-        statement = a_payable_statement(self.payee, Decimal("1200.00"))
-        self.assertTrue(self.client.login(username="kasse", password="secret"))
-        url = reverse("admin:finance_statement_overview", args=(statement.pk,))
-        response = self.client.post(url, follow=True, data={"transaction_execution_confirm": ""})
-        messages = [str(message) for message in get_messages(response.wsgi_request)]
-        self.assertTrue(any(says(m, RECORDED, name=str(statement)) for m in messages), messages)
-        statement = Statement.objects.get(pk=statement.pk)
-        self.assertFalse(statement.confirmed)
-        self.assertEqual(statement.approval_set.get().member, self.treasurer)
 
 
 class UpgradeCheckCommandTestCase(TestCase):

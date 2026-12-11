@@ -30,8 +30,11 @@ services:
           - web_static:/var/www/jdav_web/static/
           - ./config:/app/config:ro
 
-    # The old Django site with its administration, on its own hostname until the
-    # administration is removed in 3.0 (see "Making the SPA the default" in the
+    # Deprecated: the old administration's hostname. The administration was
+    # removed in 3.0; every page Django used to render there, the
+    # administration's included, now forwards to the frontend. Kept only so
+    # that bookmarks keep working: delete this service once nobody uses that
+    # hostname any more (see "The frontend and the old administration" in the
     # deployment docs). Bound to localhost, like the SPA container below.
     nginx:
         image: ghcr.io/chrisflav/kompass-nginx:latest
@@ -47,8 +50,8 @@ services:
           - master
 
     # The application server behind the main domain. Separate from `master`, which
-    # serves the old administration and runs the migrations, so the two worker
-    # pools cannot queue in front of each other.
+    # runs the migrations and serves the old administration's hostname, so the
+    # two worker pools cannot queue in front of each other.
     spa_master:
         <<: *kompass
         entrypoint: /app/docker/production/entrypoint-spa-master.sh

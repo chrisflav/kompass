@@ -152,12 +152,6 @@ REPORTS_SECTION = get_var("startpage", "reports_section", default="reports")
 # browsers and proxies), in seconds. 0 turns the cache off.
 PUBLIC_API_CACHE_SECONDS = int(get_var("startpage", "public_cache_seconds", default=60))
 
-# sidebar
-
-# List of app labels whose sidebar sections should be hidden.
-# Example: disabled_apps = ["ludwigsburgalpin", "material"]
-SIDEBAR_DISABLED_APPS = get_var("sidebar", "disabled_apps", default=[])
-
 # testing
 
 TEST_MAIL = get_var("testing", "mail", default="test@localhost")

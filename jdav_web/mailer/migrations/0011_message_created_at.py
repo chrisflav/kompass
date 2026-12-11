@@ -4,22 +4,45 @@
 # without any entry take the time of the next newer message (ids grow with
 # time), and the newest ones the time of this migration. Each estimate is at or
 # after the real creation, so a recent message is never dated as an old one.
+#
+# The admin log is read from its table: the admin was removed in 3.0, and with
+# it its models and migrations (see audit.0002_import_admin_log). Without that
+# table (a new database) no message has an entry.
 
+from django.apps.registry import Apps
 from django.db import migrations
 from django.db import models
 from django.db.models import Min
 from django.utils import timezone
 
 
-def backfill_created_at(apps, _schema_editor):
+def log_entry_model():
+    """The admin's ``LogEntry``, over its table, in an app registry of its own."""
+
+    class LogEntry(models.Model):
+        action_time = models.DateTimeField()
+        content_type_id = models.IntegerField(null=True)
+        object_id = models.TextField(null=True)
+
+        class Meta:
+            apps = Apps()
+            app_label = "admin"
+            db_table = "django_admin_log"
+            managed = False
+
+    return LogEntry
+
+
+def backfill_created_at(apps, schema_editor):
     Message = apps.get_model("mailer", "Message")
     ContentType = apps.get_model("contenttypes", "ContentType")
-    LogEntry = apps.get_model("admin", "LogEntry")
     logged = {}
     content_type = ContentType.objects.filter(app_label="mailer", model="message").first()
-    if content_type is not None:
+    tables = schema_editor.connection.introspection.table_names()
+    if content_type is not None and "django_admin_log" in tables:
         first_entries = (
-            LogEntry.objects.filter(content_type=content_type, object_id__isnull=False)
+            log_entry_model()
+            .objects.filter(content_type_id=content_type.pk, object_id__isnull=False)
             .order_by()
             .values("object_id")
             .annotate(first=Min("action_time"))
@@ -38,7 +61,6 @@ def backfill_created_at(apps, _schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("admin", "0003_logentry_add_action_flag_choices"),
         ("contenttypes", "0002_remove_content_type_name"),
         ("mailer", "0010_alter_emailaddress_internal_only"),
     ]

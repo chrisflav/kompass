@@ -400,14 +400,6 @@ class Member(Person):
     registration_complete.boolean = True
     registration_complete.short_description = _("Registration complete")
 
-    def get_group(self):
-        """Returns a string of groups in which the member is."""
-        groupstring = "".join(g.name + ",\n" for g in self.group.all())
-        groupstring = groupstring[:-2]
-        return groupstring
-
-    get_group.short_description = _("Group")
-
     def get_skills(self):
         # get skills by summing up all the activities taken part in
         return skills_of([self])[self.pk]
@@ -446,13 +438,6 @@ class Member(Person):
             "member.registration_submitted", obj=self, group=group.pk, from_waiter=bool(waiter)
         )
         return self.request_mail_confirmation(rerequest=False)
-
-    def registration_form_uploaded(self):
-        print(self.registration_form.name)
-        return self.registration_form.name is not None and self.registration_form.name != ""
-
-    registration_form_uploaded.boolean = True
-    registration_form_uploaded.short_description = _("Registration form")
 
     def registration_ready(self):
         """Returns if the member is currently unconfirmed and all email addresses
@@ -844,10 +829,6 @@ class Member(Person):
         self._send_login_link(_("Reset your Kompass password"), settings.PASSWORD_RESET_TEXT)
         audit.event("member.password_reset_requested", obj=self)
         return True
-
-    def led_groups(self):
-        """Returns a queryset of groups that this member is a youth leader of."""
-        return Group.objects.filter(leiters__pk=self.pk)
 
     def led_freizeiten(self, limit=5):
         """Returns a queryset of freizeiten that this member is a youth leader of."""

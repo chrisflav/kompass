@@ -9,19 +9,44 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes (read first)
 
-- **Django renders no public pages any more.** The old member self-service pages (`/members/…`),
-  the newsletter unsubscribe page (`/newsletter/…`), the login-data page (`/login/register`), the
+- **The Django admin is gone** (taxis #646). Everything it did is in the frontend under
+  `/kompass`, which has had it since 2.1/2.2. Removed with it: the admin and django-jet (with
+  django-nested-admin, no longer dependencies), their templates and static files, the admin's
+  login page and its routes in Django (`/kompass`, `/admin` and `/jet` forward to the frontend
+  now, see below).
+  - **The old administration's hostname** (the `nginx` service on port `3001`, e.g.
+    `admin.jdav-town.de`, see 2.2) has nothing left to serve: every address there, the
+    administration's included (`/de/kompass/members/freizeit/<id>/change/`, `/admin`, `/jet/`),
+    answers with a redirect to the same address at `frontend_base_url`, whose router leads to
+    the matching page. The service, the port and the hostname's entries in `allowed_hosts` and
+    `csrf_trusted_origins` are deprecated: keep them while bookmarks of the old administration
+    should keep working, then remove the hostname from the TLS proxy (or redirect it to the main
+    domain), from those two settings and from the OIDC provider's redirect URIs, and delete the
+    `nginx` service from `docker-compose.yaml`. See "The frontend and the old administration" in
+    the deployment docs.
+  - **The admin's tables are dropped.** `migrate` imports the admin's history into the audit
+    trail first (`audit.0002`, which now reads `django_admin_log` without the admin installed, so
+    an installation upgrading from 2.x straight to 3.0 keeps it), then drops `django_admin_log`
+    and django-jet's `jet_bookmark` and `jet_pinnedapplication` (`audit.0003`), with the content
+    types and permissions of both apps; a group that held one of them simply loses it. Kept, the
+    log would keep anybody with history in the old admin from being deleted. Back up
+    `django_admin_log` first if you want its raw rows.
+  - **Removed config key:** `[sidebar] disabled_apps`, which hid sections of the admin's sidebar.
+    The frontend never read it; an installation that sets it can delete the section, it is
+    ignored.
+- **Django renders no public pages any more.** The old member self-service pages (`/members/…`), the
+  newsletter unsubscribe page (`/newsletter/…`), the login-data page (`/login/register`), the
   Ludwigsburg event form (`/LBAlpin/Programm…`) and the old website (`/`, `/aktuelles`,
-  `/gruppen/…`, sections and posts) are gone with their templates and static files; the
-  frontend has all of them. On the administration's hostname, which still reaches Django, those
-  addresses answer with a redirect to the same address at `frontend_base_url`, whose router
-  forwards it to the new page with its key (`404` where `frontend_base_url` is that very host).
-  The administration itself (`/kompass`) stays there until 3.0. The frontend's nginx no longer
-  hands `/newsletter` and `/LBAlpin` to Django. A template a deployment overrode for those pages
-  is no longer used, except `startpage/impressum_content.html`, `faq_content.html` and
-  `group_introduction.html`, which the frontend shows. Django's own 404 and 500 pages are plain
-  now. The `URL` of a section or post (`absolute_urlname` in the API and the admin) is its page in
-  the frontend, `/bereich/<section>` and `/beitrag/<section>/<post>`.
+  `/gruppen/…`, sections and posts) are gone with their templates and static files; the frontend has
+  all of them. On the administration's hostname, which still reaches Django, those addresses answer
+  with a redirect to the same address at `frontend_base_url`, whose router forwards it to the new
+  page with its key (`404` where `frontend_base_url` is that very host). The administration itself
+  (`/kompass`) is forwarded there too since it was removed (see above). The frontend's nginx no
+  longer hands `/newsletter` and `/LBAlpin` to Django. A template a deployment overrode for those
+  pages is no longer used, except `startpage/impressum_content.html`, `faq_content.html` and
+  `group_introduction.html`, which the frontend shows. Django's own 404 and 500 pages are plain now.
+  The `URL` of a section or post (`absolute_urlname` in the API and the admin) is its page in the
+  frontend, `/bereich/<section>` and `/beitrag/<section>/<post>`.
 - **`[django] frontend_base_url` can no longer be empty, and every link in a mail goes to the
   new frontend.** It defaults to the main domain (`<protocol>://<base_url>`); an installation
   that set it to `''` has to remove it or set it to the address the frontend is served from

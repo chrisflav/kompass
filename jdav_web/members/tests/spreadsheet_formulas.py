@@ -14,6 +14,7 @@ from contrib.media import ensure_media_dir
 from contrib.media import media_path
 from django.test import TestCase
 from django.utils import timezone
+from finance.models import Statement
 from members.excel import generate_group_overview
 from members.excel import generate_ljp_vbk
 from members.models import DIVERSE
@@ -101,3 +102,9 @@ class SpreadsheetFormulaTestCase(TestCase):
         # Legitimate values are filled in as before.
         self.assertText(result, "F19", excursion.code)
         self.assertEqual(result["P3"], (2026, "n"))
+        # Without a statement there is no total yet.
+        self.assertNotIn("Q19", result)
+
+        statement = Statement.objects.create(excursion=excursion)
+        result = cells(generate_ljp_vbk(Freizeit.objects.get(pk=excursion.pk)))
+        self.assertText(result, "Q19", f"{statement.total_theoretic}")

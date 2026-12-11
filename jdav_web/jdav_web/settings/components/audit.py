@@ -28,7 +28,6 @@ AUDIT_READ_BUFFER_SECONDS = as_int(
 # own, rows rewritten on every sign-in or beat tick, and the trail itself.
 AUDIT_EXCLUDED_MODELS = [
     "audit",
-    "admin.logentry",
     "auth.permission",
     "contenttypes",
     "sessions",

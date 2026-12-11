@@ -1,7 +1,6 @@
 # ruff: noqa F403
 
 from .addresses import *
-from .admin import *
 from .api_admin_parity import *
 from .api_public import *
 from .authentication import *
