@@ -18,7 +18,9 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "This notification is a duty and cannot be changed."
-msgstr "Diese Benachrichtigung ist eine Pflichtbenachrichtigung und kann nicht geändert werden."
+msgstr ""
+"Diese Benachrichtigung ist eine Pflichtbenachrichtigung und kann nicht "
+"geändert werden."
 
 msgid "Can't verify this link. Try again!"
 msgstr "Der Link kann nicht überprüft werden. Versuche es erneut!"
@@ -30,7 +32,9 @@ msgid "Unknown trigger."
 msgstr "Unbekannter Auslöser."
 
 msgid "This notification is a duty and has its own rule."
-msgstr "Diese Benachrichtigung ist eine Pflichtbenachrichtigung und hat ihre eigene Regel."
+msgstr ""
+"Diese Benachrichtigung ist eine Pflichtbenachrichtigung und hat ihre eigene "
+"Regel."
 
 msgid "Unknown group or member."
 msgstr "Unbekannte Gruppe oder unbekanntes Mitglied."
