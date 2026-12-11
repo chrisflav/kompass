@@ -363,6 +363,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``use_x_forwarded_host = true``.
 
    .. note::
+      A test or staging instance can say so on every page: with ``instance_label = 'TEST'`` in
+      the ``[django]`` section, the frontend and the old administration show a banner reading
+      ``TEST · Kompass <version>`` in ``instance_color``, a CSS colour such as ``'#b3261e'``
+      (the default) or ``'darkorange'``; any other value stops Kompass with an error. The
+      text is white, so pick a dark enough colour. Production leaves ``instance_label`` empty,
+      the default, and shows no banner. The version is the one the image was built with (see
+      :ref:`development_manual/releases`); it is also at the bottom of every page of the frontend.
+
+   .. note::
       Kompass limits how often a client may call the public API (registration and echo
       passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
       form accepts. Both count per client address, so Django has to know the visitor's address
@@ -1020,6 +1029,51 @@ can't be hidden (``members.E002``, which lists the ones that can), or names a re
 (``members.E003``). Required are the fields every record needs: a member's ``prename``,
 ``lastname``, ``email``, ``gender`` and ``group``; an excursion's ``name``, ``date``, ``end``,
 ``groups``, ``jugendleiter``, ``difficulty`` and ``tour_type``; a group's ``name``.
+
+.. _statement-reminders:
+
+Statement reminders
+===================
+
+The leaders of an excursion are mailed a reminder when its statement is missing:
+``statement_reminder_days`` days after the excursion's end there is still no statement, or only
+one in preparation. The reminder repeats every as many days until the statement is submitted,
+at most ``statement_reminder_count`` times. It links to the frontend's page that creates the
+statement for the excursion, or to the draft. Rejected excursions, excursions without leaders and
+excursions marked *No costs, no statement needed* are left out, and only excursions that ended within ``statement_reminder_days`` ×
+``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
+every old excursion. ``statement_reminder_days = 0`` turns them off.
+
+An excursion's end is the later of its begin and its end: the end is optional and defaults to the
+moment the excursion was created, so an excursion planned ahead may store an end before its begin.
+
+The reminders are counted from the last one sent, not from the end, and they stop once the
+window is over. An excursion that is first reminded about late in its window, e.g. because the
+reminders were just turned on, its statement was taken back into preparation, or the end was
+moved, therefore gets fewer than ``statement_reminder_count`` reminders. A reminder for an
+excursion none of whose leaders has an e-mail address is not recorded.
+
+*No costs, no statement needed* (``no_costs`` in the API) is a checkbox on the excursion, editable
+by everyone who may edit the excursion. Nothing else in the data says that an excursion had no
+costs: a statement in preparation without bills or allowances may just not have been filled in
+yet, so it does not count, and the kilometres or the means of transport say nothing about
+whether anything is claimed.
+
+Each reminder is recorded before its mails go out, in a transaction that locks the excursion's
+reminder record and checks again that the reminder is due. Two runs at once therefore never mail
+a leader the same reminder twice, and a run that crashes while mailing uses the reminder up
+rather than repeating it the next morning.
+
+.. code-block:: toml
+
+   [finance]
+   statement_reminder_days = 14
+   statement_reminder_count = 3
+
+The ``celery_beat`` container runs them every morning at 07:00; the periodic task ``finance:
+remind leaders of missing statements`` is created by a migration. The mail text is
+``statement_reminder`` in ``texts.toml``, with the placeholders ``{name}``, ``{excursion}``,
+``{time_period}``, ``{end}``, ``{status}``, ``{link}`` and ``{finance_mail}``.
 
 Youth leader group
 ==================

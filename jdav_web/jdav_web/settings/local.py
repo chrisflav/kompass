@@ -106,6 +106,13 @@ FINANCE_RULESET_POLL_MINUTES = get_var("finance", "ruleset_poll_minutes", defaul
 # store's immutability — the model refuses the ordinary edit, this notices the
 # ones it cannot refuse — so 0 (off) means trusting the database alone.
 FINANCE_VERIFY_HOURS = get_var("finance", "verify_hours", default=24)
+# Days after an excursion's end on which its leaders are reminded that its
+# statement is missing or not yet handed in, and between two such reminders;
+# 0 turns the reminders off. At most `statement_reminder_count` go out per
+# excursion, and only excursions that ended within that many intervals are
+# looked at, so turning it on does not mail about every old excursion.
+FINANCE_STATEMENT_REMINDER_DAYS = get_var("finance", "statement_reminder_days", default=14)
+FINANCE_STATEMENT_REMINDER_COUNT = get_var("finance", "statement_reminder_count", default=3)
 
 # Days before a material reservation starts on which the holders of its pieces
 # are asked to bring them back. From the last of these days on they are asked

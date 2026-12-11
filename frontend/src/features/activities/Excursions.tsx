@@ -19,6 +19,7 @@ import { ListToolbar, useListView, type ListViewConfig } from "../../components/
 import { parseMemberSelection } from "../../components/memberSelection";
 import {
   Badge,
+  boolBadge,
   Button,
   DataTable,
   DownloadButton,
@@ -454,6 +455,7 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     tour_type: String(e.tour_type),
     tour_approach: String(e.tour_approach),
     kilometers_traveled: String(e.kilometers_traveled),
+    no_costs: e.no_costs,
     group_ids: e.groups.map((g) => g.id),
     jugendleiter_ids: e.jugendleiter.map((j) => j.id),
     activity_ids: e.activity.map((a) => a.id),
@@ -791,6 +793,18 @@ function ExcursionDetailBody({
         />
       ),
     },
+    {
+      label: "Keine Kosten / keine Abrechnung nötig",
+      field: "no_costs",
+      value: boolBadge(excursion.no_costs),
+      edit: (
+        <input
+          type="checkbox"
+          checked={form.no_costs}
+          onChange={(e) => setForm({ ...form, no_costs: e.target.checked })}
+        />
+      ),
+    },
   ];
 
   // Approval status and comments are hidden without view_approval_excursion,
@@ -957,6 +971,7 @@ function ExcursionDetailBody({
         tour_type: Number(form.tour_type),
         tour_approach: Number(form.tour_approach),
         kilometers_traveled: Number(form.kilometers_traveled),
+        no_costs: form.no_costs,
         group_ids: form.group_ids,
         jugendleiter_ids: form.jugendleiter_ids,
         activity_ids: form.activity_ids,

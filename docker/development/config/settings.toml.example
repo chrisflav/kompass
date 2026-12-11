@@ -39,6 +39,9 @@ recent_section = 'aktuelles'
 reports_section = 'berichte'
 
 [django]
+# Not production: every page carries a banner saying so, in this colour.
+instance_label = 'DEV'
+instance_color = '#2e7d32'
 # Not a deployment: debug mode, a published secret key and plain HTTP on
 # localhost, all of which a deployment refuses or would break (secure cookies).
 deployed = false

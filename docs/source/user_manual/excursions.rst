@@ -64,4 +64,15 @@ Im Nachhinein trägst du deine Ausgaben ein, lädst Belege hoch und reichst dein
 Ablauf dazu ist unter :ref:`user_manual/finance` beschrieben; von der Ausfahrt aus kommst du über
 den Button *Abrechnung anlegen* direkt dorthin.
 
+Hast du einige Zeit nach dem Ende der Ausfahrt noch keine Abrechnung angelegt oder sie noch nicht
+eingereicht, erinnert dich der Kompass per E-Mail daran. Die E-Mail enthält einen Link, unter dem du
+die Abrechnung anlegen bzw. weiter bearbeiten und einreichen kannst. Solange die Abrechnung fehlt,
+kommen in gleichen Abständen weitere Erinnerungen, aber nur eine begrenzte Zahl. Nach wie vielen Tagen
+und wie oft du erinnert wirst, legt deine Sektion fest (siehe :ref:`statement-reminders` im
+Entwicklerhandbuch). Abgelehnte Ausfahrten sind davon ausgenommen, ebenso Ausfahrten, bei denen
+du *Keine Kosten / keine Abrechnung nötig* angekreuzt hast. Kreuze das an, wenn ihr nichts
+erstattet bekommt und keine Aufwandsentschädigung oder Zuschüsse beantragt; eine angelegte, aber
+leere Abrechnung reicht dafür nicht. Liegt das eingetragene Ende vor
+dem Beginn, zählt der Beginn als Ende.
+
 .. _Ausfahrten: /kompass/excursions

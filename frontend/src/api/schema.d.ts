@@ -4279,7 +4279,8 @@ export interface paths {
          *     the imprint its postal details; none of that is section-independent, so it
          *     is served from the deployment's configuration rather than built into the
          *     frontend. The same goes for which Kompass it runs: the release version and
-         *     the commit the image was built from (empty outside a built image).
+         *     the commit the image was built from (empty outside a built image), and
+         *     whether it is a test or development instance rather than production.
          */
         get: operations["startpage_api_router_public_site"];
         put?: never;
@@ -6040,6 +6041,12 @@ export interface components {
              * @default 0
              */
             kilometers_traveled: number;
+            /**
+             * No costs, no statement needed
+             * @description Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement.
+             * @default false
+             */
+            no_costs: boolean;
             /** Difficulty */
             difficulty: number;
             /**
@@ -6129,6 +6136,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /**
              * Group Ids
              * @default []
@@ -6185,6 +6194,8 @@ export interface components {
             tour_approach?: number | null;
             /** Kilometers Traveled */
             kilometers_traveled?: number | null;
+            /** No Costs */
+            no_costs?: boolean | null;
             /** Group Ids */
             group_ids?: number[] | null;
             /** Jugendleiter Ids */
@@ -11357,6 +11368,10 @@ export interface components {
             version: string;
             /** Build Sha */
             build_sha: string;
+            /** Instance Label */
+            instance_label: string;
+            /** Instance Color */
+            instance_color: string;
             /** Redirect Url */
             redirect_url: string;
         };

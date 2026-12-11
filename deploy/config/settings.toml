@@ -30,6 +30,10 @@ allowance_per_day = 22
 max_night_cost = 11
 aid_per_km_car = 0.10
 aid_per_km_train = 0.15
+# Remind the leaders of an excursion this many days after its end, and again
+# every as many days, if its statement is missing or not handed in (0 = off).
+statement_reminder_days = 14
+statement_reminder_count = 3
 
 [links]
 registration_form = "download-me"
@@ -50,6 +54,10 @@ reports_section = 'berichte'
 disabled_apps = []
 
 [django]
+# A test or staging instance names itself here, e.g. 'TEST': every page then
+# carries a banner with the label in `instance_color` (default '#b3261e'), so
+# nobody mistakes it for production. Leave it empty in production.
+instance_label = ''
 # A deployment refuses to start in debug mode or without a secret key of its
 # own. It marks its cookies `Secure` and sends Strict-Transport-Security on
 # HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
