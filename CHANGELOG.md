@@ -72,6 +72,11 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Messages resolve their recipients through the new `mailer.recipients.RecipientSet`**, the
+  first part of the shared mail layer for templates, notifications and excursion registration
+  (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a
+  formatter for `{placeholder}` texts that accepts only bare names, and the placeholders declared
+  per kind (recipient, excursion, excursion invitation, group). Nothing uses it yet.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
