@@ -13,8 +13,8 @@ MessageAdminTestCase
   - ``test_save_model_does_not_change_created_by_on_update``:
     ``test_an_update_keeps_the_author``
   - ``test_submit_message_success``: MA ``test_submit_sends_and_marks_sent``
-  - ``test_submit_message_not_sent``, ``test_submit_message_partly_sent``:
-    MA ``test_submit_reports_each_outcome``, ``test_submit_reports_failure``
+  - ``test_submit_message_already_being_sent``:
+    MA ``test_a_message_being_sent_is_left_alone``, ``test_submit_reports_failure``
   - ``test_submit_message_user_has_no_member``: ``test_an_account_without_a_member_cannot_send``
   - ``test_submit_message_user_has_external_email``:
     MA ``test_submit_forbidden_without_internal_email``

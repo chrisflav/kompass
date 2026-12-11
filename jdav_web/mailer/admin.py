@@ -14,8 +14,6 @@ from members.admin import FilteredMemberFieldMixin
 from members.models import Member
 from rules.contrib.admin import ObjectPermissionsModelAdmin
 
-from .mailutils import NOT_SENT
-from .mailutils import PARTLY_SENT
 from .models import Attachment
 from .models import DeliveryAttempt
 from .models import EmailAddress
@@ -60,11 +58,12 @@ class MessageAdmin(
 ):
     """Message creation view"""
 
-    exclude = ("created_by", "to_notelist", "template", "personalised")
+    exclude = ("created_by", "to_notelist", "template", "personalised", "send_state")
     list_display = (
         "subject",
         "get_recipients",
         "sent",
+        "send_state",
     )
     list_select_related = ("to_freizeit", "to_notelist")
     search_fields = ("subject",)
@@ -150,19 +149,11 @@ def submit_message(msg, request):
             % {"domains": ", ".join(settings.ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER)},
         )
         return
-    success = msg.submit(sender)
-    if success == NOT_SENT:
-        messages.error(request, _("Failed to send message"))
-    elif success == PARTLY_SENT:
-        messages.warning(
-            request,
-            _("Failed to send some messages"),
-        )
+    # Sent by a Celery task (D-T3): its outcome shows in the list afterwards.
+    if msg.enqueue(sender):
+        messages.success(request, _("The message is being sent."))
     else:
-        messages.success(
-            request,
-            _("Successfully sent message"),
-        )
+        messages.error(request, _("This message is already being sent."))
 
 
 admin.site.register(Message, MessageAdmin)

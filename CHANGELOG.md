@@ -59,6 +59,18 @@ work. Numbers in parentheses are pull requests on
   Clearing the excursion or group of a template in the composer now clears it. A message names
   a personal template only to its creator and to template managers; others see
   "Persönliche Vorlage".
+- **Messages are sent in the background** (#44, phase T4). *Senden* and *Versenden* queue the
+  message, and a Celery worker sends it, so a message to hundreds of members no longer holds the
+  request. The message shows "Wird versendet" until it is sent or has failed, and the Kompass
+  reports either when the worker is done; a failed message can be sent again. The new
+  `send_state` (`""`, `queued`, `sending`, `sent`, `failed`) in the message list and detail says
+  where it stands, and `POST /api/mailer/messages/{id}/submit` now answers with the queued
+  message instead of `result`. While a message is queued or being sent it cannot be sent again,
+  changed or deleted, and the worker claims it before sending, so no message goes out twice.
+  The admin's *Senden* queues the message the same way. Operators: messages are now sent only
+  while a Celery worker runs, as mails already were. Whether a message is personalised is now
+  decided on every save, also in the admin, and the `message.sent` audit event counts the mails
+  actually sent in `recipients`.
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's

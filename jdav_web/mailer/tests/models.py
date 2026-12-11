@@ -181,6 +181,7 @@ class MessageTestCase(BasicMailerTestCase):
         # Verify the message was marked as sent
         self.message.refresh_from_db()
         self.assertTrue(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.SENT)
         self.assertEqual(result, SENT)
 
         # Verify send was called
@@ -197,6 +198,7 @@ class MessageTestCase(BasicMailerTestCase):
         # Verify the message was not marked as sent, and says so (#662)
         self.message.refresh_from_db()
         self.assertFalse(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.FAILED)
         self.assertEqual(result, NOT_SENT)
 
     @mock.patch("mailer.models.send")
@@ -241,8 +243,21 @@ class MessageTestCase(BasicMailerTestCase):
         # Verify the message was not marked as sent
         self.message.refresh_from_db()
         self.assertFalse(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.FAILED)
         # When exception occurs, it should return NOT_SENT
         self.assertEqual(result, NOT_SENT)
+
+    @mock.patch("mailer.models.send", return_value=SENT)
+    @mock.patch("os.remove", side_effect=OSError)
+    def test_submit_sent_even_if_cleaning_up_fails(self, _remove, _send):
+        """Mails handed over are sent: a failure afterwards must not offer to send them again."""
+        Attachment.objects.create(
+            msg=self.message, f=SimpleUploadedFile("a.pdf", b"x", content_type="application/pdf")
+        )
+        self.assertEqual(self.message.submit(sender=self.sender), SENT)
+        self.message.refresh_from_db()
+        self.assertTrue(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.SENT)
 
     @mock.patch("mailer.models.send")
     @override_settings(SEND_FROM_ASSOCIATION_EMAIL=False)
@@ -398,8 +413,11 @@ class PersonalisedSubmitTestCase(BasicMailerTestCase):
         self.assertTrue(message.sent)
 
     def test_not_personalised_is_sent_as_written(self):
-        """Parity: without ``personalised`` the text goes out byte for byte, as before T3."""
-        for kwargs in ({}, {"template": self.template}):
+        """Parity: without ``personalised`` the text goes out byte for byte, as before T3.
+
+        A message typed by hand is never personalised, whatever the flag said.
+        """
+        for kwargs in ({}, {"personalised": True}):
             mail.outbox = []
             message = self.message("Hallo {prename}", "Text {name} {{ }", **kwargs)
             self.assertEqual(message.submit(), SENT)
@@ -412,6 +430,21 @@ class PersonalisedSubmitTestCase(BasicMailerTestCase):
             )
             ids = {m.extra_headers["Message-ID"] for m in mail.outbox}
             self.assertEqual(ids, {f"<{message.pk}@{settings.DOMAIN}>"})
+
+    def test_personalised_decided_on_save(self):
+        """Every save decides ``personalised``, so an edit in the admin keeps it right."""
+        message = self.message("Hallo {prename}", "Text", template=self.template)
+        self.assertTrue(message.personalised)
+        message.subject = "Hallo"
+        message.save()
+        message.refresh_from_db()
+        self.assertFalse(message.personalised)
+        message.content = "Liebe*r {name}"
+        message.save()
+        self.assertTrue(message.personalised)
+        message.template = None
+        message.save()
+        self.assertFalse(message.personalised)
 
     @mock.patch("mailer.mailutils.mail.get_connection", side_effect=OSError)
     def test_personalised_not_sent(self, _connection):

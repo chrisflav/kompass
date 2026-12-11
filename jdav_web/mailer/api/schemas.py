@@ -11,8 +11,6 @@ from typing import Literal
 from contrib.api.flags import request_of
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import flags_of
-from mailer.mailutils import NOT_SENT
-from mailer.mailutils import PARTLY_SENT
 from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
@@ -186,9 +184,15 @@ class TemplateRenderOut(Schema):
     body: str
 
 
+#: How the latest send of a message went (``Message.send_state``): ``""`` never
+#: sent, ``queued`` and ``sending`` on its way out, then ``sent`` or ``failed``.
+SendState = Literal["", "queued", "sending", "sent", "failed"]
+
+
 class MessageBrief(ModelSchema):
     id: int
     recipients: str
+    send_state: SendState
 
     class Meta:
         model = Message
@@ -217,6 +221,7 @@ def message_detail():
 class MessageOut(ModelSchema):
     id: int
     recipients: str
+    send_state: SendState
     created_by: MemberRef | None = None
     to_freizeit: ExcursionBrief | None = None
     to_groups: list[GroupBrief]
@@ -254,26 +259,6 @@ class MessageIn(Schema):
     #: A message from a template that names ``{prename}`` or ``{name}`` is sent
     #: personalised, one mail per recipient (``MessageOut.personalised``).
     template: int | None = None
-
-
-#: ``Message.submit``'s outcome, by the name the client acts on.
-SubmitResult = Literal["sent", "partly_sent", "not_sent"]
-
-SUBMIT_RESULTS: dict[int, SubmitResult] = {NOT_SENT: "not_sent", PARTLY_SENT: "partly_sent"}
-
-
-class MessageSubmitOut(MessageOut):
-    """The message after ``submit``, with how the sending went.
-
-    The admin reported the outcome as a success, warning or error message; the
-    client shows the same three cases from ``result``.
-    """
-
-    result: SubmitResult
-
-    @staticmethod
-    def resolve_result(obj) -> SubmitResult:
-        return SUBMIT_RESULTS.get(obj.submit_result, "sent")
 
 
 class MailDeliveryStateOut(ModelSchema):

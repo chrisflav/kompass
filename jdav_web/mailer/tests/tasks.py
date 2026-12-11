@@ -1,13 +1,19 @@
 from datetime import timedelta
 from importlib import import_module
+from unittest import mock
 
 from django.apps import apps
+from django.contrib.auth.models import User
+from django.core import mail
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
+from mailer.mailutils import SENT
 from mailer.models import DeliveryAttempt
+from mailer.models import Message
 from mailer.tasks import prune_delivery_attempts
+from mailer.tasks import send_message
 
 from .utils import BasicMailerTestCase
 
@@ -73,3 +79,89 @@ class SchedulePruneMigrationTestCase(TestCase):
         self.assertEqual(task.task, "mailer.tasks.prune_delivery_attempts")
         migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=self.NAME).exists())
+
+
+class SendMessageTestCase(BasicMailerTestCase):
+    """D-T3: a message is queued, then sent once by a task."""
+
+    def setUp(self):
+        self.message = Message.objects.create(subject="Hallo", content="Text")
+        self.message.to_members.add(self.fritz, self.paul)
+
+    def state(self):
+        self.message.refresh_from_db()
+        return self.message.send_state
+
+    def test_enqueue_sends_after_commit(self):
+        with self.captureOnCommitCallbacks() as callbacks:
+            self.assertTrue(self.message.enqueue(self.fritz))
+            self.assertEqual(self.message.send_state, Message.QUEUED)
+            self.assertEqual(self.state(), Message.QUEUED)
+        self.assertEqual(len(mail.outbox), 0)
+        for callback in callbacks:
+            callback()
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.state(), Message.SENT)
+        self.assertTrue(self.message.sent)
+
+    def test_enqueue_refused_while_queued_or_sending(self):
+        for state in Message.BUSY:
+            Message.objects.filter(pk=self.message.pk).update(send_state=state)
+            with self.captureOnCommitCallbacks() as callbacks:
+                self.assertFalse(self.message.enqueue(self.fritz))
+            self.assertEqual(callbacks, [])
+            self.assertEqual(self.state(), state)
+
+    def test_failed_and_sent_messages_can_be_queued_again(self):
+        # A failed message is sent again; the admin may resend a sent one on purpose.
+        for state in ("", Message.FAILED, Message.SENT):
+            Message.objects.filter(pk=self.message.pk).update(send_state=state)
+            with self.captureOnCommitCallbacks():
+                self.assertTrue(self.message.enqueue(self.fritz))
+            self.assertEqual(self.state(), Message.QUEUED)
+
+    def test_task_sends_once(self):
+        """A task delivered twice sends the message once."""
+        Message.objects.filter(pk=self.message.pk).update(send_state=Message.QUEUED)
+        self.assertEqual(send_message(self.message.pk, self.fritz.pk), SENT)
+        self.assertIsNone(send_message(self.message.pk, self.fritz.pk))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.state(), Message.SENT)
+
+    def test_task_claims_before_sending(self):
+        """The message is ``sending`` while its mails go out, so nobody queues it again."""
+        Message.objects.filter(pk=self.message.pk).update(send_state=Message.QUEUED)
+        states = []
+
+        def submit(message, sender):
+            states.append((Message.objects.get(pk=message.pk).send_state, sender))
+            return SENT
+
+        with mock.patch.object(Message, "submit", autospec=True, side_effect=submit):
+            send_message(self.message.pk, self.paul.pk)
+        self.assertEqual(states, [(Message.SENDING, self.paul)])
+
+    def test_task_sends_nothing_unless_queued(self):
+        for state in ("", Message.SENDING, Message.SENT, Message.FAILED):
+            Message.objects.filter(pk=self.message.pk).update(send_state=state)
+            self.assertIsNone(send_message(self.message.pk, self.fritz.pk))
+        self.message.delete()
+        self.assertIsNone(send_message(self.message.pk, self.fritz.pk))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_failure_is_recorded(self):
+        Message.objects.filter(pk=self.message.pk).update(send_state=Message.QUEUED)
+        with mock.patch("mailer.mailutils.mail.get_connection", side_effect=OSError):
+            send_message(self.message.pk, self.fritz.pk)
+        self.assertEqual(self.state(), Message.FAILED)
+        self.assertFalse(self.message.sent)
+
+    def test_busy_messages_cannot_be_changed(self):
+        Message.objects.filter(pk=self.message.pk).update(send_state=Message.QUEUED)
+        self.assertFalse(
+            Message.filter_queryset_by_change_permissions(
+                User.objects.create_superuser("root", "root@localhost", "pw")
+            )
+            .filter(pk=self.message.pk)
+            .exists()
+        )

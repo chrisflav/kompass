@@ -117,7 +117,7 @@ describe("mailer — attachments when the network fails", () => {
       http.post(api("/api/mailer/messages/4/attachments"), () => HttpResponse.error()),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),

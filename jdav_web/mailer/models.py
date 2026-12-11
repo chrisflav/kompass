@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
@@ -222,7 +223,28 @@ class MailTemplate(models.Model):
 
 # Create your models here.
 class Message(CommonModel):
-    """Represents a message that can be sent to some members"""
+    """Represents a message that can be sent to some members
+
+    Sending runs in a Celery task (D-T3): :meth:`enqueue` queues the message,
+    the task claims it and calls :meth:`submit`. ``send_state`` tells how the
+    latest send went, and only a message that is not queued or being sent can
+    be queued, so no message is sent twice by one request, a double click or a
+    task delivered twice. ``sent`` stays true once a send succeeded.
+    """
+
+    QUEUED = "queued"
+    SENDING = "sending"
+    SENT = "sent"
+    FAILED = "failed"
+    SEND_STATES = [
+        ("", _("Not sent")),
+        (QUEUED, _("Queued")),
+        (SENDING, _("Being sent")),
+        (SENT, _("Sent")),
+        (FAILED, _("Failed")),
+    ]
+    #: the states of a message on its way out, which nobody may change or queue again
+    BUSY = (QUEUED, SENDING)
 
     subject = models.CharField(_("subject"), max_length=50)
     content = models.TextField(_("content"))
@@ -280,6 +302,22 @@ class Message(CommonModel):
             "a mail of their own with these filled in."
         ),
     )
+    send_state = models.CharField(
+        _("sending"), max_length=16, choices=SEND_STATES, default="", blank=True
+    )
+
+    def save(self, *args, **kwargs):
+        # D-T2: only a message made from a template replaces {prename} and {name}.
+        # Decided on every save, so an edit anywhere (API or admin) keeps it right.
+        self.personalised = self.template_id is not None and templating.personalisable(
+            self.subject, self.content
+        )
+        super().save(*args, **kwargs)
+
+    @property
+    def busy(self):
+        """Whether the message is queued or being sent."""
+        return self.send_state in self.BUSY
 
     def __str__(self):
         return self.subject
@@ -346,8 +384,32 @@ class Message(CommonModel):
             notelist=self.to_notelist,
         )
 
+    def enqueue(self, sender):
+        """Queue the message for the Celery task that sends it, as ``sender``.
+
+        Returns ``False`` and queues nothing if the message is already queued
+        or being sent. The task is started once the current transaction is
+        committed, so it finds the message queued.
+        """
+        from .tasks import send_message  # tasks imports this module
+
+        queued = (
+            Message.objects.filter(pk=self.pk)
+            .exclude(send_state__in=self.BUSY)
+            .update(send_state=self.QUEUED)
+        )
+        if not queued:
+            return False
+        self.send_state = self.QUEUED
+        transaction.on_commit(lambda: send_message.delay(self.pk, sender.pk))
+        return True
+
     def submit(self, sender=None):
-        """Sends the mail to the specified group of members"""
+        """Sends the mail to the specified group of members
+
+        Called by the task ``mailer.tasks.send_message``; queue a message with
+        :meth:`enqueue`. Sets ``send_state`` to ``sent`` or ``failed``.
+        """
         members = self.recipient_set().members_for()
         filtered = [m for m in members if m.gets_newsletter]
         logger.info(f"sending mail to {filtered}")
@@ -383,11 +445,13 @@ class Message(CommonModel):
             and reply_to == []
         ):
             reply_to.append(addr_with_name(sender.email, sender.name))
+        success, sent = NOT_SENT, 0
         try:
             if self.personalised:
-                success = self._submit_personalised(
+                outcome = self._submit_personalised(
                     members, from_addr, reply_to, message_id, attach
                 )
+                success, sent = outcome.status, outcome.sent
             else:
                 success = send(
                     self.subject,
@@ -398,6 +462,8 @@ class Message(CommonModel):
                     attachments=attach,
                     reply_to=reply_to,
                 )
+                # ``send`` mails every address once, and all or none of them.
+                sent = len(set(emails)) if success != NOT_SENT else 0
             if success == SENT or success == PARTLY_SENT:
                 self.sent = True
                 # A message that was not sent stays a draft, attachments included.
@@ -406,15 +472,18 @@ class Message(CommonModel):
                         os.remove(a.f.path)
                     a.delete()
         except Exception as e:
+            # ``success`` tells whether the mails were handed over before this
             logger.error(f"Caught exception while sending email: {e}")
-            success = NOT_SENT
         finally:
+            self.send_state = self.FAILED if success == NOT_SENT else self.SENT
             self.save()
+        if success == NOT_SENT:
+            logger.error(f"Message {self.pk} could not be sent.")
         audit.event(
             "message.sent",
             obj=self,
             result=success,
-            recipients=len(emails),
+            recipients=sent,
             **({"template": self.template_id} if self.template_id else {}),
         )
         return success
@@ -423,6 +492,7 @@ class Message(CommonModel):
         """One mail per recipient, with their ``{prename}`` and ``{name}`` filled in (D-T2).
 
         Only these two fields are replaced; every other brace is sent as written.
+        Returns the ``Outcome``.
         """
         from . import outbox  # outbox imports this module
 
@@ -439,7 +509,7 @@ class Message(CommonModel):
             reply_to=reply_to,
             message_id=message_id,
             attachments=attachments,
-        ).status
+        )
 
     def add_members(self, queryset):
         self.to_members.add(*queryset)
@@ -452,7 +522,7 @@ class Message(CommonModel):
     @classmethod
     def filter_queryset_by_change_permissions(cls, user, queryset=None):
         queryset = super().filter_queryset_by_change_permissions(user, queryset)
-        return queryset.filter(sent=False)
+        return queryset.filter(sent=False).exclude(send_state__in=cls.BUSY)
 
     class Meta(CommonModel.Meta):
         verbose_name = _("message")

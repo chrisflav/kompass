@@ -64,3 +64,16 @@ class MessageCreatedAtMigrationTestCase(TestCase):
         self.assertEqual(created[self.unlogged.pk], self.one_year_ago)
         # no entry and nothing newer: the time of the migration
         self.assertGreaterEqual(created[self.newest.pk], self.now)
+
+
+class MessageSendStateMigrationTestCase(TestCase):
+    """A message sent before messages were sent by a task is marked ``sent``."""
+
+    def test_sent_messages_marked(self):
+        sent = Message.objects.create(subject="sent", content="Body", sent=True)
+        draft = Message.objects.create(subject="draft", content="Body")
+        import_module("mailer.migrations.0018_message_send_state").mark_sent(apps, None)
+        sent.refresh_from_db()
+        draft.refresh_from_db()
+        self.assertEqual(sent.send_state, Message.SENT)
+        self.assertEqual(draft.send_state, "")

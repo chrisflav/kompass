@@ -36,6 +36,7 @@ import audit
 from contrib.api.flags import allowed
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
+from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
 from contrib.permissions import scope_queryset
@@ -62,6 +63,7 @@ from ninja import Router
 from ninja.files import UploadedFile
 from utils import file_size_validator
 
+from .guards import BEING_SENT
 from .guards import guard_change_message
 from .guards import guard_change_template
 from .guards import guard_create_message
@@ -83,7 +85,6 @@ from .schemas import message_detail
 from .schemas import MessageBrief
 from .schemas import MessageIn
 from .schemas import MessageOut
-from .schemas import MessageSubmitOut
 from .schemas import ReactivateIn
 from .schemas import ReactivateOut
 from .schemas import SuspendIn
@@ -219,10 +220,6 @@ def _apply_message(request, message, payload):
     message.content = payload.content
     message.to_freizeit_id = payload.to_freizeit
     message.template_id = payload.template
-    # D-T2: only a message made from a template replaces {prename} and {name}.
-    message.personalised = payload.template is not None and templating.personalisable(
-        payload.subject, payload.content
-    )
     message.save()
     message.to_groups.set(payload.to_groups)
     message.to_members.set(payload.to_members)
@@ -254,19 +251,21 @@ def delete_message(request, message_id: int):
     return 204, None
 
 
-@router.post("/messages/{message_id}/submit", response=MessageSubmitOut)
+@router.post("/messages/{message_id}/submit", response=MessageOut)
 def submit_message(request, message_id: int):
-    """Send the message to its recipients (reproduces admin ``submit_message``).
+    """Queue the message for sending (D-T3).
 
-    Requires the caller to be a member with an internal email address, then
-    delegates to ``Message.submit`` — this actually dispatches the emails and
-    deletes the attachments. The email/state logic is never reimplemented here.
-    Its outcome is reported as ``result``, as the admin reported it in a message.
+    Requires the caller to be a member with an internal email address. A
+    Celery task then sends it with ``Message.submit``, which dispatches the
+    emails and deletes the attachments. The answer is the queued message:
+    ``send_state`` becomes ``sent`` or ``failed`` once the task is done.
     """
     message = get_object_or_404(Message, pk=message_id)
     sender = guard_send_message(request, message)
-    message.submit_result = message.submit(sender)
-    return message
+    if not message.enqueue(sender):
+        # Queued by somebody else since the guard looked.
+        raise Forbidden(BEING_SENT)
+    return message_detail().get(pk=message.pk)
 
 
 # --- templates (personal for message writers, shared ones managed) --------

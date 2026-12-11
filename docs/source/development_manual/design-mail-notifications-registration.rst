@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1, R2 and N1 are implemented so far. It covers three
+   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, T4, R1, R2, N1 and N2 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -385,6 +385,19 @@ Unchanged path: ``Message.submit`` → ``send_personalised(kind="newsletter")``
 (so a send to 400 members doesn't hold the request) is worth doing but is a
 separate change in behaviour, because the result becomes "queued" instead of
 ``SENT``/``PARTLY_SENT``. It is listed as T4 with its own decision (D-T3).
+
+As built (T4): ``Message.send_state`` is ``""`` (never sent), ``queued``,
+``sending``, ``sent`` or ``failed``. ``POST …/submit`` and the admin's *Senden*
+call ``Message.enqueue``, which moves the message to ``queued`` in one
+conditional update (refused while it is ``queued`` or ``sending``) and starts
+``mailer.tasks.send_message`` after the commit. The task claims the message by
+moving it from ``queued`` to ``sending`` the same way, so a task delivered twice
+sends nothing the second time, and then calls ``Message.submit``, which sets
+``sent`` or ``failed``. A message on its way out cannot be changed, deleted or
+sent again. The endpoint answers with the queued message, and the SPA polls it
+until it is done and reports the outcome. A message already sent may still be
+sent again on purpose, as the admin always allowed. ``personalised`` is decided
+in ``Message.save``, and ``message.sent`` counts the mails actually sent.
 
 2.7 Interplay
 -------------

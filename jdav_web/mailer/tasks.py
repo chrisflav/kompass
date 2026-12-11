@@ -1,4 +1,5 @@
 import datetime
+import logging
 
 from celery import shared_task
 from django.conf import settings
@@ -8,6 +9,9 @@ from members.models import Member
 
 from . import outbox
 from .models import DeliveryAttempt
+from .models import Message
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task
@@ -27,6 +31,27 @@ def prune_delivery_attempts():
         created_at__lt=cutoff,
     ).delete()
     return deleted
+
+
+@shared_task
+def send_message(message_id, sender_id):
+    """Send the message ``message_id`` queued by ``Message.enqueue``, as member ``sender_id``.
+
+    The task first claims the message by moving it from ``queued`` to
+    ``sending`` in one update. Only one run can do that, so a task delivered
+    twice sends nothing the second time, and neither does one whose message has
+    been deleted. Returns ``Message.submit``'s result, or ``None`` if there was
+    nothing to send.
+    """
+    claimed = Message.objects.filter(pk=message_id, send_state=Message.QUEUED).update(
+        send_state=Message.SENDING
+    )
+    if not claimed:
+        logger.info("Message %s is not queued, so it is not sent again.", message_id)
+        return None
+    message = Message.objects.get(pk=message_id)
+    sender = Member._base_manager.filter(pk=sender_id).first()
+    return message.submit(sender)
 
 
 #: The functions ``send_personalised`` may call for per-recipient values, by
