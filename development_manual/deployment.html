@@ -1019,6 +1019,42 @@ by a migration.</p></li>
 </span></code></pre></div>
 </div>
 </section>
+<section id="statement-reminders">
+<span id="id2"></span><h2>Statement reminders<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#statement-reminders" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#statement-reminders'">¶</a></h2>
+<p>The leaders of an excursion are mailed a reminder when its statement is missing:
+<code class="docutils literal notranslate"><span class="pre">statement_reminder_days</span></code> days after the excursion’s end there is still no statement, or only
+one in preparation. The reminder repeats every as many days until the statement is submitted,
+at most <code class="docutils literal notranslate"><span class="pre">statement_reminder_count</span></code> times. It links to the frontend’s page that creates the
+statement for the excursion, or to the draft. Rejected excursions, excursions without leaders and
+excursions marked <em>No costs, no statement needed</em> are left out, and only excursions that ended within <code class="docutils literal notranslate"><span class="pre">statement_reminder_days</span></code> ×
+<code class="docutils literal notranslate"><span class="pre">statement_reminder_count</span></code> days are looked at, so turning the reminders on does not mail about
+every old excursion. <code class="docutils literal notranslate"><span class="pre">statement_reminder_days</span> <span class="pre">=</span> <span class="pre">0</span></code> turns them off.</p>
+<p>An excursion’s end is the later of its begin and its end: the end is optional and defaults to the
+moment the excursion was created, so an excursion planned ahead may store an end before its begin.</p>
+<p>The reminders are counted from the last one sent, not from the end, and they stop once the
+window is over. An excursion that is first reminded about late in its window, e.g. because the
+reminders were just turned on, its statement was taken back into preparation, or the end was
+moved, therefore gets fewer than <code class="docutils literal notranslate"><span class="pre">statement_reminder_count</span></code> reminders. A reminder for an
+excursion none of whose leaders has an e-mail address is not recorded.</p>
+<p><em>No costs, no statement needed</em> (<code class="docutils literal notranslate"><span class="pre">no_costs</span></code> in the API) is a checkbox on the excursion, editable
+by everyone who may edit the excursion. Nothing else in the data says that an excursion had no
+costs: a statement in preparation without bills or allowances may just not have been filled in
+yet, so it does not count, and the kilometres or the means of transport say nothing about
+whether anything is claimed.</p>
+<p>Each reminder is recorded before its mails go out, in a transaction that locks the excursion’s
+reminder record and checks again that the reminder is due. Two runs at once therefore never mail
+a leader the same reminder twice, and a run that crashes while mailing uses the reminder up
+rather than repeating it the next morning.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[finance]</span>
+</span><span id="line-2"><span class="n">statement_reminder_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">14</span>
+</span><span id="line-3"><span class="n">statement_reminder_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+</span></code></pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">celery_beat</span></code> container runs them every morning at 07:00; the periodic task <code class="docutils literal notranslate"><span class="pre">finance:</span>
+<span class="pre">remind</span> <span class="pre">leaders</span> <span class="pre">of</span> <span class="pre">missing</span> <span class="pre">statements</span></code> is created by a migration. The mail text is
+<code class="docutils literal notranslate"><span class="pre">statement_reminder</span></code> in <code class="docutils literal notranslate"><span class="pre">texts.toml</span></code>, with the placeholders <code class="docutils literal notranslate"><span class="pre">{name}</span></code>, <code class="docutils literal notranslate"><span class="pre">{excursion}</span></code>,
+<code class="docutils literal notranslate"><span class="pre">{time_period}</span></code>, <code class="docutils literal notranslate"><span class="pre">{end}</span></code>, <code class="docutils literal notranslate"><span class="pre">{status}</span></code>, <code class="docutils literal notranslate"><span class="pre">{link}</span></code> and <code class="docutils literal notranslate"><span class="pre">{finance_mail}</span></code>.</p>
+</section>
 <section id="youth-leader-group">
 <h2>Youth leader group<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#youth-leader-group" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#youth-leader-group'">¶</a></h2>
 <p>Kompass knows who the youth leaders are by membership in one group. Only its members are offered
@@ -1287,8 +1323,8 @@ be able to read the static files, the uwsgi socket and the uploaded files under 
 Kompass creates all of them readable for others (files <code class="docutils literal notranslate"><span class="pre">0644</span></code>, directories <code class="docutils literal notranslate"><span class="pre">0755</span></code>, the
 socket <code class="docutils literal notranslate"><span class="pre">0666</span></code>), but a <code class="docutils literal notranslate"><span class="pre">media</span></code> directory created by hand on the host may not be. If uploaded
 files answer <code class="docutils literal notranslate"><span class="pre">403</span></code>, run <code class="docutils literal notranslate"><span class="pre">chmod</span> <span class="pre">-R</span> <span class="pre">o+rX</span> <span class="pre">media</span></code>.</p>
-<section id="id2">
-<h3>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id2" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id2'">¶</a></h3>
+<section id="id3">
+<h3>Kubernetes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#id3" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#id3'">¶</a></h3>
 <p>The same separation applies to a deployment on Kubernetes, where it is expressed as
 <code class="docutils literal notranslate"><span class="pre">NetworkPolicy</span></code> objects (the cluster’s network plugin has to enforce them):</p>
 <ul class="simple">
@@ -1342,6 +1378,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#local-configuration'" class="reference internal" href="#local-configuration">Local configuration</a></li>
 <li><a :data-current="activeSection === '#error-reports-to-the-admins'" class="reference internal" href="#error-reports-to-the-admins">Error reports to the admins</a></li>
 <li><a :data-current="activeSection === '#oauth2-tokens'" class="reference internal" href="#oauth2-tokens">OAuth2 tokens</a></li>
+<li><a :data-current="activeSection === '#statement-reminders'" class="reference internal" href="#statement-reminders">Statement reminders</a></li>
 <li><a :data-current="activeSection === '#youth-leader-group'" class="reference internal" href="#youth-leader-group">Youth leader group</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-1'" class="reference internal" href="#upgrading-from-2-1">Upgrading from 2.1</a></li>
 <li><a :data-current="activeSection === '#upgrading-from-2-0'" class="reference internal" href="#upgrading-from-2-0">Upgrading from 2.0</a><ul>
@@ -1355,7 +1392,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#reporting-who-holds-which-permission'" class="reference internal" href="#reporting-who-holds-which-permission">Reporting who holds which permission</a></li>
 <li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
 <li><a :data-current="activeSection === '#networks-and-internal-services'" class="reference internal" href="#networks-and-internal-services">Networks and internal services</a><ul>
-<li><a :data-current="activeSection === '#id2'" class="reference internal" href="#id2">Kubernetes</a></li>
+<li><a :data-current="activeSection === '#id3'" class="reference internal" href="#id3">Kubernetes</a></li>
 </ul>
 </li>
 </ul>
