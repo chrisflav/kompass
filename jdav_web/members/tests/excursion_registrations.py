@@ -451,3 +451,46 @@ class InviteToExcursionCommandTestCase(TestCase):
             with self.subTest(args=args), self.assertRaisesMessage(CommandError, message):
                 self.run_command(*args)
         self.assertFalse(ExcursionInvitation.objects.exists())
+
+
+class ClearRegistrationKeysTestCase(TestCase):
+    """The nightly task clears the links of the excursions that are over."""
+
+    def test_clears_the_keys_of_excursions_that_are_over(self):
+        from members.tasks import clear_excursion_registration_keys
+
+        member = registration_member("Mia")
+        coming = registration_excursion()
+        over = registration_excursion()
+        over.date = timezone.now() - datetime.timedelta(days=3)
+        over.end = timezone.now() - datetime.timedelta(minutes=1)
+        over.save()
+        upcoming = ExcursionInvitation.objects.create(excursion=coming, member=member)
+        past = ExcursionInvitation.objects.create(
+            excursion=over, member=member, status=ExcursionInvitation.DECLINED
+        )
+        self.assertEqual(clear_excursion_registration_keys.apply().get(), 1)
+        past.refresh_from_db()
+        self.assertEqual(past.key, "")
+        self.assertEqual(past.status, ExcursionInvitation.DECLINED)
+        key = upcoming.key
+        upcoming.refresh_from_db()
+        self.assertEqual(upcoming.key, key)
+        # Cleared keys are not counted again.
+        self.assertEqual(clear_excursion_registration_keys.apply().get(), 0)
+
+    def test_the_schedule_is_created_and_removed_by_its_migration(self):
+        from importlib import import_module
+
+        from django.apps import apps
+        from django_celery_beat.models import PeriodicTask
+
+        migration = import_module(
+            "members.migrations.0066_schedule_excursion_registration_key_cleanup"
+        )
+        migration.remove_schedule(apps, None)
+        self.assertFalse(PeriodicTask.objects.filter(name=migration.TASK_NAME).exists())
+        migration.create_schedule(apps, None)
+        task = PeriodicTask.objects.get(name=migration.TASK_NAME)
+        self.assertEqual(task.task, "members.tasks.clear_excursion_registration_keys")
+        self.assertTrue(task.enabled)

@@ -49,7 +49,7 @@ function objectOf(kind: ContextKind): "excursion" | "group" | null {
 }
 
 /** The templates the caller may use (shared and own), optionally of one kind. */
-function useTemplates(query: { context_kind?: ContextKind; archived?: boolean; others?: boolean }) {
+export function useTemplates(query: { context_kind?: ContextKind; archived?: boolean; others?: boolean }) {
   return useApiQuery([...TEMPLATES_KEY, "list", query], () =>
     unwrap(client.GET("/api/mailer/templates", { params: { query } })),
   );

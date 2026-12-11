@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1, R2, N1, N2 and N4 are implemented so far. It covers three
+   This is a **design proposal**. Only phases S1, S2, T1, T2, T3, R1, R2, R3, N1, N2 and N4 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
