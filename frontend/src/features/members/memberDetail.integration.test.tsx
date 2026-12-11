@@ -721,6 +721,14 @@ describe("member detail — hidden fields ([fields] member_exclude)", () => {
           "address_extra",
           "country",
           "iban",
+          // all of Sonstiges
+          "dav_badge_no",
+          "ticket_no",
+          "allergies",
+          "tetanus_vaccination",
+          "medication",
+          "photos_may_be_taken",
+          "may_cancel_appointment_independently",
           // all of Organisatorisch
           "good_conduct_certificate_presented_date",
           "has_key",
@@ -748,14 +756,14 @@ describe("member detail — hidden fields ([fields] member_exclude)", () => {
     // Every field of these tabs is hidden, so the tabs go too.
     expect(screen.queryByRole("tab", { name: "Kontaktdaten" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Sonstiges" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Sonstiges" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Fähigkeiten" }));
     expect(screen.queryByText("Schwimmabzeichen")).not.toBeInTheDocument();
     expect(screen.getByText("Kletterabzeichen")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toMatchObject({ prename: "Anna", allergies: "" });
+    expect(body).toMatchObject({ prename: "Anna", lastname: "Ärmel" });
     for (const field of ["birth_date", "street", "iban", "user_id", "swimming_badge", "has_key"]) {
       expect(body).not.toHaveProperty(field);
     }
