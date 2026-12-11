@@ -1299,11 +1299,16 @@ follow the message. <code class="docutils literal notranslate"><span class="pre"
 „may change“ filter, with <code class="docutils literal notranslate"><span class="pre">sent=False</span></code> as a stage lock
 (<code class="docutils literal notranslate"><span class="pre">mailer/models.py:325-331</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mail.addresses.manage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mail_templates.manage</span></code></p></td>
+<td><p>—</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">manage_mailtemplate</span></code> (shared templates and other people’s, added
+by the mail templates, <a class="reference internal" href="design-mail-notifications-registration.html#design-mnr-templates"><span class="std std-ref">2. Mail templates (#44)</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mail.addresses.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{add,change,delete,view}_emailaddress</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mail.delivery.manage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mail.delivery.manage</span></code></p></td>
 <td><p>—</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{view,change,add,delete}_maildeliverystate</span></code>,
 <code class="docutils literal notranslate"><span class="pre">{view,change}_deliveryattempt</span></code></p></td>
