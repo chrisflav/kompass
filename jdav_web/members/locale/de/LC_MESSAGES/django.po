@@ -550,6 +550,9 @@ msgstr ""
 "Diese Person hat kein verknüpftes Benutzerkonto oder keine interne E-Mail-"
 "Adresse."
 
+msgid "Nobody may confirm their own DAV membership."
+msgstr "Niemand darf die eigene DAV-Mitgliedschaft bestätigen."
+
 msgid "Unknown participant list."
 msgstr "Unbekannte Teilnehmendenliste."
 

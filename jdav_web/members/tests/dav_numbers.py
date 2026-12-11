@@ -594,15 +594,20 @@ class DavDigestTestCase(AuditTestMixin, TestCase):
 
 
 class DavConfirmationActionTestCase(ApiTestMixin, AuditTestMixin, TestCase):
-    """Whoever may edit the member confirms the number on the member's page, or takes it back."""
+    """The holders of ``confirm_dav_membership`` confirm the number on the member's page, or
+    take it back; never their own (the four-eyes rule), unless they are a superuser."""
 
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
         cls.member = new_member(dav_badge_no="114/00/123456")
-        user, _ = make_member_user("u{}".format(uuid.uuid4().hex[:8]))
-        cls.editor = grant(user, "change_global_member")
+        user, cls.own = make_member_user("u{}".format(uuid.uuid4().hex[:8]))
+        cls.own.dav_badge_no = "114/00/654321"
+        cls.own.save()
+        cls.editor = grant(user, "view_global_member", "confirm_dav_membership")
         cls.viewer, _ = make_member_user("u{}".format(uuid.uuid4().hex[:8]))
+        user, _ = make_member_user("u{}".format(uuid.uuid4().hex[:8]))
+        cls.changer = grant(user, "view_global_member", "change_global_member")
 
     def call(self, method, user=None, member=None):
         url = "/api/members/{}/dav-confirmation".format((member or self.member).pk)
@@ -640,15 +645,49 @@ class DavConfirmationActionTestCase(ApiTestMixin, AuditTestMixin, TestCase):
         self.assertEqual(r.status_code, 422, r.content)
         self.assertEqual(r.json()["detail"], ["Das Mitglied hat keine DAV-Mitgliedsnummer."])
 
-    def test_only_who_may_edit_the_member(self):
-        self.assertIn(self.call("post", self.viewer).status_code, (403, 404))
-        self.assertIn(self.call("delete", self.viewer).status_code, (403, 404))
+    def test_only_the_holders_of_the_permission(self):
+        """Editing the member, and so the number, is not enough."""
+        for user in (self.viewer, self.changer):
+            self.assertEqual(self.call("post", user).status_code, 403)
+            self.assertEqual(self.call("delete", user).status_code, 403)
         self.member.refresh_from_db()
         self.assertIsNone(self.member.dav_badge_confirmed_date)
 
-    def test_the_flag_follows_the_edit_permission(self):
+    def test_holders_must_see_the_member(self):
+        holder = grant(self.viewer, "confirm_dav_membership")
+        self.assertEqual(self.call("post", holder).status_code, 403)
+
+    def test_never_ones_own_membership(self):
+        """The four-eyes rule: the permission does not reach one's own membership."""
+        r = self.call("post", member=self.own)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertEqual(
+            r.json()["detail"], "Niemand darf die eigene DAV-Mitgliedschaft bestätigen."
+        )
+        self.assertEqual(self.call("delete", member=self.own).status_code, 403)
+        self.own.refresh_from_db()
+        self.assertIsNone(self.own.dav_badge_confirmed_date)
+        r = self.client.get("/api/members/{}".format(self.own.pk), **self.auth(self.editor))
+        self.assertFalse(r.json()["permissions"]["confirm_dav_membership"])
+
+    def test_a_superuser_confirms_their_own(self):
+        self.editor.is_superuser = True
+        self.editor.save()
+        r = self.call("post", member=self.own)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["permissions"]["confirm_dav_membership"])
+
+    def test_the_flag_follows_the_permission(self):
         url = "/api/members/{}".format(self.member.pk)
         self.assertTrue(self.call("post").json()["permissions"]["confirm_dav_membership"])
-        viewer = grant(self.viewer, "view_global_member")
-        r = self.client.get(url, **self.auth(viewer))
-        self.assertFalse(r.json()["permissions"]["confirm_dav_membership"])
+        for user in (grant(self.viewer, "view_global_member"), self.changer):
+            r = self.client.get(url, **self.auth(user))
+            self.assertFalse(r.json()["permissions"]["confirm_dav_membership"])
+
+    def test_the_capability(self):
+        def capability(user):
+            r = self.client.get("/api/members/me", **self.auth(user))
+            return r.json()["capabilities"]["confirm_dav_membership"]
+
+        self.assertTrue(capability(self.editor))
+        self.assertFalse(capability(self.changer))

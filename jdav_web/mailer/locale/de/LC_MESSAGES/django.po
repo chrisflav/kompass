@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 10:00+0100\n"
+"POT-Creation-Date: 2026-12-11 11:10+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -263,6 +263,17 @@ msgstr "Erstellt"
 
 msgid "template"
 msgstr "Vorlage"
+
+msgid "personalised"
+msgstr "personalisiert"
+
+#, python-brace-format
+msgid ""
+"Made from a template and naming {prename} or {name}: every recipient gets a "
+"mail of their own with these filled in."
+msgstr ""
+"Aus einer Vorlage erstellt und mit {prename} oder {name}: Jede*r "
+"Empfänger*in bekommt eine eigene Mail, in der diese ausgefüllt sind."
 
 msgid "recipients"
 msgstr "Empfänger*innen"

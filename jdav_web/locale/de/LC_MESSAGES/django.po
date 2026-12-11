@@ -48,6 +48,9 @@ msgstr "Organisatorische Felder von Mitgliedern bearbeiten"
 msgid "View qualifications"
 msgstr "Qualifikationen ansehen"
 
+msgid "Confirm DAV memberships"
+msgstr "DAV-Mitgliedschaften bestätigen"
+
 msgid "Manage the logins of members"
 msgstr "Zugänge von Mitgliedern verwalten"
 

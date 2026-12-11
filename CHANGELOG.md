@@ -47,6 +47,18 @@ work. Numbers in parentheses are pull requests on
   template. An excursion's page has *Mail an Teilnehmende*, which opens the composer addressed to
   the excursion and offers its excursion templates. Messages are sent exactly as before;
   `{prename}` and `{name}` are not filled in yet.
+- **Personalised messages from templates** (#44, phase T3). A message made from a template whose
+  subject or text names `{prename}` or `{name}` is sent personalised: every recipient gets a mail
+  of their own with their prename and full name filled in, and its own `Message-ID`; addresses
+  suspended after bounces are skipped. Only these two fields are replaced, any other brace is
+  sent as written. Messages typed by hand, and template messages without these fields, are sent
+  exactly as before. The message detail (`personalised` in the API) says when a message is
+  personalised. *Senden* and *Versenden* warn when `{placeholders}` would be sent as written.
+  Replacing the whole text of an inserted template drops the template from the message. The
+  template editor asks before *Zurück* drops unsaved changes, and before the tab is closed.
+  Clearing the excursion or group of a template in the composer now clears it. A message names
+  a personal template only to its creator and to template managers; others see
+  "Persönliche Vorlage".
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's
@@ -80,10 +92,11 @@ work. Numbers in parentheses are pull requests on
   gets one mail a day listing every new unconfirmed number, each with its own link (valid
   `dav_confirmation_days`, default 30) to confirm the membership; the text is
   `dav_confirmation_digest` in `texts.toml`. Each number is listed once; the numbers members have
-  at the upgrade count as listed. Whoever may edit the member can also confirm the number, or take
-  the confirmation back, from the member's actions menu. The member's page and the old
-  administration show when it was confirmed. Changing the number, in any way, clears the
-  confirmation and invalidates the link. Both settings are off by default. See "DAV membership
+  at the upgrade count as listed. Holders of the new permission `members.confirm_dav_membership`
+  ("Darf DAV-Mitgliedschaften bestätigen") can also confirm the number, or take the confirmation
+  back, from the member's actions menu, but never their own (four-eyes rule; superusers
+  excepted). The member's page and the old administration show when it was confirmed. Changing
+  the number, in any way, clears the confirmation and invalidates the link. Both settings are off by default. See "DAV membership
   numbers" in the deployment documentation.
 
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
@@ -116,6 +129,13 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Confirming a DAV membership on the member's page needs its own permission,
+  `members.confirm_dav_membership`, and never works on one's own membership** (#47). Editing a
+  member, which includes one's own record, no longer allows it; superusers are exempt from the
+  four-eyes rule. Grant the permission to the office's group. The office's link from the daily
+  mail is unchanged and needs none. `GET /api/members/me` reports it as the capability
+  `confirm_dav_membership`, and the permissions redesign maps it to `members.confirm_dav`, part of
+  the "Geschäftsstelle" template.
 - **Messages resolve their recipients through the new `mailer.recipients.RecipientSet`**, the
   first part of the shared mail layer for templates, notifications and excursion registration
   (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a

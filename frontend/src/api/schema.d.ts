@@ -804,8 +804,10 @@ export interface paths {
          * Confirm Dav Membership
          * @description Confirm that the member's DAV membership number is one of the section's.
          *
-         *     What the office's link does (``members.dav``), for whoever may edit the
-         *     member and so the number. Confirming a confirmed number changes nothing.
+         *     What the office's link does (``members.dav``), for the holders of
+         *     ``members.confirm_dav_membership``, and never on one's own membership (the
+         *     four-eyes rule, see :func:`guards.guard_confirm_dav_membership`).
+         *     Confirming a confirmed number changes nothing.
          */
         post: operations["members_api_router_confirm_dav_membership"];
         /**
@@ -6664,7 +6666,8 @@ export interface components {
          *     ``change`` and ``delete`` are for the member endpoints or for the
          *     registration endpoints, whichever ``confirmed`` says. ``request_echo``,
          *     ``unconfirm``, ``invite_as_user``, ``request_password_reset`` and
-         *     ``confirm_dav_membership`` (and taking it back) are for confirmed members; ``confirm`` (and ``force-confirm``) and
+         *     ``confirm_dav_membership`` (and taking it back; never on one's own
+         *     membership) are for confirmed members; ``confirm`` (and ``force-confirm``) and
          *     ``demote_to_waiter`` for registrations. Whether the record holds what the
          *     action needs (a birth date for the echo, an internal e-mail address for
          *     an invitation) is not part of the flags; the endpoint still says so.
@@ -6890,6 +6893,8 @@ export interface components {
          * @description ``has_member``: the account is linked to a member, which every personal
          *     view (the own material, statements and messages) needs. ``send_messages``:
          *     the member may send messages (an internal e-mail address).
+         *     ``confirm_dav_membership``: the caller may confirm DAV membership numbers,
+         *     though never their own (see the member's flag of the same name).
          */
         Capabilities: {
             /**
@@ -6977,6 +6982,11 @@ export interface components {
              * @default false
              */
             view_audit: boolean;
+            /**
+             * Confirm Dav Membership
+             * @default false
+             */
+            confirm_dav_membership: boolean;
         };
         /**
          * HiddenFields
@@ -9800,12 +9810,15 @@ export interface components {
         /**
          * MailTemplateBrief
          * @description Which template a message was made from.
+         *
+         *     ``name`` is ``null`` for a personal template of somebody else: only its
+         *     creator and the template managers see it (``may_see_template_name``).
          */
         MailTemplateBrief: {
             /** Id */
             id: number;
             /** Name */
-            name: string;
+            name: string | null;
         };
         /** MessageOut */
         MessageOut: {
@@ -9836,6 +9849,12 @@ export interface components {
              * @default false
              */
             sent: boolean;
+            /**
+             * Personalised
+             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
+             * @default false
+             */
+            personalised: boolean;
         };
         /**
          * MessagePermissions
@@ -9936,6 +9955,12 @@ export interface components {
              * @default false
              */
             sent: boolean;
+            /**
+             * Personalised
+             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
+             * @default false
+             */
+            personalised: boolean;
             /**
              * Result
              * @enum {string}
