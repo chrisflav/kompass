@@ -99,6 +99,9 @@ Events (``event``)
     - waiting list: ``waiter.registered``, ``waiter.wait_confirmation_requested``,
       ``waiter.wait_confirmed``, ``waiter.unregistered``, ``invitation.sent``,
       ``invitation.accepted``, ``invitation.rejected``
+    - excursions: ``excursion.registered``, ``excursion.registration_declined``,
+      ``excursion.registration_withdrawn`` (a member answered an invitation by its link; the
+      member's id, never the answer)
     - accounts: ``auth.login``, ``auth.logout``, ``auth.login_failed`` (password, second factor or
       passkey; a failed password sign-in does not keep the user name tried, which may be an
       e-mail address or a password typed into the wrong field, so it only says that a sign-in

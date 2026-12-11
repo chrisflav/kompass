@@ -6,7 +6,7 @@ Mail templates, notifications and excursion registration (proposal)
 
 .. note::
 
-   This is a **design proposal**. Only phases S1 and T1 are implemented so far. It covers three
+   This is a **design proposal**. Only phases S1, S2, T1 and R1 are implemented so far. It covers three
    open issues: mail templates (`#44
    <https://github.com/chrisflav/kompass/issues/44>`_), a generic notification
    system (`#28 <https://github.com/chrisflav/kompass/issues/28>`_) and
@@ -224,6 +224,9 @@ Mails stay ``text/plain`` as today, so there is nothing to escape.
   recipient list is resolved from data, so a request never renders hundreds of
   mails. Delivery stays rate-limited by ``djcelery_email`` as today. No new rate limit
   is needed for outgoing mail. Per-feature caps are in 2.6 and 3.6.
+  The task takes plain data only: the subject and body, member ids, the
+  context, and ``per_recipient`` as the dotted path of a function called as
+  ``function(member, *per_recipient_args)``.
 
 1.4 Shared, not built
 ---------------------
@@ -830,7 +833,9 @@ use):
    * - ``sent_at``, ``responded_at``
      -
    * - ``participant`` ``FK NewMemberOnList, null, SET_NULL``
-     - the row created on registration. Withdrawing deletes it.
+     - the row the registration uses. Withdrawing deletes it only when the
+       registration created it (``participant_created``), never an entry a
+       leader added by hand.
    * - ``created_by`` ``FK Member, SET_NULL``
      - declared on the model (``CommonModel`` has none). The leader who sent
        the invitation.
@@ -865,18 +870,31 @@ Authenticated (``members/api``, next to ``inlines_excursion.py``):
 
 Public (``members/api/public.py``, ``auth=None``, ``SECRET_KEY_THROTTLES``,
 ``is_blank_key`` first, ``404`` for unknown keys, ``422`` when closed, past the
-deadline or full):
+deadline or full). Built in R1; the key is part of the path, as in the other
+public flows of ``members/api/public.py``:
 
-* ``GET /api/public/excursion-registration?key=`` → excursion name, place,
-  begin/end, description, leaders' names, ``question``, ``consent_text``,
-  the member's **prename only**, current status and answer.
-* ``POST /api/public/excursion-registration`` ``{key, attending, answer,
-  consent}`` → registers, declines or withdraws. Allowed again until the deadline,
-  so changing one's mind needs no new link.
+* ``GET /api/members/public/excursion-registration/{key}`` → excursion name,
+  place, begin/end, description, leaders' names, deadline, ``question``,
+  whether it is full, the member's **prename only**, current status and answer.
+  Opening the link changes nothing.
+* ``POST /api/members/public/excursion-registration/{key}`` ``{attending,
+  answer}`` → registers, declines or withdraws. Allowed again until the
+  deadline, so changing one's mind needs no new link.
+
+The deadline is never later than the end of the excursion: a deadline after
+the end is refused, and the links stop working once the excursion is over
+even when its dates move. Consent (``consent_text`` and a ``consent`` field in
+the request) is not part of R1; it comes with R4 (4.6).
+
+Withdrawing or declining removes only the list entry the registration itself
+created. When a leader had added the member by hand, registering reuses that
+entry, and withdrawing leaves it on the list (the answer line in its comment is
+removed); the leader decides about it.
 
 SPA: an *Anmeldung* tab on the excursion page (settings, "Einladen" with the
 recipient select and template picker from #44, invitation list with status and
-"erneut senden"). A public flow page ``/freizeit/anmelden?key=`` in
+"erneut senden"). A public flow page ``/freizeit/anmelden?key=`` (the link the R1 management
+command prints already) in
 ``features/public/flows`` (where ``/echo`` and ``/einladung/annehmen`` already live).
 
 4.5 Permissions

@@ -13545,6 +13545,80 @@
         ]
       }
     },
+    "/api/members/public/excursion-registration/{key}": {
+      "get": {
+        "operationId": "members_api_public_excursion_registration_verify",
+        "summary": "Excursion Registration Verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionRegistrationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The excursion a member is invited to, and what they answered so far.\n\nOpening the link changes nothing, so a mail scanner registers nobody.",
+        "tags": [
+          "members-public"
+        ]
+      },
+      "post": {
+        "operationId": "members_api_public_excursion_registration_submit",
+        "summary": "Excursion Registration Submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcursionRegistrationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Register for the excursion, decline, or withdraw a registration.\n\nMay be answered again until the deadline. Registering when the excursion\nis fully booked is refused with ``422``.",
+        "tags": [
+          "members-public"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExcursionRegistrationIn"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/mailer/public/unsubscribe": {
       "get": {
         "operationId": "mailer_api_public_verify_unsubscribe_key",
@@ -31045,6 +31119,106 @@
           "already_confirmed"
         ],
         "title": "DavConfirmationOut",
+        "type": "object"
+      },
+      "ExcursionRegistrationOut": {
+        "description": "What a member invited to an excursion sees: the excursion and their answer.\n\nOf the member only the prename: whoever holds a forwarded link learns\nnothing else about them.",
+        "properties": {
+          "prename": {
+            "title": "Prename",
+            "type": "string"
+          },
+          "excursion": {
+            "title": "Excursion",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "begin": {
+            "format": "date-time",
+            "title": "Begin",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "leaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Leaders",
+            "type": "array"
+          },
+          "deadline": {
+            "format": "date-time",
+            "title": "Deadline",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "registered",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prename",
+          "excursion",
+          "place",
+          "begin",
+          "end",
+          "description",
+          "leaders",
+          "deadline",
+          "question",
+          "full",
+          "status",
+          "answer"
+        ],
+        "title": "ExcursionRegistrationOut",
+        "type": "object"
+      },
+      "ExcursionRegistrationIn": {
+        "description": "Register for the excursion (``attending``) or decline, with the answer.",
+        "properties": {
+          "attending": {
+            "title": "Attending",
+            "type": "boolean"
+          },
+          "answer": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attending"
+        ],
+        "title": "ExcursionRegistrationIn",
         "type": "object"
       },
       "UnsubscribeInfo": {

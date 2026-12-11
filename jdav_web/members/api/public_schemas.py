@@ -8,7 +8,9 @@ model secret tokens rather than by the object's primary key.
 """
 
 from datetime import date
+from datetime import datetime
 from typing import Annotated
+from typing import Literal
 
 from ninja import Schema
 from pydantic import StringConstraints
@@ -94,6 +96,34 @@ class DavConfirmationOut(Schema):
     name: str
     dav_badge_no: str
     already_confirmed: bool
+
+
+class ExcursionRegistrationOut(Schema):
+    """What a member invited to an excursion sees: the excursion and their answer.
+
+    Of the member only the prename: whoever holds a forwarded link learns
+    nothing else about them.
+    """
+
+    prename: str
+    excursion: str
+    place: str
+    begin: datetime
+    end: datetime
+    description: str
+    leaders: list[str]
+    deadline: datetime
+    question: str
+    full: bool
+    status: Literal["pending", "registered", "declined"]
+    answer: str
+
+
+class ExcursionRegistrationIn(Schema):
+    """Register for the excursion (``attending``) or decline, with the answer."""
+
+    attending: bool
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
 class EchoSubmitIn(EchoMemberData):

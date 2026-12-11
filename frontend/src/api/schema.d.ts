@@ -5204,6 +5204,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/public/excursion-registration/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Excursion Registration Verify
+         * @description The excursion a member is invited to, and what they answered so far.
+         *
+         *     Opening the link changes nothing, so a mail scanner registers nobody.
+         */
+        get: operations["members_api_public_excursion_registration_verify"];
+        put?: never;
+        /**
+         * Excursion Registration Submit
+         * @description Register for the excursion, decline, or withdraw a registration.
+         *
+         *     May be answered again until the deadline. Registering when the excursion
+         *     is fully booked is refused with ``422``.
+         */
+        post: operations["members_api_public_excursion_registration_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/public/unsubscribe": {
         parameters: {
             query?: never;
@@ -12560,6 +12589,64 @@ export interface components {
             dav_badge_no: string;
             /** Already Confirmed */
             already_confirmed: boolean;
+        };
+        /**
+         * ExcursionRegistrationOut
+         * @description What a member invited to an excursion sees: the excursion and their answer.
+         *
+         *     Of the member only the prename: whoever holds a forwarded link learns
+         *     nothing else about them.
+         */
+        ExcursionRegistrationOut: {
+            /** Prename */
+            prename: string;
+            /** Excursion */
+            excursion: string;
+            /** Place */
+            place: string;
+            /**
+             * Begin
+             * Format: date-time
+             */
+            begin: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Description */
+            description: string;
+            /** Leaders */
+            leaders: string[];
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /** Question */
+            question: string;
+            /** Full */
+            full: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "registered" | "declined";
+            /** Answer */
+            answer: string;
+        };
+        /**
+         * ExcursionRegistrationIn
+         * @description Register for the excursion (``attending``) or decline, with the answer.
+         */
+        ExcursionRegistrationIn: {
+            /** Attending */
+            attending: boolean;
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
         };
         /**
          * UnsubscribeInfo
@@ -20995,6 +21082,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DavConfirmationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_excursion_registration_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionRegistrationOut"];
+                };
+            };
+        };
+    };
+    members_api_public_excursion_registration_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcursionRegistrationIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcursionRegistrationOut"];
                 };
             };
         };

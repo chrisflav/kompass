@@ -28,6 +28,8 @@ from .constants import OEFFENTLICHE_ANREISE
 from .constants import WEEKDAYS
 from .emergency_contact import EmergencyContact
 from .excursion import Freizeit
+from .excursion_registration import ExcursionInvitation
+from .excursion_registration import ExcursionRegistrationSettings
 from .group import Group
 from .invitation import InvitationToGroup
 from .klettertreff import Klettertreff
@@ -64,6 +66,8 @@ __all__ = [
     "MemberWaitingList",
     "NewMemberOnList",
     "Freizeit",
+    "ExcursionInvitation",
+    "ExcursionRegistrationSettings",
     "MemberNoteList",
     "Klettertreff",
     "KlettertreffAttendee",

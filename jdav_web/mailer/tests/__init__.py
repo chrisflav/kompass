@@ -12,6 +12,7 @@ from .mailutils import *
 from .migrations import *
 from .models import *
 from .munge import *
+from .outbox import *
 from .recipients import *
 from .routing import *
 from .rules import *

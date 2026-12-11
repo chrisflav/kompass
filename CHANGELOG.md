@@ -36,6 +36,21 @@ work. Numbers in parentheses are pull requests on
   message was made from is archived instead of deleted. Messages record their template
   (`template`), which the `message.sent` audit event names. The frontend does not use templates
   yet, and messages are sent exactly as before.
+- **Registration for excursions by a personal link, first step** (#120). An invitation per
+  excursion and member carries a random key. Behind it,
+  `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's
+  prename, and `POST` on the same path registers, declines or withdraws, with one optional
+  free-text answer that lands in the participant's comment (`Anmeldung: …`). The link works while
+  the excursion's registration is open and before its deadline (default: the excursion's begin,
+  never later than its end; a deadline after the end is refused). An optional maximum number of
+  participants refuses further registrations, without a waiting list. Withdrawing removes the
+  participant entry only when the registration created it: an entry a leader added by hand stays
+  on the list. There is no page in the frontend and no invitation mail yet: for a trial run,
+  `manage.py invite_to_excursion <excursion id> <member ids…> [--question …] [--capacity …]
+  [--deadline …]` opens the registration and prints the links; it skips the excursion's own
+  leaders. New audit events
+  `excursion.registered`, `excursion.registration_declined` and
+  `excursion.registration_withdrawn`, without the answer.
 - **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
   `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
   of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and
@@ -95,6 +110,12 @@ work. Numbers in parentheses are pull requests on
   (#44, #28, #120). Who gets a message is unchanged. The same part adds `mailer.templating`: a
   formatter for `{placeholder}` texts that accepts only bare names, and the placeholders declared
   per kind (recipient, excursion, excursion invitation, group). Nothing uses it yet.
+- The second part of the shared mail layer adds `mailer.outbox.send_personalised` and the Celery
+  task `mailer.tasks.send_personalised`: one mail per member with the member's own placeholder
+  values (#44, #28). A `newsletter` mail skips members who unsubscribed and keeps the
+  `List-Unsubscribe` header; a `notification` reaches them at `email` only and has no such header.
+  Both skip addresses suspended after bounces. Nothing sends through it yet: messages and every
+  other mail are sent exactly as before.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
