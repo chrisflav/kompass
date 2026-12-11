@@ -12,12 +12,14 @@ from mailer.outbox import NOTIFICATION
 from mailer.outbox import send_personalised
 from mailer.outbox import Template
 from mailer.recipients import RecipientSet
+from mailer.tasks import per_recipient
 from mailer.tasks import send_personalised as send_personalised_task
 from mailer.templating import TemplateError
 
 from .utils import BasicMailerTestCase
 
 
+@per_recipient
 def personal_link(member, prefix):
     """A ``per_recipient`` function for the task, found by its dotted path."""
     return {"link": f"{prefix}{member.pk}"}
@@ -157,6 +159,28 @@ class SendPersonalisedTestCase(BasicMailerTestCase):
             self.assertEqual(m.extra_headers["Message-ID"], "<42@example.com>")
             self.assertEqual(m.attachments[0][1], "Packliste")
 
+    def test_reply_to_as_a_string(self):
+        """A bare string is one address, not one per character."""
+        self.send([self.paul], reply_to="leader@example.com")
+        self.assertEqual(mail.outbox[0].reply_to, ["leader@example.com"])
+
+    def test_message_id_per_mail_when_texts_differ(self):
+        """The same text keeps the given id; different texts get one each, in its domain."""
+        self.template = Template("Hallo", "{what}")
+        self.send([self.fritz, self.paul], kind=NOTIFICATION, message_id="<42@example.com>")
+        self.assertEqual({m.extra_headers["Message-ID"] for m in mail.outbox}, {"<42@example.com>"})
+        mail.outbox.clear()
+        self.send(
+            [self.fritz, self.paul],
+            kind=NOTIFICATION,
+            message_id="<42@example.com>",
+            per_recipient=lambda m: {"what": m.email},
+        )
+        ids = [m.extra_headers["Message-ID"] for m in mail.outbox]
+        self.assertEqual(len(set(ids)), 2)
+        self.assertNotIn("<42@example.com>", ids)
+        self.assertTrue(all(i.endswith("@example.com>") for i in ids))
+
 
 class SendPersonalisedTaskTestCase(BasicMailerTestCase):
     def test_task(self):
@@ -174,6 +198,19 @@ class SendPersonalisedTaskTestCase(BasicMailerTestCase):
         self.assertEqual(
             bodies, {"fritz@foo.com": f"/r/{self.fritz.pk}", "paul@foo.com": f"/r/{self.paul.pk}"}
         )
+
+    def test_task_refuses_an_unregistered_function(self):
+        with self.assertRaises(ValueError):
+            send_personalised_task(
+                "Hi",
+                "Hi",
+                [self.paul.pk],
+                {},
+                kind=NOTIFICATION,
+                sender="sender@example.com",
+                per_recipient="os.system",
+            )
+        self.assertEqual(mail.outbox, [])
 
     def test_task_without_per_recipient(self):
         result = send_personalised_task(

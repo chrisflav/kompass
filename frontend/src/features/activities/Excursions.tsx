@@ -501,7 +501,7 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
   const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
@@ -1099,6 +1099,17 @@ function ExcursionDetailBody({
               {excursion.statement_id != null && (
                 <Button type="button" variant="ghost" onClick={() => setShowFinance(true)}>
                   Finanzübersicht
+                </Button>
+              )}
+              {/* The composer, addressed to this trip and offering its
+                  templates (the admin's "send_mail_to" action). */}
+              {capable("create_message") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => navigate(`/kompass/mailer/messages/new?excursion=${excursion.id}`)}
+                >
+                  Mail an Teilnehmende
                 </Button>
               )}
               {/* Every document lists the participants, so it needs each of

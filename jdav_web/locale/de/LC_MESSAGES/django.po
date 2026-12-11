@@ -594,6 +594,9 @@ msgstr "Zustellung ausgesetzt"
 msgid "Delivery reactivated"
 msgstr "Zustellung wieder aufgenommen"
 
+msgid "Notification sent"
+msgstr "Benachrichtigung verschickt"
+
 msgid "Statement submitted"
 msgstr "Abrechnung eingereicht"
 

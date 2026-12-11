@@ -66,6 +66,8 @@ EVENTS = {
         Event("message.sent", _("Message sent")),
         Event("delivery.suspended", _("Delivery suspended")),
         Event("delivery.reactivated", _("Delivery reactivated")),
+        # Notifications: one per dispatch of a rule, with counts only.
+        Event("notification.sent", _("Notification sent")),
         # Finance.
         Event("statement.submitted", _("Statement submitted")),
         Event("statement.approved", _("Statement signed")),
