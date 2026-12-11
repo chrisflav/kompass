@@ -363,6 +363,15 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``use_x_forwarded_host = true``.
 
    .. note::
+      A test or staging instance can say so on every page: with ``instance_label = 'TEST'`` in
+      the ``[django]`` section, the frontend and the old administration show a banner reading
+      ``TEST · Kompass <version>`` in ``instance_color``, a CSS colour such as ``'#b3261e'``
+      (the default) or ``'darkorange'``; any other value stops Kompass with an error. The
+      text is white, so pick a dark enough colour. Production leaves ``instance_label`` empty,
+      the default, and shows no banner. The version is the one the image was built with (see
+      :ref:`development_manual/releases`); it is also at the bottom of every page of the frontend.
+
+   .. note::
       Kompass limits how often a client may call the public API (registration and echo
       passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
       form accepts. Both count per client address, so Django has to know the visitor's address
