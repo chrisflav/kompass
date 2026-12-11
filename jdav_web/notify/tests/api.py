@@ -20,7 +20,7 @@ from .utils import member
 
 
 @override_settings(FRONTEND_BASE_URL="https://kompass.example")
-class NotifyApiTestCase(ApiTestMixin, TestCase):
+class TriggerApiTestCase(ApiTestMixin, TestCase):
     """``excursion.created`` and ``statement.submitted`` sent through the API (N4).
 
     A request is not atomic, so outside of a test a callback registered with
