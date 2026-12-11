@@ -7442,6 +7442,298 @@
         ]
       }
     },
+    "/api/mailer/templates": {
+      "get": {
+        "operationId": "mailer_api_router_list_templates",
+        "summary": "List Templates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "context_kind",
+            "schema": {
+              "default": "",
+              "title": "Context Kind",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "others",
+            "schema": {
+              "default": false,
+              "title": "Others",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailTemplateOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The shared templates and the caller's own, for the composer's picker.\n\n``context_kind`` keeps the templates of one kind, ``archived`` adds the\narchived ones and ``others`` the personal templates of everybody else, which\nonly ``mail_templates.manage`` may ask for.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "mailer_api_router_create_template",
+        "summary": "Create Template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Create a template; a shared one needs ``mail_templates.manage``.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/placeholders": {
+      "get": {
+        "operationId": "mailer_api_router_list_placeholders",
+        "summary": "List Placeholders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateContextOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The placeholders every context kind offers, for the editor's help panel.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/{template_id}": {
+      "get": {
+        "operationId": "mailer_api_router_retrieve_template",
+        "summary": "Retrieve Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "A template the caller may see.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "mailer_api_router_update_template",
+        "summary": "Update Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTemplateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Change a template: the own personal ones, or any with ``mail_templates.manage``.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "mailer_api_router_delete_template",
+        "summary": "Delete Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete a template, or archive it if a message was made from it.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/mailer/templates/{template_id}/render": {
+      "post": {
+        "operationId": "mailer_api_router_render_template",
+        "summary": "Render Template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateRenderOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Fill in the placeholders of the excursion or group, leave the recipient's in.\n\nThe caller must be allowed to open the object. The result is meant for a\nmessage draft, which the caller edits from there.",
+        "tags": [
+          "mailer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateRenderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/mailer/messages/{message_id}/attachments": {
       "get": {
         "operationId": "mailer_api_router_list_attachments",
@@ -17270,6 +17562,11 @@
             "title": "Create Message",
             "type": "boolean"
           },
+          "manage_mail_templates": {
+            "default": false,
+            "title": "Manage Mail Templates",
+            "type": "boolean"
+          },
           "view_klettertreff": {
             "default": false,
             "title": "View Klettertreff",
@@ -23715,6 +24012,25 @@
         "title": "AttachmentOut",
         "type": "object"
       },
+      "MailTemplateBrief": {
+        "description": "Which template a message was made from.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MailTemplateBrief",
+        "type": "object"
+      },
       "MessageOut": {
         "properties": {
           "id": {
@@ -23779,6 +24095,16 @@
             },
             "title": "Attachments",
             "type": "array"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailTemplateBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "permissions": {
             "$ref": "#/components/schemas/MessagePermissions"
@@ -23893,6 +24219,17 @@
             },
             "title": "Reply To Email Address",
             "type": "array"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
           }
         },
         "required": [
@@ -23968,6 +24305,16 @@
             "title": "Attachments",
             "type": "array"
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailTemplateBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "permissions": {
             "$ref": "#/components/schemas/MessagePermissions"
           },
@@ -24009,6 +24356,232 @@
           "result"
         ],
         "title": "MessageSubmitOut",
+        "type": "object"
+      },
+      "MailTemplateOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "context_kind": {
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/MailTemplatePermissions"
+          },
+          "name": {
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 50,
+            "title": "Subject",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "context_kind",
+          "permissions",
+          "name",
+          "subject",
+          "body"
+        ],
+        "title": "MailTemplateOut",
+        "type": "object"
+      },
+      "MailTemplatePermissions": {
+        "description": "``change``: edit the template. ``delete``: delete or archive it.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "MailTemplatePermissions",
+        "type": "object"
+      },
+      "MailTemplateIn": {
+        "description": "Write payload of a template. A shared template needs ``mail_templates.manage``.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "context_kind": {
+            "default": "none",
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
+            "type": "string"
+          },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "body"
+        ],
+        "title": "MailTemplateIn",
+        "type": "object"
+      },
+      "PlaceholderOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "PlaceholderOut",
+        "type": "object"
+      },
+      "TemplateContextOut": {
+        "description": "A context kind and every placeholder a template of that kind may use.",
+        "properties": {
+          "context_kind": {
+            "enum": [
+              "none",
+              "excursion",
+              "group",
+              "excursion_invitation"
+            ],
+            "title": "Context Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "placeholders": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceholderOut"
+            },
+            "title": "Placeholders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context_kind",
+          "label",
+          "placeholders"
+        ],
+        "title": "TemplateContextOut",
+        "type": "object"
+      },
+      "TemplateRenderOut": {
+        "description": "Subject and body with the object's placeholders filled in, the recipient's left in.",
+        "properties": {
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ],
+        "title": "TemplateRenderOut",
+        "type": "object"
+      },
+      "TemplateRenderIn": {
+        "description": "The object to fill in: an excursion for the excursion kinds, a group for ``group``.",
+        "properties": {
+          "excursion_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excursion Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          }
+        },
+        "title": "TemplateRenderIn",
         "type": "object"
       },
       "MailDeliveryStateOut": {

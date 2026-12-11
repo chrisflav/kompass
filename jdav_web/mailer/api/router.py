@@ -33,6 +33,7 @@ are an audit trail and stay read-only.
 import datetime
 
 import audit
+from contrib.api.flags import allowed
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
@@ -44,12 +45,17 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer import templating
 from mailer.models import Attachment
 from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import forwarding_error
 from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
+from members.api.guards import guard_view_group
+from members.models import Freizeit
+from members.models import Group
 from members.models import Member
 from ninja import File
 from ninja import Router
@@ -57,9 +63,13 @@ from ninja.files import UploadedFile
 from utils import file_size_validator
 
 from .guards import guard_change_message
+from .guards import guard_change_template
 from .guards import guard_create_message
 from .guards import guard_delete_message
+from .guards import guard_manage_templates
 from .guards import guard_send_message
+from .guards import guard_use_templates
+from .guards import guard_view_template
 from .schemas import AttachmentOut
 from .schemas import DeliveryAttemptPage
 from .schemas import email_address_detail
@@ -67,6 +77,8 @@ from .schemas import EmailAddressBrief
 from .schemas import EmailAddressIn
 from .schemas import EmailAddressOut
 from .schemas import MailDeliveryStateOut
+from .schemas import MailTemplateIn
+from .schemas import MailTemplateOut
 from .schemas import message_detail
 from .schemas import MessageBrief
 from .schemas import MessageIn
@@ -75,6 +87,9 @@ from .schemas import MessageSubmitOut
 from .schemas import ReactivateIn
 from .schemas import ReactivateOut
 from .schemas import SuspendIn
+from .schemas import TemplateContextOut
+from .schemas import TemplateRenderIn
+from .schemas import TemplateRenderOut
 
 router = Router()
 
@@ -196,9 +211,14 @@ def _apply_message(request, message, payload):
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")
         )
+    if payload.template is not None and payload.template != message.template_id:
+        template = MailTemplate.objects.filter(pk=payload.template).first()
+        if template is None or not allowed(guard_view_template, request, template):
+            raise ValidationError({"template": [_("You may not use this template.")]})
     message.subject = payload.subject
     message.content = payload.content
     message.to_freizeit_id = payload.to_freizeit
+    message.template_id = payload.template
     message.save()
     message.to_groups.set(payload.to_groups)
     message.to_members.set(payload.to_members)
@@ -243,6 +263,122 @@ def submit_message(request, message_id: int):
     sender = guard_send_message(request, message)
     message.submit_result = message.submit(sender)
     return message
+
+
+# --- templates (personal for message writers, shared ones managed) --------
+
+
+@router.get("/templates", response=list[MailTemplateOut])
+def list_templates(request, context_kind: str = "", archived: bool = False, others: bool = False):
+    """The shared templates and the caller's own, for the composer's picker.
+
+    ``context_kind`` keeps the templates of one kind, ``archived`` adds the
+    archived ones and ``others`` the personal templates of everybody else, which
+    only ``mail_templates.manage`` may ask for.
+    """
+    guard_use_templates(request)
+    queryset = MailTemplate.objects.select_related("created_by")
+    if others:
+        guard_manage_templates(request)
+    else:
+        queryset = queryset.filter(Q(shared=True) | Q(created_by=get_member(request)))
+    if context_kind:
+        queryset = queryset.filter(context_kind=context_kind)
+    if not archived:
+        queryset = queryset.filter(archived=False)
+    return queryset
+
+
+@router.get("/templates/placeholders", response=list[TemplateContextOut])
+def list_placeholders(request):
+    """The placeholders every context kind offers, for the editor's help panel."""
+    guard_use_templates(request)
+    template = MailTemplate()
+    kinds = []
+    for context_kind, label in MailTemplate.CONTEXT_KINDS:
+        template.context_kind = context_kind
+        placeholders = templating.available(template.templating_kind)
+        kinds.append(
+            {
+                "context_kind": context_kind,
+                "label": str(label),
+                "placeholders": [{"name": p.name, "label": str(p.label)} for p in placeholders],
+            }
+        )
+    return kinds
+
+
+@router.get("/templates/{template_id}", response=MailTemplateOut)
+def retrieve_template(request, template_id: int):
+    """A template the caller may see."""
+    return get_authorized(request, MailTemplate, template_id, guard_view_template)
+
+
+def _apply_template(request, template, payload):
+    if payload.shared:
+        guard_manage_templates(request)
+    for field in ("name", "subject", "body", "context_kind", "shared", "archived"):
+        setattr(template, field, getattr(payload, field))
+    template.full_clean()
+    template.save()
+    return template
+
+
+@router.post("/templates", response=MailTemplateOut)
+def create_template(request, payload: MailTemplateIn):
+    """Create a template; a shared one needs ``mail_templates.manage``."""
+    guard_use_templates(request)
+    return _apply_template(request, MailTemplate(created_by=get_member(request)), payload)
+
+
+@router.put("/templates/{template_id}", response=MailTemplateOut)
+def update_template(request, template_id: int, payload: MailTemplateIn):
+    """Change a template: the own personal ones, or any with ``mail_templates.manage``."""
+    template = get_authorized(request, MailTemplate, template_id, guard_change_template)
+    return _apply_template(request, template, payload)
+
+
+@router.delete("/templates/{template_id}", response={204: None})
+def delete_template(request, template_id: int):
+    """Delete a template, or archive it if a message was made from it."""
+    template = get_authorized(request, MailTemplate, template_id, guard_change_template)
+    if template.messages.exists():
+        template.archived = True
+        template.save()
+    else:
+        template.delete()
+    return 204, None
+
+
+@router.post("/templates/{template_id}/render", response=TemplateRenderOut)
+def render_template(request, template_id: int, payload: TemplateRenderIn):
+    """Fill in the placeholders of the excursion or group, leave the recipient's in.
+
+    The caller must be allowed to open the object. The result is meant for a
+    message draft, which the caller edits from there.
+    """
+    template = get_authorized(request, MailTemplate, template_id, guard_view_template)
+    kind = template.templating_kind
+    values = {p.name: "{%s}" % p.name for p in templating.available(kind)}
+    if template.context_kind == MailTemplate.GROUP:
+        if payload.group_id is None:
+            raise ValidationError({"group_id": [_("This template needs a group.")]})
+        guard_view_group(request)
+        values.update(templating.values_for(kind, get_object_or_404(Group, pk=payload.group_id)))
+    elif template.context_kind != MailTemplate.NONE:
+        if payload.excursion_id is None:
+            raise ValidationError({"excursion_id": [_("This template needs an excursion.")]})
+        excursion = get_authorized(
+            request, Freizeit, payload.excursion_id, "members.view_obj_freizeit"
+        )
+        values.update(templating.values_for(kind, excursion))
+    try:
+        return {
+            "subject": templating.render(template.subject, values),
+            "body": templating.render(template.body, values),
+        }
+    except templating.TemplateError as e:
+        raise ValidationError(str(e)) from None
 
 
 # --- attachments (authorized through their parent message) ----------------

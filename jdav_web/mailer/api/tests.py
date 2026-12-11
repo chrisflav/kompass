@@ -30,6 +30,7 @@ from mailer.models import Attachment
 from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -1199,3 +1200,264 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(len(r.json()["items"]), 1)
         self.assertEqual(r.json()["items"][0]["recipient"], "r2@foo.com")
+
+
+class TemplateApiTestCase(ApiTestMixin, TestCase):
+    """Mail templates: personal ones for message writers, shared ones for managers."""
+
+    auth = MailerApiTestCase.auth
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.writer_user, cls.writer = make_member_user("writer")
+        cls.writer_user = grant(cls.writer_user, "add_global_message")
+        cls.colleague_user, cls.colleague = make_member_user("colleague")
+        cls.colleague_user = grant(cls.colleague_user, "add_global_message")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        cls.manager_user = grant(cls.manager_user, "add_global_message", "manage_mailtemplate")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.own = MailTemplate.objects.create(
+            name="Eigen", subject="Hallo {prename}", body="Text", created_by=cls.writer
+        )
+        cls.foreign = MailTemplate.objects.create(
+            name="Fremd", subject="Fremd", body="Text", created_by=cls.colleague
+        )
+        cls.shared = MailTemplate.objects.create(
+            name="Geteilt",
+            subject="{excursion}",
+            body="Hallo {prename}, wir fahren nach {place}.",
+            context_kind=MailTemplate.EXCURSION,
+            shared=True,
+            created_by=cls.manager,
+        )
+        cls.archived = MailTemplate.objects.create(
+            name="Alt", subject="Alt", body="Text", shared=True, archived=True
+        )
+        cls.excursion = Freizeit.objects.create(
+            name="Hüttentour",
+            place="Hütte",
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+        )
+        cls.group = Group.objects.create(name="Gemsen", year_from=2010, year_to=2015)
+
+    def get(self, user, path):
+        return self.client.get("/api/mailer/templates" + path, **self.auth(user))
+
+    def send(self, user, method, path, data=None):
+        return getattr(self.client, method)(
+            "/api/mailer/templates" + path,
+            data=data or {},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def names(self, response):
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row["name"] for row in response.json()]
+
+    # --- reading --------------------------------------------------------------
+
+    def test_list_shared_and_own(self):
+        self.assertEqual(self.names(self.get(self.writer_user, "")), ["Eigen", "Geteilt"])
+        self.assertEqual(
+            self.names(self.get(self.writer_user, "?archived=1")), ["Alt", "Eigen", "Geteilt"]
+        )
+        self.assertEqual(
+            self.names(self.get(self.writer_user, "?context_kind=excursion")), ["Geteilt"]
+        )
+
+    def test_list_needs_message_writers(self):
+        self.assertEqual(self.get(self.other_user, "").status_code, 403)
+        self.assertEqual(self.get(self.other_user, "/placeholders").status_code, 403)
+
+    def test_list_others_only_for_managers(self):
+        self.assertEqual(self.get(self.writer_user, "?others=1").status_code, 403)
+        self.assertEqual(
+            self.names(self.get(self.manager_user, "?others=1")), ["Eigen", "Fremd", "Geteilt"]
+        )
+
+    def test_retrieve(self):
+        r = self.get(self.writer_user, "/{}".format(self.own.pk))
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["created_by"], {"id": self.writer.pk, "name": self.writer.name})
+        self.assertEqual(body["context_kind"], "none")
+        self.assertEqual(body["permissions"], {"change": True, "delete": True})
+        r = self.get(self.writer_user, "/{}".format(self.shared.pk))
+        self.assertEqual(r.json()["permissions"], {"change": False, "delete": False})
+        self.assertEqual(self.get(self.writer_user, "/{}".format(self.foreign.pk)).status_code, 403)
+        r = self.get(self.manager_user, "/{}".format(self.foreign.pk))
+        self.assertEqual(r.json()["permissions"], {"change": True, "delete": True})
+
+    def test_placeholders(self):
+        r = self.get(self.writer_user, "/placeholders")
+        self.assertEqual(r.status_code, 200, r.content)
+        kinds = {kind["context_kind"]: kind for kind in r.json()}
+        self.assertEqual(list(kinds), ["none", "excursion", "group", "excursion_invitation"])
+        names = {kind: [p["name"] for p in kinds[kind]["placeholders"]] for kind in kinds}
+        self.assertEqual(names["none"], ["prename", "name"])
+        self.assertIn("place", names["excursion"])
+        self.assertIn("registration_link", names["excursion_invitation"])
+        self.assertIn("group_time", names["group"])
+        self.assertNotIn("group", names["excursion"])
+
+    # --- writing --------------------------------------------------------------
+
+    def test_create_personal(self):
+        data = {"name": "Neu", "subject": "Hallo {prename}", "body": "Gruppe {group}"}
+        data["context_kind"] = "group"
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 200, r.content)
+        template = MailTemplate.objects.get(pk=r.json()["id"])
+        self.assertEqual(template.created_by, self.writer)
+        self.assertFalse(template.shared)
+        self.assertEqual(template.context_kind, MailTemplate.GROUP)
+
+    def test_create_needs_message_writers(self):
+        r = self.send(self.other_user, "post", "", {"name": "N", "subject": "S", "body": "B"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_shared_needs_manage(self):
+        data = {"name": "Neu", "subject": "S", "body": "B", "shared": True}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 403)
+        path = "/{}".format(self.own.pk)
+        self.assertEqual(self.send(self.writer_user, "put", path, data).status_code, 403)
+        self.own.refresh_from_db()
+        self.assertFalse(self.own.shared)
+        r = self.send(self.manager_user, "post", "", data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["shared"])
+
+    def test_update(self):
+        data = {"name": "Umbenannt", "subject": "S", "body": "B"}
+        path = "/{}".format(self.own.pk)
+        r = self.send(self.writer_user, "put", path, data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.name, "Umbenannt")
+        for template in (self.shared, self.foreign):
+            path = "/{}".format(template.pk)
+            self.assertEqual(self.send(self.writer_user, "put", path, data).status_code, 403)
+        r = self.send(self.manager_user, "put", "/{}".format(self.foreign.pk), data)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_unknown_placeholders_are_refused(self):
+        data = {"name": "N", "subject": "{prenme}", "body": "{place}"}
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        content = r.content.decode()
+        self.assertIn("prenme", content)
+        self.assertIn("place", content)
+        data = {"name": "N", "subject": "S", "body": "{member.user.password}"}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 422)
+        data = {"name": "N", "subject": "S", "body": "{place}", "context_kind": "excursion"}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 200)
+        self.assertFalse(MailTemplate.objects.filter(subject="{prenme}").exists())
+
+    def test_invitation_needs_registration_link(self):
+        data = {"name": "N", "subject": "S", "body": "{excursion}"}
+        data["context_kind"] = "excursion_invitation"
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("registration_link", r.content.decode())
+        data["body"] = "Hier anmelden: {registration_link}"
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 200)
+
+    def test_delete(self):
+        path = "/{}".format(self.foreign.pk)
+        self.assertEqual(self.send(self.writer_user, "delete", path).status_code, 403)
+        self.assertEqual(
+            self.send(self.writer_user, "delete", "/{}".format(self.own.pk)).status_code, 204
+        )
+        self.assertFalse(MailTemplate.objects.filter(pk=self.own.pk).exists())
+
+    def test_delete_archives_a_used_template(self):
+        Message.objects.create(subject="S", content="C", template=self.shared)
+        r = self.send(self.manager_user, "delete", "/{}".format(self.shared.pk))
+        self.assertEqual(r.status_code, 204)
+        self.shared.refresh_from_db()
+        self.assertTrue(self.shared.archived)
+
+    # --- rendering ------------------------------------------------------------
+
+    def render(self, user, template, data=None):
+        return self.send(user, "post", "/{}/render".format(template.pk), data)
+
+    def test_render_excursion(self):
+        viewer = grant(self.writer_user, "members.view_global_freizeit", app_label=None)
+        r = self.render(viewer, self.shared, {"excursion_id": self.excursion.pk})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json(),
+            {"subject": "Hüttentour", "body": "Hallo {prename}, wir fahren nach Hütte."},
+        )
+
+    def test_render_excursion_needs_view(self):
+        r = self.render(self.writer_user, self.shared, {"excursion_id": self.excursion.pk})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.render(self.writer_user, self.shared).status_code, 422)
+
+    def test_render_group(self):
+        template = MailTemplate.objects.create(
+            name="G",
+            subject="{group}",
+            body="{name}: {contact_email}",
+            context_kind="group",
+            created_by=self.writer,
+        )
+        self.assertEqual(self.render(self.writer_user, template).status_code, 422)
+        data = {"group_id": self.group.pk}
+        self.assertEqual(self.render(self.writer_user, template, data).status_code, 403)
+        viewer = grant(self.writer_user, "members.view_group", app_label=None)
+        r = self.render(viewer, template, data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"subject": "Gemsen", "body": "{name}: "})
+
+    def test_render_without_object(self):
+        r = self.render(self.writer_user, self.own)
+        self.assertEqual(r.json(), {"subject": "Hallo {prename}", "body": "Text"})
+        self.assertEqual(self.render(self.writer_user, self.foreign).status_code, 403)
+
+    def test_render_stale_template(self):
+        # Saved before a placeholder was removed from the registry.
+        template = MailTemplate.objects.create(
+            name="Alt", subject="S", body="{gone}", created_by=self.writer
+        )
+        self.assertEqual(self.render(self.writer_user, template).status_code, 422)
+
+    # --- messages -------------------------------------------------------------
+
+    def test_message_records_its_template(self):
+        data = {"subject": "S", "content": "C", "to_members": [self.writer.pk]}
+        r = self.client.post(
+            "/api/mailer/messages",
+            data={**data, "template": self.shared.pk},
+            content_type="application/json",
+            **self.auth(self.writer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["template"], {"id": self.shared.pk, "name": "Geteilt"})
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(message.template, self.shared)
+        # A template the writer may not see is refused, an unknown one too.
+        for pk in (self.foreign.pk, 0):
+            r = self.client.post(
+                "/api/mailer/messages",
+                data={**data, "template": pk},
+                content_type="application/json",
+                **self.auth(self.writer_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+        # Keeping a template the writer may no longer see is fine.
+        self.shared.shared = False
+        self.shared.save()
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={**data, "template": self.shared.pk},
+            content_type="application/json",
+            **self.auth(self.writer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)

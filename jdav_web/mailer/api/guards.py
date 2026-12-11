@@ -53,6 +53,47 @@ def guard_send_message(request, message):
     return guard_sender(request)
 
 
+#: ``mail_templates.manage`` of the permission redesign (D-T1), until it is switched on.
+MANAGE_TEMPLATES = "mailer.manage_mailtemplate"
+
+
+def guard_use_templates(request):
+    """Who may use templates and keep their own: whoever may write messages."""
+    guard_create_message(request)
+
+
+def guard_manage_templates(request):
+    """Who may write shared templates and other people's."""
+    guard_use_templates(request)
+    authorize(request, MANAGE_TEMPLATES)
+
+
+def guard_view_template(request, template):
+    """A shared template is everybody's, a personal one its creator's (and the managers')."""
+    guard_use_templates(request)
+    if template.shared or template.created_by_id == get_member(request).pk:
+        return
+    authorize(request, MANAGE_TEMPLATES)
+
+
+def guard_change_template(request, template):
+    """Only the creator changes a personal template; shared ones and other people's
+    need ``mail_templates.manage``."""
+    guard_use_templates(request)
+    if not template.shared and template.created_by_id == get_member(request).pk:
+        return
+    authorize(request, MANAGE_TEMPLATES)
+
+
+class MailTemplatePermissions(ObjectPermissions):
+    """``change``: edit the template. ``delete``: delete or archive it."""
+
+
+def template_permissions(request, template):
+    change = allowed(guard_change_template, request, template)
+    return {"change": change, "delete": change}
+
+
 def message_permissions(request, message):
     return {
         "view_history": history_flag(request, "mailer.message", message),
