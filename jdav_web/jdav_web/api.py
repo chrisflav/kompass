@@ -94,6 +94,7 @@ def _register_routers():
     from mailer.api.public import router as mailer_public_router
     from mailer.api.router import router as mailer_router
     from members.api.documents import router as members_documents_router
+    from members.api.excursion_registration import router as members_excursion_registration_router
     from members.api.inlines_excursion import router as members_inlines_excursion_router
     from members.api.inlines_group import router as members_inlines_group_router
     from members.api.inlines_member import router as members_inlines_router
@@ -112,6 +113,7 @@ def _register_routers():
     api.add_router("/members", members_inlines_router, tags=["members-inlines"])
     api.add_router("/members", members_inlines_group_router, tags=["members-inlines"])
     api.add_router("/members", members_inlines_excursion_router, tags=["members-inlines"])
+    api.add_router("/members", members_excursion_registration_router, tags=["members-inlines"])
     # Static-prefixed (``/youth-leaders/...``), like the inline routers.
     api.add_router("/members", members_youth_leaders_router, tags=["members"])
     api.add_router("/members", members_selection_router, tags=["members"])

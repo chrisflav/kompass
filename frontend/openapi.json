@@ -4876,6 +4876,257 @@
         ]
       }
     },
+    "/api/members/excursions/{excursion_id}/registration": {
+      "get": {
+        "operationId": "members_api_excursion_registration_retrieve_registration",
+        "summary": "Retrieve Registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "The registration settings of an excursion.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "members_api_excursion_registration_update_registration",
+        "summary": "Update Registration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationSettingsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Set the registration of an excursion; a deadline after its end is refused.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursions/{excursion_id}/invitations": {
+      "get": {
+        "operationId": "members_api_excursion_registration_list_invitations",
+        "summary": "List Invitations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The invitations of an excursion with their status.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "members_api_excursion_registration_invite",
+        "summary": "Invite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excursion_id",
+            "schema": {
+              "title": "Excursion Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Invite the members of ``recipients`` and queue their mails.\n\nCreates the invitations still missing, one per member, and mails only\nthose. Returns how many were invited, invited before and left out.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-invitations/{invitation_id}/resend": {
+      "post": {
+        "operationId": "members_api_excursion_registration_resend_invitation",
+        "summary": "Resend Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Mail one member's invitation again, with the same link.",
+        "tags": [
+          "members-inlines"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/excursion-invitations/{invitation_id}": {
+      "delete": {
+        "operationId": "members_api_excursion_registration_revoke_invitation",
+        "summary": "Revoke Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Revoke an invitation: its link stops working.\n\nA member who registered stays on the participant list; the leader takes\nthem off it there.",
+        "tags": [
+          "members-inlines"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/youth-leaders/options": {
       "get": {
         "operationId": "members_api_youth_leaders_youth_leader_options",
@@ -20706,6 +20957,287 @@
           }
         },
         "title": "LJPInterventionUpdate",
+        "type": "object"
+      },
+      "RegistrationSettingsOut": {
+        "description": "The registration of an excursion; its defaults until it is first saved.\n\n``effective_deadline`` is the deadline that applies: the begin of the\nexcursion when none is set, and never after its end. ``registered``\ncounts the participants on the list, the leaders not counted.",
+        "properties": {
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "effective_deadline": {
+            "format": "date-time",
+            "title": "Effective Deadline",
+            "type": "string"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "registered": {
+            "title": "Registered",
+            "type": "integer"
+          },
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "effective_deadline",
+          "question",
+          "registered",
+          "full"
+        ],
+        "title": "RegistrationSettingsOut",
+        "type": "object"
+      },
+      "RegistrationSettingsIn": {
+        "properties": {
+          "open": {
+            "default": false,
+            "title": "Open",
+            "type": "boolean"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "question": {
+            "default": "",
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "title": "RegistrationSettingsIn",
+        "type": "object"
+      },
+      "InvitationOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "registered",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "responded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responded At"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "member",
+          "status",
+          "answer"
+        ],
+        "title": "InvitationOut",
+        "type": "object"
+      },
+      "InviteOut": {
+        "description": "What an invitation did, or would do with ``dry_run``.\n\n``invited``: members newly invited, whose mails are queued.\n``already_invited``: members invited before, who get no second mail.\n``skipped``: members left out because they opted out of the newsletter or\nhave no address, named in ``skipped_members``. The excursion's leaders are\nnever invited and not counted.",
+        "properties": {
+          "invited": {
+            "title": "Invited",
+            "type": "integer"
+          },
+          "already_invited": {
+            "title": "Already Invited",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "skipped_members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "title": "Skipped Members",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invited",
+          "already_invited",
+          "skipped",
+          "skipped_members",
+          "dry_run"
+        ],
+        "title": "InviteOut",
+        "type": "object"
+      },
+      "InviteIn": {
+        "description": "``template_id`` names a template of the kind ``excursion_invitation``, shared or\nthe caller's own; without it the default shared one is used.",
+        "properties": {
+          "recipients": {
+            "$ref": "#/components/schemas/RecipientsIn"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recipients"
+        ],
+        "title": "InviteIn",
+        "type": "object"
+      },
+      "RecipientsIn": {
+        "description": "Who to invite: the members of groups, single members and a note list's members.",
+        "properties": {
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "members": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "notelist": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notelist"
+          }
+        },
+        "title": "RecipientsIn",
+        "type": "object"
+      },
+      "ResendIn": {
+        "properties": {
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "title": "ResendIn",
         "type": "object"
       },
       "QualificationCategoryRef": {

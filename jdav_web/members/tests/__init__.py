@@ -34,3 +34,4 @@ from .document_authorisation import *
 from .dav_numbers import *
 from .field_config import *
 from .excursion_registrations import *
+from .excursion_registration_api import *

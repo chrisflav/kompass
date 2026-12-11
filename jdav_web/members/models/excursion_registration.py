@@ -19,6 +19,7 @@ from django.db import models
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer.mailutils import flow_link
 from members.rules import is_leader_of_excursion
 
 from .base import gen_key
@@ -27,6 +28,9 @@ from .member_on_list import NewMemberOnList
 # Marks the line of a participant's comment that holds the answer of the
 # registration, so that a new answer replaces it and the leader's notes stay.
 ANSWER_PREFIX = "Anmeldung: "
+
+#: The page of the frontend a registration link opens.
+REGISTRATION_PATH = "/freizeit/anmelden"
 
 
 def _excursion_rules(app_perm):
@@ -176,6 +180,10 @@ class ExcursionInvitation(CommonModel):
     def __str__(self):
         return "{} – {}".format(self.excursion, self.member)
 
+    def link(self):
+        """The member's personal registration link."""
+        return flow_link(REGISTRATION_PATH, self.key)
+
     def answer(self):
         """The answer the member gave, read from the participant's comment."""
         if self.participant is None:
@@ -255,6 +263,15 @@ class ExcursionInvitation(CommonModel):
         self.participant = None
         self.participant_created = False
         return event
+
+
+def mailable(member):
+    """Whether an invitation may be mailed to ``member``.
+
+    An invitation is a mass mail: members who opted out of the newsletter are
+    left out (D-R1), and so are those without an address.
+    """
+    return member.gets_newsletter and bool(member.email or member.alternative_email)
 
 
 def with_answer(comments, answer):

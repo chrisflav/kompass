@@ -1215,6 +1215,8 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         cls.colleague_user, cls.colleague = make_member_user("colleague")
         cls.colleague_user = grant(cls.colleague_user, "add_global_message")
         cls.manager_user, cls.manager = make_member_user("manager")
+        # Without the default invitation template of the migration, so the lists are these.
+        MailTemplate.objects.all().delete()
         cls.manager_user = grant(cls.manager_user, "add_global_message", "manage_mailtemplate")
         cls.other_user, cls.other = make_member_user("other")
         cls.own = MailTemplate.objects.create(

@@ -848,7 +848,8 @@ own notes stay.
 4.4 API and SPA
 ---------------
 
-Authenticated (``members/api``, next to ``inlines_excursion.py``):
+Authenticated (``members/api/excursion_registration.py``, next to
+``inlines_excursion.py``, and like it under ``/api/members``). Built in R2:
 
 .. list-table::
    :header-rows: 1
@@ -856,17 +857,24 @@ Authenticated (``members/api``, next to ``inlines_excursion.py``):
 
    * - Endpoint
      - Purpose
-   * - ``GET/PUT /api/excursions/{id}/registration``
+   * - ``GET/PUT /api/members/excursions/{id}/registration``
      - settings (4.3)
-   * - ``GET /api/excursions/{id}/invitations``
+   * - ``GET /api/members/excursions/{id}/invitations``
      - list with status
-   * - ``POST /api/excursions/{id}/invitations``
-       ``{recipients: RecipientSet, template_id}``
+   * - ``POST /api/members/excursions/{id}/invitations``
+       ``{recipients: {groups, members, notelist}, template_id, dry_run}``
      - creates missing invitations (idempotent per member), then queues the
        mails. Returns counts: new, already invited, skipped (no address,
-       ``gets_newsletter=False``).
-   * - ``POST /api/excursion-invitations/{id}/resend``, ``DELETE …/{id}``
+       ``gets_newsletter=False``, named). ``dry_run`` only counts, for the
+       client's confirmation. Without ``template_id`` the shared default
+       template is used. The excursion's leaders are never invited.
+   * - ``POST /api/members/excursion-invitations/{id}/resend``, ``DELETE …/{id}``
      - one member. Delete revokes the key.
+
+Inviting needs an open registration before its deadline, since the links
+would not work otherwise. Inviting and resending share a rate limit,
+``[api] invitation_throttle_rate`` (default ``60/h``); delivery stays
+rate-limited by ``djcelery_email``.
 
 Public (``members/api/public.py``, ``auth=None``, ``SECRET_KEY_THROTTLES``,
 ``is_blank_key`` first, ``404`` for unknown keys, ``422`` when closed, past the

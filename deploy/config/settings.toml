@@ -134,12 +134,14 @@ num_proxies = 1
 # Rate limits of the REST API, per client address ("<num>/<period>", period
 # one of s, m, h, d). The public routes add a stricter limit on top: those
 # checking a password (registration password, echo birth date), those keyed by
-# a secret from a mail, and the forms anyone may submit.
+# a secret from a mail, and the forms anyone may submit. Sending and resending
+# excursion invitations has a limit of its own.
 # anon_throttle_rate = '120/m'
 # auth_throttle_rate = '2000/m'
 # password_throttle_rate = '30/h'
 # secret_key_throttle_rate = '120/h'
 # public_form_throttle_rate = '20/h'
+# invitation_throttle_rate = '60/h'
 
 [mail]
 host = 'host'
