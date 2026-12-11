@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+
+<html :class="{ 'dark' : darkMode === true }" data-content_root="../" lang="de" x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}">
+<head>
+<script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>The access app (phase 1) | Kompass 2.2.0 Dokumentation</title>
+<meta content="The access app (phase 1) | Kompass 2.2.0 Dokumentation" property="og:title"/>
+<meta content="The access app (phase 1) | Kompass 2.2.0 Dokumentation" name="twitter:title"/>
+<link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
+<link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
+<link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
+<link href="../_static/favicon.svg" rel="icon"/>
+<link href="../search.html" rel="search" title="Suche"/>
+<link href="../genindex.html" rel="index" title="Stichwortverzeichnis"/>
+<link href="translations.html" rel="next" title="Translations"/>
+<link href="audit.html" rel="prev" title="Audit trail"/>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" @scroll.window="showScrollTop = pageYOffset &gt; 100" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
+</a><nav class="flex items-center gap-6 text-sm font-medium">
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../index.html">Docs</a>
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../about.html">About</a>
+</nav></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="../search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center gap-1">
+<button @click="darkMode = !darkMode" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" title="Toggle color scheme" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="justify-start text-sm md:!hidden bg-background" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 2.2.0 Dokumentation</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+<div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
+<a href="../index.html">Docs</a>
+<a href="../about.html">About</a>
+</nav><nav class="table w-full min-w-full my-6 lg:my-8">
+<ul>
+<li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../user_manual/index.html">Nutzer Dokumentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/getstarted.html">Erste Schritte</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/members.html">Teilnehmer*innenverwaltung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
+</ul>
+</li>
+</ul>
+<ul class="current">
+<li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="index.html">Development Documentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="contributing.html">Contributing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="setup.html">Development Setup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture.html">Architecture</a></li>
+<li class="toctree-l2"><a class="reference internal" href="authentication.html">Authentication</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mail_routing.html">Mail routing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="finance_rules.html">A section’s finance rules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="permissions-redesign.html">Permission model redesign (proposal)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deployment.html">Production Deployment</a></li>
+</ul>
+</li>
+</ul>
+</nav>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+<a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="../index.html">
+<span class="hidden md:inline">Kompass 2.2.0 Dokumentation</span>
+<svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
+<path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
+</svg>
+</a>
+<div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="index.html">Development Documentation</a>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">The access app (phase 1)</span>
+</nav>
+<div id="content" role="main">
+<section id="the-access-app-phase-1">
+<span id="development-manual-access"></span><h1>The access app (phase 1)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-access-app-phase-1">¶</a></h1>
+<p>The <code class="docutils literal notranslate"><span class="pre">access</span></code> app is the permission model that replaces Django’s codenames, the
+member access lists (<code class="docutils literal notranslate"><span class="pre">PermissionMember</span></code>/<code class="docutils literal notranslate"><span class="pre">PermissionGroup</span></code>), the django-rules
+predicates and <code class="docutils literal notranslate"><span class="pre">is_staff</span></code>. The design, its decisions and the migration plan are
+in the permission redesign proposal (PR #493,
+<code class="docutils literal notranslate"><span class="pre">docs/source/development_manual/permissions-redesign.rst</span></code>). This page describes
+what phase 1 built and where it deviates from the proposal.</p>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p><strong>Nothing uses the app yet.</strong> No API guard, list, flag, <code class="docutils literal notranslate"><span class="pre">/me</span></code>, media check
+or SPA page reads it, and no data is imported into it (that is phase 2).
+Every access decision is still made by the old model. <code class="docutils literal notranslate"><span class="pre">migrate</span></code> only
+creates three empty tables.</p>
+</div>
+<p>In one paragraph: an account holds <strong>roles</strong>. A role is a named set of
+<strong>grants</strong>, each a <strong>capability</strong> (<code class="docutils literal notranslate"><span class="pre">members.edit</span></code>) with a <strong>scope</strong> (<code class="docutils literal notranslate"><span class="pre">all</span></code>,
+the groups I lead, the excursions I lead, my own, myself, named groups or named
+members). Roles are assigned to accounts, member groups or members, with
+validity dates.</p>
+<section id="modules">
+<h2>Modules<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#modules" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#modules'">¶</a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">access/models.py</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">Role</span></code> (<code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, the finance routing <code class="docutils literal notranslate"><span class="pre">key</span></code> (D5),
+<code class="docutils literal notranslate"><span class="pre">oidc_groups</span></code>, <code class="docutils literal notranslate"><span class="pre">assign_on_signup</span></code>, the <code class="docutils literal notranslate"><span class="pre">template</span></code> it was made from),
+<code class="docutils literal notranslate"><span class="pre">Grant</span></code> (<code class="docutils literal notranslate"><span class="pre">role</span></code>, <code class="docutils literal notranslate"><span class="pre">capability</span></code>, <code class="docutils literal notranslate"><span class="pre">scope</span></code>, and the <code class="docutils literal notranslate"><span class="pre">groups</span></code>/<code class="docutils literal notranslate"><span class="pre">members</span></code>
+that <code class="docutils literal notranslate"><span class="pre">groups(…)</span></code>/<code class="docutils literal notranslate"><span class="pre">members(…)</span></code> name) and <code class="docutils literal notranslate"><span class="pre">RoleAssignment</span></code> (<code class="docutils literal notranslate"><span class="pre">role</span></code>, one
+subject out of <code class="docutils literal notranslate"><span class="pre">user</span></code>, <code class="docutils literal notranslate"><span class="pre">group</span></code> and <code class="docutils literal notranslate"><span class="pre">member</span></code>, <code class="docutils literal notranslate"><span class="pre">valid_from</span></code>/<code class="docutils literal notranslate"><span class="pre">valid_to</span></code>,
+<code class="docutils literal notranslate"><span class="pre">source</span></code> <code class="docutils literal notranslate"><span class="pre">manual</span></code>/<code class="docutils literal notranslate"><span class="pre">oidc</span></code>/<code class="docutils literal notranslate"><span class="pre">migration</span></code>, the import’s <code class="docutils literal notranslate"><span class="pre">origin</span></code>,
+<code class="docutils literal notranslate"><span class="pre">comment</span></code>). <code class="docutils literal notranslate"><span class="pre">RoleAssignment.objects.valid_at(day)</span></code> is the assignments in
+force on a day, both ends included. The models have no codenames
+(<code class="docutils literal notranslate"><span class="pre">default_permissions</span> <span class="pre">=</span> <span class="pre">()</span></code>), so the permission picker of today’s
+„Berechtigungsgruppen“ editor does not change.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/scopes.py</span></code></dt><dd><p>The scope kinds, <code class="docutils literal notranslate"><span class="pre">ScopeGrant</span></code> (a scope with the groups or members it names)
+and <code class="docutils literal notranslate"><span class="pre">covers(held,</span> <span class="pre">wanted)</span></code>, the order the escalation check (phase 5) uses:
+<code class="docutils literal notranslate"><span class="pre">all</span></code> covers everything, <code class="docutils literal notranslate"><span class="pre">groups(A)</span></code> covers <code class="docutils literal notranslate"><span class="pre">groups(B)</span></code> if <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">⊇</span> <span class="pre">B</span></code>
+(the same for <code class="docutils literal notranslate"><span class="pre">members</span></code>), and every other scope covers only itself.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/capabilities.py</span></code></dt><dd><p>The <strong>capability registry</strong>: every capability, its German label, the scopes
+it takes and the model its objects are. <code class="docutils literal notranslate"><span class="pre">&lt;area&gt;.list</span></code> capabilities are
+implied by <code class="docutils literal notranslate"><span class="pre">&lt;area&gt;.view</span></code> at the same scope (D8). The category lists have a
+<code class="docutils literal notranslate"><span class="pre">view</span></code> and a <code class="docutils literal notranslate"><span class="pre">manage</span></code> each (<code class="docutils literal notranslate"><span class="pre">training_categories.*</span></code>,
+<code class="docutils literal notranslate"><span class="pre">activity_categories.*</span></code>): the pickers need <code class="docutils literal notranslate"><span class="pre">view</span></code>, which the default
+group „Standard“ doesn’t hold. <code class="docutils literal notranslate"><span class="pre">finance_roles.manage</span></code> assigns members to
+the finance roles (the roles with a <code class="docutils literal notranslate"><span class="pre">key</span></code>) and ends their assignments;
+<code class="docutils literal notranslate"><span class="pre">roles.manage</span></code> creates and edits roles (2.3).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/adapters.py</span></code></dt><dd><p>One <strong>adapter</strong> per model. It names the field path of each relation a scope
+reads (<code class="docutils literal notranslate"><span class="pre">groups</span></code> for <code class="docutils literal notranslate"><span class="pre">led_groups</span></code> and <code class="docutils literal notranslate"><span class="pre">groups(…)</span></code>, <code class="docutils literal notranslate"><span class="pre">excursions</span></code> for
+<code class="docutils literal notranslate"><span class="pre">led_excursions</span></code>, <code class="docutils literal notranslate"><span class="pre">creator</span></code> for <code class="docutils literal notranslate"><span class="pre">own</span></code>, <code class="docutils literal notranslate"><span class="pre">members</span></code> for <code class="docutils literal notranslate"><span class="pre">self</span></code> and
+<code class="docutils literal notranslate"><span class="pre">members(…)</span></code>). The same path answers the object check from loaded fields
+and builds the queryset filter from literal id lists. Related objects answer
+through their parent: a bill or transaction through its statement, an
+attachment through its message, an LJP proposal or intervention through its
+excursion, an emergency contact through its member. Proxies answer for their
+concrete model. An adapter may admit only some of its model’s objects, at
+every scope including <code class="docutils literal notranslate"><span class="pre">all</span></code>: <code class="docutils literal notranslate"><span class="pre">registrations.*</span></code> use an adapter of their
+own that admits the unconfirmed members only, so a confirmed member is no
+registration, not even to a superuser.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/policy.py</span></code></dt><dd><p>The evaluator. <code class="docutils literal notranslate"><span class="pre">Grants.for_user(user,</span> <span class="pre">day=None)</span></code> or
+<code class="docutils literal notranslate"><span class="pre">Grants.for_request(request)</span></code> (computed once per request), then
+<code class="docutils literal notranslate"><span class="pre">can(capability,</span> <span class="pre">obj=None)</span></code>, <code class="docutils literal notranslate"><span class="pre">check(capability,</span> <span class="pre">obj=None)</span></code> (raises
+<code class="docutils literal notranslate"><span class="pre">PermissionDenied</span></code> naming the capability), <code class="docutils literal notranslate"><span class="pre">q(capability,</span> <span class="pre">model=None)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">scopes(capability)</span></code>. <code class="docutils literal notranslate"><span class="pre">day</span></code> applies to the role assignments only: the
+groups and excursions the member leads are always today’s. The module functions <code class="docutils literal notranslate"><span class="pre">can</span></code>/<code class="docutils literal notranslate"><span class="pre">check</span></code>/<code class="docutils literal notranslate"><span class="pre">q(user,</span> <span class="pre">…)</span></code>
+do the same for one call. Without an object, <code class="docutils literal notranslate"><span class="pre">can</span></code> asks for any scope.
+Loading the grants is one query, plus one each for named groups and members
+when there are any; the led groups and excursions are one query each, the
+first time a check needs them.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/role_templates.py</span></code></dt><dd><p>The built-in roles shipped as templates (D1): Kompass (the base role),
+Jugendleiter*in, Geschäftsstelle, Finanzen, Kassenprüfung, Materialwart*in,
+Website and Administration. Data only, nothing creates them yet.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/legacy.py</span></code></dt><dd><p>The old model’s answer for every capability, for the parity test of phase 2:
+<code class="docutils literal notranslate"><span class="pre">check(user,</span> <span class="pre">capability,</span> <span class="pre">obj=None)</span></code> and <code class="docutils literal notranslate"><span class="pre">queryset(user,</span> <span class="pre">capability,</span> <span class="pre">qs)</span></code>.
+Without an object it is the capability at scope <code class="docutils literal notranslate"><span class="pre">all</span></code> (every codename it
+merges); with one, today’s object rule or today’s list.</p>
+</dd>
+</dl>
+</section>
+<section id="rules-of-the-evaluator">
+<h2>Rules of the evaluator<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#rules-of-the-evaluator" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#rules-of-the-evaluator'">¶</a></h2>
+<ul class="simple">
+<li><p>Inactive and anonymous accounts hold nothing.</p></li>
+<li><p>A superuser holds every capability at <code class="docutils literal notranslate"><span class="pre">all</span></code>, <strong>except</strong> <code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>,
+which comes from a role as for everyone else. A superuser without <code class="docutils literal notranslate"><span class="pre">is_staff</span></code>
+can’t use Kompass today (<code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py</span></code>), and must not gain it.</p></li>
+<li><p>An account holds the roles assigned, on the day asked about (today by
+default), to the account, to its member, and to the member groups its member
+is in. The day selects the assignments only: <code class="docutils literal notranslate"><span class="pre">led_groups</span></code> and
+<code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> always read today’s leaders. A role assigned to a member
+without an account grants nothing until an account is linked.</p></li>
+<li><p>A grant row that does not fit the registry (an unknown capability, a scope
+the capability doesn’t take) grants nothing.</p></li>
+<li><p>Stage locks (a submitted statement, a sent message) are not part of the
+evaluator. They stay in the guards.</p></li>
+</ul>
+</section>
+<section id="deviations-from-the-proposal">
+<h2>Deviations from the proposal<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#deviations-from-the-proposal" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#deviations-from-the-proposal'">¶</a></h2>
+<p>The app follows the third revision of the proposal (#493), which already has
+the separate <code class="docutils literal notranslate"><span class="pre">statements.move_excursion</span></code> (D10), the category areas
+<code class="docutils literal notranslate"><span class="pre">training_categories.{view,manage}</span></code> and <code class="docutils literal notranslate"><span class="pre">activity_categories.{view,manage}</span></code>,
+<code class="docutils literal notranslate"><span class="pre">trainings.edit</span></code> apart from <code class="docutils literal notranslate"><span class="pre">trainings.delete</span></code>, <code class="docutils literal notranslate"><span class="pre">finance_roles.manage</span></code>
+next to <code class="docutils literal notranslate"><span class="pre">roles.manage</span></code> (D5), members as assignment subjects (2.1) and
+<code class="docutils literal notranslate"><span class="pre">audit.view</span></code>. What is left differs in detail:</p>
+<ul class="simple">
+<li><p>Every <code class="docutils literal notranslate"><span class="pre">.list</span></code> capability takes the same scopes as its <code class="docutils literal notranslate"><span class="pre">.view</span></code> (2.1); the
+table in 2.3 listed only <code class="docutils literal notranslate"><span class="pre">all</span></code> for some of them.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">statements.create</span></code> is asked of the statement about to be created:
+<code class="docutils literal notranslate"><span class="pre">own</span></code> is a statement of no excursion, <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> one for an
+excursion the member leads.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Role.key</span></code> is unique where set (<code class="docutils literal notranslate"><span class="pre">NULL</span></code> otherwise), and „at most one role
+is assigned on sign-up“ is checked in <code class="docutils literal notranslate"><span class="pre">Role.clean</span></code>: MySQL has no
+conditional unique constraints.</p></li>
+<li><p>The base template „Kompass“ has no <code class="docutils literal notranslate"><span class="pre">members.delete@self</span></code> (D9). The role the
+import creates for today’s accounts (phase 2) still has it, for parity.</p></li>
+</ul>
+</section>
+<section id="open-points-for-phase-2">
+<h2>Open points for phase 2<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#open-points-for-phase-2" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#open-points-for-phase-2'">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">view</span></code> implies <code class="docutils literal notranslate"><span class="pre">list</span></code> (D8). Today <code class="docutils literal notranslate"><span class="pre">view_global_&lt;model&gt;</span></code> without
+<code class="docutils literal notranslate"><span class="pre">list_global_&lt;model&gt;</span></code> lists only the rows of the member’s own scope. The
+import has to grant <code class="docutils literal notranslate"><span class="pre">.view@all</span></code> only where both codenames are held, or the
+parity test shows the difference.</p></li>
+<li><p>The category pickers need <code class="docutils literal notranslate"><span class="pre">members.view_trainingcategory</span></code> /
+<code class="docutils literal notranslate"><span class="pre">view_activitycategory</span></code> today, which become <code class="docutils literal notranslate"><span class="pre">training_categories.view</span></code> /
+<code class="docutils literal notranslate"><span class="pre">activity_categories.view</span></code> (Appendix A). <code class="docutils literal notranslate"><span class="pre">legacy.py</span></code> maps each view
+codename to its <code class="docutils literal notranslate"><span class="pre">view</span></code> capability alone, so an account holding only the
+view codename imports without a partial set. The base template „Kompass“
+doesn’t hold them, as „Standard“ doesn’t today.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">legacy.py</span></code> answers <code class="docutils literal notranslate"><span class="pre">registrations.*</span></code> with today’s rules, which are
+asked of <code class="docutils literal notranslate"><span class="pre">MemberUnconfirmedProxy</span></code> rows; the new side admits unconfirmed
+members only. The parity test compares them on registrations.</p></li>
+</ul>
+</section>
+</section>
+</div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
+<div class="mr-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="audit.html">
+<svg class="mr-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="15 18 9 12 15 6"></polyline>
+</svg>
+        Audit trail
+      </a>
+</div>
+<div class="ml-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="translations.html">
+        Translations
+        <svg class="ml-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="9 18 15 12 9 6"></polyline>
+</svg>
+</a>
+</div>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#modules'" class="reference internal" href="#modules">Modules</a></li>
+<li><a :data-current="activeSection === '#rules-of-the-evaluator'" class="reference internal" href="#rules-of-the-evaluator">Rules of the evaluator</a></li>
+<li><a :data-current="activeSection === '#deviations-from-the-proposal'" class="reference internal" href="#deviations-from-the-proposal">Deviations from the proposal</a></li>
+<li><a :data-current="activeSection === '#open-points-for-phase-2'" class="reference internal" href="#open-points-for-phase-2">Open points for phase 2</a></li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2025, The Kompass Team Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+</div><button :class="{'opacity-0 invisible' : !showScrollTop}" @click="window.scrollTo({top: 0, behavior: 'smooth'})" class="fixed bottom-8 right-8 p-2 z-10 rounded-sm bg-gray-700 text-xs text-white transition-all duration-1000 hover:bg-gray-950 focus:bg-gray-950" id="scrolltop" x-cloak="">
+<svg aria-hidden="true" class="inline fill-current mb-[2px]" height="14" viewbox="0 96 960 960" width="14" xmlns="http://www.w3.org/2000/svg">
+<path d="M450 896V370L202 618l-42-42 320-320 320 320-42 42-248-248v526h-60Z"></path>
+</svg>
+  Back to top
+</button>
+<script src="../_static/documentation_options.js?v=cf623f0b"></script>
+<script src="../_static/doctools.js?v=fd6eb6e6"></script>
+<script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+<script defer="defer" src="../_static/theme.js?v=d6a9845b"></script>
+<script src="../_static/translations.js?v=9bf55d28"></script>
+</body>
+</html>
