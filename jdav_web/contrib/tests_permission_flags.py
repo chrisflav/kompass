@@ -30,6 +30,7 @@ from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -106,6 +107,9 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         excursion_leader = role("excursion_leader", youth_leader=True)
         role("material_warden", *_all_permissions("equipment"))
         role("treasurer", *_all_permissions("finance"))
+        template_manager = role(
+            "template_manager", "mailer.add_global_message", "mailer.manage_mailtemplate"
+        )
         role(
             "board",
             "members.may_see_qualities",
@@ -224,6 +228,17 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             subject="Weg", content="x", created_by=group_leader, sent=True
         )
         cls.sent.to_groups.add(cls.group)
+        cls.templates = [
+            MailTemplate.objects.create(
+                name="Eigen", subject="x", body="x", created_by=group_leader
+            ),
+            MailTemplate.objects.create(
+                name="Geteilt", subject="x", body="x", shared=True, created_by=template_manager
+            ),
+            MailTemplate.objects.create(
+                name="Fremd", subject="x", body="x", created_by=cls.members["youth_leader"]
+            ),
+        ]
 
         cls.waiter = MemberWaitingList.objects.create(
             prename="Warte",
@@ -572,6 +587,12 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 },
             )
 
+    def test_templates(self):
+        for template in self.templates:
+            path = "/api/mailer/templates/{}".format(template.pk)
+            payload = {"name": "Neu", "subject": "x", "body": "x", "shared": template.shared}
+            self.check(path, {"change": ("put", path, payload), "delete": ("delete", path)})
+
     # --- capabilities ---------------------------------------------------------
 
     CAPABILITIES = {
@@ -609,6 +630,12 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             )
         if name == "create_klettertreff":
             return ("post", "/api/members/klettertreff", {"group_id": self.group.pk})
+        if name == "manage_mail_templates":
+            return (
+                "post",
+                "/api/mailer/templates",
+                {"name": "Neu", "subject": "Neu", "body": "x", "shared": True},
+            )
         if name == "create_message":
             return (
                 "post",

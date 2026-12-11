@@ -25,6 +25,17 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Mail templates in the API** (#44, phase T1). `GET/POST/PUT/DELETE /api/mailer/templates`
+  stores a name, subject and body with `{placeholder}` fields for one context (none, excursion,
+  group, excursion invitation); `GET /api/mailer/templates/placeholders` lists the placeholders
+  and `POST /api/mailer/templates/{id}/render` fills in an excursion or group, leaving
+  `{prename}`/`{name}` in. Placeholders are checked when a template is saved. Everyone who may
+  write messages keeps personal templates; shared templates, and other people's, need the new
+  permission `mailer.manage_mailtemplate` ("Kann geteilte und fremde E-Mail-Vorlagen verwalten",
+  `mail_templates.manage`), which no group has by default: give it to the office. A template a
+  message was made from is archived instead of deleted. Messages record their template
+  (`template`), which the `message.sent` audit event names. The frontend does not use templates
+  yet, and messages are sent exactly as before.
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's

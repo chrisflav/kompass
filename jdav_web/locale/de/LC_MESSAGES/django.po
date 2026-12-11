@@ -204,6 +204,9 @@ msgstr "Nachrichten bearbeiten"
 msgid "Delete messages"
 msgstr "Nachrichten löschen"
 
+msgid "Manage shared mail templates"
+msgstr "Geteilte E-Mail-Vorlagen verwalten"
+
 msgid "Manage email addresses"
 msgstr "E-Mail-Adressen verwalten"
 

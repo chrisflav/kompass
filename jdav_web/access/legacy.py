@@ -186,6 +186,7 @@ LEGACY = {
     "messages.view": Old((MESSAGE["view"],), rule="mailer.view_obj_message"),
     "messages.edit": Old((MESSAGE["change"],), rule="mailer.change_obj_message"),
     "messages.delete": Old((MESSAGE["delete"],), rule="mailer.delete_obj_message"),
+    "mail_templates.manage": Old(("mailer.manage_mailtemplate",)),
     "mail.addresses.manage": Old(_crud("mailer", "emailaddress")),
     "mail.delivery.manage": Old(
         _crud("mailer", "maildeliverystate")

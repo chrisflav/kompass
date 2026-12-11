@@ -124,6 +124,7 @@ MAPPING = {
     "mailer.change_global_message": ("messages.edit",),
     "mailer.delete_global_message": ("messages.delete",),
     "mailer.add_global_message": ("messages.create",),
+    "mailer.manage_mailtemplate": ("mail_templates.manage",),
     **_each("mailer", _CRUDV, ["emailaddress"], "mail.addresses.manage"),
     **_each("mailer", _CRUDV, ["maildeliverystate"], "mail.delivery.manage"),
     **_each("mailer", ["view", "change"], ["deliveryattempt"], "mail.delivery.manage"),
