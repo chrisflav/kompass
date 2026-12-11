@@ -6,7 +6,7 @@ from django.db import models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("members", "0059_remove_memberwaitinglist_registration_key"),
+        ("members", "0060_freizeit_no_costs"),
     ]
 
     operations = [

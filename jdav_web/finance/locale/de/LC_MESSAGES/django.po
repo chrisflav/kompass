@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 04:57+0100\n"
+"POT-Creation-Date: 2026-12-10 15:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -568,6 +568,32 @@ msgstr "Überweisung"
 msgid "Transactions"
 msgstr "Überweisungen"
 
+msgid "Excursion"
+msgstr "Ausfahrt"
+
+msgid "Reminders sent"
+msgstr "Verschickte Erinnerungen"
+
+msgid "Last reminder"
+msgstr "Letzte Erinnerung"
+
+msgid "Statement reminder"
+msgstr "Erinnerung an die Abrechnung"
+
+msgid "Statement reminders"
+msgstr "Erinnerungen an die Abrechnung"
+
+msgid "There is no statement for it yet."
+msgstr "Für sie gibt es noch keine Abrechnung."
+
+msgid "Its statement is still in preparation and has not been submitted yet."
+msgstr ""
+"Ihre Abrechnung ist noch in Vorbereitung und wurde noch nicht eingereicht."
+
+#, python-format
+msgid "Statement for %(excursion)s missing"
+msgstr "Abrechnung für %(excursion)s fehlt"
+
 msgid "Member"
 msgstr "Mitglied"
 
@@ -971,9 +997,6 @@ msgstr "Vom Verein übernommen"
 #, python-format
 msgid "The total amount is %(total_bills)s €."
 msgstr "Der Gesamtbetrag beträgt %(total_bills)s €."
-
-msgid "Excursion"
-msgstr "Ausfahrt"
 
 #, python-format
 msgid "This excursion featured %(staff_count)s youth leader(s), each costing"

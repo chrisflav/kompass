@@ -35,6 +35,16 @@ work. Numbers in parentheses are pull requests on
   confirmation and invalidates the link. Both are off by default. See "DAV membership numbers" in the
   deployment documentation.
 
+- **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
+  a submitted statement, its leaders get a mail with a link to create or submit it, repeated every
+  14 days, at most three times. Configure with `[finance] statement_reminder_days` (`0` = off) and
+  `statement_reminder_count`; the text is `statement_reminder` in `texts.toml`. Only excursions
+  that ended within that window are reminded about, so the first run after the upgrade does not
+  mail about old excursions. An end before the begin, e.g. an untouched default, counts as the
+  begin. Excursions without costs are exempt: the excursion has a new checkbox "Keine Kosten /
+  keine Abrechnung nötig" (`no_costs` in the API), editable by whoever may edit the excursion.
+  Each reminder is recorded before its mails go out, so a crash or two runs at once never mail
+  a leader the same reminder twice (#504).
 - **Test and development instances are marked** (#149). With `[django] instance_label` set
   (for example `'TEST'`), every page of the frontend, including the sign-in page, and of the old
   administration carries a banner with the label and the running version in

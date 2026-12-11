@@ -34,6 +34,10 @@ allowance_per_day = 22
 max_night_cost = 11
 aid_per_km_car = 0.10
 aid_per_km_train = 0.15
+# Remind the leaders of an excursion this many days after its end, and again
+# every as many days, if its statement is missing or not handed in (0 = off).
+statement_reminder_days = 14
+statement_reminder_count = 3
 
 [links]
 registration_form = "download-me"

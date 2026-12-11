@@ -850,6 +850,19 @@ msgstr ""
 "Gesamte Fahrtstrecke (Hin- und Rückfahrt). Die Angabe ist relevant für die "
 "Berechnung der Zuschüsse durch den Jugendetat."
 
+msgid "No costs, no statement needed"
+msgstr "Keine Kosten / keine Abrechnung nötig"
+
+msgid ""
+"Check this if the excursion caused no costs to be refunded and no allowances "
+"or subsidies are claimed, so no statement is needed. The leaders are then "
+"not reminded of a missing statement."
+msgstr ""
+"Wähle dies, wenn bei der Ausfahrt keine Kosten zu erstatten sind und keine "
+"Aufwandsentschädigung oder Zuschüsse beantragt werden, also keine Abrechnung "
+"nötig ist. Die Leiter*innen werden dann nicht an eine fehlende Abrechnung "
+"erinnert."
+
 msgid "Categories"
 msgstr "Kategorien"
 
