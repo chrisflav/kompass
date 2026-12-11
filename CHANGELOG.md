@@ -105,6 +105,18 @@ work. Numbers in parentheses are pull requests on
   `List-Unsubscribe` header; a `notification` reaches them at `email` only and has no such header.
   Both skip addresses suspended after bounces. Nothing sends through it yet: messages and every
   other mail are sent exactly as before.
+- The notification system's machinery (#28, phase N1): a new `notify` app with triggers declared in
+  code, notification rules, per-rule opt-outs and a delivery table. `notify.emit(trigger, obj)`
+  queues `notify.tasks.dispatch` after the transaction commits; it mails the rule's recipients
+  through `send_personalised` (kind `notification`). Recipients of a configurable trigger are
+  left out unless their account may view the object; a duty trigger reaches only the people the
+  object names. A rule that would send more than `[notify] max_per_rule_per_hour` (default 50)
+  mails in an hour sends the rest in the daily digest. Migrations schedule the digest (07:00) and
+  the pruning of deliveries older than 90 days (03:50). Each dispatch records a
+  `notification.sent` audit event with counts only. No trigger is declared yet, so nothing is
+  sent: today's notifications are unchanged. `send_personalised` now gives each mail its own
+  Message-ID when the texts differ, takes a single reply-to address as a string, and its Celery
+  task calls only `per_recipient` functions registered for it.
 - `manage.py access_report` lists who holds which permission today (permission groups, per-user
   permissions, member access lists, leaders, finance roles, partial grants and codenames unknown
   to the new model), as text or with `--json`. It changes nothing and names accounts by id only
