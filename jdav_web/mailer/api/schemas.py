@@ -8,6 +8,7 @@ otherwise mark the ``AutoField`` optional/nullable.
 
 from typing import Literal
 
+from contrib.api.flags import request_of
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import flags_of
 from mailer.mailutils import NOT_SENT
@@ -25,6 +26,7 @@ from ninja import ModelSchema
 from ninja import Schema
 
 from .guards import MailTemplatePermissions
+from .guards import may_see_template_name
 from .guards import message_permissions
 from .guards import MessagePermissions
 from .guards import template_permissions
@@ -116,10 +118,21 @@ ContextKind = Literal["none", "excursion", "group", "excursion_invitation"]
 
 
 class MailTemplateBrief(Schema):
-    """Which template a message was made from."""
+    """Which template a message was made from.
+
+    ``name`` is ``null`` for a personal template of somebody else: only its
+    creator and the template managers see it (``may_see_template_name``).
+    """
 
     id: int
-    name: str
+    name: str | None
+
+    @staticmethod
+    def resolve_name(obj, context) -> str | None:
+        request = request_of(context)
+        if request is not None and may_see_template_name(request, obj):
+            return obj.name
+        return None
 
 
 class MailTemplateOut(ModelSchema):
@@ -216,7 +229,7 @@ class MessageOut(ModelSchema):
 
     class Meta:
         model = Message
-        fields = ["subject", "content", "sent"]
+        fields = ["subject", "content", "sent", "personalised"]
 
     resolve_recipients = attr("get_recipients")
     resolve_attachments = attr("attachment_set")
@@ -238,6 +251,8 @@ class MessageIn(Schema):
     reply_to: list[int] = []
     reply_to_email_address: list[int] = []
     #: The template the text came from, if any; only a record, the text is not re-rendered.
+    #: A message from a template that names ``{prename}`` or ``{name}`` is sent
+    #: personalised, one mail per recipient (``MessageOut.personalised``).
     template: int | None = None
 
 

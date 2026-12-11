@@ -60,7 +60,7 @@ class MessageAdmin(
 ):
     """Message creation view"""
 
-    exclude = ("created_by", "to_notelist", "template")
+    exclude = ("created_by", "to_notelist", "template", "personalised")
     list_display = (
         "subject",
         "get_recipients",

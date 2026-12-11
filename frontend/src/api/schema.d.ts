@@ -10026,12 +10026,15 @@ export interface components {
         /**
          * MailTemplateBrief
          * @description Which template a message was made from.
+         *
+         *     ``name`` is ``null`` for a personal template of somebody else: only its
+         *     creator and the template managers see it (``may_see_template_name``).
          */
         MailTemplateBrief: {
             /** Id */
             id: number;
             /** Name */
-            name: string;
+            name: string | null;
         };
         /** MessageOut */
         MessageOut: {
@@ -10062,6 +10065,12 @@ export interface components {
              * @default false
              */
             sent: boolean;
+            /**
+             * Personalised
+             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
+             * @default false
+             */
+            personalised: boolean;
         };
         /**
          * MessagePermissions
@@ -10162,6 +10171,12 @@ export interface components {
              * @default false
              */
             sent: boolean;
+            /**
+             * Personalised
+             * @description Made from a template and naming {prename} or {name}: every recipient gets a mail of their own with these filled in.
+             * @default false
+             */
+            personalised: boolean;
             /**
              * Result
              * @enum {string}

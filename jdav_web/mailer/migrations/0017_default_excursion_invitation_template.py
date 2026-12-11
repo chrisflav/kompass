@@ -55,7 +55,7 @@ def remove_template(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("mailer", "0015_mailtemplate"),
+        ("mailer", "0016_message_personalised"),
     ]
 
     operations = [

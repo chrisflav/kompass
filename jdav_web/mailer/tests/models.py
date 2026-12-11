@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.conf import settings
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -12,6 +13,7 @@ from mailer.mailutils import SENT
 from mailer.models import Attachment
 from mailer.models import EmailAddress
 from mailer.models import EmailAddressForm
+from mailer.models import MailTemplate
 from mailer.models import Message
 from mailer.models import MessageForm
 from members.models import DIVERSE
@@ -345,6 +347,78 @@ class MessageTestCase(BasicMailerTestCase):
             self.sender, Message.objects.all()
         )
         self.assertEqual(filtered.count(), 0)
+
+
+class PersonalisedSubmitTestCase(BasicMailerTestCase):
+    """D-T2: a message from a template that names {prename} or {name} is personalised."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.template = MailTemplate.objects.create(name="T", subject="S", body="B")
+        cls.fritz.alternative_email = "eltern@foo.com"
+        cls.fritz.save()
+
+    def message(self, subject, content, **kwargs):
+        message = Message.objects.create(subject=subject, content=content, **kwargs)
+        message.to_members.add(self.fritz, self.paul)
+        return message
+
+    def mails(self):
+        return sorted((m.to[0], m.subject, m.body) for m in mail.outbox)
+
+    def test_personalised(self):
+        message = self.message(
+            "Hallo_{prename}",
+            "Liebe*r {name}, {excursion} und { bleiben }.",
+            template=self.template,
+            personalised=True,
+        )
+        self.assertEqual(message.submit(), SENT)
+        self.assertEqual(
+            self.mails(),
+            [
+                (
+                    "eltern@foo.com",
+                    "Hallo Fritz",
+                    "Liebe*r Fritz Wulter, {excursion} und { bleiben }.",
+                ),
+                (
+                    "fritz@foo.com",
+                    "Hallo Fritz",
+                    "Liebe*r Fritz Wulter, {excursion} und { bleiben }.",
+                ),
+                ("paul@foo.com", "Hallo Paul", "Liebe*r Paul Wulter, {excursion} und { bleiben }."),
+            ],
+        )
+        ids = {m.extra_headers["Message-ID"] for m in mail.outbox}
+        self.assertEqual(len(ids), 3)
+        self.assertTrue(all("List-Unsubscribe" in m.extra_headers for m in mail.outbox))
+        message.refresh_from_db()
+        self.assertTrue(message.sent)
+
+    def test_not_personalised_is_sent_as_written(self):
+        """Parity: without ``personalised`` the text goes out byte for byte, as before T3."""
+        for kwargs in ({}, {"template": self.template}):
+            mail.outbox = []
+            message = self.message("Hallo {prename}", "Text {name} {{ }", **kwargs)
+            self.assertEqual(message.submit(), SENT)
+            self.assertEqual(
+                self.mails(),
+                [
+                    (address, "Hallo {prename}", "Text {name} {{ }")
+                    for address in ("eltern@foo.com", "fritz@foo.com", "paul@foo.com")
+                ],
+            )
+            ids = {m.extra_headers["Message-ID"] for m in mail.outbox}
+            self.assertEqual(ids, {f"<{message.pk}@{settings.DOMAIN}>"})
+
+    @mock.patch("mailer.mailutils.mail.get_connection", side_effect=OSError)
+    def test_personalised_not_sent(self, _connection):
+        message = self.message("{prename}", "B", template=self.template, personalised=True)
+        self.assertEqual(message.submit(), NOT_SENT)
+        message.refresh_from_db()
+        self.assertFalse(message.sent)
 
 
 class AttachmentTestCase(BasicMailerTestCase):

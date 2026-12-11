@@ -235,16 +235,33 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         self.open()
         notelist = MemberNoteList.objects.create(title="Interessierte")
         NewMemberOnList.objects.create(memberlist=notelist, member=self.ben)
-        r = self.invite({"members": [self.mia.pk, self.leader.pk], "notelist": notelist.pk})
+        user = grant_permissions(self.leader_user, "members.view_membernotelist")
+        r = self.invite(
+            {"members": [self.mia.pk, self.leader.pk], "notelist": notelist.pk}, user=user
+        )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["invited"], 2)
         self.assertEqual(r.json()["skipped"], 0)
 
+    def test_a_note_list_needs_the_permission_to_view_it(self):
+        self.open()
+        notelist = MemberNoteList.objects.create(title="Interessierte")
+        NewMemberOnList.objects.create(memberlist=notelist, member=self.nomail)
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                r = self.invite({"notelist": notelist.pk}, dry_run=dry_run)
+                self.assertEqual(r.status_code, 403, r.content)
+                self.assertNotIn(b"Nomail", r.content)
+        self.assertFalse(ExcursionInvitation.objects.exists())
+        self.assertNotIn("excursion.invitations_sent", [e.action for e in self.entries])
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_unknown_recipients_are_refused(self):
         self.open()
+        user = grant_permissions(self.leader_user, "members.view_membernotelist")
         for recipients in [{"groups": [0]}, {"members": [0]}, {"notelist": 0}]:
             with self.subTest(recipients=recipients):
-                self.assertEqual(self.invite(recipients).status_code, 422)
+                self.assertEqual(self.invite(recipients, user=user).status_code, 422)
         self.assertFalse(ExcursionInvitation.objects.exists())
 
     def test_a_user_without_a_member_invites_as_nobody(self):
@@ -308,7 +325,7 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
 
     def test_the_default_template_and_its_migration(self):
         self.template.full_clean()
-        migration = import_module("mailer.migrations.0016_default_excursion_invitation_template")
+        migration = import_module("mailer.migrations.0017_default_excursion_invitation_template")
         self.assertEqual(self.template.body, migration.BODY)
         migration.remove_template(apps, None)
         self.assertFalse(MailTemplate.objects.exists())
@@ -399,6 +416,15 @@ class SendInvitationsTaskTestCase(TestCase):
         self.assertEqual(self.send([self.invitation.pk])["sent"], 1)
         self.assertEqual(mail.outbox[0].reply_to, [])
         self.assertEqual(mail.outbox[0].subject, "Hallo Mia")
+
+    def test_nothing_is_sent_once_registration_has_closed(self):
+        ExcursionRegistrationSettings.objects.filter(excursion=self.excursion).update(open=False)
+        with self.assertLogs("members.tasks", "INFO") as logs:
+            self.assertEqual(self.send([self.invitation.pk])["sent"], 0)
+        self.assertIn("registration is closed", logs.output[0])
+        self.assertEqual(len(mail.outbox), 0)
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.sent_at)
 
     def test_a_failed_send_records_no_time(self):
         with mock.patch("mailer.outbox.send_all", return_value=0):

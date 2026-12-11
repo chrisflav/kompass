@@ -49,6 +49,7 @@ from ninja import Router
 from ninja import Schema
 
 from .guards import guard_change_excursion
+from .guards import guard_view_note_lists
 from .schemas import MemberRef
 from .validation import confirmed_members
 
@@ -196,8 +197,13 @@ def _template(request, template_id):
     return template
 
 
-def _recipient_set(recipients):
-    """The ``RecipientSet`` of the payload, refusing unknown groups, members and note lists."""
+def _recipient_set(request, recipients):
+    """The ``RecipientSet`` of the payload, refusing unknown groups, members and note lists.
+
+    A note list needs the same permission as viewing it (``guard_view_note_lists``):
+    the answer, its ``skipped_members`` and the invitations would otherwise tell
+    who is on a list the caller may not see.
+    """
     groups = list(Group.objects.filter(pk__in=set(recipients.groups)))
     unknown = set(recipients.groups) - {group.pk for group in groups}
     if unknown:
@@ -211,6 +217,7 @@ def _recipient_set(recipients):
         )
     notelist = None
     if recipients.notelist is not None:
+        guard_view_note_lists(request)
         notelist = MemberNoteList.objects.filter(pk=recipients.notelist).first()
         if notelist is None:
             raise ValidationError({"notelist": [_("Unknown note list.")]})
@@ -284,7 +291,7 @@ def invite(request, excursion_id: int, payload: InviteIn):
     _check_open(excursion)
     template = _template(request, payload.template_id)
     members = (
-        _recipient_set(payload.recipients)
+        _recipient_set(request, payload.recipients)
         .members_for()
         .exclude(pk__in=excursion.jugendleiter.values("pk"))
         .order_by("prename", "lastname", "pk")
