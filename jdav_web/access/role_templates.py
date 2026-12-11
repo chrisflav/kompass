@@ -96,7 +96,12 @@ TEMPLATES = [
         + _at(ALL, "excursions.view", "excursions.edit", "excursions.delete")
         + _plain("excursions.create", "excursions.view_approval", "excursions.approve")
         + _at(ALL, "messages.view", "messages.edit", "messages.delete")
-        + _plain("messages.create", "mail_templates.manage", "mail.addresses.manage"),
+        + _plain(
+            "messages.create",
+            "mail_templates.manage",
+            "mail.addresses.manage",
+            "notifications.manage",
+        ),
     ),
     RoleTemplate(
         "finanzen",

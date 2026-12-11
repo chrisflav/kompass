@@ -177,6 +177,7 @@ CAPABILITIES = [
     Capability("mail_templates.manage", _("Manage shared mail templates")),
     Capability("mail.addresses.manage", _("Manage email addresses")),
     Capability("mail.delivery.manage", _("Manage mail delivery")),
+    Capability("notifications.manage", _("Manage notification rules")),
     # Other areas
     Capability("equipment.inventory", _("Manage the equipment inventory")),
     Capability("equipment.lending", _("Manage equipment lending")),

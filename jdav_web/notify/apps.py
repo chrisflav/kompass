@@ -9,5 +9,9 @@ class NotifyConfig(AppConfig):
 
     def ready(self):
         # Registers the triggers declared in code, and the receivers of those
-        # that fire on a create.
-        from . import triggers  # noqa: F401
+        # that fire on a create. Here rather than on import: a declaration is
+        # checked against the models, which must be loaded.
+        from . import triggers
+
+        for trigger in triggers.TRIGGERS:
+            triggers.register(trigger)
