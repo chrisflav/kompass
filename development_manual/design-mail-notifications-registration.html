@@ -140,7 +140,7 @@
 <span id="development-manual-design-mail-notifications-registration"></span><h1>Mail templates, notifications and excursion registration (proposal)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-templates-notifications-and-excursion-registration-proposal">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is a <strong>design proposal</strong>. Only phases S1, S2, T1, R1 and N1 are implemented so far. It covers three
+<p>This is a <strong>design proposal</strong>. Only phases S1, S2, T1, T2, T3, R1 and N1 are implemented so far. It covers three
 open issues: mail templates (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/44">#44</a>), a generic notification
 system (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/28">#28</a>) and
 registration for excursions by a personal link (<a class="reference external" href="https://github.com/chrisflav/kompass/issues/120">#120</a>). The decisions it needs
@@ -478,6 +478,21 @@ text came from, shown in the message detail) and <code class="docutils literal n
 <code class="docutils literal notranslate"><span class="pre">{prename}</span></code>/<code class="docutils literal notranslate"><span class="pre">{name}</span></code> per recipient at send time. Existing messages and
 messages typed by hand are sent exactly as today, because a <code class="docutils literal notranslate"><span class="pre">{</span></code> in a
 hand-written mail must not suddenly become an error (D-T2).</p>
+<p>As built (T3): the API sets <code class="docutils literal notranslate"><span class="pre">personalised</span></code> on every save of a message, to
+„has a <code class="docutils literal notranslate"><span class="pre">template</span></code> and its subject or text names <code class="docutils literal notranslate"><span class="pre">{prename}</span></code> or <code class="docutils literal notranslate"><span class="pre">{name}</span></code>“
+(<code class="docutils literal notranslate"><span class="pre">templating.personalisable</span></code>). <code class="docutils literal notranslate"><span class="pre">Message.submit</span></code> then sends through
+<code class="docutils literal notranslate"><span class="pre">outbox.send_personalised(kind="newsletter")</span></code>. Only these two exact fields are
+filled in. Every other brace, <code class="docutils literal notranslate"><span class="pre">{excursion}</span></code> left in by hand included, is sent
+as written (<code class="docutils literal notranslate"><span class="pre">templating.recipient_template</span></code>), because a draft is no template:
+a rendered value or the user may have put any brace into it. A personalised
+message gives each mail its own <code class="docutils literal notranslate"><span class="pre">Message-ID</span></code> and skips suspended addresses, as
+<code class="docutils literal notranslate"><span class="pre">send_personalised</span></code> does. Two members who share an address get one mail
+each, each with their own name. All other messages still go through <code class="docutils literal notranslate"><span class="pre">send</span></code>
+unchanged. At „Senden“ the SPA warns about <code class="docutils literal notranslate"><span class="pre">{placeholders}</span></code> that will be sent
+as written.</p>
+<p>The template link is dropped when the user replaces the whole text in one
+edit, by clearing it or typing or pasting over it (at most a tenth of the old
+text kept). Editing parts of it keeps the link.</p>
 </section>
 <section id="api-and-spa">
 <h3><a class="toc-backref" href="#id31" role="doc-backlink">2.3 API and SPA</a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#api-and-spa" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#api-and-spa'">¶</a></h3>
@@ -508,6 +523,11 @@ user edits it from there.</p></td>
 </tr>
 </tbody>
 </table>
+<p>A message names a <em>shared</em> template to everyone who may view it. A
+<em>personal</em> template is named only to its creator and to holders of
+<code class="docutils literal notranslate"><span class="pre">mail_templates.manage</span></code>, the same people who see it in the template list.
+Other viewers get <code class="docutils literal notranslate"><span class="pre">{"id":</span> <span class="pre">…,</span> <span class="pre">"name":</span> <span class="pre">null}</span></code>. The id stays, so saving the
+message keeps the link and the personalisation.</p>
 <p>The render goes into a normal <code class="docutils literal notranslate"><span class="pre">Message</span></code> draft. The template is a starting
 point, not a live link, so the existing message endpoints, guards and the
 <code class="docutils literal notranslate"><span class="pre">message.sent</span></code> audit event need no change. <code class="docutils literal notranslate"><span class="pre">message.sent</span></code> gains
