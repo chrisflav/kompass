@@ -1522,7 +1522,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     },
     {
       // Set by the section's office through the link it is mailed when the
-      // number changes; read-only here.
+      // number changes; read-only here, and hidden with the number.
+      field: "dav_badge_no",
       label: "DAV-Mitgliedschaft bestätigt",
       value: member.dav_badge_confirmed_date ? (
         <Badge tone="success">am {formatDate(member.dav_badge_confirmed_date)}</Badge>
