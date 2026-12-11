@@ -230,9 +230,13 @@ def create_excursion(request, payload: schemas.ExcursionCreate):
     participants = (
         confirmed_members(participant_ids, "participant_ids") if participant_ids else None
     )
-    excursion = save_payload(Freizeit(), data, m2m=EXCURSION_M2M)
-    if participants is not None:
-        excursion.add_members(participants)
+    # One transaction: ``excursion.created`` is sent on commit, so its
+    # recipients are filtered against the finished excursion, with its leaders,
+    # groups and participants, and an error leaves no half of one.
+    with transaction.atomic():
+        excursion = save_payload(Freizeit(), data, m2m=EXCURSION_M2M)
+        if participants is not None:
+            excursion.add_members(participants)
     return 201, excursion
 
 

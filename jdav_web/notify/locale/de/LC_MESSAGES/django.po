@@ -145,6 +145,20 @@ msgstr "Eingeladene*r Wartende*r hat die Warteliste verlassen"
 msgid "{waiter} left the waiting list"
 msgstr "{waiter} hat die Warteliste verlassen"
 
+msgid "Statement submitted"
+msgstr "Abrechnung eingereicht"
+
+#, python-brace-format
+msgid "Statement submitted: {statement}"
+msgstr "Abrechnung eingereicht: {statement}"
+
+msgid "Excursion created"
+msgstr "Ausfahrt angelegt"
+
+#, python-brace-format
+msgid "New excursion: {excursion}"
+msgstr "Neue Ausfahrt: {excursion}"
+
 msgid "Answer to an excursion invitation"
 msgstr "Antwort auf eine Einladung zur Ausfahrt"
 
