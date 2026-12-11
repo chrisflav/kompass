@@ -138,6 +138,15 @@ immer 30 Tage lang gültig und kann in dieser Zeit auch beliebig oft benutzt wer
    abgeschickt werden, wenn die DAV Mitgliedsnummer angegeben ist. Sie steht auf dem
    DAV Mitgliedsausweis.
 
+.. note::
+   Ist für die Sektion ein Präfix der DAV-Mitgliedsnummern eingestellt (z.B. ``114/``), ist es
+   im Formular schon eingetragen, und eine neue oder geänderte Nummer muss damit beginnen.
+   Nummern, die ein Mitglied schon hat, bleiben gültig, auch wenn sie anders aussehen.
+   Ist außerdem eine Adresse der Geschäftsstelle eingestellt, bekommt diese bei jeder neuen oder
+   geänderten Nummer eine E-Mail mit einem Link, über den sie die Mitgliedschaft in der Sektion
+   bestätigt. Wann das geschehen ist, steht in den Mitgliedsdaten unter *Sonstiges* bei
+   *DAV-Mitgliedschaft bestätigt*. Ändert sich die Nummer wieder, ist die Bestätigung hinfällig.
+
 Klingt alles noch abstrakt? Dann fordere dich doch mal selbst zur Rückmeldung auf und probiere es aus.
 
 .. _emergency-contacts:

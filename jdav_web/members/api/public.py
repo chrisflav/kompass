@@ -23,9 +23,11 @@ from contrib.uploads import accept_upload
 from contrib.uploads import store_file
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
+from members import dav
 from members.models import confirm_mail_by_key
 from members.models import EmergencyContact
 from members.models import InvitationToGroup
@@ -42,6 +44,8 @@ from .choices import gender_choice_options
 from .public_schemas import ConfirmInvitationOut
 from .public_schemas import ConfirmMailOut
 from .public_schemas import ConfirmWaitingOut
+from .public_schemas import DavConfirmationOut
+from .public_schemas import EchoMemberFields
 from .public_schemas import EchoPasswordIn
 from .public_schemas import EchoPrefillOut
 from .public_schemas import EchoSubmitIn
@@ -298,8 +302,10 @@ def echo_verify(request, key: str):
 def echo_prefill(request, key: str, payload: EchoPasswordIn):
     """Return the prefilled member edit form after the echo password check."""
     member = _echo_member(key, payload.password)
+    fields = {name: getattr(member, name) for name in EchoMemberFields.model_fields}
+    fields["dav_badge_no"] = dav.prefilled(member.dav_badge_no)
     return {
-        "member": member,
+        "member": fields,
         "emergency_contacts": member.emergencycontact_set.all(),
     }
 
@@ -309,15 +315,21 @@ def echo_submit(request, key: str, payload: EchoSubmitIn):
     """Persist the echoed member data and emergency contacts."""
     member = _echo_member(key, payload.password)
     _require_emergency_contacts(payload.emergency_contacts)
+    previous = member.dav_badge_no
+    number = dav.clean_number(payload.dav_badge_no, previous)
     for field in _ECHO_FIELDS:
         setattr(member, field, getattr(payload, field))
+    member.dav_badge_no = number
     _clean_fields(member, _ECHO_FIELDS)
     # The echo key is intentionally not invalidated (the view keeps it too), so
     # the member can echo again if desired.
     member.echoed = True
-    member.save()
-    _replace_emergency_contacts(member, payload.emergency_contacts)
-    audit.event("member.echo_answered", obj=member)
+    with transaction.atomic():
+        member.save()
+        if dav.needs_confirmation(member.dav_badge_no, previous):
+            dav.request_confirmation(member)
+        _replace_emergency_contacts(member, payload.emergency_contacts)
+        audit.event("member.echo_answered", obj=member)
     if not member.registration_form:
         member.request_registration_form()
         return EchoSuccessOut(
@@ -558,3 +570,31 @@ def confirm_mail(request, key: str):
         raise Http404("No pending confirmation matches the given key.")
     person, email = res
     return ConfirmMailOut(name=person.prename, email=email)
+
+
+# --- confirm a DAV membership number --------------------------------------
+
+
+def _dav_confirmation(member, already_confirmed):
+    return DavConfirmationOut(
+        name=member.name, dav_badge_no=member.dav_badge_no, already_confirmed=already_confirmed
+    )
+
+
+@public("get", "/dav-confirmation/{key}", DavConfirmationOut)
+def dav_confirmation_verify(request, key: str):
+    """The member and number the section's office is asked to confirm.
+
+    The key is the random one in the link mailed to the section's office
+    (``[section] dav_confirmation_mail``, see ``members.dav``); opening it
+    changes nothing, so a mail scanner that follows links confirms nothing.
+    """
+    member = dav.confirmation_member(key)
+    return _dav_confirmation(member, member.dav_badge_confirmed_date is not None)
+
+
+@public("post", "/dav-confirmation/{key}", DavConfirmationOut)
+def dav_confirmation_submit(request, key: str):
+    """Confirm that the member's DAV membership number is one of the section's."""
+    member = dav.confirmation_member(key)
+    return _dav_confirmation(member, not dav.confirm(member))

@@ -32,6 +32,8 @@ EVENTS = {
         Event("member.unsubscribed", _("Unsubscribed from emails")),
         Event("member.password_reset_requested", _("Password reset requested")),
         Event("member.account_invited", _("Invited to create an account")),
+        Event("member.dav_confirmation_requested", _("DAV membership confirmation requested")),
+        Event("member.dav_membership_confirmed", _("DAV membership confirmed")),
         # Waiting list and invitations.
         Event("waiter.registered", _("Registered for the waiting list")),
         Event("waiter.wait_confirmation_requested", _("Asked to confirm waiting")),

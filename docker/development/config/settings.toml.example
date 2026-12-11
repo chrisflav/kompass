@@ -2,6 +2,10 @@
 name = "Town"
 # Optional: the DAV section a local group belongs to, for the imprint.
 dav_section = "Schwaben"
+# Optional: the start of every DAV membership number of the section, checked on new numbers,
+# and the office asked to confirm them (see "DAV membership numbers" in the docs).
+# dav_number_prefix = "114/"
+# dav_confirmation_mail = "office@jdav-town.de"
 street = "Street 12"
 town = "12345 Town"
 telephone = "123456789"

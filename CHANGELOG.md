@@ -25,6 +25,16 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **DAV membership numbers of the section, confirmed by the office** (#47). With `[section]
+  dav_number_prefix` (e.g. `"114/"`), the echo form and the member's page prefill the prefix and
+  refuse a new or changed number that does not start with it, as does the old administration;
+  numbers members already have stay valid. A new number is stored without blanks around `/`. With
+  `[section] dav_confirmation_mail`, the office is mailed every new or changed number with a link
+  (valid `dav_confirmation_days`, default 30) to confirm the membership; the member's page and the
+  old administration show when it was confirmed. Changing the number, in any way, clears the
+  confirmation and invalidates the link. Both are off by default. See "DAV membership numbers" in the
+  deployment documentation.
+
 - **Reminder when an excursion's statement is missing.** 14 days after an excursion ended without
   a submitted statement, its leaders get a mail with a link to create or submit it, repeated every
   14 days, at most three times. Configure with `[finance] statement_reminder_days` (`0` = off) and

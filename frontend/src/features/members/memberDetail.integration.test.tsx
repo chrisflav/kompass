@@ -209,6 +209,40 @@ describe("member detail", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("prefills the section's prefix and saves it untouched as no number", async () => {
+    detailReturns();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(api("/api/members/42"), async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(MEMBER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    // DEFAULT_SITE's section numbers start with 114/.
+    expect(screen.getByDisplayValue("114/")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].dav_badge_no).toBe("");
+
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    await user.type(screen.getByDisplayValue("114/"), "00/123456");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].dav_badge_no).toBe("114/00/123456");
+  });
+
+  it("shows when the office confirmed the DAV membership", async () => {
+    detailReturns({ dav_badge_no: "114/00/1", dav_badge_confirmed_date: "2026-12-01" });
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("tab", { name: "Sonstiges" }));
+    expect(screen.getByText("DAV-Mitgliedschaft bestätigt")).toBeInTheDocument();
+    expect(screen.getByText("am 1.12.2026")).toBeInTheDocument();
+  });
+
   it("keeps edit mode and shows the field error when the save is rejected", async () => {
     detailReturns();
     server.use(
