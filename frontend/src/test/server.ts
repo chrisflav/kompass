@@ -390,6 +390,8 @@ const baseHandlers = [
   http.get(api("/api/members/youth-leaders/options"), () =>
     HttpResponse.json([{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }]),
   ),
+  // The message composer offers the user's templates; none unless a test says so.
+  http.get(api("/api/mailer/templates"), () => HttpResponse.json([])),
 ];
 
 export const server = setupServer(...baseHandlers);

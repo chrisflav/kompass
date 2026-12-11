@@ -39,6 +39,7 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects";
+import { TemplatePicker } from "./templates";
 
 type MessageBrief = components["schemas"]["MessageBrief"];
 type MessageOut = components["schemas"]["MessageOut"];
@@ -227,11 +228,14 @@ function MessageComposer() {
   const toast = useToast();
   const confirm = useConfirmDialog();
   // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
-  // admin's add form did: those members start as recipients.
+  // admin's add form did: those members start as recipients. An excursion's
+  // "Mail an Teilnehmende" arrives with `?excursion=` and offers its templates.
   const [searchParams] = useSearchParams();
+  const excursion = Number(searchParams.get("excursion")) || null;
   const [form, setForm] = useState<MessageFormState>(() => ({
     ...emptyMessage(),
     to_members: parseMemberSelection(searchParams.get("members")),
+    to_freizeit: excursion,
   }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
@@ -256,14 +260,31 @@ function MessageComposer() {
   );
 
   // The read-only rows (status, author, …) only exist once the message does.
-  const rows = useMessageRows(null, form, setForm, true).filter((r) => r.edit !== undefined);
+  const fieldRows = useMessageRows(null, form, setForm, true).filter((r) => r.edit !== undefined);
+  const rows: DetailRow[] = [
+    {
+      label: "Vorlage",
+      value: null,
+      // Personalised sending comes with T3 of #44; until then the recipient's
+      // placeholders would arrive as written.
+      hint: "{prename} und {name} werden beim Versand noch nicht ersetzt; bitte vor dem Senden anpassen.",
+      edit: (
+        <TemplatePicker
+          kind={excursion === null ? undefined : "excursion"}
+          form={form}
+          setForm={setForm}
+        />
+      ),
+    },
+    ...fieldRows,
+  ];
 
   const dirty =
     form.subject.trim() !== "" ||
     form.content.trim() !== "" ||
     form.to_groups.length > 0 ||
     form.to_members.length > 0 ||
-    form.to_freizeit !== null ||
+    form.to_freizeit !== excursion ||
     form.reply_to.length > 0 ||
     form.reply_to_email_address.length > 0 ||
     staged > 0;
@@ -432,6 +453,7 @@ function useMessageRows(
           },
           { label: "Empfänger*innen", value: message.recipients },
           { label: "Erstellt von", value: message.created_by?.name ?? "—" },
+          ...(message.template ? [{ label: "Vorlage", value: message.template.name }] : []),
         ]
       : []),
     {
@@ -916,5 +938,7 @@ function messageToForm(m: MessageOut): MessageFormState {
     to_freizeit: m.to_freizeit ? m.to_freizeit.id : null,
     reply_to: m.reply_to.map((x) => x.id),
     reply_to_email_address: m.reply_to_email_address.map((a) => a.id),
+    // Kept on every save: the API records whatever template the payload names.
+    template: m.template?.id ?? null,
   };
 }

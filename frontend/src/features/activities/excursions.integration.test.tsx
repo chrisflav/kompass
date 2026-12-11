@@ -15,6 +15,7 @@ import {
 } from "../../test/server";
 import {
   currentSearch,
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -543,6 +544,28 @@ describe("activities — Ausfahrt detail", () => {
     expect(
       await screen.findByText(/Gib hier bitte alle Personen an, die bei der Ausfahrt dabei sind/),
     ).toBeInTheDocument();
+  });
+
+  it("opens the composer addressed to the trip from „Mail an Teilnehmende“", async () => {
+    detailReturns();
+    // The composer it opens loads its pickers.
+    server.use(
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      http.get(api("/api/members/groups"), () => HttpResponse.json([])),
+      http.get(api("/api/members/excursions"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Mail an Teilnehmende" }));
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/mailer/messages/new?excursion=3"));
+  });
+
+  it("offers no „Mail an Teilnehmende“ to whoever may not write messages", async () => {
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, create_message: false } });
+    detailReturns();
+    renderRoute("/kompass/excursions/3");
+    await screen.findAllByText("F26-01");
+    expect(screen.queryByRole("button", { name: "Mail an Teilnehmende" })).not.toBeInTheDocument();
   });
 
   it("hides the approval status and comments without view_approval_excursion", async () => {
