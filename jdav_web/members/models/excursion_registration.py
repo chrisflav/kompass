@@ -11,6 +11,7 @@ answer.
 """
 
 import audit
+import notify
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.contrib.contenttypes.models import ContentType
@@ -219,7 +220,8 @@ class ExcursionInvitation(CommonModel):
         two members registering at once cannot both take the last place. The
         invitation is read again under that lock, so that two answers through
         the same link at once act one after the other. Returns the name of the
-        audit event it recorded, or ``None`` when nothing changed.
+        audit event it recorded, or ``None`` when nothing changed; a change
+        also notifies the excursion's leaders (``notify``).
         """
         with transaction.atomic():
             settings = ExcursionRegistrationSettings.objects.select_for_update().get(
@@ -242,6 +244,7 @@ class ExcursionInvitation(CommonModel):
             )
             if event is not None:
                 audit.event(event, obj=self.excursion, member=self.member_id)
+                notify.emit("excursion.participant_registered", self)
         return event
 
     def _register(self, settings, answer, consent):
