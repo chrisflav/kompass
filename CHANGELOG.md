@@ -36,6 +36,17 @@ work. Numbers in parentheses are pull requests on
   message was made from is archived instead of deleted. Messages record their template
   (`template`), which the `message.sent` audit event names. The frontend does not use templates
   yet, and messages are sent exactly as before.
+- **Mail templates in the Kompass** (#44, phase T2). Under *Kommunikation → Vorlagen* everyone who
+  may write messages lists, creates, edits, archives and deletes their own templates, with the
+  placeholders of the chosen context listed next to the text and a preview against a sample
+  excursion or group. Sharing a template, and listing other people's, is offered with
+  `mailer.manage_mailtemplate` only. *Neue Nachricht* has a "Vorlage" row: pick a template, and
+  for an excursion or group template the excursion or group (taken from the recipients when the
+  message goes to exactly one), then *Einsetzen* fills in subject and text, which stay editable.
+  A subject longer than 50 characters is cut with a warning. The message detail names the
+  template. An excursion's page has *Mail an Teilnehmende*, which opens the composer addressed to
+  the excursion and offers its excursion templates. Messages are sent exactly as before;
+  `{prename}` and `{name}` are not filled in yet.
 - **Registration for excursions by a personal link, first step** (#120). An invitation per
   excursion and member carries a random key. Behind it,
   `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's

@@ -132,6 +132,7 @@ const ADMIN_NAV: NavArea[] = [
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
+    { to: "/kompass/mailer/templates", label: "Vorlagen", capabilities: ["create_message"] },
     { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen", perms: ["mailer.view_emailaddress"] },
     {
       to: "/kompass/mailer/delivery-states",
