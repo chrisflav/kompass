@@ -54,6 +54,10 @@ reports_section = 'berichte'
 disabled_apps = []
 
 [django]
+# A test or staging instance names itself here, e.g. 'TEST': every page then
+# carries a banner with the label in `instance_color` (default '#b3261e'), so
+# nobody mistakes it for production. Leave it empty in production.
+instance_label = ''
 # A deployment refuses to start in debug mode or without a secret key of its
 # own. It marks its cookies `Secure` and sends Strict-Transport-Security on
 # HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
