@@ -22,6 +22,15 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# The task runner may run a copy of this script kept outside the checkout. Then the directory
+# above it is no repository, and the checkout is the one the script was started in, or
+# /task/work, where a task's checkout lives.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  cd "$OLDPWD"
+  git rev-parse --git-dir >/dev/null 2>&1 || cd /task/work
+  cd "$(git rev-parse --show-toplevel)"
+fi
+
 # Verify the worktree is clean
 if ! [ -z "$(git status --porcelain)" ]; then
   echo "The working tree is not clean. Commit changes or discard if temporary."

@@ -528,6 +528,15 @@ msgstr "Einladung angenommen"
 msgid "Invitation rejected"
 msgstr "Einladung abgelehnt"
 
+msgid "Registered for the excursion"
+msgstr "Zur Ausfahrt angemeldet"
+
+msgid "Declined the excursion"
+msgstr "Ausfahrt abgesagt"
+
+msgid "Withdrew from the excursion"
+msgstr "Von der Ausfahrt abgemeldet"
+
 msgid "Signed in"
 msgstr "Angemeldet"
 

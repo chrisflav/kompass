@@ -25,6 +25,21 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Registration for excursions by a personal link, first step** (#120). An invitation per
+  excursion and member carries a random key. Behind it,
+  `GET /api/members/public/excursion-registration/{key}` shows the excursion and the member's
+  prename, and `POST` on the same path registers, declines or withdraws, with one optional
+  free-text answer that lands in the participant's comment (`Anmeldung: …`). The link works while
+  the excursion's registration is open and before its deadline (default: the excursion's begin,
+  never later than its end; a deadline after the end is refused). An optional maximum number of
+  participants refuses further registrations, without a waiting list. Withdrawing removes the
+  participant entry only when the registration created it: an entry a leader added by hand stays
+  on the list. There is no page in the frontend and no invitation mail yet: for a trial run,
+  `manage.py invite_to_excursion <excursion id> <member ids…> [--question …] [--capacity …]
+  [--deadline …]` opens the registration and prints the links; it skips the excursion's own
+  leaders. New audit events
+  `excursion.registered`, `excursion.registration_declined` and
+  `excursion.registration_withdrawn`, without the answer.
 - **Fields a section does not use can be hidden** in `settings.toml`: `[fields] member_exclude`,
   `excursion_exclude` and `group_exclude` list model field names, which the Kompass then leaves out
   of the frontend's forms, detail pages, list columns and filters (#179). The values are kept and

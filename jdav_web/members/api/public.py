@@ -3,8 +3,8 @@
 Every endpoint here is the JSON counterpart of a view in ``members/views.py``
 and is keyed by one of the secret tokens on the models (``echo_key``,
 ``upload_registration_form_key``, ``confirm_mail_key`` /
-``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``
-and the ``InvitationToGroup.key``). They carry no OAuth
+``confirm_alternative_mail_key``, ``wait_confirmation_key``, ``leave_key``,
+the ``InvitationToGroup.key`` and the ``ExcursionInvitation.key``). They carry no OAuth
 requirement (``auth=None``) because the bearer of a valid secret is the
 authorization — exactly as the corresponding views operate.
 
@@ -30,6 +30,7 @@ from django.utils.translation import gettext_lazy as _
 from members import dav
 from members.models import confirm_mail_by_key
 from members.models import EmergencyContact
+from members.models import ExcursionInvitation
 from members.models import InvitationToGroup
 from members.models import is_blank_key
 from members.models import Member
@@ -51,6 +52,8 @@ from .public_schemas import EchoPrefillOut
 from .public_schemas import EchoSubmitIn
 from .public_schemas import EchoSuccessOut
 from .public_schemas import EchoVerifyOut
+from .public_schemas import ExcursionRegistrationIn
+from .public_schemas import ExcursionRegistrationOut
 from .public_schemas import InvitationDetailOut
 from .public_schemas import InvitedRegisterPrefillOut
 from .public_schemas import InvitedRegisterSubmitIn
@@ -595,3 +598,64 @@ def dav_confirmation_submit(request, key: str):
     """Confirm that the member's DAV membership number is one of the section's."""
     member = dav.confirmation_member(key)
     return _dav_confirmation(member, not dav.confirm(member))
+
+
+# --- register for an excursion --------------------------------------------
+
+
+def _excursion_invitation(key):
+    """The invitation behind ``key`` while the excursion takes registrations.
+
+    ``404`` for an unknown key, ``422`` when registration is closed or past
+    its deadline: the key then works no more, whatever was answered before.
+    """
+    invitation = _by_key(
+        ExcursionInvitation.objects.select_related(
+            "member", "excursion", "excursion__registration_settings", "participant"
+        ),
+        key=key,
+    )
+    registration = getattr(invitation.excursion, "registration_settings", None)
+    if registration is None or not registration.accepts_answers():
+        raise ValidationError(_("Registration for this excursion is closed."))
+    return invitation
+
+
+def _excursion_registration(invitation):
+    excursion = invitation.excursion
+    registration = excursion.registration_settings
+    return ExcursionRegistrationOut(
+        prename=invitation.member.prename,
+        excursion=excursion.name,
+        place=excursion.place,
+        begin=excursion.date,
+        end=excursion.end,
+        description=excursion.description,
+        leaders=sorted(leader.name for leader in excursion.jugendleiter.all()),
+        deadline=registration.effective_deadline(),
+        question=registration.question,
+        full=registration.is_full(),
+        status=invitation.status,
+        answer=invitation.answer(),
+    )
+
+
+@public("get", "/excursion-registration/{key}", ExcursionRegistrationOut)
+def excursion_registration_verify(request, key: str):
+    """The excursion a member is invited to, and what they answered so far.
+
+    Opening the link changes nothing, so a mail scanner registers nobody.
+    """
+    return _excursion_registration(_excursion_invitation(key))
+
+
+@public("post", "/excursion-registration/{key}", ExcursionRegistrationOut)
+def excursion_registration_submit(request, key: str, payload: ExcursionRegistrationIn):
+    """Register for the excursion, decline, or withdraw a registration.
+
+    May be answered again until the deadline. Registering when the excursion
+    is fully booked is refused with ``422``.
+    """
+    invitation = _excursion_invitation(key)
+    invitation.respond(payload.attending, payload.answer)
+    return _excursion_registration(invitation)
