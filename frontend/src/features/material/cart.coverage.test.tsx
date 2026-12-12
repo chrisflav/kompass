@@ -17,6 +17,7 @@ const CARD = {
   name: "Bandschlinge 120 cm",
   manufacturer: "Edelrid",
   product_group: "Schlingen",
+  description: "",
   is_psa: true,
   photo: null,
   tags: [],

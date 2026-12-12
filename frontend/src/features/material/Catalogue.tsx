@@ -89,12 +89,32 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
         {card.photo ? <img src={mediaUrl(card.photo)} alt="" loading="lazy" /> : <span aria-hidden>◇</span>}
       </Link>
       <div className="material-card-body">
-        <Link to={`${BASE}/types/${card.id}`} className="material-card-title">
-          {card.name}
-        </Link>
-        <span className="muted small">
-          {[card.manufacturer, card.product_group].filter(Boolean).join(" · ") || " "}
-        </span>
+        {/* What it is first (Karabiner), then which one: name, manufacturer, description. */}
+        {card.product_group ? (
+          <>
+            <span className="material-card-group">{card.product_group}</span>
+            <span className="material-card-name">
+              <Link to={`${BASE}/types/${card.id}`}>{card.name}</Link>
+              {[card.manufacturer, card.description.trim()]
+                .filter(Boolean)
+                .map((part) => (
+                  <span key={part} className="muted">
+                    {" · "}
+                    {part}
+                  </span>
+                ))}
+            </span>
+          </>
+        ) : (
+          <>
+            <Link to={`${BASE}/types/${card.id}`} className="material-card-title">
+              {card.name}
+            </Link>
+            <span className="muted small material-card-name">
+              {[card.manufacturer, card.description.trim()].filter(Boolean).join(" · ") || " "}
+            </span>
+          </>
+        )}
         <div className="material-card-tags">
           {card.is_psa && <Badge tone="info">PSA</Badge>}
           {/* Only the material team gets hidden types: members do not see them. */}

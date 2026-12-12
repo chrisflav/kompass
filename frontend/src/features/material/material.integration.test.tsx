@@ -58,6 +58,7 @@ const CARD = {
   name: "Bandschlinge 120 cm",
   manufacturer: "Edelrid",
   product_group: "Schlingen",
+  description: "",
   is_psa: true,
   hidden: false,
   photo: null,
@@ -222,6 +223,25 @@ describe("material — Materialbrowser", () => {
     expect(screen.getByText("3 / 4 frei")).toBeInTheDocument();
     expect(screen.getByText("1 mit Freigabe")).toBeInTheDocument();
     expect(screen.getByText("PSA")).toBeInTheDocument();
+  });
+
+  it("heads a card with the product group, then the name and the manufacturer", async () => {
+    server.use(
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json([
+          { ...CARD, description: "Genäht, 120 cm" },
+          { ...CARD, id: 13, name: "Ohne Gruppe", product_group: "", description: "" },
+        ]),
+      ),
+    );
+    renderRoute("/kompass/material");
+    const card = (await screen.findByRole("link", { name: "Bandschlinge 120 cm" })).closest("article")!;
+    const text = card.querySelector(".material-card-body")!.textContent!;
+    expect(text.indexOf("Schlingen")).toBeLessThan(text.indexOf("Bandschlinge 120 cm"));
+    expect(text).toContain("Bandschlinge 120 cm · Edelrid · Genäht, 120 cm");
+    // Without a product group, the name heads the card.
+    const plain = screen.getByRole("link", { name: "Ohne Gruppe" });
+    expect(plain).toHaveClass("material-card-title");
   });
 
   it("marks the types hidden from members, which only the material team gets", async () => {

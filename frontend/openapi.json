@@ -26183,6 +26183,10 @@
             "title": "Product Group",
             "type": "string"
           },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
             "type": "boolean"
@@ -26259,6 +26263,7 @@
           "name",
           "manufacturer",
           "product_group",
+          "description",
           "is_psa",
           "hidden",
           "photo",
@@ -26521,6 +26526,10 @@
             "title": "Product Group",
             "type": "string"
           },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
             "type": "boolean"
@@ -26590,10 +26599,6 @@
             },
             "title": "Set Entries",
             "type": "array"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
           },
           "article_number": {
             "title": "Article Number",
@@ -26685,6 +26690,7 @@
           "name",
           "manufacturer",
           "product_group",
+          "description",
           "is_psa",
           "hidden",
           "photo",
@@ -26696,7 +26702,6 @@
           "sizes",
           "sets",
           "set_entries",
-          "description",
           "article_number",
           "manual",
           "usage_years",

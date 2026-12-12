@@ -4033,6 +4033,30 @@ button.etappe-body:hover {
   color: var(--accent);
 }
 
+/* A card's product group heads it; the type's name and maker follow. */
+.material-card-group {
+  font-weight: 600;
+}
+
+.material-card-name {
+  font-size: 0.9em;
+  /* A long description is cut after two lines; the type's page has all of it. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.material-card-name a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.material-card-name a:hover {
+  color: var(--accent);
+}
+
 .material-card-tags,
 .badge-row {
   display: flex;
