@@ -5,9 +5,9 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
-## Unreleased
+## 3.0.0 (2026-12-13)
 
-This will be 3.0: Kompass is a single-page application on a REST API, without the Django admin.
+Kompass 3.0 is a single-page application on a REST API, without the Django admin.
 
 ### Upgrade notes (read first)
 
