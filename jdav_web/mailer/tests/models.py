@@ -2,6 +2,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.core import mail
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -11,6 +12,7 @@ from mailer.mailutils import NOT_SENT
 from mailer.mailutils import PARTLY_SENT
 from mailer.mailutils import SENT
 from mailer.models import Attachment
+from mailer.models import clean_external_targets
 from mailer.models import EmailAddress
 from mailer.models import EmailAddressForm
 from mailer.models import MailTemplate
@@ -84,6 +86,20 @@ class EmailAddressFormTestCase(BasicMailerTestCase):
         )
         self.assertFalse(form.is_valid())
 
+    def test_clean_external_targets_only_valid(self):
+        form = EmailAddressForm(data={"name": "ext", "to_external": '["jugend@example.net"]'})
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_clean_external_targets_with_external_email_invalid(self):
+        form = EmailAddressForm(
+            data={
+                "name": "ext",
+                "external_email": "contact@example.com",
+                "to_external": '["jugend@example.net"]',
+            }
+        )
+        self.assertFalse(form.is_valid())
+
     @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])
     def test_internal_only_help_text(self):
         # the model's help_text is exported into the OpenAPI schema, so it has
@@ -99,6 +115,45 @@ class EmailAddressFormTestCase(BasicMailerTestCase):
         # only the form names the configured domains
         form = EmailAddressForm()
         self.assertIn("inside.org", form.fields["internal_only"].help_text)
+
+
+class CleanExternalTargetsTestCase(BasicMailerTestCase):
+    def test_normalises(self):
+        self.assertEqual(
+            clean_external_targets([" a@example.net", "A@Example.net", "", "b@example.net "]),
+            ["a@example.net", "b@example.net"],
+        )
+
+    def test_rejects_invalid_addresses(self):
+        with self.assertRaises(ValidationError) as cm:
+            clean_external_targets(["a@example.net", "nope", "also nope"])
+        self.assertEqual(len(cm.exception.message_dict["to_external"]), 2)
+
+    def test_rejects_non_strings(self):
+        for value in ("a@example.net", [1], {"a": "b@example.net"}):
+            with self.assertRaises(ValidationError):
+                clean_external_targets(value)
+
+    def test_rejects_own_domain(self):
+        """Mail to our own domain comes straight back to the router."""
+        with self.assertRaises(ValidationError):
+            clean_external_targets(["foobar@{}".format(settings.DOMAIN.upper())])
+        # a subdomain is somebody else's mail server
+        self.assertEqual(
+            clean_external_targets(["a@lists.{}".format(settings.DOMAIN)]),
+            ["a@lists.{}".format(settings.DOMAIN)],
+        )
+
+    @override_settings(MAIL_MAX_EXTERNAL_FORWARDS=2)
+    def test_cap(self):
+        self.assertEqual(len(clean_external_targets(["a@x.org", "b@x.org", "A@x.org"])), 2)
+        with self.assertRaises(ValidationError):
+            clean_external_targets(["a@x.org", "b@x.org", "c@x.org"])
+
+    def test_model_clean_normalises(self):
+        self.em.to_external = [" jugend@example.net ", "JUGEND@example.net"]
+        self.em.full_clean()
+        self.assertEqual(self.em.to_external, ["jugend@example.net"])
 
 
 class MessageFormTestCase(BasicMailerTestCase):

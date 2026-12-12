@@ -49,6 +49,7 @@ from django.utils.translation import gettext_lazy as _
 from mailer import templating
 from mailer.models import Attachment
 from mailer.models import DeliveryAttempt
+from mailer.models import clean_external_targets
 from mailer.models import EmailAddress
 from mailer.models import forwarding_error
 from mailer.models import MailDeliveryState
@@ -145,11 +146,13 @@ def retrieve_email_address(request, address_id: int):
 def _apply_email_address(request, address, payload):
     _check_member_choices(request, payload, address, ["to_members"])
     external_email = payload.external_email.strip()
-    error = forwarding_error(external_email, payload.to_groups, payload.to_members)
+    to_external = clean_external_targets(payload.to_external)
+    error = forwarding_error(external_email, payload.to_groups, payload.to_members, to_external)
     if error:
         raise ValidationError({"external_email": [error]} if external_email else error)
     address.name = payload.name
     address.external_email = external_email
+    address.to_external = to_external
     address.internal_only = payload.internal_only
     address.full_clean(exclude=["id"])
     address.save()

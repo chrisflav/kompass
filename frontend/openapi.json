@@ -24856,6 +24856,13 @@
             "title": "To Groups",
             "type": "array"
           },
+          "to_external": {
+            "items": {
+              "type": "string"
+            },
+            "title": "To External",
+            "type": "array"
+          },
           "allowed_senders": {
             "items": {
               "$ref": "#/components/schemas/GroupBrief"
@@ -24881,6 +24888,7 @@
           "external_email",
           "to_members",
           "to_groups",
+          "to_external",
           "allowed_senders",
           "name"
         ],
@@ -24918,6 +24926,14 @@
               "type": "integer"
             },
             "title": "To Groups",
+            "type": "array"
+          },
+          "to_external": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "To External",
             "type": "array"
           },
           "allowed_senders": {
