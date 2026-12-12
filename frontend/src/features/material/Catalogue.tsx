@@ -21,6 +21,7 @@ import {
   setTypes,
   useOwnerGroups,
   useTags,
+  type PartMatch,
   type ProductTypeCard,
 } from "./shared";
 
@@ -134,6 +135,42 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
   );
 }
 
+/**
+ * The piece with exactly the PSA ID searched for, above the types the search
+ * finds. A piece built into another comes as that assembly, which is what is
+ * lent, naming the ID that matched.
+ */
+function PartHit({ part }: { part: PartMatch }) {
+  const cart = useCart();
+  const inCart = cart.lines.some((l) => l.key === `p${part.id}`);
+  const name = part.psa_id ?? part.label;
+  return (
+    <div className="material-hit" role="region" aria-label="Direkter Treffer">
+      <span className="muted small">Direkter Treffer</span>
+      <Link to={`${BASE}/parts/${part.id}`}>
+        Teil <span className="mono">{name}</span> – {part.product_type.name}
+        {part.status !== "active" && ` (${partStatusLabel(part.status)})`}
+      </Link>
+      {part.matched && (
+        <span className="muted small">
+          enthält <span className="mono">{part.matched}</span>
+        </span>
+      )}
+      {/* Only an active piece can be lent; the status above says why not. */}
+      {part.status === "active" && (
+        <Button
+          variant="primary"
+          disabled={inCart}
+          onClick={() => cart.addPart(part)}
+          aria-label={`Teil ${name} in den Korb`}
+        >
+          {inCart ? "im Korb" : "In den Korb"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** The material browser: what there is, and how much of it is free in the chosen period. */
 export function Catalogue() {
   const cart = useCart();
@@ -177,6 +214,9 @@ export function Catalogue() {
     { enabled: search.trim().length > 0 },
   );
 
+  // Only the direct hit is offered: the piece with the whole ID searched for.
+  const direct = hits.data?.find((part) => part.exact);
+
   // Enter on an ID printed on a piece opens that piece; anything else just filters.
   const lookup = useApiMutation(
     (code: string) =>
@@ -216,14 +256,7 @@ export function Catalogue() {
               />
             )}
           </div>
-          {hits.data?.map((part) => (
-            <p key={part.id} className="material-hit">
-              <Link to={`${BASE}/parts/${part.id}`}>
-                Teil <span className="mono">{part.psa_id}</span> – {part.product_type.name}
-                {part.status !== "active" && ` (${partStatusLabel(part.status)})`}
-              </Link>
-            </p>
-          ))}
+          {direct && <PartHit part={direct} />}
           <QueryBoundary query={query} empty="Kein Material gefunden.">
             {(cards) => (
               <div className={`material-grid${query.isPlaceholderData ? " is-stale" : ""}`}>

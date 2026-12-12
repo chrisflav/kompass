@@ -182,6 +182,28 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.get("alice", "/types", group=self.jugend.pk)
         self.assertEqual([c["name"] for c in r.json()], ["Gurt"])
 
+    def test_catalogue_hides_types_without_active_pieces_from_members(self):
+        ProductType.objects.create(name="Leer")
+        retired_type = ProductType.objects.create(name="Ausgesondert")
+        self.make_part(retired_type, status=Part.RETIRED)
+        due_type = ProductType.objects.create(name="Prüfung fällig")
+        self.make_part(due_type, status=Part.INSPECTION_DUE)
+        built_in_type = ProductType.objects.create(name="Karabiner")
+        self.make_part(built_in_type, parent=self.slings[0])
+        hidden = {"Leer", "Ausgesondert", "Prüfung fällig", "Karabiner"}
+        names = {c["name"] for c in self.get("alice", "/types").json()}
+        self.assertEqual(names & hidden, set())
+        self.assertIn("Gurt", names)
+        # The material team still sees them, to look after them, but not retired material.
+        for manager in ("ida", "dirk"):
+            names = {c["name"] for c in self.get(manager, "/types").json()}
+            self.assertLessEqual(hidden - {"Ausgesondert"}, names)
+            self.assertNotIn("Ausgesondert", names)
+        # A type whose last active piece is retired leaves the catalogue.
+        self.harness.status = Part.RETIRED
+        self.harness.save()
+        self.assertNotIn("Gurt", {c["name"] for c in self.get("alice", "/types").json()})
+
     def test_groups_with_material(self):
         # Material the catalogue would not lend does not count.
         Group.objects.create(name="Ohne Material")
@@ -338,17 +360,86 @@ class MaterialApiTestCase(ApiMixin, TestCase):
             [(p["id"], p["psa_id"], p["product_type"]["name"]) for p in r.json()],
             [(self.harness.pk, "G1", "Petzl Gurt")],
         )
-        # Only a whole PSA ID matches: a part of one, or a serial number, does not.
+        self.assertEqual((r.json()[0]["exact"], r.json()[0]["matched"]), (True, None))
+        # A serial number, or the middle of an ID, does not match.
         self.harness.serial_number = "B77"
         self.harness.save()
-        self.assertEqual(self.get("alice", "/parts/match", code="G").json(), [])
         self.assertEqual(self.get("alice", "/parts/match", code="b77").json(), [])
+        self.assertEqual(self.get("alice", "/parts/match", code="1").json(), [])
+        self.assertEqual(self.get("alice", "/parts/match", code=" ").json(), [])
         self.assertEqual(self.get("nomember", "/parts/match", code="G1").status_code, 403)
-        # A retired piece is still found by its ID, and says it is retired.
+        # A retired piece is not offered, nor one built into a retired piece, for anyone.
+        k1 = self.make_part(self.harness_type, psa_id="K1", parent=self.slings[0])
+        self.slings[0].status = Part.RETIRED
+        self.slings[0].save()
         self.harness.status = Part.RETIRED
         self.harness.save()
-        r = self.get("alice", "/parts/match", code="G1")
-        self.assertEqual([p["status"] for p in r.json()], [Part.RETIRED])
+        for name in ("alice", "ida"):
+            self.assertEqual(self.get(name, "/parts/match", code="G1").json(), [])
+            self.assertEqual(self.get(name, "/parts/match", code="K1").json(), [])
+        # A retired piece built into an assembly in use does not bring up the assembly.
+        k1.parent = self.slings[1]
+        k1.status = Part.RETIRED
+        k1.save()
+        self.assertEqual(self.get("alice", "/parts/match", code="K1").json(), [])
+
+    def test_match_parts_by_the_start_of_an_id(self):
+        # "K10" may be K10 or an ID still being typed: K10 first, then the longer ones.
+        k10x = self.make_part(self.harness_type, psa_id="K10x")
+        k10 = self.make_part(self.harness_type, psa_id="K10")
+        k100 = self.make_part(self.harness_type, psa_id="K100")
+        r = self.get("alice", "/parts/match", code="k10")
+        self.assertEqual(
+            [(p["id"], p["exact"]) for p in r.json()],
+            [(k10.pk, True), (k100.pk, False), (k10x.pk, False)],
+        )
+        # A piece built into another is offered as the assembly, which is what is lent.
+        k100.parent = self.harness
+        k100.save()
+        r = self.get("alice", "/parts/match", code="K100")
+        self.assertEqual(
+            [(p["id"], p["matched"], p["exact"]) for p in r.json()],
+            [(self.harness.pk, "K100", True)],
+        )
+        # The assembly comes once, by its best match.
+        k10x.parent = self.harness
+        k10x.save()
+        r = self.get("alice", "/parts/match", code="K10")
+        self.assertEqual(
+            [(p["id"], p["matched"]) for p in r.json()],
+            [(k10.pk, None), (self.harness.pk, "K100")],
+        )
+
+    def test_match_parts_ignores_padding_zeros(self):
+        # IDs are written B01 on the material and typed B1.
+        b01 = self.make_part(self.harness_type, psa_id="B01")
+        b10 = self.make_part(self.harness_type, psa_id="B10")
+        b2 = self.make_part(self.harness_type, psa_id="B2")
+
+        def match(code):
+            r = self.get("alice", "/parts/match", code=code)
+            return [(p["id"], p["exact"]) for p in r.json()]
+
+        self.assertEqual(match("b1"), [(b01.pk, True), (b10.pk, False)])
+        # Typed as written, on the way to B01.
+        self.assertEqual(match("B0"), [(b01.pk, False)])
+        self.assertEqual(match("B01"), [(b01.pk, True)])
+        self.assertEqual(match("B02"), [(b2.pk, True)])
+        # A zero that is the number, or part of it, counts.
+        self.assertEqual(match("B10"), [(b10.pk, True)])
+        # Should B1 exist too, the ID as typed is the one direct hit.
+        b1 = self.make_part(self.harness_type, psa_id="B1")
+        self.assertEqual(match("B1")[:2], [(b1.pk, True), (b01.pk, False)])
+        self.assertEqual(match("B01")[:2], [(b01.pk, True), (b1.pk, False)])
+
+    def test_lookup_ignores_padding_zeros(self):
+        b01 = self.make_part(self.harness_type, psa_id="B01")
+        r = self.get("alice", "/parts/lookup", code="b1")
+        self.assertEqual(r.json()["id"], b01.pk)
+        # Two IDs that differ only by padding: "B1" is then not one piece.
+        self.make_part(self.harness_type, psa_id="B001")
+        self.assertEqual(self.get("alice", "/parts/lookup", code="b1").status_code, 422)
+        self.assertEqual(self.get("alice", "/parts/lookup", code="B01").json()["id"], b01.pk)
 
     # --- pieces ----------------------------------------------------------
 

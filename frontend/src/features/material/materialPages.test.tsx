@@ -1013,7 +1013,7 @@ describe("material — Materialbrowser im Einzelnen", () => {
       }),
       http.get(api("/api/material/parts/match"), () =>
         HttpResponse.json([
-          { ...part(5, { psa_id: "E5", status: "inspection_due" }) },
+          { ...part(5, { psa_id: "E5", status: "inspection_due" }), matched: null, exact: true },
         ]),
       ),
       http.get(api("/api/material/types/10"), () => HttpResponse.json(TYPE)),

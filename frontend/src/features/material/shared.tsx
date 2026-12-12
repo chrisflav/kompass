@@ -12,6 +12,7 @@ import type { components } from "../../api/schema";
 export type ProductTypeCard = components["schemas"]["ProductTypeCard"];
 export type ProductTypeOut = components["schemas"]["ProductTypeOut"];
 export type PartBrief = components["schemas"]["PartBrief"];
+export type PartMatch = components["schemas"]["PartMatch"];
 export type PartOut = components["schemas"]["PartOut"];
 export type ReservationOut = components["schemas"]["ReservationOut"];
 export type LoanOut = components["schemas"]["LoanOut"];

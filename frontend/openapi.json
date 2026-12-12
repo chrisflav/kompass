@@ -9058,7 +9058,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone.",
         "tags": [
           "material"
         ],
@@ -9591,7 +9591,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PartBrief"
+                    "$ref": "#/components/schemas/PartMatch"
                   },
                   "title": "Response",
                   "type": "array"
@@ -9600,7 +9600,7 @@
             }
           }
         },
-        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.",
+        "description": "The pieces whose PSA ID starts with ``code``, ignoring case, the whole ID first.\n\nRetired pieces, and pieces built into a retired one, are not offered.\n\nAn ID may still be being typed (\"K10\" for K10 or K10x), so every ID that\nstarts with ``code`` is offered. Zeros that pad a number do not count, so\n\"B1\" finds B01 (and B10 to B19), and \"B02\" finds B2. A piece built into another is offered as\nits outermost assembly, which is what is lent, naming the ID that matched.",
         "tags": [
           "material"
         ],
@@ -9638,7 +9638,7 @@
             }
           }
         },
-        "description": "Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.",
+        "description": "Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.\n\n\"B1\" finds B01 when no other ID differs from it only by padding zeros.",
         "tags": [
           "material"
         ],
@@ -26994,6 +26994,113 @@
           "product_type"
         ],
         "title": "PartIn",
+        "type": "object"
+      },
+      "PartMatch": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "product_type": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "psa_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psa Id"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "lent_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent Until"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched"
+          },
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "product_type",
+          "psa_id",
+          "serial_number",
+          "group",
+          "holder",
+          "location",
+          "status",
+          "lent_until",
+          "matched",
+          "exact"
+        ],
+        "title": "PartMatch",
         "type": "object"
       },
       "CustodyEventOut": {

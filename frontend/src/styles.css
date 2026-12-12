@@ -3950,9 +3950,20 @@ button.etappe-body:hover {
   gap: 0.75rem;
 }
 
-/* A piece whose PSA ID was searched for, offered above the types. */
+/* The piece whose whole PSA ID was searched for, offered above the types. */
 .material-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.material-hit > a {
+  font-weight: 600;
 }
 
 .material-grid {

@@ -464,7 +464,7 @@ describe("material — Materialbrowser", () => {
         const code = new URL(request.url).searchParams.get("code");
         codes.push(code);
         return HttpResponse.json(
-          code?.toLowerCase() === "e1351" ? [part(1, { psa_id: "E1351", label: "E1351" })] : [],
+          code?.toLowerCase() === "e1351" ? [{ ...part(1, { psa_id: "E1351", label: "E1351" }), matched: null, exact: true }] : [],
         );
       }),
     );
@@ -482,17 +482,63 @@ describe("material — Materialbrowser", () => {
     await waitFor(() => expect(currentUrl()).toBe("/kompass/material/parts/1"));
   });
 
-  it("says when the piece searched for is retired", async () => {
+  it("offers only the direct hit for the cart, not the IDs the search may still become", async () => {
     server.use(
       http.get(api("/api/material/parts/match"), () =>
-        HttpResponse.json([part(1, { psa_id: "H01", label: "H01", status: "retired" })]),
+        HttpResponse.json([
+          { ...part(1, { psa_id: "K10", label: "K10" }), matched: null, exact: true },
+          { ...part(2, { psa_id: "S2", label: "S2" }), matched: "K100", exact: false },
+          { ...part(3, { psa_id: "K10x", label: "K10x" }), matched: null, exact: false },
+        ]),
       ),
     );
     const { user } = renderRoute("/kompass/material");
-    await user.type(await screen.findByLabelText("Material suchen"), "H01");
-    expect(
-      await screen.findByRole("link", { name: "Teil H01 – Bandschlinge 120 cm (ausgesondert)" }),
-    ).toHaveAttribute("href", "/kompass/material/parts/1");
+    await user.type(await screen.findByLabelText("Material suchen"), "K10");
+    const direct = within(await screen.findByRole("region", { name: "Direkter Treffer" }));
+    expect(direct.getByRole("link").textContent).toBe("Teil K10 – Bandschlinge 120 cm");
+    expect(screen.queryByRole("link", { name: /Teil S2/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Teil K10x/ })).toBeNull();
+    await user.click(direct.getByRole("button", { name: "Teil K10 in den Korb" }));
+    const cart = within(screen.getByRole("complementary", { name: "Korb" }));
+    expect(await cart.findByText(/K10/)).toBeInTheDocument();
+    expect(direct.getByRole("button", { name: "Teil K10 in den Korb" })).toBeDisabled();
+  });
+
+  it("puts the assembly holding the ID searched for in the cart as the direct hit", async () => {
+    server.use(
+      http.get(api("/api/material/parts/match"), () =>
+        HttpResponse.json([
+          { ...part(7, { psa_id: "E7", label: "E7" }), matched: "K100", exact: true },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material");
+    await user.type(await screen.findByLabelText("Material suchen"), "K100");
+    const direct = within(await screen.findByRole("region", { name: "Direkter Treffer" }));
+    // A piece built into another comes as the assembly, naming the ID found.
+    expect(direct.getByText("K100")).toBeInTheDocument();
+    await user.click(direct.getByRole("button", { name: "Teil E7 in den Korb" }));
+    const cart = within(screen.getByRole("complementary", { name: "Korb" }));
+    expect(await cart.findByText(/E7/)).toBeInTheDocument();
+  });
+
+  it("offers no cart for a piece found by ID that cannot be lent", async () => {
+    server.use(
+      http.get(api("/api/material/parts/match"), () =>
+        HttpResponse.json([
+          {
+            ...part(4, { psa_id: "G4", label: "G4", status: "inspection_due" }),
+            matched: null,
+            exact: true,
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material");
+    await user.type(await screen.findByLabelText("Material suchen"), "G4");
+    const direct = within(await screen.findByRole("region", { name: "Direkter Treffer" }));
+    expect(direct.getByRole("link").textContent).toMatch(/^Teil G4 – .+ \(.+\)$/);
+    expect(direct.queryByRole("button")).toBeNull();
   });
 
   it("puts a whole set of a type kept by size in the cart", async () => {

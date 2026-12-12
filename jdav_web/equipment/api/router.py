@@ -14,6 +14,7 @@ The rules of lending live in ``equipment.services``; the routes check who is
 asking and hand over.
 """
 
+import re
 from datetime import date
 from datetime import timedelta
 
@@ -247,6 +248,11 @@ def list_types(
 
     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
     still in use.
+
+    Only the material team sees types with nothing to lend: no active piece of
+    their own, no size in stock, or no whole set. Everyone else would only find
+    material they cannot reserve. A type whose pieces are all retired, with no
+    sizes and no set entries, is shown to nobody: it is gone.
     """
     member = get_member(request)
     start, end = _period(start, end)
@@ -255,6 +261,13 @@ def list_types(
         "sizes__group",
         "sizes__location",
         "set_entries__product_type__sizes__group",
+    )
+    pieces = Part.objects.filter(product_type=OuterRef("pk"))
+    types = types.exclude(
+        Exists(pieces)
+        & ~Exists(pieces.exclude(status=Part.RETIRED))
+        & ~Exists(Size.objects.filter(product_type=OuterRef("pk")))
+        & ~Exists(SetEntry.objects.filter(set_type=OuterRef("pk")))
     )
     if q:
         types = types.filter(
@@ -280,6 +293,8 @@ def list_types(
     types = list(types)
     counts = services.availability(types, start, end, member)
     own = services.member_group_ids(member)
+    if not _manager(request):
+        types = [t for t in types if counts[t.pk]["total"] > 0]
     return [serialize.type_card(t, counts, own) for t in types]
 
 
@@ -441,22 +456,88 @@ def list_parts(
     return [serialize.part_brief(p, lent_until=lent.get(p.pk)) for p in parts]
 
 
-@router.get("/parts/match", response=list[schemas.PartBrief])
+#: How many pieces a search by ID offers at most.
+MATCH_LIMIT = 10
+
+#: Zeros that only pad a number: the "0" of B01, not that of B10 or B0.
+_PADDING = re.compile(r"(?<!\d)0+(?=\d)")
+
+
+def id_key(psa_id):
+    """``psa_id`` as compared for a search: lower case, numbers without padding zeros.
+
+    IDs are written on the material with zeros (B01), and typed without (B1).
+    """
+    return _PADDING.sub("", psa_id.strip().lower())
+
+
+def _id_candidates(code):
+    """Pieces whose PSA ID may match ``code``: those starting with its letters."""
+    letters = re.match(r"\D*", code).group()
+    return Part.objects.filter(psa_id__istartswith=letters).exclude(psa_id__isnull=True)
+
+
+@router.get("/parts/match", response=list[schemas.PartMatch])
 def match_parts(request, code: str):
-    """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it."""
+    """The pieces whose PSA ID starts with ``code``, ignoring case, the whole ID first.
+
+    Retired pieces, and pieces built into a retired one, are not offered.
+
+    An ID may still be being typed ("K10" for K10 or K10x), so every ID that
+    starts with ``code`` is offered. Zeros that pad a number do not count, so
+    "B1" finds B01 (and B10 to B19), and "B02" finds B2. A piece built into another is offered as
+    its outermost assembly, which is what is lent, naming the ID that matched.
+    """
     get_member(request)
-    parts = Part.objects.select_related("product_type", "group", "holder", "location")
-    return [serialize.part_brief(p) for p in parts.filter(psa_id__iexact=code.strip())]
+    code = code.strip()
+    if not code:
+        return []
+    typed, key = code.lower(), id_key(code)
+    found = {}
+    pieces = _id_candidates(code).exclude(status=Part.RETIRED).select_related("parent")
+    for piece in pieces:
+        own, own_key = piece.psa_id.lower(), id_key(piece.psa_id)
+        # Typed with a padding zero (B01), the number is whole: B01 is not B10.
+        by_key = own_key.startswith(key) if key == typed else own_key == key
+        if not (own.startswith(typed) or by_key):
+            continue
+        top = piece.top_level
+        if top.status == Part.RETIRED:
+            continue
+        exact = own_key == key
+        matched = None if top.pk == piece.pk else piece.psa_id
+        # The ID as typed first, then shorter IDs, which are closer to what was
+        # typed; the piece's own ID before a built-in one.
+        rank = (not exact, own != typed, len(own_key), matched is not None, own)
+        if top.pk not in found or rank < found[top.pk][0]:
+            found[top.pk] = (rank, top, matched, exact)
+    best = sorted(found.values(), key=lambda f: f[0])[:MATCH_LIMIT]
+    # At most one direct hit: the first, should B1 and B01 both exist.
+    return [
+        {**serialize.part_brief(top), "matched": matched, "exact": exact and i == 0}
+        for i, (_rank, top, matched, exact) in enumerate(best)
+    ]
+
+
+def _by_id_key(code):
+    """The one piece whose PSA ID is ``code`` but for padding zeros, or None."""
+    key = id_key(code)
+    found = [p for p in _id_candidates(code) if id_key(p.psa_id) == key]
+    return found[0] if len(found) == 1 else None
 
 
 @router.get("/parts/lookup", response=schemas.PartOut)
 def lookup_part(request, code: str):
-    """Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly."""
+    """Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.
+
+    "B1" finds B01 when no other ID differs from it only by padding zeros.
+    """
     get_member(request)
     code = code.strip()
     part = (
         Part.objects.filter(psa_id__iexact=code).first()
         or Part.objects.filter(serial_number__iexact=code).first()
+        or (_by_id_key(code) if code else None)
     )
     if part is None and code.lstrip("#").isdigit():
         part = Part.objects.filter(pk=int(code.lstrip("#"))).first()
