@@ -37,13 +37,13 @@ If you need to rebuild the container (e.g. after changing the ``requirements.txt
 
     make dev build
 
-4. Setup admin user: in a separate shell, while the docker container is running, execute
+4. Set up a superuser: in a separate shell, while the docker container is running, execute
 
 .. code-block:: bash
 
     make dev createsuperuser
 
-This creates an admin user. The development server serves Django on ``http://localhost:8000``;
+This creates a superuser with Kompass access. The development server serves Django on ``http://localhost:8000``;
 the frontend runs separately with ``npm run dev`` in ``frontend/`` (see ``frontend/README.md``)
 and is reached at ``http://localhost:5173``, where you sign in under ``/kompass`` with this user.
 

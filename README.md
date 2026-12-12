@@ -6,6 +6,9 @@
 Kompass is an administration platform designed for local sections of the Young German Alpine Club. It provides
 tools to contact and (automatically) manage members, groups, material, excursions and statements.
 
+Since 3.0, Kompass is a single-page web application (React, in `frontend/`) on top of a Django REST
+API (django-ninja, in `jdav_web/`); the old Django admin has been removed.
+
 For more details on the features, see the (German) [documentation](https://chrisflav.github.io/kompass/).
 
 If you are interested in using the Kompass in your own local section, please get in touch via

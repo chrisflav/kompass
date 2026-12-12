@@ -500,15 +500,16 @@ request for another host than ``frontend_base_url``'s with ``X-Robots-Tag:
 noindex``, so nothing on the old hostname is indexed beside the frontend's public
 site.
 
-The settings, as in ``deploy/config/settings.toml``, with the old hostname still
-listed:
+The settings, for an installation without the old hostname (while it is still
+served, add it to ``allowed_hosts`` and ``csrf_trusted_origins``, e.g.
+``'admin.jdav-town.de'`` and ``'https://admin.jdav-town.de'``):
 
 .. code-block:: toml
 
    [django]
    host = 'jdav-town.de'
-   allowed_hosts = ['jdav-town.de', 'admin.jdav-town.de']
-   csrf_trusted_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
+   allowed_hosts = ['jdav-town.de']
+   csrf_trusted_origins = ['https://jdav-town.de']
    trust_forwarded_proto_hosts = ['jdav-town.de']
    # The default: <protocol>://<base_url>.
    # frontend_base_url = 'https://jdav-town.de'
@@ -596,8 +597,7 @@ Kompass on both ``jdav-ludwigsburg.de`` and ``wiki.jdav-ludwigsburg.de``:
 
    [two_factor]
    webauthn_rp_id = 'jdav-ludwigsburg.de'
-   webauthn_origins = ['https://jdav-ludwigsburg.de', 'https://wiki.jdav-ludwigsburg.de',
-                       'https://admin.jdav-ludwigsburg.de']
+   webauthn_origins = ['https://jdav-ludwigsburg.de', 'https://wiki.jdav-ludwigsburg.de']
 
 ``manage.py check`` warns about an origin outside the relying party ID
 (``logindata.W001``).
@@ -1033,8 +1033,7 @@ Kompass is the OAuth2 provider of its own frontend and can be one for other appl
   token a second time ends every token descended from the same sign-in. One of a deactivated
   account is refused.
 - **A new password ends the account's OAuth2 tokens**, however it is set: the password reset link,
-  the user administration of the frontend or the old admin, the old admin's own password change,
-  or code saving the user (a signal on the user model compares the stored hash). Refresh tokens
+  the user administration of the frontend, or code saving the user (a signal on the user model compares the stored hash). Refresh tokens
   whose access token was revoked (``/o/revoke_token/``) end too. Django rehashing a password at
   sign-in ends nothing.
 - **A reset ends the personal access tokens too**: the reset link, and someone setting another
@@ -1200,6 +1199,39 @@ and no other group can be created with or renamed to its name.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
+
+.. _development_manual/deployment/upgrading-from-2.2:
+
+Upgrading from 2.2
+==================
+
+Release 3.0 removes the Django admin: everything is done in the frontend under ``/kompass``. The
+*Upgrade notes* of 3.0 in ``CHANGELOG.md`` are the checklist; in short:
+
+- **Back up the database**, and ``django_admin_log`` in particular if you want its raw rows:
+  ``migrate`` imports the admin's history into the audit trail and then drops
+  ``django_admin_log``, ``jet_bookmark`` and ``jet_pinnedapplication``.
+- **The old administration's hostname** (``nginx`` service, port ``3001``) only forwards to
+  ``frontend_base_url`` now. Keep it while old bookmarks should keep working, then remove it
+  (see `The frontend and the old administration`_).
+- **Remove** ``[sidebar]`` from ``settings.toml`` (ignored), and make sure ``[django]
+  frontend_base_url`` is not empty.
+- **Run** ``python jdav_web/manage.py collectstatic --clear --noinput`` once in the master
+  container to drop the admin's and django-jet's static files.
+- **Grant the new permissions** to the right permission groups: ``mailer.manage_mailtemplate``
+  (shared mail templates), ``notify.manage_notificationrule`` (notification rules),
+  ``members.confirm_dav_membership`` (DAV membership confirmation) and ``audit.view_auditentry``
+  (the "Protokoll" page). No default group has any of them.
+- **Check the new settings**: ``[schedules]`` (see `Waiting list and crisis intervention
+  lists`_), ``[fields]`` (see `Hiding fields`_), ``[section] dav_number_prefix``,
+  ``dav_confirmation_mail`` and ``dav_confirmation_days`` (see `DAV membership numbers`_),
+  ``[finance] statement_reminder_days`` and ``statement_reminder_count`` (see
+  `Statement reminders`_), ``[django] instance_label`` and ``instance_color``, ``[audit]``,
+  ``[notify] max_per_rule_per_hour``, ``[api] invitation_throttle_rate`` and ``[logging]
+  email_worker_errors`` and ``error_email_interval``.
+- **Celery worker and beat must run**: messages are now sent by the worker, and migrations
+  create new beat schedules (audit pruning, notification digests and pruning, DAV confirmation
+  digest, statement reminders, stale-message check, excursion registration key cleanup).
 
 .. _development_manual/deployment/upgrading-from-2.1:
 

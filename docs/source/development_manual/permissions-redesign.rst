@@ -7,7 +7,12 @@ Permission model redesign (proposal)
 .. note::
 
    This is a **design proposal**, not a description of how Kompass works today.
-   Nothing in it is implemented. It is written for the maintainer to decide on
+   **Status (3.0):** phase 0 (``manage.py access_report``) and phase 1 (the
+   ``access`` app, see :ref:`development_manual/access`) are implemented; nothing
+   reads the new tables yet, and every access decision is still made by the model
+   section 1 describes. The Django admin it mentions was removed in 3.0. For what
+   is current, see the permissions section of
+   :ref:`development_manual/architecture`. It was written for the maintainer to decide on
    before anyone implements it. The decisions it needs are collected in
    :ref:`permissions_redesign/decisions`.
 

@@ -36,6 +36,39 @@ Kriseninterventionsliste
 Bevor die Ausfahrt stattfindet, lässt du dir eine Kriseninterventionsliste mit allen Notfallkontakten der
 Mitfahrer\*innen erstellen und schickst sie an die Geschäftsstelle.
 
+Anmeldung per Link
+------------------
+
+Statt alle Teilnehmenden selbst einzutragen, kannst du Mitglieder zur Ausfahrt einladen; sie melden
+sich dann über einen persönlichen Link selbst an oder ab. Das geht im Reiter *Anmeldung* der
+Ausfahrt, den sieht, wer die Ausfahrt bearbeiten darf.
+
+- Unter *Einstellungen* öffnest oder schließt du die Anmeldung und legst den *Anmeldeschluss*
+  (leer: Beginn der Ausfahrt, höchstens ihr Ende), die *Höchstzahl Teilnehmende* (leer: keine
+  Grenze) und eine optionale *Frage* fest. Mit einem Text unter *Einverständnis* (z.B. dass die
+  Eltern einverstanden sind) muss bei der Anmeldung ein Haken gesetzt werden; gespeichert wird nur
+  der Zeitpunkt. Der Haken ersetzt keine unterschriebene Einverständniserklärung.
+- Unter *Einladen* wählst du *Gruppen*, einzelne *Mitglieder* oder eine *Notizliste* und eine
+  *Vorlage* für die Einladungsmail (leer: die gemeinsame Standardvorlage „Einladung zur Ausfahrt“).
+  Bevor etwas verschickt wird, zeigt der Kompass, wie viele eingeladen, schon früher eingeladen
+  oder ausgelassen würden (z.B. ohne E-Mail-Adresse), und fragt nach.
+- Unter *Einladungen* siehst du, wer eingeladen ist, mit Status (*Offen*, *Angemeldet*,
+  *Abgesagt*) und Antwort. Einen Link kannst du mit *Erneut senden* noch einmal schicken oder mit *Widerrufen* ungültig machen.
+
+Der Link in der Mail führt auf ``/freizeit/anmelden``. Dort sehen die Eingeladenen nur die Ausfahrt
+und ihren Vornamen, beantworten die Frage und melden sich bis zum Anmeldeschluss an, ab oder wieder
+ab. Wer sich anmeldet, steht danach in der Teilnehmendenliste; ein Eintrag, den eine Jugendleitung
+von Hand angelegt hat, bleibt auch bei einer Abmeldung stehen. Die Jugendleitung der Ausfahrt
+bekommt über An- und Abmeldungen einmal am Tag eine Zusammenfassung per Mail (siehe
+:ref:`user_manual/mail`). In der Teilnehmendenliste sind Mitglieder, die am ersten Tag der
+Ausfahrt unter 18 sind, mit „U18“ markiert.
+
+Mail an Teilnehmende
+--------------------
+
+Der Button *Mail an Teilnehmende* auf der Seite einer Ausfahrt öffnet eine neue Nachricht an alle
+Teilnehmenden und bietet die Vorlagen für Ausfahrten an. Mehr dazu unter :ref:`user_manual/mail`.
+
 Landesjugendplanantrag
 ----------------------
 

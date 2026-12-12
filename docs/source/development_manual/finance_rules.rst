@@ -83,7 +83,7 @@ from the settings:
 ``manage.py importruleset`` runs when the ``master`` container starts — one of
 the five the image runs, and the only one whose entrypoint imports; the SPA,
 the Celery worker, the beat and the LMTP containers do not — on demand from
-the admin, and, with ``[finance] ruleset_poll_minutes``, from a periodic task. It
+the Kompass (*Regelwerke*, ``/kompass/finance/rulesets``), and, with ``[finance] ruleset_poll_minutes``, from a periodic task. It
 reads every ``*.py`` under the package, hashes the sources together with the
 section's finance parameters, and stores that as a **version**. An unchanged
 package hashes to the version that is already stored, so importing twice costs
@@ -533,9 +533,9 @@ not a toolchain — is ``.github/workflows/check-rules.yml`` in
 :attr:`~kompass.rules.RuleContext.excursion` may be ``None`` — all of those are
 a file and a line rather than an error on somebody's statement. ``ruff``, with
 the banned-import rules the template ships, reports a forbidden import as a
-lint failure in your own CI instead of a rejected version in the admin.
+lint failure in your own CI instead of a rejected version in the Kompass.
 
-A section without CI has ``checkruleset`` by hand and the admin's dry run.
+A section without CI has ``checkruleset`` by hand and the dry run on a ruleset's page in the Kompass.
 That is less, and it is stated as less.
 
 
