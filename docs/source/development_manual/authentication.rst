@@ -4,8 +4,8 @@
 Authentication
 ==============
 
-By default, Kompass uses Django's builtin authentication backend for logging into
-the admin pages. For integrating third-party services, Kompass can both authenticate
+By default, Kompass uses Django's builtin authentication backend to check the
+password at sign-in. For integrating third-party services, Kompass can both authenticate
 against a third-party service or provide authentication for third-party services.
 
 The new frontend signs in differently: it sends the browser to the OAuth2
@@ -168,7 +168,7 @@ it. The defaults usually fit:
     webauthn_rp_id = 'jdav-town.de'
     # Default: "<protocol>://<host>", [django] frontend_base_url and
     # [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.
-    webauthn_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
+    webauthn_origins = ['https://jdav-town.de']
     # The name a browser shows when creating a key, and the issuer in
     # authenticator apps. Default: "Kompass".
     webauthn_rp_name = 'Kompass JDAV Town'

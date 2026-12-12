@@ -16,6 +16,7 @@ erste mal hier bist, schau doch mal :ref:`user_manual/getstarted` an.
    myprofile
    excursions
    waitinglist
+   mail
    finance
    training
    protokoll

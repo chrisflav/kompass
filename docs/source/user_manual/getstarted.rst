@@ -54,6 +54,9 @@ klickt er auf *Senden*, um die Nachricht zu verschicken.
    liegt daran, dass pro Minute stets nur 10 E-Mails verschickt werden um Stau
    zu verhindern.
 
+Wiederkehrende Mails musst du nicht jedes Mal neu schreiben: unter *Kommunikation* > *Vorlagen*
+legst du Vorlagen an, die du in *Neue Nachricht* einsetzen kannst (siehe :ref:`user_manual/mail`).
+
 Probier doch mal aus dir selbst eine Nachricht zu schicken. Wähle einfach im Feld
 *Teilnehmende* dich selbst aus.
 
