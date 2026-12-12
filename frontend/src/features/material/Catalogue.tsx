@@ -21,6 +21,7 @@ import {
   setTypes,
   useOwnerGroups,
   useTags,
+  type PartMatch,
   type ProductTypeCard,
 } from "./shared";
 
@@ -46,7 +47,8 @@ function Availability({ card }: { card: ProductTypeCard }) {
           <span className="muted small">{sets - card.available_direct} mit Freigabe</span>
         ) : (
           <span className="muted small">
-            {card.total === 1 ? "1 Satz" : `${card.total} Sätze`} aus {card.set_entries.length} Typen
+            {card.total === 1 ? "1 Satz" : `${card.total} Sätze`} aus {card.set_entries.length}{" "}
+            {card.set_entries.length === 1 ? "Produkt" : "Produkten"}
           </span>
         )}
       </span>
@@ -88,14 +90,36 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
         {card.photo ? <img src={mediaUrl(card.photo)} alt="" loading="lazy" /> : <span aria-hidden>◇</span>}
       </Link>
       <div className="material-card-body">
-        <Link to={`${BASE}/types/${card.id}`} className="material-card-title">
-          {card.name}
-        </Link>
-        <span className="muted small">
-          {[card.manufacturer, card.product_group].filter(Boolean).join(" · ") || " "}
-        </span>
+        {/* What it is first (Karabiner), then which one: name, manufacturer, description. */}
+        {card.product_group ? (
+          <>
+            <span className="material-card-group">{card.product_group}</span>
+            <span className="material-card-name">
+              <Link to={`${BASE}/types/${card.id}`}>{card.name}</Link>
+              {[card.manufacturer, card.description.trim()]
+                .filter(Boolean)
+                .map((part) => (
+                  <span key={part} className="muted">
+                    {" · "}
+                    {part}
+                  </span>
+                ))}
+            </span>
+          </>
+        ) : (
+          <>
+            <Link to={`${BASE}/types/${card.id}`} className="material-card-title">
+              {card.name}
+            </Link>
+            <span className="muted small material-card-name">
+              {[card.manufacturer, card.description.trim()].filter(Boolean).join(" · ") || " "}
+            </span>
+          </>
+        )}
         <div className="material-card-tags">
           {card.is_psa && <Badge tone="info">PSA</Badge>}
+          {/* Only the material team gets hidden types: members do not see them. */}
+          {card.hidden && <Badge>ausgeblendet</Badge>}
           {card.tags.map((t) => (
             <Badge key={t.id}>{t.name}</Badge>
           ))}
@@ -131,6 +155,42 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
         </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * The piece with exactly the PSA ID searched for, above the types the search
+ * finds. A piece built into another comes as that assembly, which is what is
+ * lent, naming the ID that matched.
+ */
+function PartHit({ part }: { part: PartMatch }) {
+  const cart = useCart();
+  const inCart = cart.lines.some((l) => l.key === `p${part.id}`);
+  const name = part.psa_id ?? part.label;
+  return (
+    <div className="material-hit" role="region" aria-label="Direkter Treffer">
+      <span className="muted small">Direkter Treffer</span>
+      <Link to={`${BASE}/parts/${part.id}`}>
+        Teil <span className="mono">{name}</span> – {part.product_type.name}
+        {part.status !== "active" && ` (${partStatusLabel(part.status)})`}
+      </Link>
+      {part.matched && (
+        <span className="muted small">
+          enthält <span className="mono">{part.matched}</span>
+        </span>
+      )}
+      {/* Only an active piece can be lent; the status above says why not. */}
+      {part.status === "active" && (
+        <Button
+          variant="primary"
+          disabled={inCart}
+          onClick={() => cart.addPart(part)}
+          aria-label={`Teil ${name} in den Korb`}
+        >
+          {inCart ? "im Korb" : "In den Korb"}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -177,6 +237,9 @@ export function Catalogue() {
     { enabled: search.trim().length > 0 },
   );
 
+  // Only the direct hit is offered: the piece with the whole ID searched for.
+  const direct = hits.data?.find((part) => part.exact);
+
   // Enter on an ID printed on a piece opens that piece; anything else just filters.
   const lookup = useApiMutation(
     (code: string) =>
@@ -216,14 +279,7 @@ export function Catalogue() {
               />
             )}
           </div>
-          {hits.data?.map((part) => (
-            <p key={part.id} className="material-hit">
-              <Link to={`${BASE}/parts/${part.id}`}>
-                Teil <span className="mono">{part.psa_id}</span> – {part.product_type.name}
-                {part.status !== "active" && ` (${partStatusLabel(part.status)})`}
-              </Link>
-            </p>
-          ))}
+          {direct && <PartHit part={direct} />}
           <QueryBoundary query={query} empty="Kein Material gefunden.">
             {(cards) => (
               <div className={`material-grid${query.isPlaceholderData ? " is-stale" : ""}`}>

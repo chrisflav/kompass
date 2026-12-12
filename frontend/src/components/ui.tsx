@@ -1242,6 +1242,104 @@ export function Select({
   );
 }
 
+/* --- free text with suggestions ----------------------------------------- */
+
+/**
+ * A text field that offers values already in use, in the dropdown the selects
+ * use, while still taking anything typed. Arrow keys walk the list, Enter takes
+ * the marked entry, Escape closes it.
+ */
+export function SuggestInput({
+  value,
+  onChange,
+  suggestions,
+  ...input
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  suggestions: string[];
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const [open, setOpen] = useState(false);
+  const [marked, setMarked] = useState(-1);
+  const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null!);
+  useOutsideClose(ref, () => setOpen(false), panelRef);
+
+  const needle = value.trim().toLowerCase();
+  const matches = suggestions.filter(
+    (s) => s.toLowerCase().includes(needle) && s.toLowerCase() !== needle,
+  );
+  const show = open && matches.length > 0;
+  const pick = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setMarked(-1);
+  };
+
+  // The list scrolls with the arrow keys, so the marked entry stays in sight.
+  useEffect(() => {
+    if (!show || marked < 0) return;
+    panelRef.current
+      ?.querySelectorAll<HTMLElement>('[role="option"]')
+      [marked]?.scrollIntoView?.({ block: "nearest" });
+  }, [show, marked]);
+
+  return (
+    <div className="suggest" ref={ref}>
+      <input
+        {...input}
+        value={value}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={show}
+        aria-autocomplete="list"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setMarked(-1);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && show) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            setMarked((m) => (matches.length ? (m + step + matches.length) % matches.length : -1));
+          } else if (e.key === "Enter" && show && marked >= 0 && marked < matches.length) {
+            e.preventDefault();
+            pick(matches[marked]);
+          } else if (e.key === "Tab") {
+            setOpen(false);
+          }
+        }}
+      />
+      {show && (
+        <AnchoredDropdown anchorRef={ref} panelRef={panelRef}>
+          <div className="ms-options" role="listbox">
+            {matches.map((s, i) => (
+              <button
+                type="button"
+                key={s}
+                role="option"
+                aria-selected={i === marked}
+                tabIndex={-1}
+                className={i === marked ? "ms-opt active" : "ms-opt"}
+                onClick={() => pick(s)}
+              >
+                <span>{s}</span>
+              </button>
+            ))}
+          </div>
+        </AnchoredDropdown>
+      )}
+    </div>
+  );
+}
+
 /* --- modal / confirm ----------------------------------------------------- */
 
 export function Modal({

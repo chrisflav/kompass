@@ -3624,6 +3624,12 @@ export interface paths {
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
          *     still in use.
+         *
+         *     Only the material team sees types with nothing to lend: no active piece of
+         *     their own, no size in stock, or no whole set. Everyone else would only find
+         *     material they cannot reserve. A type whose pieces are all retired, with no
+         *     sizes and no set entries, is shown to nobody: it is gone. Nor does anyone
+         *     but the material team see a type it has hidden.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -3750,7 +3756,14 @@ export interface paths {
         };
         /**
          * Match Parts
-         * @description The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.
+         * @description The pieces whose PSA ID starts with ``code``, ignoring case, the whole ID first.
+         *
+         *     Retired pieces, and pieces built into a retired one, are not offered.
+         *
+         *     An ID may still be being typed ("K10" for K10 or K10x), so every ID that
+         *     starts with ``code`` is offered. Zeros that pad a number do not count, so
+         *     "B1" finds B01 (and B10 to B19), and "B02" finds B2. A piece built into another is offered as
+         *     its outermost assembly, which is what is lent, naming the ID that matched.
          */
         get: operations["equipment_api_router_match_parts"];
         put?: never;
@@ -3771,6 +3784,8 @@ export interface paths {
         /**
          * Lookup Part
          * @description Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.
+         *
+         *     "B1" finds B01 when no other ID differs from it only by padding zeros.
          */
         get: operations["equipment_api_router_lookup_part"];
         put?: never;
@@ -10715,8 +10730,14 @@ export interface components {
             manufacturer: string;
             /** Product Group */
             product_group: string;
+            /** Description */
+            description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Hidden */
+            hidden: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10819,8 +10840,14 @@ export interface components {
             manufacturer: string;
             /** Product Group */
             product_group: string;
+            /** Description */
+            description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Hidden */
+            hidden: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10839,10 +10866,6 @@ export interface components {
             sets: number | null;
             /** Set Entries */
             set_entries: components["schemas"]["SetEntryOut"][];
-            /** Description */
-            description: string;
-            /** Article Number */
-            article_number: string;
             /** Manual */
             manual: string | null;
             /** Usage Years */
@@ -10899,6 +10922,11 @@ export interface components {
             /** Daily Rate */
             daily_rate?: number | string | null;
             /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
              * Tags
              * @default []
              */
@@ -10924,6 +10952,8 @@ export interface components {
             inspection_interval_days?: number | null;
             /** Daily Rate */
             daily_rate?: number | string | null;
+            /** Hidden */
+            hidden?: boolean | null;
             /** Tags */
             tags?: number[] | null;
         };
@@ -10958,6 +10988,29 @@ export interface components {
              * @default 1
              */
             count: number;
+        };
+        /** PartMatch */
+        PartMatch: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            product_type: components["schemas"]["Ref"];
+            /** Psa Id */
+            psa_id: string | null;
+            /** Serial Number */
+            serial_number: string;
+            group: components["schemas"]["GroupBrief"] | null;
+            holder: components["schemas"]["MemberRef"] | null;
+            location: components["schemas"]["Ref"] | null;
+            /** Status */
+            status: string;
+            /** Lent Until */
+            lent_until: string | null;
+            /** Matched */
+            matched: string | null;
+            /** Exact */
+            exact: boolean;
         };
         /** CustodyEventOut */
         CustodyEventOut: {
@@ -19289,7 +19342,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PartBrief"][];
+                    "application/json": components["schemas"]["PartMatch"][];
                 };
             };
         };

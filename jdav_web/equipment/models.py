@@ -79,6 +79,14 @@ class ProductType(models.Model):
         _("daily rental rate"), max_digits=8, decimal_places=2, null=True, blank=True
     )
     tags = models.ManyToManyField(Tag, blank=True, verbose_name=_("tags"))
+    #: Left out of the members' catalogue, such as the components of assemblies
+    #: or the members of a set: the material team decides. Still lent as part
+    #: of a set or an assembly, and still found by the ID of a piece.
+    hidden = models.BooleanField(
+        _("hidden in the catalogue"),
+        default=False,
+        help_text=_("Members do not see this type in the catalogue; the material team does."),
+    )
     #: The ``material.MaterialPart`` this type was migrated from, if any.
     legacy_material_id = models.PositiveIntegerField(
         null=True, blank=True, unique=True, editable=False

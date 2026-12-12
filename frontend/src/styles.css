@@ -1140,8 +1140,13 @@ input[type="radio"] {
   color: var(--text);
 }
 
-.ms-opt:hover {
+.ms-opt:hover,
+.ms-opt.active {
   background: var(--panel-2);
+}
+
+.suggest input {
+  width: 100%;
 }
 
 .ms-opt.selected {
@@ -3950,9 +3955,20 @@ button.etappe-body:hover {
   gap: 0.75rem;
 }
 
-/* A piece whose PSA ID was searched for, offered above the types. */
+/* The piece whose whole PSA ID was searched for, offered above the types. */
 .material-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.material-hit > a {
+  font-weight: 600;
 }
 
 .material-grid {
@@ -4019,6 +4035,30 @@ button.etappe-body:hover {
 }
 
 .material-card-title:hover {
+  color: var(--accent);
+}
+
+/* A card's product group heads it; the type's name and maker follow. */
+.material-card-group {
+  font-weight: 600;
+}
+
+.material-card-name {
+  font-size: 0.9em;
+  /* A long description is cut after two lines; the type's page has all of it. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.material-card-name a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.material-card-name a:hover {
   color: var(--accent);
 }
 
@@ -4384,4 +4424,27 @@ a.tab {
   word-break: break-word;
   margin: 0;
   font-size: 0.85em;
+}
+
+/* Adding pieces: one editable row per piece. */
+.data-table.parts-entry td {
+  padding: 0.3rem 0.35rem;
+  vertical-align: middle;
+}
+
+.data-table.parts-entry input {
+  width: 100%;
+  min-width: 7rem;
+}
+
+.data-table.parts-entry input[type="number"] {
+  min-width: 4.5rem;
+}
+
+.data-table.parts-entry .searchselect {
+  min-width: 9rem;
+}
+
+.data-table.parts-entry tr.has-error td {
+  border-bottom: none;
 }

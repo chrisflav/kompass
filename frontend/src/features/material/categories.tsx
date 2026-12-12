@@ -236,13 +236,13 @@ function CategoryDetailBody({ category }: { category: TagOut }) {
         }
       />
       <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />
-      <h3>Materialtypen mit diesem Tag</h3>
+      <h3>Produkte mit diesem Tag</h3>
       <DataTable
         rows={category.product_types}
         rowKey={(p) => p.id}
         onRowClick={(p) => navigate(`/kompass/material/types/${p.id}`)}
         columns={[{ header: "Name", cell: (p) => p.name }]}
-        empty="Kein Materialtyp hat diesen Tag."
+        empty="Kein Produkt hat diesen Tag."
       />
     </form>
   );

@@ -137,7 +137,11 @@ class ProductTypeCard(Schema):
     name: str
     manufacturer: str
     product_group: str
+    description: str
+    article_number: str
     is_psa: bool
+    #: Left out of the members' catalogue; only the material team gets such cards.
+    hidden: bool
     photo: str | None
     tags: list[TagBrief]
     total: int
@@ -173,9 +177,14 @@ class PartBrief(Schema):
     lent_until: date | None
 
 
+class PartMatch(PartBrief):
+    #: The PSA ID that matched, when it is that of a piece built into this one.
+    matched: str | None
+    #: Whether the ID matched whole, not only as the start of a longer one.
+    exact: bool
+
+
 class ProductTypeOut(ProductTypeCard):
-    description: str
-    article_number: str
     manual: str | None
     usage_years: int | None
     inspection_interval_days: int
@@ -200,6 +209,7 @@ class ProductTypeIn(Schema):
     usage_years: int | None = None
     inspection_interval_days: int = 365
     daily_rate: Decimal | None = None
+    hidden: bool = False
     tags: list[int] = []
 
 

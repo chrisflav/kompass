@@ -56,6 +56,8 @@ const CARD = {
   name: "Bandschlinge 120 cm",
   manufacturer: "Edelrid",
   product_group: "Schlingen",
+  description: "",
+  article_number: "",
   is_psa: true,
   photo: null,
   tags: [TAGS[0]],
@@ -398,11 +400,11 @@ describe("material — Materialtyp bearbeiten", () => {
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
-    await user.clear(d.getByLabelText("Anzahl (ohne IDs)"));
-    await user.type(d.getByLabelText("Seriennummer"), "SN-1");
-    await user.click(d.getByRole("button", { name: "Gehört" }));
+    await user.clear(d.getByLabelText("Anzahl 1"));
+    await user.type(d.getByLabelText("Seriennummer 1"), "SN-1");
+    await user.click(d.getByRole("button", { name: "Gehört 1" }));
     await user.click(dropdown().getByRole("button", { name: "Jugend" }));
-    await user.click(d.getByRole("button", { name: "Stammort" }));
+    await user.click(d.getByRole("button", { name: "Stammort 1" }));
     await user.click(dropdown().getByRole("button", { name: "Griffwerk" }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     expect(await d.findByText("Die Seriennummer gibt es schon.")).toBeInTheDocument();
@@ -421,6 +423,78 @@ describe("material — Materialtyp bearbeiten", () => {
     });
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     expect(await screen.findByText("2 Teile angelegt.")).toBeInTheDocument();
+  });
+
+  it("adds PSA pieces row by row, each new row copying the one before but its IDs", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(api("/api/material/parts"), async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return body.psa_id === "E3"
+          ? djangoValidation({ psa_id: ["Die PSA-ID gibt es schon."] })
+          : HttpResponse.json([part(bodies.length)]);
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/types/10");
+    await screen.findByText("Genähte Schlinge");
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
+    const d = await dialog();
+    // A PSA type asks for the PSA ID and not for a count.
+    expect(d.queryByLabelText("Anzahl 1")).not.toBeInTheDocument();
+    expect(d.getByText("Eine neue Zeile übernimmt alles bis auf PSA-ID und Seriennummer.")).toBeInTheDocument();
+    await user.type(d.getByLabelText("PSA-ID 1"), "E2");
+    await user.type(d.getByLabelText("Seriennummer 1"), "SN-2");
+    fireEvent.change(d.getByLabelText("Kaufdatum 1"), { target: { value: "2026-03-01" } });
+    await user.click(d.getByRole("button", { name: "Gehört 1" }));
+    await user.click(dropdown().getByRole("button", { name: "Jugend" }));
+    await user.click(d.getByRole("button", { name: "+ Zeile" }));
+    expect(d.getByLabelText("PSA-ID 2")).toHaveValue("");
+    expect(d.getByLabelText("Seriennummer 2")).toHaveValue("");
+    expect(d.getByLabelText("Kaufdatum 2")).toHaveValue("2026-03-01");
+    expect(d.getByRole("button", { name: "Gehört 2" })).toHaveTextContent("Jugend");
+    await user.type(d.getByLabelText("PSA-ID 2"), "E3");
+    await user.click(d.getByRole("button", { name: "+ Zeile" }));
+    await user.click(d.getByRole("button", { name: "Zeile 3 entfernen" }));
+    expect(d.queryByLabelText("PSA-ID 3")).not.toBeInTheDocument();
+
+    // The first row is made, the second refused: only the second stays.
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await d.findByText("Die PSA-ID gibt es schon.")).toBeInTheDocument();
+    expect(screen.getByText(/1 Teil angelegt, dann abgelehnt/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ psa_id: "E2", serial_number: "SN-2", buy_date: "2026-03-01", group: 5, count: 1 });
+    expect(bodies[1]).toMatchObject({ psa_id: "E3", serial_number: "", buy_date: "2026-03-01", group: 5 });
+    expect(d.getByLabelText("PSA-ID 1")).toHaveValue("E3");
+    expect(d.queryByLabelText("PSA-ID 2")).not.toBeInTheDocument();
+    expect(d.getByLabelText("PSA-ID 1")).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(d.getByLabelText("PSA-ID 1"));
+    await user.type(d.getByLabelText("PSA-ID 1"), "E4");
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Teil angelegt.")).toBeInTheDocument();
+    expect(bodies[2]).toMatchObject({ psa_id: "E4" });
+  });
+
+  it("counts identical pieces only without a serial number", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, is_psa: false })),
+    );
+    const { user } = renderRoute("/kompass/material/types/10");
+    await screen.findByText("Genähte Schlinge");
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
+    const d = await dialog();
+    expect(d.queryByLabelText("PSA-ID 1")).not.toBeInTheDocument();
+    expect(d.getByText("Eine neue Zeile übernimmt alles bis auf Seriennummer.")).toBeInTheDocument();
+    await user.clear(d.getByLabelText("Anzahl 1"));
+    await user.type(d.getByLabelText("Anzahl 1"), "4");
+    await user.type(d.getByLabelText("Seriennummer 1"), "SN");
+    expect(d.getByLabelText("Anzahl 1")).toBeDisabled();
+    expect(d.getByLabelText("Anzahl 1")).toHaveValue(1);
   });
 
   it("puts a set of sizes in the cart without those that go into no set", async () => {
@@ -507,9 +581,9 @@ describe("material — Materialtyp bearbeiten", () => {
       http.delete(api("/api/material/set-entries/2"), () => refused("Der Satz ist reserviert.")),
     );
     const { user } = renderRoute("/kompass/material/types/12?tab=set");
-    await user.click(await screen.findByRole("button", { name: "Typ hinzufügen" }));
+    await user.click(await screen.findByRole("button", { name: "Produkt hinzufügen" }));
     let d = await dialog();
-    await user.click(d.getByRole("button", { name: "Typ" }));
+    await user.click(d.getByRole("button", { name: "Produkt" }));
     await user.click(await waitFor(() => dropdown().getByRole("button", { name: "Bandschlinge 120 cm" })));
     await user.clear(d.getByLabelText("Im Satz"));
     await user.click(d.getByRole("button", { name: "Speichern" }));

@@ -12,6 +12,7 @@ import {
   PageHeader,
   QueryBoundary,
   Select,
+  SuggestInput,
   useRowSelection,
   useToast,
 } from "../../components/ui";
@@ -21,6 +22,7 @@ import {
   errorText,
   MATERIAL,
   ModalActions,
+  postMultipart,
   PartStatus,
   HandOverModal,
   StockTabs,
@@ -57,7 +59,7 @@ export function Stock() {
       filters: [
         {
           key: "type",
-          label: "Typ",
+          label: "Produkt",
           options: options(rows, (p) => p.product_type),
           match: (p, v) => String(p.product_type.id) === v,
         },
@@ -133,7 +135,7 @@ export function Stock() {
               onToggleAll: (ks) => selection.toggleAll(ks as number[]),
             }}
             columns={[
-              { header: "Typ", cell: (p) => p.product_type.name, sortKey: "type" },
+              { header: "Produkt", cell: (p) => p.product_type.name, sortKey: "type" },
               { header: "ID", cell: (p) => <span className="mono">{p.label}</span>, sortKey: "label" },
               { header: "Gehört", cell: (p) => p.group?.name ?? "Sektion" },
               { header: "Wo", cell: (p) => <Whereabouts part={p} />, sortKey: "where" },
@@ -157,34 +159,61 @@ export function Stock() {
   );
 }
 
-/** Pick a type (or create one), then add its pieces, built into ``parent`` if given. */
-export function NewPartsModal({
-  parent,
-  onClose,
-}: {
-  parent?: Pick<PartBrief, "id" | "label" | "product_type">;
-  onClose: () => void;
-}) {
+/** Pick a product (or create one), then add its pieces. */
+function NewPartsModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const types = useApiQuery(["material", "types", "all"], () =>
     unwrap(client.GET("/api/material/types")),
   );
   const [typeId, setTypeId] = useState("");
-  const [name, setName] = useState("");
-  const [isPsa, setIsPsa] = useState(false);
+  const [creatingNew, setCreatingNew] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    manufacturer: "",
+    product_group: "",
+    description: "",
+    is_psa: false,
+    usage_years: "",
+    article_number: "",
+  });
+  const [manual, setManual] = useState<File | undefined>();
+  // PSA needs its manual and how long it may be used before it is retired.
+  const missing = [
+    !form.name.trim() && "den Produktnamen",
+    form.is_psa && !manual && "die Gebrauchsanleitung",
+    form.is_psa && !(Number(form.usage_years) > 0) && "die Nutzungsdauer",
+  ].filter(Boolean) as string[];
+  const set = (key: keyof typeof form) => (value: string | boolean) =>
+    setForm((f) => ({ ...f, [key]: value }));
+  // The groups and manufacturers already in use, for the new product to match.
+  const known = (pick: (t: { product_group: string; manufacturer: string }) => string) =>
+    [...new Set((types.data ?? []).map((t) => pick(t).trim()).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "de"),
+    );
   const create = useApiMutation(
-    () => unwrap(client.POST("/api/material/types", {
+    async () => {
+      const created = await unwrap(
+        client.POST("/api/material/types", {
           body: {
-            name,
-            is_psa: isPsa,
-            manufacturer: "",
-            product_group: "",
-            description: "",
-            article_number: "",
+            ...form,
+            usage_years: form.usage_years ? Number(form.usage_years) : null,
+            name: form.name.trim(),
+            manufacturer: form.manufacturer.trim(),
+            product_group: form.product_group.trim(),
+            article_number: form.article_number.trim(),
             inspection_interval_days: 365,
+            hidden: false,
             tags: [],
           },
-        })),
+        }),
+      );
+      // The product stands even if its manual is refused: the pieces come next.
+      if (manual)
+        await postMultipart(`/api/material/types/${created.id}/manual`, { manual }).catch((e) =>
+          toast.error(`Die Anleitung fehlt: ${errorText(e)}`),
+        );
+      return created;
+    },
     {
       invalidate: [MATERIAL],
       onSuccess: (t) => setTypeId(String(t.id)),
@@ -192,44 +221,115 @@ export function NewPartsModal({
     },
   );
   const chosen = (types.data ?? []).find((t) => String(t.id) === typeId);
-  if (chosen) return <AddPartsModal type={chosen} parent={parent} onClose={onClose} />;
+  if (chosen) return <AddPartsModal type={chosen} onClose={onClose} />;
+  if (creatingNew)
+    return (
+      <Modal title="Produkt anlegen" onClose={onClose}>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (missing.length === 0) create.mutate(undefined);
+          }}
+        >
+          <Field label="Produktname">
+            <input value={form.name} onChange={(e) => set("name")(e.target.value)} />
+          </Field>
+          <Field label="Hersteller">
+            <SuggestInput
+              value={form.manufacturer}
+              onChange={set("manufacturer")}
+              suggestions={known((t) => t.manufacturer)}
+            />
+          </Field>
+          <Field label="Produktgruppe">
+            <SuggestInput
+              value={form.product_group}
+              onChange={set("product_group")}
+              suggestions={known((t) => t.product_group)}
+            />
+          </Field>
+          <Field label="Artikelnummer">
+            <input value={form.article_number} onChange={(e) => set("article_number")(e.target.value)} />
+          </Field>
+          <Field label="Beschreibung">
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => set("description")(e.target.value)}
+            />
+          </Field>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={form.is_psa}
+              onChange={(e) => set("is_psa")(e.target.checked)}
+            />
+            persönliche Schutzausrüstung (PSA)
+          </label>
+          <Field label={form.is_psa ? "Gebrauchsanleitung (PDF) *" : "Gebrauchsanleitung (PDF)"}>
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setManual(e.target.files?.[0])}
+            />
+          </Field>
+          {form.is_psa && (
+            <Field label="Nutzungsdauer (Jahre) *">
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={form.usage_years}
+                onChange={(e) => set("usage_years")(e.target.value)}
+              />
+            </Field>
+          )}
+          {missing.length > 0 && form.name.trim() && (
+            <p className="muted small">Für PSA fehlt noch {missing.join(" und ")}.</p>
+          )}
+          <p className="muted small">Danach legst du die Teile dieses Produkts an.</p>
+          <ModalActions>
+            <Button type="submit" busy={create.isPending} disabled={missing.length > 0}>
+              Produkt anlegen
+            </Button>
+            <Button variant="ghost" onClick={() => setCreatingNew(false)}>
+              Zurück
+            </Button>
+          </ModalActions>
+        </form>
+      </Modal>
+    );
   return (
     <Modal title="Teile anlegen" onClose={onClose}>
       <QueryBoundary query={types}>
         {(rows) => (
           <div className="stack">
-            <Field label="Materialtyp">
+            <Field label="Produkt">
               <Select
                 value={typeId}
                 onChange={setTypeId}
-                placeholder="Typ wählen…"
-                options={rows.map((t) => ({ value: t.id, label: t.name }))}
+                placeholder="Produkt wählen…"
+                options={rows
+                  .map((t) => ({
+                    value: t.id,
+                    // Two products may share a name; manufacturer and article number tell them apart.
+                    label: [t.manufacturer, t.name, t.article_number]
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                      .join(" · "),
+                  }))
+                  .sort((a, b) => a.label.localeCompare(b.label, "de"))}
               />
             </Field>
-            <p className="muted small">Oder einen neuen Typ anlegen:</p>
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim()) create.mutate(undefined);
-              }}
-            >
-              <Field label="Name des Typs">
-                <input value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <label className="inline-check">
-                <input type="checkbox" checked={isPsa} onChange={(e) => setIsPsa(e.target.checked)} />
-                persönliche Schutzausrüstung (PSA)
-              </label>
-              <ModalActions>
-                <Button type="submit" variant="ghost" busy={create.isPending} disabled={!name.trim()}>
-                  Typ anlegen
-                </Button>
-                <Button variant="ghost" onClick={onClose}>
-                  Abbrechen
-                </Button>
-              </ModalActions>
-            </form>
+            <ModalActions>
+              <Button variant="ghost" onClick={() => setCreatingNew(true)}>
+                Neues Produkt anlegen
+              </Button>
+              <Button variant="ghost" onClick={onClose}>
+                Abbrechen
+              </Button>
+            </ModalActions>
           </div>
         )}
       </QueryBoundary>
