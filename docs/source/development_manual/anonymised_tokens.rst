@@ -167,9 +167,6 @@ The tables
    * - ``members-group-gender``
      - group × gender (+ group total); members
      - today
-   * - ``members-age-gender``
-     - age band × gender (+ totals); members
-     - today
 
 Definitions:
 
@@ -195,9 +192,10 @@ Definitions:
   readings may differ by one: someone in a cell of at least *k* joined, left
   or had a birthday, which the group knows anyway; a late edit to a completed
   quarter can likewise change a cell. Both are accepted as low risk.
-* Member tables omit groups that anonymised writes have targeted
-  (see :ref:`writes <development_manual/anonymised_tokens/writes>`). They
-  have no "all groups" row, as a member may be in several groups or in none.
+* Member tables omit groups targeted by anonymised writes (see
+  :ref:`writes <development_manual/anonymised_tokens/writes>`). **No table
+  counts members across groups**: were every member in exactly one group, the
+  group rows would add up to it and give back a column's one suppressed cell.
 
 Adding a table or a dimension is a design change that needs review.
 
@@ -221,13 +219,15 @@ groups of at least *k*, about what those around the person know anyway.
 **Complementary suppression, where totals give cells away.** These lines add
 up to a published total: the age bands or genders of a group to its group
 total; the quarters of a row to its year (sessions excluded); the rows and
-columns of ``members-age-gender`` and ``excursion-participants``, each with
-its grand total; the groups of a ``klettertreff`` column (each Klettertreff
-has exactly one group) for attendances. Distinct persons across quarters or
-event groups do not add up, so those lines need no rule. The rule:
+columns of ``excursion-participants``, each with its grand total; the groups
+of a ``klettertreff`` column to "all groups"; the year cells of
+``excursions`` (all rows) to the grand total of ``excursion-participants``.
+Distinct persons add up only if nobody is in two of the cells, which depends
+on the data, so they are always treated as adding up. The rule:
 
    A line with suppressed cells must have **at least two**, and the values
-   suppressed in it must **sum to at least k** (in that line's unit). A cell
+   suppressed in it must **sum to at least k** (in distinct persons, and in
+   attendances or participations where the line adds them up). A cell
    with 0 events is known to be 0 and counts as published here. If a line
    fails, its smallest cell (by distinct persons) that has events and is
    **published for the first time** is suppressed too: in a quarter row the
@@ -288,8 +288,8 @@ difference. The rule that prevents it:
 cleared (clearing would allow a before/after comparison). Every published
 number is then independent of writes: a write changes only its target's
 membership; the member tables omit the target; the event tables count the
-*event's* group, which a write cannot change; ``members-age-gender`` counts
-all members; and no table depends on anyone's scope, so a written group that
+*event's* group, which a write cannot change; no table counts members
+across groups; and no table depends on anyone's scope, so a written group that
 an administrator later gives rights or names as a scope changes no table
 either. The costs, and keeping the target's event tables, are Decision 2.
 
