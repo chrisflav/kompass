@@ -48,6 +48,11 @@ This will be 3.0: Kompass is a single-page application on a REST API, without th
   - **Removed config key:** `[sidebar] disabled_apps`, which hid sections of the admin's sidebar.
     The frontend never read it; an installation that sets it can delete the section, it is
     ignored.
+- **Old material data: carry it over now.** The old `material` app (categories, material parts
+  and their owners) lost its only pages with the admin, but its tables are still there in 3.0.
+  It will be removed in a later release, together with its data. If you have not done so yet,
+  run `manage.py migrate_material_to_equipment` (#459) now to copy that data into the new
+  material management; see "Migrating old material data" in the deployment docs.
 - **`[django] frontend_base_url` can no longer be empty, and every link in a mail goes to the
   new frontend.** It defaults to the main domain (`<protocol>://<base_url>`); an installation
   that set it to `''` has to remove it or set it to the address the frontend is served from
@@ -641,7 +646,7 @@ the detailed guides.
     migrate_material_to_equipment` copies the categories, material parts and ownerships of the
     old `material` app into the new material management (`equipment`). Nothing runs it
     automatically, and without `--apply` it only reports what it would do. Run it before
-    upgrading to 3.0, where the `material` app and its data are removed. See "Migrating old
+    the `material` app and its data are removed (not in 3.0, but in a later release). See "Migrating old
     material data" in the deployment docs.
 
 Settings that are no longer read and can be removed from `settings.toml` and `texts.toml` (they

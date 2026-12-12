@@ -22,7 +22,7 @@ Vorlagen
 
 Unter *Kommunikation* > `Vorlagen`_ legst du mit *Neue Vorlage* E-Mail-Vorlagen an: einen Namen,
 einen Betreff und einen Text. Eine Vorlage gehört zu einer Art (ohne Bezug, Ausfahrt, Gruppe oder
-Einladung zu einer Ausfahrt). Neben dem Text stehen die Platzhalter, die du in geschweiften
+Einladung zur Ausfahrt). Neben dem Text stehen die Platzhalter, die du in geschweiften
 Klammern verwenden kannst, etwa ``{prename}`` für den Vornamen; die Vorschau füllt sie mit einer
 Beispiel-Ausfahrt oder -Gruppe.
 

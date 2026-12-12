@@ -25,8 +25,11 @@ Overview
    The Django project. ``jdav_web/jdav_web/api.py`` creates the one ``NinjaAPI`` instance,
    served at ``/api/``, and mounts a router per app (``/api/members``, ``/api/finance``,
    ``/api/mailer``, ``/api/notify``, ``/api/audit``, …). Every API request is authenticated with
-   an OAuth2 bearer token (django-oauth-toolkit, scope ``kompass-api``); the public routes
-   (``…/public/…``) are anonymous and throttled. The OpenAPI schema and Swagger UI are
+   an OAuth2 bearer token (django-oauth-toolkit, see ``contrib/api/auth.py``): the SPA's own
+   token, which it obtains as the first-party OAuth application (scopes ``profile email``); a
+   personal access token, created in the frontend; or the token of a third-party OAuth
+   application, which is accepted only with the ``kompass-api`` scope its user granted it
+   explicitly. The public routes (``…/public/…``) are anonymous and throttled. The OpenAPI schema and Swagger UI are
    available with ``[api] docs`` switched on.
 
 Celery

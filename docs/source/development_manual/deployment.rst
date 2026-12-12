@@ -1303,13 +1303,14 @@ Migrating old material data
 ===========================
 
 Kompass has two material managements. The old one (the ``material`` app: categories, material
-parts and their owners) was only reachable through the Django admin, which 3.0 removed, and is
-removed in 3.0 itself. The
-new one (the ``equipment`` app) is what the frontend shows. Upgrading does not touch either: the
-old data stays where it is, and the new material management starts empty.
+parts and their owners) was only reachable through the Django admin, which 3.0 removed. Its
+tables are still there in 3.0, but nothing shows them any more, and the app will be removed in
+a later release. The new one (the ``equipment`` app) is what the frontend shows. Upgrading does
+not touch either: the old data stays where it is, and the new material management starts empty.
 
 To carry the old data over, run ``migrate_material_to_equipment``. This is optional, and nothing
-runs it on its own. Run it **before upgrading to 3.0**, since 3.0 no longer has the old tables.
+runs it on its own. Run it **before upgrading to the release that removes the** ``material``
+**app**, since that release no longer has the old tables; running it now is simplest.
 Without ``--apply`` the command only prints what it would create, and the warnings below:
 
 .. code-block:: console
