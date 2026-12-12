@@ -15,6 +15,7 @@ This part of the documentation describes the development and maintenance of the 
    authentication
    mail_routing
    finance_rules
+   anonymised_tokens
    permissions-redesign
    design-mail-notifications-registration
    testing
