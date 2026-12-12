@@ -48,8 +48,8 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from mailer import templating
 from mailer.models import Attachment
-from mailer.models import DeliveryAttempt
 from mailer.models import clean_external_targets
+from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
 from mailer.models import forwarding_error
 from mailer.models import MailDeliveryState

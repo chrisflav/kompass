@@ -148,9 +148,7 @@ def clean_external_targets(targets):
         try:
             validate_email(target)
         except ValidationError:
-            errors.append(
-                _("%(address)s is not a valid e-mail address.") % {"address": target}
-            )
+            errors.append(_("%(address)s is not a valid e-mail address.") % {"address": target})
             continue
         if target.rpartition("@")[2].lower() == domain:
             errors.append(
@@ -165,9 +163,7 @@ def clean_external_targets(targets):
         cleaned.append(target)
     limit = settings.MAIL_MAX_EXTERNAL_FORWARDS
     if len(cleaned) > limit:
-        errors.append(
-            _("At most %(limit)d external addresses are allowed.") % {"limit": limit}
-        )
+        errors.append(_("At most %(limit)d external addresses are allowed.") % {"limit": limit})
     if errors:
         raise ValidationError({"to_external": errors})
     return cleaned
