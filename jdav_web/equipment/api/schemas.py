@@ -138,6 +138,7 @@ class ProductTypeCard(Schema):
     manufacturer: str
     product_group: str
     description: str
+    article_number: str
     is_psa: bool
     #: Left out of the members' catalogue; only the material team gets such cards.
     hidden: bool
@@ -184,7 +185,6 @@ class PartMatch(PartBrief):
 
 
 class ProductTypeOut(ProductTypeCard):
-    article_number: str
     manual: str | None
     usage_years: int | None
     inspection_interval_days: int

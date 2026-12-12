@@ -10732,6 +10732,8 @@ export interface components {
             product_group: string;
             /** Description */
             description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
             /** Hidden */
@@ -10840,6 +10842,8 @@ export interface components {
             product_group: string;
             /** Description */
             description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
             /** Hidden */
@@ -10862,8 +10866,6 @@ export interface components {
             sets: number | null;
             /** Set Entries */
             set_entries: components["schemas"]["SetEntryOut"][];
-            /** Article Number */
-            article_number: string;
             /** Manual */
             manual: string | null;
             /** Usage Years */

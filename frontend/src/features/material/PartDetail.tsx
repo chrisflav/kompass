@@ -24,7 +24,6 @@ import {
   type DetailRow,
 } from "../../components/ui";
 import { useCart, WithCart } from "./cart";
-import { NewPartsModal } from "./Stock";
 import {
   BASE,
   DeficitModal,
@@ -121,7 +120,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
   const [form, setForm] = useState<PartForm>(() => toForm(part));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<
-    "" | "return" | "transfer" | "inspect" | "deficit" | "assemble" | "new-component"
+    "" | "return" | "transfer" | "inspect" | "deficit" | "assemble"
   >("");
 
   const memberId = me.data?.member_id ?? null;
@@ -459,11 +458,6 @@ function PartDetailBody({ part }: { part: PartOut }) {
                     Teil einbauen
                   </Button>
                 )}
-                {roles.inventory && assemblable && (
-                  <Button variant="ghost" onClick={() => setDialog("new-component")}>
-                    Neues Teil einbauen
-                  </Button>
-                )}
                 {roles.inventory && part.parent && (
                   <Button
                     variant="ghost"
@@ -540,7 +534,6 @@ function PartDetailBody({ part }: { part: PartOut }) {
       )}
       {dialog === "inspect" && <InspectionModal part={part} onClose={() => setDialog("")} />}
       {dialog === "assemble" && <AssembleModal part={part} onClose={() => setDialog("")} />}
-      {dialog === "new-component" && <NewPartsModal parent={part} onClose={() => setDialog("")} />}
     </>
   );
 }

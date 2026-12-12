@@ -742,16 +742,13 @@ class RowFailed extends Error {
 /**
  * Add pieces of a type, one table row each. A new row takes over everything of
  * the row before it but the PSA ID and the serial number. Without a PSA ID or
- * serial number a row may stand for several identical pieces. With ``parent``,
- * the new pieces are built into it.
+ * serial number a row may stand for several identical pieces.
  */
 export function AddPartsModal({
   type,
-  parent,
   onClose,
 }: {
   type: Pick<ProductTypeOut, "id" | "name" | "is_psa">;
-  parent?: Pick<PartBrief, "id" | "label" | "product_type">;
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -791,7 +788,7 @@ export function AddPartsModal({
                 manufactured_on: row.manufactured_on || null,
                 buy_date: row.buy_date || null,
                 note: "",
-                parent: parent?.id ?? null,
+                parent: null,
               },
             }),
           );
@@ -835,11 +832,7 @@ export function AddPartsModal({
   return (
     <Modal
       size="lg"
-      title={
-        parent
-          ? `${type.name} in ${parent.product_type.name} ${parent.label} einbauen`
-          : `${type.name}: Teile hinzufügen`
-      }
+      title={`${type.name}: Teile hinzufügen`}
       onClose={onClose}
     >
       <form

@@ -18,6 +18,7 @@ const CARD = {
   manufacturer: "Edelrid",
   product_group: "Schlingen",
   description: "",
+  article_number: "",
   is_psa: true,
   photo: null,
   tags: [],

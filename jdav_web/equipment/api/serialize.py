@@ -201,6 +201,7 @@ def type_card(product_type, counts, own):
         "manufacturer": product_type.manufacturer,
         "product_group": product_type.product_group,
         "description": product_type.description,
+        "article_number": product_type.article_number,
         "is_psa": product_type.is_psa,
         "hidden": product_type.hidden,
         "photo": url(product_type.photo),
@@ -267,7 +268,6 @@ def type_detail(product_type, start, end, member, manager):
         retired_parts = [part_brief(p, dues.get(p.pk)) for p in rows if p.status == Part.RETIRED]
     data.update(
         {
-            "article_number": product_type.article_number,
             "manual": url(product_type.manual),
             "usage_years": product_type.usage_years,
             "inspection_interval_days": product_type.inspection_interval_days,

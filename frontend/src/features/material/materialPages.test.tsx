@@ -63,6 +63,7 @@ const CARD = {
   manufacturer: "Edelrid",
   product_group: "Schlingen",
   description: "",
+  article_number: "S-120",
   is_psa: true,
   photo: null as string | null,
   tags: [TAGS[0]],
@@ -408,7 +409,7 @@ describe("material — Bestand filtern", () => {
     const d = await dialog();
     await user.click(await d.findByText("Produkt wählen…"));
     await user.click(
-      dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }),
+      dropdown().getByRole("button", { name: "Edelrid · Bandschlinge 120 cm · S-120" }),
     );
     expect(
       await screen.findByRole("dialog", {

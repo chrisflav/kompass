@@ -59,6 +59,7 @@ const CARD = {
   manufacturer: "Edelrid",
   product_group: "Schlingen",
   description: "",
+  article_number: "",
   is_psa: true,
   hidden: false,
   photo: null,
@@ -1297,29 +1298,6 @@ describe("material — Teil", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("creates new pieces built into this one", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
-    let body: unknown;
-    server.use(
-      http.post(api("/api/material/parts"), async ({ request }) => {
-        body = await request.json();
-        return HttpResponse.json([part(5), part(6)]);
-      }),
-    );
-    const { user } = renderRoute("/kompass/material/parts/1");
-    await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
-    await user.click(screen.getByRole("button", { name: "Neues Teil einbauen" }));
-    const d = await dialog();
-    await user.click(await d.findByRole("button", { name: "Produkt" }));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
-    const add = await screen.findByRole("dialog", {
-      name: "Bandschlinge 120 cm in Bandschlinge 120 cm E1351 einbauen",
-    });
-    await user.type(within(add).getByLabelText("PSA-ID 1"), "E2");
-    await user.click(within(add).getByRole("button", { name: "Anlegen" }));
-    await waitFor(() => expect(body).toMatchObject({ product_type: 10, psa_id: "E2", parent: 1 }));
-  });
-
   it("takes a piece out, from the assembly or from the piece itself", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     const patched: Record<number, unknown> = {};
@@ -1992,7 +1970,8 @@ describe("material — Bestand", () => {
       }),
     );
     const { user } = renderRoute("/kompass/material/stock");
-    await user.click(await screen.findByRole("button", { name: "Produkt anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Teile anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Neues Produkt anlegen" }));
     const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
     await user.type(await d.findByLabelText("Produktname"), "Pickel");
     // The manufacturers and groups in use are offered, each once, and taken on a click.
@@ -2046,7 +2025,8 @@ describe("material — Produkt anlegen", () => {
       ),
     );
     const { user } = renderRoute("/kompass/material/stock");
-    await user.click(await screen.findByRole("button", { name: "Produkt anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Teile anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Neues Produkt anlegen" }));
     const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
     await user.type(d.getByLabelText("Produktname"), "Pickel");
     await user.upload(

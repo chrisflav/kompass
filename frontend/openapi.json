@@ -26187,6 +26187,10 @@
             "title": "Description",
             "type": "string"
           },
+          "article_number": {
+            "title": "Article Number",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
             "type": "boolean"
@@ -26264,6 +26268,7 @@
           "manufacturer",
           "product_group",
           "description",
+          "article_number",
           "is_psa",
           "hidden",
           "photo",
@@ -26530,6 +26535,10 @@
             "title": "Description",
             "type": "string"
           },
+          "article_number": {
+            "title": "Article Number",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
             "type": "boolean"
@@ -26599,10 +26608,6 @@
             },
             "title": "Set Entries",
             "type": "array"
-          },
-          "article_number": {
-            "title": "Article Number",
-            "type": "string"
           },
           "manual": {
             "anyOf": [
@@ -26691,6 +26696,7 @@
           "manufacturer",
           "product_group",
           "description",
+          "article_number",
           "is_psa",
           "hidden",
           "photo",
@@ -26702,7 +26708,6 @@
           "sizes",
           "sets",
           "set_entries",
-          "article_number",
           "manual",
           "usage_years",
           "inspection_interval_days",

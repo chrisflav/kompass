@@ -51,7 +51,7 @@ export function Stock() {
   const rows = query.data ?? [];
   const selection = useRowSelection<number>();
   const [transferring, setTransferring] = useState(false);
-  const [creating, setCreating] = useState<"" | "parts" | "product">("");
+  const [creating, setCreating] = useState(false);
 
   const config: ListViewConfig<PartBrief> = useMemo(
     () => ({
@@ -115,14 +115,7 @@ export function Stock() {
                 {selection.count} übergeben
               </Button>
             )}
-            {roles.inventory && (
-              <>
-                <Button variant="ghost" onClick={() => setCreating("parts")}>
-                  Teile anlegen
-                </Button>
-                <Button onClick={() => setCreating("product")}>Produkt anlegen</Button>
-              </>
-            )}
+            {roles.inventory && <Button onClick={() => setCreating(true)}>Teile anlegen</Button>}
           </>
         }
       />
@@ -161,32 +154,19 @@ export function Stock() {
           }}
         />
       )}
-      {creating && (
-        <NewPartsModal fresh={creating === "product"} onClose={() => setCreating("")} />
-      )}
+      {creating && <NewPartsModal onClose={() => setCreating(false)} />}
     </div>
   );
 }
 
-/**
- * Pick a product (or create one), then add its pieces, built into ``parent``
- * if given. ``fresh`` opens straight on the form for a new product.
- */
-export function NewPartsModal({
-  parent,
-  fresh = false,
-  onClose,
-}: {
-  parent?: Pick<PartBrief, "id" | "label" | "product_type">;
-  fresh?: boolean;
-  onClose: () => void;
-}) {
+/** Pick a product (or create one), then add its pieces. */
+function NewPartsModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const types = useApiQuery(["material", "types", "all"], () =>
     unwrap(client.GET("/api/material/types")),
   );
   const [typeId, setTypeId] = useState("");
-  const [creatingNew, setCreatingNew] = useState(fresh);
+  const [creatingNew, setCreatingNew] = useState(false);
   const [form, setForm] = useState({
     name: "",
     manufacturer: "",
@@ -241,7 +221,7 @@ export function NewPartsModal({
     },
   );
   const chosen = (types.data ?? []).find((t) => String(t.id) === typeId);
-  if (chosen) return <AddPartsModal type={chosen} parent={parent} onClose={onClose} />;
+  if (chosen) return <AddPartsModal type={chosen} onClose={onClose} />;
   if (creatingNew)
     return (
       <Modal title="Produkt anlegen" onClose={onClose}>
@@ -313,8 +293,8 @@ export function NewPartsModal({
             <Button type="submit" busy={create.isPending} disabled={missing.length > 0}>
               Produkt anlegen
             </Button>
-            <Button variant="ghost" onClick={fresh ? onClose : () => setCreatingNew(false)}>
-              {fresh ? "Abbrechen" : "Zurück"}
+            <Button variant="ghost" onClick={() => setCreatingNew(false)}>
+              Zurück
             </Button>
           </ModalActions>
         </form>
@@ -330,7 +310,16 @@ export function NewPartsModal({
                 value={typeId}
                 onChange={setTypeId}
                 placeholder="Produkt wählen…"
-                options={rows.map((t) => ({ value: t.id, label: t.name }))}
+                options={rows
+                  .map((t) => ({
+                    value: t.id,
+                    // Two products may share a name; manufacturer and article number tell them apart.
+                    label: [t.manufacturer, t.name, t.article_number]
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                      .join(" · "),
+                  }))
+                  .sort((a, b) => a.label.localeCompare(b.label, "de"))}
               />
             </Field>
             <ModalActions>
