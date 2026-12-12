@@ -9058,7 +9058,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone. Nor does anyone\nbut the material team see a type it has hidden.",
         "tags": [
           "material"
         ],
@@ -26187,6 +26187,10 @@
             "title": "Is Psa",
             "type": "boolean"
           },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -26256,6 +26260,7 @@
           "manufacturer",
           "product_group",
           "is_psa",
+          "hidden",
           "photo",
           "tags",
           "total",
@@ -26520,6 +26525,10 @@
             "title": "Is Psa",
             "type": "boolean"
           },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -26677,6 +26686,7 @@
           "manufacturer",
           "product_group",
           "is_psa",
+          "hidden",
           "photo",
           "tags",
           "total",
@@ -26761,6 +26771,11 @@
               }
             ],
             "title": "Daily Rate"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
           },
           "tags": {
             "default": [],
@@ -26881,6 +26896,17 @@
               }
             ],
             "title": "Daily Rate"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
           },
           "tags": {
             "anyOf": [

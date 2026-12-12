@@ -59,6 +59,7 @@ const CARD = {
   manufacturer: "Edelrid",
   product_group: "Schlingen",
   is_psa: true,
+  hidden: false,
   photo: null,
   tags: [TAGS[0]],
   total: 4,
@@ -221,6 +222,19 @@ describe("material — Materialbrowser", () => {
     expect(screen.getByText("3 / 4 frei")).toBeInTheDocument();
     expect(screen.getByText("1 mit Freigabe")).toBeInTheDocument();
     expect(screen.getByText("PSA")).toBeInTheDocument();
+  });
+
+  it("marks the types hidden from members, which only the material team gets", async () => {
+    server.use(
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json([CARD, { ...CARD, id: 12, name: "CAM 0.5", hidden: true }]),
+      ),
+    );
+    renderRoute("/kompass/material");
+    const hidden = (await screen.findByRole("link", { name: "CAM 0.5" })).closest("article")!;
+    expect(within(hidden as HTMLElement).getByText("ausgeblendet")).toBeInTheDocument();
+    const shown = screen.getByRole("link", { name: "Bandschlinge 120 cm" }).closest("article")!;
+    expect(within(shown as HTMLElement).queryByText("ausgeblendet")).toBeNull();
   });
 
   it("asks the server with the search and the period", async () => {
@@ -1135,11 +1149,18 @@ describe("material — Materialtyp", () => {
     const name = screen.getByDisplayValue("Bandschlinge 120 cm");
     await user.clear(name);
     await user.type(name, "Schlinge");
+    await user.click(screen.getByLabelText(/für Mitglieder ausblenden/));
     await user.upload(screen.getByLabelText("Foto hochladen"), new File(["x"], "a.png", { type: "image/png" }));
     await waitFor(() => expect(photo).toBe(true));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
-      expect(patch).toMatchObject({ name: "Schlinge", usage_years: 10, daily_rate: "1.50", tags: [1] }),
+      expect(patch).toMatchObject({
+        name: "Schlinge",
+        usage_years: 10,
+        daily_rate: "1.50",
+        hidden: true,
+        tags: [1],
+      }),
     );
 
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));

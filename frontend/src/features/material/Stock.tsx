@@ -182,6 +182,7 @@ export function NewPartsModal({
             description: "",
             article_number: "",
             inspection_interval_days: 365,
+            hidden: false,
             tags: [],
           },
         })),

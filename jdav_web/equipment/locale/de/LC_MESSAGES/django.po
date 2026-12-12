@@ -135,6 +135,12 @@ msgstr "Beschreibung"
 msgid "personal protective equipment"
 msgstr "PSA"
 
+msgid "hidden in the catalogue"
+msgstr "im Katalog ausgeblendet"
+
+msgid "Members do not see this type in the catalogue; the material team does."
+msgstr "Mitglieder sehen diesen Typ nicht im Katalog, das Material-Team schon."
+
 msgid "photo"
 msgstr "Bild"
 

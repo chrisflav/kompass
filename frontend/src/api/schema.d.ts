@@ -3628,7 +3628,8 @@ export interface paths {
          *     Only the material team sees types with nothing to lend: no active piece of
          *     their own, no size in stock, or no whole set. Everyone else would only find
          *     material they cannot reserve. A type whose pieces are all retired, with no
-         *     sizes and no set entries, is shown to nobody: it is gone.
+         *     sizes and no set entries, is shown to nobody: it is gone. Nor does anyone
+         *     but the material team see a type it has hidden.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -10731,6 +10732,8 @@ export interface components {
             product_group: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Hidden */
+            hidden: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10835,6 +10838,8 @@ export interface components {
             product_group: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Hidden */
+            hidden: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10913,6 +10918,11 @@ export interface components {
             /** Daily Rate */
             daily_rate?: number | string | null;
             /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
              * Tags
              * @default []
              */
@@ -10938,6 +10948,8 @@ export interface components {
             inspection_interval_days?: number | null;
             /** Daily Rate */
             daily_rate?: number | string | null;
+            /** Hidden */
+            hidden?: boolean | null;
             /** Tags */
             tags?: number[] | null;
         };

@@ -945,6 +945,32 @@ class SetApiTestCase(ApiMixin, TestCase):
         data = self.get("alice", "/types/{}".format(self.small_type.pk)).json()
         self.assertEqual(data["in_sets"], [{"id": self.cam_set.pk, "name": "Totem Satz"}])
 
+    def test_hidden_member_types(self):
+        # The material team hides the members of the set: they go out with it.
+        for product_type in (self.small_type, self.large_type):
+            r = self.patch("ida", "/types/{}".format(product_type.pk), {"hidden": True})
+            self.assertEqual(r.status_code, 200)
+        r = self.patch("alice", "/types/{}".format(self.small_type.pk), {"hidden": False})
+        self.assertEqual(r.status_code, 403)
+        cards = {c["name"]: c for c in self.get("alice", "/types").json()}
+        self.assertNotIn("CAM 0.5", cards)
+        self.assertNotIn("CAM 1", cards)
+        # The set is still offered, counting the hidden members' pieces.
+        card = cards["Totem Satz"]
+        self.assertEqual((card["sets"], card["hidden"]), (2, False))
+        self.assertEqual([e["available"] for e in card["set_entries"]], [2, 2])
+        # ... and reserved as them.
+        body = {"start": days(1), "end": days(1), "lines": [{"product_type": self.small_type.pk}]}
+        self.assertEqual(self.post("alice", "/reservations", body).status_code, 200)
+        # The detail page and a search by ID still lead to a hidden type's pieces.
+        self.assertEqual(self.get("alice", "/types/{}".format(self.small_type.pk)).status_code, 200)
+        hits = self.get("alice", "/parts/match", code="C05-1").json()
+        self.assertEqual([p["psa_id"] for p in hits], ["C05-1"])
+        # The material team sees hidden types, marked.
+        cards = {c["name"]: c for c in self.get("ida", "/types").json()}
+        self.assertTrue(cards["CAM 0.5"]["hidden"])
+        self.assertFalse(cards["Totem Satz"]["hidden"])
+
     def test_a_set_is_not_reserved_as_a_line(self):
         body = {"start": days(1), "end": days(1), "lines": [{"product_type": self.cam_set.pk}]}
         r = self.post("alice", "/reservations/check", body)

@@ -201,6 +201,7 @@ def type_card(product_type, counts, own):
         "manufacturer": product_type.manufacturer,
         "product_group": product_type.product_group,
         "is_psa": product_type.is_psa,
+        "hidden": product_type.hidden,
         "photo": url(product_type.photo),
         "tags": [{"id": t.pk, "name": t.name} for t in product_type.tags.all()],
         "total": entry["total"],
