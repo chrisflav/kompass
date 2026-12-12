@@ -123,6 +123,7 @@ class CleanExternalTargetsTestCase(BasicMailerTestCase):
             clean_external_targets([" a@example.net", "A@Example.net", "", "b@example.net "]),
             ["a@example.net", "b@example.net"],
         )
+        self.assertEqual(clean_external_targets(None), [])
 
     def test_rejects_invalid_addresses(self):
         with self.assertRaises(ValidationError) as cm:
