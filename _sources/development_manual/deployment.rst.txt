@@ -904,6 +904,42 @@ or texts used in automatically generated emails. Here we will explain how to con
   form on the upload page (``/anmeldebogen``) the registration leads to. A form that does not compile is reported in the
   log of the ``spa_master`` container; ``pdflatex`` stops at the first error.
 
+  The image carries the TeX Live packages Kompass's own documents need, not all of TeX Live:
+  Debian's ``texlive-latex-base``, ``texlive-latex-recommended`` and
+  ``texlive-fonts-recommended``, plus ``cmbright``, ``ltablex``, ``makebarcode``, ``textpos``
+  and ``titlesec`` (see ``docker/production/Dockerfile``). A form that loads a package from
+  elsewhere stops with ``File `<package>.sty' not found`` in that log. Either do without it, or
+  run an image built on Kompass's with the package added, e.g.
+
+  .. code-block:: docker
+
+     FROM ghcr.io/chrisflav/kompass:latest
+     USER root
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/*
+     USER app
+
+  The image keeps its own copies of those packages in ``/usr/local/share/texmf`` (TEXMFLOCAL),
+  and TeX finds a package there before it looks in the distribution's tree. So with
+  ``texlive-latex-extra`` installed as above, ``ltablex``, ``makebarcode``, ``textpos`` and
+  ``titlesec`` still come from the image's copies, whatever version the Debian package brings.
+  For the distribution's versions instead, remove the copies and rebuild TeX's file index in the
+  same step:
+
+  .. code-block:: docker
+
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/* \
+         && rm -rf /usr/local/share/texmf/tex/latex/ltablex \
+                   /usr/local/share/texmf/tex/latex/makebarcode \
+                   /usr/local/share/texmf/tex/latex/textpos \
+                   /usr/local/share/texmf/tex/latex/titlesec \
+         && mktexlsr
+
+  ``cmbright`` and ``hfbright`` come from ``texlive-fonts-extra`` and are not affected.
+
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named
   from the ``settings.toml``:

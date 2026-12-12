@@ -931,6 +931,37 @@ section’s letterhead:</p>
 a test member through the waiting list or with a group’s registration password, and download the
 form on the upload page (<code class="docutils literal notranslate"><span class="pre">/anmeldebogen</span></code>) the registration leads to. A form that does not compile is reported in the
 log of the <code class="docutils literal notranslate"><span class="pre">spa_master</span></code> container; <code class="docutils literal notranslate"><span class="pre">pdflatex</span></code> stops at the first error.</p>
+<p>The image carries the TeX Live packages Kompass’s own documents need, not all of TeX Live:
+Debian’s <code class="docutils literal notranslate"><span class="pre">texlive-latex-base</span></code>, <code class="docutils literal notranslate"><span class="pre">texlive-latex-recommended</span></code> and
+<code class="docutils literal notranslate"><span class="pre">texlive-fonts-recommended</span></code>, plus <code class="docutils literal notranslate"><span class="pre">cmbright</span></code>, <code class="docutils literal notranslate"><span class="pre">ltablex</span></code>, <code class="docutils literal notranslate"><span class="pre">makebarcode</span></code>, <code class="docutils literal notranslate"><span class="pre">textpos</span></code>
+and <code class="docutils literal notranslate"><span class="pre">titlesec</span></code> (see <code class="docutils literal notranslate"><span class="pre">docker/production/Dockerfile</span></code>). A form that loads a package from
+elsewhere stops with <code class="docutils literal notranslate"><span class="pre">File</span> <span class="pre">`&lt;package&gt;.sty'</span> <span class="pre">not</span> <span class="pre">found</span></code> in that log. Either do without it, or
+run an image built on Kompass’s with the package added, e.g.</p>
+<div class="highlight-docker notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">FROM</span><span class="w"> </span><span class="s">ghcr.io/chrisflav/kompass:latest</span>
+</span><span id="line-2"><span class="k">USER</span><span class="w"> </span><span class="s">root</span>
+</span><span id="line-3"><span class="k">RUN</span><span class="w"> </span>apt-get<span class="w"> </span>update<span class="w"> </span><span class="se">\</span>
+</span><span id="line-4"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>--no-install-recommends<span class="w"> </span>texlive-latex-extra<span class="w"> </span><span class="se">\</span>
+</span><span id="line-5"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>rm<span class="w"> </span>-rf<span class="w"> </span>/var/lib/apt/lists/*
+</span><span id="line-6"><span class="k">USER</span><span class="w"> </span><span class="s">app</span>
+</span></code></pre></div>
+</div>
+<p>The image keeps its own copies of those packages in <code class="docutils literal notranslate"><span class="pre">/usr/local/share/texmf</span></code> (TEXMFLOCAL),
+and TeX finds a package there before it looks in the distribution’s tree. So with
+<code class="docutils literal notranslate"><span class="pre">texlive-latex-extra</span></code> installed as above, <code class="docutils literal notranslate"><span class="pre">ltablex</span></code>, <code class="docutils literal notranslate"><span class="pre">makebarcode</span></code>, <code class="docutils literal notranslate"><span class="pre">textpos</span></code> and
+<code class="docutils literal notranslate"><span class="pre">titlesec</span></code> still come from the image’s copies, whatever version the Debian package brings.
+For the distribution’s versions instead, remove the copies and rebuild TeX’s file index in the
+same step:</p>
+<div class="highlight-docker notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">RUN</span><span class="w"> </span>apt-get<span class="w"> </span>update<span class="w"> </span><span class="se">\</span>
+</span><span id="line-2"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>--no-install-recommends<span class="w"> </span>texlive-latex-extra<span class="w"> </span><span class="se">\</span>
+</span><span id="line-3"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>rm<span class="w"> </span>-rf<span class="w"> </span>/var/lib/apt/lists/*<span class="w"> </span><span class="se">\</span>
+</span><span id="line-4"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>rm<span class="w"> </span>-rf<span class="w"> </span>/usr/local/share/texmf/tex/latex/ltablex<span class="w"> </span><span class="se">\</span>
+</span><span id="line-5"><span class="w">              </span>/usr/local/share/texmf/tex/latex/makebarcode<span class="w"> </span><span class="se">\</span>
+</span><span id="line-6"><span class="w">              </span>/usr/local/share/texmf/tex/latex/textpos<span class="w"> </span><span class="se">\</span>
+</span><span id="line-7"><span class="w">              </span>/usr/local/share/texmf/tex/latex/titlesec<span class="w"> </span><span class="se">\</span>
+</span><span id="line-8"><span class="w">    </span><span class="o">&amp;&amp;</span><span class="w"> </span>mktexlsr
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">cmbright</span></code> and <code class="docutils literal notranslate"><span class="pre">hfbright</span></code> come from <code class="docutils literal notranslate"><span class="pre">texlive-fonts-extra</span></code> and are not affected.</p>
 </li>
 <li><p>Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
 participants contribute, who has to sign — is a Python package in the config directory, named
