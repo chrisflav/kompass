@@ -12,6 +12,7 @@ import {
   PageHeader,
   QueryBoundary,
   Select,
+  SuggestInput,
   useRowSelection,
   useToast,
 } from "../../components/ui";
@@ -21,6 +22,7 @@ import {
   errorText,
   MATERIAL,
   ModalActions,
+  postMultipart,
   PartStatus,
   HandOverModal,
   StockTabs,
@@ -191,20 +193,47 @@ export function NewPartsModal({
     product_group: "",
     description: "",
     is_psa: false,
+    usage_years: "",
+    article_number: "",
   });
+  const [manual, setManual] = useState<File | undefined>();
+  // PSA needs its manual and how long it may be used before it is retired.
+  const missing = [
+    !form.name.trim() && "den Produktnamen",
+    form.is_psa && !manual && "die Gebrauchsanleitung",
+    form.is_psa && !(Number(form.usage_years) > 0) && "die Nutzungsdauer",
+  ].filter(Boolean) as string[];
   const set = (key: keyof typeof form) => (value: string | boolean) =>
     setForm((f) => ({ ...f, [key]: value }));
+  // The groups and manufacturers already in use, for the new product to match.
+  const known = (pick: (t: { product_group: string; manufacturer: string }) => string) =>
+    [...new Set((types.data ?? []).map((t) => pick(t).trim()).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "de"),
+    );
   const create = useApiMutation(
-    () => unwrap(client.POST("/api/material/types", {
+    async () => {
+      const created = await unwrap(
+        client.POST("/api/material/types", {
           body: {
             ...form,
+            usage_years: form.usage_years ? Number(form.usage_years) : null,
             name: form.name.trim(),
-            article_number: "",
+            manufacturer: form.manufacturer.trim(),
+            product_group: form.product_group.trim(),
+            article_number: form.article_number.trim(),
             inspection_interval_days: 365,
             hidden: false,
             tags: [],
           },
-        })),
+        }),
+      );
+      // The product stands even if its manual is refused: the pieces come next.
+      if (manual)
+        await postMultipart(`/api/material/types/${created.id}/manual`, { manual }).catch((e) =>
+          toast.error(`Die Anleitung fehlt: ${errorText(e)}`),
+        );
+      return created;
+    },
     {
       invalidate: [MATERIAL],
       onSuccess: (t) => setTypeId(String(t.id)),
@@ -220,17 +249,28 @@ export function NewPartsModal({
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            if (form.name.trim()) create.mutate(undefined);
+            if (missing.length === 0) create.mutate(undefined);
           }}
         >
           <Field label="Produktname">
             <input value={form.name} onChange={(e) => set("name")(e.target.value)} />
           </Field>
           <Field label="Hersteller">
-            <input value={form.manufacturer} onChange={(e) => set("manufacturer")(e.target.value)} />
+            <SuggestInput
+              value={form.manufacturer}
+              onChange={set("manufacturer")}
+              suggestions={known((t) => t.manufacturer)}
+            />
           </Field>
           <Field label="Produktgruppe">
-            <input value={form.product_group} onChange={(e) => set("product_group")(e.target.value)} />
+            <SuggestInput
+              value={form.product_group}
+              onChange={set("product_group")}
+              suggestions={known((t) => t.product_group)}
+            />
+          </Field>
+          <Field label="Artikelnummer">
+            <input value={form.article_number} onChange={(e) => set("article_number")(e.target.value)} />
           </Field>
           <Field label="Beschreibung">
             <textarea
@@ -247,9 +287,30 @@ export function NewPartsModal({
             />
             persönliche Schutzausrüstung (PSA)
           </label>
+          <Field label={form.is_psa ? "Gebrauchsanleitung (PDF) *" : "Gebrauchsanleitung (PDF)"}>
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setManual(e.target.files?.[0])}
+            />
+          </Field>
+          {form.is_psa && (
+            <Field label="Nutzungsdauer (Jahre) *">
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={form.usage_years}
+                onChange={(e) => set("usage_years")(e.target.value)}
+              />
+            </Field>
+          )}
+          {missing.length > 0 && form.name.trim() && (
+            <p className="muted small">Für PSA fehlt noch {missing.join(" und ")}.</p>
+          )}
           <p className="muted small">Danach legst du die Teile dieses Produkts an.</p>
           <ModalActions>
-            <Button type="submit" busy={create.isPending} disabled={!form.name.trim()}>
+            <Button type="submit" busy={create.isPending} disabled={missing.length > 0}>
               Produkt anlegen
             </Button>
             <Button variant="ghost" onClick={fresh ? onClose : () => setCreatingNew(false)}>

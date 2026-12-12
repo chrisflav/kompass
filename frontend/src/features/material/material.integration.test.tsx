@@ -1186,7 +1186,7 @@ describe("material — Materialtyp", () => {
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
-    await user.type(d.getByLabelText("PSA-ID"), "E2");
+    await user.type(d.getByLabelText("PSA-ID 1"), "E2");
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     await waitFor(() => expect(created).toMatchObject({ product_type: 10, psa_id: "E2", count: 1 }));
     expect(await screen.findByText("Teil angelegt.")).toBeInTheDocument();
@@ -1315,7 +1315,7 @@ describe("material — Teil", () => {
     const add = await screen.findByRole("dialog", {
       name: "Bandschlinge 120 cm in Bandschlinge 120 cm E1351 einbauen",
     });
-    await user.type(within(add).getByLabelText("PSA-ID"), "E2");
+    await user.type(within(add).getByLabelText("PSA-ID 1"), "E2");
     await user.click(within(add).getByRole("button", { name: "Anlegen" }));
     await waitFor(() => expect(body).toMatchObject({ product_type: 10, psa_id: "E2", parent: 1 }));
   });
@@ -1982,6 +1982,10 @@ describe("material — Bestand", () => {
       http.get(api("/api/material/types"), () =>
         HttpResponse.json([CARD, { ...CARD, id: 11, name: "Pickel", is_psa: false }]),
       ),
+      http.post(api("/api/material/types/11/manual"), async ({ request }) => {
+        calls.manual = ((await request.formData()).get("manual") as File).name;
+        return HttpResponse.json({ ...TYPE, id: 11 });
+      }),
       http.post(api("/api/material/parts"), async ({ request }) => {
         calls.parts = await request.json();
         return HttpResponse.json([part(5), part(6)]);
@@ -1991,24 +1995,69 @@ describe("material — Bestand", () => {
     await user.click(await screen.findByRole("button", { name: "Produkt anlegen" }));
     const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
     await user.type(await d.findByLabelText("Produktname"), "Pickel");
-    await user.type(d.getByLabelText("Hersteller"), "Petzl");
+    // The manufacturers and groups in use are offered, each once, and taken on a click.
+    await user.click(d.getByLabelText("Hersteller"));
+    expect(dropdown().getAllByRole("option").map((o) => o.textContent)).toEqual(["Edelrid"]);
+    await user.click(dropdown().getByRole("option", { name: "Edelrid" }));
+    expect(d.getByLabelText("Hersteller")).toHaveValue("Edelrid");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    // A new value is taken as typed; nothing matching, nothing offered.
     await user.type(d.getByLabelText("Produktgruppe"), "Eisgerät");
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    await user.type(d.getByLabelText("Artikelnummer"), "U019 ");
     await user.type(d.getByLabelText("Beschreibung"), "Leicht, 52 cm");
+    await user.upload(
+      d.getByLabelText("Gebrauchsanleitung (PDF)"),
+      new File(["%PDF"], "pickel.pdf", { type: "application/pdf" }),
+    );
     await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
     const add = await screen.findByRole("dialog", { name: "Pickel: Teile hinzufügen" });
-    const count = within(add).getByLabelText("Anzahl (ohne IDs)");
+    const count = within(add).getByLabelText("Anzahl 1");
     await user.clear(count);
     await user.type(count, "2");
     await user.click(within(add).getByRole("button", { name: "Anlegen" }));
     await waitFor(() => expect(calls.parts).toMatchObject({ product_type: 11, count: 2 }));
     expect(calls.type).toMatchObject({
       name: "Pickel",
-      manufacturer: "Petzl",
+      manufacturer: "Edelrid",
       product_group: "Eisgerät",
       description: "Leicht, 52 cm",
+      article_number: "U019",
       is_psa: false,
     });
+    expect(calls.manual).toBe("pickel.pdf");
     expect(await screen.findByText("2 Teile angelegt.")).toBeInTheDocument();
+  });
+});
+
+describe("material — Produkt anlegen", () => {
+  it("keeps the product and goes on to its pieces when the manual is refused", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.get(api("/api/material/parts"), () => HttpResponse.json([])),
+      http.post(api("/api/material/types"), () =>
+        HttpResponse.json({ ...TYPE, id: 11, name: "Pickel", is_psa: false }),
+      ),
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json([CARD, { ...CARD, id: 11, name: "Pickel", is_psa: false }]),
+      ),
+      http.post(api("/api/material/types/11/manual"), () =>
+        HttpResponse.json({ detail: "Nur PDF-Dateien." }, { status: 400 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/stock");
+    await user.click(await screen.findByRole("button", { name: "Produkt anlegen" }));
+    const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
+    await user.type(d.getByLabelText("Produktname"), "Pickel");
+    await user.upload(
+      d.getByLabelText("Gebrauchsanleitung (PDF)"),
+      new File(["x"], "pickel.pdf", { type: "application/pdf" }),
+    );
+    await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
+    expect(await screen.findByText(/Die Anleitung fehlt: Nur PDF-Dateien\./)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Pickel: Teile hinzufügen" }),
+    ).toBeInTheDocument();
   });
 });
 

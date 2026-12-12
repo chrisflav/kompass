@@ -438,11 +438,21 @@ describe("material — Bestand filtern", () => {
     await user.click(await d.findByRole("button", { name: "Neues Produkt anlegen" }));
     await user.type(await d.findByLabelText("Produktname"), "Seil");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
-    await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
+    // PSA needs its manual and its usage period before it can be created.
+    const submit = d.getByRole("button", { name: "Produkt anlegen" });
+    expect(submit).toBeDisabled();
+    expect(d.getByText("Für PSA fehlt noch die Gebrauchsanleitung und die Nutzungsdauer.")).toBeInTheDocument();
+    await user.upload(
+      d.getByLabelText("Gebrauchsanleitung (PDF) *"),
+      new File(["%PDF"], "seil.pdf", { type: "application/pdf" }),
+    );
+    await user.type(d.getByLabelText("Nutzungsdauer (Jahre) *"), "10");
+    expect(submit).toBeEnabled();
+    await user.click(submit);
     expect(
       await screen.findByText("Das Produkt gibt es schon."),
     ).toBeInTheDocument();
-    expect(body).toMatchObject({ name: "Seil", is_psa: true });
+    expect(body).toMatchObject({ name: "Seil", is_psa: true, usage_years: 10 });
     await user.click(d.getByRole("button", { name: "Zurück" }));
     await user.click(await d.findByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>

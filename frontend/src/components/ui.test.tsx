@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { hoveredValue } from "../test/css";
 import {
+  SuggestInput,
   Button,
   ConfirmProvider,
   DataTable,
@@ -273,5 +275,74 @@ describe("useConfirmDialog", () => {
     await user.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(onResult).toHaveBeenCalledWith(false);
     expect(screen.queryByText("Wirklich löschen?")).not.toBeInTheDocument();
+  });
+});
+
+describe("SuggestInput", () => {
+  function Harness({ onSubmit }: { onSubmit: () => void }) {
+    const [v, setV] = useState("");
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <label>
+          Hersteller
+          <SuggestInput value={v} onChange={setV} suggestions={["Beal", "Edelrid", "Petzl"]} />
+        </label>
+      </form>
+    );
+  }
+  const panel = () => document.querySelector(".ms-dropdown");
+
+  it("filters as one types, walks the list by keys and takes the marked entry", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(<Harness onSubmit={submit} />);
+    const input = screen.getByLabelText("Hersteller");
+    await user.type(input, "e");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Beal", "Edelrid", "Petzl"]);
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}{ArrowUp}");
+    expect(screen.getByRole("option", { name: "Petzl" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Enter}");
+    expect(input).toHaveValue("Petzl");
+    expect(panel()).toBeNull();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the marked entry in sight as the arrow keys walk the list", async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockImplementation(function (this: HTMLElement) {
+        seen.push(this.textContent ?? "");
+      });
+    render(<Harness onSubmit={() => {}} />);
+    await user.click(screen.getByLabelText("Hersteller"));
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(seen).toEqual(["Beal", "Edelrid", "Petzl", "Beal"]);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
+    scroll.mockRestore();
+  });
+
+  it("closes on Escape and outside, and leaves Enter to the form when nothing is marked", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(<Harness onSubmit={submit} />);
+    const input = screen.getByLabelText("Hersteller");
+    await user.click(input);
+    expect(panel()).not.toBeNull();
+    await user.keyboard("{Escape}");
+    expect(panel()).toBeNull();
+    await user.type(input, "Ed");
+    await user.click(document.body);
+    expect(panel()).toBeNull();
+    await user.type(input, "{Enter}");
+    expect(submit).toHaveBeenCalledOnce();
+    await user.type(input, "x{Tab}");
+    expect(panel()).toBeNull();
   });
 });
