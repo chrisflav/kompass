@@ -109,8 +109,8 @@ every existing and future route refuses such tokens without being changed.
 A subclass, ``AnonymisedBearer``, allows it and is attached only to the
 ``/api/anonymised/`` router. Routes opt in; they cannot forget to opt out.
 Kompass access, a second factor and ``read_only`` are checked as before.
-``/api/auth/logout`` (``OAuth2Bearer``) refuses it too, which costs nothing:
-logout leaves personal tokens alone; they are ended from the token list.
+``/api/logindata/logout`` (``OAuth2Bearer``) refuses it too, harmlessly:
+personal tokens are ended from the token list.
 
 **Only global readers.** A table is served only to a user who may already
 list everything it counts:
@@ -184,17 +184,17 @@ Definitions:
   quarter it starts in.
 * *Sessions* and *excursions* count events and are always published.
   *Attendances* (attendee rows) and *distinct attendees* share one
-  suppression decision, made on distinct attendees. Excursion values count
-  the participants on the list (``NewMemberOnList``); the excursion's leaders
-  (``Freizeit.jugendleiter``) are left out even if they are on the list too.
-* Only **completed quarters** are filled. The **year column is published
-  only for a completed year**; for the current one, the year minus the
-  earlier quarters would give back a quarter suppressed later.
+  suppression decision, made on distinct attendees. Only attendees count:
+  ``KlettertreffAttendee`` rows, and ``NewMemberOnList`` rows with
+  ``content_type`` = ``Freizeit`` (the model also serves other lists). Leaders
+  (``Klettertreff.jugendleiter``, ``Freizeit.jugendleiter``) are not counted,
+  even if they are on the list too.
+* Only **completed quarters** are filled, and the **year column only for a
+  completed year**: year minus earlier quarters would give a later quarter.
 * The member tables describe **today** (Kompass stores no history). Two
   readings may differ by one: someone in a cell of at least *k* joined, left
-  or had a birthday, which the group knows anyway. A late edit to a completed
-  quarter can likewise change a cell between two days. Both are accepted as
-  low risk.
+  or had a birthday, which the group knows anyway; a late edit to a completed
+  quarter can likewise change a cell. Both are accepted as low risk.
 * Member tables omit groups that anonymised writes have targeted
   (see :ref:`writes <development_manual/anonymised_tokens/writes>`). They
   have no "all groups" row, as a member may be in several groups or in none.
@@ -227,20 +227,21 @@ has exactly one group) for attendances. Distinct persons across quarters or
 event groups do not add up, so those lines need no rule. The rule:
 
    A line with suppressed cells must have **at least two**, and the values
-   suppressed in it must **sum to at least k** (in that line's unit). If not,
-   its smallest published cell, by distinct persons, is suppressed too. This
-   is repeated over all lines until every line passes.
+   suppressed in it must **sum to at least k** (in that line's unit). A cell
+   with 0 events is known to be 0 and counts as published here. If a line
+   fails, its smallest cell (by distinct persons) that has events and is
+   **published for the first time** is suppressed too: in a quarter row the
+   year cell, never a quarter already seen. Repeat until every line passes.
 
 A line whose total is itself suppressed needs no rule. Otherwise the agent
-learns only the sum *S* ≥ *k* of the suppressed cells: none is pinned to 0.
-For person counts each lies between 0 and *k* − 1, and all are pinned only
-when all are *k* − 1, which shows no "1 of 1" and no "all *n*". For
-attendances no such interval holds (one person can attend nine times), so
-the decision is made on persons.
+learns only the sum *S* ≥ *k* of the suppressed cells with events: none of
+them is pinned to 0. For person counts each cell below *k* lies between 0
+and *k* − 1, and all are pinned only when all are *k* − 1, which shows no
+"1 of 1" and no "all *n*". Attendances have no such bound (one person can
+attend nine times), so the decision is made on persons.
 
-**No noise, no rounding.** Noise counters many overlapping queries. Here the
-tables are fixed and the same for every reader, writes do not change them,
-and the remaining changes over time are accepted above.
+**No noise, no rounding.** Noise counters many overlapping queries; here the
+tables are fixed, the same for every reader and unchanged by writes.
 
 
 .. _development_manual/anonymised_tokens/writes:
@@ -307,7 +308,7 @@ name parameters, never values), the catalogue, one ``Count(..., distinct=True)``
 query per table behind the global guards, one ``suppress(table, k)`` and the
 write; the option in ``logindata/api/tokens_router.py`` and the token dialog.
 
-Tests: every existing route refuses an anonymised token (``/api/auth/logout``
+Tests: every existing route refuses an anonymised token (``/api/logindata/logout``
 included); no person field or canary name in any response; a property test
 that every line passes the suppression rule; the global guards; writes answer
 alike for zero and many members, fire the audit entries, refuse
