@@ -69,6 +69,10 @@ MAIL_RESERVED_LOCAL_PARTS = get_var(
     ],
 )
 
+# How many external addresses a configured address may forward to. Each one
+# gets a copy of every message, so the cap bounds what a single address sends.
+MAIL_MAX_EXTERNAL_FORWARDS = get_var("mail", "max_external_forwards", default=10)
+
 # Appended to the author's name in the rewritten From, as mailing lists do.
 MAIL_MUNGE_DISPLAY_SUFFIX = get_var("mail", "munge_display_suffix", default="via Kompass")
 

@@ -10085,6 +10085,8 @@ export interface components {
             to_members: components["schemas"]["MemberRef"][];
             /** To Groups */
             to_groups: components["schemas"]["GroupBrief"][];
+            /** To External */
+            to_external: string[];
             /** Allowed Senders */
             allowed_senders: components["schemas"]["GroupBrief"][];
             /** Name */
@@ -10123,6 +10125,11 @@ export interface components {
              * @default []
              */
             to_groups: number[];
+            /**
+             * To External
+             * @default []
+             */
+            to_external: string[];
             /**
              * Allowed Senders
              * @default []

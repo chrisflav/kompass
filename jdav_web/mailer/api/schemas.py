@@ -80,6 +80,7 @@ class EmailAddressOut(ModelSchema):
     external_email: str
     to_members: list[MemberRef]
     to_groups: list[GroupBrief]
+    to_external: list[str]
     allowed_senders: list[GroupBrief]
 
     class Meta:
@@ -95,6 +96,7 @@ class EmailAddressIn(Schema):
     internal_only: bool = False
     to_members: list[int] = []
     to_groups: list[int] = []
+    to_external: list[str] = []
     allowed_senders: list[int] = []
 
 

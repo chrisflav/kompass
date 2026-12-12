@@ -315,6 +315,93 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertFalse(EmailAddress.objects.exists())
 
+    def test_email_address_external_targets(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={
+                "name": "anmeldung",
+                "to_external": [" Jugend@Example.com ", "jugend@example.com", "", "b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["to_external"], ["Jugend@Example.com", "b@example.net"])
+        address = EmailAddress.objects.get(name="anmeldung")
+        self.assertEqual(address.to_external, ["Jugend@Example.com", "b@example.net"])
+        self.assertEqual(address.forwards, {"Jugend@Example.com", "b@example.net"})
+
+    def test_email_address_external_targets_rejected(self):
+        for targets in (
+            ["no-address"],
+            ["info@{}".format(settings.DOMAIN)],
+            ["INFO@{}".format(settings.DOMAIN.upper())],
+            ["a{}@example.com".format(i) for i in range(settings.MAIL_MAX_EXTERNAL_FORWARDS + 1)],
+        ):
+            r = self.client.post(
+                "/api/mailer/email-addresses",
+                data={"name": "anmeldung", "to_external": targets},
+                content_type="application/json",
+                **self.auth(self.admin_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("to_external", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="anmeldung").exists())
+
+    def test_email_address_external_targets_not_on_external_address(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={
+                "name": "kontakt",
+                "external_email": "kontakt@example.com",
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("external_email", r.json()["errors"])
+
+    def test_email_address_external_targets_shown_to_viewers(self):
+        address = EmailAddress.objects.create(name="anmeldung", to_external=["b@example.net"])
+        viewer = grant(self.other_user, "view_emailaddress")
+        body = self.client.get(
+            "/api/mailer/email-addresses/{}".format(address.pk), **self.auth(viewer)
+        ).json()
+        self.assertEqual(body["to_external"], ["b@example.net"])
+
+    def test_email_address_external_targets_need_change_permission(self):
+        address = EmailAddress.objects.create(name="anmeldung")
+        address.to_members.add(self.owner)
+        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={
+                "name": "anmeldung",
+                "to_members": [self.owner.pk],
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        address.refresh_from_db()
+        self.assertEqual(address.to_external, [])
+        editor = grant(self.other_user, "change_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={
+                "name": "anmeldung",
+                "to_members": [self.owner.pk],
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(editor),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.to_external, ["b@example.net"])
+
     def test_email_address_delete(self):
         address = EmailAddress.objects.create(name="gone")
         address.to_members.add(self.owner)

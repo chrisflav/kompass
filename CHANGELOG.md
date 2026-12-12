@@ -119,6 +119,13 @@ This will be 3.0: Kompass is a single-page application on a REST API, without th
 
 ### New features
 
+- **Addresses can forward to external addresses** (#140). Besides members and groups, an address
+  under *E-Mail-Adressen* takes a list of plain external e-mail addresses (`to_external` in the
+  API, one per line in the form), so forwarding `anmeldung@` to a mailbox elsewhere no longer
+  needs a dummy member and group. Duplicates of a member's address get one copy. Addresses in the
+  Kompass domain are refused (they would come straight back), and at most
+  `[mail] max_external_forwards` (10) are allowed per address. Editing them needs the same
+  permission as the other targets, `mailer.change_emailaddress`.
 - **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
   create, update and delete of every model is recorded with who made it, when, from which address
   and through which client, which object, and the *names* of the fields that changed, whether it

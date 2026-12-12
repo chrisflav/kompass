@@ -90,6 +90,26 @@ class ResolveTestCase(BasicMailerTestCase):
         with self.assertNoLogs("mailer.routing"):
             self.assertIsNone(resolve("foobar"))
 
+    def test_list_address_collects_external_targets(self):
+        self.em.to_external = ["jugend@example.net", "PAUL@foo.com"]
+        self.em.save()
+        route = resolve("foobar")
+        # paul is a member already: the same mailbox gets one copy
+        self.assertEqual(route.targets, ("fritz@foo.com", "jugend@example.net", "paul@foo.com"))
+
+    def test_list_with_external_targets_only(self):
+        self.em.to_groups.clear()
+        self.em.to_members.clear()
+        self.em.to_external = ["jugend@example.net"]
+        self.em.save()
+        self.assertEqual(resolve("foobar").targets, ("jugend@example.net",))
+
+    def test_external_address_ignores_external_targets(self):
+        self.em.external_email = "contact@example.com"
+        self.em.to_external = ["jugend@example.net"]
+        self.em.save()
+        self.assertIsNone(resolve("foobar"))
+
     def test_list_without_targets_is_unknown(self):
         self.em.to_groups.clear()
         self.em.to_members.clear()
