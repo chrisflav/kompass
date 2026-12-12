@@ -18,7 +18,9 @@ year, and in which groups?", and to make bulk changes such as "put everyone in
 group X aged 14–17 into group Y", without ever receiving personal data. The
 bar is the GDPR: what the agent receives must be anonymous data, and what the
 server does on its behalf must be lawful processing by the section. Nothing
-beyond that is attempted.
+beyond that is attempted. The one exception, the
+:ref:`feedback read path <development_manual/anonymised_tokens/feedback>`,
+returns minimised personal data and is kept apart.
 
 
 Summary
@@ -27,7 +29,8 @@ Summary
 * An **anonymised** personal access token is refused by every existing
   route and accepted only by ``/api/anonymised/``: a catalogue, a few **fixed
   aggregate tables** and one **bulk membership write**. No response contains
-  a record about a person, an ID or free text.
+  a record about a person, an ID or free text, except the separate
+  feedback read path.
 * Cells counting fewer than *k* persons are **suppressed** (*k* = 5, never
   below 3), plus cells a total would give away. No noise, rounding or history.
 * Only users with the global listing right may read a table, so every reader
@@ -74,10 +77,10 @@ Automated decisions (Art. 22)
    Do not apply: putting members into a group has no legal or similarly
    significant effect on them.
 LLM or agent provider
-   It receives only anonymous aggregates, so it is not a processor for them:
-   no Art. 28 agreement, no Chapter V transfer rules. It may see the outputs
-   of *every* owner's agent, which is why all owners get the same tables
-   (see :ref:`tokens <development_manual/anonymised_tokens/tokens>`). What
+   For the tables it receives only anonymous aggregates, so it is not a
+   processor: no Art. 28 agreement, no Chapter V rules (feedback differs). It
+   may see the outputs of *every* owner's agent, which is why all owners get
+   the same tables (see :ref:`tokens <development_manual/anonymised_tokens/tokens>`). What
    the owner types into the agent is their own responsibility.
 Record of processing (Art. 30) and DPIA (Art. 35)
    Add one Art. 30 entry referring to this page. A DPIA is probably not
@@ -88,7 +91,8 @@ Record of processing (Art. 30) and DPIA (Art. 35)
 tables and *k* are accepted as anonymous under Recital 26; (2) the lawful
 basis for the statistics (6(1)(f), or 6(1)(b) if the statutes cover
 reporting); (3) whether the privacy notice (Art. 13) needs a sentence on
-internal statistics; (4) the Art. 30 entry and the DPIA screening.
+internal statistics; (4) the Art. 30 entry and the DPIA screening; (5) the
+feedback read path (its own points are listed there).
 
 
 .. _development_manual/anonymised_tokens/tokens:
@@ -298,6 +302,57 @@ IDs, user and token; the endpoint adds an ``anonymised.membership_changed``
 event with the request, under the same request ID. Only auditors see them.
 
 
+.. _development_manual/anonymised_tokens/feedback:
+
+Feedback read path
+==================
+
+``GET /api/anonymised/feedback``, a separate, read-only route on the same
+router, lets the agent read feedback, e.g. to group it by topic. It is **not
+anonymous** (see GDPR below). Only token owners with ``feedback.view_feedback``
+may use it, checked by ``authorize(request, "feedback.view_feedback")`` as in
+``list_feedback``.
+
+**What.** A list, newest first, paged by ``limit``/``offset``; per note only
+``message``, ``date`` (``created`` as a date), ``status`` (``"open"`` or
+``"resolved"``) and ``responses`` (``message`` and ``date`` each). Never
+``submitted_by``, ``resolved_by``, ``author``, ``page_url``, ``user_agent``,
+``resolved_at`` or any ID; the agent needs none, as responses are nested.
+Resolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` (default 12) are
+left out; open ones are always included.
+
+**Masking**, on the server, in notes and responses alike: e-mail addresses
+(``\S+@\S+\.\w+``) become ``[E-Mail]``; phone numbers (an optional ``+``,
+then at least six digits separated only by spaces, ``/``, ``-`` or brackets,
+so dates with dots stay) become ``[Telefon]``. Names, addresses or
+descriptions in free text **cannot be removed reliably** and are not
+attempted.
+
+**GDPR.** This is personal data, minimised and pseudonymised (Art. 4(5)): a
+note may name or describe its sender or others, and the server keeps the
+link. The Recital 26 argument of the tables does not apply.
+
+* *Lawful basis*: Art. 6(1)(f), improving the software, the purpose the note
+  was sent for. Balancing: senders expect their note to be read and acted on;
+  sender, staff and context are withheld, contacts masked and old notes left
+  out; the residual risk is a name in free text, and the dialog asks
+  senders to leave out sensitive personal data. Senders may object (Art. 21).
+* *LLM provider*: a processor for this path. An Art. 28 agreement (no
+  training on the data) is required, and, outside the EEA, a Chapter V basis
+  (adequacy, e.g. the EU-US Data Privacy Framework, or SCCs). The section
+  names the providers that qualify; the token dialog says only those may be
+  used for feedback.
+* *Transparency (Art. 13)*: the feedback dialog already says, before
+  submission, that feedback is also read by commercial AI models; it must stay.
+* *Storage limitation*: the cut-off limits this path only; deleting old
+  feedback altogether is a separate question for the section.
+* The data-protection sign-off (Decision 5) covers this path too.
+
+**Interaction.** Feedback is not a table, so no suppression rule applies to
+it. It is read-only, no write path touches it, and it changes no table's
+guarantees.
+
+
 Implementation outline
 ======================
 
@@ -305,14 +360,17 @@ Implementation outline
 setting; ``allow_anonymised`` and ``AnonymisedBearer`` in
 ``contrib/api/auth.py``; ``members/api/anonymised.py`` with the router (errors
 name parameters, never values), the catalogue, one ``Count(..., distinct=True)``
-query per table behind the global guards, one ``suppress(table, k)`` and the
-write; the option in ``logindata/api/tokens_router.py`` and the token dialog.
+query per table behind the global guards, one ``suppress(table, k)``, the
+write and the feedback list with ``mask_contacts(text)``; the option in
+``logindata/api/tokens_router.py`` and the token dialog.
 
 Tests: every existing route refuses an anonymised token (``/api/logindata/logout``
 included); no person field or canary name in any response; a property test
 that every line passes the suppression rule; the global guards; writes answer
 alike for zero and many members, fire the audit entries, refuse
-never-writable targets and leave every table unchanged but for the target.
+never-writable targets and leave every table unchanged but for the target;
+feedback needs ``view_feedback``, returns only the listed fields, masks
+e-mails and phone numbers (not dates) and honours the cut-off.
 
 
 .. _development_manual/anonymised_tokens/decisions:
@@ -320,7 +378,7 @@ never-writable targets and leave every table unchanged but for the target.
 Decisions for Christian
 =======================
 
-1. **Threshold *k*.** Recommended: 5, configurable, never below 3.
+1. **Threshold *k*.** Answered: 5, configurable, never below 3.
 2. **Written groups leave the member tables for good.** Recommended: yes. The
    flag is global and cannot be cleared, so even a write that changed nobody
    removes that group's member tables for every user. Deviation from the ask
@@ -337,7 +395,10 @@ Decisions for Christian
 5. **Legal sign-off.** Recommended: the data-protection contact confirms the
    :ref:`open points <development_manual/anonymised_tokens/gdpr>`, and the
    section adds the Art. 30 entry and a DPIA screening before the feature is
-   switched on.
+   switched on; this includes the feedback path and its provider agreement.
+6. **Feedback read path: fields, masking, cut-off.** Recommended: the fields
+   above, e-mail and phone masking, resolved notes older than 12 months
+   left out.
 
 
 Appendix: outlook
