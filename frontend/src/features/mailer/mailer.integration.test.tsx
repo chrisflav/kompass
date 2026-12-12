@@ -42,6 +42,7 @@ const ADDRESS = {
   ...ADDRESS_BRIEF,
   to_members: [{ id: 7, name: "Hannah Beckers" }],
   to_groups: [{ id: 5, name: "Klettergruppe" }],
+  to_external: [],
   allowed_senders: [],
 };
 
@@ -177,6 +178,61 @@ describe("mailer — E-Mail-Adressen", () => {
 
     await waitFor(() => expect(put).not.toBeNull());
     expect(put).toMatchObject({ external_email: "info@verein.de", to_members: [], to_groups: [] });
+  });
+
+  it("shows and edits the external forwarding targets of an alias", async () => {
+    addressBase();
+    let put: Record<string, unknown> | null = null;
+    const forwarding = { ...ADDRESS, to_external: ["anmeldung@verein.de"] };
+    server.use(
+      http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(forwarding)),
+      http.put(api("/api/mailer/email-addresses/2"), async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(forwarding);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses/2");
+    expect(await screen.findByText("anmeldung@verein.de")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const input = screen.getByRole("textbox", { name: "Externe Adressen" });
+    await user.clear(input);
+    await user.type(input, "anmeldung@verein.de{enter}jugend@verein.de");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(put).not.toBeNull());
+    expect(put).toMatchObject({
+      to_external: ["anmeldung@verein.de", "jugend@verein.de"],
+      to_members: [7],
+    });
+  });
+
+  it("creates an alias forwarding to external addresses only", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/email-addresses"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          { errors: { to_external: ["info@example.org ist eine Adresse des Kompass selbst."] } },
+          { status: 422 },
+        );
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "anmeldung");
+    await user.type(dialog.getByRole("textbox", { name: "Externe Adressen" }), "info@example.org");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ name: "anmeldung", to_external: ["info@example.org"] });
+    expect(
+      await dialog.findByText("info@example.org ist eine Adresse des Kompass selbst."),
+    ).toBeInTheDocument();
   });
 
   it("says so when there are none", async () => {
