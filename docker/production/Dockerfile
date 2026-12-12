@@ -135,12 +135,11 @@ ENV VIRTUAL_ENV=/opt/venv \
 WORKDIR /app
 USER app
 
-# Every compiled module and `uwsgi` finds its shared libraries, and the
-# modules load, as the user the containers run as.
-RUN find /opt/venv -type f \( -name '*.so' -o -name '*.so.*' -o -path /opt/venv/bin/uwsgi \) -print0 \
-        | xargs -0 -n 1 ldd > /tmp/ldd.txt \
-    && if grep 'not found' /tmp/ldd.txt; then exit 1; fi \
-    && rm /tmp/ldd.txt \
+# Every compiled module and `uwsgi` finds its shared libraries (the script
+# from the `python` stage fails on one that is not found), and the modules
+# load, as the user the containers run as.
+COPY ./docker/production/runtime-packages.sh /tmp/
+RUN /tmp/runtime-packages.sh > /dev/null \
     && python -c 'import MySQLdb, PIL._imaging, psycopg; psycopg.pq.version()' \
     && uwsgi --version
 
