@@ -169,6 +169,15 @@ Empfänger*in eine eigene Mail mit dem eigenen Vor- bzw. vollen Namen.</p>
 <p>Auf der Seite einer Ausfahrt öffnet <em>Mail an Teilnehmende</em> eine neue Nachricht an alle
 Teilnehmenden der Ausfahrt (siehe <a class="reference internal" href="excursions.html#user-manual-excursions"><span class="std std-ref">Ausfahrten</span></a>).</p>
 </section>
+<section id="e-mail-adressen">
+<h2>E-Mail-Adressen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#e-mail-adressen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#e-mail-adressen'">¶</a></h2>
+<p>Unter <em>Kommunikation</em> &gt; <a class="reference external" href="/kompass/mailer/addresses">E-Mail-Adressen</a> stehen die Adressen des Vereins, etwa <code class="docutils literal notranslate"><span class="pre">anmeldung@</span></code>,
+und wohin sie weiterleiten: an einzelne Teilnehmende, an ganze Gruppen und unter <em>Externe Adressen</em>
+an beliebige andere E-Mail-Adressen, eine pro Zeile (zum Beispiel ein Postfach der Sektion bei einem
+anderen Anbieter). Adressen des Kompass selbst sind dort nicht erlaubt; wer im Verein eine Mail
+bekommen soll, wird als Teilnehmende*r oder Gruppe eingetragen. Ändern darf die Weiterleitungen,
+wer E-Mail-Adressen bearbeiten darf.</p>
+</section>
 <section id="benachrichtigungen">
 <h2>Benachrichtigungen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#benachrichtigungen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#benachrichtigungen'">¶</a></h2>
 <p>Der Kompass schickt bei bestimmten Ereignissen Benachrichtigungen per E-Mail, zum Beispiel an die
@@ -209,6 +218,7 @@ Die Pflicht-Regeln, die der Kompass selbst mitbringt, lassen sich nicht ändern.
 <ul>
 <li><a :data-current="activeSection === '#nachrichten'" class="reference internal" href="#nachrichten">Nachrichten</a></li>
 <li><a :data-current="activeSection === '#vorlagen'" class="reference internal" href="#vorlagen">Vorlagen</a></li>
+<li><a :data-current="activeSection === '#e-mail-adressen'" class="reference internal" href="#e-mail-adressen">E-Mail-Adressen</a></li>
 <li><a :data-current="activeSection === '#benachrichtigungen'" class="reference internal" href="#benachrichtigungen">Benachrichtigungen</a></li>
 </ul>
 </div>

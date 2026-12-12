@@ -151,6 +151,18 @@ question inside kompass means there is no rule set to export, synchronise or
 invalidate, and no second system holding a stale copy of the membership.</p>
 <p>Personal addresses and configured addresses use the same code path. A personal
 address is simply a <code class="xref py py-class docutils literal notranslate"><span class="pre">Route</span></code> with a single target.</p>
+<p>Besides members and groups, a configured address can forward to plain external
+addresses (<code class="docutils literal notranslate"><span class="pre">to_external</span></code>), for example a mailbox the section keeps with
+another provider. They are targets like any other: a member’s address and an
+external one that name the same mailbox (compared case insensitively) get one
+copy. An external address may not be in <code class="docutils literal notranslate"><span class="pre">settings.DOMAIN</span></code>: mail there comes
+back to the router, so forwarding to one of our own addresses is what members
+and groups are for, and a pair of addresses naming each other would loop. A
+loop through a third party (an external mailbox forwarding back to us) is
+caught by <code class="docutils literal notranslate"><span class="pre">X-Loop</span></code> like any other, see <a class="reference internal" href="#lists-and-automatic-replies">Lists and automatic replies</a>.
+At most <code class="docutils literal notranslate"><span class="pre">[mail]</span> <span class="pre">max_external_forwards</span></code> (10) external addresses are allowed
+per address, since each of them gets a copy of every message. Editing them
+needs <code class="docutils literal notranslate"><span class="pre">mailer.change_emailaddress</span></code>, the same as the address’s other targets.</p>
 <p>Some local parts belong to the operators rather than to a member: certificate
 authorities validate a domain through <code class="docutils literal notranslate"><span class="pre">admin@</span></code>, <code class="docutils literal notranslate"><span class="pre">hostmaster@</span></code> or
 <code class="docutils literal notranslate"><span class="pre">postmaster@</span></code>, and abuse and DMARC reports go to <code class="docutils literal notranslate"><span class="pre">abuse@</span></code> and <code class="docutils literal notranslate"><span class="pre">dmarc@</span></code>.
@@ -333,9 +345,10 @@ legitimate mail to it by up to an hour. Restricting the senders of a list (see
 </span><span id="line-11"><span class="n">sender_copies_per_hour</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span>
 </span><span id="line-12"><span class="n">address_copies_per_hour</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2000</span>
 </span><span id="line-13"><span class="n">delivery_attempt_retention_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">90</span>
-</span><span id="line-14"><span class="n">reserved_local_parts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"abuse"</span><span class="p">,</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"administrator"</span><span class="p">,</span><span class="w"> </span><span class="s2">"dmarc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"hostmaster"</span><span class="p">,</span>
-</span><span id="line-15"><span class="w">                        </span><span class="s2">"mailer-daemon"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"no-reply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noreply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"postmaster"</span><span class="p">,</span>
-</span><span id="line-16"><span class="w">                        </span><span class="s2">"root"</span><span class="p">,</span><span class="w"> </span><span class="s2">"security"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ssladmin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"webmaster"</span><span class="p">]</span>
+</span><span id="line-14"><span class="n">max_external_forwards</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
+</span><span id="line-15"><span class="n">reserved_local_parts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"abuse"</span><span class="p">,</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"administrator"</span><span class="p">,</span><span class="w"> </span><span class="s2">"dmarc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"hostmaster"</span><span class="p">,</span>
+</span><span id="line-16"><span class="w">                        </span><span class="s2">"mailer-daemon"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noc"</span><span class="p">,</span><span class="w"> </span><span class="s2">"no-reply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"noreply"</span><span class="p">,</span><span class="w"> </span><span class="s2">"postmaster"</span><span class="p">,</span>
+</span><span id="line-17"><span class="w">                        </span><span class="s2">"root"</span><span class="p">,</span><span class="w"> </span><span class="s2">"security"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ssladmin"</span><span class="p">,</span><span class="w"> </span><span class="s2">"webmaster"</span><span class="p">]</span>
 </span></code></pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">munge_display_suffix</span></code> is what recipients see: a message forwarded through
