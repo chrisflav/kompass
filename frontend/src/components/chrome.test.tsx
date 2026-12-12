@@ -2,7 +2,16 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Route, Routes } from "react-router-dom";
 
-import { api, http, HttpResponse, server, useMe, useSite } from "../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+  useSite,
+} from "../test/server";
 import { captureNavigations, renderWithApp, restoreNavigations } from "../test/utils";
 import { ContourField, contourSeed, KompassMark } from "./Contour";
 import { AppLayout, ProtectedRoute, PublicLayout } from "./Layout";
@@ -174,6 +183,34 @@ describe("layouts", () => {
     expect(await screen.findByText(/JDAV Ludwigsburg · Kompass/)).toBeInTheDocument();
   });
 
+  it("marks a test instance with a banner in its colour", async () => {
+    useSite({ instance_label: "TEST", instance_color: "#1565c0" });
+    renderWithApp(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/kompass" element={<p>Inhalt</p>} />
+        </Route>
+      </Routes>,
+      { route: "/kompass" },
+    );
+    const banner = await screen.findByText("TEST · Kompass 2.0.1");
+    expect(banner).toHaveStyle({ background: "#1565c0" });
+  });
+
+  it("marks production with nothing", async () => {
+    navReturns();
+    const { container } = renderWithApp(
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<p>Startseite</p>} />
+        </Route>
+      </Routes>,
+      { route: "/", authenticated: false },
+    );
+    expect(await screen.findByText(/JDAV Ludwigsburg · Kompass/)).toBeInTheDocument();
+    expect(container.querySelector(".instance-banner")).toBeNull();
+  });
+
   it("names the image's commit next to the version", async () => {
     useSite({ version: "2.1.0", build_sha: "15cb2527a3c1d9e8" });
     navReturns();
@@ -225,7 +262,7 @@ describe("SiteHeader — admin variant", () => {
     const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
     const trigger = screen.getByRole("button", { name: /Website/ });
     await user.click(trigger);
-    await user.click(screen.getByRole("link", { name: "Beiträge" }));
+    await user.click(await screen.findByRole("link", { name: "Beiträge" }));
     await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   });
 
@@ -373,6 +410,10 @@ describe("SiteHeader — public variant", () => {
     await user.click(await screen.findByRole("button", { name: /Gruppen/ }));
 
     expect(screen.getByRole("link", { name: "Alle Gruppen" })).toHaveAttribute("href", "/gruppen");
+    expect(screen.getByRole("link", { name: "Stundenplan" })).toHaveAttribute(
+      "href",
+      "/gruppen/stundenplan",
+    );
     expect(screen.getByRole("link", { name: "Klettergruppe" })).toHaveAttribute(
       "href",
       "/gruppe/Klettergruppe",
@@ -433,7 +474,12 @@ describe("SiteHeader — Verwaltung", () => {
 
   it("hides the account entries without view or change permission", async () => {
     useMe({
-      permissions: ["equipment.manage_lending", "logindata.add_logindatum", "logindata.add_authgroup"],
+      permissions: [
+        "equipment.manage_lending",
+        "feedback.view_feedback",
+        "logindata.add_logindatum",
+        "logindata.add_authgroup",
+      ],
     });
     const dropdown = await verwaltungLinks();
     expect(dropdown.getByRole("link", { name: "Feedback" })).toBeInTheDocument();
@@ -453,6 +499,121 @@ describe("SiteHeader — Verwaltung", () => {
     for (const label of ACCOUNT_ENTRIES) {
       expect(dropdown.getByRole("link", { name: label })).toBeInTheDocument();
     }
+  });
+
+  it("hides Protokoll without the view_audit capability", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "feedback.view_feedback"] });
+    const dropdown = await verwaltungLinks();
+    expect(dropdown.queryByRole("link", { name: "Protokoll" })).not.toBeInTheDocument();
+  });
+
+  it("links Protokoll with the view_audit capability", async () => {
+    useMe({
+      permissions: ["equipment.manage_lending"],
+      capabilities: { ...DEFAULT_ME.capabilities, view_audit: true },
+    });
+    const dropdown = await verwaltungLinks();
+    expect(dropdown.getByRole("link", { name: "Protokoll" })).toHaveAttribute(
+      "href",
+      "/kompass/protokoll",
+    );
+  });
+});
+
+describe("SiteHeader — Teilnehmende", () => {
+  async function teilnehmendeLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Teilnehmende/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides the youth leader search without may_see_qualities", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    const dropdown = await teilnehmendeLinks();
+    expect(dropdown.getByRole("link", { name: "Warteliste" })).toBeInTheDocument();
+    expect(
+      dropdown.queryByRole("link", { name: "Jugendleiter*innen suchen" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links the youth leader search with may_see_qualities", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "members.may_see_qualities"] });
+    const dropdown = await teilnehmendeLinks();
+    expect(dropdown.getByRole("link", { name: "Jugendleiter*innen suchen" })).toHaveAttribute(
+      "href",
+      "/kompass/youth-leader-search",
+    );
+  });
+});
+
+describe("SiteHeader — Kommunikation", () => {
+  async function kommunikationLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Kommunikation/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides the delivery pages without their permissions", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    const dropdown = await kommunikationLinks();
+    expect(dropdown.getByRole("link", { name: "Nachrichten" })).toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Zustellstatus" })).not.toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Zustellprotokoll" })).not.toBeInTheDocument();
+  });
+
+  it("links each delivery page with its view or change permission", async () => {
+    useMe({
+      permissions: [
+        "equipment.manage_lending",
+        "mailer.change_maildeliverystate",
+        "mailer.view_deliveryattempt",
+      ],
+    });
+    const dropdown = await kommunikationLinks();
+    expect(dropdown.getByRole("link", { name: "Zustellstatus" })).toHaveAttribute(
+      "href",
+      "/kompass/mailer/delivery-states",
+    );
+    expect(dropdown.getByRole("link", { name: "Zustellprotokoll" })).toHaveAttribute(
+      "href",
+      "/kompass/mailer/delivery-attempts",
+    );
+  });
+});
+
+describe("SiteHeader — Aktivitäten", () => {
+  async function aktivitaetenLinks() {
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    // Wait for /api/members/me, so the gated entries are decided.
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    await user.click(screen.getByRole("button", { name: /Aktivitäten/ }));
+    return within(document.querySelector(".nav-dropdown") as HTMLElement);
+  }
+
+  it("hides Notizlisten without the capability to list them", async () => {
+    useMe({
+      permissions: ["equipment.manage_lending", "members.change_membernotelist"],
+      capabilities: { ...DEFAULT_ME.capabilities, view_note_lists: false },
+    });
+    const dropdown = await aktivitaetenLinks();
+    expect(dropdown.getByRole("link", { name: "Ausfahrten" })).toBeInTheDocument();
+    expect(dropdown.queryByRole("link", { name: "Notizlisten" })).not.toBeInTheDocument();
+  });
+
+  it("links Notizlisten with the view permission", async () => {
+    useMe({ permissions: ["equipment.manage_lending", "members.view_membernotelist"] });
+    const dropdown = await aktivitaetenLinks();
+    expect(dropdown.getByRole("link", { name: "Notizlisten" })).toHaveAttribute(
+      "href",
+      "/kompass/notelists",
+    );
   });
 });
 
@@ -524,5 +685,33 @@ describe("SiteHeader — mobile drawer", () => {
     expect(inDrawer.getByRole("link", { name: "Impressum" })).toBeInTheDocument();
     expect(inDrawer.getByRole("link", { name: "Anmelden" })).toBeInTheDocument();
     expect(inDrawer.queryByRole("button", { name: "Abmelden" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SiteHeader — entries the API would refuse", () => {
+  it("hides the pages a youth leader without permissions cannot open", async () => {
+    useMe({ permissions: ["equipment.manage_lending"], capabilities: NO_CAPABILITIES });
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await user.click(screen.getByRole("button", { name: /Material/ }));
+    await screen.findByRole("link", { name: "Ausgabe" });
+    // Every Website entry needs a startpage view permission: the area goes.
+    expect(screen.queryByRole("button", { name: /Website/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aktivitäten/ }));
+    let dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.getByRole("link", { name: "Ausfahrten" })).toBeInTheDocument();
+    for (const label of ["Klettertreffs", "Notizlisten", "Kategorien"]) {
+      expect(dropdown.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("button", { name: /Finanzen/ }));
+    dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.getByRole("link", { name: "Abrechnungen" })).toBeInTheDocument();
+    for (const label of ["Buchungen", "Konten"]) {
+      expect(dropdown.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("button", { name: /Kommunikation/ }));
+    dropdown = within(document.querySelector(".nav-dropdown") as HTMLElement);
+    expect(dropdown.queryByRole("link", { name: "E-Mail-Adressen" })).not.toBeInTheDocument();
+    // Termine and Feedback are gone, the account entries too: no Verwaltung.
+    expect(screen.queryByRole("button", { name: /Verwaltung/ })).not.toBeInTheDocument();
   });
 });

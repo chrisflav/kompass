@@ -4,14 +4,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
+  memberRefsFrom,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
 import {
   currentSearch,
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -43,6 +47,9 @@ const MEMBERS = [
   { id: 42, name: "Anna Ärmel" },
   { id: 43, name: "Mila Nowak" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 const ACTIVITY_CATEGORIES = [{ id: 1, name: "Klettern" }];
 
 const BRIEF = {
@@ -91,6 +98,8 @@ function listReturns(rows: unknown[] = [BRIEF]) {
   server.use(
     http.get(api("/api/members/excursions"), () => HttpResponse.json(rows)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    memberRefsFrom(MEMBERS),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
   );
 }
@@ -107,7 +116,8 @@ function detailReturns(overrides: Record<string, unknown> = {}, ljp: unknown = n
         : HttpResponse.json(ljp),
     ),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
-    http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    memberRefsFrom(MEMBERS),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
     http.get(api("/api/members/activity-categories"), () =>
       HttpResponse.json(ACTIVITY_CATEGORIES),
     ),
@@ -258,7 +268,7 @@ describe("activities — Ausfahrten list", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/excursions");
     await screen.findByText("Skifreizeit");
@@ -309,6 +319,105 @@ describe("activities — Ausfahrten list", () => {
     });
     expect(String(body!.date)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+  });
+
+  it("opens the create form with the member list's selection as participants", async () => {
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    detailReturns();
+    // "Ausfahrt aus Auswahl" hands the selection over as ?members=.
+    const { user } = renderRoute("/kompass/excursions?members=42,43");
+
+    const dialog = within(await screen.findByRole("dialog"));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.getByRole("button", { name: "Anna Ärmel entfernen" })).toBeInTheDocument();
+    await user.click(participants.getByRole("button", { name: "Mila Nowak entfernen" }));
+    await user.type(dialog.getByLabelText("Aktivität"), "Aus Auswahl");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ name: "Aus Auswahl", participant_ids: [42] });
+    expect(await screen.findByText("Ausfahrt angelegt.")).toBeInTheDocument();
+  });
+
+  it("searches every member for the create form's participants, as the admin's inline did", async () => {
+    listReturns();
+    detailReturns();
+    const searches: URLSearchParams[] = [];
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      // The user may list no one; the search still finds every member.
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      memberRefsFrom([...MEMBERS, { id: 50, name: "Zora Zett" }], searches),
+      http.post(api("/api/members/excursions"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const participants = within(dialog.getByRole("group", { name: "Teilnehmende" }));
+    // No search before the picker opens.
+    expect(searches).toHaveLength(0);
+    await user.click(participants.getByRole("button", { name: "+ Teilnehmer*in hinzufügen…" }));
+    await user.keyboard("zett");
+    await user.click(await dropdown().findByRole("button", { name: "Zora Zett" }));
+    await user.keyboard("mila");
+    await waitFor(() => expect(dropdown().queryByRole("button", { name: /Zora/ })).toBeNull());
+    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(participants.getByRole("button", { name: "Suche schließen" }));
+
+    // Zora is no longer among the matches, and still named.
+    expect(participants.getByRole("button", { name: "Zora Zett entfernen" })).toBeInTheDocument();
+    expect(searches.map((p) => p.get("q"))).toContain("mila");
+    // A new excursion's search names no list.
+    expect(searches.every((p) => !p.has("excursion_id") && !p.has("notelist_id"))).toBe(true);
+    await user.type(dialog.getByLabelText("Aktivität"), "Für alle");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ participant_ids: [50, 43] });
+  });
+
+  it("shows a refused participant on the create form", async () => {
+    listReturns();
+    server.use(
+      http.post(api("/api/members/excursions"), () =>
+        djangoValidation({ participant_ids: ["Unbekannte Mitglieder: 43"] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions?members=43");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    // On the field as well as in the toast.
+    expect(await screen.findAllByText("Unbekannte Mitglieder: 43")).toHaveLength(2);
+  });
+
+  it("drops the selection once the pre-filled create form is closed", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions?members=42");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A new excursion afterwards starts without participants.
+    await user.click(screen.getByRole("button", { name: "Neue Ausfahrt" }));
+    const again = within(await screen.findByRole("dialog"));
+    const participants = within(again.getByRole("group", { name: "Teilnehmende" }));
+    expect(participants.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores a selection without the create permission", async () => {
+    useMe({ capabilities: NO_CAPABILITIES });
+    listReturns();
+    renderRoute("/kompass/excursions?members=42");
+    await screen.findByText("F26-01");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps the picked groups and leaders when their field is clicked", async () => {
@@ -435,6 +544,28 @@ describe("activities — Ausfahrt detail", () => {
     expect(
       await screen.findByText(/Gib hier bitte alle Personen an, die bei der Ausfahrt dabei sind/),
     ).toBeInTheDocument();
+  });
+
+  it("opens the composer addressed to the trip from „Mail an Teilnehmende“", async () => {
+    detailReturns();
+    // The composer it opens loads its pickers.
+    server.use(
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      http.get(api("/api/members/groups"), () => HttpResponse.json([])),
+      http.get(api("/api/members/excursions"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Mail an Teilnehmende" }));
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/mailer/messages/new?excursion=3"));
+  });
+
+  it("offers no „Mail an Teilnehmende“ to whoever may not write messages", async () => {
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, create_message: false } });
+    detailReturns();
+    renderRoute("/kompass/excursions/3");
+    await screen.findAllByText("F26-01");
+    expect(screen.queryByRole("button", { name: "Mail an Teilnehmende" })).not.toBeInTheDocument();
   });
 
   it("hides the approval status and comments without view_approval_excursion", async () => {
@@ -576,7 +707,7 @@ describe("activities — Ausfahrt detail", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
-    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).toMatchObject({ member_id: 43 }));
@@ -648,6 +779,15 @@ describe("activities — Ausfahrt detail", () => {
             age_at_excursion: null,
             may_view_member: false,
           },
+          {
+            id: 3,
+            comments: "",
+            member: { id: 44, name: "Ole Olsen" },
+            birth_date: "2008-01-01",
+            age: 18,
+            age_at_excursion: 18,
+            may_view_member: true,
+          },
         ]),
       ),
     );
@@ -668,6 +808,11 @@ describe("activities — Ausfahrt detail", () => {
     expect(table.getByText("Mila Nowak")).toBeInTheDocument();
     // The age on the trip, not today's.
     expect(table.getByText("13")).toBeInTheDocument();
+    // Under 18 on the trip's first day is marked; 18 and an unknown age are not.
+    const marker = table.getByText("U18");
+    expect(marker.closest("tr")).toHaveTextContent("Anna Ärmel");
+    expect(marker.parentElement).toHaveAttribute("title", expect.stringMatching(/unter 18/));
+    expect(table.getAllByText("U18")).toHaveLength(1);
 
     await user.click(toggle);
     expect(table.getByText("20.2.2012")).toBeInTheDocument();
@@ -730,14 +875,39 @@ describe("activities — Ausfahrt detail", () => {
     expect(table.getByText("Anna Ärmel")).toBeInTheDocument();
   });
 
-  it("does not reload the member list it just used for the picker on save", async () => {
+  it("offers every member, not only those one may list, as the admin's inline did", async () => {
     detailReturns();
-    let memberRequests = 0;
+    const searches: URLSearchParams[] = [];
+    let created: Record<string, unknown> | null = null;
     server.use(
-      http.get(api("/api/members/"), () => {
-        memberRequests += 1;
-        return HttpResponse.json(MEMBERS);
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      memberRefsFrom([{ id: 50, name: "Zora Zett" }], searches),
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.post(api("/api/members/excursions/3/participants"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 40 });
       }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.keyboard("zora");
+    await user.click(await dropdown().findByRole("button", { name: "Zora Zett" }));
+    // Picked, the only match is on the list already.
+    expect(await dropdown().findByText("Alle Treffer sind bereits eingetragen.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).toMatchObject({ member_id: 50 }));
+    // The search is for this excursion, which the API gates it on.
+    expect(searches.every((p) => p.get("excursion_id") === "3")).toBe(true);
+  });
+
+  it("does not reload the member search it just used for the picker on save", async () => {
+    detailReturns();
+    const searches: URLSearchParams[] = [];
+    server.use(
+      memberRefsFrom(MEMBERS, searches),
       http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
       http.post(api("/api/members/excursions/3/participants"), () =>
         HttpResponse.json({ id: 40 }),
@@ -748,14 +918,14 @@ describe("activities — Ausfahrt detail", () => {
     await user.click(screen.getByRole("tab", { name: /Teilnehmer/ }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
-    expect(memberRequests).toBe(1);
+    expect(searches).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
     // The save marks the list stale for the next page instead of refetching it
     // (once per mutation) while the edit-mode picker still observes it.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(memberRequests).toBe(1);
+    expect(searches).toHaveLength(1);
   });
 
   it("saves an inline edit with ids and numbers", async () => {
@@ -813,7 +983,6 @@ describe("activities — Ausfahrt detail", () => {
       "seminar-report-docx",
       "seminar-report-costs",
       "ljp-proofs",
-      "sjr-application",
     ]) {
       server.use(
         http.post(api(`/api/members/documents/excursions/3/${doc}`), () => {
@@ -831,13 +1000,86 @@ describe("activities — Ausfahrt detail", () => {
       "Seminarbericht (docx)",
       "Seminar TN/Kosten",
       "LJP-Nachweis",
-      "SJR-Antrag",
     ]) {
       await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
       await user.click(screen.getByRole("button", { name: label }));
     }
 
-    await waitFor(() => expect(requested).toHaveLength(7));
+    await waitFor(() => expect(requested).toHaveLength(6));
+  });
+
+  it("asks for the invoice before generating the SJR application", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([
+          { id: 11, label: "Hütte: Zwei Nächte (10.00€)" },
+          { id: 12, label: "Bus: Hinfahrt (80.00€)" },
+        ]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    const generate = await dialog.findByRole("button", { name: "PDF erzeugen" });
+    expect(generate).toBeDisabled();
+    await user.click(dialog.getByLabelText("Bus: Hinfahrt (80.00€)"));
+    await user.click(generate);
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: 12 }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("offers the documents its permissions allow", async () => {
+    detailReturns({ permissions: denying("ljp_documents", "ljp_proofs") });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    expect(screen.getByRole("button", { name: "Kriseninterventionsliste" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SJR-Antrag" })).toBeInTheDocument();
+    for (const label of ["Seminar V-BK", "Seminarbericht (docx)", "LJP-Nachweis"]) {
+      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    }
+  });
+
+  it("offers no documents without every participant in view, and no editing", async () => {
+    detailReturns({ permissions: denying("documents", "change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: /Dokumente/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("makes the SJR application without an invoice when no bill has a proof", async () => {
+    stubDownloads();
+    detailReturns();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/members/documents/excursions/3/sjr-application/invoices"), () =>
+        HttpResponse.json([]),
+      ),
+      http.post(api("/api/members/documents/excursions/3/sjr-application"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ detail: "Kaputt" }, { status: 422 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: /Dokumente/ }));
+    await user.click(screen.getByRole("button", { name: "SJR-Antrag" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "SJR-Antrag erstellen" }));
+    expect(await dialog.findByText(/keine Rechnung mit Beleg/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "PDF erzeugen" }));
+    await waitFor(() => expect(bodies).toEqual([{ bill_id: null }]));
+    // A failed download keeps the dialog open; Abbrechen closes it.
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("deletes an excursion once confirmed", async () => {
@@ -861,8 +1103,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/excursions/3");
     await screen.findByText("Südtirol");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
@@ -873,6 +1114,99 @@ describe("activities — Ausfahrt detail", () => {
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+  });
+
+  it("shows the excursion's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "create", label: "Angelegt", kind: "write" }]),
+      ),
+      http.get(api("/api/audit/history/members.freizeit/3"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "write",
+              action: "create",
+              model: "members.freizeit",
+              object_id: "3",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/members/excursions",
+              data: {},
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Angelegt")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("hides the Anmeldung tab without the change flag", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(screen.queryByRole("tab", { name: "Anmeldung" })).not.toBeInTheDocument();
+  });
+
+  it("loads the Anmeldung tab once it is opened", async () => {
+    detailReturns();
+    let loaded = 0;
+    server.use(
+      http.get(api("/api/members/excursions/3/registration"), () => {
+        loaded += 1;
+        return HttpResponse.json({
+          open: false,
+          deadline: null,
+          effective_deadline: "2026-02-14T08:00:00Z",
+          capacity: null,
+          question: "",
+          registered: 0,
+          full: false,
+        });
+      }),
+      http.get(api("/api/members/excursions/3/invitations"), () => HttpResponse.json([])),
+      http.get(api("/api/members/note-lists"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    expect(loaded).toBe(0);
+    await user.click(screen.getByRole("tab", { name: "Anmeldung" }));
+    expect(await screen.findByText("Noch niemand eingeladen.")).toBeInTheDocument();
+    expect(loaded).toBe(1);
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/members.freizeit/3"), () => HttpResponse.json({ items: [], more: false })),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await screen.findByText("Südtirol");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    // Its (empty) history, beside the other tabs' own empty lists.
+    expect((await screen.findAllByText("Keine Einträge.")).length).toBeGreaterThan(0);
   });
 });
 
@@ -980,6 +1314,96 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
       category: 2,
       goal: 1,
     });
+  });
+
+  function ljpRow(label: string): HTMLElement {
+    const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
+    return [...panel.querySelectorAll(".detail-row")].find(
+      (r) => r.querySelector("dt")?.textContent?.startsWith(label),
+    ) as HTMLElement;
+  }
+
+  it("shows methods and goals of a stored proposal", async () => {
+    detailReturns({}, {
+      ...LJP,
+      methods: "Vormachen und Üben",
+      pedagogical_goals: "Verantwortung übernehmen",
+      alpine_goals: "Sicher sichern",
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: "LJP-Antrag" }));
+    expect(await screen.findByText("Vormachen und Üben")).toBeInTheDocument();
+    expect(screen.getByText("Verantwortung übernehmen")).toBeInTheDocument();
+    expect(screen.getByText("Sicher sichern")).toBeInTheDocument();
+  });
+
+  it("explains and saves methods, pedagogical and alpine goals", async () => {
+    detailReturns({}, { ...LJP, methods: "Kurzinput" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.patch(api("/api/members/ljp-proposals/4"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(LJP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+
+    const methods = await screen.findByDisplayValue("Kurzinput");
+    expect(ljpRow("Methoden").querySelector(".field-hint")?.textContent).toMatch(
+      /Wie habt ihr die Inhalte vermittelt\?/,
+    );
+    expect(ljpRow("Pädagogische Ziele").querySelector(".field-hint")?.textContent).toMatch(
+      /persönlich und als Gruppe mitnehmen/,
+    );
+    expect(ljpRow("Alpinsportliche Ziele").querySelector(".field-hint")?.textContent).toMatch(
+      /bergsportlichen Fähigkeiten und Kenntnisse/,
+    );
+
+    await user.clear(methods);
+    await user.type(methods, "Kleingruppen");
+    await user.type(
+      ljpRow("Pädagogische Ziele").querySelector("textarea") as HTMLTextAreaElement,
+      "Mitbestimmung",
+    );
+    await user.type(
+      ljpRow("Alpinsportliche Ziele").querySelector("textarea") as HTMLTextAreaElement,
+      "Tourenplanung",
+    );
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({
+      methods: "Kleingruppen",
+      pedagogical_goals: "Mitbestimmung",
+      alpine_goals: "Tourenplanung",
+    });
+  });
+
+  it.each([
+    ["Methoden", "methods"],
+    ["Pädagogische Ziele", "pedagogical_goals"],
+    ["Alpinsportliche Ziele", "alpine_goals"],
+  ])("creates the proposal when only %s is filled in", async (label, field) => {
+    detailReturns();
+    let created: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), () => HttpResponse.json(EXCURSION)),
+      http.post(api("/api/members/excursions/3/ljp-proposal"), async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(LJP);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    await user.type(ljpRow(label).querySelector("textarea") as HTMLTextAreaElement, "Text");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created).toMatchObject({ [field]: "Text" });
   });
 
   it("orders the schedule by time and warns about overlaps", async () => {
@@ -1363,6 +1787,13 @@ describe("activities — Ausfahrt Abrechnung", () => {
       await screen.findByRole("heading", { name: "Wofür ist diese Abrechnung?" }),
     ).toBeInTheDocument();
     expect(await screen.findByDisplayValue("Skifreizeit")).toBeInTheDocument();
+  });
+
+  it("offers no create button without the permission to start a statement", async () => {
+    detailReturns({ permissions: denying("create_statement") });
+    renderRoute("/kompass/excursions/3");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Abrechnung anlegen" })).not.toBeInTheDocument();
   });
 
   it("offers only the create button while the excursion has no statement", async () => {
@@ -1752,7 +2183,13 @@ describe("activities — Ausfahrt: every field", () => {
       approved_extra_youth_leader_count: 3,
     });
     await waitFor(() => expect(ljpPatched).not.toBeNull());
-    expect(ljpPatched).toMatchObject({ title: "Text", goal_strategy: "Text" });
+    expect(ljpPatched).toMatchObject({
+      title: "Text",
+      goal_strategy: "Text",
+      methods: "Text",
+      pedagogical_goals: "Text",
+      alpine_goals: "Text",
+    });
   });
 
   it("shows an em dash for every optional field left empty", async () => {
@@ -1780,5 +2217,90 @@ describe("activities — Ausfahrt: every field", () => {
       const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
       expect(panel.textContent).toContain("—");
     }
+  });
+});
+
+describe("excursions — hidden fields ([fields] excursion_exclude)", () => {
+  const hiding = (...fields: string[]) =>
+    useMe({
+      permissions: APPROVER,
+      hidden_fields: { ...DEFAULT_ME.hidden_fields, excursion: fields },
+    });
+
+  it("leaves a hidden field out of the create form", async () => {
+    hiding("place");
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Aktivität")).toBeInTheDocument();
+    expect(dialog.queryByLabelText(/Stützpunkt/)).not.toBeInTheDocument();
+  });
+
+  it("drops hidden rows, an emptied tab, and their values from the save", async () => {
+    hiding("postcode", "approved", "approval_comments", "approved_extra_youth_leader_count");
+    detailReturns({ approved: true, approval_comments: "Passt so." });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText("PLZ")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Genehmigung" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("name");
+    for (const field of [
+      "postcode",
+      "approved",
+      "approval_comments",
+      "approved_extra_youth_leader_count",
+    ]) {
+      expect(patched).not.toHaveProperty(field);
+    }
+  });
+  it("leaves the columns and filter of hidden fields out of the list", async () => {
+    hiding("place", "approved");
+    listReturns();
+    renderRoute("/kompass/excursions");
+    await waitFor(() => expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0));
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Datum"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Ort"))).toBe(false);
+    expect(headers.some((h) => h?.includes("Genehmigt"))).toBe(false);
+    expect(screen.queryByRole("button", { name: /Genehmigt/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves the age column out of the participants with the birth date hidden", async () => {
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, member: ["birth_date"] } });
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/excursions/3/participants"), () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            comments: "",
+            member: { id: 42, name: "Anna Ärmel" },
+            birth_date: "2012-02-20",
+            age: 14,
+            age_at_excursion: 13,
+            may_view_member: true,
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("tab", { name: /Teilnehmer/ }));
+    const link = await screen.findByRole("link", { name: "Anna Ärmel" });
+    const table = within(link.closest("table") as HTMLElement);
+    expect(table.queryByRole("button", { name: /^Alter/ })).toBeNull();
+    expect(table.queryByText("13")).toBeNull();
+    // The under-18 marker is taken from the birth date, so it is hidden with it.
+    expect(table.queryByText("U18")).toBeNull();
   });
 });

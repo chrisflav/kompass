@@ -4,6 +4,7 @@ import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useSite } from "../api/site";
 import { autostartVerdict, markLoginFailed, markLoginStart, useAuth } from "../auth";
 import { ContourField, KompassMark } from "../components/Contour";
+import { InstanceBanner } from "../components/Layout";
 import { Button, useDocumentTitle } from "../components/ui";
 
 export function Login() {
@@ -72,6 +73,7 @@ export function Login() {
   return (
     <div className="login">
       <ContourField />
+      <InstanceBanner />
       <div className="card">
         <span className="login-eyebrow">{site.display_name}</span>
         <div className="login-brand">

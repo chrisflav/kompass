@@ -1,11 +1,11 @@
+from urllib.parse import quote
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import ProtectedError
-from django.urls import NoReverseMatch
-from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from mailer.mailutils import prepend_base_url
+from mailer.mailutils import frontend_url
 
 from .constants import WEEKDAYS
 
@@ -170,20 +170,16 @@ class Group(models.Model):
         """The text template used to invite waiters to this group. This contains
         placeholders for the name of the waiter and personalized links."""
         group_link = ""
-        if self.show_website:
-            # With [startpage] redirect_url set, the public group pages aren't
-            # routed at all; the invitation then simply goes without the link.
-            try:
-                url = reverse("startpage:gruppe_detail", args=[self.name])
-            except NoReverseMatch:
-                pass
-            else:
-                group_link = "({url}) ".format(url=prepend_base_url(url))
+        # With [startpage] redirect_url set, the website is elsewhere and has
+        # no page of the group; the invitation then simply goes without the link.
+        if self.show_website and not settings.STARTPAGE_REDIRECT_URL:
+            url = frontend_url("/gruppe/{}".format(quote(self.name, safe="")))
+            group_link = "({url}) ".format(url=url)
         if self.has_time_info():
             group_time = self.get_time_info()
         else:
             group_time = settings.GROUP_TIME_UNAVAILABLE_TEXT.format(
-                contact_email=self.contact_email
+                contact_email=self.contact_email or ""
             )
         if self.has_age_info():
             group_age = self.get_age_info()
@@ -195,5 +191,5 @@ class Group(models.Model):
             group_name=self.name,
             group_age=group_age,
             group_link=group_link,
-            contact_email=self.contact_email,
+            contact_email=self.contact_email or "",
         )

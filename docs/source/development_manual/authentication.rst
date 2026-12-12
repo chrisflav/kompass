@@ -4,8 +4,8 @@
 Authentication
 ==============
 
-By default, Kompass uses Django's builtin authentication backend for logging into
-the admin pages. For integrating third-party services, Kompass can both authenticate
+By default, Kompass uses Django's builtin authentication backend to check the
+password at sign-in. For integrating third-party services, Kompass can both authenticate
 against a third-party service or provide authentication for third-party services.
 
 The new frontend signs in differently: it sends the browser to the OAuth2
@@ -23,7 +23,7 @@ Kompass access (``is_staff``)
 -----------------------------
 
 Only an account with *Kompass access* may use the frontend and the REST API,
-just as only such an account could enter the Django admin. Kompass access is
+just as only such an account could enter the Django admin before 3.0. Kompass access is
 Django's ``is_staff`` flag, shown as "Kompass-Zugang" in the frontend's user
 management; an inactive account has none. Without it, the account's rights do
 not matter, not even superuser status.
@@ -32,9 +32,11 @@ not matter, not even superuser status.
   Kompass access, and so do superusers created with ``manage.py
   createsuperuser``. An account created by hand in the user management needs
   "Kompass-Zugang" set to sign in.
-* Where OIDC is configured, an account gets Kompass access when the ``groups``
-  claim contains ``group_staff`` (``OIDC_GROUP_STAFF``, see below). Leaving
-  that group does not take it away again: remove "Kompass-Zugang" by hand.
+* Where OIDC is configured, an account has Kompass access exactly when the
+  ``groups`` claim of its last login contained ``group_staff``
+  (``OIDC_GROUP_STAFF``, see below). Each login sets the flag again, so
+  leaving that group takes the access away at the next login, and a
+  "Kompass-Zugang" set by hand lasts only until then.
 * Bot accounts used with a personal access token need Kompass access as well.
 
 The check is made in two places:
@@ -71,10 +73,8 @@ fingerprint and a five-minute deadline, and ``/accounts/login/two-factor/``
 calls ``login()`` once a factor checks out. ``/o/authorize/`` therefore never
 sees a half-authenticated session. A passkey (a discoverable credential created
 with user verification) also logs in on its own from the login page's "Mit
-Sicherheitsschlüssel anmelden" button. The admin's own login form under
-``/kompass`` is replaced by a redirect to ``/accounts/login/``, and the OAuth2
-*password* grant is refused for accounts with a second factor, so neither is a
-way around it.
+Sicherheitsschlüssel anmelden" button. The OAuth2 *password* grant is refused
+for accounts with a second factor, so it is no way around it.
 
 Attempts are counted per account before they are checked: every five of them
 without a successful second factor lock the second step, first for fifteen
@@ -114,7 +114,7 @@ Mandatory second factor
 A second factor can be made mandatory for every account, per permission group
 ("Rechtegruppe") and per account. Groups and accounts each have one of
 "inherit" (the default), "required" and "not required", set on their pages in
-the frontend's administration or in the classic admin. Whether a factor is
+the frontend's administration. Whether a factor is
 mandatory for an account (``logindata.two_factor.mandatory_for``) is decided in
 this order:
 
@@ -141,7 +141,7 @@ then calls ``login()``. Since anyone who knows the password can do this, the
 user is mailed about the new factor, as for any factor added. The account's
 other OAuth2 tokens and its personal access tokens from before are revoked. A
 passkey still signs in on its own. Until the account
-has a factor, the OAuth2 password grant refuses it and the API answers its
+has a factor, the API answers its
 access tokens, personal ones included, with 403 ("Für dein Konto ist die
 Zwei-Faktor-Authentifizierung vorgeschrieben…"); signing out still works, and
 signing in again leads to the setup. Its last factor cannot be removed in the
@@ -168,7 +168,7 @@ it. The defaults usually fit:
     webauthn_rp_id = 'jdav-town.de'
     # Default: "<protocol>://<host>", [django] frontend_base_url and
     # [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.
-    webauthn_origins = ['https://jdav-town.de', 'https://neu.jdav-town.de']
+    webauthn_origins = ['https://jdav-town.de']
     # The name a browser shows when creating a key, and the issuer in
     # authenticator apps. Default: "Kompass".
     webauthn_rp_name = 'Kompass JDAV Town'
@@ -177,12 +177,13 @@ it. The defaults usually fit:
     # Default: false.
     required = true
 
-In the production setup the frontend and ``/accounts/`` share one origin, so a
-key registered in the frontend's settings works on its login page. If the
-frontend runs on a subdomain of ``host`` (``neu.jdav-town.de`` next to
-``jdav-town.de``), the default relying party ID covers both. If it runs on an
-unrelated domain, set ``webauthn_rp_id`` to the frontend's domain: keys then
-only work there, and the old interface's login falls back to the other factors.
+In the production setup the frontend and ``/accounts/`` share one origin, the
+main domain, so a key registered in the frontend's settings works on its login
+page. The old administration's hostname (``admin.jdav-town.de`` next to
+``jdav-town.de``, see :ref:`development_manual/deployment/frontend`), which since
+3.0 only forwards to the frontend, is a subdomain, so the default relying party
+ID covers both. If the frontend runs on an unrelated domain, set
+``webauthn_rp_id`` to the frontend's domain: keys then only work there.
 
 Changing ``webauthn_rp_id`` later invalidates every registered security key.
 
@@ -239,6 +240,15 @@ Registering Client Applications
 To add a new client application, navigate to ``https://your-domain.de/o/applications/``
 and follow the instructions.
 
+Such an application learns who its user is (scopes ``openid``, ``profile``,
+``email``), but its token is no key to the REST API. An application that is to
+use the API in its user's name has to ask for the ``kompass-api`` scope, which
+the user is shown and has to agree to; with it, the application has all its
+user's rights. Do not tick *skip authorization* for it, or the user is never
+asked. Refresh tokens expire after ``[oauth] refresh_token_expire_days``
+(default 14) unused, and a new password ends the account's tokens; see
+:ref:`development_manual/deployment/oauth-tokens` for the details.
+
 Using Third-Party OIDC Authentication
 -------------------------------------
 
@@ -277,15 +287,48 @@ Add the following section to your ``settings.toml`` file:
     group_staff = 'kompass-staff'
     # Group name in the ID token that grants superuser permissions
     group_superuser = 'kompass-admins'
+    # Link an existing, unlinked local user whose username equals the username
+    # claim at the first login (default false). Only for migrating, see below.
+    link_existing_by_username = false
 
-When OIDC is enabled, the Django admin login redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are granted based on group membership in the ``groups`` claim. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+When OIDC is enabled, signing in to the frontend redirects to the OIDC provider. Users are automatically created or updated based on the ID token claims. Staff and superuser permissions are set on every login to whether the ``groups`` claim contains ``group_staff`` and ``group_superuser``: someone removed from a group at the provider loses the permission at their next login, and the flags cannot be granted in Kompass by hand to an account that signs in through the provider. Staff status is Kompass access: a user outside ``group_staff`` signs in at the provider but cannot use the frontend or the REST API (see :ref:`development_manual/kompass_access`).
+
+.. _development_manual/oidc_accounts:
+
+Matching logins to accounts
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A login is matched to a Kompass account by the provider's ``sub`` claim, the identifier that
+never changes for an account at the provider. Kompass stores it per account (an *OIDC account*).
+The username claim (``claim_username``) only names an account created at the first login; when
+it changes later, the account keeps its name.
+
+If the first login of a subject comes with a username that an account in Kompass already has,
+the login is refused and logged (``failed to get or create user``). Otherwise anybody who can
+choose that claim at the provider could sign in as, for example, an existing administrator.
+Link such an account explicitly to the subject at the provider:
+
+.. code-block:: console
+
+    docker compose exec master python jdav_web/manage.py link_oidc_account <username> <sub>
+
+``--unlink`` instead of ``<sub>`` removes the link, for example before linking the account to
+another account at the provider.
+
+Installations that used OIDC before Kompass stored ``sub`` have no links. Every account that has
+signed in through the provider needs one, or its next login is refused. Where users cannot
+choose or change the username claim at the provider, set ``link_existing_by_username = true``
+until the accounts have signed in once: the first login of a subject then links the unlinked
+account of that name (and logs it). Turn it off again afterwards.
 
 OIDC Provider Setup
 ^^^^^^^^^^^^^^^^^^^
 
 When registering Kompass in your OIDC provider:
 
-- Set the **Redirect URI** to: ``https://your-kompass-domain.com/oidc/callback/``
+- Set the **Redirect URI** to: ``https://your-kompass-domain.com/de/oidc/callback/``. The
+  callback on the old administration's hostname (see
+  :ref:`development_manual/deployment/frontend`) is no longer used since 3.0 and can be removed.
 - Use **Confidential** client type
 - Enable **Authorization Code** grant type
 - Include scopes: ``openid``, ``email``, ``profile``

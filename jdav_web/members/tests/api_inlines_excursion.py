@@ -7,10 +7,13 @@ gates (authorized write, unauthorized 403, validation 422).
 """
 
 import datetime
-import uuid
+from functools import partial
 
+from contrib.permissions import scope_queryset
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db import connection
 from django.http import Http404
@@ -19,6 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from members.api.inlines_excursion import _authorize_participant_parent
 from members.api.inlines_excursion import _validate_ljp_combination
+from members.api.router import MEMBER_REF_LIMIT
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -28,71 +32,32 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import NewMemberOnList
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
+grant = partial(grant_permissions, app_label="members")
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
-
-
-class ExcursionInlineApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.leader_user, self.leader = make_member_user("leader")
-        self.other_user, self.other = make_member_user("other")
-        self.participant = Member.objects.create(
+class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.leader_user, cls.leader = make_member_user("leader")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.participant = Member.objects.create(
             prename="Pat",
             lastname="Participant",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=DIVERSE,
         )
-        self.excursion = Freizeit.objects.create(
+        cls.excursion = Freizeit.objects.create(
             name="Zugspitze",
             tour_type=GEMEINSCHAFTS_TOUR,
             kilometers_traveled=10,
             difficulty=1,
         )
         # The leader leads the excursion (is_leader -> change_obj_freizeit).
-        self.excursion.jugendleiter.add(self.leader)
-        self.notelist = MemberNoteList.objects.create(title="Notes")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.excursion.jugendleiter.add(cls.leader)
+        cls.notelist = MemberNoteList.objects.create(title="Notes")
 
     # --- excursion participants -------------------------------------------
 
@@ -120,6 +85,17 @@ class ExcursionInlineApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 403)
         self.assertFalse(NewMemberOnList.objects.filter(object_id=self.excursion.pk).exists())
+
+    def test_adding_members_already_on_the_list_lists_them_once(self):
+        self.excursion.add_members([self.participant])
+        self.excursion.add_members(
+            Member.objects.filter(pk__in=[self.participant.pk, self.other.pk])
+        )
+        entries = NewMemberOnList.objects.filter(object_id=self.excursion.pk)
+        self.assertEqual(
+            sorted(entries.values_list("member_id", flat=True)),
+            sorted([self.participant.pk, self.other.pk]),
+        )
 
     def test_list_excursion_participants_authorized(self):
         self.excursion.add_members([self.participant])
@@ -313,6 +289,160 @@ class ExcursionInlineApiTestCase(TestCase):
             ).exists()
         )
 
+    # --- participant scope -------------------------------------------------
+    # The admin's participant inline offered every confirmed member
+    # (``Member.objects``), not only those the editor may list, so any
+    # confirmed member may be added by whoever may change the list.
+
+    def add_participant(self, user, member, path="excursions", parent=None):
+        parent = parent or self.excursion
+        return self.client.post(
+            "/api/members/{}/{}/participants".format(path, parent.pk),
+            data={"member_id": member.pk},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def assertAdded(self, r, member, parent=None):
+        parent = parent or self.excursion
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["member"], {"id": member.pk, "name": member.name})
+        self.assertTrue(NewMemberOnList.objects.filter(member=member, object_id=parent.pk).exists())
+
+    def assertOutOfScope(self, user, member):
+        self.assertFalse(scope_queryset(user, Member.objects.filter(pk=member.pk)).exists())
+
+    def test_an_excursion_leader_may_add_a_member_out_of_scope(self):
+        self.assertOutOfScope(self.leader_user, self.participant)
+        r = self.add_participant(self.leader_user, self.participant)
+        self.assertAdded(r, self.participant)
+
+    def test_a_global_excursion_editor_may_add_a_member_out_of_scope(self):
+        editor = grant(self.other_user, "change_global_freizeit")
+        self.assertOutOfScope(editor, self.participant)
+        self.assertAdded(self.add_participant(editor, self.participant), self.participant)
+
+    def test_an_editor_without_a_member_may_add_any(self):
+        account = User.objects.create_user(username="account", password="secret", is_staff=True)
+        editor = grant(account, "change_global_freizeit")
+        self.assertOutOfScope(editor, self.participant)
+        self.assertAdded(self.add_participant(editor, self.participant), self.participant)
+
+    def test_a_note_list_editor_may_add_a_member_out_of_scope(self):
+        editor = grant(self.leader_user, "change_membernotelist")
+        self.assertOutOfScope(editor, self.participant)
+        r = self.add_participant(editor, self.participant, "note-lists", self.notelist)
+        self.assertAdded(r, self.participant, self.notelist)
+
+    def test_adding_still_needs_the_change_permission(self):
+        r = self.add_participant(self.other_user, self.participant)
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(NewMemberOnList.objects.exists())
+
+    def test_adding_an_unknown_member_is_not_found(self):
+        missing = Member(pk=Member.all_objects.order_by("-pk").first().pk + 1)
+        editor = grant(self.leader_user, "change_membernotelist")
+        self.assertEqual(self.add_participant(editor, missing).status_code, 404)
+        r = self.add_participant(editor, missing, "note-lists", self.notelist)
+        self.assertEqual(r.status_code, 404)
+
+    def test_adding_an_unconfirmed_member_is_not_found(self):
+        self.participant.confirmed = False
+        self.participant.save()
+        editor = grant(self.leader_user, "change_membernotelist")
+        self.assertEqual(self.add_participant(editor, self.participant).status_code, 404)
+        r = self.add_participant(editor, self.participant, "note-lists", self.notelist)
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(NewMemberOnList.objects.exists())
+
+    # --- member search for the participant pickers ---------------------------
+
+    def refs(self, user, **params):
+        return self.client.get("/api/members/refs", params, **self.auth(user))
+
+    def test_refs_of_an_excursion_name_any_confirmed_member(self):
+        self.assertOutOfScope(self.leader_user, self.participant)
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), [{"id": self.participant.pk, "name": "Pat Participant"}])
+
+    def test_refs_of_an_excursion_need_its_change_permission(self):
+        r = self.refs(self.other_user, excursion_id=self.excursion.pk)
+        self.assertEqual(r.status_code, 403)
+
+    def test_refs_of_an_unknown_excursion_are_not_found(self):
+        missing = Freizeit.objects.order_by("-pk").first().pk + 1
+        self.assertEqual(self.refs(self.leader_user, excursion_id=missing).status_code, 404)
+
+    def test_refs_of_a_note_list_need_its_change_permission(self):
+        self.assertEqual(self.refs(self.leader_user, notelist_id=self.notelist.pk).status_code, 403)
+        editor = grant(self.leader_user, "change_membernotelist")
+        r = self.refs(editor, notelist_id=self.notelist.pk, q="participant")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([m["id"] for m in r.json()], [self.participant.pk])
+
+    def test_refs_for_a_new_excursion_need_the_create_permission(self):
+        self.assertEqual(self.refs(self.leader_user).status_code, 403)
+        r = self.refs(grant(self.leader_user, "add_global_freizeit"), q="Pat")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([m["id"] for m in r.json()], [self.participant.pk])
+
+    def test_refs_match_every_word_in_either_name(self):
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="test LEA")
+        self.assertEqual([m["id"] for m in r.json()], [self.leader.pk])
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat leader")
+        self.assertEqual(r.json(), [])
+
+    def test_refs_leave_out_unconfirmed_members(self):
+        self.participant.confirmed = False
+        self.participant.save()
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        self.assertEqual(r.json(), [])
+
+    def test_refs_are_ordered_by_name_and_capped(self):
+        for i in range(MEMBER_REF_LIMIT + 1):
+            Member.objects.create(
+                prename="Zora{:02d}".format(i),
+                lastname="Zett",
+                birth_date=timezone.now().date(),
+                email=settings.TEST_MAIL,
+                gender=DIVERSE,
+            )
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="zett")
+        names = [m["name"] for m in r.json()]
+        self.assertEqual(len(names), MEMBER_REF_LIMIT)
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(names[0], "Zora00 Zett")
+        # Without a search the first members by name.
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk)
+        self.assertEqual(len(r.json()), MEMBER_REF_LIMIT)
+        self.assertEqual(r.json()[0]["name"], "Leader Test")
+
+    def test_refs_cost_the_same_queries_for_one_or_many_results(self):
+        self.refs(self.leader_user, excursion_id=self.excursion.pk)  # warm caches
+        with CaptureQueriesContext(connection) as one:
+            self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        for i in range(MEMBER_REF_LIMIT):
+            Member.objects.create(
+                prename="Pat{:02d}".format(i),
+                lastname="Many",
+                birth_date=timezone.now().date(),
+                email=settings.TEST_MAIL,
+                gender=DIVERSE,
+            )
+        with CaptureQueriesContext(connection) as many:
+            r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat")
+        self.assertEqual(len(r.json()), MEMBER_REF_LIMIT)
+        self.assertEqual(len(many), len(one))
+
+    def test_refs_filter_on_the_first_words_only(self):
+        q = "pat " + " ".join("x{}".format(i) for i in range(20))
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q=q)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), [])
+        r = self.refs(self.leader_user, excursion_id=self.excursion.pk, q="pat " + "y" * 500)
+        self.assertEqual(r.status_code, 200)
+
     # --- LJP proposal + interventions -------------------------------------
 
     def test_create_ljp_proposal_authorized(self):
@@ -329,6 +459,26 @@ class ExcursionInlineApiTestCase(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         proposal = LJPProposal.objects.get(excursion=self.excursion)
         self.assertEqual(proposal.title, "Climbing course")
+
+    def test_create_ljp_proposal_with_methods_and_goals(self):
+        r = self.client.post(
+            "/api/members/excursions/{}/ljp-proposal".format(self.excursion.pk),
+            data={
+                "category": LJPProposal.LJP_EDUCATIONAL,
+                "goal": LJPProposal.LJP_PARTICIPATION,
+                "methods": "Vormachen und Ueben",
+                "pedagogical_goals": "Verantwortung uebernehmen",
+                "alpine_goals": "Sicher sichern",
+            },
+            content_type="application/json",
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["methods"], "Vormachen und Ueben")
+        proposal = LJPProposal.objects.get(excursion=self.excursion)
+        self.assertEqual(proposal.methods, "Vormachen und Ueben")
+        self.assertEqual(proposal.pedagogical_goals, "Verantwortung uebernehmen")
+        self.assertEqual(proposal.alpine_goals, "Sicher sichern")
 
     def test_create_ljp_proposal_falls_back_to_model_defaults(self):
         # Supplying neither leaves the model defaults in place — Qualification
@@ -478,6 +628,53 @@ class ExcursionInlineApiTestCase(TestCase):
         proposal.refresh_from_db()
         self.assertEqual(proposal.title, "Kletterkurs")
         self.assertEqual(proposal.goal_strategy, "Schrittweise")
+
+    def test_retrieve_ljp_proposal_includes_methods_and_goals(self):
+        proposal = self._proposal()
+        proposal.methods = "Kleingruppen"
+        proposal.pedagogical_goals = "Teamarbeit"
+        proposal.alpine_goals = "Tourenplanung"
+        proposal.save()
+        r = self.client.get(
+            "/api/members/excursions/{}/ljp-proposal".format(self.excursion.pk),
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["methods"], "Kleingruppen")
+        self.assertEqual(body["pedagogical_goals"], "Teamarbeit")
+        self.assertEqual(body["alpine_goals"], "Tourenplanung")
+
+    def test_update_ljp_proposal_methods_and_goals(self):
+        proposal = self._proposal()
+        proposal.alpine_goals = "Abseilen"
+        proposal.save()
+        r = self.client.patch(
+            "/api/members/ljp-proposals/{}".format(proposal.pk),
+            data={"methods": "Spiele", "pedagogical_goals": "Mitbestimmung"},
+            content_type="application/json",
+            **self.auth(self.leader_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.methods, "Spiele")
+        self.assertEqual(proposal.pedagogical_goals, "Mitbestimmung")
+        # A field the patch leaves out stays as it was.
+        self.assertEqual(proposal.alpine_goals, "Abseilen")
+
+    def test_update_ljp_proposal_methods_and_goals_forbidden(self):
+        proposal = self._proposal()
+        r = self.client.patch(
+            "/api/members/ljp-proposals/{}".format(proposal.pk),
+            data={"methods": "Fremd", "pedagogical_goals": "Fremd", "alpine_goals": "Fremd"},
+            content_type="application/json",
+            **self.auth(self.other_user),
+        )
+        self.assertEqual(r.status_code, 403)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.methods, "")
+        self.assertEqual(proposal.pedagogical_goals, "")
+        self.assertEqual(proposal.alpine_goals, "")
 
     def test_update_ljp_proposal_rejects_an_invalid_combination(self):
         # The same rule the create path enforces: Qualification only pairs with

@@ -18,6 +18,8 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
       "Die Anzahl der genehmigten Leiter*innen pro Ausfahrt wird grundsätzlich durch die Anzahl der Teilnehmer*innen festgelegt. In besonderen Fällen, zum Beispiel bei einer fachlich herausfordernden Ausfahrt, können zusätzliche Leiter*innen genehmigt werden.",
     kilometers_traveled:
       "Gesamte Fahrtstrecke (Hin- und Rückfahrt). Die Angabe ist relevant für die Berechnung der Zuschüsse durch den Jugendetat.",
+    no_costs:
+      "Wähle dies, wenn bei der Ausfahrt keine Kosten zu erstatten sind und keine Aufwandsentschädigung oder Zuschüsse beantragt werden, also keine Abrechnung nötig ist. Die Leiter*innen werden dann nicht an eine fehlende Abrechnung erinnert.",
     approved:
       "Wähle Ja bei Genehmigung, Nein bei Ablehung und Unbekannt, falls noch keine Entscheidung getroffen wurde.",
   },
@@ -28,6 +30,12 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
     goal: "Offizielles Bildungsziel gemäß LJP Richtlinien.",
     goal_strategy:
       "Wie wolltet ihr das Bildungsziel erreichen? Ist das Ziel so erreicht worden? Wenn nicht, warum nicht? Wenn ja, was hat geholfen, das Ziel zu erreichen?",
+    methods:
+      "Wie habt ihr die Inhalte vermittelt? Nennt die Methoden, z. B. Kurzinput, Vormachen und Üben, Kleingruppen, Spiele oder Feedbackrunden, und warum sie zu eurer Gruppe passen.",
+    pedagogical_goals:
+      "Was sollen die Teilnehmer*innen persönlich und als Gruppe mitnehmen, z. B. Selbstvertrauen, Verantwortung, Teamarbeit oder Mitbestimmung? Wie habt ihr darauf hingearbeitet?",
+    alpine_goals:
+      "Welche bergsportlichen Fähigkeiten und Kenntnisse sollen die Teilnehmer*innen erwerben, z. B. Sichern, Seiltechnik, Tourenplanung oder Umgang mit Risiken, und auf welchem Niveau?",
     not_bw_reason:
       "Falls die Ausfahrt außerhalb von Baden-Württemberg stattfindet, gib bitte eine Begründung an. Sonst lass dieses Feld frei.",
   },
@@ -42,6 +50,8 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
     settings_snapshot: "Gültige Finanzregeln bei Einreichung bzw. Bestätigung",
   },
   emailaddress: {
+    external_email:
+      "Hier kann eine beliebige externe E-Mail-Adresse eingetragen werden. Für externe E-Mail-Adressen findet keine Weiterleitung statt; die Weiterleitungsfelder (Teilnehmer*innen, Gruppen) müssen leer bleiben.",
     internal_only:
       "Leite nur E-Mails weiter, die von einer der internen Domains verschickt wurden.",
     allowed_senders:

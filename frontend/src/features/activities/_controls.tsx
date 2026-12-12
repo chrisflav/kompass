@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { useMe } from "../../api/me";
-import { useMembers } from "../../api/queries";
+import { useHiddenFields, useMe } from "../../api/me";
+import { type MemberRefsFor, useMemberRefs, useYouthLeaders } from "../../api/queries";
 import { InlineTable } from "../../components/inline";
 import { useInlineDraft } from "../../components/inlineDraft";
-import { AddPicker, MultiSelect, Select, formatDate } from "../../components/ui";
+import { AddPicker, Badge, MultiSelect, Select, formatDate } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 // Re-export the shared searchable-badge MultiSelect so activities call sites
@@ -15,26 +15,39 @@ import type { components } from "../../api/schema";
 export { MultiSelect };
 
 /**
- * The leaders of an activity being created. Until the field is changed they are
- * the signed-in user's own member, since whoever creates an activity almost
- * always leads it; an account without a linked member starts empty. The own
- * member is added to `options` so its badge shows a name while the member list
- * is still loading.
+ * The choices for an activity's leaders: the youth leaders, as the API accepts
+ * only those as new leaders. `current` are the record's leaders, kept selectable
+ * even if they have left the youth leader group since (the API keeps them too).
  */
-export function useNewLeaders(options: Option[]) {
+const NO_LEADERS: { id: number; name: string }[] = [];
+
+export function useLeaderOptions(
+  current: { id: number; name: string }[] = NO_LEADERS,
+  enabled = true,
+): Option[] {
+  const youthLeaders = useYouthLeaders({ enabled });
+  return useMemo(() => {
+    const options = (youthLeaders.data ?? []).map((m) => ({ value: m.id, label: m.name }));
+    const missing = current
+      .filter((m) => !options.some((o) => o.value === m.id))
+      .map((m) => ({ value: m.id, label: m.name }));
+    return [...missing, ...options];
+  }, [youthLeaders.data, current]);
+}
+
+/**
+ * The leaders of an activity being created. Until the field is changed they are
+ * the signed-in user's own member if that is a youth leader, since whoever
+ * creates an activity almost always leads it; otherwise they start empty.
+ */
+export function useNewLeaders() {
   const me = useMe();
+  const options = useLeaderOptions();
   const [chosen, setChosen] = useState<number[] | null>(null);
   const ownId = me.data?.member_id ?? null;
-  const ownName = me.data?.name ?? "";
-  const ids = chosen ?? (ownId === null ? [] : [ownId]);
-  const withOwn = useMemo(
-    () =>
-      ownId === null || options.some((o) => o.value === ownId)
-        ? options
-        : [{ value: ownId, label: ownName }, ...options],
-    [options, ownId, ownName],
-  );
-  return { ids, setIds: setChosen, options: withOwn };
+  const ownIsLeader = ownId !== null && options.some((o) => o.value === ownId);
+  const ids = chosen ?? (ownIsLeader ? [ownId] : []);
+  return { ids, setIds: setChosen, options };
 }
 
 /** Today's date as an `<input type="date">` value, in local time. */
@@ -83,18 +96,23 @@ export function MemberAddPicker({
   loading,
   excludeIds,
   onAdd,
+  onSearch,
 }: {
   options: Option[];
   /** The member list is still being fetched. */
   loading: boolean;
   excludeIds: (number | null)[];
   onAdd: (member: Option) => void;
+  /** Searches the members on the server; `options` are the matches. */
+  onSearch?: (q: string) => void;
 }) {
   const taken = new Set(excludeIds);
   const available = options.filter((o) => !taken.has(o.value));
   const emptyText =
     available.length === 0 && options.length > 0
-      ? "Alle Mitglieder sind bereits eingetragen."
+      ? onSearch
+        ? "Alle Treffer sind bereits eingetragen."
+        : "Alle Mitglieder sind bereits eingetragen."
       : "Keine Treffer.";
 
   return (
@@ -104,6 +122,7 @@ export function MemberAddPicker({
       onAdd={onAdd}
       loading={loading}
       emptyText={emptyText}
+      onSearch={onSearch}
     />
   );
 }
@@ -148,8 +167,17 @@ type ParticipantData = {
   /** Read-only facts from the server; unknown for a row not yet saved. */
   age?: number | null;
   birth_date?: string | null;
+  /** The age on the excursion's first day; null for note lists. */
+  age_at_excursion?: number | null;
   may_view_member?: boolean;
 };
+
+const MINOR_HINT = "Am ersten Tag der Ausfahrt unter 18: Einverständnis der Eltern nötig";
+
+/** Under 18 on the excursion's first day: a signed consent of the parents is needed (#120). */
+function isMinorOnExcursion(data: ParticipantData): boolean {
+  return data.age_at_excursion != null && data.age_at_excursion < 18;
+}
 
 type BirthColumn = "age" | "birth_date";
 const BIRTH_COLUMN_KEY = "kompass.participants.birthColumn";
@@ -174,6 +202,7 @@ function storeBirthColumn(choice: BirthColumn) {
 export function ParticipantsInline({
   title,
   editing,
+  refsFor,
   queryKey,
   listFn,
   createFn,
@@ -183,6 +212,11 @@ export function ParticipantsInline({
 }: {
   title: string;
   editing: boolean;
+  /**
+   * The list the picker searches members for. Like the admin's inline it
+   * offers every confirmed member, not only those the user may list.
+   */
+  refsFor: MemberRefsFor;
   queryKey: unknown[];
   listFn: () => Promise<ExcursionParticipantOut[]>;
   createFn: (body: ExcursionParticipantCreate) => Promise<unknown>;
@@ -192,10 +226,12 @@ export function ParticipantsInline({
   ageLabel?: string;
 }) {
   const listQuery = useApiQuery(queryKey, listFn);
-  const membersQuery = useMembers({ enabled: editing });
+  // Null until the picker first opens: no search before it is needed.
+  const [search, setSearch] = useState<string | null>(null);
+  const refsQuery = useMemberRefs(search ?? "", refsFor, { enabled: search !== null });
   const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
+    () => (refsQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [refsQuery.data],
   );
 
   const createM = useApiMutation((body: ExcursionParticipantCreate) => createFn(body), { invalidate });
@@ -227,6 +263,7 @@ export function ParticipantsInline({
       comments: r.comments ?? "",
       age: r.age_at_excursion ?? r.age,
       birth_date: r.birth_date,
+      age_at_excursion: r.age_at_excursion,
       may_view_member: r.may_view_member,
     } as ParticipantData,
   }));
@@ -241,6 +278,8 @@ export function ParticipantsInline({
   });
 
   const [birthColumn, setBirthColumn] = useState<BirthColumn>(readBirthColumn);
+  // The age goes with the hidden birth date it is taken from.
+  const birthShown = useHiddenFields().shown("member", "birth_date");
   const toggleBirthColumn = () => {
     const next = birthColumn === "age" ? "birth_date" : "age";
     setBirthColumn(next);
@@ -258,40 +297,61 @@ export function ParticipantsInline({
         renderAdd={() => (
           <MemberAddPicker
             options={memberOptions}
-            loading={membersQuery.isLoading}
+            loading={refsQuery.isLoading}
             excludeIds={rows.map((row) => row.data.member_id)}
             onAdd={(m) => addRow({ member_id: m.value, member_name: m.label, comments: "" })}
+            onSearch={setSearch}
           />
         )}
         columns={[
           {
             header: "Teilnehmende",
-            cell: (row) =>
-              // No link while editing: leaving the page would drop the unsaved draft.
-              !editing && row.data.may_view_member && row.data.member_id !== null ? (
-                <Link to={`/kompass/members/${row.data.member_id}`}>{row.data.member_name}</Link>
-              ) : (
-                row.data.member_name || "—"
-              ),
-          },
-          {
-            header: "Alter / Geburtsdatum",
-            headerCell: (
-              <button
-                type="button"
-                className="th-sort"
-                onClick={toggleBirthColumn}
-                title={birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`}
-              >
-                {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
-                <span className="sort-arrow" aria-hidden="true">
-                  ⇄
-                </span>
-              </button>
+            cell: (row) => (
+              <>
+                {
+                  // No link while editing: leaving the page would drop the unsaved draft.
+                  !editing && row.data.may_view_member && row.data.member_id !== null ? (
+                    <Link to={`/kompass/members/${row.data.member_id}`}>{row.data.member_name}</Link>
+                  ) : (
+                    row.data.member_name || "—"
+                  )
+                }
+                {/* Taken from the birth date, so hidden with it. */}
+                {birthShown && isMinorOnExcursion(row.data) && (
+                  <>
+                    {" "}
+                    <span title={MINOR_HINT}>
+                      <Badge tone="warning">U18</Badge>
+                    </span>
+                  </>
+                )}
+              </>
             ),
-            cell: (row) =>
-              birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
           },
+          ...(birthShown
+            ? [
+                {
+                  header: "Alter / Geburtsdatum",
+                  headerCell: (
+                    <button
+                      type="button"
+                      className="th-sort"
+                      onClick={toggleBirthColumn}
+                      title={
+                        birthColumn === "age" ? "Geburtsdatum anzeigen" : `${ageLabel} anzeigen`
+                      }
+                    >
+                      {birthColumn === "age" ? ageLabel : "Geburtsdatum"}
+                      <span className="sort-arrow" aria-hidden="true">
+                        ⇄
+                      </span>
+                    </button>
+                  ),
+                  cell: (row: { data: ParticipantData }) =>
+                    birthColumn === "age" ? (row.data.age ?? "—") : formatDate(row.data.birth_date),
+                },
+              ]
+            : []),
           {
             header: "Kommentar",
             cell: (row) =>

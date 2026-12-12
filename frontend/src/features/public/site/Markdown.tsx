@@ -1,12 +1,7 @@
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from "rehype-sanitize";
-// KaTeX math styling (fonts bundled by Vite, no CDN). Imported here rather than
-// globally, so it travels in this chunk with the renderer that needs it.
-import "katex/dist/katex.min.css";
 
 /**
  * What raw HTML inside a ``website_text`` is allowed to be.
@@ -45,38 +40,60 @@ const sanitizeSchema = {
         definitions.filter((it) => (typeof it === "string" ? it : it[0]) !== "className"),
       ]),
     ),
-    // The two attributes bleach allowed and existing posts lay themselves out
-    // with. Neither can execute anything.
-    "*": [...(defaultSchema.attributes?.["*"] ?? []), "className", "style"],
+    // The class bleach allowed and existing posts lay themselves out with. Not
+    // `style`, which the backend no longer allows either: no script runs from
+    // it, but it can lay a post over the whole page, as a fake sign-in form.
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), "className"],
   },
 } satisfies SanitizeSchema;
 
 /**
- * Render a model's ``website_text`` (authored as Markdown in the backend) as
- * rich text: GitHub-flavoured Markdown plus LaTeX math via KaTeX (``$…$`` inline
- * and ``$$…$$`` display). KaTeX's stylesheet is imported above.
- *
- * markdownx lets authors write raw HTML and years of posts do — the old Django
- * site fed them to ``markdownify``, so they have to keep coming out as markup
- * instead of as visible tags. The plugin order is what makes that safe:
- * ``rehype-raw`` parses the author's HTML into real nodes, ``rehype-sanitize``
- * then throws the dangerous ones away, and only afterwards does ``rehype-katex``
- * add markup of its own — so KaTeX's classes and MathML are never up for
- * sanitation, which is what a schema running last would strip.
- *
- * Loaded lazily through ``Prose`` in ./shared: this stack (KaTeX and the HTML
- * parser above all) is close to half the bundle, and only a page showing
- * authored text needs it.
+ * The Markdown renderer with ``remark`` and ``rehype`` plugins added to the
+ * fixed core (GitHub-flavoured Markdown, raw HTML, sanitising). The plugins
+ * passed in run after the sanitiser, see :func:`Markdown`.
  */
-export default function Markdown({ text }: { text: string }) {
+export function MarkdownWith({
+  text,
+  remarkPlugins,
+  rehypePlugins,
+}: {
+  text: string;
+  remarkPlugins: PluggableList;
+  rehypePlugins: PluggableList;
+}) {
   return (
     <div className="prose">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex]}
+        remarkPlugins={[remarkGfm, ...remarkPlugins]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], ...rehypePlugins]}
       >
         {text}
       </ReactMarkdown>
     </div>
   );
+}
+
+/**
+ * Render a model's ``website_text`` (authored as Markdown in the backend) as
+ * rich text: GitHub-flavoured Markdown. Text with LaTeX math (``$…$`` inline
+ * and ``$$…$$`` display) goes to ./MathMarkdown instead, which adds KaTeX.
+ *
+ * markdownx lets authors write raw HTML and years of posts do — the old Django
+ * site fed them to ``markdownify``, so they have to keep coming out as markup
+ * instead of as visible tags. The plugin order is what makes that safe:
+ * ``rehype-raw`` parses the author's HTML into real nodes, ``rehype-sanitize``
+ * then throws the dangerous ones away, and only afterwards do further plugins
+ * (``rehype-katex``) add markup of their own — so KaTeX's classes and MathML are
+ * never up for sanitation, which is what a schema running last would strip.
+ *
+ * Loaded lazily through ``Prose`` in ./shared: this stack (the HTML parser above
+ * all) is a large part of the bundle, and only a page showing authored text
+ * needs it.
+ */
+type PluggableList = NonNullable<MarkdownOptions["remarkPlugins"]>;
+
+const NONE: PluggableList = [];
+
+export default function Markdown({ text }: { text: string }) {
+  return <MarkdownWith text={text} remarkPlugins={NONE} rehypePlugins={NONE} />;
 }

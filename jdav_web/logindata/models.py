@@ -18,10 +18,11 @@ class LoginDatum(BaseUser):
         super().clean()
         from mailer.addresses import email_address_conflict
         from mailer.addresses import name_unchanged
+        from mailer.addresses import reserved_conflict
 
         if name_unchanged(self, "username"):
             return
-        conflict = email_address_conflict(self.username)
+        conflict = reserved_conflict(self.username) or email_address_conflict(self.username)
         if conflict:
             raise ValidationError({"username": conflict})
 
@@ -302,3 +303,27 @@ def initial_user_setup(user, member):
     member.clear_login_key()
     member.save()
     return True
+
+
+class OIDCAccount(models.Model):
+    """Links a user to an account at the external OpenID Connect provider.
+
+    The provider's ``sub`` claim identifies the account there and never changes;
+    the username claim may, and a provider may let users pick it. Logins are
+    matched on ``sub`` only (see ``logindata.oidc``).
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_("user"),
+        on_delete=models.CASCADE,
+        related_name="oidc_account",
+    )
+    sub = models.CharField(_("subject at the identity provider"), max_length=255, unique=True)
+
+    def __str__(self):
+        return self.sub
+
+    class Meta:
+        verbose_name = _("OIDC account")
+        verbose_name_plural = _("OIDC accounts")

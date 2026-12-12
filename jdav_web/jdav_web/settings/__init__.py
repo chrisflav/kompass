@@ -11,8 +11,13 @@ https://docs.djangoproject.com/en/1.10/ref/settings/
 """
 
 import os
+import re
+import tomllib
+from urllib.parse import quote
+from urllib.parse import urlsplit
+from urllib.parse import urlunsplit
 
-import tomli
+from django.core.exceptions import ImproperlyConfigured
 from split_settings.tools import include
 
 CONFIG_DIR_PATH = os.environ.get("KOMPASS_CONFIG_DIR_PATH", "")
@@ -26,7 +31,7 @@ SECRETS_FILE = os.environ.get("KOMPASS_SECRETS_FILE", "")
 def _load_toml(path):
     if os.path.exists(path):
         with open(path, "rb") as f:
-            return tomli.load(f)
+            return tomllib.load(f)
     return {}
 
 
@@ -103,6 +108,123 @@ def as_bool(value):
     return bool(value)
 
 
+def as_int(value, name):
+    """
+    Read a config value as a whole number of zero or more, accepting a TOML
+    integer or a string of digits. Anything else, such as `true` (which `int()`
+    would take for 1) or `"1y"`, stops Kompass with a message naming `name`.
+    """
+    if isinstance(value, str) and value.strip().isdecimal():
+        return int(value)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    raise ImproperlyConfigured(f"{name} must be a whole number of zero or more, not {value!r}.")
+
+
+# A CSS colour as `settings.toml` may give it: `#rgb`, `#rrggbb` (with or
+# without alpha) or a name such as `darkorange`.
+_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+")
+
+
+def as_color(value, name):
+    """
+    Read a config value as a CSS colour (see `_COLOR`). The value ends up in a
+    `style` attribute, so anything else, such as `red; display: none`, stops
+    Kompass with a message naming `name`.
+    """
+    if isinstance(value, str) and _COLOR.fullmatch(value.strip()):
+        return value.strip()
+    raise ImproperlyConfigured(
+        f"{name} must be a colour such as #b3261e or darkorange, not {value!r}."
+    )
+
+
+def with_password(url, password):
+    """
+    `url` with `password` put into it, e.g. `redis://:password@redis:6379/0`,
+    or `url` unchanged if `password` is empty. A user name already in `url` is
+    kept and a password already in it is replaced. The password is quoted, so
+    it may contain any character, `@` and `/` included.
+    """
+    if not password:
+        return url
+    parts = urlsplit(url)
+    user = quote(parts.username or "", safe="")
+    host = parts.netloc.rpartition("@")[2]
+    return urlunsplit(parts._replace(netloc=f"{user}:{quote(password, safe='')}@{host}"))
+
+
+# Secret keys anyone can read: the defaults and the examples in this repository
+# and its documentation. Sessions, password reset links and the other signed
+# values of an instance using one of them can be forged by anybody.
+PLACEHOLDER_SECRET_KEYS = frozenset(
+    {
+        "",
+        "...",
+        "secret",
+        "secret key",
+        "6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw",
+    }
+)
+
+# The strength Django's own `check --deploy` asks of a secret key (security.W009).
+SECRET_KEY_MIN_LENGTH = 50
+SECRET_KEY_MIN_UNIQUE_CHARACTERS = 5
+
+# Management commands that load the settings but neither serve requests nor sign
+# anything. They run where there is no configuration at all: `compilemessages`
+# while the docker image is built, `makemessages` in the translation check.
+UNSIGNED_COMMANDS = frozenset({"compilemessages", "makemessages"})
+
+
+def secret_key_problem(secret_key):
+    """
+    What is wrong with `secret_key`, or `None` if it is a key of its own.
+    """
+    if not isinstance(secret_key, str):
+        return f"`secret_key` must be a string, not {type(secret_key).__name__}"
+    if secret_key in PLACEHOLDER_SECRET_KEYS or secret_key.startswith("django-insecure-"):
+        return "`secret_key` must be set to a random value of your own"
+    if (
+        len(secret_key) < SECRET_KEY_MIN_LENGTH
+        or len(set(secret_key)) < SECRET_KEY_MIN_UNIQUE_CHARACTERS
+    ):
+        return (
+            f"`secret_key` must be at least {SECRET_KEY_MIN_LENGTH} characters long, "
+            f"with at least {SECRET_KEY_MIN_UNIQUE_CHARACTERS} different ones"
+        )
+    return None
+
+
+def check_deployment(deployed, debug, secret_key, command=None):
+    """
+    Refuse to run without a secret key of its own unless in debug mode, and
+    refuse to run a deployment (`[django] deployed = true`) in debug mode.
+    Debug mode shows settings and stack traces to every visitor, and serves
+    the uploaded files without the protection nginx gives them.
+
+    Not being in debug mode is what counts, not `deployed`: an instance that
+    leaves `deployed` out still serves visitors and signs their sessions.
+    `command` is the management command being run, if any; those in
+    `UNSIGNED_COMMANDS` are not checked.
+    """
+    problems = []
+    if deployed and debug:
+        problems.append("`debug` must be false")
+    if (deployed or not debug) and command not in UNSIGNED_COMMANDS:
+        problem = secret_key_problem(secret_key)
+        if problem:
+            problems.append(problem)
+    if problems:
+        setting = "deployed = true" if deployed else "debug = false"
+        raise ImproperlyConfigured(
+            f"[django] {setting}, but "
+            + " and ".join(problems)
+            + " in settings.toml. Generate a key with "
+            "`python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`."
+        )
+
+
 base_settings = [
     "local.py",
     "components/authentication.py",
@@ -110,7 +232,6 @@ base_settings = [
     "components/api.py",
     "components/database.py",
     "components/cache.py",
-    "components/jet.py",
     "components/emails.py",
     "components/texts.py",
     "components/locale.py",
@@ -118,6 +239,8 @@ base_settings = [
     "components/oauth.py",
     "components/two_factor.py",
     "components/version.py",
+    "components/audit.py",
+    "components/fields.py",
 ]
 
 include(*base_settings)

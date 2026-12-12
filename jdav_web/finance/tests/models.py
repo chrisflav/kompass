@@ -22,7 +22,6 @@ from finance.models import Ledger
 from finance.models import Statement
 from finance.models import StatementConfirmed
 from finance.models import StatementConfirmedManager
-from finance.models import StatementManager
 from finance.models import StatementSubmitted
 from finance.models import StatementSubmittedManager
 from finance.models import StatementUnSubmitted
@@ -33,6 +32,7 @@ from finance.rules_api import Member as RuleMember
 from finance.rulesets.heidelberg import HeidelbergRules
 from finance.testing import also
 from finance.testing import answer
+from finance.testing import org_fee_payant
 from finance.testing import without
 from members.models import DIVERSE
 from members.models import FAHRGEMEINSCHAFT_ANREISE
@@ -60,7 +60,10 @@ class NarrowedForm(HeidelbergRules):
         return [declaration for declaration in self.inputs(ctx) if declaration.key != "subsidy_to"]
 
 
-# Create your tests here.
+# The section's numbers are a ruleset version's parameters now, and a statement is
+# bound to the version that is active when it is created. So these are set for the
+# whole class, before `setUpTestData` imports them into a version.
+@override_settings(EXCURSION_ORG_FEE=20, LJP_TAX=0.2, LJP_CONTRIBUTION_PER_DAY=20)
 class StatementTestCase(TestCase):
     night_cost = 27
     kilometers_traveled = 512
@@ -75,14 +78,9 @@ class StatementTestCase(TestCase):
         # this setup about two seconds, 49 times over. Django gives every test
         # its own copy of the objects assigned to `cls` here and rolls the
         # database back after each one.
-        # The section's numbers are a ruleset version's parameters now, and a
-        # statement is bound to the version that is active when it is created.
-        # So these are set first and imported into a version, once, before any
-        # statement exists — otherwise every figure below would be read from
-        # the version the migration imported, with the stock numbers.
-        settings.EXCURSION_ORG_FEE = 20
-        settings.LJP_TAX = 0.2
-        settings.LJP_CONTRIBUTION_PER_DAY = 20
+        # Imported into a version once, before any statement exists: otherwise
+        # every figure below would be read from the version the migration
+        # imported, with the stock numbers.
         import_from_directory(reference_directory())
 
         cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
@@ -313,7 +311,7 @@ class StatementTestCase(TestCase):
             "Paid org fee should be 0 if no allowance and subsidies are paid if there are old people.",
         )
 
-        self.assertIsNone(self.st5.org_fee_payant)
+        self.assertIsNone(org_fee_payant(self.st5))
 
         # now collect subsidies
         answer(self.st5, subsidy_to=self.fritz.pk)
@@ -341,7 +339,7 @@ class StatementTestCase(TestCase):
         )
 
         self.assertEqual(
-            self.st5.org_fee_payant,
+            org_fee_payant(self.st5),
             self.fritz,
             "Org fee payant should be the receiver allowances and subsidies.",
         )
@@ -633,7 +631,6 @@ class StatementTestCase(TestCase):
         self.assertEqual(self.st.admissible_staff_count, 0)
         self.assertEqual(self.st.nights_per_yl, 0)
         self.assertEqual(self.st.allowance_per_yl, 0)
-        self.assertEqual(self.st.real_per_yl, 0)
         self.assertEqual(self.st.transportation_per_yl, 0)
         self.assertEqual(self.st.euro_per_km, 0)
         self.assertEqual(self.st.total_allowance, 0)
@@ -681,7 +678,6 @@ class StatementTestCase(TestCase):
         self.assertTrue(self.st3.allowance_to_valid)
         # and theoretical staff costs are now higher than real staff costs
         self.assertLess(self.st3.total_staff, self.st3.theoretical_total_staff)
-        self.assertLess(self.st3.real_per_yl, self.st3.total_per_yl)
 
         # adding a foreign yl adds the number of allowances_paid
         also(self.st3, "allowance_to", self.fritz)
@@ -1157,31 +1153,26 @@ class StatementTestCase(TestCase):
 
 
 class LedgerTestCase(TestCase):
-    def setUp(self):
-        self.personal_account = Ledger.objects.create(name="personal account")
+    @classmethod
+    def setUpTestData(cls):
+        cls.personal_account = Ledger.objects.create(name="personal account")
 
     def test_str(self):
         self.assertTrue(str(self.personal_account), "personal account")
 
 
 class ManagerTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.st_submitted = Statement.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.st_submitted = Statement.objects.create(
             short_description="A statement", explanation="Important!", status=Statement.SUBMITTED
         )
-        self.st_confirmed = Statement.objects.create(
+        cls.st_confirmed = Statement.objects.create(
             short_description="A statement", explanation="Important!", status=Statement.CONFIRMED
         )
 
     def test_get_queryset(self):
-        # TODO: remove this manager, since it is not used
-        mgr = StatementManager()
-        mgr.model = Statement
-        self.assertQuerySetEqual(mgr.get_queryset(), Statement.objects.filter(pk=self.st.pk))
-
         mgr_unsubmitted = StatementUnSubmittedManager()
         mgr_unsubmitted.model = StatementUnSubmitted
         self.assertQuerySetEqual(
@@ -1202,24 +1193,23 @@ class ManagerTestCase(TestCase):
 
 
 class TransactionTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.personal_account = Ledger.objects.create(name="personal account")
-        self.fritz = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.personal_account = Ledger.objects.create(name="personal account")
+        cls.fritz = Member.objects.create(
             prename="Fritz",
             lastname="Wulter",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
         )
-        self.trans = Transaction.objects.create(
+        cls.trans = Transaction.objects.create(
             reference="foobar",
             amount=42,
-            member=self.fritz,
-            ledger=self.personal_account,
-            statement=self.st,
+            member=cls.fritz,
+            ledger=cls.personal_account,
+            statement=cls.st,
         )
 
     def test_str(self):
@@ -1283,27 +1273,13 @@ class TransactionTestCase(TestCase):
 
 
 class BillTestCase(TestCase):
-    def setUp(self):
-        self.st = Statement.objects.create(
-            short_description="A statement", explanation="Important!"
-        )
-        self.bill = Bill.objects.create(statement=self.st, short_description="foobar")
+    @classmethod
+    def setUpTestData(cls):
+        cls.st = Statement.objects.create(short_description="A statement", explanation="Important!")
+        cls.bill = Bill.objects.create(statement=cls.st, short_description="foobar")
 
     def test_str(self):
         self.assertTrue("€" in str(self.bill))
-
-    def test_pretty_amount(self):
-        self.assertTrue("€" in self.bill.pretty_amount())
-
-    def test_pretty_amount_formatting(self):
-        """Test bill pretty_amount formatting with specific values"""
-        bill = Bill.objects.create(
-            statement=self.st, short_description="Test Bill", amount=Decimal("42.50")
-        )
-
-        pretty = bill.pretty_amount()
-        self.assertIn("42.50", pretty)
-        self.assertIn("€", pretty)
 
     def test_zero_amount(self):
         """Test bill with zero amount"""
@@ -1312,13 +1288,13 @@ class BillTestCase(TestCase):
         )
 
         self.assertEqual(bill.amount, Decimal("0.00"))
-        pretty = bill.pretty_amount()
-        self.assertIn("0.00", pretty)
+        self.assertIn("0.00", str(bill))
 
 
 class TransactionIssueTestCase(TestCase):
-    def setUp(self):
-        self.issue = TransactionIssue("foo", 42, 26)
+    @classmethod
+    def setUpTestData(cls):
+        cls.issue = TransactionIssue("foo", 42, 26)
 
     def test_difference(self):
         self.assertEqual(self.issue.difference, 26 - 42)

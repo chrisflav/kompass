@@ -10,8 +10,12 @@ from contrib.media import discard_render
 from contrib.media import find_template
 from contrib.media import media_path
 from contrib.media import new_render_dir
-from contrib.media import serve_media
+from contrib.media import serve_and_discard
+from contrib.uploads import IMAGE_FORMATS
+from contrib.uploads import IMAGE_TYPES
+from contrib.uploads import WEBP
 from django.conf import settings
+from django.db.models import prefetch_related_objects
 from django.template import engines
 from django.utils.translation import gettext_lazy as _
 from PIL import Image
@@ -47,22 +51,6 @@ NO_PUBLIC_GROUPS = _(
     "No group is marked as shown on the website, so the checklist would be empty. "
     "Mark the groups it should cover as shown on the website and try again."
 )
-
-
-def serve_pdf(filename_pdf):
-    return serve_media(filename_pdf, "application/pdf")
-
-
-def serve_and_discard(filename, content_type):
-    """Serve a generated file, then delete its render directory.
-
-    The response holds the file's content by the time ``serve_media`` returns,
-    so nothing is left on disk afterwards.
-    """
-    try:
-        return serve_media(filename, content_type)
-    finally:
-        discard_render(filename)
 
 
 def render_path(name, date=None):
@@ -268,6 +256,14 @@ def render_tex(name, template_path, context, date=None, save_only=False):
     return serve_and_discard(filename_pdf, "application/pdf")
 
 
+#: The formats Pillow may read an attached image as: the ones a bill's proof can
+#: be uploaded in. Without the list, Pillow guesses the format from the content,
+#: and would hand an EPS file (named ``.png``, say) to Ghostscript. WebP is no
+#: longer accepted as a proof, but older proofs were stored as WebP; Pillow
+#: decodes it itself. A phone photo (MPO) is opened by the JPEG reader.
+ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in [*IMAGE_TYPES, WEBP]]
+
+
 def pdf_add_attachments(pdf_writer, attachments):
     for fp in attachments:
         try:
@@ -276,7 +272,7 @@ def pdf_add_attachments(pdf_writer, attachments):
                 img_pdf = PdfReader(fp)
             else:
                 # convert ensures that png files with an alpha channel can be appended
-                img = Image.open(fp).convert("RGB")
+                img = Image.open(fp, formats=ATTACHMENT_IMAGE_FORMATS).convert("RGB")
                 img_io = BytesIO()
                 img.save(img_io, "pdf")
                 img_io.seek(0)
@@ -336,21 +332,6 @@ def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_o
     return serve_and_discard(filename_pdf, "application/pdf")
 
 
-def merge_pdfs(name, filenames, date=None, save_only=False):
-    merger = PdfWriter()
-
-    for pdf in filenames:
-        merger.append(media_path(pdf))
-
-    filename_pdf = render_path(name, date=date) + ".pdf"
-    merger.write(media_path(filename_pdf))
-    merger.close()
-
-    if save_only:
-        return filename_pdf
-    return serve_and_discard(filename_pdf, "application/pdf")
-
-
 def generate_crisis_intervention_list_pdf(
     *,
     name,
@@ -392,6 +373,10 @@ def generate_crisis_intervention_list_pdf(
     Returns:
         HttpResponse with the generated PDF, or its file name if `save_only`
     """
+    # The list names every member's emergency contacts: load them in one query.
+    members = list(members)
+    prefetch_related_objects(members, "emergencycontact_set")
+
     # Format groups string
     groups_str = ", ".join([g.name for g in groups]) if groups else ""
 

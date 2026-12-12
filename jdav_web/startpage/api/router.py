@@ -12,16 +12,20 @@ type being decided by the file's content (see ``contrib.uploads``).
 
 from contrib.api.perms import authorize
 from contrib.api.perms import set_scalar_fields
+from contrib.api.validation import check_url_name
 from contrib.uploads import accept_upload
 from contrib.uploads import IMAGE_TYPES
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.template import TemplateDoesNotExist
+from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
 from members.models import Group
 from ninja import File
 from ninja import Form
+from ninja import Query
 from ninja import Router
 from ninja.files import UploadedFile
 from startpage.models import FAQ
@@ -46,16 +50,27 @@ from .schemas import NavigationOut
 from .schemas import PostBrief
 from .schemas import PostIn
 from .schemas import PostOut
+from .schemas import PublicContentOut
 from .schemas import PublicGroupBrief
 from .schemas import PublicGroupDetail
 from .schemas import PublicPostDetail
 from .schemas import PublicSiteOut
+from .schemas import PublicTimetableEntry
 from .schemas import SectionBrief
 from .schemas import SectionIn
 from .schemas import SectionOut
 from .schemas import SectionPostsOut
 
 router = Router()
+
+
+def _check_urlname(data):
+    """``PostForm`` / ``SectionForm``: the URL name must be routable (422 if not)."""
+    check_url_name(
+        data.get("urlname"),
+        "urlname",
+        _("The url may only consist of letters, numerals, _, -, :, * and spaces."),
+    )
 
 
 def _validate_upload(upload, max_upload_size, content_types):
@@ -85,6 +100,7 @@ def list_sections(request):
 @router.post("/sections", response=SectionOut)
 def create_section(request, payload: SectionIn):
     authorize(request, "startpage.add_section")
+    _check_urlname(payload.dict())
     section = Section(**payload.dict())
     section.full_clean()
     section.save()
@@ -102,6 +118,7 @@ def update_section(request, section_id: int, payload: SectionIn):
     authorize(request, "startpage.change_section")
     section = get_object_or_404(Section, pk=section_id)
     data = payload.dict()
+    _check_urlname(data)
     set_scalar_fields(section, data, list(data.keys()))
     section.full_clean()
     section.save()
@@ -129,6 +146,7 @@ def list_posts(request):
 def create_post(request, payload: PostIn):
     authorize(request, "startpage.add_post")
     data = payload.dict()
+    _check_urlname(data)
     group_ids = data.pop("group_ids")
     post = Post(**data)
     post.full_clean()
@@ -148,6 +166,7 @@ def update_post(request, post_id: int, payload: PostIn):
     authorize(request, "startpage.change_post")
     post = get_object_or_404(Post, pk=post_id)
     data = payload.dict()
+    _check_urlname(data)
     group_ids = data.pop("group_ids")
     set_scalar_fields(post, data, list(data.keys()))
     post.full_clean()
@@ -214,13 +233,16 @@ def delete_faq(request, faq_id: int):
 def list_links(request, include_hidden: bool = False):
     """List links, visible-only unless ``include_hidden`` is set.
 
-    The dashboard only ever shows visible links, so it takes the default. The
-    CMS editor passes ``include_hidden=true`` since it manages hidden links
-    too (e.g. to find one and flip it back to visible).
+    The dashboard only ever shows visible links, so it takes the default. Like
+    the admin index (``custom_admin_view``), which showed the visible links to
+    everyone signed in, that needs no permission. The CMS editor passes
+    ``include_hidden=true`` since it manages hidden links too (e.g. to find one
+    and flip it back to visible); that needs ``startpage.view_link``.
     """
+    if not include_hidden:
+        return Link.objects.filter(visible=True).order_by("title")
     authorize(request, "startpage.view_link")
-    links = Link.objects.all() if include_hidden else Link.objects.filter(visible=True)
-    return links.order_by("title")
+    return Link.objects.all().order_by("title")
 
 
 @router.post("/links", response=LinkOut)
@@ -366,7 +388,7 @@ def delete_member_on_post(request, mop_id: int):
 # --- public read API ------------------------------------------------------
 #
 # Unauthenticated (``auth=None``) endpoints mirroring the public website views
-# in ``startpage/views.py`` so the single-page frontend can render the entire
+# in the former ``startpage/views.py`` so the single-page frontend can render the entire
 # public site from the API. Each returns exactly the data its corresponding
 # template needs — hidden groups and member contact data never leak here.
 
@@ -379,12 +401,14 @@ def public_site(request):
     the imprint its postal details; none of that is section-independent, so it
     is served from the deployment's configuration rather than built into the
     frontend. The same goes for which Kompass it runs: the release version and
-    the commit the image was built from (empty outside a built image).
+    the commit the image was built from (empty outside a built image), and
+    whether it is a test or development instance rather than production.
     """
     return {
         "name": settings.SEKTION,
         "display_name": f"JDAV {settings.SEKTION}",
         "dav_section": settings.SEKTION_DAV,
+        "dav_number_prefix": settings.SEKTION_DAV_NUMBER_PREFIX,
         "street": settings.SEKTION_STREET,
         "town": settings.SEKTION_TOWN,
         "telephone": settings.SEKTION_TELEPHONE,
@@ -394,7 +418,38 @@ def public_site(request):
         "longitude": settings.SEKTION_LONGITUDE,
         "version": settings.KOMPASS_VERSION,
         "build_sha": settings.KOMPASS_BUILD_SHA,
+        "instance_label": settings.INSTANCE_LABEL,
+        "instance_color": settings.INSTANCE_COLOR,
+        "redirect_url": settings.STARTPAGE_REDIRECT_URL,
     }
+
+
+# The texts of ``/public/content`` and the template each is written in.
+CONTENT_TEMPLATES = {
+    "impressum": "startpage/impressum_content.html",
+    "faq": "startpage/faq_content.html",
+    "group_introduction": "startpage/group_introduction.html",
+}
+
+
+def _content(name):
+    """The deployment's template ``name``, rendered, or ``""`` where it has none."""
+    try:
+        template = get_template(name, using="django")
+    except TemplateDoesNotExist:
+        return ""
+    return template.render({})
+
+
+@router.get("/public/content", auth=None, response=PublicContentOut)
+def public_content(request):
+    """The texts the deployment wrote for its imprint, FAQ and group listing.
+
+    The old website included these templates in its pages, and the deployment
+    docs tell operators to override them; the SPA shows them in the same places.
+    Their HTML is the operator's own, and the SPA sanitises it as any other.
+    """
+    return {field: _content(name) for field, name in CONTENT_TEMPLATES.items()}
 
 
 @router.get("/public/navigation", auth=None, response=NavigationOut)
@@ -425,18 +480,47 @@ def public_index(request):
     }
 
 
+#: How many posts the aktuelles / berichte pages list at once, and the most one
+#: request may ask for. The archives grow with every season; a crawler walking
+#: them should not get every post of a section in one response.
+SECTION_POSTS_PAGE = 24
+SECTION_POSTS_MAX = 100
+
+
+def _section_posts(urlname, limit, offset):
+    """One page of the posts of section ``urlname``, newest first.
+
+    The brief shows each post's first image and its section's URL name: two
+    queries per post without the prefetch, 200 for a page of 100 posts.
+    """
+    section = get_object_or_404(Section, urlname=urlname)
+    posts = Post.objects.filter(section=section)
+    page = (
+        posts.select_related("section")
+        .prefetch_related("image_set")
+        .order_by("-date", "-pk")[offset : offset + limit]
+    )
+    return {"section": section, "posts": page, "total": posts.count()}
+
+
 @router.get("/public/aktuelles", auth=None, response=SectionPostsOut)
-def public_aktuelles(request):
-    """News section with all its posts (``views.aktuelles``)."""
-    section = get_object_or_404(Section, urlname=settings.RECENT_SECTION)
-    return {"section": section, "posts": Post.objects.filter(section=section)}
+def public_aktuelles(
+    request,
+    limit: int = Query(SECTION_POSTS_PAGE, ge=1, le=SECTION_POSTS_MAX),
+    offset: int = Query(0, ge=0),
+):
+    """News section with one page of its posts (``views.aktuelles``)."""
+    return _section_posts(settings.RECENT_SECTION, limit, offset)
 
 
 @router.get("/public/berichte", auth=None, response=SectionPostsOut)
-def public_berichte(request):
-    """Reports section with all its posts (``views.berichte``)."""
-    section = get_object_or_404(Section, urlname=settings.REPORTS_SECTION)
-    return {"section": section, "posts": Post.objects.filter(section=section)}
+def public_berichte(
+    request,
+    limit: int = Query(SECTION_POSTS_PAGE, ge=1, le=SECTION_POSTS_MAX),
+    offset: int = Query(0, ge=0),
+):
+    """Reports section with one page of its posts (``views.berichte``)."""
+    return _section_posts(settings.REPORTS_SECTION, limit, offset)
 
 
 @router.get("/public/faqs", auth=None, response=list[FAQOut])
@@ -449,6 +533,44 @@ def public_faqs(request):
 def public_groups(request):
     """Groups listed on the public Gruppen page (``show_website`` only)."""
     return Group.objects.filter(show_website=True).order_by("name")
+
+
+@router.get("/public/timetable", auth=None, response=list[PublicTimetableEntry])
+def public_timetable(request):
+    """The weekly timetable (Stundenplan) of the groups on the website.
+
+    Lists the ``show_website`` groups whose page shows their weekday
+    (``show_website_weekday``), ordered by weekday, start time and name. Times
+    and years are only filled in where the group's page shows them too
+    (``show_website_time`` / ``show_website_year``), so nothing appears here
+    that the group pages hide.
+    """
+    groups = Group.objects.filter(
+        show_website=True, show_website_weekday=True, weekday__isnull=False
+    )
+    entries = []
+    for group in groups:
+        has_time = group.show_website_time and group.start_time and group.end_time
+        entries.append(
+            {
+                "id": group.pk,
+                "name": group.name,
+                "weekday": group.weekday,
+                "weekday_display": group.get_weekday_display_info(),
+                "start_time": group.start_time.strftime("%H:%M") if has_time else None,
+                "end_time": group.end_time.strftime("%H:%M") if has_time else None,
+                "age_info": (
+                    str(group.get_age_info())
+                    if group.show_website_year and group.has_age_info()
+                    else None
+                ),
+            }
+        )
+    # Untimed entries go last on their day.
+    entries.sort(
+        key=lambda e: (e["weekday"], e["start_time"] is None, e["start_time"] or "", e["name"])
+    )
+    return entries
 
 
 @router.get("/public/groups/{group_name}", auth=None, response=PublicGroupDetail)
@@ -483,4 +605,9 @@ def public_section_detail(request, section_name: str):
 def public_post_detail(request, section_name: str, post_name: str):
     """A single post within a section, with its credited people (``views.post``)."""
     section = get_object_or_404(Section, urlname=section_name)
-    return get_object_or_404(Post, section=section, urlname=post_name)
+    # The credited people and the groups' members, one query each rather than
+    # one per entry and group.
+    posts = Post.objects.select_related("section").prefetch_related(
+        "people__members", "groups__member_set"
+    )
+    return get_object_or_404(posts, section=section, urlname=post_name)

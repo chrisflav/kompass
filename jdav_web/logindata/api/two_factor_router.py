@@ -34,6 +34,7 @@ from datetime import timedelta
 from typing import Any
 from typing import Literal
 
+import audit
 from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -481,6 +482,7 @@ def remove_factor(request, kind: FactorKind, factor_id: int):
         if two_factor.needs_setup(request.user):
             raise Forbidden(LAST_FACTOR)
         two_factor.factor_removed(request.user)
+        audit.event("auth.two_factor_removed", obj=request.user, kind=kind)
     two_factor.notify(
         request.user,
         _("A second factor was removed from your Kompass login"),

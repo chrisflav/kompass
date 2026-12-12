@@ -4,6 +4,8 @@ import datetime
 import uuid
 
 import pyotp
+from audit.testing import AuditTestMixin
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -54,10 +56,11 @@ def add_member(user):
 
 
 @local_login
-class ApiTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD, is_staff=True)
-        self.frontend = Application.objects.create(
+class ApiTestCase(AuditTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("zweifach", password=PASSWORD, is_staff=True)
+        cls.frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
             client_type=Application.CLIENT_PUBLIC,
@@ -65,15 +68,16 @@ class ApiTestCase(TestCase):
             client_secret="test-secret",
         )
         # The signed-in frontend session the requests use.
-        self.session = self.token(self.user, self.frontend)
+        cls.session = cls.token(cls.user, cls.frontend)
 
+    @hybridmethod
     def token(self, user, application=None):
         return AccessToken.objects.create(
             user=user,
             application=application,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def headers(self, user=None):
@@ -85,6 +89,7 @@ class ApiTestCase(TestCase):
             self.elevate(token)
         return {"HTTP_AUTHORIZATION": "Bearer " + token.token}
 
+    @hybridmethod
     def elevate(self, token=None):
         TwoFactorElevation.objects.create(
             access_token=token or self.session,
@@ -103,9 +108,10 @@ class ApiTestCase(TestCase):
 class TwoFactorApiTestCase(ApiTestCase):
     """Managing factors once the sign-in is confirmed."""
 
-    def setUp(self):
-        super().setUp()
-        self.elevate()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.elevate()
 
     def setup_totp(self):
         return self.call("post", "/totp/setup").json()
@@ -331,8 +337,11 @@ class TwoFactorApiTestCase(ApiTestCase):
         key = add_key(self.user)
         two_factor.generate_recovery_codes(self.user)
         device = self.user.totp_devices.get()
-        r = self.call("post", "/totp/{}/remove".format(device.pk))
+        with self.recorded() as entries:
+            r = self.call("post", "/totp/{}/remove".format(device.pk))
         self.assertEqual(r.status_code, 204)
+        removed = self.assertEvent(entries, "auth.two_factor_removed", self.user)
+        self.assertEqual(removed.data, {"kind": "totp"})
         self.assertEqual(self.user.recovery_codes.count(), 10)
         # The user hears of it, in case it was not them.
         self.assertEqual(len(mail.outbox), 1)
@@ -571,13 +580,14 @@ class ConfirmTestCase(ApiTestCase):
 
 
 class ResetTwoFactorTestCase(ApiTestCase):
-    def setUp(self):
-        super().setUp()
-        add_totp(self.user)
-        add_key(self.user)
-        two_factor.generate_recovery_codes(self.user)
-        self.admin = User.objects.create_user("verwalter", password=PASSWORD, is_staff=True)
-        self.admin.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        add_totp(cls.user)
+        add_key(cls.user)
+        two_factor.generate_recovery_codes(cls.user)
+        cls.admin = User.objects.create_user("verwalter", password=PASSWORD, is_staff=True)
+        cls.admin.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="logindata", codename="change_logindatum"
             )
@@ -591,9 +601,12 @@ class ResetTwoFactorTestCase(ApiTestCase):
     def test_a_user_manager_resets_the_factors(self):
         add_member(self.user)
         two_factor.set_default(self.user, "totp")
-        with self.assertLogs("logindata.api.admin_router", "WARNING"):
+        with self.assertLogs("logindata.api.admin_router", "WARNING"), self.recorded() as entries:
             r = self.reset(self.user, self.admin)
         self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            self.assertEvent(entries, "auth.two_factor_reset", self.user).actor_id, self.admin.pk
+        )
         self.assertFalse(r.json()["two_factor_enabled"])
         self.assertFalse(two_factor.enabled_for(self.user))
         self.assertFalse(self.user.recovery_codes.exists())

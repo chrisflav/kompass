@@ -4,123 +4,68 @@ from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
-from contrib.api.perms import partial_clean
+from contrib.api.perms import save_payload
 from contrib.api.perms import set_scalar_fields
+from contrib.api.validation import check_url_name
 from contrib.permissions import scope_queryset
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Prefetch
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
-from logindata.rights import login_refusal
 from logindata.rights import member_change_refusal
+from members import dav
+from members.field_config import excluded_fields
+from members.field_config import MODELS as FIELD_CONFIG_MODELS
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
 from members.models import Group
 from members.models import Klettertreff
+from members.models import KlettertreffAttendee
 from members.models import Member
 from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
+from members.models import NewMemberOnList
 from members.models import TrainingCategory
 from members.models.group import YouthLeaderGroupProtected
+from ninja import Query
 from ninja import Router
 
+from . import guards
+from . import schemas
+from .capabilities import capabilities
 from .choices import activity_choice_options
 from .choices import member_choice_options
-from .schemas import ActivityCategoryOut
-from .schemas import ActivityCategoryUpdate
-from .schemas import AuthUserBrief
-from .schemas import ConflictOut
-from .schemas import EnumChoice
-from .schemas import EXCURSION_APPROVAL_FIELDS
-from .schemas import excursion_detail
-from .schemas import EXCURSION_UPDATE_SCALAR_FIELDS
-from .schemas import ExcursionBrief
-from .schemas import ExcursionCreate
-from .schemas import ExcursionOut
-from .schemas import ExcursionUpdate
-from .schemas import GROUP_UPDATE_SCALAR_FIELDS
-from .schemas import GroupCreate
-from .schemas import GroupOut
-from .schemas import GroupUpdate
-from .schemas import klettertreff_attendees
-from .schemas import KlettertreffBrief
-from .schemas import KlettertreffCreate
-from .schemas import KlettertreffOut
-from .schemas import KlettertreffUpdate
-from .schemas import MEMBER_ORGANIZATIONAL_FIELDS
-from .schemas import MEMBER_UPDATE_SCALAR_FIELDS
-from .schemas import MemberBrief
-from .schemas import MemberCreate
-from .schemas import MemberNoteListBrief
-from .schemas import MemberNoteListCreate
-from .schemas import MemberNoteListOut
-from .schemas import MemberNoteListUpdate
-from .schemas import MemberOut
-from .schemas import MemberTrainingCreate
-from .schemas import MemberTrainingUpdate
-from .schemas import MemberUpdate
-from .schemas import MeOut
-from .schemas import prefetch_excursion_leaders
-from .schemas import prefetch_klettertreff_leaders
-from .schemas import RegistrationBrief
-from .schemas import TrainingBrief
-from .schemas import TrainingCategoryOut
-from .schemas import TrainingCategoryUpdate
-from .schemas import TrainingOut
-from .schemas import WaiterBrief
-from .schemas import WaiterInviteIn
-from .schemas import WaiterOut
-from .schemas import waiters
-from .schemas import WaiterUpdate
+from .inlines_excursion import _authorize_participant_parent
+from .validation import check_iban
+from .validation import check_youth_leaders
+from .validation import confirmed_members
 
 router = Router()
 
 
-def _create_instance(model, scalars, fk_ids=None, m2m=None):
-    """Build, validate and save ``model`` from a create payload.
-
-    ``scalars`` maps field name → value (only the fields the client supplied),
-    ``fk_ids`` maps FK field name → id (or ``None`` to leave unset), and ``m2m``
-    maps M2M accessor → list of ids, applied after ``save()``. Only the supplied
-    scalar/FK fields are validated (via :func:`partial_clean`), so unrelated
-    ``default="" blank=False`` fields don't spuriously fail like they would under
-    a full ``full_clean``.
-    """
-    instance = model()
-    changed = []
-    for name, value in scalars.items():
-        setattr(instance, name, value)
-        changed.append(name)
-    for name, value in (fk_ids or {}).items():
-        setattr(instance, f"{name}_id", value)
-        changed.append(name)
-    partial_clean(instance, changed)
-    instance.save()
-    # Reload so callable defaults are normalised to their stored form before the
-    # response schema serialises them (e.g. a ``DateField`` whose default is
-    # ``datetime.today`` holds a ``datetime`` in memory until re-read as a date).
-    instance.refresh_from_db()
-    for accessor, ids in (m2m or {}).items():
-        getattr(instance, accessor).set(ids)
-    return instance
-
-
-def _apply_member_update(request, member, payload):
+def _apply_member_update(request, member, payload, validate_iban=False):
     """Apply a ``MemberUpdate`` payload with the admin's per-field permissions.
 
     Shared by the member and the unconfirmed-registration change endpoints;
-    the caller has already resolved and authorized the object.
+    the caller has already resolved and authorized the object. ``validate_iban``
+    adds ``MemberAdminForm``'s IBAN check, which ``MemberUnconfirmedAdmin``
+    (plain model form) never ran.
     """
     data = payload.dict(exclude_unset=True)
+    if validate_iban and "iban" in data:
+        check_iban(data["iban"])
     if "group_ids" in data:
         authorize(request, "members.may_change_member_group")
     if "user_id" in data:
         authorize(request, "members.may_set_auth_user")
-    if any(field in data for field in MEMBER_ORGANIZATIONAL_FIELDS):
+    if any(field in data for field in schemas.MEMBER_ORGANIZATIONAL_FIELDS):
         authorize(request, "members.may_change_organizationals")
     changes = {key: data[key] for key in ("email", "alternative_email") if key in data}
     if data.get("user_id") is not None:
@@ -133,17 +78,13 @@ def _apply_member_update(request, member, payload):
     refusal = member_change_refusal(request.user, member, changes)
     if refusal:
         raise Forbidden(refusal)
-    changed = set_scalar_fields(
-        member, data, MEMBER_UPDATE_SCALAR_FIELDS + MEMBER_ORGANIZATIONAL_FIELDS
-    )
-    if "user_id" in data:
-        member.user_id = data["user_id"]
-        changed.append("user")
-    partial_clean(member, changed)
-    member.save()
-    if data.get("group_ids") is not None:
-        member.group.set(data["group_ids"])
-    return member
+    if "dav_badge_no" in data:
+        data["dav_badge_no"] = dav.clean_number(
+            data["dav_badge_no"],
+            member.dav_badge_no,
+            data.get("dav_other_section", member.dav_other_section),
+        )
+    return save_payload(member, data, fks=("user",), m2m={"group_ids": "group"})
 
 
 # --- groups ---------------------------------------------------------------
@@ -156,7 +97,7 @@ def _groups():
     )
 
 
-@router.get("/groups", response=list[GroupOut])
+@router.get("/groups", response=list[schemas.GroupOut])
 def list_groups(request):
     """Groups the user may view, scoped like ``list_registrations``.
 
@@ -176,61 +117,69 @@ def list_groups(request):
     return queryset.filter(pk__in=member.leited_groups.values("pk"))
 
 
-@router.post("/groups", response={201: GroupOut})
-def create_group(request, payload: GroupCreate):
-    """Create a group (``members.add_group``; matches ``GroupAdmin``)."""
-    authorize(request, "members.add_group")
-    data = payload.dict(exclude_unset=True)
-    leiter_ids = data.pop("leiter_ids", [])
-    contact_email_id = data.pop("contact_email_id", None)
-    group = _create_instance(
-        Group,
-        data,
-        fk_ids={"contact_email": contact_email_id},
-        m2m={"leiters": leiter_ids},
+GROUP_RELATIONS = {"fks": ("contact_email",), "m2m": {"leiter_ids": "leiters"}}
+
+
+def _check_group_name(name):
+    check_url_name(
+        name,
+        "name",
+        _("The group name may only consist of letters, numerals, _, -, :, * and spaces."),
     )
-    return 201, group
 
 
-@router.get("/groups/{group_id}", response=GroupOut)
+@router.post("/groups", response={201: schemas.GroupOut})
+def create_group(request, payload: schemas.GroupCreate):
+    """Create a group (``members.add_group``; matches ``GroupAdmin``).
+
+    As in ``GroupAdminForm``, the name must match ``STARTPAGE_URL_NAME_PATTERN``
+    and the leaders must be youth leaders (422 otherwise).
+    """
+    guards.guard_create_group(request)
+    data = payload.dict(exclude_unset=True)
+    _check_group_name(data.get("name"))
+    check_youth_leaders(data.get("leiter_ids", []), "leiters")
+    return 201, save_payload(Group(), data, **GROUP_RELATIONS)
+
+
+@router.get("/groups/{group_id}", response=schemas.GroupOut)
 def retrieve_group(request, group_id: int):
     """Full group detail (plain Django ``members.view_group`` perm).
 
     ``GroupAdmin`` is a plain ``admin.ModelAdmin``, so it uses the default
     Django ``view_group`` permission checked globally.
     """
-    authorize(request, "members.view_group")
+    guards.guard_view_group(request)
     return get_object_or_404(_groups(), pk=group_id)
 
 
-@router.patch("/groups/{group_id}", response=GroupOut)
-def update_group(request, group_id: int, payload: GroupUpdate):
+@router.patch("/groups/{group_id}", response=schemas.GroupOut)
+def update_group(request, group_id: int, payload: schemas.GroupUpdate):
     """Update the editable change-view fields of a group (``members.change_group``).
 
     Scalar fields are validated with ``full_clean`` (→ 422 on error). ``leiters``
-    (M2M) and ``contact_email`` (FK) are applied by id.
+    (M2M) and ``contact_email`` (FK) are applied by id. The name and newly added
+    leaders are checked as on create.
     """
-    authorize(request, "members.change_group")
+    guards.guard_change_group(request)
     group = get_object_or_404(Group, pk=group_id)
     data = payload.dict(exclude_unset=True)
-    changed = set_scalar_fields(group, data, GROUP_UPDATE_SCALAR_FIELDS)
-    if "contact_email_id" in data:
-        group.contact_email_id = data["contact_email_id"]
-        changed.append("contact_email")
-    partial_clean(group, changed)
-    group.save()
-    if "leiter_ids" in data and data["leiter_ids"] is not None:
-        group.leiters.set(data["leiter_ids"])
-    return group
+    if "name" in data:
+        _check_group_name(data["name"])
+    if data.get("leiter_ids") is not None:
+        check_youth_leaders(
+            data["leiter_ids"], "leiters", group.leiters.values_list("pk", flat=True)
+        )
+    return save_payload(group, data, **GROUP_RELATIONS)
 
 
-@router.delete("/groups/{group_id}", response={204: None, 409: ConflictOut})
+@router.delete("/groups/{group_id}", response={204: None, 409: schemas.ConflictOut})
 def delete_group(request, group_id: int):
     """Delete a group (``members.delete_group``; matches ``GroupAdmin``).
 
     The youth leader group (``settings.YOUTH_LEADER_GROUP``) is refused with 409.
     """
-    authorize(request, "members.delete_group")
+    guards.guard_delete_group(request)
     group = get_object_or_404(Group, pk=group_id)
     try:
         group.delete()
@@ -242,7 +191,7 @@ def delete_group(request, group_id: int):
 # --- excursions -----------------------------------------------------------
 
 
-@router.get("/excursions", response=list[ExcursionBrief])
+@router.get("/excursions", response=list[schemas.ExcursionBrief])
 def list_excursions(request):
     """Excursions the user may list (led groups / own leadership)."""
     # Prefetch the relations the Brief resolves (groups + participants) so the
@@ -250,45 +199,57 @@ def list_excursions(request):
     qs = (
         Freizeit.objects.all()
         .order_by("-date")
-        .prefetch_related("groups", prefetch_excursion_leaders(), "membersonlist")
+        .prefetch_related("groups", schemas.prefetch_excursion_leaders(), "membersonlist")
     )
     return scope_queryset(request.user, qs, model=Freizeit)
 
 
-@router.post("/excursions", response={201: ExcursionOut})
-def create_excursion(request, payload: ExcursionCreate):
+EXCURSION_M2M = {
+    "group_ids": "groups",
+    "jugendleiter_ids": "jugendleiter",
+    "activity_ids": "activity",
+}
+
+
+@router.post("/excursions", response={201: schemas.ExcursionOut})
+def create_excursion(request, payload: schemas.ExcursionCreate):
     """Create an excursion (``members.add_global_freizeit``; matches ``FreizeitAdmin``).
+
+    ``participant_ids`` may be any confirmed members, as the admin's
+    participant inline offered every one, not only those the caller may list.
+    ``jugendleiter_ids`` must be youth leaders, as in ``FreizeitAdminForm``.
 
     Approval fields are not settable here (they mirror the admin's
     permission-gated Approval fieldset, edited afterwards).
     """
-    authorize(request, "members.add_global_freizeit")
+    guards.guard_create_excursion(request)
     data = payload.dict(exclude_unset=True)
-    group_ids = data.pop("group_ids", [])
-    jugendleiter_ids = data.pop("jugendleiter_ids", [])
-    activity_ids = data.pop("activity_ids", [])
-    excursion = _create_instance(
-        Freizeit,
-        data,
-        m2m={"groups": group_ids, "jugendleiter": jugendleiter_ids, "activity": activity_ids},
+    participant_ids = data.pop("participant_ids", [])
+    check_youth_leaders(data.get("jugendleiter_ids", []), "jugendleiter")
+    # Checked before anything is saved, so a refused member creates nothing.
+    participants = (
+        confirmed_members(participant_ids, "participant_ids") if participant_ids else None
     )
+    # One transaction: ``excursion.created`` is sent on commit, so its
+    # recipients are filtered against the finished excursion, with its leaders,
+    # groups and participants, and an error leaves no half of one.
+    with transaction.atomic():
+        excursion = save_payload(Freizeit(), data, m2m=EXCURSION_M2M)
+        if participants is not None:
+            excursion.add_members(participants)
     return 201, excursion
 
 
-@router.get("/excursions/{excursion_id}", response=ExcursionOut)
+@router.get("/excursions/{excursion_id}", response=schemas.ExcursionOut)
 def retrieve_excursion(request, excursion_id: int):
     """Full excursion detail with computed figures, authorized per object."""
     return get_authorized(
-        request,
-        Freizeit,
-        excursion_id,
-        "members.view_obj_freizeit",
-        queryset=excursion_detail(),
+        request, schemas.excursion_detail(), excursion_id, "members.view_obj_freizeit"
     )
 
 
-@router.patch("/excursions/{excursion_id}", response=ExcursionOut)
-def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
+@router.patch("/excursions/{excursion_id}", response=schemas.ExcursionOut)
+def update_excursion(request, excursion_id: int, payload: schemas.ExcursionUpdate):
     """Update the editable change-view fields of an excursion, authorized per object.
 
     The base fields are gated on ``members.change_obj_freizeit`` (leader / global).
@@ -298,39 +259,33 @@ def update_excursion(request, excursion_id: int, payload: ExcursionUpdate):
     second; supplying either without both raises 403.
     ``approved_extra_youth_leader_count`` shares their fieldset but, as in the
     admin, needs no permission beyond changing the excursion. Scalars are
-    validated with ``full_clean``.
+    validated with ``full_clean``; newly added leaders must be youth leaders.
     """
-    excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
+    excursion = get_authorized(request, Freizeit, excursion_id, guards.guard_change_excursion)
     data = payload.dict(exclude_unset=True)
-    if any(field in data for field in EXCURSION_APPROVAL_FIELDS):
+    if data.get("jugendleiter_ids") is not None:
+        check_youth_leaders(
+            data["jugendleiter_ids"],
+            "jugendleiter",
+            excursion.jugendleiter.values_list("pk", flat=True),
+        )
+    if any(field in data for field in schemas.EXCURSION_APPROVAL_FIELDS):
         authorize(request, "members.manage_approval_excursion")
         authorize(request, "members.view_approval_excursion")
-    changed = set_scalar_fields(
-        excursion, data, EXCURSION_UPDATE_SCALAR_FIELDS + EXCURSION_APPROVAL_FIELDS
-    )
-    partial_clean(excursion, changed)
-    excursion.save()
-    if data.get("group_ids") is not None:
-        excursion.groups.set(data["group_ids"])
-    if data.get("jugendleiter_ids") is not None:
-        excursion.jugendleiter.set(data["jugendleiter_ids"])
-    if data.get("activity_ids") is not None:
-        excursion.activity.set(data["activity_ids"])
-    return excursion
+    return save_payload(excursion, data, m2m=EXCURSION_M2M)
 
 
 @router.delete("/excursions/{excursion_id}", response={204: None})
 def delete_excursion(request, excursion_id: int):
     """Delete an excursion, authorized per object (``delete_obj_freizeit``)."""
-    excursion = get_authorized(request, Freizeit, excursion_id, "members.delete_obj_freizeit")
-    excursion.delete()
+    get_authorized(request, Freizeit, excursion_id, guards.guard_delete_excursion).delete()
     return 204, None
 
 
 # --- members --------------------------------------------------------------
 
 
-@router.get("/", response=list[MemberBrief])
+@router.get("/", response=list[schemas.MemberBrief])
 def list_members(request):
     """Members the user may list, scoped by the shared permission filter.
 
@@ -344,8 +299,8 @@ def list_members(request):
     return scope_queryset(request.user, queryset, model=Member)
 
 
-@router.post("/", response={201: MemberOut})
-def create_member(request, payload: MemberCreate):
+@router.post("/", response={201: schemas.MemberOut})
+def create_member(request, payload: schemas.MemberCreate):
     """Create a member (``members.add_global_member``; matches ``MemberAdmin``).
 
     Collects the admin add form's required subset (name, gender, email, groups);
@@ -353,16 +308,14 @@ def create_member(request, payload: MemberCreate):
     Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
     admin's add form shows the groups read-only without it.
     """
-    authorize(request, "members.add_global_member")
+    guards.guard_create_member(request)
     data = payload.dict(exclude_unset=True)
-    group_ids = data.pop("group_ids", [])
-    if group_ids:
+    if data.get("group_ids"):
         authorize(request, "members.may_change_member_group")
-    member = _create_instance(Member, data, m2m={"group": group_ids})
-    return 201, member
+    return 201, save_payload(Member(), data, m2m={"group_ids": "group"})
 
 
-@router.get("/registrations", response=list[RegistrationBrief])
+@router.get("/registrations", response=list[schemas.RegistrationBrief])
 def list_registrations(request):
     """Unconfirmed registrations, scoped exactly like ``MemberUnconfirmedAdmin``.
 
@@ -372,7 +325,8 @@ def list_registrations(request):
     nothing. This replaces the SPA's previous client-side ``confirmed === false``
     filter over ``GET /api/members/`` (which bypassed server-side scoping).
     """
-    queryset = MemberUnconfirmedProxy.objects.all().order_by("lastname")
+    # The brief lists each registration's groups.
+    queryset = MemberUnconfirmedProxy.objects.prefetch_related("group").order_by("lastname")
     if request.user.has_perm("members.may_manage_all_registrations"):
         return queryset
     member = getattr(request.user, "member", None)
@@ -381,7 +335,7 @@ def list_registrations(request):
     return queryset.filter(group__in=member.leited_groups.all()).distinct()
 
 
-@router.get("/registrations/{registration_id}", response=MemberOut)
+@router.get("/registrations/{registration_id}", response=schemas.MemberOut)
 def retrieve_registration(request, registration_id: int):
     """Full detail of an unconfirmed registration, authorized per object.
 
@@ -398,8 +352,8 @@ def retrieve_registration(request, registration_id: int):
     )
 
 
-@router.patch("/registrations/{registration_id}", response=MemberOut)
-def update_registration(request, registration_id: int, payload: MemberUpdate):
+@router.patch("/registrations/{registration_id}", response=schemas.MemberOut)
+def update_registration(request, registration_id: int, payload: schemas.MemberUpdate):
     """Update an unconfirmed registration (``MemberUnconfirmedAdmin``'s change form).
 
     Same field handling as :func:`update_member`, but resolved through
@@ -407,10 +361,7 @@ def update_registration(request, registration_id: int, payload: MemberUpdate):
     and gated on the proxy's ``change_obj`` rule.
     """
     registration = get_authorized(
-        request,
-        MemberUnconfirmedProxy,
-        registration_id,
-        "members.change_obj_memberunconfirmedproxy",
+        request, MemberUnconfirmedProxy, registration_id, guards.guard_change_registration
     )
     return _apply_member_update(request, registration, payload)
 
@@ -419,24 +370,16 @@ def update_registration(request, registration_id: int, payload: MemberUpdate):
 def delete_registration(request, registration_id: int):
     """Delete an unconfirmed registration, authorized per object.
 
-    Like :func:`delete_member` this is a takeover check: an unconfirmed record
-    can still carry a linked account and member rights (a confirmed member can
-    be unconfirmed), and deleting it strips the account of what protects it.
+    Like :func:`delete_member` this is a takeover check (see
+    :func:`~members.api.guards.guard_delete_registration`).
     """
-    registration = get_authorized(
-        request,
-        MemberUnconfirmedProxy,
-        registration_id,
-        "members.delete_obj_memberunconfirmedproxy",
-    )
-    refusal = login_refusal(request.user, registration)
-    if refusal:
-        raise Forbidden(refusal)
-    registration.delete()
+    get_authorized(
+        request, MemberUnconfirmedProxy, registration_id, guards.guard_delete_registration
+    ).delete()
     return 204, None
 
 
-@router.get("/me", response=MeOut)
+@router.get("/me", response=schemas.MeOut)
 def retrieve_me(request):
     """The authenticated user's own identity (name + linked member, if any).
 
@@ -458,7 +401,50 @@ def retrieve_me(request):
         # ~300 strings the client would never consult — `is_superuser` already
         # short-circuits its checks.
         "permissions": [] if user.is_superuser else sorted(user.get_all_permissions()),
+        "capabilities": capabilities(request),
+        "hidden_fields": {key: excluded_fields(key) for key in FIELD_CONFIG_MODELS},
     }
+
+
+# --- member search for the participant pickers ----------------------------
+
+#: The most members one ``GET /members/refs`` search returns.
+MEMBER_REF_LIMIT = 20
+#: The most words of ``q`` one search filters on; the rest are ignored.
+MEMBER_REF_MAX_WORDS = 5
+
+
+@router.get("/refs", response=list[schemas.MemberRef])
+def member_refs(
+    request, q: str = "", excursion_id: int | None = None, notelist_id: int | None = None
+):
+    """Search every confirmed member by name, for the participant pickers.
+
+    Declared before the greedy single-segment ``/{member_id}`` routes (see the
+    note below), like :func:`retrieve_me`.
+
+    The admin's participant inline offered every confirmed member, not only
+    those the editor may list, so this searches them all. Each word of ``q``
+    must occur in the first or last name. Only names are returned
+    (:class:`MemberRef`), at most ``MEMBER_REF_LIMIT``.
+
+    Gated like adding the member: ``excursion_id`` on changing that excursion
+    (``change_obj_freizeit``), ``notelist_id`` on ``change_membernotelist``,
+    and neither, for the form of a new excursion, on ``add_global_freizeit``.
+    """
+    if excursion_id is not None:
+        parent = get_object_or_404(Freizeit, pk=excursion_id)
+        _authorize_participant_parent(request, parent, write=True)
+    elif notelist_id is not None:
+        parent = get_object_or_404(MemberNoteList, pk=notelist_id)
+        _authorize_participant_parent(request, parent, write=True)
+    else:
+        guards.guard_create_excursion(request)
+    members = Member.objects.all()
+    for word in q.split()[:MEMBER_REF_MAX_WORDS]:
+        word = word[:100]
+        members = members.filter(Q(prename__icontains=word) | Q(lastname__icontains=word))
+    return members.order_by("prename", "lastname", "pk")[:MEMBER_REF_LIMIT]
 
 
 # NOTE: the single-segment ``/{member_id}`` GET/PATCH routes are declared at the
@@ -472,7 +458,7 @@ def retrieve_me(request):
 # --- trainings ------------------------------------------------------------
 
 
-@router.get("/trainings", response=list[TrainingBrief])
+@router.get("/trainings", response=list[schemas.TrainingBrief])
 def list_trainings(request, member: int | None = None):
     """Trainings the user may list, scoped by the shared permission filter.
 
@@ -486,7 +472,30 @@ def list_trainings(request, member: int | None = None):
     )
     if member is not None:
         queryset = queryset.filter(member_id=member)
-    return scope_queryset(request.user, queryset, model=MemberTraining)
+    user = request.user
+    rows = list(scope_queryset(user, queryset, model=MemberTraining))
+    # A training may be listed without its certificate being served to the
+    # caller (``jdav_web.views.OWNED_MEDIA``: the training's or the member's
+    # ``view_obj``), so the link is left out. Decided in one query, from the
+    # same grants those rules check.
+    if not any(
+        user.has_perm(p)
+        for p in ("members.view_global_membertraining", "members.view_global_member")
+    ):
+        member = getattr(user, "member", None)
+        viewable = set()
+        if member is not None:
+            viewable = set(
+                Member._base_manager.filter(member.member_acl_q("view")).values_list(
+                    "pk", flat=True
+                )
+            )
+        manages_registrations = user.has_perm("members.may_manage_all_registrations")
+        for training in rows:
+            training.hide_certificate = training.member_id not in viewable and not (
+                manages_registrations and not training.member.confirmed
+            )
+    return rows
 
 
 # The success status of a training. The admin's ``TrainingOnMemberInline`` made
@@ -496,6 +505,7 @@ def list_trainings(request, member: int | None = None):
 # training admin has no field restrictions, so the global add/change
 # permission also grants them, as for the stock training group.
 TRAINING_SUCCESS_FIELDS = ("participated", "passed")
+TRAINING_RELATIONS = {"fks": ("member", "category"), "m2m": {"activity_ids": "activity"}}
 
 
 def _authorize_training_success(request, data, global_perm):
@@ -503,29 +513,20 @@ def _authorize_training_success(request, data, global_perm):
         authorize_any(request, "members.manage_success_trainings", global_perm)
 
 
-@router.post("/trainings", response={201: TrainingOut})
-def create_training(request, payload: MemberTrainingCreate):
+@router.post("/trainings", response={201: schemas.TrainingOut})
+def create_training(request, payload: schemas.MemberTrainingCreate):
     """Create a training record (``members.add_global_membertraining``).
 
     That permission also covers ``participated``/``passed``, as in the
     standalone training admin.
     """
-    authorize(request, "members.add_global_membertraining")
+    guards.guard_create_training(request)
     data = payload.dict(exclude_unset=True)
     _authorize_training_success(request, data, "members.add_global_membertraining")
-    member_id = data.pop("member_id")
-    category_id = data.pop("category_id")
-    activity_ids = data.pop("activity_ids", [])
-    training = _create_instance(
-        MemberTraining,
-        data,
-        fk_ids={"member": member_id, "category": category_id},
-        m2m={"activity": activity_ids},
-    )
-    return 201, training
+    return 201, save_payload(MemberTraining(), data, **TRAINING_RELATIONS)
 
 
-@router.get("/trainings/{training_id}", response=TrainingOut)
+@router.get("/trainings/{training_id}", response=schemas.TrainingOut)
 def retrieve_training(request, training_id: int):
     """Full training detail, authorized per object.
 
@@ -534,13 +535,12 @@ def retrieve_training(request, training_id: int):
     the training — is passed to the predicate), so authorize against
     ``training.member``.
     """
-    training = get_object_or_404(MemberTraining, pk=training_id)
-    authorize(request, "members.view_obj_membertraining", training.member)
+    training = get_authorized(request, MemberTraining, training_id, guards.guard_view_training)
     return training
 
 
-@router.patch("/trainings/{training_id}", response=TrainingOut)
-def update_training(request, training_id: int, payload: MemberTrainingUpdate):
+@router.patch("/trainings/{training_id}", response=schemas.TrainingOut)
+def update_training(request, training_id: int, payload: schemas.MemberTrainingUpdate):
     """Update the editable subset of a training, authorized per owning member.
 
     Like :func:`retrieve_training`, ``MemberTraining``'s rules_permissions are
@@ -550,8 +550,7 @@ def update_training(request, training_id: int, payload: MemberTrainingUpdate):
     ``members.manage_success_trainings`` or ``members.change_global_membertraining``
     (the standalone training admin has no field restrictions).
     """
-    training = get_object_or_404(MemberTraining, pk=training_id)
-    authorize(request, "members.change_obj_membertraining", training.member)
+    training = get_authorized(request, MemberTraining, training_id, guards.guard_change_training)
     data = payload.dict(exclude_unset=True)
     _authorize_training_success(request, data, "members.change_global_membertraining")
     if data.get("member_id") not in (None, training.member_id):
@@ -559,20 +558,7 @@ def update_training(request, training_id: int, payload: MemberTrainingUpdate):
         target = Member.all_objects.filter(pk=data["member_id"]).first()
         if target is not None:
             authorize(request, "members.change_obj_membertraining", target)
-    changed = set_scalar_fields(
-        training, data, ("title", "comments", "participated", "passed", "date")
-    )
-    if "member_id" in data:
-        training.member_id = data["member_id"]
-        changed.append("member")
-    if "category_id" in data:
-        training.category_id = data["category_id"]
-        changed.append("category")
-    partial_clean(training, changed)
-    training.save()
-    if data.get("activity_ids") is not None:
-        training.activity.set(data["activity_ids"])
-    return training
+    return save_payload(training, data, **TRAINING_RELATIONS)
 
 
 @router.delete("/trainings/{training_id}", response={204: None})
@@ -582,13 +568,14 @@ def delete_training(request, training_id: int):
     Like retrieve/update, ``MemberTraining``'s rules_permissions are evaluated
     against the parent ``Member`` (the model is used as an admin inline).
     """
-    training = get_object_or_404(MemberTraining, pk=training_id)
-    authorize(request, "members.delete_obj_membertraining", training.member)
-    training.delete()
+    get_authorized(request, MemberTraining, training_id, guards.guard_delete_training).delete()
     return 204, None
 
 
 # --- klettertreff ---------------------------------------------------------
+
+
+KLETTERTREFF_RELATIONS = {"fks": ("group",), "m2m": {"jugendleiter_ids": "jugendleiter"}}
 
 
 def _klettertreff_detail():
@@ -598,74 +585,119 @@ def _klettertreff_detail():
     count does not grow with the number of people.
     """
     return Klettertreff.objects.select_related("group").prefetch_related(
-        prefetch_klettertreff_leaders(),
-        Prefetch("klettertreffattendee_set", queryset=klettertreff_attendees()),
+        schemas.prefetch_klettertreff_leaders(),
+        Prefetch("klettertreffattendee_set", queryset=schemas.klettertreff_attendees()),
     )
 
 
-@router.get("/klettertreff", response=list[KlettertreffBrief])
+@router.get("/klettertreff", response=list[schemas.KlettertreffBrief])
 def list_klettertreff(request):
     """Klettertreff events the user may view.
 
     ``KlettertreffAdmin`` is a plain ``admin.ModelAdmin``, so it uses the
     default Django ``view_klettertreff`` permission checked globally.
     """
-    authorize(request, "members.view_klettertreff")
+    guards.guard_view_klettertreff(request)
     return (
         Klettertreff.objects.select_related("group")
-        .prefetch_related(prefetch_klettertreff_leaders())
+        .prefetch_related(schemas.prefetch_klettertreff_leaders())
         .order_by("-date")
     )
 
 
-@router.post("/klettertreff", response={201: KlettertreffOut})
-def create_klettertreff(request, payload: KlettertreffCreate):
-    """Create a Klettertreff event (``members.add_klettertreff``)."""
-    authorize(request, "members.add_klettertreff")
+@router.post("/klettertreff", response={201: schemas.KlettertreffOut})
+def create_klettertreff(request, payload: schemas.KlettertreffCreate):
+    """Create a Klettertreff event (``members.add_klettertreff``).
+
+    The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+    """
+    guards.guard_create_klettertreff(request)
     data = payload.dict(exclude_unset=True)
-    group_id = data.pop("group_id")
-    jugendleiter_ids = data.pop("jugendleiter_ids", [])
-    klettertreff = _create_instance(
-        Klettertreff,
-        data,
-        fk_ids={"group": group_id},
-        m2m={"jugendleiter": jugendleiter_ids},
+    check_youth_leaders(data.get("jugendleiter_ids", []), "jugendleiter")
+    return 201, save_payload(Klettertreff(), data, **KLETTERTREFF_RELATIONS)
+
+
+@router.get("/klettertreff/overview", response=schemas.KlettertreffOverviewOut)
+def klettertreff_overview(request, ids: list[int] = Query(...), group_id: int | None = None):
+    """Who led and who attended the selected Klettertreffs (``KlettertreffAdmin.overview``).
+
+    The admin action (``admin/klettertreff_overview.html``) needs only the
+    list's ``members.view_klettertreff``. Its rows are every youth leader and
+    the members of the group the list was filtered by (``group_id``), or every
+    member without a filter, each marked on the dates they led or attended.
+    People are named only (:class:`MemberRef`). Unknown ids are skipped.
+    """
+    guards.guard_view_klettertreff(request)
+    klettertreffs = list(
+        Klettertreff.objects.filter(pk__in=ids)
+        .select_related("group")
+        .prefetch_related(schemas.prefetch_klettertreff_leaders())
+        .order_by("date", "pk")
     )
-    return 201, klettertreff
+    led = {}
+    for klettertreff in klettertreffs:
+        for leader in klettertreff.jugendleiter.all():
+            led.setdefault(leader.pk, set()).add(klettertreff.pk)
+    attended = {}
+    for member_id, klettertreff_id in KlettertreffAttendee.objects.filter(
+        klettertreff__in=klettertreffs
+    ).values_list("member_id", "klettertreff_id"):
+        attended.setdefault(member_id, set()).add(klettertreff_id)
+
+    def rows(people, marks):
+        return [
+            {
+                "member": person,
+                "klettertreff_ids": [
+                    k.pk for k in klettertreffs if k.pk in marks.get(person.pk, ())
+                ],
+            }
+            for person in people.only("pk", "prename", "lastname").order_by("lastname", "prename")
+        ]
+
+    members = Member.objects.all()
+    if group_id is not None:
+        members = members.filter(group=group_id)
+    youth_leaders = Member.objects.filter(group__name=settings.YOUTH_LEADER_GROUP).distinct()
+    return {
+        "klettertreffs": klettertreffs,
+        "youth_leaders": rows(youth_leaders, led),
+        "members": rows(members, attended),
+    }
 
 
-@router.get("/klettertreff/{klettertreff_id}", response=KlettertreffOut)
+@router.get("/klettertreff/{klettertreff_id}", response=schemas.KlettertreffOut)
 def retrieve_klettertreff(request, klettertreff_id: int):
     """Full Klettertreff detail (plain Django ``members.view_klettertreff`` perm)."""
-    authorize(request, "members.view_klettertreff")
+    guards.guard_view_klettertreff(request)
     return get_object_or_404(_klettertreff_detail(), pk=klettertreff_id)
 
 
-@router.patch("/klettertreff/{klettertreff_id}", response=KlettertreffOut)
-def update_klettertreff(request, klettertreff_id: int, payload: KlettertreffUpdate):
+@router.patch("/klettertreff/{klettertreff_id}", response=schemas.KlettertreffOut)
+def update_klettertreff(request, klettertreff_id: int, payload: schemas.KlettertreffUpdate):
     """Update the editable Klettertreff fields (plain ``members.change_klettertreff``).
 
     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
-    validated with ``full_clean`` (→ 422 on error).
+    validated with ``full_clean`` (→ 422 on error); newly added leaders must be
+    youth leaders.
     """
-    authorize(request, "members.change_klettertreff")
+    guards.guard_change_klettertreff(request)
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     data = payload.dict(exclude_unset=True)
-    changed = set_scalar_fields(klettertreff, data, ("date", "location", "topic"))
-    if "group_id" in data:
-        klettertreff.group_id = data["group_id"]
-        changed.append("group")
-    partial_clean(klettertreff, changed)
-    klettertreff.save()
     if data.get("jugendleiter_ids") is not None:
-        klettertreff.jugendleiter.set(data["jugendleiter_ids"])
+        check_youth_leaders(
+            data["jugendleiter_ids"],
+            "jugendleiter",
+            klettertreff.jugendleiter.values_list("pk", flat=True),
+        )
+    save_payload(klettertreff, data, **KLETTERTREFF_RELATIONS)
     return _klettertreff_detail().get(pk=klettertreff.pk)
 
 
 @router.delete("/klettertreff/{klettertreff_id}", response={204: None})
 def delete_klettertreff(request, klettertreff_id: int):
     """Delete a Klettertreff (``members.delete_klettertreff``)."""
-    authorize(request, "members.delete_klettertreff")
+    guards.guard_delete_klettertreff(request)
     get_object_or_404(Klettertreff, pk=klettertreff_id).delete()
     return 204, None
 
@@ -673,49 +705,50 @@ def delete_klettertreff(request, klettertreff_id: int):
 # --- note lists -----------------------------------------------------------
 
 
-@router.get("/note-lists", response=list[MemberNoteListBrief])
+@router.get("/note-lists", response=list[schemas.MemberNoteListBrief])
 def list_note_lists(request):
     """Member note lists the user may view.
 
     ``MemberNoteListAdmin`` is a plain ``admin.ModelAdmin``, so it uses the
     default Django ``view_membernotelist`` permission checked globally.
     """
-    authorize(request, "members.view_membernotelist")
+    guards.guard_view_note_lists(request)
     return MemberNoteList.objects.all().order_by("-date")
 
 
-@router.post("/note-lists", response={201: MemberNoteListOut})
-def create_note_list(request, payload: MemberNoteListCreate):
+@router.post("/note-lists", response={201: schemas.MemberNoteListOut})
+def create_note_list(request, payload: schemas.MemberNoteListCreate):
     """Create a member note list (``members.add_membernotelist``)."""
-    authorize(request, "members.add_membernotelist")
-    data = payload.dict(exclude_unset=True)
-    note_list = _create_instance(MemberNoteList, data)
-    return 201, note_list
+    guards.guard_create_note_list(request)
+    return 201, save_payload(MemberNoteList(), payload.dict(exclude_unset=True))
 
 
-@router.get("/note-lists/{notelist_id}", response=MemberNoteListOut)
+@router.get("/note-lists/{notelist_id}", response=schemas.MemberNoteListOut)
 def retrieve_note_list(request, notelist_id: int):
     """Full member note-list detail (plain ``members.view_membernotelist`` perm)."""
-    authorize(request, "members.view_membernotelist")
-    return get_object_or_404(MemberNoteList, pk=notelist_id)
+    guards.guard_view_note_lists(request)
+    return get_object_or_404(_note_list_detail(), pk=notelist_id)
 
 
-@router.patch("/note-lists/{notelist_id}", response=MemberNoteListOut)
-def update_note_list(request, notelist_id: int, payload: MemberNoteListUpdate):
+def _note_list_detail():
+    """Note lists with the members ``MemberNoteListOut`` names, in one query."""
+    return MemberNoteList.objects.prefetch_related(
+        Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member"))
+    )
+
+
+@router.patch("/note-lists/{notelist_id}", response=schemas.MemberNoteListOut)
+def update_note_list(request, notelist_id: int, payload: schemas.MemberNoteListUpdate):
     """Update a member note list's title/date (plain ``members.change_membernotelist``)."""
-    authorize(request, "members.change_membernotelist")
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    data = payload.dict(exclude_unset=True)
-    changed = set_scalar_fields(notelist, data, ("title", "date"))
-    partial_clean(notelist, changed)
-    notelist.save()
-    return notelist
+    guards.guard_change_note_list(request)
+    notelist = get_object_or_404(_note_list_detail(), pk=notelist_id)
+    return save_payload(notelist, payload.dict(exclude_unset=True))
 
 
 @router.delete("/note-lists/{notelist_id}", response={204: None})
 def delete_note_list(request, notelist_id: int):
     """Delete a note list (``members.delete_membernotelist``)."""
-    authorize(request, "members.delete_membernotelist")
+    guards.guard_delete_note_list(request)
     get_object_or_404(MemberNoteList, pk=notelist_id).delete()
     return 204, None
 
@@ -723,53 +756,43 @@ def delete_note_list(request, notelist_id: int):
 # --- waiting list ---------------------------------------------------------
 
 
-@router.get("/waiters", response=list[WaiterBrief])
+@router.get("/waiters", response=list[schemas.WaiterBrief])
 def list_waiters(request):
     """Waiting-list applicants the user may list (leader of a relevant invitation)."""
     return scope_queryset(
         request.user,
-        waiters().order_by("application_date"),
+        schemas.waiters().order_by("application_date"),
         model=MemberWaitingList,
     )
 
 
-@router.get("/waiters/{waiter_id}", response=WaiterOut)
+@router.get("/waiters/{waiter_id}", response=schemas.WaiterOut)
 def retrieve_waiter(request, waiter_id: int):
     """Full waiting-list applicant detail, authorized per object."""
     return get_authorized(
-        request,
-        MemberWaitingList,
-        waiter_id,
-        "members.view_obj_memberwaitinglist",
-        queryset=waiters(),
+        request, schemas.waiters(), waiter_id, "members.view_obj_memberwaitinglist"
     )
 
 
-@router.patch("/waiters/{waiter_id}", response=WaiterOut)
-def update_waiter(request, waiter_id: int, payload: WaiterUpdate):
+@router.patch("/waiters/{waiter_id}", response=schemas.WaiterOut)
+def update_waiter(request, waiter_id: int, payload: schemas.WaiterUpdate):
     """Update the editable fields of a waiting-list applicant, authorized per object.
 
     ``MemberWaitingList``'s ``change_obj`` resolves to the global
     ``members.change_global_memberwaitinglist`` permission. Fields are validated
     with ``full_clean`` (→ 422 on error).
     """
-    waiter = get_authorized(
-        request, MemberWaitingList, waiter_id, "members.change_obj_memberwaitinglist"
-    )
-    data = payload.dict(exclude_unset=True)
-    changed = set_scalar_fields(waiter, data, list(data.keys()))
-    partial_clean(waiter, changed)
-    waiter.save()
-    return waiter
+    waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_change_waiter)
+    return save_payload(waiter, payload.dict(exclude_unset=True))
 
 
-@router.post("/waiters/{waiter_id}/invite", response=WaiterOut)
-def invite_waiter_to_group(request, waiter_id: int, payload: WaiterInviteIn):
+@router.post("/waiters/{waiter_id}/invite", response=schemas.WaiterOut)
+def invite_waiter_to_group(request, waiter_id: int, payload: schemas.WaiterInviteIn):
     """Invite a waiting-list applicant to a group.
 
     Mirrors ``MemberWaitingListAdmin.invite_view`` (the "Invite to group" extra
     button): gated on the global ``members.change_global_memberwaitinglist``
-    permission, requires the target group to have a contact email, and delegates
+    permission, and delegates
     to the authoritative ``MemberWaitingList.invite_to_group`` model method
     (which creates the ``InvitationToGroup`` and sends the invitation mail using
     the group's default text template).
@@ -778,23 +801,50 @@ def invite_waiter_to_group(request, waiter_id: int, payload: WaiterInviteIn):
     default invitation template (``group.get_invitation_text_template()``, which
     is what the SPA prefills the editable text with); when omitted, the model
     falls back to that default.
+
+    A group without a contact email is refused with a 422 on
+    ``confirm_without_contact_email`` (the SPA shows it as a warning to
+    acknowledge); with the flag set the invitation goes out without CC.
     """
-    authorize(request, "members.change_global_memberwaitinglist")
+    guards.guard_invite_waiter(request)
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     group = get_object_or_404(Group, pk=payload.group_id)
-    if not group.contact_email:
+    if not group.contact_email and not payload.confirm_without_contact_email:
         raise ValidationError(
-            _(
-                "The selected group does not have a contact email. Please first set a "
-                "contact email and then try again."
-            )
+            {
+                "confirm_without_contact_email": _(
+                    "The group %(group)s does not have a contact email address configured. "
+                    "It is recommended to configure one first, as it is used for further "
+                    "communication with the invited members. Confirm to invite without it."
+                )
+                % {"group": group.name}
+            }
         )
     creator = request.user.member if hasattr(request.user, "member") else None
     waiter.invite_to_group(group, text_template=payload.text or None, creator=creator)
     return waiter
 
 
-@router.post("/waiters/{waiter_id}/request-wait-confirmation", response=WaiterOut)
+@router.post("/waiters/{waiter_id}/promote", response={201: schemas.MemberOut})
+def promote_waiter(request, waiter_id: int, payload: schemas.WaiterPromoteIn):
+    """Turn a waiting-list applicant directly into an unconfirmed registration.
+
+    The counterpart of :func:`demote_to_waiter` (#265): the applicant skips the
+    invitation and the registration form, and no mail is sent. The registration
+    carries the waiter's data (see ``Member.create_from_waiter``) and lacks what
+    the waiting list does not collect, such as the address and the signed
+    registration form; it is completed and confirmed through the registration
+    endpoints. The waiter is removed, so this needs both inviting and deleting
+    the entry (:func:`~members.api.guards.guard_promote_waiter`).
+    """
+    waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_promote_waiter)
+    group = get_object_or_404(Group, pk=payload.group_id)
+    with transaction.atomic():
+        member = Member.create_from_waiter(waiter, group)
+    return 201, MemberUnconfirmedProxy.objects.get(pk=member.pk)
+
+
+@router.post("/waiters/{waiter_id}/request-wait-confirmation", response=schemas.WaiterOut)
 def request_wait_confirmation(request, waiter_id: int):
     """Ask an applicant to confirm they still want to wait.
 
@@ -802,7 +852,7 @@ def request_wait_confirmation(request, waiter_id: int):
     fresh confirmation key and sends the reminder mail (which also carries the
     "leave the waiting list" link).
     """
-    authorize(request, "members.change_global_memberwaitinglist")
+    guards.guard_invite_waiter(request)
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     waiter.generate_wait_confirmation_key()
     waiter.ask_for_wait_confirmation()
@@ -810,7 +860,7 @@ def request_wait_confirmation(request, waiter_id: int):
     return waiter
 
 
-@router.post("/waiters/{waiter_id}/request-mail-confirmation", response=WaiterOut)
+@router.post("/waiters/{waiter_id}/request-mail-confirmation", response=schemas.WaiterOut)
 def request_waiter_mail_confirmation(request, waiter_id: int, rerequest: bool = True):
     """Ask an applicant to confirm their e-mail address.
 
@@ -818,7 +868,7 @@ def request_waiter_mail_confirmation(request, waiter_id: int, rerequest: bool = 
     true) and ``request_required_mail_confirmation`` (``rerequest`` false, which
     only mails addresses that are still unconfirmed).
     """
-    authorize(request, "members.change_global_memberwaitinglist")
+    guards.guard_invite_waiter(request)
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     waiter.request_mail_confirmation(rerequest=rerequest)
     waiter.refresh_from_db()
@@ -828,16 +878,13 @@ def request_waiter_mail_confirmation(request, waiter_id: int, rerequest: bool = 
 @router.delete("/waiters/{waiter_id}", response={204: None})
 def delete_waiter(request, waiter_id: int):
     """Remove an applicant from the waiting list, authorized per object."""
-    waiter = get_authorized(
-        request, MemberWaitingList, waiter_id, "members.delete_obj_memberwaitinglist"
-    )
-    waiter.delete()
+    get_authorized(request, MemberWaitingList, waiter_id, guards.guard_delete_waiter).delete()
     return 204, None
 
 
 # --- member workflow actions ---------------------------------------------
 #
-# These mirror the custom admin actions (``members/admin.py``). Each reuses the
+# These mirror the custom admin actions (removed in 3.0). Each reuses the
 # authoritative model method and the same object-level permission the admin
 # enforces, so the API cannot bypass any workflow guard. Actions on *confirmed*
 # members are gated on ``change_obj_member``; actions that manage *unconfirmed*
@@ -846,7 +893,7 @@ def delete_waiter(request, waiter_id: int):
 # holders of ``may_manage_all_registrations``).
 
 
-@router.post("/{member_id}/request-echo", response=MemberOut)
+@router.post("/{member_id}/request-echo", response=schemas.MemberOut)
 def request_echo(request, member_id: int):
     """Send an echo (address-confirmation) request to the member.
 
@@ -854,7 +901,7 @@ def request_echo(request, member_id: int):
     (mandatory for the echo mail). The newsletter opt-out does not apply: the
     echo is an operational mail, like an invite or a password reset.
     """
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, guards.guard_change_member)
     if not member.birth_date:
         raise ValidationError(
             _("Member has no birth date set, which is mandatory for echo requests.")
@@ -874,10 +921,7 @@ def invite_as_user(request, member_id: int):
     caller refetches the member through the detail route.
     """
     authorize(request, "members.may_invite_as_user")
-    member = get_authorized(request, Member, member_id, "members.view_obj_member")
-    refusal = login_refusal(request.user, member)
-    if refusal:
-        raise Forbidden(refusal)
+    member = get_authorized(request, Member, member_id, guards.guard_invite_as_user)
     if not member.invite_as_user(request.user):
         raise ValidationError(_("Member has no internal email address or is already registered."))
     return 204, None
@@ -890,26 +934,49 @@ def request_password_reset(request, member_id: int):
     Authorized like :func:`invite_as_user`; answers 204.
     """
     authorize(request, "members.may_invite_as_user")
-    member = get_authorized(request, Member, member_id, "members.view_obj_member")
-    # The mail goes to the account's owner, but whoever controls the member's
-    # addresses could have redirected it, so this is a takeover check.
-    refusal = member.user and login_refusal(request.user, member)
-    if refusal:
-        raise Forbidden(refusal)
+    member = get_authorized(request, Member, member_id, guards.guard_request_password_reset)
     if not member.request_password_reset(request.user):
         raise ValidationError(_("Member has no linked account or no internal email address."))
     return 204, None
 
 
-@router.post("/{member_id}/unconfirm", response=MemberOut)
+@router.post("/{member_id}/unconfirm", response=schemas.MemberOut)
 def unconfirm(request, member_id: int):
     """Revoke a member's confirmed status."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, guards.guard_change_member)
     member.unconfirm()
     return member
 
 
-@router.post("/{member_id}/confirm", response=MemberOut)
+@router.post("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def confirm_dav_membership(request, member_id: int):
+    """Confirm that the member's DAV membership number is one of the section's.
+
+    What the office's link does (``members.dav``), for the holders of
+    ``members.confirm_dav_membership``, and never on one's own membership (the
+    four-eyes rule, see :func:`guards.guard_confirm_dav_membership`).
+    Confirming a confirmed number changes nothing.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
+    if not member.dav_badge_no:
+        raise ValidationError(_("The member has no DAV membership number."))
+    dav.confirm(member)
+    return member
+
+
+@router.delete("/{member_id}/dav-confirmation", response=schemas.MemberOut)
+def unconfirm_dav_membership(request, member_id: int):
+    """Take the confirmation of the member's DAV membership number back.
+
+    Authorized like :func:`confirm_dav_membership`. The office is not asked
+    again; changing the number does that, and takes the confirmation back too.
+    """
+    member = get_authorized(request, Member, member_id, guards.guard_confirm_dav_membership)
+    dav.unconfirm(member)
+    return member
+
+
+@router.post("/{member_id}/confirm", response=schemas.MemberOut)
 def confirm(request, member_id: int):
     """Confirm an unconfirmed registration.
 
@@ -917,17 +984,44 @@ def confirm(request, member_id: int):
     like ``MemberUnconfirmedAdmin.confirm``.
     """
     member = get_authorized(
-        request,
-        MemberUnconfirmedProxy,
-        member_id,
-        "members.change_obj_memberunconfirmedproxy",
+        request, MemberUnconfirmedProxy, member_id, guards.guard_change_registration
     )
     if not member.confirm():
         raise ValidationError(_("Member has unconfirmed email addresses."))
     return member
 
 
-@router.post("/{member_id}/request-mail-confirmation", response=MemberOut)
+@router.post("/{member_id}/force-confirm", response=schemas.MemberOut)
+def force_confirm(request, member_id: int, payload: schemas.ForceConfirmIn):
+    """Confirm a registration whose alternative email cannot be confirmed.
+
+    Marks the alternative email as confirmed and confirms the registration; the
+    primary email must still be confirmed. Authorized exactly like
+    :func:`confirm` (no account guard either: confirming changes no address and
+    no login), and only with ``acknowledge: true`` in the payload. Offered only
+    while the alternative email is set and unconfirmed; otherwise the plain
+    confirmation applies.
+    """
+    member = get_authorized(
+        request, MemberUnconfirmedProxy, member_id, guards.guard_change_registration
+    )
+    if not payload.acknowledge:
+        raise ValidationError(
+            {
+                "acknowledge": _(
+                    "Please confirm that you want to override the missing confirmation "
+                    "of the alternative email address."
+                )
+            }
+        )
+    if not member.alternative_email or member.confirmed_alternative_mail:
+        raise ValidationError(_("Member has no unconfirmed alternative email address."))
+    if not member.force_confirm():
+        raise ValidationError(_("Member has an unconfirmed primary email address."))
+    return member
+
+
+@router.post("/{member_id}/request-mail-confirmation", response=schemas.MemberOut)
 def request_mail_confirmation(request, member_id: int, rerequest: bool = True):
     """Ask an unconfirmed registration to confirm its email address(es).
 
@@ -935,16 +1029,13 @@ def request_mail_confirmation(request, member_id: int, rerequest: bool = True):
     (the admin's "re-request missing confirmations" variant).
     """
     member = get_authorized(
-        request,
-        MemberUnconfirmedProxy,
-        member_id,
-        "members.change_obj_memberunconfirmedproxy",
+        request, MemberUnconfirmedProxy, member_id, guards.guard_change_registration
     )
     member.request_mail_confirmation(rerequest=rerequest)
     return member
 
 
-@router.post("/{member_id}/request-registration-form", response=MemberOut)
+@router.post("/{member_id}/request-registration-form", response=schemas.MemberOut)
 def request_registration_form(request, member_id: int):
     """Ask a member to (re-)upload their signed registration form.
 
@@ -955,13 +1046,10 @@ def request_registration_form(request, member_id: int):
     """
     confirmed = Member.all_objects.filter(pk=member_id, confirmed=True).exists()
     if confirmed:
-        member = get_authorized(request, Member, member_id, "members.change_obj_member")
+        member = get_authorized(request, Member, member_id, guards.guard_change_member)
     else:
         member = get_authorized(
-            request,
-            MemberUnconfirmedProxy,
-            member_id,
-            "members.change_obj_memberunconfirmedproxy",
+            request, MemberUnconfirmedProxy, member_id, guards.guard_change_registration
         )
     member.request_registration_form()
     member.refresh_from_db()
@@ -978,14 +1066,8 @@ def demote_to_waiter(request, member_id: int):
     :func:`delete_registration`.
     """
     member = get_authorized(
-        request,
-        MemberUnconfirmedProxy,
-        member_id,
-        "members.change_obj_memberunconfirmedproxy",
+        request, MemberUnconfirmedProxy, member_id, guards.guard_demote_to_waiter
     )
-    refusal = login_refusal(request.user, member)
-    if refusal:
-        raise Forbidden(refusal)
     member.demote_to_waiter()
     return 204, None
 
@@ -999,15 +1081,15 @@ def demote_to_waiter(request, member_id: int):
 # (which greedily captures any single segment) so they are not shadowed.
 
 
-@router.get("/activity-categories", response=list[ActivityCategoryOut])
+@router.get("/activity-categories", response=list[schemas.ActivityCategoryOut])
 def list_activity_categories(request):
     """Activity categories (``members.view_activitycategory``)."""
-    authorize(request, "members.view_activitycategory")
+    guards.guard_view_activity_categories(request)
     return ActivityCategory.objects.all().order_by("name")
 
 
-@router.post("/activity-categories", response={201: ActivityCategoryOut})
-def create_activity_category(request, payload: ActivityCategoryUpdate):
+@router.post("/activity-categories", response={201: schemas.ActivityCategoryOut})
+def create_activity_category(request, payload: schemas.ActivityCategoryUpdate):
     """Create an activity category (``members.add_activitycategory``)."""
     authorize(request, "members.add_activitycategory")
     category = ActivityCategory(**payload.dict(exclude_unset=True))
@@ -1016,15 +1098,15 @@ def create_activity_category(request, payload: ActivityCategoryUpdate):
     return 201, category
 
 
-@router.get("/activity-categories/{category_id}", response=ActivityCategoryOut)
+@router.get("/activity-categories/{category_id}", response=schemas.ActivityCategoryOut)
 def retrieve_activity_category(request, category_id: int):
     """Activity category detail (``members.view_activitycategory``)."""
-    authorize(request, "members.view_activitycategory")
+    guards.guard_view_activity_categories(request)
     return get_object_or_404(ActivityCategory, pk=category_id)
 
 
-@router.patch("/activity-categories/{category_id}", response=ActivityCategoryOut)
-def update_activity_category(request, category_id: int, payload: ActivityCategoryUpdate):
+@router.patch("/activity-categories/{category_id}", response=schemas.ActivityCategoryOut)
+def update_activity_category(request, category_id: int, payload: schemas.ActivityCategoryUpdate):
     """Update an activity category (``members.change_activitycategory``)."""
     authorize(request, "members.change_activitycategory")
     category = get_object_or_404(ActivityCategory, pk=category_id)
@@ -1043,15 +1125,15 @@ def delete_activity_category(request, category_id: int):
     return 204, None
 
 
-@router.get("/training-categories", response=list[TrainingCategoryOut])
+@router.get("/training-categories", response=list[schemas.TrainingCategoryOut])
 def list_training_categories(request):
     """Training categories (``members.view_trainingcategory``)."""
-    authorize(request, "members.view_trainingcategory")
+    guards.guard_view_training_categories(request)
     return TrainingCategory.objects.all().order_by("name")
 
 
-@router.post("/training-categories", response={201: TrainingCategoryOut})
-def create_training_category(request, payload: TrainingCategoryUpdate):
+@router.post("/training-categories", response={201: schemas.TrainingCategoryOut})
+def create_training_category(request, payload: schemas.TrainingCategoryUpdate):
     """Create a training category (``members.add_trainingcategory``)."""
     authorize(request, "members.add_trainingcategory")
     category = TrainingCategory(**payload.dict(exclude_unset=True))
@@ -1060,15 +1142,15 @@ def create_training_category(request, payload: TrainingCategoryUpdate):
     return 201, category
 
 
-@router.get("/training-categories/{category_id}", response=TrainingCategoryOut)
+@router.get("/training-categories/{category_id}", response=schemas.TrainingCategoryOut)
 def retrieve_training_category(request, category_id: int):
     """Training category detail (``members.view_trainingcategory``)."""
-    authorize(request, "members.view_trainingcategory")
+    guards.guard_view_training_categories(request)
     return get_object_or_404(TrainingCategory, pk=category_id)
 
 
-@router.patch("/training-categories/{category_id}", response=TrainingCategoryOut)
-def update_training_category(request, category_id: int, payload: TrainingCategoryUpdate):
+@router.patch("/training-categories/{category_id}", response=schemas.TrainingCategoryOut)
+def update_training_category(request, category_id: int, payload: schemas.TrainingCategoryUpdate):
     """Update a training category (``members.change_trainingcategory``)."""
     authorize(request, "members.change_trainingcategory")
     category = get_object_or_404(TrainingCategory, pk=category_id)
@@ -1090,7 +1172,7 @@ def delete_training_category(request, category_id: int):
 # --- choice enums ---------------------------------------------------------
 
 
-@router.get("/enums", response=dict[str, list[EnumChoice]])
+@router.get("/enums", response=dict[str, list[schemas.EnumChoice]])
 def member_enums(request):
     """The choice fields of the ``Member`` model as ``{field: [{value, label, default}]}``.
 
@@ -1100,7 +1182,7 @@ def member_enums(request):
     return member_choice_options()
 
 
-@router.get("/activities/enums", response=dict[str, list[EnumChoice]])
+@router.get("/activities/enums", response=dict[str, list[schemas.EnumChoice]])
 def activity_enums(request):
     """Choice fields of Group/Freizeit/ActivityCategory/LJPProposal.
 
@@ -1115,7 +1197,7 @@ def activity_enums(request):
 # --- login accounts (options for the member's "Nutzer" field) -------------
 
 
-@router.get("/auth-users", response=list[AuthUserBrief])
+@router.get("/auth-users", response=list[schemas.AuthUserBrief])
 def list_auth_users(request):
     """Login accounts offered by the member change view's ``Nutzer`` picker.
 
@@ -1150,14 +1232,14 @@ def list_auth_users(request):
 # workflow-action routes above are unaffected by ordering (different arity).
 
 
-@router.get("/{member_id}", response=MemberOut)
+@router.get("/{member_id}", response=schemas.MemberOut)
 def retrieve_member(request, member_id: int):
     """Full member detail, authorized per object."""
     return get_authorized(request, Member, member_id, "members.view_obj_member")
 
 
-@router.patch("/{member_id}", response=MemberOut)
-def update_member(request, member_id: int, payload: MemberUpdate):
+@router.patch("/{member_id}", response=schemas.MemberOut)
+def update_member(request, member_id: int, payload: schemas.MemberUpdate):
     """Update the editable change-view fields of a member, authorized per object.
 
     In addition to the object-level ``change_obj_member`` gate, the admin's
@@ -1169,18 +1251,12 @@ def update_member(request, member_id: int, payload: MemberUpdate):
     Supplying a gated field without its permission raises 403. Scalars are
     validated with ``full_clean`` (→ 422 on error).
     """
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
-    return _apply_member_update(request, member, payload)
+    member = get_authorized(request, Member, member_id, guards.guard_change_member)
+    return _apply_member_update(request, member, payload, validate_iban=True)
 
 
 @router.delete("/{member_id}", response={204: None})
 def delete_member(request, member_id: int):
     """Delete a member, authorized per object (``delete_obj_member``)."""
-    member = get_authorized(request, Member, member_id, "members.delete_obj_member")
-    # Deleting the record strips its account of the member rights that protect
-    # it from a takeover, so it is a takeover check itself.
-    refusal = login_refusal(request.user, member)
-    if refusal:
-        raise Forbidden(refusal)
-    member.delete()
+    get_authorized(request, Member, member_id, guards.guard_delete_member).delete()
     return 204, None

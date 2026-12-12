@@ -55,7 +55,7 @@ function messageBase() {
     ),
     http.get(api("/api/mailer/email-addresses"), () =>
       HttpResponse.json([
-        { id: 2, name: "jugend", email: "jugend@example.org", internal_only: true },
+        { id: 2, name: "jugend", email: "jugend@example.org", external_email: "", internal_only: true },
       ]),
     ),
   );
@@ -117,7 +117,7 @@ describe("mailer — attachments when the network fails", () => {
       http.post(api("/api/mailer/messages/4/attachments"), () => HttpResponse.error()),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -148,5 +148,16 @@ describe("mailer — attachments when the network fails", () => {
     expect(await screen.findByText(/„Programm\.pdf“: Failed to fetch/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
     expect(submitted).toBe(false);
+  });
+});
+
+describe("sendPollInterval", () => {
+  it("looks less often the longer a message stays on its way out", async () => {
+    const { sendPollInterval } = await import("./messages");
+    expect(sendPollInterval(0)).toBe(1000);
+    expect(sendPollInterval(29)).toBe(1000);
+    expect(sendPollInterval(30)).toBe(2000);
+    expect(sendPollInterval(90)).toBe(8000);
+    expect(sendPollInterval(1000)).toBe(30_000);
   });
 });

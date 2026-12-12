@@ -35,10 +35,14 @@ PUBLIC = {
     "GET /api/logindata/csrf",
     "GET /api/logindata/register",
     "POST /api/logindata/register",
+    "POST /api/logindata/register/verify",
     "GET /api/ludwigsburgalpin/public/enums",
     "POST /api/ludwigsburgalpin/public/termine",
     "GET /api/mailer/public/unsubscribe",
     "POST /api/mailer/public/unsubscribe",
+    "POST /api/mailer/public/unsubscribe/request",
+    "GET /api/notify/public/opt-out",
+    "POST /api/notify/public/opt-out",
     "GET /api/members/public/enums",
     "POST /api/members/public/register",
     "POST /api/members/public/register/verify",
@@ -59,7 +63,12 @@ PUBLIC = {
     "GET /api/members/public/confirm-invitation/{key}",
     "POST /api/members/public/confirm-invitation/{key}",
     "POST /api/members/public/confirm-mail/{key}",
+    "GET /api/members/public/dav-confirmation/{key}",
+    "POST /api/members/public/dav-confirmation/{key}",
+    "GET /api/members/public/excursion-registration/{key}",
+    "POST /api/members/public/excursion-registration/{key}",
     "GET /api/startpage/public/site",
+    "GET /api/startpage/public/content",
     "GET /api/startpage/public/navigation",
     "GET /api/startpage/public/index",
     "GET /api/startpage/public/aktuelles",
@@ -67,6 +76,7 @@ PUBLIC = {
     "GET /api/startpage/public/faqs",
     "GET /api/startpage/public/groups",
     "GET /api/startpage/public/groups/{group_name}",
+    "GET /api/startpage/public/timetable",
     "GET /api/startpage/public/sections",
     "GET /api/startpage/public/sections/{section_name}",
     "GET /api/startpage/public/sections/{section_name}/posts/{post_name}",
@@ -111,18 +121,19 @@ def concrete(path):
 
 
 class KompassAccessGateTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.application = Application.objects.create(
             name="test-client",
             client_type=Application.CLIENT_PUBLIC,
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
         )
         # Every right there is, but no Kompass access: the admin let them in
         # no more than the API does now.
-        self.outsider = User.objects.create_user(
+        cls.outsider = User.objects.create_user(
             "aussen", password="secret", is_superuser=True, is_staff=False
         )
-        self.staff = User.objects.create_superuser("innen", password="secret")
+        cls.staff = User.objects.create_superuser("innen", password="secret")
         # The material overviews are about one's own loans, so need a member.
         member = Member.objects.create(
             prename="Ina",
@@ -131,7 +142,7 @@ class KompassAccessGateTestCase(TestCase):
             email="ina@example.org",
             gender=DIVERSE,
         )
-        member.user = self.staff
+        member.user = cls.staff
         member.save()
 
     def token(self, user):
@@ -140,7 +151,7 @@ class KompassAccessGateTestCase(TestCase):
             application=self.application,
             token="tok-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def headers(self, user):
@@ -170,13 +181,16 @@ class KompassAccessGateTestCase(TestCase):
         self.assertEqual(self.by_kind("optional"), OPTIONAL_TOKEN)
         self.assertEqual(self.by_kind("without_access"), WITHOUT_ACCESS)
 
-    def test_every_authenticated_route_refuses_an_account_without_kompass_access(self):
-        headers = self.headers(self.outsider)
+    def gated(self):
         gated = [(m, p) for m, p, operation in operations() if kind(operation) == "gated"]
         # Every router: members, finance, mailer, material, activities,
         # logindata, the CMS, Ludwigsburg Alpin, feedback.
         self.assertGreater(len(gated), 250)
-        for method, path in gated:
+        return gated
+
+    def test_every_authenticated_route_refuses_an_account_without_kompass_access(self):
+        headers = self.headers(self.outsider)
+        for method, path in self.gated():
             with self.subTest(route="{} {}".format(method, path)):
                 self.assertNoAccess(self.call(method, path, **headers))
 
@@ -248,4 +262,14 @@ class KompassAccessGateTestCase(TestCase):
         self.assertEqual(self.client.get("/api/startpage/public/site").status_code, 200)
 
     def test_an_anonymous_request_is_unauthorized_not_forbidden(self):
-        self.assertEqual(self.client.get("/api/members/me").status_code, 401)
+        # Every route that takes a token, in every router: the one check that
+        # replaces a test of its own per router.
+        for method, path in self.gated():
+            with self.subTest(route="{} {}".format(method, path)):
+                self.assertEqual(self.call(method, path).status_code, 401)
+
+    def test_an_unknown_token_is_unauthorized(self):
+        for method, path in self.gated():
+            with self.subTest(route="{} {}".format(method, path)):
+                r = self.call(method, path, HTTP_AUTHORIZATION="Bearer nope")
+                self.assertEqual(r.status_code, 401)

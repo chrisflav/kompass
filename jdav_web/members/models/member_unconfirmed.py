@@ -26,9 +26,9 @@ class MemberUnconfirmedProxy(Member):
             ("may_manage_all_registrations", "Can view and manage all unconfirmed registrations."),
         )
         rules_permissions = {
-            "view_obj": may_view | has_global_perm("members.may_manage_all_registrations"),
-            "change_obj": may_change | has_global_perm("members.may_manage_all_registrations"),
-            "delete_obj": may_delete | has_global_perm("members.may_manage_all_registrations"),
+            "view_obj": has_global_perm("members.may_manage_all_registrations") | may_view,
+            "change_obj": has_global_perm("members.may_manage_all_registrations") | may_change,
+            "delete_obj": has_global_perm("members.may_manage_all_registrations") | may_delete,
         }
 
     def __str__(self):

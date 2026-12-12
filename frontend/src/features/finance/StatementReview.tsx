@@ -4,13 +4,16 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { mediaUrl } from "../../api/client";
 import { ChunkBoundary } from "../../components/ChunkBoundary";
-import { client, unwrap } from "../../api/http";
+import { ApiError, client, unwrap } from "../../api/http";
+import { allows } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers } from "../../api/queries";
 import {
   Badge,
   Button,
   DataTable,
+  Field,
+  Modal,
   PageHeader,
   QueryBoundary,
   Select,
@@ -23,10 +26,14 @@ import { EtappenRail, type Etappe } from "./stages";
 import type { components } from "../../api/schema";
 
 type StatementOut = components["schemas"]["StatementOut"];
+type StatementConfirmOut = components["schemas"]["StatementConfirmOut"];
 type BillBrief = components["schemas"]["BillBrief"];
 type TransactionOut = components["schemas"]["TransactionOut"];
 
 type StageId = "expenses" | "bookings" | "payout";
+
+/** Bank transfer references longer than this are cut off; the admin warned too. */
+const REFERENCE_LIMIT = 140;
 
 const STATEMENTS = "/kompass/finance/statements";
 
@@ -135,6 +142,32 @@ function StatementReview({ statement }: { statement: StatementOut }) {
 
   const path = { params: { path: { statement_id: statement.id } } } as const;
 
+  // Under rules that want more than one signature, a confirm can record this
+  // one and leave the payout to the others: the answer is still a success,
+  // with ``confirmed`` false and the server's ``message`` saying so.
+  const confirmPayout = (send: boolean) =>
+    actionM.mutate(
+      () =>
+        unwrap(
+          client.POST("/api/finance/statements/{statement_id}/confirm", {
+            params: { path: { statement_id: statement.id }, query: send ? { send } : undefined },
+          }),
+        ),
+      {
+        onSuccess: (result) => {
+          const out = result as StatementConfirmOut;
+          if (!out.confirmed) {
+            toast.success(out.message ?? "Deine Unterschrift ist erfasst.");
+            return;
+          }
+          toast.success(
+            send ? "Abrechnung bestätigt und Beleg versendet." : "Abrechnung bestätigt.",
+          );
+          navigate(`${STATEMENTS}/${statement.id}`);
+        },
+      },
+    );
+
   return (
     <div className="flow">
       <PageHeader
@@ -239,50 +272,32 @@ function StatementReview({ statement }: { statement: StatementOut }) {
         </div>
         <div className="flow-nav-fwd">
           {stage === "payout" ? (
-            <>
-              <Button
-                variant="ghost"
-                busy={actionM.isPending}
-                disabled={!statement.is_valid || !executed}
-                onClick={() =>
-                  run(
-                    () =>
-                      unwrap(client.POST("/api/finance/statements/{statement_id}/confirm", path)),
-                    "Abrechnung bestätigt.",
-                    () => navigate(`${STATEMENTS}/${statement.id}`),
-                  )
-                }
-              >
-                Nur bestätigen
-              </Button>
-              <Button
-                busy={actionM.isPending}
-                disabled={!statement.is_valid || !executed}
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: "Auszahlung bestätigen?",
-                    message: `${euro(statement.total)} an ${payeeCount(transactions)} Empfänger*innen. Der Zuschussbeleg geht an die Geschäftsstelle.`,
-                    confirmLabel: "Bestätigen & senden",
-                  });
-                  if (ok)
-                    run(
-                      () =>
-                        unwrap(
-                          client.POST("/api/finance/statements/{statement_id}/confirm", {
-                            params: {
-                              path: { statement_id: statement.id },
-                              query: { send: true },
-                            },
-                          }),
-                        ),
-                      "Abrechnung bestätigt und Beleg versendet.",
-                      () => navigate(`${STATEMENTS}/${statement.id}`),
-                    );
-                }}
-              >
-                Bestätigen & Beleg senden
-              </Button>
-            </>
+            allows(statement, "confirm") && (
+              <>
+                <Button
+                  variant="ghost"
+                  busy={actionM.isPending}
+                  disabled={!statement.is_valid || !executed}
+                  onClick={() => confirmPayout(false)}
+                >
+                  Nur bestätigen
+                </Button>
+                <Button
+                  busy={actionM.isPending}
+                  disabled={!statement.is_valid || !executed}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: "Auszahlung bestätigen?",
+                      message: `${euro(statement.total)} an ${payeeCount(transactions)} Empfänger*innen. Der Zuschussbeleg geht an die Geschäftsstelle.`,
+                      confirmLabel: "Bestätigen & senden",
+                    });
+                    if (ok) confirmPayout(true);
+                  }}
+                >
+                  Bestätigen & Beleg senden
+                </Button>
+              </>
+            )
           ) : (
             <Button
               disabled={!reachable[stages[stages.indexOf(stage) + 1]]}
@@ -297,6 +312,13 @@ function StatementReview({ statement }: { statement: StatementOut }) {
       {stage !== "payout" && !statement.is_valid && (
         <p className="flow-block">
           Auszahlen ist gesperrt: {statement.validity_display}
+        </p>
+      )}
+      {stage === "payout" && !statement.confirmed && !allows(statement, "confirm") && (
+        <p className="flow-block">
+          {statement.confirm_refusal
+            ? `Bestätigen ist nicht möglich: ${statement.confirm_refusal}`
+            : "Du darfst diese Abrechnung nicht bestätigen."}
         </p>
       )}
     </div>
@@ -516,6 +538,11 @@ function BuchungenStage({
   invalidate: unknown[][];
 }) {
   const toast = useToast();
+  const confirm = useConfirmDialog();
+  const mayAdd = allows(statement, "add_transactions");
+  const mayDelete = allows(statement, "delete_transactions");
+  const mayEdit = allows(statement, "edit_transactions");
+  const [adding, setAdding] = useState(false);
   const ledgers = useApiQuery(["ledgers"], () =>
     unwrap(client.GET("/api/finance/ledgers/")),
   );
@@ -587,6 +614,47 @@ function BuchungenStage({
     },
   );
 
+  const deleteM = useApiMutation((run: () => Promise<unknown>) => run(), {
+    invalidate,
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  async function deleteOne(t: TransactionOut) {
+    const ok = await confirm({
+      title: "Buchung löschen?",
+      message: `${euro(t.amount)} an ${t.member.name} wird gelöscht.`,
+      confirmLabel: "Löschen",
+    });
+    if (ok)
+      deleteM.mutate(
+        () =>
+          unwrap(
+            client.DELETE("/api/finance/transactions/{transaction_id}", {
+              params: { path: { transaction_id: t.id } },
+            }),
+          ),
+        { onSuccess: () => toast.success("Buchung gelöscht.") },
+      );
+  }
+
+  async function deleteAll() {
+    const ok = await confirm({
+      title: "Alle Buchungen löschen?",
+      message: "Danach können die Buchungen neu erzeugt werden.",
+      confirmLabel: "Alle löschen",
+    });
+    if (ok)
+      deleteM.mutate(
+        () =>
+          unwrap(
+            client.DELETE("/api/finance/statements/{statement_id}/transactions", {
+              params: { path: { statement_id: statement.id } },
+            }),
+          ),
+        { onSuccess: () => toast.success("Buchungen gelöscht.") },
+      );
+  }
+
   const issues = statement.transaction_issues;
   // Two rows to the same person from the same ledger become one bank transfer.
   const mergeable = useMemo(() => {
@@ -618,10 +686,13 @@ function BuchungenStage({
       header: "Verwendungszweck",
       cell: (t: TransactionOut) =>
         editId === t.id ? (
-          <input
-            value={draft.reference}
-            onChange={(e) => setDraft({ ...draft, reference: e.target.value })}
-          />
+          <>
+            <input
+              value={draft.reference}
+              onChange={(e) => setDraft({ ...draft, reference: e.target.value })}
+            />
+            <ReferenceLength reference={draft.reference} />
+          </>
         ) : (
           t.reference
         ),
@@ -654,13 +725,15 @@ function BuchungenStage({
             allowEmpty
             emptyLabel="— keins —"
           />
-        ) : (
+        ) : mayEdit ? (
           <Select
             value={t.ledger ? String(t.ledger.id) : ""}
             onChange={(v) => patchM.mutate({ id: t.id, ledger_id: v ? Number(v) : null })}
             options={ledgerOptions.map((l) => ({ value: l.id, label: l.name }))}
             placeholder="Konto wählen…"
           />
+        ) : (
+          (t.ledger?.name ?? "—")
         ),
     },
     {
@@ -680,9 +753,18 @@ function BuchungenStage({
             </Button>
           </span>
         ) : (
-          <Button variant="ghost" onClick={() => beginEdit(t)}>
-            Bearbeiten
-          </Button>
+          <span className="row-actions">
+            {mayEdit && (
+              <Button variant="ghost" onClick={() => beginEdit(t)}>
+                Bearbeiten
+              </Button>
+            )}
+            {mayDelete && (
+              <Button variant="ghost" busy={deleteM.isPending} onClick={() => deleteOne(t)}>
+                Löschen
+              </Button>
+            )}
+          </span>
         ),
     },
   ];
@@ -701,9 +783,16 @@ function BuchungenStage({
             Noch keine Buchungen. Erzeugt werden sie aus {euro(coveredTotal)} übernommenen Belegen
             {statement.excursion ? " sowie Entschädigung und Zuschüssen" : ""}.
           </p>
-          <Button busy={busy} onClick={onGenerate}>
-            Buchungen erzeugen
-          </Button>
+          <div className="row-actions">
+            <Button busy={busy} onClick={onGenerate}>
+              Buchungen erzeugen
+            </Button>
+            {mayAdd && (
+              <Button variant="ghost" onClick={() => setAdding(true)}>
+                Buchung hinzufügen
+              </Button>
+            )}
+          </div>
         </div>
       ) : (
         <>
@@ -715,6 +804,16 @@ function BuchungenStage({
                 ? "Nichts zusammenzufassen"
                 : `${mergeable} ${mergeable === 1 ? "Empfänger*in" : "Empfänger*innen"} zusammenfassen`}
             </Button>
+            {mayAdd && (
+              <Button variant="ghost" onClick={() => setAdding(true)}>
+                Buchung hinzufügen
+              </Button>
+            )}
+            {mayDelete && (
+              <Button variant="danger" busy={deleteM.isPending} onClick={deleteAll}>
+                Alle löschen
+              </Button>
+            )}
             {missingLedger > 0 && (
               <span className="stage-hint">
                 {missingLedger} Buchung(en) ohne Konto — Zusammenfassen und Auszahlen brauchen es.
@@ -722,6 +821,18 @@ function BuchungenStage({
             )}
           </div>
         </>
+      )}
+
+      {adding && (
+        <Modal title="Neue Buchung" onClose={() => setAdding(false)}>
+          <TransactionCreateForm
+            statementId={statement.id}
+            members={(members.data ?? []).map((m) => ({ value: m.id, label: m.name }))}
+            ledgers={ledgerOptions.map((l) => ({ value: l.id, label: l.name }))}
+            invalidate={invalidate}
+            onDone={() => setAdding(false)}
+          />
+        </Modal>
       )}
 
       <div className={`abgleich ${issues.length === 0 ? "ok" : "bad"}`}>
@@ -745,6 +856,122 @@ function BuchungenStage({
         )}
       </div>
     </section>
+  );
+}
+
+/** The reference's length against what a bank transfer carries. */
+function ReferenceLength({ reference }: { reference: string }) {
+  const tooLong = reference.length > REFERENCE_LIMIT;
+  return (
+    <span className={tooLong ? "field-error" : "field-hint"}>
+      {reference.length}/{REFERENCE_LIMIT}
+    </span>
+  );
+}
+
+/** The admin inline's add row: recipient, reference, amount and account. */
+function TransactionCreateForm({
+  statementId,
+  members,
+  ledgers,
+  invalidate,
+  onDone,
+}: {
+  statementId: number;
+  members: { value: number; label: string }[];
+  ledgers: { value: number; label: string }[];
+  invalidate: unknown[][];
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState({ amount: "", reference: "", member_id: "", ledger_id: "" });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  const mutation = useApiMutation(
+    () =>
+      unwrap(
+        client.POST("/api/finance/statements/{statement_id}/transactions", {
+          params: { path: { statement_id: statementId } },
+          body: {
+            amount: Number(draft.amount),
+            reference: draft.reference,
+            member_id: Number(draft.member_id),
+            ledger_id: Number(draft.ledger_id),
+          },
+        }),
+      ),
+    {
+      invalidate,
+      onSuccess: () => {
+        toast.success("Buchung angelegt.");
+        onDone();
+      },
+      onError: (e: Error) => {
+        if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
+        toast.error(e.message);
+      },
+    },
+  );
+
+  const errors = (key: string) =>
+    fieldErrors[key] && <div className="field-error">{fieldErrors[key].join(" ")}</div>;
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setFieldErrors({});
+        mutation.mutate(undefined);
+      }}
+    >
+      <Field label="Empfänger*in" group>
+        <Select
+          value={draft.member_id}
+          onChange={(v) => setDraft({ ...draft, member_id: v })}
+          options={members}
+        />
+      </Field>
+      <Field label="Verwendungszweck">
+        <input
+          value={draft.reference}
+          onChange={(e) => setDraft({ ...draft, reference: e.target.value })}
+          required
+        />
+        <ReferenceLength reference={draft.reference} />
+        {errors("reference")}
+      </Field>
+      <Field label="Betrag">
+        <input
+          type="number"
+          step="0.01"
+          value={draft.amount}
+          onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+          required
+        />
+        {errors("amount")}
+      </Field>
+      <Field label="Konto" group>
+        <Select
+          value={draft.ledger_id}
+          onChange={(v) => setDraft({ ...draft, ledger_id: v })}
+          options={ledgers}
+          placeholder="Konto wählen…"
+        />
+      </Field>
+      <div className="row-actions">
+        <Button
+          type="submit"
+          busy={mutation.isPending}
+          disabled={!draft.member_id || !draft.ledger_id}
+        >
+          Anlegen
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Abbrechen
+        </Button>
+      </div>
+    </form>
   );
 }
 

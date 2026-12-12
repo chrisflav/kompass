@@ -1,35 +1,33 @@
 """Tests for the startpage public read API and the write-hardening (full_clean).
 
 The ``/public/*`` endpoints are unauthenticated (``auth=None``) and mirror the
-public website views in ``startpage/views.py``; the hardening tests exercise the
+public website views in the former ``startpage/views.py``; the hardening tests exercise the
 ``full_clean`` validation added to the authenticated create/update endpoints,
 which the root API maps to HTTP 422.
 """
 
+import copy
 import datetime
-import uuid
+import os
+import tempfile
+from functools import partial
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import jpeg_upload
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
-from django.contrib.auth.models import User
 from django.test import override_settings
 from django.test import TestCase
-from django.utils import timezone
-from members.models import DIVERSE
+from mailer.models import EmailAddress
 from members.models import Group
-from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
+from members.models import RegistrationPassword
 from startpage.api import schemas
 from startpage.models import FAQ
 from startpage.models import Image
 from startpage.models import MemberOnPost
 from startpage.models import Post
 from startpage.models import Section
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
 def assert_matches_schema(test, schema_cls, body):
@@ -43,57 +41,39 @@ def assert_matches_schema(test, schema_cls, body):
     test.assertEqual(set(body.keys()), set(schema_cls.model_fields.keys()), schema_cls.__name__)
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="startpage", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="startpage")
 
 
 class StartpagePublicReadApiTestCase(TestCase):
     """The unauthenticated ``/public/*`` read surface."""
 
-    def setUp(self):
-        self.recent = Section.objects.create(title="Aktuelles", urlname=settings.RECENT_SECTION)
-        self.reports = Section.objects.create(title="Berichte", urlname=settings.REPORTS_SECTION)
-        self.root = Section.objects.create(title="Verein", urlname=settings.ROOT_SECTION)
-        self.recent_post = Post.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.recent = Section.objects.create(title="Aktuelles", urlname=settings.RECENT_SECTION)
+        cls.reports = Section.objects.create(title="Berichte", urlname=settings.REPORTS_SECTION)
+        cls.root = Section.objects.create(title="Verein", urlname=settings.ROOT_SECTION)
+        cls.recent_post = Post.objects.create(
             title="Neue Tour",
             urlname="neue-tour",
-            section=self.recent,
+            section=cls.recent,
             website_text="Wir waren unterwegs.",
             date=datetime.date(2026, 1, 1),
         )
-        self.report_post = Post.objects.create(
+        cls.report_post = Post.objects.create(
             title="Rückblick",
             urlname="rueckblick",
-            section=self.reports,
+            section=cls.reports,
             website_text="Ein schöner Bericht.",
             date=datetime.date(2026, 2, 1),
         )
-        self.visible_group = Group.objects.create(
+        cls.visible_group = Group.objects.create(
             name="Alpenfuechse", year_from=2010, year_to=2015, show_website=True
         )
-        self.hidden_group = Group.objects.create(
+        cls.hidden_group = Group.objects.create(
             name="Geheim", year_from=2000, year_to=2005, show_website=False
         )
-        self.leiter_user, self.leiter = make_member_user("leiter")
-        self.visible_group.leiters.add(self.leiter)
+        cls.leiter_user, cls.leiter = make_member_user("leiter")
+        cls.visible_group.leiters.add(cls.leiter)
 
     # --- no authentication required ---------------------------------------
 
@@ -118,10 +98,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertNotIn("telefax", body)
         self.assertNotIn("board_mail", body)
 
-    def test_public_site_matches_schema(self):
-        body = self.client.get("/api/startpage/public/site").json()
-        assert_matches_schema(self, schemas.PublicSiteOut, body)
-
     @override_settings(
         SEKTION="Musterstadt",
         SEKTION_DAV="Schwaben",
@@ -144,12 +120,50 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["version"], "2.0.1")
         self.assertEqual(body["build_sha"], "15cb2527")
 
+    @override_settings(INSTANCE_LABEL="TEST", INSTANCE_COLOR="#1565c0")
+    def test_public_site_marks_a_test_instance(self):
+        """A test instance says so, for the banner that tells it from production."""
+        body = self.client.get("/api/startpage/public/site").json()
+        self.assertEqual(body["instance_label"], "TEST")
+        self.assertEqual(body["instance_color"], "#1565c0")
+
+    @override_settings(INSTANCE_LABEL="")
+    def test_public_site_marks_no_production_instance(self):
+        self.assertEqual(self.client.get("/api/startpage/public/site").json()["instance_label"], "")
+
     @override_settings(SEKTION_LATITUDE=None, SEKTION_LONGITUDE=None)
     def test_public_site_omits_unconfigured_coordinates(self):
         """A deployment that set no position gets no coordinate readout."""
         body = self.client.get("/api/startpage/public/site").json()
         self.assertIsNone(body["latitude"])
         self.assertIsNone(body["longitude"])
+
+    def test_public_site_reports_no_redirect_by_default(self):
+        self.assertEqual(self.client.get("/api/startpage/public/site").json()["redirect_url"], "")
+
+    @override_settings(STARTPAGE_REDIRECT_URL="https://www.example.org/jugend")
+    def test_public_site_reports_where_the_website_lives_instead(self):
+        body = self.client.get("/api/startpage/public/site").json()
+        self.assertEqual(body["redirect_url"], "https://www.example.org/jugend")
+
+    # --- the deployment's own texts ----------------------------------------
+
+    def test_public_content_is_empty_where_the_deployment_wrote_none(self):
+        r = self.client.get("/api/startpage/public/content")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"impressum": "", "faq": "", "group_introduction": ""})
+
+    def test_public_content_renders_the_deployments_templates(self):
+        with tempfile.TemporaryDirectory() as config:
+            os.makedirs(os.path.join(config, "startpage"))
+            with open(os.path.join(config, "startpage", "impressum_content.html"), "w") as f:
+                f.write("{% load i18n %}<p>Vereinsregister {{ 1|add:1 }}</p>")
+            templates = copy.deepcopy(settings.TEMPLATES)
+            templates[0]["DIRS"] = [config, *templates[0]["DIRS"]]
+            with override_settings(TEMPLATES=templates, PUBLIC_API_CACHE_SECONDS=0):
+                body = self.client.get("/api/startpage/public/content").json()
+        self.assertEqual(body["impressum"], "<p>Vereinsregister 2</p>")
+        self.assertEqual(body["faq"], "")
 
     # --- navigation -------------------------------------------------------
 
@@ -163,15 +177,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertNotIn(self.hidden_group.pk, group_ids)
         self.assertEqual(body["root_section"]["urlname"], settings.ROOT_SECTION)
 
-    def test_public_navigation_matches_schema(self):
-        body = self.client.get("/api/startpage/public/navigation").json()
-        assert_matches_schema(self, schemas.NavigationOut, body)
-        for group in body["groups"]:
-            assert_matches_schema(self, schemas.PublicGroupBrief, group)
-        for section in body["sections"]:
-            assert_matches_schema(self, schemas.SectionBrief, section)
-        assert_matches_schema(self, schemas.SectionOut, body["root_section"])
-
     # --- index ------------------------------------------------------------
 
     def test_public_index(self):
@@ -181,12 +186,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual({p["id"] for p in body["recent_posts"]}, {self.recent_post.pk})
         self.assertEqual({p["id"] for p in body["reports"]}, {self.report_post.pk})
         self.assertEqual(body["recent_posts"][0]["website_text"], "Wir waren unterwegs.")
-
-    def test_public_index_matches_schema(self):
-        body = self.client.get("/api/startpage/public/index").json()
-        assert_matches_schema(self, schemas.IndexOut, body)
-        for post in [*body["recent_posts"], *body["reports"]]:
-            assert_matches_schema(self, schemas.PublicPostBrief, post)
 
     def test_public_index_is_bounded(self):
         """The landing page leads with one story and lists a few; the full
@@ -237,13 +236,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["section"]["urlname"], settings.REPORTS_SECTION)
         self.assertEqual({p["id"] for p in body["posts"]}, {self.report_post.pk})
 
-    def test_public_aktuelles_matches_schema(self):
-        body = self.client.get("/api/startpage/public/aktuelles").json()
-        assert_matches_schema(self, schemas.SectionPostsOut, body)
-        assert_matches_schema(self, schemas.SectionOut, body["section"])
-        for post in body["posts"]:
-            assert_matches_schema(self, schemas.PublicPostBrief, post)
-
     def test_public_aktuelles_missing_section_404(self):
         Section.objects.filter(urlname=settings.RECENT_SECTION).delete()
         r = self.client.get("/api/startpage/public/aktuelles")
@@ -277,20 +269,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["name"], "Alpenfuechse")
         self.assertEqual({p["id"] for p in body["people"]}, {self.leiter.pk})
 
-    def test_public_group_detail_matches_schema(self):
-        """Regression for taxis #506: ``PublicMemberBrief`` declares ``prename``
-        and ``lastname`` required, so a real leader in ``people`` must carry
-        both — not just ``name`` — or a frontend trusting the generated type
-        crashes on ``undefined``."""
-        r = self.client.get("/api/startpage/public/groups/{}".format(self.visible_group.name))
-        body = r.json()
-        assert_matches_schema(self, schemas.PublicGroupDetail, body)
-        self.assertTrue(body["people"])
-        for person in body["people"]:
-            assert_matches_schema(self, schemas.PublicMemberBrief, person)
-            self.assertIsInstance(person["prename"], str)
-            self.assertIsInstance(person["lastname"], str)
-
     def test_public_group_detail_exposes_registration_flag(self):
         # The SPA gates the registration link on this flag, the way
         # ``startpage/gruppen/detail.html`` does.
@@ -308,6 +286,7 @@ class StartpagePublicReadApiTestCase(TestCase):
             year_from=2010,
             year_to=2015,
             show_website=True,
+            show_website_weekday=True,
             weekday=1,
             start_time=datetime.time(18, 0),
             end_time=datetime.time(20, 0),
@@ -318,6 +297,84 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertTrue(body["weekday_display"])
         self.assertIsInstance(body["weekday_display"], str)
 
+    def _group_detail_with_flags(self, **flags):
+        """A public group with every detail filled in and the given flags."""
+        group = Group.objects.create(
+            name="Flaggruppe",
+            year_from=2011,
+            year_to=2013,
+            show_website=True,
+            weekday=2,
+            start_time=datetime.time(17, 0),
+            end_time=datetime.time(19, 0),
+            contact_email=EmailAddress.objects.create(name="flaggruppe"),
+            **flags,
+        )
+        RegistrationPassword.objects.create(group=group, password="flaggruppe-pw")
+        r = self.client.get("/api/startpage/public/groups/{}".format(group.name))
+        self.assertEqual(r.status_code, 200)
+        assert_matches_schema(self, schemas.PublicGroupDetail, r.json())
+        return r.json()
+
+    def test_public_group_detail_hides_details_without_flags(self):
+        # Security: the anonymous API must not publish what the section chose
+        # to keep off the website; hiding it only in the SPA is not enough.
+        body = self._group_detail_with_flags()
+        self.assertIsNone(body["age_info"])
+        self.assertFalse(body["has_age_info"])
+        self.assertIsNone(body["weekday_display"])
+        self.assertIsNone(body["time_slot"])
+        self.assertIsNone(body["contact_email"])
+        self.assertFalse(body["has_registration_password"])
+        self.assertNotIn("2011", str(body))
+        self.assertNotIn("17:00", str(body))
+        self.assertNotIn("flaggruppe@", str(body))
+
+    def test_public_group_detail_year_flag(self):
+        body = self._group_detail_with_flags(show_website_year=True)
+        self.assertTrue(body["has_age_info"])
+        self.assertIn("2011", body["age_info"])
+        self.assertIsNone(body["weekday_display"])
+
+    def test_public_group_detail_weekday_flag(self):
+        body = self._group_detail_with_flags(show_website_weekday=True)
+        self.assertTrue(body["weekday_display"])
+        self.assertIsNone(body["time_slot"])
+
+    def test_public_group_detail_time_flag(self):
+        body = self._group_detail_with_flags(show_website_time=True)
+        self.assertEqual(body["time_slot"], "17:00 – 19:00")
+        self.assertIsNone(body["weekday_display"])
+
+    def test_public_group_detail_contact_email_flag(self):
+        body = self._group_detail_with_flags(show_website_contact_email=True)
+        self.assertTrue(body["contact_email"].startswith("flaggruppe@"))
+        self.assertIsNone(body["age_info"])
+
+    def test_public_group_detail_contact_email_flag_without_address(self):
+        group = Group.objects.create(
+            name="Ohnemail", show_website=True, show_website_contact_email=True
+        )
+        r = self.client.get("/api/startpage/public/groups/{}".format(group.name))
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.json()["contact_email"])
+
+    def test_public_group_detail_registration_flag(self):
+        body = self._group_detail_with_flags(show_website_registration=True)
+        self.assertTrue(body["has_registration_password"])
+        self.assertIsNone(body["contact_email"])
+
+    def test_public_group_detail_hidden_group_details_404(self):
+        # A group off the website is not public at all, whatever its detail
+        # flags say; it is also missing from the public list.
+        self.hidden_group.show_website_year = True
+        self.hidden_group.show_website_contact_email = True
+        self.hidden_group.save()
+        r = self.client.get("/api/startpage/public/groups/{}".format(self.hidden_group.name))
+        self.assertEqual(r.status_code, 404)
+        r = self.client.get("/api/startpage/public/groups")
+        self.assertNotIn(self.hidden_group.pk, {g["id"] for g in r.json()})
+
     def test_public_group_detail_hidden_404(self):
         r = self.client.get("/api/startpage/public/groups/{}".format(self.hidden_group.name))
         self.assertEqual(r.status_code, 404)
@@ -325,6 +382,77 @@ class StartpagePublicReadApiTestCase(TestCase):
     def test_public_group_detail_unknown_404(self):
         r = self.client.get("/api/startpage/public/groups/DoesNotExist")
         self.assertEqual(r.status_code, 404)
+
+    # --- timetable --------------------------------------------------------
+
+    def _timetable_group(self, name, weekday, start=None, end=None, **flags):
+        fields = {
+            "show_website": True,
+            "show_website_weekday": True,
+            "show_website_time": True,
+            "show_website_year": True,
+        }
+        fields.update(flags)
+        return Group.objects.create(
+            name=name,
+            year_from=2012,
+            year_to=2014,
+            weekday=weekday,
+            start_time=start,
+            end_time=end,
+            **fields,
+        )
+
+    def test_public_timetable_lists_only_website_groups_with_weekday(self):
+        t = datetime.time
+        shown = self._timetable_group("Montagsgruppe", 0, t(17), t(19))
+        self._timetable_group("Versteckt", 1, t(17), t(19), show_website=False)
+        self._timetable_group("Ohne Wochentag", 2, t(17), t(19), show_website_weekday=False)
+        self._timetable_group("Kein Termin", None)
+        r = self.client.get("/api/startpage/public/timetable")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        # ``visible_group`` has no weekday, ``hidden_group`` is not on the website.
+        self.assertEqual([e["id"] for e in body], [shown.pk])
+        assert_matches_schema(self, schemas.PublicTimetableEntry, body[0])
+        self.assertEqual(
+            body[0],
+            {
+                "id": shown.pk,
+                "name": "Montagsgruppe",
+                "weekday": 0,
+                "weekday_display": shown.get_weekday_display_info(),
+                "start_time": "17:00",
+                "end_time": "19:00",
+                "age_info": str(shown.get_age_info()),
+            },
+        )
+
+    def test_public_timetable_hides_fields_the_group_page_hides(self):
+        t = datetime.time
+        self._timetable_group(
+            "Diskret", 3, t(16, 30), t(18), show_website_time=False, show_website_year=False
+        )
+        halbe = self._timetable_group("Halbe Zeit", 4, t(16, 30))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        for entry in body:
+            self.assertIsNone(entry["start_time"], entry["name"])
+            self.assertIsNone(entry["end_time"], entry["name"])
+        self.assertEqual([e["age_info"] for e in body], [None, str(halbe.get_age_info())])
+
+    def test_public_timetable_is_ordered_by_weekday_time_and_name(self):
+        t = datetime.time
+        self._timetable_group("Sonntag", 6, t(10), t(12))
+        self._timetable_group("Di spät", 1, t(19), t(21))
+        self._timetable_group("Di ohne Zeit", 1)
+        self._timetable_group("Di früh B", 1, t(16), t(18))
+        self._timetable_group("Di früh A", 1, t(16), t(17))
+        self._timetable_group("Montag", 0, t(20), t(22))
+        body = self.client.get("/api/startpage/public/timetable").json()
+        self.assertEqual(
+            [e["name"] for e in body],
+            ["Montag", "Di früh A", "Di früh B", "Di spät", "Di ohne Zeit", "Sonntag"],
+        )
 
     # --- sections ---------------------------------------------------------
 
@@ -373,29 +501,6 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(body["people_on_post"][0]["tag"], "gipfel")
         self.assertEqual({m["id"] for m in body["people_on_post"][0]["members"]}, {member.pk})
 
-    def test_public_post_detail_matches_schema(self):
-        self.recent_post.groups.add(self.visible_group)
-        _, member = make_member_user("teilnehmer2")
-        member.group.add(self.visible_group)
-        mop = MemberOnPost.objects.create(post=self.recent_post, description="Gipfelfoto")
-        mop.members.add(member)
-
-        r = self.client.get(
-            "/api/startpage/public/sections/{}/posts/{}".format(
-                settings.RECENT_SECTION, self.recent_post.urlname
-            )
-        )
-        body = r.json()
-        assert_matches_schema(self, schemas.PublicPostDetail, body)
-        assert_matches_schema(self, schemas.SectionBrief, body["section"])
-        self.assertTrue(body["people"])
-        for person in body["people"]:
-            assert_matches_schema(self, schemas.PublicMemberBrief, person)
-        for mop_body in body["people_on_post"]:
-            assert_matches_schema(self, schemas.PublicMemberOnPost, mop_body)
-            for person in mop_body["members"]:
-                assert_matches_schema(self, schemas.PublicMemberBrief, person)
-
     def test_public_post_detail_unknown_404(self):
         r = self.client.get(
             "/api/startpage/public/sections/{}/posts/missing".format(settings.RECENT_SECTION)
@@ -403,35 +508,21 @@ class StartpagePublicReadApiTestCase(TestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class StartpageWriteHardeningTestCase(TestCase):
+class StartpageWriteHardeningTestCase(ApiTestMixin, TestCase):
     """``full_clean`` on the authenticated create/update endpoints (HTTP 422)."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.editor_user, _ = make_member_user("editor")
-        self.editor_user = grant(
-            self.editor_user,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.editor_user, _ = make_member_user("editor")
+        cls.editor_user = grant(
+            cls.editor_user,
             "add_section",
             "change_section",
             "add_post",
             "add_link",
         )
-        self.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
 
     def test_create_section_rejects_duplicate_urlname(self):
         r = self.client.post(

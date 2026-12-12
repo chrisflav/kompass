@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import audit
 from django.db.models import Case
 from django.db.models import Count
 from django.db.models import F
@@ -13,6 +14,7 @@ from .activity import ActivityCategory
 from .base import Contact
 from .base import ContactWithPhoneNumber
 from .base import gen_key
+from .base import is_blank_key
 from .base import Person
 from .constants import AUSBILDUNGS_TOUR
 from .constants import DIVERSE
@@ -26,6 +28,8 @@ from .constants import OEFFENTLICHE_ANREISE
 from .constants import WEEKDAYS
 from .emergency_contact import EmergencyContact
 from .excursion import Freizeit
+from .excursion_registration import ExcursionInvitation
+from .excursion_registration import ExcursionRegistrationSettings
 from .group import Group
 from .invitation import InvitationToGroup
 from .klettertreff import Klettertreff
@@ -62,6 +66,8 @@ __all__ = [
     "MemberWaitingList",
     "NewMemberOnList",
     "Freizeit",
+    "ExcursionInvitation",
+    "ExcursionRegistrationSettings",
     "MemberNoteList",
     "Klettertreff",
     "KlettertreffAttendee",
@@ -173,6 +179,8 @@ def annotate_activity_score(queryset):
 
 
 def confirm_mail_by_key(key):
+    if is_blank_key(key):
+        return None
     matching_unconfirmed = MemberUnconfirmedProxy.objects.filter(
         confirm_mail_key=key
     ) | MemberUnconfirmedProxy.objects.filter(confirm_alternative_mail_key=key)
@@ -183,4 +191,6 @@ def confirm_mail_by_key(key):
     if len(matches) != 1:
         return None
     person = matches[0]
-    return person, person.confirm_mail(key)
+    email = person.confirm_mail(key)
+    audit.event("member.email_confirmed", obj=person)
+    return person, email

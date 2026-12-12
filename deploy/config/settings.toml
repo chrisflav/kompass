@@ -2,6 +2,10 @@
 name = "Town"
 # Optional: the DAV section a local group belongs to, for the imprint.
 dav_section = "Schwaben"
+# Optional: the start of every DAV membership number of the section, checked on new numbers,
+# and the office asked to confirm them (see "DAV membership numbers" in the docs).
+# dav_number_prefix = "114/"
+# dav_confirmation_mail = "office@jdav-town.de"
 street = "Street 12"
 town = "12345 Town"
 telephone = "123456789"
@@ -18,11 +22,6 @@ responsible_mail = "responsible@jdav-town.de"
 digital_mail = "digital@jdav-town.de"
 admins = [['Admin', 'admin@jdav-town.de']]
 
-[LJP]
-v32_head_organisation = """
-LJP application recipient header
-"""
-
 [misc]
 allowed_email_domains_for_invite_as_user = ['alpenverein-town.de']
 send_from_association_email = true
@@ -35,6 +34,17 @@ allowance_per_day = 22
 max_night_cost = 11
 aid_per_km_car = 0.10
 aid_per_km_train = 0.15
+# Remind the leaders of an excursion this many days after its end, and again
+# every as many days, if its statement is missing or not handed in (0 = off).
+statement_reminder_days = 14
+statement_reminder_count = 3
+
+[schedules]
+# When the waiting list reminders and the crisis intervention list heads-up to the
+# leaders go out each day, "HH:MM"; "" switches the task off. The lists themselves
+# go out at midnight (see "Waiting list and crisis intervention lists" in the docs).
+# waiting_confirmation = "10:00"
+# crisis_intervention_notification = "10:00"
 
 [links]
 registration_form = "download-me"
@@ -44,45 +54,99 @@ redirect_url = ''
 root_section = 'wir'
 recent_section = 'aktuelles'
 reports_section = 'berichte'
-
-[sidebar]
-# List of app labels whose admin sidebar sections should be hidden.
-# Available app labels: members, mailer, finance, logindata, django_celery_beat,
-#                       ludwigsburgalpin, material, startpage
-# disabled_apps = ["ludwigsburgalpin"]
-disabled_apps = []
+# How long answers of the public website's API are cached, in seconds (0: off).
+# public_cache_seconds = 60
 
 [django]
+# A test or staging instance names itself here, e.g. 'TEST': every page then
+# carries a banner with the label in `instance_color` (default '#b3261e'), so
+# nobody mistakes it for production. Leave it empty in production.
+instance_label = ''
+# A deployment refuses to start in debug mode or without a secret key of its
+# own. It marks its cookies `Secure` and sends Strict-Transport-Security on
+# HTTPS responses (see `secure_cookies` and `hsts_seconds` below).
 deployed = true
 debug = false
-secret_key = 'secret key'
-# The second entry is the pilot domain serving the new frontend (the `spa`
-# service, published on port 3001). Point that domain's TLS proxy at it.
-allowed_hosts = ['jdav-town.de', 'neu.jdav-town.de']
+# Kompass does not start without a key of at least 50 characters unless
+# `debug = true`. Generate one, e.g. with `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'`,
+# and keep it out of version control (see KOMPASS_SECRETS_FILE in the docs).
+secret_key = ''
+# The main domain is served by the new frontend (the `spa` service, published on
+# port 3000); point its TLS proxy at that port. The second entry is deprecated:
+# the hostname the old administration had until it was removed in 3.0 (the
+# `nginx` service, port 3001), which now only forwards to the frontend. Remove
+# it here and below once nobody uses it any more.
+allowed_hosts = ['jdav-town.de', 'admin.jdav-town.de']
 host = 'jdav-town.de'
-# The frontend proxies `/o/` onto its own domain, so Django serves the OAuth
-# login form there and has to accept the form posted back from it.
-csrf_trusted_origins = ['https://neu.jdav-town.de']
-# TLS is terminated in front of nginx, so Django would otherwise see plain HTTP
-# and reject the `https://` Origin above. Named per host on purpose: the older
-# domain has always run without this, and turning it on process-wide would
-# tighten its CSRF Referer checking too. List only hosts that cannot be reached
-# except through the TLS proxy.
-trust_forwarded_proto_hosts = ['neu.jdav-town.de']
-# Makes the secret-key links in outgoing mail point at the new frontend. Leave
-# empty while the Django site is still the one users are sent to. The mails of
-# the material management link to its pages, which only the new frontend has:
-# without this setting they link to the start page instead (system check
-# equipment.W001).
-frontend_base_url = ''
+# Every hostname the sign-in form is served on (the frontend proxies `/accounts/`
+# and `/o/` onto its own), so Django accepts the form posted back from there.
+csrf_trusted_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de']
+# TLS is terminated in front of nginx, so Django would otherwise see plain HTTP.
+# Named per host on purpose (see the deployment docs): list the domain the new
+# frontend serves, and only hosts that cannot be reached except through the
+# TLS proxy.
+trust_forwarded_proto_hosts = ['jdav-town.de']
+# Where the new frontend is served. Every link in a mail goes there -- the
+# self-service links, the pages of the administration and of the material
+# management, and `List-Unsubscribe`. Defaults to `<protocol>://<base_url>`, the
+# main domain. It must not be empty: `manage.py check` reports that as
+# mailer.E001.
+# frontend_base_url = 'https://jdav-town.de'
 media_root = '/var/www/jdav_web/media'
 static_root = '/var/www/jdav_web/static'
 broker_url = 'redis://redis:6379/0'
+# The password redis is started with. The compose files pass REDIS_PASSWORD from
+# their `.env` file to redis and to Kompass, so set it here only where redis is
+# started some other way. It overrides that environment variable.
+# redis_password = ''
+# memcached has no authentication: keep it on a network only Kompass reaches.
 memcached_url = 'cache:11211'
+# How many proxies in front of Django append to X-Forwarded-For, i.e. how far
+# from its end the client's address is read for the rate limits. The shipped
+# nginx resolves the client itself (trusting the TLS proxy only from the docker
+# network and the host) and passes on just that address: keep 1. Use 0 only if
+# Django is reached without any proxy. A larger number than there really are
+# proxies lets anyone pick their own address, and so evade every limit.
+num_proxies = 1
+# Only browsers on HTTPS receive the session and CSRF cookies. Turn off only for
+# a deployment served over plain HTTP.
+# secure_cookies = true
+# Seconds browsers remember to use HTTPS only (Strict-Transport-Security), sent
+# on the responses Django sees as HTTPS, i.e. those for the hosts in
+# `trust_forwarded_proto_hosts`. 0 sends no header.
+# hsts_seconds = 31536000
+# hsts_include_subdomains = false
+# Take the host from the `X-Forwarded-Host` header instead of `Host`. Only
+# needed if the TLS proxy does not pass the original `Host` on (Apache without
+# `ProxyPreserveHost On`); otherwise it lets the client choose the host.
+# use_x_forwarded_host = false
+# The sign-in form stops checking passwords after this many wrong ones for a
+# username from one address, or for any usernames from one address, until
+# `login_lockout_seconds` have passed without another attempt.
+# login_failure_limit = 5
+# login_failure_ip_limit = 30
+# login_lockout_seconds = 900
+
+[api]
+# Serve the OpenAPI schema (/api/openapi.json) and the interactive API docs
+# (/api/docs). Off by default where `deployed = true`.
+# docs = false
+# Rate limits of the REST API, per client address ("<num>/<period>", period
+# one of s, m, h, d). The public routes add a stricter limit on top: those
+# checking a password (registration password, echo birth date), those keyed by
+# a secret from a mail, and the forms anyone may submit. Sending and resending
+# excursion invitations has a limit of its own.
+# anon_throttle_rate = '120/m'
+# auth_throttle_rate = '2000/m'
+# password_throttle_rate = '30/h'
+# secret_key_throttle_rate = '120/h'
+# public_form_throttle_rate = '20/h'
+# invitation_throttle_rate = '60/h'
 
 [mail]
 host = 'host'
 user = 'kompass-mailagent'
+# Replace with the password of the mail account.
 password = 'password'
 default_sending_address = 'info@jdav-town.de'
 default_sending_name = 'JDAV Town'
@@ -94,6 +158,7 @@ host = 'host'
 port = 3306
 database = 'kompass'
 user = 'kompass'
+# Replace with the database user's own password.
 password = 'kompass-db-user-password'
 # Seconds a database connection is kept open and reused across requests
 # (0 opens a new one per request). One connection per uwsgi thread / celery process.
@@ -127,3 +192,7 @@ claim_username = 'username'
 group_staff = 'staff'
 # Group name in the ID token that grants superuser permissions
 group_superuser = 'superuser'
+# Link an existing, unlinked user whose username equals the username claim at the
+# first login of a subject. Only while migrating, and only where users cannot choose
+# that claim at the provider; otherwise link with `manage.py link_oidc_account`.
+link_existing_by_username = false

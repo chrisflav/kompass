@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 14:45+0100\n"
+"POT-Creation-Date: 2026-12-11 23:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,9 +17,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-
-msgid "URL"
-msgstr "URL"
 
 msgid "The url may only consist of letters, numerals, _, -, :, * and spaces."
 msgstr ""
@@ -32,6 +29,9 @@ msgstr ""
 
 msgid "Title"
 msgstr "Titel"
+
+msgid "URL"
+msgstr "URL"
 
 msgid "website text"
 msgstr "Webseitentext"
@@ -116,46 +116,3 @@ msgstr "Link"
 
 msgid "Links"
 msgstr "Links"
-
-msgid ""
-"This is only a placeholder. Please override this placeholder with a custom "
-"text as described in the documentation."
-msgstr ""
-"Dies ist nur ein Platzhalter. Bitte überschreibe diesen Platzhalter wie in "
-"der Dokumentation beschrieben mit einem benutzerdefinierten Text."
-
-msgid "Age"
-msgstr "Alter"
-
-msgid "Weekday"
-msgstr "Wochentag"
-
-msgid "Time"
-msgstr "Uhrzeit"
-
-msgid "Contact email"
-msgstr "Kontakt-Email"
-
-msgid "Registration"
-msgstr "Anmeldung"
-
-msgid "Group leaders"
-msgstr "Gruppenleitung"
-
-msgid "Attributions"
-msgstr "Copyright Informationen"
-
-msgid "The source code of this website is licensed under"
-msgstr "Der Quelltext dieser Webseite ist lizenziert unter"
-
-msgid "Copyright © 2025 JDAV Sektion "
-msgstr "Copyright © 2025 JDAV Sektion "
-
-msgid "for the content of this website."
-msgstr "für den Inhalt dieser Webseite."
-
-msgid "External assets used on this website:"
-msgstr "Lizenzhinweise für Ressourcen Dritter:"
-
-msgid "Background image"
-msgstr "Hintergrundbild"

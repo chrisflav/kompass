@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApiQuery } from "../api/hooks";
 import { client, unwrap } from "../api/http";
-import { useMe, usePermissions } from "../api/me";
+import { type Capability, useMe, usePermissions } from "../api/me";
 import { useSite } from "../api/site";
 import { useAuth } from "../auth";
 import { useThemeChoice, type ThemeChoice } from "../theme";
@@ -18,6 +18,8 @@ interface NavLeaf {
   label: string;
   /** Shown only to those holding one of these permissions ("app.codename"). */
   perms?: string[];
+  /** Shown only with one of these capabilities of `/me` (the list endpoint's own answer). */
+  capabilities?: Capability[];
   /** Further path prefixes that belong to this entry, such as the tabs of a page. */
   match?: string[];
 }
@@ -70,6 +72,7 @@ function usePublicNav(enabled: boolean): NavEntry[] {
       to: "/gruppen",
       items: [
         { to: "/gruppen", label: "Alle Gruppen" },
+        { to: "/gruppen/stundenplan", label: "Stundenplan" },
         ...groups.map((g) => ({ to: `/gruppe/${encodeURIComponent(g.name)}`, label: g.name })),
         // Joining is the point of the group pages, so the sign-up sits with
         // them; the route existed but nothing linked to it.
@@ -93,31 +96,62 @@ const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/trainings", label: "Ausbildungen" },
     { to: "/kompass/registrations", label: "Registrierungen" },
     { to: "/kompass/waiters", label: "Warteliste" },
+    {
+      to: "/kompass/youth-leader-search",
+      label: "Jugendleiter*innen suchen",
+      perms: ["members.may_see_qualities"],
+    },
   ] },
   { label: "Aktivitäten", items: [
     { to: "/kompass/groups", label: "Gruppen" },
     { to: "/kompass/excursions", label: "Ausfahrten" },
-    { to: "/kompass/klettertreff", label: "Klettertreffs" },
-    { to: "/kompass/notelists", label: "Notizlisten" },
-    { to: "/kompass/categories", label: "Kategorien" },
+    // Without the capability the pages are an error message.
+    { to: "/kompass/klettertreff", label: "Klettertreffs", capabilities: ["view_klettertreff"] },
+    { to: "/kompass/notelists", label: "Notizlisten", capabilities: ["view_note_lists"] },
+    {
+      to: "/kompass/categories",
+      label: "Kategorien",
+      capabilities: ["view_activity_categories", "view_training_categories"],
+    },
   ] },
   { label: "Finanzen", items: [
     { to: "/kompass/finance/statements", label: "Abrechnungen" },
     { to: "/kompass/finance/bills", label: "Belege" },
-    { to: "/kompass/finance/transactions", label: "Buchungen" },
-    { to: "/kompass/finance/ledgers", label: "Konten" },
+    { to: "/kompass/finance/transactions", label: "Buchungen", capabilities: ["view_transactions"] },
+    { to: "/kompass/finance/ledgers", label: "Konten", perms: ["finance.view_ledger"] },
+    {
+      to: "/kompass/finance/roles",
+      label: "Rollen",
+      perms: ["finance.view_roleassignment", "finance.change_roleassignment"],
+    },
+    {
+      to: "/kompass/finance/rulesets",
+      label: "Regelwerke",
+      perms: ["finance.view_ruleset", "finance.change_ruleset"],
+    },
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
-    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen" },
+    { to: "/kompass/mailer/templates", label: "Vorlagen", capabilities: ["create_message"] },
+    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen", perms: ["mailer.view_emailaddress"] },
+    {
+      to: "/kompass/mailer/delivery-states",
+      label: "Zustellstatus",
+      perms: ["mailer.view_maildeliverystate", "mailer.change_maildeliverystate"],
+    },
+    {
+      to: "/kompass/mailer/delivery-attempts",
+      label: "Zustellprotokoll",
+      perms: ["mailer.view_deliveryattempt", "mailer.change_deliveryattempt"],
+    },
   ] },
   // The startpage content has its own area again (FRONTEND_ISSUES asked for
   // this; the NAVIGATION.md rework had folded it into a catch-all "Mehr").
   { label: "Website", items: [
-    { to: "/kompass/cms/posts", label: "Beiträge" },
-    { to: "/kompass/cms/sections", label: "Bereiche" },
-    { to: "/kompass/cms/faqs", label: "FAQ" },
-    { to: "/kompass/cms/links", label: "Links" },
+    { to: "/kompass/cms/posts", label: "Beiträge", perms: ["startpage.view_post"] },
+    { to: "/kompass/cms/sections", label: "Bereiche", perms: ["startpage.view_section"] },
+    { to: "/kompass/cms/faqs", label: "FAQ", perms: ["startpage.view_faq"] },
+    { to: "/kompass/cms/links", label: "Links", perms: ["startpage.view_link"] },
   ] },
   { label: "Material", items: [
     { to: "/kompass/material", label: "Materialbrowser" },
@@ -137,7 +171,7 @@ const ADMIN_NAV: NavArea[] = [
     },
   ] },
   { label: "Verwaltung", items: [
-    { to: "/kompass/events", label: "Termine" },
+    { to: "/kompass/events", label: "Termine", perms: ["ludwigsburgalpin.view_termin"] },
     // The API admits view or change, as the admin did.
     {
       to: "/kompass/users",
@@ -154,17 +188,29 @@ const ADMIN_NAV: NavArea[] = [
       label: "Registrierungspasswörter",
       perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
     },
-    { to: "/kompass/feedback", label: "Feedback" },
+    { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
+    { to: "/kompass/protokoll", label: "Protokoll", capabilities: ["view_audit"] },
+    {
+      to: "/kompass/notifications/rules",
+      label: "Benachrichtigungen",
+      capabilities: ["manage_notification_rules"],
+    },
   ] },
 ];
 
 /** {@link ADMIN_NAV} without the entries the user lacks the permission for. */
 function useAdminNav(): NavArea[] {
-  const { canAny } = usePermissions();
+  const { canAny, capable, loaded } = usePermissions();
+  // An area whose every entry needs a permission the user lacks is dropped,
+  // once `/me` has answered (before that, the areas would flicker away).
   return ADMIN_NAV.map((area) => ({
     ...area,
-    items: area.items.filter((i) => !i.perms || canAny(...i.perms)),
-  }));
+    items: area.items.filter(
+      (i) =>
+        (!i.perms || canAny(...i.perms)) &&
+        (!i.capabilities || i.capabilities.some((c) => capable(c))),
+    ),
+  })).filter((area) => !loaded || area.items.length > 0);
 }
 
 /**
@@ -264,6 +310,11 @@ function UserMenu({ memberId, name }: { memberId: number | null; name: string })
             </Link>
           ) : (
             <span className="nav-drop-item muted">Kein Teilnehmenden-Profil</span>
+          )}
+          {memberId !== null && (
+            <Link to="/kompass/notifications/mine" className="nav-drop-item">
+              Benachrichtigungen
+            </Link>
           )}
           <Link to="/kompass/security" className="nav-drop-item">
             Zwei-Faktor-Authentifizierung
@@ -543,6 +594,11 @@ export function SiteHeader({ variant }: { variant: "public" | "app" }) {
               {memberId !== null && (
                 <NavLink to={`/kompass/members/${memberId}`} className="drawer-item">
                   Mein Profil
+                </NavLink>
+              )}
+              {memberId !== null && (
+                <NavLink to="/kompass/notifications/mine" className="drawer-item">
+                  Benachrichtigungen
                 </NavLink>
               )}
               <NavLink to="/kompass/security" className="drawer-item">

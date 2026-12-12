@@ -3,8 +3,8 @@
 ``finance.rulesets.heidelberg`` is a port of about forty ``@property``\\ s on
 ``Statement``. This module pins the port cent-exactly, and it does it the only
 way that keeps working after the properties stop computing anything: the old
-arithmetic is reproduced here, in :func:`legacy`, exactly as ``models.py``
-performed it before the refactor — ``float(settings.X)``, ``float(...)`` again
+arithmetic is reproduced in :class:`finance.legacy_arithmetic.legacy`, exactly
+as ``models.py`` performed it before the refactor — ``float(settings.X)``, ``float(...)`` again
 on the way out of the snapshot, ``0.9`` as a binary float, one
 ``cvt_to_decimal`` at the end — and compared with what the engine resolves over
 a spread of realistic statements.
@@ -62,6 +62,7 @@ from django.test import TestCase
 from django.utils import timezone
 from finance.engine import import_from_directory
 from finance.engine import reference_directory
+from finance.legacy_arithmetic import legacy
 from finance.models import Bill
 from finance.models import Statement
 from finance.rules_api import SECTION
@@ -74,9 +75,12 @@ from members.models import LJPProposal
 from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import NewMemberOnList
-from utils import cvt_to_decimal
 
-#: The section's numbers as a stock deployment has them.
+#: The section's numbers, as a stock deployment has them *except* for
+#: ``LJP_TAX``: that defaults to ``0`` (``settings/local.py``), not ``0.2``.
+#: The difference matters — with no tax the LJP's 90 % share lands on half
+#: cents, with ``0.2`` it never does — so the stock tax is compared on its own
+#: in :mod:`finance.tests.parity_extra` (``STOCK_PARAMETERS``).
 HEIDELBERG_PARAMETERS = {
     "ALLOWANCE_PER_DAY": 22,
     "MAX_NIGHT_COST": 11,
@@ -99,172 +103,6 @@ AWKWARD_PARAMETERS = {
     "LJP_CONTRIBUTION_PER_DAY": 23.335,
     "LJP_TAX": 0.19,
 }
-
-
-# --- the arithmetic as it was, before the port -----------------------------
-
-
-class legacy:
-    """``models.py`` before this refactor, kept as the thing to agree with.
-
-    Every method is the body of the property it is named after, at
-    ``35cbf87``, including its float round trips. Nothing here is used in
-    production; it exists so that the parity assertions keep meaning
-    "unchanged" once the properties themselves read transfers.
-    """
-
-    @staticmethod
-    def get_setting(statement, key):
-        if (
-            statement.submitted
-            and statement.settings_snapshot
-            and key in statement.settings_snapshot
-        ):
-            return float(statement.settings_snapshot[key])
-        return float(getattr(settings, key, 0))
-
-    @staticmethod
-    def euro_per_km(statement):
-        if statement.excursion is None:
-            return 0
-        if statement.excursion.tour_approach in (0, 1):
-            return legacy.get_setting(statement, "AID_PER_KM_TRAIN")
-        return legacy.get_setting(statement, "AID_PER_KM_CAR")
-
-    @staticmethod
-    def transportation_per_yl(statement):
-        if statement.excursion is None:
-            return 0
-        return cvt_to_decimal(
-            statement.excursion.kilometers_traveled * legacy.euro_per_km(statement)
-        )
-
-    @staticmethod
-    def allowance_per_yl(statement):
-        if statement.excursion is None:
-            return 0
-        return cvt_to_decimal(
-            statement.excursion.duration * legacy.get_setting(statement, "ALLOWANCE_PER_DAY")
-        )
-
-    @staticmethod
-    def real_night_cost(statement):
-        return min(statement.night_cost, Decimal(legacy.get_setting(statement, "MAX_NIGHT_COST")))
-
-    @staticmethod
-    def nights_per_yl(statement):
-        if statement.excursion is None:
-            return 0
-        return statement.excursion.night_count * legacy.real_night_cost(statement)
-
-    @staticmethod
-    def real_staff_count(statement):
-        if statement.excursion is None:
-            return 0
-        return min(statement.excursion.staff_count, statement.excursion.approved_staff_count)
-
-    @staticmethod
-    def total_allowance(statement):
-        return legacy.allowance_per_yl(statement) * len(statement.allowance_to)
-
-    @staticmethod
-    def total_subsidies(statement):
-        if statement.subsidy_to:
-            return (
-                legacy.transportation_per_yl(statement) + legacy.nights_per_yl(statement)
-            ) * legacy.real_staff_count(statement)
-        return cvt_to_decimal(0)
-
-    @staticmethod
-    def total_org_fee_theoretical(statement):
-        if statement.excursion is None:
-            return 0
-        return cvt_to_decimal(
-            legacy.get_setting(statement, "EXCURSION_ORG_FEE")
-            * statement.excursion.duration
-            * statement.excursion.old_participant_count
-        )
-
-    @staticmethod
-    def total_org_fee(statement):
-        if not statement.subsidy_to and not statement.allowance_to:
-            return cvt_to_decimal(0)
-        if hasattr(statement.excursion, "ljpproposal"):
-            proposal = statement.excursion.ljpproposal
-            if proposal.goal == proposal.LJP_QUALIFICATION:
-                return cvt_to_decimal(0)
-        return legacy.total_org_fee_theoretical(statement)
-
-    @staticmethod
-    def org_fee_payant(statement):
-        if legacy.total_org_fee(statement) == 0:
-            return None
-        if statement.subsidy_to:
-            return statement.subsidy_to
-        return sorted(statement.allowance_to, key=lambda member: member.pk)[0]
-
-    @staticmethod
-    def total_staff(statement):
-        return legacy.total_allowance(statement) + legacy.total_subsidies(statement)
-
-    @staticmethod
-    def total_bills(statement):
-        return sum(bill.amount for bill in statement.bill_set.all() if bill.costs_covered)
-
-    @staticmethod
-    def total_bills_not_covered(statement):
-        return sum(bill.amount for bill in statement.bill_set.all()) - legacy.total_bills(statement)
-
-    @staticmethod
-    def paid_ljp_contributions(statement):
-        if hasattr(statement.excursion, "ljpproposal") and statement.ljp_to:
-            if statement.excursion.theoretic_ljp_participant_count < 5:
-                return 0
-            not_covered = float(legacy.total_bills_not_covered(statement))
-            return cvt_to_decimal(
-                min(
-                    (1 - legacy.get_setting(statement, "LJP_TAX"))
-                    * legacy.get_setting(statement, "LJP_CONTRIBUTION_PER_DAY")
-                    * statement.excursion.ljp_participant_count
-                    * statement.excursion.ljp_duration,
-                    (1 - legacy.get_setting(statement, "LJP_TAX"))
-                    * 0.9
-                    * (not_covered + float(legacy.total_staff(statement))),
-                    not_covered,
-                )
-            )
-        return 0
-
-    @staticmethod
-    def total(statement):
-        return (
-            legacy.total_bills(statement)
-            + legacy.total_staff(statement)
-            - legacy.total_org_fee(statement)
-            + legacy.paid_ljp_contributions(statement)
-        )
-
-    @staticmethod
-    def targets(statement):
-        """``{member: amount}``, as ``transaction_issues`` derived it."""
-        amounts: dict[Member, Decimal] = {}
-
-        def add(member, amount):
-            amounts[member] = amounts.get(member, Decimal(0)) + amount
-
-        for bill in statement.bill_set.all():
-            if bill.costs_covered and bill.paid_by:
-                add(bill.paid_by, bill.amount)
-        if statement.excursion is not None:
-            for leader in statement.allowance_to:
-                add(leader, legacy.allowance_per_yl(statement))
-        if statement.subsidy_to:
-            add(statement.subsidy_to, legacy.total_subsidies(statement))
-        if legacy.total_org_fee(statement):
-            add(legacy.org_fee_payant(statement), -legacy.total_org_fee(statement))
-        if statement.ljp_to:
-            add(statement.ljp_to, legacy.paid_ljp_contributions(statement))
-        return amounts
 
 
 # --- the fixtures ----------------------------------------------------------
@@ -562,9 +400,12 @@ def build(scenario):
 #: Every difference this suite found between the old float arithmetic and the
 #: engine's ``Decimal``, as ``(parameters, scenario, figure): (before, after)``.
 #:
-#: There are none under :data:`HEIDELBERG_PARAMETERS`: a stock deployment's
-#: numbers (``22``, ``11``, ``0.15``, ``0.10``, ``10``, ``25``, ``0.2``) either
-#: are binary-exact or never land on a half cent, which is why nobody noticed.
+#: There are none under :data:`HEIDELBERG_PARAMETERS`: its numbers (``22``,
+#: ``11``, ``0.15``, ``0.10``, ``10``, ``25``, ``0.2``) either are binary-exact
+#: or never land on a half cent, which is why nobody noticed. The stock tax of
+#: ``0`` does land the LJP's 90 % share on one; the rules compute that share as
+#: the old code did, so there are none under it either
+#: (:mod:`finance.tests.parity_extra`).
 #: They are all under :data:`AWKWARD_PARAMETERS`, and they come in two shapes.
 #:
 #: **A half cent decided by the binary expansion** (cause one). The entries
@@ -657,6 +498,21 @@ class ParityTestCase(TestCase):
 
     maxDiff = None
 
+    @classmethod
+    def setUpTestData(cls):
+        # Every scenario, built once per set of numbers. A statement is
+        # evaluated whenever it or one of its bills is saved, so building them
+        # is what takes the time; the tests only read them, or write in a
+        # transaction that is rolled back.
+        cls.statements = {}
+        for name, parameters in (
+            ("heidelberg", HEIDELBERG_PARAMETERS),
+            ("awkward", AWKWARD_PARAMETERS),
+        ):
+            with override_settings(**parameters):
+                with_parameters(parameters)
+                cls.statements[name] = [build(scenario) for scenario in SCENARIOS]
+
     def _compare(self, parameters_name, scenario, statement):
         figures = {
             "total_allowance": (
@@ -697,10 +553,8 @@ class ParityTestCase(TestCase):
 
     def _run(self, parameters_name, parameters):
         with override_settings(**parameters):
-            with_parameters(parameters)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements[parameters_name]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     self._compare(parameters_name, scenario, statement)
 
     def test_the_stock_numbers(self):
@@ -712,10 +566,8 @@ class ParityTestCase(TestCase):
     def test_the_recipients_and_amounts_a_payout_consists_of(self):
         """``transaction_issues`` targets, member by member and cent by cent."""
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["heidelberg"]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     before = {
                         member.pk: Decimal(str(amount))
                         for member, amount in legacy.targets(statement).items()
@@ -731,10 +583,8 @@ class ParityTestCase(TestCase):
     def test_the_generated_transactions(self):
         """The rows ``generate_transactions`` writes, amount and reference."""
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["heidelberg"]):
                 with self.subTest(scenario=scenario.name):
-                    statement = build(scenario)
                     expected = legacy.targets(statement)
                     generated = statement.generate_transactions()
                     rows = statement.transaction_set.all()
@@ -765,9 +615,7 @@ class ParityTestCase(TestCase):
         code wrote.
         """
         with override_settings(**HEIDELBERG_PARAMETERS):
-            with_parameters(HEIDELBERG_PARAMETERS)
-            scenario = SCENARIOS[-1]
-            statement = build(scenario)
+            statement = self.statements["heidelberg"][-1]
             statement.submit(submitter=statement.excursion.jugendleiter.first())
         with override_settings(ALLOWANCE_PER_DAY=99, MAX_NIGHT_COST=99):
             self.assertEqual(
@@ -807,10 +655,9 @@ class ParityTestCase(TestCase):
         to be awkward.
         """
         with override_settings(**AWKWARD_PARAMETERS):
-            with_parameters(AWKWARD_PARAMETERS)
-            for scenario in SCENARIOS:
+            for scenario, statement in zip(SCENARIOS, self.statements["awkward"]):
                 with self.subTest(scenario=scenario.name):
-                    result = build(scenario).rule_result
+                    result = statement.rule_result
                     paid = sum(
                         (t.amount for t in result.transfers if t.source == SECTION), Decimal(0)
                     )

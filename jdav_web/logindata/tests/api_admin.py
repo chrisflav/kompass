@@ -17,14 +17,12 @@ superuser flag are left to superusers, and a permission (directly or through a
 rights group) can only be handed out by someone who holds it.
 """
 
-import datetime
-import uuid
-
 from contrib.api.auth import NO_ACCESS
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions as grant
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from logindata.models import RegistrationPassword
@@ -35,52 +33,23 @@ from mailer.models import EmailAddress
 from members.models import DIVERSE
 from members.models import Group as MemberGroup
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
-def grant(user, *perms):
-    """Grant ``app_label.codename`` permissions and return a cache-free user."""
-    for perm in perms:
-        app_label, codename = perm.split(".")
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label=app_label, codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
-
-
-class LogindataAdminApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="logindata-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.admin_user = User.objects.create_user(
+class LogindataAdminApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin_user = User.objects.create_user(
             "logindataadmin", password="secret", is_staff=True
         )
-        self.superuser = User.objects.create_superuser("logindatasuper", password="secret")
-        self.target_superuser = User.objects.create_superuser("chef", password="secret")
+        cls.superuser = User.objects.create_superuser("logindatasuper", password="secret")
+        cls.target_superuser = User.objects.create_superuser("chef", password="secret")
         # Has Kompass access but no rights, so the refusals below are the rights checks.
-        self.plain_user = User.objects.create_user(
+        cls.plain_user = User.objects.create_user(
             "logindataplain", password="secret", is_staff=True
         )
-        self.subject = User.objects.create_user("subject", password="secret")
-        self.group = AuthGroup.objects.create(name="Jugendleiter")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.subject = User.objects.create_user("subject", password="secret")
+        cls.group = AuthGroup.objects.create(name="Jugendleiter")
 
     def as_admin(self, *perms):
         return self.auth(grant(self.admin_user, *perms))
@@ -156,6 +125,20 @@ class LogindataAdminApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn("username", r.json()["errors"])
         self.assertFalse(User.objects.filter(username="Vorstand").exists())
+
+    def test_create_user_rejects_a_reserved_address(self):
+        r = self.post(
+            "/api/logindata/users",
+            {
+                "username": "abuse",
+                "password1": "ein-langes-passwort-42",
+                "password2": "ein-langes-passwort-42",
+            },
+            **self.as_admin("logindata.add_logindatum", "logindata.change_logindatum"),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("username", r.json()["errors"])
+        self.assertFalse(User.objects.filter(username="abuse").exists())
 
     def test_create_user_forbidden(self):
         r = self.post(

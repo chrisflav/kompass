@@ -16,6 +16,8 @@ import datetime
 import uuid
 from types import SimpleNamespace
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -28,6 +30,7 @@ from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import MALE
 from members.models import Member
@@ -40,36 +43,24 @@ from members.models import TrainingCategory
 from members.tests.utils import INTERNAL_EMAIL
 from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
-from .api import make_member_user
 
 AccessToken = get_access_token_model()
 
 
-class MembersCrudApiTestCase(TestCase):
+class MembersCrudApiTestCase(ApiTestMixin, TestCase):
     """One authenticated caller, granted exactly the permission under test."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="crud-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.user, self.member = make_member_user("crudadmin")
-        self.plain_user, self.plain = make_member_user("crudplain")
-        self.group = Group.objects.create(name="Steinboecke", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user, cls.member = make_member_user("crudadmin")
+        cls.plain_user, cls.plain = make_member_user("crudplain")
+        cls.group = Group.objects.create(name="Steinboecke", year_from=2010, year_to=2015)
+        # Leaders must be youth leaders (see ``api_validation``).
+        youth_leaders = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        cls.member.group.add(youth_leaders)
+        cls.plain.group.add(youth_leaders)
 
     def as_admin(self, *codenames):
         return self.auth(grant(self.user, *codenames))
@@ -264,6 +255,30 @@ class MembersCrudApiTestCase(TestCase):
         self.assertEqual(excursion.place, "Zillertal")
         self.assertEqual(excursion.kilometers_traveled, 120)
 
+    def test_leader_marks_excursion_without_costs(self):
+        excursion = self._excursion()
+        excursion.jugendleiter.add(self.member)
+        r = self.patch(
+            "/api/members/excursions/{}".format(excursion.pk),
+            {"no_costs": True},
+            **self.auth(self.user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["no_costs"])
+        excursion.refresh_from_db()
+        self.assertTrue(excursion.no_costs)
+
+    def test_no_costs_needs_the_change_permission(self):
+        excursion = self._excursion()
+        r = self.patch(
+            "/api/members/excursions/{}".format(excursion.pk),
+            {"no_costs": True},
+            **self.auth(self.plain_user),
+        )
+        self.assertIn(r.status_code, (403, 404))
+        excursion.refresh_from_db()
+        self.assertFalse(excursion.no_costs)
+
     def test_delete_excursion(self):
         excursion = self._excursion()
         r = self.client.delete(
@@ -341,6 +356,27 @@ class MembersCrudApiTestCase(TestCase):
         )
         self.assertEqual(other.status_code, 200, other.content)
         self.assertEqual(other.json(), [])
+
+    def test_list_trainings_leaves_out_certificates_the_caller_may_not_open(self):
+        category = self._category()
+        MemberTraining.objects.create(
+            member=self.member,
+            title="Eigenes",
+            category=category,
+            certificate="training_forms/e.pdf",
+        )
+        MemberTraining.objects.create(
+            member=self.plain,
+            title="Fremdes",
+            category=category,
+            certificate="training_forms/f.pdf",
+        )
+        # Listing every training does not mean viewing every member's.
+        r = self.client.get("/api/members/trainings", **self.as_admin("list_global_membertraining"))
+        self.assertEqual(r.status_code, 200, r.content)
+        certificates = {t["title"]: t["certificate"] for t in r.json()}
+        self.assertTrue(certificates["Eigenes"].endswith("training_forms/e.pdf"))
+        self.assertIsNone(certificates["Fremdes"])
 
     def test_delete_training(self):
         training = MemberTraining.objects.create(
@@ -535,6 +571,89 @@ class MembersCrudApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+
+    def promote(self, waiter, group, *codenames):
+        return self.post(
+            "/api/members/waiters/{}/promote".format(waiter.pk),
+            {"group_id": group.pk},
+            **self.as_admin(*codenames),
+        )
+
+    def test_promote_waiter(self):
+        waiter = self._waiter()
+        waiter.comments = "Kennt schon Knoten"
+        waiter.application_text = "Ich klettere gern"
+        waiter.confirmed_mail = True
+        waiter.save()
+        applied = waiter.application_date
+        invitation = InvitationToGroup.objects.create(waiter=waiter, group=self.group)
+        mail.outbox = []
+        r = self.promote(
+            waiter, self.group, "change_global_memberwaitinglist", "delete_global_memberwaitinglist"
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        registration = MemberUnconfirmedProxy.objects.get(pk=r.json()["id"])
+        self.assertFalse(registration.confirmed)
+        self.assertEqual(
+            (registration.prename, registration.lastname, registration.email),
+            ("Warte", "Person", settings.TEST_MAIL),
+        )
+        self.assertEqual(registration.birth_date, waiter.birth_date)
+        self.assertEqual(registration.gender, DIVERSE)
+        self.assertTrue(registration.confirmed_mail)
+        self.assertEqual(registration.waitinglist_application_date, applied)
+        self.assertEqual(list(registration.group.all()), [self.group])
+        self.assertTrue(registration.comments.startswith("Kennt schon Knoten\n\n"))
+        self.assertTrue(registration.comments.endswith("\nIch klettere gern"))
+        # What the waiting list does not collect stays for the registration to fill in.
+        self.assertEqual((registration.street, registration.plz, registration.town), ("", "", ""))
+        self.assertFalse(registration.registration_form)
+        self.assertFalse(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+        self.assertFalse(InvitationToGroup.objects.filter(pk=invitation.pk).exists())
+        # Skipping the registration also skips its mails.
+        self.assertEqual(mail.outbox, [])
+        # Demoting it again restores the original application date.
+        registration.demote_to_waiter()
+        self.assertEqual(MemberWaitingList.objects.get(lastname="Person").application_date, applied)
+
+    def test_promote_waiter_application_text_only(self):
+        waiter = self._waiter()
+        waiter.application_text = "Ich klettere gern"
+        waiter.save()
+        r = self.promote(
+            waiter, self.group, "change_global_memberwaitinglist", "delete_global_memberwaitinglist"
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        comments = MemberUnconfirmedProxy.objects.get(pk=r.json()["id"]).comments
+        self.assertTrue(comments.endswith("\nIch klettere gern"))
+        self.assertNotIn("\n\n", comments)
+
+    def test_promote_waiter_refused(self):
+        """Inviting alone is not enough: promoting removes the entry."""
+        waiter = self._waiter()
+        for username, codename in (
+            ("promoinvite", "change_global_memberwaitinglist"),
+            ("promodelete", "delete_global_memberwaitinglist"),
+        ):
+            user, _ = make_member_user(username)
+            r = self.post(
+                "/api/members/waiters/{}/promote".format(waiter.pk),
+                {"group_id": self.group.pk},
+                **self.auth(grant(user, codename)),
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+        self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+        self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+
+    def test_promote_waiter_unknown_group(self):
+        waiter = self._waiter()
+        r = self.post(
+            "/api/members/waiters/{}/promote".format(waiter.pk),
+            {"group_id": 999999},
+            **self.as_admin("change_global_memberwaitinglist", "delete_global_memberwaitinglist"),
+        )
+        self.assertEqual(r.status_code, 404, r.content)
+        self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
 
     def test_request_wait_confirmation_sends_mail(self):
         waiter = self._waiter()
@@ -758,7 +877,7 @@ class MembersCrudApiTestCase(TestCase):
             application=self.application,
             token="tok-none-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         r = self.client.get(
             "/api/members/registrations",

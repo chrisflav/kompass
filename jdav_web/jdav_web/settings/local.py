@@ -25,12 +25,21 @@ SEKTION_ACCOUNT_HOLDER = get_var("section", "account_holder", default="Foo")
 SEKTION_LATITUDE = get_var("section", "latitude", default=None)
 SEKTION_LONGITUDE = get_var("section", "longitude", default=None)
 
+# The start every DAV membership number of the section has, e.g. "114/": the
+# forms prefill it and refuse a new number that does not start with it. Empty
+# turns the check off.
+SEKTION_DAV_NUMBER_PREFIX = get_var("section", "dav_number_prefix", default="")
+# Where a member's new DAV membership number is sent for the section's office
+# to confirm, and for how many days the confirmation link works. Empty sends
+# no such requests.
+SEKTION_DAV_CONFIRMATION_MAIL = get_var("section", "dav_confirmation_mail", default="")
+SEKTION_DAV_CONFIRMATION_DAYS = get_var("section", "dav_confirmation_days", default=30)
+
 RESPONSIBLE_MAIL = get_var("section", "responsible_mail", default="foo@example.org")
 DIGITAL_MAIL = get_var("section", "digital_mail", default="bar@example.org")
 
 # LJP
 
-V32_HEAD_ORGANISATION = get_var("LJP", "v32_head_organisation", default="not configured")
 LJP_CONTRIBUTION_PER_DAY = get_var("LJP", "contribution_per_day", default=25)
 LJP_TAX = get_var("LJP", "tax", default=0)
 
@@ -40,6 +49,8 @@ LJP_TAX = get_var("LJP", "tax", default=0)
 ECHO_PASSWORD_BIRTHDATE_FORMAT = get_var("echo", "password_birthdate_format", default="%d.%m.%Y")
 # grace period in days after which echo keys expire
 ECHO_GRACE_PERIOD = get_var("echo", "grace_period", default=30)
+# wrong passwords after which an echo key is locked until a new one is sent
+ECHO_MAX_PASSWORD_FAILURES = get_var("echo", "max_password_failures", default=10)
 
 # Waiting list configuration parameters, all numbers are in days
 
@@ -50,13 +61,18 @@ CONFIRMATION_REMINDER_FREQUENCY = get_var(
 )
 MAX_REMINDER_COUNT = get_var("waitinglist", "max_reminder_count", default=3)
 
+# Times of day of the periodic tasks whose beat entries ``migrate`` keeps (members.schedules),
+# as "HH:MM"; "" switches the task off.
+WAITING_CONFIRMATION_TIME = get_var("schedules", "waiting_confirmation", default="10:00")
+CRISIS_INTERVENTION_NOTIFICATION_TIME = get_var(
+    "schedules", "crisis_intervention_notification", default="10:00"
+)
+
 # misc
 
 # the name of the youth leader group
 YOUTH_LEADER_GROUP = get_var("misc", "youth_leader_group", default="Jugendleiter")
 
-# the maximal number of members that get sent congratulations for highest activity on aprils fools day
-CONGRATULATE_MEMBERS_MAX = get_var("misc", "congratulate_members_max", default=10)
 # expiry duration of a good conduct certificate in months
 MAX_AGE_GOOD_CONDUCT_CERTIFICATE_MONTHS = get_var(
     "misc", "max_age_good_conduct_certificate_months", default=24
@@ -107,6 +123,13 @@ FINANCE_RULESET_POLL_MINUTES = get_var("finance", "ruleset_poll_minutes", defaul
 # store's immutability — the model refuses the ordinary edit, this notices the
 # ones it cannot refuse — so 0 (off) means trusting the database alone.
 FINANCE_VERIFY_HOURS = get_var("finance", "verify_hours", default=24)
+# Days after an excursion's end on which its leaders are reminded that its
+# statement is missing or not yet handed in, and between two such reminders;
+# 0 turns the reminders off. At most `statement_reminder_count` go out per
+# excursion, and only excursions that ended within that many intervals are
+# looked at, so turning it on does not mail about every old excursion.
+FINANCE_STATEMENT_REMINDER_DAYS = get_var("finance", "statement_reminder_days", default=14)
+FINANCE_STATEMENT_REMINDER_COUNT = get_var("finance", "statement_reminder_count", default=3)
 
 # Days before a material reservation starts on which the holders of its pieces
 # are asked to bring them back. From the last of these days on they are asked
@@ -132,12 +155,9 @@ STARTPAGE_REDIRECT_URL = get_var("startpage", "redirect_url", default="")
 ROOT_SECTION = get_var("startpage", "root_section", default="about")
 RECENT_SECTION = get_var("startpage", "recent_section", default="recent")
 REPORTS_SECTION = get_var("startpage", "reports_section", default="reports")
-
-# sidebar
-
-# List of app labels whose sidebar sections should be hidden.
-# Example: disabled_apps = ["ludwigsburgalpin", "material"]
-SIDEBAR_DISABLED_APPS = get_var("sidebar", "disabled_apps", default=[])
+# How long the public website's API answers are kept (and may be kept by
+# browsers and proxies), in seconds. 0 turns the cache off.
+PUBLIC_API_CACHE_SECONDS = int(get_var("startpage", "public_cache_seconds", default=60))
 
 # testing
 

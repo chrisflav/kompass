@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 14:45+0100\n"
+"POT-Creation-Date: 2026-12-11 23:46+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,393 +19,60 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid ""
-"Please enter all training courses and further education courses that you "
-"have already attended or will be attending soon. Please also upload your "
-"confirmation of participation so that the responsible person can fill in the "
-"'Attended' and 'Passed' fields. If the activity selection does not match "
-"your training, please describe it in the comment field."
+"This excursion does not have a LJP proposal. Please add one and try again."
 msgstr ""
-"Bitte trage alle Ausbildungen und Fortbildungen ein, die du bereits besucht "
-"hast oder bald besuchst. Lade auch deine Teilnahmebestätigung hoch, damit "
-"von der verantwortlichen Person die Felder 'Teilgenommen' und 'Bestanden' "
-"gepflegt werden können. Wenn die Aktivitätsauswahl nicht zu deiner "
-"Ausbildung passt, dann beschreibe sie im Kommentarfeld."
+"Diese Ausfahrt hat keinen Seminarbericht. Bitte füge einen hinzu und "
+"versuche es erneut."
 
-msgid ""
-"Please enter at least one emergency contact with contact details here. These "
-"are necessary for crisis intervention during trips."
-msgstr ""
-"Trage hier bitte mindestens einen Notfallkontakt mit Kontaktdaten ein. Diese "
-"sind notwendig für die Krisenintervention auf Ausfahrten und bei "
-"Veranstaltungen."
+msgid "This excursion does not have a statement."
+msgstr "Diese Ausfahrt hat noch keine Abrechnung."
 
-msgid ""
-"Upload additional documents (e.g., medical forms, parental consent for "
-"medication). These documents are stored centrally and accessible during "
-"emergencies."
-msgstr ""
-"Lade zusätzliche Dokumente hoch (z.B. medizinische Formulare, "
-"Einverständniserklärung für Medikamentengabe). Diese Dokumente werden "
-"zentral gespeichert und sind im Notfall abrufbar."
+msgid "The selected invoice does not belong to this excursion."
+msgstr "Der ausgewählte Beleg gehört nicht zu dieser Ausfahrt."
 
-msgid "Activity"
-msgstr "Aktivität"
-
-msgid "Name of the activity"
-msgstr "Name der Aktivität"
-
-msgid "Location"
-msgstr "Ort"
-
-msgid "Location where the activity takes place"
-msgstr "Ort, an dem die Aktivität stattfindet"
-
-msgid "Start date"
-msgstr "Startdatum"
-
-msgid "Start date of the activity"
-msgstr "Startdatum der Aktivität"
-
-msgid "End date"
-msgstr "Enddatum"
-
-msgid "End date of the activity"
-msgstr "Enddatum der Aktivität"
-
-msgid "Description"
-msgstr "Beschreibung"
-
-msgid "Description of the activity"
-msgstr "Beschreibung der Aktivität"
-
-msgid "Youth leaders"
-msgstr "Leiter*innen"
-
-msgid "Youth leaders supervising the activity"
-msgstr "Leiter*innen, die die Aktivität betreuen"
-
-msgid "Groups"
-msgstr "Gruppen"
-
-msgid "Groups participating in the activity"
-msgstr "Gruppen, die an der Aktivität teilnehmen"
-
-msgid "The entered IBAN is not valid."
-msgstr "Die eingegebene IBAN ist ungültig."
-
-msgid "Contact information"
-msgstr "Kontaktinformationen"
-
-msgid "Skills"
-msgstr "Fähigkeiten"
-
-msgid "Others"
-msgstr "Sonstiges"
-
-msgid "Organizational"
-msgstr "Organisatorisches"
-
-msgid "Compose new mail to selected members"
-msgstr "Neue Nachricht an ausgewählte Teilnehmer*innen verfassen"
-
-msgid "Link to excursions"
-msgstr "Link zu Ausfahrtteilnahmen"
-
-msgid "Participated in excursions"
-msgstr "Ausfahrtteilnahmen"
-
-#, python-format
-msgid "Successfully added %(count)s member(s) to %(model)s '%(obj)s'."
-msgstr ""
-"Erfolgreich %(count)s Teilnehmer*in(nen) zu %(model)s '%(obj)s' hinzugefügt."
-
-#, python-format
-msgid "Selected %(model)s does not exist."
-msgstr "Ausgewählte(s) %(model)s existiert nicht."
-
-msgid "Crisis Intervention List"
-msgstr "Kriseninterventionsliste"
-
-msgid "Create object from selected members"
-msgstr "Objekt aus ausgewählten Teilnehmer*innen erstellen"
-
-msgid "Create object from selected members."
-msgstr "Objekt aus ausgewählten Teilnehmer*innen erstellen"
-
-#, python-brace-format
-msgid ""
-"Member {name} doesn't have a birthdate set, which is mandatory for echo "
-"requests"
-msgstr ""
-"Teilnehmer*in {name} hat kein Geburtsdatum. Dieses muss für die "
-"Rückmeldungsanforderung gesetzt sein."
-
-msgid "Successfully requested echo from selected members."
-msgstr ""
-"Rückmeldungsaufforderung erfolgreich an ausgewählte Teilnehmer*innen "
-"verschickt."
-
-msgid "Request echo from selected members"
-msgstr "Rückmeldungsaufforderung an ausgewählte Teilnehmer*innen verschicken"
-
-msgid "Request echo"
-msgstr "Rückmeldungsaufforderung verschicken"
-
-#, python-format
-msgid "Successfully requested echo from %(name)s."
-msgstr "Rückmeldungsaufforderung erfolgreich an %(name)s verschickt."
-
-#, python-format
-msgid "%(name)s does not have a DAV360 email address or is already registered."
-msgstr "%(name)s hat keine DAV360 E-Mail Adresse oder ist bereits registriert."
-
-#, python-format
-msgid "Successfully invited %(name)s as user."
-msgstr "Erfolgreich %(name)s aufgefordert Zugangsdaten zu wählen."
-
-msgid "Successfully invited selected members to join as users."
-msgstr ""
-"Erfolgreich ausgewählte Teilnehmer*innen aufgefordert Zugangsdaten zu wählen."
-
-msgid "Some members have been invited, others could not be invited."
-msgstr ""
-"Manche Teilnehmer*innen wurden eingeladen, andere konnten nicht eingeladen "
-"werden."
-
-#, python-format
-msgid "Password reset email sent to %(name)s."
-msgstr "E-Mail zum Zurücksetzen des Passworts an %(name)s gesendet."
-
-msgid "Could not send password reset email."
-msgstr "E-Mail zum Zurücksetzen des Passworts konnte nicht gesendet werden."
-
-msgid "Permission denied."
-msgstr "Fehlende Berechtigungen."
-
-msgid "Invite as user"
-msgstr "Kompass Zugangsdaten wählen lassen"
-
-msgid "Invite multiple members as users"
-msgstr "Mehrere Teilnehmer*innen Zugangsdaten wählen lassen"
-
-msgid "Invite selected members to join Kompass as users."
-msgstr "Ausgewählte Teilnehmer*innen Kompass Zugangsdaten wählen lassen."
-
-msgid "Request password reset"
-msgstr "Auffordern Passwort zurückzusetzen"
-
-#, python-format
-msgid "The configured email address for %(name)s is not an internal one."
-msgstr "Die für %(name)s eingestellte E-Mail Adresse ist keine DAV360 Adresse."
-
-msgid "Reset password"
-msgstr "Passwort zurücksetzen"
-
-#, python-brace-format
-msgid "{name} already has a pending password reset link."
-msgstr ""
-"{name} hat bereits einen ausstehenden Link zum Zurücksetzen des Passworts."
-
-#, python-brace-format
-msgid "{name} already has a pending invitation as user."
-msgstr ""
-"{name} hat bereits eine ausstehende Aufforderung Zugangsdaten zu wählen."
-
-msgid "activity"
-msgstr "Aktivität"
-
-msgid "Name"
-msgstr "Name"
-
-msgid "Successfully unconfirmed selected members."
-msgstr ""
-"Ausgewählte Teilnehmer*innen zu unbestätigten Registrierungen zurückgesetzt."
-
-msgid "Unconfirm selected members."
-msgstr ""
-"Ausgewählte Teilnehmer*innen zu unbestätigten Registrierungen zurücksetzen."
+msgid "The selected invoice has no uploaded proof."
+msgstr "Zu dem ausgewählten Beleg wurde kein Scan hochgeladen."
 
 msgid "Invalid member selection."
 msgstr "Ungültige Teilnehmer*innenauswahl."
 
-msgid "Create Crisis Intervention List"
-msgstr "Kriseninterventionsliste erstellen"
-
-msgid "Alternative email confirmed"
-msgstr "Alternative E-Mail Adresse bestätigt"
-
-msgid "Successfully requested mail confirmation from selected registrations."
-msgstr "Aufforderung zur Bestätigung der Email Adresse versendet."
-
-msgid "Request mail confirmation from selected registrations"
-msgstr "Aufforderung zur Bestätigung der Email Adresse versenden"
-
 msgid ""
-"Successfully re-requested missing mail confirmations from selected "
-"registrations."
+"Registration for this excursion is not open. Open it before inviting members."
 msgstr ""
-"Erinnerung zur Bestätigung von noch nicht bestätigten Email Adressen "
-"versendet."
+"Die Anmeldung zu dieser Ausfahrt ist nicht offen. Öffne sie, bevor du "
+"Mitglieder einlädst."
 
-msgid "Re-request missing mail confirmations from selected registrations."
-msgstr ""
-"Erinnerung zur Bestätigung von noch nicht bestätigten Email Adressen "
-"versenden."
+msgid "There is no shared template for excursion invitations."
+msgstr "Es gibt keine geteilte Vorlage für Einladungen zu Ausfahrten."
+
+msgid "You may not use this template."
+msgstr "Diese Vorlage darfst du nicht verwenden."
 
 #, python-format
-msgid "Successfully confirmed %(name)s."
-msgstr "Registrierung von %(name)s erfolgreich bestätigt."
+msgid "Unknown groups: %(ids)s"
+msgstr "Unbekannte Gruppen: %(ids)s"
 
-#, python-format
-msgid "Can't confirm. %(name)s has unconfirmed email addresses."
-msgstr "Bestätigung nicht möglich. %(name)s hat unbestätigte Emailadressen."
+msgid "Unknown note list."
+msgstr "Unbekannte Notizliste."
 
-msgid "Successfully confirmed multiple registrations."
-msgstr "Erfolgreich mehrere Registrierungen bestätigt."
-
-msgid ""
-"Failed to confirm some registrations because of unconfirmed email addresses."
+msgid "This member opted out of the newsletter or has no email address."
 msgstr ""
-"Einige Bestätigungen fehlgeschlagen, weil Emailadressen noch nicht bestätigt "
-"sind."
+"Dieses Mitglied hat den Newsletter abbestellt oder keine E-Mail-Adresse."
 
-msgid "Confirm selected registrations"
-msgstr "Ausgewählte Registrierungen bestätigen"
-
-msgid "Demote selected registrations to waiters."
-msgstr "Ausgewählte Registrierungen zurück auf die Warteliste setzen."
-
-msgid "Demote to waiter"
-msgstr "Zurück auf die Warteliste setzen"
-
-msgid "Demote member to waiter"
-msgstr "Ausgewählte Registrierung zurück auf die Warteliste setzen."
-
-#, python-format
-msgid "Successfully demoted %(name)s to waiter."
-msgstr "%(name)s zurück auf die Warteliste gesetzt."
-
-msgid "Request registration form"
-msgstr "Anmeldeformular anfragen"
-
-#, python-format
-msgid "Requested registration form for %(name)s."
-msgstr "Anmeldeformular für %(name)s angefragt."
-
-msgid "Request upload registration form"
-msgstr "Anmeldeformular anfragen"
-
-msgid "Group"
-msgstr "Gruppe"
-
-msgid "Invitation text"
-msgstr "Einladungstext"
-
-msgid "Age"
-msgstr "Alter"
-
-msgid "Pending group invitation for group"
-msgstr "Ausstehende Gruppeneinladung für Gruppe"
-
-msgid "Confirmed group invitation for group"
-msgstr "Bestätigte Gruppeneinladung für Gruppe"
-
-msgid "age"
-msgstr "Alter"
-
-#, python-format
-msgid "Successfully asked %(name)s to confirm their waiting status."
-msgstr "Erfolgreich %(name)s aufgefordert den Wartelistenplatz zu bestätigen."
-
-msgid "Ask selected waiters to confirm their waiting status"
-msgstr "Wartende auffordern den Wartelistenplatz zu bestätigen"
-
-msgid "Successfully requested mail confirmation from selected waiters."
-msgstr "Aufforderung zur Bestätigung der Email Adresse versendet."
-
-msgid "Request mail confirmation from selected waiters."
-msgstr "Aufforderung zur Bestätigung der Email Adresse versenden"
-
-msgid ""
-"Successfully re-requested missing mail confirmations from selected waiters."
+msgid "Member has no internal email address or is already registered."
 msgstr ""
-"Erinnerung zur Bestätigung von noch nicht bestätigten Email Adressen "
-"versendet."
+"Diese Person hat keine interne E-Mail-Adresse oder ist bereits registriert."
 
-msgid "Re-request missing mail confirmations from selected waiters."
+msgid "Member has no linked account or no internal email address."
 msgstr ""
-"Erinnerung zur Bestätigung von noch nicht bestätigten Email Adressen "
-"versenden."
+"Diese Person hat kein verknüpftes Benutzerkonto oder keine interne E-Mail-"
+"Adresse."
 
-msgid "Offer waiter a place in a group."
-msgstr "Personen auf der Warteliste einen Gruppenplatz anbieten."
+msgid "Nobody may confirm their own DAV membership."
+msgstr "Niemand darf die eigene DAV-Mitgliedschaft bestätigen."
 
-msgid "Invite to group"
-msgstr "Zu Gruppe einladen"
-
-msgid ""
-"An error occurred while trying to invite said members. Please try again."
-msgstr ""
-"Beim Einladen dieser Personen ist ein Fehler aufgetreten. Bitte versuche es "
-"nochmal. "
-
-msgid ""
-"The selected group does not have a contact email. Please first set a contact "
-"email and then try again."
-msgstr ""
-"Die ausgewählte Gruppe hat keine Kontakt E-Mail Adresse. Bitte stelle eine "
-"Kontakt E-Mail Adresse ein und versuche es erneut."
-
-msgid "Select group for invitation"
-msgstr "Wähle Gruppe für Einladung aus"
-
-#, python-format
-msgid "Successfully invited %(name)s to %(group)s."
-msgstr "Erfolgreich %(name)s zu Gruppe %(group)s eingeladen."
-
-msgid "name"
-msgstr "Name"
-
-msgid ""
-"The group name may only consist of letters, numerals, _, -, :, * and spaces."
-msgstr ""
-"Der Gruppenname darf nur aus Buchstaben, Zahlen, _, -, :, * oder Leerzeichen "
-"bestehen."
-
-msgid "You are not allowed to create a group overview."
-msgstr ""
-"Du hast nicht die notwendigen Rechte um eine Gruppenübersicht zu erstellen."
-
-msgid "You are not allowed to create a group checklist."
-msgstr ""
-"Du hast nicht die notwendigen Rechte um eine Gruppencheckliste zu erstellen."
-
-#, python-format
-msgid "The youth leader group %(name)s cannot be deleted and was kept."
-msgstr ""
-"Die Jugendleitergruppe %(name)s kann nicht gelöscht werden und wurde "
-"behalten."
-
-msgid "Difficulty"
-msgstr "Schwierigkeit"
-
-msgid "Tour type"
-msgstr "Art der Tour"
-
-msgid "Means of transportation"
-msgstr "Verkehrsmittel"
-
-msgid ""
-"Please list here all expenses in relation with this excursion and upload "
-"relevant bills. These have to be permanently stored for the application of "
-"LJP contributions. The short descriptions are used in the seminar report "
-"cost overview (possible descriptions are e.g. food, material, etc.)."
-msgstr ""
-"Gib hier bitte alle deine Ausgaben in Zusammenhang mit der Ausfahrt an und "
-"lade entsprechende Belege/Quittungen hoch. Diese müssen für die Beantragung "
-"von LJP-Zuschüssen langfristig aufbewahrt werden. Die Kurzbeschreibung der "
-"einzelnen Posten wird dabei auf der LJP-Kostenübersicht angezeigt (sinnvoll "
-"wären z.B. Anreise, Verpflegung, Material etc.)."
+msgid "Unknown participant list."
+msgstr "Unbekannte Teilnehmendenliste."
 
 msgid ""
 "The learning goal 'Qualification' can only be combined with the category "
@@ -422,176 +89,193 @@ msgstr ""
 "'Umweltbildung' können nur mit der Kategorie 'Themenorientierte "
 "Bildungsmaßnahme' verwendet werden."
 
-msgid ""
-"Here you can work on a seminar report for applying for financial "
-"contributions from Landesjugendplan (LJP). More information on creating a "
-"seminar report can be found in the wiki. The seminar report or only a "
-"participant list and cost overview can be consequently downloaded."
-msgstr ""
-"Hier kannst du an einem Seminarbericht für die Beantragung von Zuschüssen "
-"des Landesjugendplans (LJP) arbeiten. Weitere Informationen zur Gestaltung "
-"von Seminarberichten findest du im JL-Wiki. Den Seminarbericht oder "
-"wahlweise nur TN-Liste und Kostenübersicht kannst du anschließend "
-"herunterladen."
-
-msgid ""
-"Please list all participants (also youth leaders) of this excursion. Here "
-"you can still make changes just before departure and hence generate the "
-"latest participant list for crisis intervention at all times."
-msgstr ""
-"Gib hier bitte alle Personen an, die bei der Ausfahrt dabei sind (auch JL). "
-"Hier kannst du auch spontan kurz vor Abfahrt noch Änderungen machen und so "
-"jederzeit die aktuelle Teilnehmer*innenliste für die Krisenintervention "
-"generieren."
-
-msgid "Generate PDF summary"
-msgstr "Übersicht erstellen"
-
-msgid "Invoice"
-msgstr "Beleg"
-
-msgid "Excursion not found."
-msgstr "Ausfahrt nicht gefunden."
-
-msgid ""
-"This excursion does not have a LJP proposal. Please add one and try again."
-msgstr ""
-"Diese Ausfahrt hat keinen Seminarbericht. Bitte füge einen hinzu und "
-"versuche es erneut."
-
-msgid "Has participant"
-msgstr "Hat Teilnehmer*in"
-
-msgid ""
-"General information on your excursion. These are partly relevant for the "
-"amount of financial compensation (means of transport, travel distance, etc.)."
-msgstr ""
-"Hier kannst du allgemein Angaben zu deiner Ausfahrt machen. Diese sind "
-"teilweise relevant für die Zuschüsse aus dem Jugendetat (Verkehrsmittel, "
-"Fahrstrecke in km)."
-
-msgid "Approval"
-msgstr "Genehmigung"
-
-msgid ""
-"Information on the approval status of this excursion. Everything here is not "
-"editable by standard users."
-msgstr ""
-"Informationen zum Genehmigungszustand der Ausfahrt. Die Felder hier sind "
-"nicht sichtbar für Standardbenutzer*innen, nur der Genehmigungszustand wird "
-"in der Übersicht alle Ausfahrten angezeigt."
-
-#, python-format
-msgid "You are not allowed to view all members on excursion %(name)s."
-msgstr ""
-"Du hast nicht die nötigen Rechte um alle Teilnehmer*innen der Ausfahrt "
-"%(name)s anzusehen."
-
-msgid "Generate crisis intervention list"
-msgstr "Kriseninterventionsliste erstellen"
-
-msgid "Generate overview"
-msgstr "Hinweise für Leiter*innen erstellen"
-
-msgid "This excursion does not have a statement."
-msgstr "Diese Ausfahrt hat noch keine Abrechnung."
-
-msgid "Generate seminar report"
-msgstr "Landesjugendplan Antrag erstellen"
-
-msgid "Generate SJR application"
-msgstr "SJR Antrag erstellen"
-
-msgid "Please select an invoice."
-msgstr "Bitte wähle einen Beleg aus."
-
-msgid "Finance overview"
-msgstr "Kostenübersicht"
-
-msgid "No statement found. Please add a statement and then retry."
-msgstr ""
-"Keine Abrechnung angelegt. Bitte lege eine Abrechnung and und versuche es "
-"erneut."
-
-msgid ""
-"The configured recipients of the allowance don't match the regulations. "
-"Please correct this and try again."
-msgstr ""
-"Die ausgewählten Empfänger*innen der Aufwandsentschädigung entsprechen nicht "
-"den Regularien. Bitte korrigiere das und versuche es erneut."
-
-msgid ""
-"The excursion is configured to claim LJP contributions. In that case, for "
-"all bills, a proof must be uploaded. Please correct this and try again."
-msgstr ""
-"Für die Ausfahrt werden LJP-Zuschüsse beantragt. Dafür müssen für alle "
-"Ausgaben Belege hochgeladen werden. Bitte lade für alle Ausgaben einen Beleg "
-"hoch und versuche es erneut. "
-
-msgid ""
-"Successfully submited statement. The finance department will notify you as "
-"soon as possible."
-msgstr ""
-"Abrechnung erfolgreich eingereicht. Die Finanzabteilung wird sich bei dir so "
-"schnell wie möglich melden."
-
-msgid "The selected invoice does not belong to this excursion."
-msgstr "Der ausgewählte Beleg gehört nicht zu dieser Ausfahrt."
-
-msgid "The selected invoice has no uploaded proof."
-msgstr "Zu dem ausgewählten Beleg wurde kein Scan hochgeladen."
-
-msgid "Unknown participant list."
-msgstr "Unbekannte Teilnehmendenliste."
-
 msgid "This excursion has no LJP proposal."
 msgstr "Diese Ausfahrt hat noch keinen Seminarbericht."
 
-#, python-format
-msgid "Please keep filesize under %(mb)s MiB."
-msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
-
-msgid "At least one emergency contact is required."
-msgstr "Es muss mindestens ein Notfallkontakt angegeben werden."
-
-msgid "The echo key has expired."
-msgstr "Dieser Link ist abgelaufen. Bitte fordere einen neuen an."
-
-msgid "The entered password is wrong."
-msgstr "Das eingegebene Passwort ist falsch."
-
-msgid "The invitation has expired."
-msgstr "Diese Einladung ist abgelaufen."
-
-msgid "The waiting confirmation link is invalid or has expired."
-msgstr "Dieser Bestätigungslink ist ungültig oder abgelaufen."
+msgid ""
+"A wrong password was entered too often, so this link is locked. Please ask "
+"for a new one."
+msgstr ""
+"Es wurde zu oft ein falsches Passwort eingegeben, deshalb ist dieser Link "
+"gesperrt. Bitte fordere einen neuen an."
 
 msgid "The invitation is no longer valid."
 msgstr "Diese Einladung ist nicht mehr gültig."
 
+msgid "The entered password is wrong."
+msgstr "Das eingegebene Passwort ist falsch."
+
+msgid "The echo key has expired."
+msgstr "Dieser Link ist abgelaufen. Bitte fordere einen neuen an."
+
+msgid "The invitation has expired."
+msgstr "Diese Einladung ist abgelaufen."
+
+msgid "At least one emergency contact is required."
+msgstr "Es muss mindestens ein Notfallkontakt angegeben werden."
+
+msgid "The waiting confirmation link is invalid or has expired."
+msgstr "Dieser Bestätigungslink ist ungültig oder abgelaufen."
+
 msgid "Unknown action."
 msgstr "Unbekannte Aktion."
+
+msgid "Registration for this excursion is closed."
+msgstr "Die Anmeldung zu dieser Ausfahrt ist geschlossen."
+
+msgid ""
+"The group name may only consist of letters, numerals, _, -, :, * and spaces."
+msgstr ""
+"Der Gruppenname darf nur aus Buchstaben, Zahlen, _, -, :, * oder Leerzeichen "
+"bestehen."
+
+#, python-format
+msgid ""
+"The group %(group)s does not have a contact email address configured. It is "
+"recommended to configure one first, as it is used for further communication "
+"with the invited members. Confirm to invite without it."
+msgstr ""
+"Die Gruppe %(group)s hat keine Kontakt-E-Mail-Adresse konfiguriert. Es wird "
+"empfohlen, zuerst eine einzustellen, da diese für die weitere Kommunikation "
+"mit den eingeladenen Personen verwendet wird. Bestätige, um ohne sie "
+"einzuladen."
 
 msgid "Member has no birth date set, which is mandatory for echo requests."
 msgstr ""
 "Diese Person hat kein Geburtsdatum. Für eine Rückmeldungsanforderung muss es "
 "gesetzt sein."
 
-msgid "Member has no internal email address or is already registered."
-msgstr ""
-"Diese Person hat keine interne E-Mail-Adresse oder ist bereits registriert."
-
-msgid "Member has no linked account or no internal email address."
-msgstr ""
-"Diese Person hat kein verknüpftes Benutzerkonto oder keine interne E-Mail-"
-"Adresse."
+msgid "The member has no DAV membership number."
+msgstr "Das Mitglied hat keine DAV-Mitgliedsnummer."
 
 msgid "Member has unconfirmed email addresses."
 msgstr ""
 "Bestätigung nicht möglich: Diese Person hat unbestätigte E-Mail-Adressen."
 
+msgid ""
+"Please confirm that you want to override the missing confirmation of the "
+"alternative email address."
+msgstr ""
+"Bitte bestätige, dass du die fehlende Bestätigung der alternativen E-Mail-"
+"Adresse übergehen möchtest."
+
+msgid "Member has no unconfirmed alternative email address."
+msgstr "Diese Person hat keine unbestätigte alternative E-Mail-Adresse."
+
+msgid "Member has an unconfirmed primary email address."
+msgstr ""
+"Bestätigung nicht möglich: Diese Person hat eine unbestätigte primäre E-Mail-"
+"Adresse."
+
+msgid "Select at least one member."
+msgstr "Wähle mindestens eine Person aus."
+
+#, python-format
+msgid "You may not select these members: %(ids)s"
+msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
+
+#, python-format
+msgid "Unknown members: %(ids)s"
+msgstr "Unbekannte Mitglieder: %(ids)s"
+
+msgid "The entered IBAN is not valid."
+msgstr "Die eingegebene IBAN ist ungültig."
+
+#, python-format
+msgid "Only members of the group %(group)s can be selected."
+msgstr "Nur Mitglieder der Gruppe %(group)s können ausgewählt werden."
+
+#, python-brace-format
+msgid ""
+"Hello {name},\n"
+"\n"
+"I am looking for a youth leader with the following qualifications for an "
+"upcoming activity and came across your profile: {qualifications}.\n"
+"\n"
+"Could you please let me know if you would be available and interested?\n"
+"\n"
+"Best regards,\n"
+"{sender}"
+msgstr ""
+"Hallo {name},\n"
+"\n"
+"ich suche eine*n Jugendleiter*in mit den folgenden Qualifikationen für eine "
+"bevorstehende Aktivität und bin dabei auf dein Profil gestoßen: "
+"{qualifications}.\n"
+"\n"
+"Könntest du mir bitte mitteilen, ob du Zeit und Interesse hättest?\n"
+"\n"
+"Viele Grüße\n"
+"{sender}"
+
+#, python-brace-format
+msgid ""
+"Hello {name},\n"
+"\n"
+"I am looking for a youth leader with suitable qualifications for an upcoming "
+"activity and came across your profile.\n"
+"\n"
+"Could you please let me know if you would be available and interested?\n"
+"\n"
+"Best regards,\n"
+"{sender}"
+msgstr ""
+"Hallo {name},\n"
+"\n"
+"ich suche eine*n Jugendleiter*in mit passenden Qualifikationen für eine "
+"bevorstehende Aktivität und bin dabei auf dein Profil gestoßen.\n"
+"\n"
+"Könntest du mir bitte mitteilen, ob du Zeit und Interesse hättest?\n"
+"\n"
+"Viele Grüße\n"
+"{sender}"
+
+msgid "Inquiry: youth leader with relevant qualifications"
+msgstr "Anfrage: Jugendleiter*in mit passender Qualifikation"
+
+msgid "Please enter a subject."
+msgstr "Bitte gib einen Betreff ein."
+
+#, python-format
+msgid "The subject is limited to %(limit)s characters."
+msgstr "Der Betreff darf höchstens %(limit)s Zeichen lang sein."
+
+msgid "Please enter a message."
+msgstr "Bitte gib eine Nachricht ein."
+
+msgid ""
+"Your account has no email address, so the youth leader could not answer you."
+msgstr ""
+"Dein Konto hat keine E-Mail-Adresse, der*die Jugendleiter*in könnte dir also "
+"nicht antworten."
+
+msgid "The email could not be sent. Please try again later."
+msgstr ""
+"Die E-Mail konnte nicht gesendet werden. Bitte versuche es später noch "
+"einmal."
+
 msgid "member administration"
 msgstr "Teilnehmer*innenverwaltung"
+
+#, python-format
+msgid ""
+"The DAV membership number must be one of the section's and start with "
+"%(prefix)s."
+msgstr ""
+"Die DAV-Mitgliedsnummer muss eine Nummer der Sektion sein und mit %(prefix)s "
+"beginnen."
+
+msgid "The DAV membership number must have the form 123/45/678901."
+msgstr "Die DAV-Mitgliedsnummer muss die Form 123/45/678901 haben."
+
+#, python-format
+msgid "Please confirm %(count)d DAV membership"
+msgid_plural "Please confirm %(count)d DAV memberships"
+msgstr[0] "Bitte bestätigt %(count)d DAV-Mitgliedschaft"
+msgstr[1] "Bitte bestätigt %(count)d DAV-Mitgliedschaften"
+
+msgid "This confirmation link has expired."
+msgstr "Dieser Bestätigungslink ist abgelaufen."
 
 msgid "winter"
 msgstr "Winter"
@@ -611,12 +295,21 @@ msgstr "Theorie"
 msgid "others"
 msgstr "Sonstiges"
 
+msgid "Name"
+msgstr "Name"
+
 msgid "LJP category"
 msgstr "LJP Spielart"
 
 msgid ""
 "The official category for LJP applications associated with this activity."
 msgstr "Die offizielle Spielart für LJP Anträge mit dieser Aktivität."
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "Activity"
+msgstr "Aktivität"
 
 msgid "Activities"
 msgstr "Aktivitäten"
@@ -630,11 +323,11 @@ msgstr "Nachname"
 msgid "Email confirmed"
 msgstr "Emailadresse bestätigt"
 
-msgid "phone number"
-msgstr "Telefonnummer (mobil)"
-
 msgid "Email confirmation needed"
 msgstr "Email Bestätigung erforderlich"
+
+msgid "phone number"
+msgstr "Telefonnummer (mobil)"
 
 msgid "birth date"
 msgstr "Geburtsdatum"
@@ -644,6 +337,9 @@ msgstr "Gender"
 
 msgid "comments"
 msgstr "Kommentare"
+
+msgid "age"
+msgstr "Alter"
 
 msgid "Monday"
 msgstr "Montag"
@@ -696,6 +392,9 @@ msgstr "Anfang"
 msgid "End (optional)"
 msgstr "Ende"
 
+msgid "Groups"
+msgstr "Gruppen"
+
 msgid "Number of additional approved youth leaders"
 msgstr "Anzahl zusätzlich genehmigter Leiter*innen"
 
@@ -709,6 +408,9 @@ msgstr ""
 "Beispiel bei einer fachlich herausfordernden Ausfahrt, können zusätzliche "
 "Leiter*innen genehmigt werden."
 
+msgid "Means of transportation"
+msgstr "Verkehrsmittel"
+
 msgid "Kilometers traveled"
 msgstr "Fahrstrecke in Kilometer"
 
@@ -718,6 +420,19 @@ msgid ""
 msgstr ""
 "Gesamte Fahrtstrecke (Hin- und Rückfahrt). Die Angabe ist relevant für die "
 "Berechnung der Zuschüsse durch den Jugendetat."
+
+msgid "No costs, no statement needed"
+msgstr "Keine Kosten / keine Abrechnung nötig"
+
+msgid ""
+"Check this if the excursion caused no costs to be refunded and no allowances "
+"or subsidies are claimed, so no statement is needed. The leaders are then "
+"not reminded of a missing statement."
+msgstr ""
+"Wähle dies, wenn bei der Ausfahrt keine Kosten zu erstatten sind und keine "
+"Aufwandsentschädigung oder Zuschüsse beantragt werden, also keine Abrechnung "
+"nötig ist. Die Leiter*innen werden dann nicht an eine fehlende Abrechnung "
+"erinnert."
 
 msgid "Categories"
 msgstr "Kategorien"
@@ -758,9 +473,106 @@ msgstr "Kriseninterventionsliste für %(excursion)s vom %(start)s bis %(end)s"
 msgid "Participant list for %(excursion)s from %(start)s to %(end)s"
 msgstr "Teilnehmendenliste für %(excursion)s vom %(start)s bis %(end)s"
 
+msgid "Registration open"
+msgstr "Anmeldung offen"
+
+msgid "Registration links work only while registration is open."
+msgstr "Die Anmeldelinks funktionieren nur, solange die Anmeldung offen ist."
+
+msgid "Registration deadline"
+msgstr "Anmeldeschluss"
+
+msgid "Empty means the begin of the excursion. At the latest its end."
+msgstr "Leer bedeutet: der Beginn der Ausfahrt. Spätestens ihr Ende."
+
+msgid "Maximum number of participants"
+msgstr "Höchstzahl an Teilnehmenden"
+
+msgid "Registrations beyond it are refused. Empty means no limit."
+msgstr "Weitere Anmeldungen werden abgelehnt. Leer bedeutet: keine Begrenzung."
+
+msgid "Question"
+msgstr "Frage"
+
+msgid "The prompt of the free-text answer. Empty means no answer is asked for."
+msgstr "Die Frage zum Freitextfeld. Leer bedeutet: es wird nichts gefragt."
+
+msgid "Consent text"
+msgstr "Text der Einverständniserklärung"
+
+msgid ""
+"The text of a tick box every member must tick to register. Empty means no "
+"tick box."
+msgstr ""
+"Der Text eines Kästchens, das alle zum Anmelden ankreuzen müssen. Leer "
+"bedeutet: kein Kästchen."
+
+msgid "Excursion registration settings"
+msgstr "Anmeldeeinstellungen der Ausfahrt"
+
+msgid "The deadline must not be after the end of the excursion."
+msgstr "Die Anmeldefrist darf nicht nach dem Ende der Ausfahrt liegen."
+
+msgid "Pending"
+msgstr "Offen"
+
+msgid "Registered"
+msgstr "Angemeldet"
+
+msgid "Declined"
+msgstr "Abgesagt"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Sent at"
+msgstr "Gesendet am"
+
+msgid "Responded at"
+msgstr "Geantwortet am"
+
+msgid "Participant"
+msgstr "Teilnehmer*in"
+
+msgid "Participant entry created by the registration"
+msgstr "Teilnahme-Eintrag durch die Anmeldung angelegt"
+
+msgid ""
+"Only an entry the registration created is removed when the member withdraws."
+msgstr ""
+"Nur ein Eintrag, den die Anmeldung angelegt hat, wird bei einer Abmeldung "
+"entfernt."
+
+msgid "Consent given at"
+msgstr "Einverständnis erklärt am"
+
+msgid ""
+"When the member ticked the consent box on registering, if one was asked for."
+msgstr ""
+"Wann das Mitglied beim Anmelden das Einverständnis angekreuzt hat, falls "
+"danach gefragt wurde."
+
+msgid "Created by"
+msgstr "Erstellt von"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
+msgid "Excursion invitations"
+msgstr "Einladungen zu Ausfahrten"
+
+msgid "Please tick the consent box to register."
+msgstr "Bitte kreuze zum Anmelden das Einverständnis an."
+
+msgid "Sorry, the excursion is fully booked."
+msgstr "Leider ist die Ausfahrt ausgebucht."
+
 #, python-format
 msgid "The youth leader group %(name)s cannot be deleted."
 msgstr "Die Jugendleitergruppe %(name)s kann nicht gelöscht werden."
+
+msgid "name"
+msgstr "Name"
 
 msgid "description"
 msgstr "Beschreibung"
@@ -828,6 +640,9 @@ msgstr "keine Angabe"
 msgid "Waiter"
 msgstr "Wartende Person"
 
+msgid "Group"
+msgstr "Gruppe"
+
 msgid "Invitation date"
 msgstr "Einladungsdatum"
 
@@ -836,9 +651,6 @@ msgstr "Einladung abgelehnt"
 
 msgid "Invitation confirmed at"
 msgstr "Einladung bestätigt am"
-
-msgid "Created by"
-msgstr "Erstellt von"
 
 msgid "Invitation to group"
 msgstr "Gruppeneinladung"
@@ -858,32 +670,17 @@ msgstr "Abgelehnt"
 msgid "Expired"
 msgstr "Abgelaufen"
 
-msgid "Status"
-msgstr "Status"
-
-#, python-format
-msgid "%(waiter)s left the waiting list"
-msgstr "%(waiter)s hat die Warteliste verlassen"
-
-#, python-format
-msgid "Group invitation rejected by %(waiter)s"
-msgstr "Einladung zur Schnupperstunde von %(waiter)s abgelehnt"
-
-#, python-format
-msgid "Group invitation confirmed by %(waiter)s"
-msgstr "Teilnahme an Schnupperstunde von %(waiter)s bestätigt"
-
 msgid "Trial group meeting confirmed"
 msgstr "Teilnahme an Schnupperstunde bestätigt"
 
 msgid "Date"
 msgstr "Datum"
 
+msgid "Location"
+msgstr "Ort"
+
 msgid "Topic"
 msgstr "Thema"
-
-msgid "Jugendleiter"
-msgstr "Leiter*innen"
 
 msgid "Klettertreff"
 msgstr "Klettertreff"
@@ -944,6 +741,42 @@ msgstr ""
 "Wie wolltet ihr das Bildungsziel erreichen? Ist das Ziel so erreicht worden? "
 "Wenn nicht, warum nicht? Wenn ja, was hat geholfen, das Ziel zu erreichen?"
 
+msgid "Methods"
+msgstr "Methoden"
+
+msgid ""
+"How did you teach the content? Name the methods, e.g. short input, "
+"demonstrating and practising, small groups, games or feedback rounds, and "
+"why they fit your group."
+msgstr ""
+"Wie habt ihr die Inhalte vermittelt? Nennt die Methoden, z. B. Kurzinput, "
+"Vormachen und Üben, Kleingruppen, Spiele oder Feedbackrunden, und warum sie "
+"zu eurer Gruppe passen."
+
+msgid "Pedagogical goals"
+msgstr "Pädagogische Ziele"
+
+msgid ""
+"What should the participants take away personally and as a group, e.g. self-"
+"confidence, responsibility, teamwork or having a say? How did you work "
+"towards it?"
+msgstr ""
+"Was sollen die Teilnehmer*innen persönlich und als Gruppe mitnehmen, z. B. "
+"Selbstvertrauen, Verantwortung, Teamarbeit oder Mitbestimmung? Wie habt ihr "
+"darauf hingearbeitet?"
+
+msgid "Alpine sports goals"
+msgstr "Alpinsportliche Ziele"
+
+msgid ""
+"Which mountain sports skills and knowledge should the participants gain, for "
+"example belaying, rope work, tour planning or dealing with risks, and at "
+"what level?"
+msgstr ""
+"Welche bergsportlichen Fähigkeiten und Kenntnisse sollen die "
+"Teilnehmer*innen erwerben, z. B. Sichern, Seiltechnik, Tourenplanung oder "
+"Umgang mit Risiken, und auf welchem Niveau?"
+
 msgid "Course content"
 msgstr "aufgrund der Lehrgangsinhalte"
 
@@ -988,6 +821,9 @@ msgstr "Aktion"
 msgid "Interventions"
 msgstr "Aktionen"
 
+msgid "Alternative email confirmed"
+msgstr "Alternative E-Mail Adresse bestätigt"
+
 msgid "street and house number"
 msgstr "Straße und Hausnummer"
 
@@ -1017,6 +853,19 @@ msgstr "Hat Freikarte für Kletterhalle"
 
 msgid "DAV badge number"
 msgstr "DAV Mitgliedsnummer"
+
+msgid "DAV membership confirmed on"
+msgstr "DAV-Mitgliedschaft bestätigt am"
+
+msgid "DAV member of another section"
+msgstr "DAV-Mitglied einer anderen Sektion"
+
+msgid ""
+"The number is not checked against the section's and the office is not asked "
+"to confirm it."
+msgstr ""
+"Die Nummer muss nicht mit der der Sektion beginnen, und die Geschäftsstelle "
+"wird nicht um Bestätigung gebeten."
 
 msgid "entrance ticket number"
 msgstr "Eintrittskarten Nummer"
@@ -1091,21 +940,17 @@ msgstr "Führungszeugnis gültig"
 msgid "Registration complete"
 msgstr "Anmeldung vollständig"
 
-msgid "Registration form"
-msgstr "Anmeldeformular"
-
 msgid "Upload registration form"
 msgstr "Anmeldeformular hochladen"
-
-#, python-format
-msgid "New unconfirmed registration for group %(group)s"
-msgstr "Neue unbestätigte Registrierung für Gruppe %(group)s"
 
 msgid "Set login data for Kompass"
 msgstr "Zugangsdaten für Kompass wählen"
 
 msgid "Reset your Kompass password"
 msgstr "Setze dein Kompass-Passwort zurück"
+
+msgid "Application text from the waiting list:"
+msgstr "Bewerbungstext von der Warteliste:"
 
 msgid "Echo required"
 msgstr "Rückmeldung erforderlich"
@@ -1243,934 +1088,3 @@ msgstr ""
 "Keine Gruppe ist für die Webseite freigeschaltet, die Checkliste wäre also "
 "leer. Setze bei den Gruppen, die sie abdecken soll, das Häkchen „Auf der "
 "Webseite“ und versuche es erneut."
-
-msgid "Selected members:"
-msgstr "Ausgewählte Teilnehmer*innen:"
-
-msgid "Please enter the details for the activity:"
-msgstr "Bitte gib die Details für die Aktivität ein:"
-
-msgid "Generate Crisis Intervention List"
-msgstr "Kriseninterventionsliste generieren"
-
-msgid "Cancel"
-msgstr "Abbrechen"
-
-msgid "Select object type:"
-msgstr "Wähle Objekttyp:"
-
-msgid "Select action:"
-msgstr "Wähle Aktion:"
-
-msgid "Create new"
-msgstr "Neu erstellen"
-
-msgid "Add to existing"
-msgstr "Zu Bestehendem hinzufügen"
-
-msgid "Create"
-msgstr "Erstellen"
-
-msgid "Select existing entry:"
-msgstr "Wähle bestehenden Eintrag:"
-
-msgid "Add to selected"
-msgstr "Zu Ausgewähltem hinzufügen"
-
-msgid "Please select an object type first."
-msgstr "Bitte wähle zuerst einen Objekttyp."
-
-msgid "Please select an entry."
-msgstr "Bitte wähle einen Eintrag."
-
-msgid ""
-"Do you want to demote the following unconfirmed registrations to waiters?"
-msgstr "Möchtest du die folgenden Personen zurück auf die Warteliste setzen?"
-
-msgid "Demote"
-msgstr "Zurück auf die Warteliste setzen"
-
-msgid ""
-"\n"
-"Here you see an estimate on the expected costs and contributions by the "
-"association. This is not a guaranteed\n"
-"cost plan!\n"
-msgstr ""
-"\n"
-"Hier siehst du eine Schätzung der erwarteten Kosten und Zuschüsse. Dies ist "
-"kein garantierter Kostenplan.\n"
-
-msgid "Expenses"
-msgstr "Ausgaben"
-
-msgid "You listed the following expenses:"
-msgstr "Du hast die folgenden Ausgaben angegeben:"
-
-msgid "Explanation"
-msgstr "Erklärung"
-
-msgid "Amount"
-msgstr "Betrag"
-
-msgid "Paid by"
-msgstr "Bezahlt von"
-
-msgid "IBAN valid"
-msgstr "IBAN gültig"
-
-#, python-format
-msgid "The total expected expenses are %(total_bills_theoretic)s €."
-msgstr ""
-"Insgesamt belaufen sich die geschätzten Ausgaben auf "
-"%(total_bills_theoretic)s €."
-
-msgid "Contributions by the association"
-msgstr "Sektionszuschüsse"
-
-#, python-format
-msgid ""
-"According to the contribution guidelines,\n"
-"%(staff_count)s youth leader(s) receive contributions. Each of them receives"
-msgstr ""
-"Gemäß den Zuschussrichtlinien erhalten %(staff_count)s Leiter*innen "
-"Zuschüsse. Jeweils sind das"
-
-#, python-format
-msgid ""
-"%(nights)s nights for %(price_per_night)s€ per night making a total of "
-"%(nights_per_yl)s€."
-msgstr ""
-"%(nights)s Nächte zum Preis von %(price_per_night)s€ pro Nacht. Das ergibt "
-"eine Gesamtsumme von %(nights_per_yl)s€."
-
-#, python-format
-msgid ""
-"%(duration)s days for %(allowance_per_day)s€ per day making a total of "
-"%(allowance_per_yl)s€."
-msgstr ""
-"%(duration)s Tage für %(allowance_per_day)s€ pro Tag. Das ergibt eine "
-"Gesamtsumme von %(allowance_per_yl)s€."
-
-#, python-format
-msgid ""
-"%(kilometers_traveled)s km by %(means_of_transport)s (%(euro_per_km)s € / "
-"km) making a total of %(transportation_per_yl)s€."
-msgstr ""
-"%(kilometers_traveled)s km mit %(means_of_transport)s (%(euro_per_km)s€ / "
-"km). Das ergibt eine Gesamtsumme von %(transportation_per_yl)s€."
-
-#, python-format
-msgid ""
-"The allowance of %(allowance_per_yl)s€ per person is configured to be paid "
-"to:"
-msgstr ""
-"Die Aufwandsentschädigung von %(allowance_per_yl)s€ pro Person wird "
-"ausgezahlt an:"
-
-#, python-format
-msgid ""
-"Only %(allowances_paid)s of the %(real_staff_count)s youth leaders have "
-"requested the outpayment of their allowance."
-msgstr ""
-"Achtung: Nur für %(allowances_paid)s der %(real_staff_count)s Leiter*innen "
-"wird die Aufwandsentschädigung abgerufen."
-
-msgid ""
-"No receivers of the allowance were provided. Allowance will not be used."
-msgstr ""
-"Keine Empfänger*innen für eine Aufwandsentschädigung angegeben. Es wird "
-"daher keine Aufwandsentschädigung ausbezahlt."
-
-#, python-format
-msgid ""
-"The subsidies for night and transportation costs of %(total_subsidies)s€ is "
-"configured to be paid to:"
-msgstr ""
-"Die Zuschüsse für Übernachtungs- und Fahrtkosten von %(total_subsidies)s€ "
-"für alle Leiter*innen werden ausgezahlt an:"
-
-msgid ""
-"No receivers of the subsidies were provided. Subsidies will not be used."
-msgstr ""
-"Keine Empfänger*innen für Sektionszuschüsse angegeben. Es werden daher keine "
-"Sektionszuschüsse ausbezahlt."
-
-msgid "Org fee"
-msgstr "Organisationsbeitrag"
-
-#, python-format
-msgid ""
-"Warning: %(old_participant_count)s participant(s) of the excursion are 27 or "
-"older. For each of them, an organisation fee of %(org_fee)s € per day has to "
-"be paid to the account. With a duration of %(duration)s days, a total of "
-"%(total_org_fee_theoretical)s € is charged against the other transactions."
-msgstr ""
-"Achtung: %(old_participant_count)s Teilnehmende der Ausfahrt sind 27 oder "
-"älter. Für diese Teilnehmende(n) ist ein Org-Beitrag von %(org_fee)s € pro "
-"Tag fällig. Durch die Länge der Ausfahrt von %(duration)s Tagen werden "
-"insgesamt %(total_org_fee_theoretical)s € mit den Zuschüssen und "
-"Aufwandsentschädigungen verrechnet, sofern diese in Anspruch genommen werden."
-
-msgid ""
-"Warning: The configured recipients of the allowance don't match the "
-"regulations. This might be because the number of recipients is bigger then "
-"the number of admissable youth leaders for this excursion."
-msgstr ""
-"Warnung: Die ausgewählten Empfänger*innen der Aufwandsentschädigung stimmen "
-"nicht mit den Richtlinien überein. Das kann daran liegen, dass die Anzahl "
-"der ausgewählten Empfänger*innen die Anzahl genehmigter Leiter*innen "
-"übersteigt."
-
-msgid "LJP contributions"
-msgstr "LJP Zuschüsse"
-
-#, python-format
-msgid ""
-"By submitting the given seminar report, you will receive LJP contributions.\n"
-"You have documented interventions worth of %(total_seminar_days)s seminar "
-"days for %(ljp_participant_count)s participants.\n"
-"This results in a total contribution of %(ljp_contributions)s€.\n"
-"To receive them, you need to submit the LJP-Proposal within 3 weeks after "
-"your excursion and have it approved by the finance office."
-msgstr ""
-"Wenn du den erstellten LJP-Antrag einreichst, erhältst du LJP-Zuschüsse. Du "
-"hast Lehreinheiten für insgesamt %(total_seminar_days)s Seminartage und für "
-"%(ljp_participant_count)s Teilnehmende mit Anspruch auf LJP-Zuschüsse "
-"dokumentiert.\n"
-"Daraus ergibt sich ein auszahlbarer LJP-Zuschuss von %(ljp_contributions)s€. "
-"Um den zu erhalten, musst du den LJP-Antrag innerhalb von 3 Wochen nach der "
-"Ausfahrt beim Jugendreferat einreichen und formal genehmigt bekommen."
-
-msgid "Seminar hours"
-msgstr "Seminar-Stunden"
-
-msgid "Seminar days"
-msgstr "Seminar-Tage"
-
-msgid "Sum"
-msgstr "Summe"
-
-msgid "The LJP contributions are configured to be paid to:"
-msgstr "Die LJP-Zuschüsse werden ausgezahlt an:"
-
-#, python-format
-msgid ""
-"By submitting a seminar report, you may apply for LJP contributions. In this "
-"case,\n"
-"you may obtain up to 25€ times %(duration)s days for "
-"%(theoretic_ljp_participant_count)s participants but only up to\n"
-"90%% of the total costs. This results in a total of %(ljp_contributions)s€. "
-"If you have created a seminar report, you need to specify who should receive "
-"the contributions in order to make use of them."
-msgstr ""
-"Indem du einen Seminarbericht anfertigst, kannst du Landesjugendplan (LJP) "
-"Zuschüsse beantragen. In diesem Fall kannst du bis zu 25€ mal %(duration)s "
-"Tage für %(theoretic_ljp_participant_count)s Teilnehmende, aber nicht mehr "
-"als 90%% der Gesamtausgaben erhalten. Das resultiert in einem Gesamtzuschuss "
-"von %(ljp_contributions)s€. Wenn du schon einen Seminarbericht erstellt "
-"hast, musst du im Tab 'Abrechnungen' noch angeben, an wen die LJP-Zuschüsse "
-"ausgezahlt werden sollen."
-
-#, python-format
-msgid ""
-" Warning: LJP contributions can only be claimed for activities with at least "
-"5 participants and one leader. This activity currently has only "
-"%(theoretic_ljp_participant_count)s participants."
-msgstr ""
-"Achtung: Nur für Aktivitäten mit mindestens 5 Teilnehmenden und einer "
-"Leitungsperson kann ein LJP-Antrag gestellt werden. Diese Ausfahrt hat "
-"aktuell nur %(theoretic_ljp_participant_count)s Teilnehmende."
-
-msgid "Summary"
-msgstr "Zusammenfassung"
-
-msgid "This is the estimated cost and contribution summary:"
-msgstr "Das ist die geschätzte Kosten- und Zuschussübersicht."
-
-msgid "Organisation fees"
-msgstr "Org-Beitrag"
-
-msgid "Potential LJP contributions"
-msgstr "Mögliche LJP Zuschüsse"
-
-msgid "Remaining costs"
-msgstr "Verbleibende Kosten"
-
-msgid ""
-"Positive remaining costs indicate that the estimated costs exceed the "
-"estimated contributions, while negative\n"
-"remaining costs indicate that the estimated contributions exceed the "
-"estimated costs."
-msgstr ""
-"Positive verbleibende Kosten bedeuten, dass die geschätzten Kosten die "
-"geschätzten Zuschüsse übersteigen, während negative Kosten\n"
-" bedeuten, dass die geschätzten Zuschüsse die geschätzten Kosten übersteigen."
-
-msgid ""
-"Note that this cost calculation expects you to apply for LJP contributions. "
-"On the\n"
-"excursions main page, you can generate a template for a seminar report."
-msgstr ""
-"Beachte dass diese Kostenkalkulation davon ausgeht, dass du LJP Zuschüsse "
-"beantragst. Auf der Hauptseite dieser Ausfahrt kannst du dir eine Vorlage "
-"und alle Formblätter für einen solchen Antrag erstellen lassen."
-
-msgid "Submit statement"
-msgstr "Abrechnung einreichen"
-
-msgid ""
-"Did you already complete this excursion? If yes, please check if all listed "
-"expenses are correct\n"
-"and people who want their money back have valid bank account numbers. Then "
-"submit the statement for processing by the finance department. If you "
-"proceed,\n"
-"no further changes to the statement are possible."
-msgstr ""
-"Hat die Ausfahrt bereits stattgefunden? Wenn ja, prüfe bitte ob alle "
-"aufgelisteten Kosten korrekt sind, alle notwendigen Belege hochgeladen sind "
-"und ob alle Personen, die Geld ausbezahlt bekommen sollen, eine gültige IBAN "
-"haben. Reiche deine Abrechnung dann beim Finanzreferat ein. Wenn du "
-"fortschreitest, sind keine weiteren Änderungen an der Abrechnung mehr "
-"möglich."
-
-msgid "Submit"
-msgstr "Einreichen"
-
-msgid "Statement submitted"
-msgstr "Abrechnung eingereicht"
-
-msgid ""
-"The statement for this excursion was already submitted. The finance "
-"department is currently processing your\n"
-"data and you will receive a response shortly."
-msgstr ""
-"Die Abrechnung für diese Ausfahrt wurde bereits eingereicht. Das "
-"Finanzreferat bearbeitet deine Abrechnung zur Zeit und kommt "
-"schnellstmöglich auf dich zurück."
-
-msgid "Back"
-msgstr "Zurück"
-
-msgid "LJP application for"
-msgstr "Landesjugendplan Antrag für"
-
-msgid ""
-"For applying for contributions by the LJP, a seminar report is required. "
-"From the information\n"
-"that you entered in the excursion, you can automatically generate such a "
-"report here."
-msgstr ""
-"Um Zuschüsse vom Landesjugendplan (LJP) zu beantragen, ist ein Antrag "
-"notwendig. Aus den Informationen, die du in der Ausfahrt angegeben hast, "
-"kann automatisch ein solcher Antrag erstellt werden."
-
-msgid "A seminar report consists of multiple components:"
-msgstr "Ein LJP Antrag besteht aus verschiedenen Komponenten:"
-
-msgid ""
-"An excel sheet containing the basic data of the seminar. This is also called "
-"the V-BK form."
-msgstr ""
-"Eine Excel Tabelle mit den Basisdaten des Kurses. Fachbegriff: V-BK Formular."
-
-msgid "Download"
-msgstr "Herunterladen"
-
-msgid ""
-"A pedagocial report on the strategy and outcome of the seminar with respect "
-"to achieving the\n"
-"learning goal.\n"
-"This also includes a detailed, tabularized time schedule and is produced as "
-"an editable Microsoft Word document."
-msgstr ""
-"Ein pädagogischer Bericht zur Planung, zum Ablauf und zur Auswertung des "
-"Kurses. Dies beinhaltet auch einen detaillierten, tabellarischen, zeitlichen "
-"Ablauf und wird als veränderbares Word Dokument erstellt."
-
-msgid ""
-"A cost and participants overview. This is not required for the actual "
-"application, but is provided for convience as a PDF document."
-msgstr "Eine Kosten- und Teilnehmendenübersicht."
-
-msgid ""
-"A collection of all invoices and receipts as evidence for the LJP "
-"application, including a summary table and all attached proofs."
-msgstr ""
-"Eine Belegübersicht mit Nachweisen über alle Ausgaben. Dies ist nicht "
-"notwendig für den eigentlichen Antrag, muss aber langfristig aufbewahrt "
-"werden."
-
-msgid "No statement available"
-msgstr "Keine Ausgaben verfügbar"
-
-msgid "Here you can generate an allowance application for the SJR."
-msgstr "Hier kannst du einen SJR-Zuschussantrag erstellen."
-
-msgid ""
-"The application needs to be complemented with an invoice from the trip as "
-"proof."
-msgstr ""
-"An den Antrag muss ein Ausgabenbeleg angehängt werden, der beweist, dass die "
-"Aktivität stattgefunden hat."
-
-msgid ""
-"Please send this application form to the jdav finance officer via email."
-msgstr "Bitte sende diesen Antrag an den/die JDAV-Finanzwart*in per E-Mail."
-
-msgid "Generate"
-msgstr "Erstellen"
-
-#, python-format
-msgid ""
-"Do you want to send a password reset email to %(member)s? They will receive "
-"an\n"
-"email with a link to reset their password after entering one of the current "
-"active registration\n"
-"passwords."
-msgstr ""
-"Möchtest du %(member)s eine E-Mail zum Zurücksetzen des Passworts senden? "
-"%(member)s wird eine E-Mail mit einem Link erhalten, um, nach Eingabe eines "
-"der aktiven Registrierungspasswörter, das Passwort zurückzusetzen."
-
-#, python-format
-msgid ""
-"Do you want to invite %(member)s to set their login data for Kompass? They "
-"will\n"
-"receive an email with a link to set their username and password after "
-"entering one of the current\n"
-"active registration passwords."
-msgstr ""
-"Möchtest du %(member)s auffordern Zugangsdaten für den Kompass zu wählen? "
-"%(member)s wird eine E-Mail mit einem Link erhalten, um, nach Eingabe eines "
-"der aktiven Registrierungspasswörter, Benutzername und Passwort zu setzen."
-
-msgid "Send reset email"
-msgstr "E-Mail zum Zurücksetzen senden"
-
-msgid "Invite"
-msgstr "Einladen"
-
-msgid "Invite to a group"
-msgstr "Zu einer Gruppe einladen"
-
-msgid "You are inviting:"
-msgstr "Du lädst die folgende Person ein:"
-
-msgid "You are inviting the following waiters for registration:"
-msgstr "Du lädst die folgenden Wartenden zur Schnupperstunde ein:"
-
-#, python-format
-msgid "Please choose the group that you want to invite %(waiter)s to."
-msgstr "Bitte wähle die Gruppe aus zu der du %(waiter)s einladen möchtest."
-
-msgid "To which group do you want to invite these waiters?"
-msgstr "Zu welcher Gruppe möchtest du diese Wartenden einladen?"
-
-#, python-format
-msgid ""
-"You are inviting the following waiter for registration in group %(group)s."
-msgstr ""
-"Du lädst den*die folgende Wartende*n zu einer Schnupperstunde in der Gruppe "
-"%(group)s ein:"
-
-#, python-format
-msgid ""
-"You are inviting the following waiters for registration in group %(group)s."
-msgstr ""
-"Du lädst die folgenden Wartenden zu einer Schnupperstunde in der Gruppe "
-"%(group)s ein:"
-
-#, python-brace-format
-msgid ""
-"The following text will be sent as an invitation email. The patterns\n"
-"{name}, {link} and {invitation_reject_link} will be automatically replaced "
-"by personalized\n"
-"data upon sending. Please adapt if needed and confirm."
-msgstr ""
-"Der folgende Text wird in der Einladungsmail verschickt. Die Platzhalter "
-"{name}, {link} und {invitation_reject_link} werden beim Senden automatisch "
-"durch personalisierte Daten ersetzt. Bitte passe den Text falls nötig an und "
-"schicke die Einladung anschließend ab."
-
-msgid "Send"
-msgstr "Senden"
-
-msgid "You selected the following members:"
-msgstr "Du hast die folgenden Teilnehmer*innen ausgewählt:"
-
-msgid ""
-"Do you want to invite these members to set their login data for Kompass? "
-"They will\n"
-"receive an email with a link to set their username and password after "
-"entering one of the current\n"
-"active registration passwords."
-msgstr ""
-"Möchtest du diese Teilnehmer*innen auffordern Zugangsdaten für den Kompass "
-"zu wählen?Sie werden eine E-Mail mit einem Link erhalten, um, nach Eingabe "
-"eines der aktiven Registrierungspasswörter, Benutzername und Passwort zu "
-"setzen."
-
-msgid "You selected the following waiters:"
-msgstr "Du hast die folgenden Wartenden ausgewählt:"
-
-msgid "Please choose the group you want these waiters to be invited for."
-msgstr ""
-"Bitte wähle die Gruppe aus zu der du die obigen Wartenden einladen möchtest."
-
-msgid "date"
-msgstr "Datum"
-
-msgid "Number of persons:"
-msgstr "Anzahl Personen:"
-
-msgid "thereof leaders:"
-msgstr "davon Leitung:"
-
-#, python-format
-msgid "Do you want to ask %(member)s to upload their registration form?"
-msgstr "Möchtest du %(member)s auffordern das Anmeldeformular hochzuladen?"
-
-#, python-format
-msgid "Warning: %(member)s has already uploaded a registration form."
-msgstr "Warnung: %(member)s hat bereits ein Anmeldeformular hochgeladen."
-
-msgid "Home"
-msgstr "Start"
-
-#, python-format
-msgid "Add %(name)s"
-msgstr "%(name)s hinzufügen"
-
-msgid "Participations:"
-msgstr "Ausfahrtteilnahmen:"
-
-msgid "Qualities:"
-msgstr "Fähigkeiten:"
-
-msgid "Skill level"
-msgstr "Fähigkeitsniveau"
-
-msgid "Save and confirm registration"
-msgstr "Speichern und Registrierung bestätigen"
-
-msgid "Confirm invitation"
-msgstr "Teilnahme bestätigen"
-
-msgid "This invitation is invalid or expired."
-msgstr "Diese Einladung ist ungültig oder abgelaufen."
-
-msgid "Confirm trial group meeting invitation"
-msgstr "Teilnahme bestätigen"
-
-#, python-format
-msgid "You were invited to a trial group meeting of the group %(groupname)s."
-msgstr ""
-"Du wurdest zu einer Schnupperstunde in der Gruppe %(groupname)s eingeladen."
-
-msgid ""
-"Do you want to take part in the trial group meeting? If yes, please confirm "
-"your attendance by clicking on the following button."
-msgstr ""
-"Möchtest du an der Schnupperstunde teilnehmen? Falls ja, bitte bestätige "
-"deine Teilnahme durch das Betätigen des folgenden Knopfes."
-
-msgid "Confirm trial group meeting"
-msgstr "Teilnahme bestätigen"
-
-msgid "Invitation confirmed"
-msgstr "Teilnahme bestätigt"
-
-#, python-format
-msgid ""
-"You successfully confirmed the invitation to the trial group meeting of the "
-"group %(groupname)s."
-msgstr ""
-"Deine Teilnahme an der Schnupperstunde der Gruppe %(groupname)s wurde "
-"erfolgreich bestätigt."
-
-msgid ""
-"We have informed the group leaders about your confirmation. If for some "
-"reason you can not make it,\n"
-"please contact the group leaders at"
-msgstr ""
-"Wir haben die Jugendleiter*innen der Jugendgruppe über deine Bestätigung "
-"informiert. Falls du doch nicht zur Schnupperstunde kommen kannst, "
-"informiere bitte die Jugendleiter*innen unter"
-
-msgid "Echo"
-msgstr "Rückmeldung"
-
-msgid ""
-"Here is your current data. Please check if it is up to date and change "
-"accordingly."
-msgstr ""
-"Hier siehst du deine aktuellen Daten. Bitte überprüfe alles und passe es bei "
-"Bedarf an."
-
-msgid "Echo failed"
-msgstr "Rückmeldung fehlgeschlagen"
-
-msgid "Something went wrong. The key you supplied is"
-msgstr "Etwas ist schief gegangen. Der verwendete Code ist"
-
-msgid "If you think this is a mistake, please"
-msgstr "Wenn du denkst, dass das ein Fehler ist, "
-
-msgid "contact us."
-msgstr "kontaktiere uns."
-
-msgid ""
-"Thanks for echoing back. Please enter the password, which you can find in "
-"the email we sent you.\n"
-msgstr ""
-"Bitte gib dein Passwort ein. Weitere Informationen zur Rückmeldung findest "
-"du in der E-Mail.\n"
-
-msgid "submit"
-msgstr "Bestätigen"
-
-msgid "Echo successful"
-msgstr "Rückmeldung erfolgreich"
-
-msgid "Thank you"
-msgstr "Danke"
-
-msgid "Your data was successfully updated."
-msgstr "Deine Daten wurden erfolgreich aktualisiert."
-
-msgid "You entered a wrong password to often."
-msgstr ""
-"Du hast zu oft ein falsches Passwort eingegeben. Bitte frage deine "
-"Jugendleiter*innen nach einem korrekten Passwort."
-
-msgid "Registration failed"
-msgstr "Registrierung fehlgeschlagen"
-
-msgid "Registration"
-msgstr "Registrierung"
-
-msgid "Leave waitinglist"
-msgstr "Warteliste verlassen"
-
-msgid ""
-"Are you sure you want to leave the waitinglist? This can't be undone and\n"
-"you need to requeue if you change your mind later."
-msgstr ""
-"Bist du sicher, dass du die Warteliste verlassen möchtest? Dies kann nicht "
-"rückgängig gemacht werden. Falls du später wieder der Warteliste beitreten "
-"möchtest, musst du dich neu registrieren."
-
-msgid "Yes, leave the waitinglist"
-msgstr "Ja, Warteliste verlassen"
-
-msgid "Left waitinglist"
-msgstr "Warteliste verlassen"
-
-msgid ""
-"You successfully unregistered from the waitinglist. If you want to rejoin "
-"the waitinglist\n"
-"at a later time, please do so on our website.\n"
-msgstr ""
-"Du hast dich erfolgreich von der Warteliste abgemeldet. Falls du dich zu "
-"einem späteren Zeitpunkt wieder auf die Warteliste setzen lassen möchtest "
-"kannst du das auf unserer Webseite machen.\n"
-
-msgid "Mail confirmation failed"
-msgstr "Emailbestätigung fehlgeschlagen"
-
-msgid "The supplied link is invalid."
-msgstr "Der verwendete Link ist ungültig."
-
-msgid "Mail confirmed"
-msgstr "Emailadresse bestätigt"
-
-#, python-format
-msgid ""
-"The email address %(email)s was successfully confirmed as parents email of "
-"%(name)s."
-msgstr ""
-"Die Emailadresse %(email)s wurde erfolgreich als Emailadresse der Eltern von "
-"%(name)s bestätigt."
-
-#, python-format
-msgid ""
-"The email address %(email)s was successfully confirmed as personal email of "
-"%(name)s."
-msgstr ""
-"Die Emailadresse %(email)s wurde erfolgreich als persönliche Emailadresse "
-"von %(name)s bestätigt."
-
-msgid "Emergency contacts:"
-msgstr "Notfallkontakte:"
-
-msgid "Remove"
-msgstr "Entfernen"
-
-msgid "Add more"
-msgstr "Weiteren hinzufügen"
-
-#, python-format
-msgid "I am already or will become a member of the DAV %(sektion)s soon."
-msgstr ""
-"Ich bin bereits Mitglied des DAV %(sektion)s, oder beantrage die "
-"Mitgliedschaft zeitnah."
-
-#, python-format
-msgid ""
-"I agree that my data is stored and processed on the server of the JDAV "
-"%(sektion)s."
-msgstr ""
-"Ich bin einverstanden, dass meine Daten auf dem Server der JDAV %(sektion)s "
-"gespeichert und verarbeitet werden."
-
-msgid "Save"
-msgstr "Speichern"
-
-msgid "This file is bigger than the maximal allowed file size of 5 MiB."
-msgstr "Diese Datei ist größer als die maximal erlaubte Dateigröße von 5 MiB."
-
-msgid "Register"
-msgstr "Registrieren"
-
-msgid "Here you can register for group"
-msgstr "Hier kannst du dich registrieren für die Gruppe"
-
-msgid "Something went wrong while processing your registration."
-msgstr "Etwas ist schief gelaufen, bei der Verarbeitung deiner Registrierung."
-
-#, python-format
-msgid ""
-"Thanks for your interest in participating in the JDAV %(sektion)s. Please "
-"enter the registration password, your youth leader gave you."
-msgstr ""
-"Danke für dein Interesse bei der JDAV %(sektion)s teilzunehmen. Bitte gib "
-"das Passwort ein, das du von deiner Jugendleitung erhalten hast."
-
-msgid ""
-"Your registration succeeded. We summarized your registration in this "
-"registration\n"
-"form. Please download it, fill in the remaining fields and read the general "
-"conditions. If you agree,\n"
-"please sign the document and upload a scan or image here."
-msgstr ""
-"Deine Registrierung war erfolgreich. Wir haben deine Daten in diesem "
-"Anmeldeformular zusammengefasst\n"
-"Bitte lade es herunter, fülle die verbleibenden Felder aus und lese die "
-"allgemeinen Teilnahmebedingungen. Falls du zustimmst,\n"
-"unterschreibe das Formular und lade hier einen Scan oder ein Bild hoch."
-
-msgid "Please remember to confirm your email address."
-msgstr "Bitte denk daran, deine E-Mail Adresse(n) zu bestätigen."
-
-msgid ""
-"The coordinating team will process your registration when your email address "
-"is confirmed."
-msgstr ""
-"Unser Jugendleiter*innenteam wird deine Registrierung bearbeiten, wenn deine "
-"Emailadressen bestätigt sind."
-
-msgid ""
-"The coordinating team will process your registration as soon as possible."
-msgstr ""
-"Unser Jugendleiter*innenteam wird deine Registrierung so schnell wie möglich "
-"bearbeiten."
-
-msgid "Registration for waiting list"
-msgstr "Registrierung für die Warteliste"
-
-msgid ""
-"This is only a placeholder. Please override this placeholder with a custom "
-"text as described in the documentation."
-msgstr ""
-"Dies ist nur ein Platzhalter. Bitte überschreibe diesen Platzhalter wie in "
-"der Dokumentation beschrieben mit einem benutzerdefinierten Text."
-
-msgid "Registration for waiting list."
-msgstr "Registrierung für die Warteliste."
-
-msgid "Your registration for the waiting list was successful."
-msgstr "Du wurdest auf die Warteliste gesetzt."
-
-msgid "Please remember to confirm all email addresses that you entered."
-msgstr "Bitte denk daran, deine E-Mail Adresse(n) zu bestätigen."
-
-msgid "We will notify you if there is a vacant place in one of our groups."
-msgstr ""
-"Wir werden dich umgehend benachrichtigen, wenn es einen freien Platz in "
-"einer unserer Gruppen gibt."
-
-msgid ""
-"You entered a wrong password to often. Please ask your youth leader again."
-msgstr ""
-"Du hast zu oft ein falsches Passwort eingegeben. Bitte frage deine "
-"Jugendleiter*innen nach einem korrekten Passwort."
-
-msgid "Reject invitation"
-msgstr "Einladung ablehnen"
-
-#, python-format
-msgid ""
-"You were invited to a trial group meeting of the group %(groupname)s. On "
-"this\n"
-"page you can reject this invitation."
-msgstr ""
-"Du wurdest zu einer Schnupperstunde in der Gruppe %(groupname)s eingeladen. "
-"Auf dieser Seite kannst du die Einladung ablehnen."
-
-msgid ""
-"You may either reject this specific invitation, because\n"
-"the time of the group does not fit your calendear, or unregister from the "
-"mailing list altogether."
-msgstr ""
-"Du kannst entweder die Einladung zu dieser Gruppe ablehnen, weil du zu dem "
-"Termin keine Zeit hast, oder dich ganz von der Warteliste abmelden. Achtung: "
-"Das kann nicht rückgängig gemacht werden!"
-
-msgid "Reject this invitation and stay on the waitinglist"
-msgstr "Diese Einladung ablehnen und auf der Warteliste bleiben"
-
-msgid "Leave the waitinglist"
-msgstr "Warteliste verlassen"
-
-#, python-format
-msgid ""
-"You successfully rejected the invitation to a trial group meeting of the "
-"group\n"
-"%(groupname)s. If there is a slot in a different group available, you will "
-"receive a new invitation.\n"
-msgstr ""
-"Du hast die Einladung zur Schnupperstunde in der Gruppe %(groupname)s "
-"abgelehnt. Wenn ein Platz in einer anderen Gruppe frei wird, erhältst du "
-"eine neue Einladung.\n"
-
-#, python-format
-msgid ""
-"Thank you for echoing back, your data was updated. For legal\n"
-"reasons, we also need a signed participation form. In your case, a recent\n"
-"participation form is missing. Please <a href=\"%(download_url)s?"
-"key=%(key)s\">download</a>\n"
-"the pre-filled form, fill in the remaining fields and read the general "
-"conditions. If you agree,\n"
-"please sign the document and upload a scan or image here."
-msgstr ""
-"Danke für das Aktualisieren deiner Daten. Aus rechtlichen Gründen, benötigen "
-"wir zusätzlich ein schriftliches Anmeldeformular. Für dich liegt uns kein "
-"aktuelles Formular vor. Bitte <a href=\"%(download_url)s?key=%(key)s\">lade "
-"das Formular herunter</a>, fülle die verbleibenden Felder aus und lese "
-"unsere Teilnahmebedingungen. Falls du zustimmst, unterschreibe bitte das "
-"Formular und lade hier einen Scan oder ein Bild hoch."
-
-#, python-format
-msgid ""
-"We summarized your registration in our registration\n"
-"form. Please <a href=\"%(download_url)s?key=%(key)s\">download</a> it,\n"
-"fill in the remaining fields and read the general conditions. If you agree,\n"
-"please sign the document and upload a scan or image here."
-msgstr ""
-"Wir haben deine Anmeldung in unserem Anmeldeformular zusammgengefasst. Bitte "
-"<a href=\"%(download_url)s?key=%(key)s\">lade es herunter</a>, fülle die "
-"verbleibenden Felder aus und lese unsere Teilnahmebedingungen. Falls du "
-"zustimmst, unterschreibe bitte das Formular und lade hier einen Scan oder "
-"ein Bild hoch."
-
-msgid ""
-"If you are not an adult yet, please let someone responsible for you sign the "
-"agreement."
-msgstr ""
-"Bist du noch nicht volljährig? Dann lass bitte eine erziehungsberechtigte "
-"Person das Anmeldeformular unterschreiben."
-
-msgid "Upload"
-msgstr "Hochladen"
-
-msgid "The supplied key for uploading a registration form is invalid."
-msgstr "Der verwendete Link zum Hochladen eines Anmeldeformulars ist ungültig."
-
-msgid "Thank you for uploading the registration form."
-msgstr "Danke für das Hochladen des Anmeldeformulars."
-
-msgid "Our team will process your registration shortly."
-msgstr ""
-"Unser Jugendleiter*innenteam wird deine Registrierung so schnell wie möglich "
-"bearbeiten."
-
-msgid "Waiting confirmation failed"
-msgstr "Wartelistenplatzbestätigung fehlgeschlagen"
-
-msgid ""
-"Unfortunately, you did not confirm your intention to stay on the waiting "
-"list in time. You lost your spot on the list. You can"
-msgstr ""
-"Leider hast du deinen Wartelistenplatz nicht rechtzeitig bestätigt und hast "
-"somit deinen Platz verloren. Du kannst"
-
-msgid "rejoin the waiting list"
-msgstr "der Warteliste erneut beitreten"
-
-msgid "Waiting confirmed"
-msgstr "Wartelistenplatz bestätigt"
-
-#, python-format
-msgid ""
-"Thank you %(prename)s for your interest in staying on the waiting list.\n"
-"Your spot was already confirmed."
-msgstr ""
-"Danke %(prename)s für dein Interesse auf der Warteliste zu bleiben.\n"
-"Dein Platz ist bereits bestätigt."
-
-#, python-format
-msgid ""
-"Thank you %(prename)s for your interest in staying on the waiting list.\n"
-"Your spot has been confirmed."
-msgstr ""
-"Danke %(prename)s für dein Interesse auf der Warteliste zu bleiben.\n"
-"Dein Platz wurde bestätigt."
-
-msgid "Insufficient permissions."
-msgstr "Unzureichende Berechtigungen."
-
-msgid "Member not found."
-msgstr "Teilnehmer*in nicht gefunden."
-
-#, python-format
-msgid "%(modelname)s not found."
-msgstr "%(modelname)s nicht gefunden."
-
-msgid "This field is required."
-msgstr "Dieses Feld ist zwingend erforderlich."
-
-msgid "invalid"
-msgstr "ungültig"
-
-msgid "expired"
-msgstr "abgelaufen"
-
-msgid "Prename of the member."
-msgstr "Vorname des*der Teilnehmenden"
-
-msgid "Lastname of the member."
-msgstr "Nachname des*der Teilnehmenden"
-
-msgid "phone number of child or parent"
-msgstr "Telefonnummer des*der Teilnehmenden oder einer Kontaktperson"
-
-msgid "You can find this number on your DAV membership card."
-msgstr "Diese Nummer findest du auf deinem DAV Mitgliedsausweis."
-
-msgid ""
-"Are we allowed to take photos of you during activities? We use them for our "
-"public relations work."
-msgstr ""
-"Dürfen wir Fotos des*der Teilnehmenden bei JDAV-Aktivitäten für unsere "
-"Öffentlichkeitsarbeit (z.B. Social Media) verwenden?"
-
-msgid "email of child if available, otherwise parental email address"
-msgstr ""
-"Falls verfügbar, E-Mailadresse des*der Teilnehmenden, sonst einer "
-"Kontaktperson"
-
-msgid "optional additional email address"
-msgstr "Optionale zusätzliche E-Mailadresse"
-
-msgid "Invalid emergency contacts"
-msgstr "Ungültige Notfallkontakte"

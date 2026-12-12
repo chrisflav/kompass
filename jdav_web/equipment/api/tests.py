@@ -1,21 +1,20 @@
 """End-to-end tests for the material REST API, through real OAuth2 bearer tokens."""
 
 import datetime
-import tempfile
-import uuid
 from datetime import timedelta
+from functools import partial
 from unittest.mock import patch
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
-from django.test import override_settings
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -31,13 +30,9 @@ from equipment.models import SetEntry
 from equipment.models import Size
 from equipment.models import Tag
 from equipment.services import Line
+from equipment.testing import is_open
 from equipment.testing import MaterialFixture
 from members.models import Group
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 BASE = "/api/material"
 
@@ -48,67 +43,50 @@ def site_text(message, **values):
         return translation.gettext(message) % values if values else translation.gettext(message)
 
 
-TODAY = timezone.localdate()
+def today():
+    """Today, read when the test runs: a date taken at import goes stale for a run past midnight."""
+    return timezone.localdate()
 
 
 def day(n):
-    return TODAY + timedelta(days=n)
+    return today() + timedelta(days=n)
 
 
 def days(n):
     return day(n).isoformat()
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="equipment", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="equipment")
 
 
-class ApiMixin(MaterialFixture):
+class ApiMixin(ApiTestMixin, MaterialFixture):
     """The fixture, with users and bearer tokens to call the API as each member."""
 
-    def setUp(self):
-        self.setUpMaterial()
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.tag = Tag.objects.create(name="Hochtour")
-        self.crampon_type.tags.add(self.tag)
-        self.users = {}
-        for member in (self.alice, self.bob, self.carol):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.tag = Tag.objects.create(name="Hochtour")
+        cls.crampon_type.tags.add(cls.tag)
+        cls.users = {}
+        for member in (cls.alice, cls.bob, cls.carol):
             user = User.objects.create(username=member.prename.lower(), is_staff=True)
             member.user = user
             member.save()
-            self.users[member.prename.lower()] = user
-        self.inventory = self.make_member("Ida")
-        self.inventory.user = grant(
+            cls.users[member.prename.lower()] = user
+        cls.inventory = cls.make_member("Ida")
+        cls.inventory.user = grant(
             User.objects.create(username="ida", is_staff=True), "manage_inventory"
         )
-        self.inventory.save()
-        self.desk = self.make_member("Dirk")
-        self.desk.user = grant(
-            User.objects.create(username="dirk", is_staff=True), "manage_lending"
-        )
-        self.desk.save()
-        self.users["ida"] = self.inventory.user
-        self.users["dirk"] = self.desk.user
-        self.users["nomember"] = User.objects.create(username="nomember", is_staff=True)
+        cls.inventory.save()
+        cls.desk = cls.make_member("Dirk")
+        cls.desk.user = grant(User.objects.create(username="dirk", is_staff=True), "manage_lending")
+        cls.desk.save()
+        cls.users["ida"] = cls.inventory.user
+        cls.users["dirk"] = cls.desk.user
+        cls.users["nomember"] = User.objects.create(username="nomember", is_staff=True)
 
     def auth(self, name):
-        token = AccessToken.objects.create(
-            user=self.users[name],
-            application=self.application,
-            token="tok-{}-{}".format(name, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        return super().auth(self.users[name])
 
     def get(self, name, path, **params):
         return self.client.get(BASE + path, params, **self.auth(name))
@@ -138,7 +116,6 @@ class ApiMixin(MaterialFixture):
         return png_upload(name, content_type)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class MaterialApiTestCase(ApiMixin, TestCase):
     # --- access ----------------------------------------------------------
 
@@ -184,7 +161,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
     # --- catalogue -------------------------------------------------------
 
     def test_catalogue(self):
-        services.reserve(self.carol, TODAY, TODAY, [Line(self.crampon_type, 1)])
+        services.reserve(self.carol, today(), today(), [Line(self.crampon_type, 1)])
         r = self.get("alice", "/types")
         cards = {c["name"]: c for c in r.json()}
         self.assertEqual(cards["Steigeisen"]["available"], 1)
@@ -377,11 +354,11 @@ class MaterialApiTestCase(ApiMixin, TestCase):
 
     def test_part_list_is_for_the_material_team(self):
         self.assertEqual(self.get("alice", "/parts").status_code, 403)
-        services.lend(self.alice, [self.slings[0]], self.alice, due=TODAY)
+        services.lend(self.alice, [self.slings[0]], self.alice, due=today())
         r = self.get("dirk", "/parts", product_type=self.sling_type.pk)
         rows = {row["id"]: row for row in r.json()}
         self.assertEqual(len(rows), 4)
-        self.assertEqual(rows[self.slings[0].pk]["lent_until"], TODAY.isoformat())
+        self.assertEqual(rows[self.slings[0].pk]["lent_until"], today().isoformat())
         self.assertEqual(len(self.get("ida", "/parts", q="G1").json()), 1)
         self.slings[1].status = Part.RETIRED
         self.slings[1].save()
@@ -423,7 +400,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(data["reservations"][0]["borrower"]["name"], "Alice Test")
         self.assertEqual(data["inspections"][0]["result"], "ok")
         self.assertEqual(data["inspections"][0]["inspector"]["name"], "Ida Test")
-        self.assertEqual(data["next_inspection"], (TODAY + timedelta(days=365)).isoformat())
+        self.assertEqual(data["next_inspection"], (today() + timedelta(days=365)).isoformat())
         self.assertEqual(
             data["history"], {"loans": 0, "reservations": 0, "inspections": 1, "handovers": 1}
         )
@@ -433,7 +410,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.json()["parent"]["id"], self.slings[0].pk)
 
     def test_delete_part(self):
-        services.lend(self.alice, [self.harness], self.inventory, due=TODAY)
+        services.lend(self.alice, [self.harness], self.inventory, due=today())
         services.inspect(self.harness, Inspection.OK, self.inventory)
         path = "/parts/{}".format(self.harness.pk)
         self.assertEqual(self.delete("alice", path).status_code, 403)
@@ -650,7 +627,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.status_code, 200)
 
     def test_pickup(self):
-        reservation = services.reserve(self.alice, TODAY, day(1), [Line(self.sling_type, 1)])
+        reservation = services.reserve(self.alice, today(), day(1), [Line(self.sling_type, 1)])
         piece = reservation.parts.get()
         r = self.post("bob", "/loans", {"parts": [piece.pk], "reservation": reservation.pk})
         self.assertEqual(r.status_code, 403)
@@ -667,7 +644,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.sling_type.daily_rate = "1.50"
         self.sling_type.save()
         loan = services.lend(
-            self.alice, [self.slings[0], self.harness], self.alice, due=TODAY + timedelta(days=1)
+            self.alice, [self.slings[0], self.harness], self.alice, due=today() + timedelta(days=1)
         )
         path = "/loans/{}/receipt".format(loan.pk)
         self.assertEqual(self.get("bob", path).status_code, 403)
@@ -678,14 +655,26 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(str(context["total"]), "3.00")
         self.assertIsNone(context["rows"][1]["amount"])
 
+    def test_receipt_compiles(self):
+        """The receipt through pdflatex, not a stand-in: ``tex_base.tex`` reads ``settings``."""
+        self.sling_type.daily_rate = "1.50"
+        self.sling_type.save()
+        loan = services.lend(
+            self.alice, [self.slings[0], self.harness], self.alice, due=today() + timedelta(days=1)
+        )
+        r = self.get("alice", "/loans/{}/receipt".format(loan.pk))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.getvalue().startswith(b"%PDF"))
+
     # --- overviews -------------------------------------------------------
 
     def test_mine(self):
-        services.lend(self.alice, [self.slings[0]], self.alice, due=TODAY)
+        services.lend(self.alice, [self.slings[0]], self.alice, due=today())
         loan = services.lend(
-            self.alice, [self.slings[1]], self.alice, due=TODAY + timedelta(days=3)
+            self.alice, [self.slings[1]], self.alice, due=today() + timedelta(days=3)
         )
-        loan.due = TODAY - timedelta(days=1)
+        loan.due = today() - timedelta(days=1)
         loan.save()
         services.transfer([self.slings[2]], self.bob, member=self.alice)
         services.reserve(self.alice, day(1), day(2), [Line(self.crampon_type, 1)])
@@ -701,11 +690,11 @@ class MaterialApiTestCase(ApiMixin, TestCase):
 
     def test_desk(self):
         self.assertEqual(self.get("alice", "/desk").status_code, 403)
-        services.reserve(self.alice, TODAY, day(1), [Line(self.sling_type, 1)])
+        services.reserve(self.alice, today(), day(1), [Line(self.sling_type, 1)])
         services.reserve(self.alice, day(1), day(2), [Line(self.crampon_type, 1)])
-        services.lend(self.bob, [self.slings[2]], self.bob, due=TODAY)
-        overdue = services.lend(self.carol, [self.slings[3]], self.carol, due=TODAY)
-        overdue.due = TODAY - timedelta(days=1)
+        services.lend(self.bob, [self.slings[2]], self.bob, due=today())
+        overdue = services.lend(self.carol, [self.slings[3]], self.carol, due=today())
+        overdue.due = today() - timedelta(days=1)
         overdue.save()
         services.return_parts([self.slings[0]], self.inventory, flagged=[self.slings[0]])
         data = self.get("dirk", "/desk").json()
@@ -737,7 +726,6 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.status_code, 422)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class SizeApiTestCase(ApiMixin, TestCase):
     """Types kept by size: their stock, reservations, loans and returns."""
 
@@ -816,7 +804,7 @@ class SizeApiTestCase(ApiMixin, TestCase):
     def test_receipt(self):
         self.friends_type.daily_rate = "2.00"
         self.friends_type.save()
-        loan = services.lend(self.alice, [], self.alice, due=TODAY, sizes=[(self.size2, 2)])
+        loan = services.lend(self.alice, [], self.alice, due=today(), sizes=[(self.size2, 2)])
         with patch("equipment.api.router.render_tex", return_value=HttpResponse("pdf")) as render:
             self.get("alice", "/loans/{}/receipt".format(loan.pk))
         context = render.call_args.args[2]
@@ -839,7 +827,6 @@ class SizeApiTestCase(ApiMixin, TestCase):
         self.assertEqual(self.slings[0].holder, self.alice)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class SetApiTestCase(ApiMixin, TestCase):
     """Set types: shown as sets, reserved as their pieces, edited by the inventory."""
 
@@ -924,7 +911,6 @@ class SetApiTestCase(ApiMixin, TestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class LendingRulesApiTestCase(ApiMixin, TestCase):
     """Who may take, pass on and hand back what."""
 
@@ -955,7 +941,7 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.status_code, 200)
 
     def test_picking_up_an_approved_request(self):
-        reservation = services.reserve(self.alice, TODAY, day(2), [Line(self.crampon_type, 1)])
+        reservation = services.reserve(self.alice, today(), day(2), [Line(self.crampon_type, 1)])
         services.decide(reservation, self.hochtour, True, self.carol)
         piece = reservation.parts.get()
         r = self.post("alice", "/loans", {"parts": [piece.pk], "reservation": reservation.pk})
@@ -969,10 +955,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertEqual(
             self.post("alice", "/parts/transfer", {**body, "due": days(9)}).status_code, 422
         )
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         # The desk may end a loan by handing a piece over for good.
         self.assertEqual(self.post("dirk", "/parts/transfer", body).status_code, 200)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertFalse(Loan.objects.filter(pk__gt=loan.pk).exists())
 
     def test_a_lent_piece_passed_on_stays_on_loan(self):
@@ -984,7 +970,7 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
             r.json()["warnings"],
             [site_text("%(part)s stays on loan until %(due)s.", part=self.slings[0], due=day(3))],
         )
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
         self.assertEqual([loan["due"] for loan in self.get("carol", "/loans").json()], [days(3)])
         # Passed on with a date, the loan runs until then.
         r = self.post(
@@ -1001,10 +987,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         # Bob leads the group that owns it, but Alice has it on loan.
         r = self.post("bob", "/parts/transfer", body)
         self.assertEqual(r.status_code, 403)
-        self.assertTrue(loan.is_open)
+        self.assertTrue(is_open(loan))
         # The material team may take it back.
         self.assertEqual(self.post("ida", "/parts/transfer", body).status_code, 200)
-        self.assertFalse(loan.is_open)
+        self.assertFalse(is_open(loan))
 
     def test_returning_needs_a_place(self):
         services.lend(self.carol, [self.crampons[0]], self.carol, due=day(1))
@@ -1037,14 +1023,14 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
     def test_receipt_counts_local_days(self):
         loan = services.lend(self.alice, [self.slings[0]], self.alice, due=day(1))
         # Half past midnight here is still the day before in UTC.
-        loan.out_at = timezone.make_aware(datetime.datetime.combine(TODAY, datetime.time(0, 30)))
+        loan.out_at = timezone.make_aware(datetime.datetime.combine(today(), datetime.time(0, 30)))
         loan.save()
         with patch("equipment.api.router.render_tex", return_value=HttpResponse("pdf")) as render:
             self.get("alice", "/loans/{}/receipt".format(loan.pk))
         self.assertEqual(render.call_args.args[2]["days"], 2)
 
     def test_the_loan_of_a_deleted_member(self):
-        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=TODAY)
+        loan = services.lend(self.alice, [self.slings[0]], self.alice, due=today())
         self.alice.delete()
         data = self.get("dirk", "/loans", scope="all").json()
         self.assertEqual([(row["id"], row["borrower"]) for row in data], [(loan.pk, None)])
@@ -1055,7 +1041,6 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertIn(site_text("a deleted member"), tex)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class QueryCountApiTestCase(ApiMixin, TestCase):
     """The lists ask the database a fixed number of times, however many rows they show."""
 
@@ -1073,7 +1058,7 @@ class QueryCountApiTestCase(ApiMixin, TestCase):
             day(10 * i + 2),
             [Line(self.sling_type, 1), Line(self.crampon_type, 1), Line(size=self.size1)],
         )
-        services.lend(self.bob, [self.slings[i]], self.bob, due=TODAY, sizes=[(self.size2, 1)])
+        services.lend(self.bob, [self.slings[i]], self.bob, due=today(), sizes=[(self.size2, 1)])
 
     def count(self, name, path, **params):
         headers = self.auth(name)

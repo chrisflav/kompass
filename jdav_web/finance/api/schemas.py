@@ -14,14 +14,28 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from contrib.api.field_permissions import field_permission
+from contrib.api.flags import request_of
+from contrib.api.resolvers import attr
+from contrib.api.resolvers import display
+from contrib.api.resolvers import flags_of
+from contrib.api.resolvers import gated
+from contrib.api.resolvers import text
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from members.api.schemas import ExcursionBrief
-from members.api.schemas import may_view_field
 from members.api.schemas import MemberRef
 from ninja import ModelSchema
 from ninja import Schema
+
+from .guards import bill_permissions
+from .guards import BillPermissions
+from .guards import confirm_refusal
+from .guards import statement_permissions
+from .guards import statement_row_permissions
+from .guards import StatementPermissions
+from .guards import StatementRowPermissions
 
 
 class LedgerBrief(Schema):
@@ -110,7 +124,8 @@ class BillBrief(ModelSchema):
 
     @staticmethod
     def resolve_proof_url(obj) -> str | None:
-        if obj.proof:
+        # ``GET /bills`` lists bills whose receipt the caller may not open.
+        if obj.proof and not getattr(obj, "hide_proof", False):
             return obj.proof.url
         return None
 
@@ -126,16 +141,14 @@ class BillOut(ModelSchema):
     paid_by: MemberRef | None = None
     proof_url: str | None = None
     has_proof: bool
+    permissions: BillPermissions
 
     class Meta:
         model = Bill
         fields = ["short_description", "explanation", "costs_covered", "refunded"]
 
-    @staticmethod
-    def resolve_proof_url(obj) -> str | None:
-        if obj.proof:
-            return obj.proof.url
-        return None
+    resolve_permissions = flags_of(bill_permissions, BillPermissions)
+    resolve_proof_url = attr("proof")
 
     @staticmethod
     def resolve_has_proof(obj) -> bool:
@@ -154,22 +167,14 @@ class StatementBrief(ModelSchema):
     created_by: MemberRef | None = None
     total: float
     total_pretty: str
+    permissions: StatementRowPermissions
 
     class Meta:
         model = Statement
         fields = ["short_description", "status", "submitted_date", "confirmed_date"]
 
-    @staticmethod
-    def resolve_status_display(obj) -> str:
-        return obj.get_status_display()
-
-    @staticmethod
-    def resolve_total(obj) -> float:
-        return obj.total
-
-    @staticmethod
-    def resolve_total_pretty(obj) -> str:
-        return obj.total_pretty()
+    resolve_permissions = flags_of(statement_row_permissions, StatementRowPermissions)
+    resolve_status_display = display("status")
 
 
 class StatementOut(ModelSchema):
@@ -225,6 +230,11 @@ class StatementOut(ModelSchema):
     total_org_fee: float
     total_org_fee_theoretical: float
     paid_ljp_contributions: float
+    permissions: StatementPermissions
+    # Why the caller cannot confirm (``permissions.confirm`` is false), for a
+    # caller who may view the statement and process submitted statements;
+    # ``None`` otherwise. See :func:`finance.api.guards.confirm_refusal`.
+    confirm_refusal: str | None = None
 
     class Meta:
         model = Statement
@@ -236,37 +246,29 @@ class StatementOut(ModelSchema):
             "confirmed_date",
         ]
 
-    @staticmethod
-    def resolve_status_display(obj) -> str:
-        return obj.get_status_display()
+    resolve_status_display = display("status")
+    resolve_validity_display = text("validity_display")
+    resolve_bills = attr("bill_set")
+    resolve_transfers = attr("transfer_payload")
+    resolve_permissions = flags_of(statement_permissions, StatementPermissions)
 
     @staticmethod
-    def resolve_is_valid(obj) -> bool:
-        return obj.is_valid()
+    def resolve_confirm_refusal(obj, context) -> str | None:
+        request = request_of(context)
+        if request is None:
+            return None
+        return confirm_refusal(request, obj)
 
-    @staticmethod
-    def resolve_validity_display(obj) -> str:
-        return str(obj.validity_display)
 
-    @staticmethod
-    def resolve_transaction_issues(obj):
-        return obj.transaction_issues
+class StatementConfirmOut(StatementOut):
+    """The statement after a confirm.
 
-    @staticmethod
-    def resolve_allowance_to(obj):
-        return obj.allowance_to
+    Under rules that ask for more than one signature a confirm can record a
+    signature without paying out: ``confirmed`` is then still false and
+    ``message`` says that the signature is in. It is empty after a payout.
+    """
 
-    @staticmethod
-    def resolve_night_cost(obj) -> float:
-        return obj.night_cost
-
-    @staticmethod
-    def resolve_bills(obj):
-        return obj.bill_set.all()
-
-    @staticmethod
-    def resolve_transfers(obj):
-        return obj.transfer_payload()
+    message: str | None = None
 
 
 class TransactionBrief(ModelSchema):
@@ -308,21 +310,9 @@ class TransactionOut(ModelSchema):
         model = Transaction
         fields = ["reference"]
 
-    @staticmethod
-    def resolve_code(obj, context) -> str | None:
-        if not may_view_field(context, "finance.process_statementsubmitted"):
-            return None
-        return obj.code()
-
-    @staticmethod
-    def resolve_iban(obj, context) -> str | None:
-        if not may_view_field(context, "finance.process_statementsubmitted"):
-            return None
-        return obj.member.iban or ""
-
-    @staticmethod
-    def resolve_iban_valid(obj) -> bool:
-        return obj.member.iban_valid
+    resolve_code = gated(field_permission("finance.transaction", "code"), "code")
+    resolve_iban = gated(field_permission("finance.transaction", "iban"), "member.iban")
+    resolve_iban_valid = attr("member.iban_valid")
 
 
 class StatementCreate(Schema):

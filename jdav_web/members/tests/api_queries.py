@@ -6,8 +6,10 @@ resolves must be loaded in bulk, not once per row.
 """
 
 import datetime
-import uuid
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import hybridmethod
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -25,6 +27,7 @@ from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
 from members.models import Member
+from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import NewMemberOnList
@@ -32,37 +35,17 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 from members.models import RegistrationPassword
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api import grant
-from .api import make_member_user
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
-class QueryCountMixin:
+class QueryCountMixin(ApiTestMixin):
     """Shared fixtures for a ``TestCase``: an authenticated client and a query counter."""
 
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.counter = 0
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.counter = 0
 
     def count_queries(self, url, user):
         """Return the number of queries a GET of ``url`` runs, and its body."""
@@ -88,6 +71,7 @@ class QueryCountMixin:
         )
         return body
 
+    @hybridmethod
     def make_member(self, prefix="m"):
         self.counter += 1
         return Member.objects.create(
@@ -98,16 +82,19 @@ class QueryCountMixin:
             gender=DIVERSE,
         )
 
+    @hybridmethod
     def make_group(self):
         self.counter += 1
         return Group.objects.create(name="Gruppe {}".format(self.counter))
 
+    @hybridmethod
     def make_activity(self):
         self.counter += 1
         return ActivityCategory.objects.create(
             name="Akt {}".format(self.counter), ljp_category="Klettern", description=""
         )
 
+    @hybridmethod
     def make_excursion(
         self, participants=(), leaders=(), groups=(), activities=(), difficulty=2, days_ago=30
     ):
@@ -133,11 +120,12 @@ class QueryCountMixin:
 
 
 class MembersApiQueryCountTestCase(QueryCountMixin, TestCase):
-    def setUp(self):
-        super().setUp()
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_member",
             "view_global_member",
             "list_global_membertraining",
@@ -261,10 +249,11 @@ class MembersApiQueryCountTestCase(QueryCountMixin, TestCase):
 class ExcursionDetailQueryCountTestCase(QueryCountMixin, TestCase):
     """The excursion detail, whose counts and youth leaders read its relations."""
 
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         admin_user, _ = make_member_user("admin")
-        self.admin_user = grant(admin_user, "view_global_freizeit")
+        cls.admin_user = grant(admin_user, "view_global_freizeit")
 
     def test_retrieve_excursion(self):
         excursion = self.make_excursion()
@@ -308,10 +297,11 @@ class ExcursionDetailQueryCountTestCase(QueryCountMixin, TestCase):
 class WaitersQueryCountTestCase(QueryCountMixin, TestCase):
     """The waiting list and a waiter's detail, which name their invitations' groups."""
 
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         admin_user, _ = make_member_user("admin")
-        self.admin_user = grant(
+        cls.admin_user = grant(
             admin_user, "list_global_memberwaitinglist", "view_global_memberwaitinglist"
         )
 
@@ -418,17 +408,18 @@ class ScopedMembersApiQueryCountTestCase(QueryCountMixin, TestCase):
     group; the number of queries must not depend on how many there are.
     """
 
-    def setUp(self):
-        super().setUp()
-        self.leader_user, self.leader = make_member_user("leader")
-        leaders_group = self.make_group()
-        self.leader.group.set([leaders_group])
-        self.group_permissions = PermissionGroup.objects.create(group=leaders_group)
-        self.own_permissions = PermissionMember.objects.create(member=self.leader)
-        self.listable = {self.leader.pk}
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.leader_user, cls.leader = make_member_user("leader")
+        leaders_group = cls.make_group()
+        cls.leader.group.set([leaders_group])
+        cls.group_permissions = PermissionGroup.objects.create(group=leaders_group)
+        cls.own_permissions = PermissionMember.objects.create(member=cls.leader)
+        cls.listable = {cls.leader.pk}
         # Never listable: in a group nobody granted the leader.
-        stranger = self.make_member("stranger")
-        stranger.group.set([self.make_group()])
+        stranger = cls.make_member("stranger")
+        stranger.group.set([cls.make_group()])
 
     def make_rows(self, n):
         for _ in range(n):
@@ -465,11 +456,12 @@ class KlettertreffApiQueryCountTestCase(QueryCountMixin, TestCase):
     the detail; the number of queries must not depend on how many there are.
     """
 
-    def setUp(self):
-        super().setUp()
-        self.superuser = User.objects.create_superuser("root", password="secret")
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.superuser = User.objects.create_superuser("root", password="secret")
         viewer_user, _ = make_member_user("viewer")
-        self.viewer = grant(viewer_user, "view_klettertreff")
+        cls.viewer = grant(viewer_user, "view_klettertreff")
 
     def make_member(self, prefix="m", groups=0, confirmed=True):
         member = super().make_member(prefix)
@@ -590,3 +582,59 @@ class KlettertreffApiQueryCountTestCase(QueryCountMixin, TestCase):
         attendees = self.client.get(url + "/attendees", **headers).json()
         self.assertEqual([a["id"] for a in detail["attendees"]], [1001, 1002, 1003])
         self.assertEqual(attendees, detail["attendees"])
+
+
+class RegistrationsAndNoteListsQueryCountTestCase(QueryCountMixin, TestCase):
+    """The registrations list named each one's groups, a note list each member, one query apiece."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user, _ = make_member_user("office")
+        cls.user = grant(
+            cls.user,
+            "may_manage_all_registrations",
+            "view_membernotelist",
+            "change_membernotelist",
+        )
+
+    def test_list_registrations(self):
+        def make_rows(n):
+            for _ in range(n):
+                member = self.make_member("reg")
+                member.confirmed = False
+                member.save()
+                member.group.set([self.make_group(), self.make_group()])
+
+        body = self.assertConstantQueries("/api/members/registrations", self.user, make_rows)
+        self.assertEqual(len(body), 9)
+        self.assertTrue(all(len(r["groups"]) == 2 for r in body))
+
+    def test_retrieve_and_update_note_list(self):
+        note_list = MemberNoteList.objects.create(title="Liste")
+        content_type = ContentType.objects.get_for_model(MemberNoteList)
+
+        def make_rows(n):
+            for _ in range(n):
+                NewMemberOnList.objects.create(
+                    member=self.make_member(), content_type=content_type, object_id=note_list.pk
+                )
+
+        url = "/api/members/note-lists/{}".format(note_list.pk)
+        body = self.assertConstantQueries(url, self.user, make_rows)
+        self.assertEqual(len(body["members"]), 9)
+        names = sorted(m.member.name for m in note_list.membersonlist.all())
+        self.assertEqual(sorted(m["name"] for m in body["members"]), names)
+
+        headers = self.auth(self.user)
+        counts = []
+        for _ in range(2):
+            with CaptureQueriesContext(connection) as ctx:
+                r = self.client.patch(
+                    url, {"title": "Neu"}, content_type="application/json", **headers
+                )
+            self.assertEqual(r.status_code, 200, r.content)
+            counts.append(len(ctx.captured_queries))
+            make_rows(3)
+        self.assertEqual(counts[0], counts[1])
+        self.assertEqual(len(r.json()["members"]), 12)

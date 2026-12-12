@@ -14,10 +14,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from mailer.mailutils import prepend_base_url
+from mailer.mailutils import kompass_link
 from mailer.mailutils import send as send_mail
 from mailer.mailutils import SENT
 from members.pdf import generate_crisis_intervention_list_pdf
@@ -55,7 +54,7 @@ class Freizeit(CommonModel):
         blank=True,
         help_text=_("e.g. a peak"),
     )
-    date = models.DateTimeField(default=timezone.now, verbose_name=_("Begin"))
+    date = models.DateTimeField(default=timezone.now, verbose_name=_("Begin"), db_index=True)
     end = models.DateTimeField(verbose_name=_("End (optional)"), default=timezone.now)
     description = models.TextField(verbose_name=_("Description"), blank=True, default="")
     # comment = models.TextField(_('Comments'), default='', blank=True)
@@ -73,7 +72,6 @@ class Freizeit(CommonModel):
         (FUEHRUNGS_TOUR, "Führungstour"),
         (AUSBILDUNGS_TOUR, "Ausbildung"),
     )
-    # verbose_name is overriden by form, label is set in admin.py
     tour_type = models.IntegerField(choices=tour_type_choices)
     tour_approach_choices = (
         (MUSKELKRAFT_ANREISE, "Muskelkraft"),
@@ -93,9 +91,15 @@ class Freizeit(CommonModel):
             "The total kilometers traveled (away and back) during this excursion. This is relevant for the section subsidies."
         ),
     )
+    no_costs = models.BooleanField(
+        verbose_name=_("No costs, no statement needed"),
+        default=False,
+        help_text=_(
+            "Check this if the excursion caused no costs to be refunded and no allowances or subsidies are claimed, so no statement is needed. The leaders are then not reminded of a missing statement."
+        ),
+    )
     activity = models.ManyToManyField(ActivityCategory, default=None, verbose_name=_("Categories"))
     difficulty_choices = [(1, _("easy")), (2, _("medium")), (3, _("hard"))]
-    # verbose_name is overriden by form, label is set in admin.py
     difficulty = models.IntegerField(choices=difficulty_choices)
     membersonlist = GenericRelation(NewMemberOnList)
 
@@ -133,9 +137,9 @@ class Freizeit(CommonModel):
         )
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_freizeit"),
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
-            "change_obj": is_leader | has_global_perm("members.change_global_freizeit"),
-            "delete_obj": is_leader | has_global_perm("members.delete_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
+            "change_obj": has_global_perm("members.change_global_freizeit") | is_leader,
+            "delete_obj": has_global_perm("members.delete_global_freizeit") | is_leader,
         }
 
     @property
@@ -173,9 +177,6 @@ class Freizeit(CommonModel):
         elif self.tour_approach == OEFFENTLICHE_ANREISE:
             return "ÖPNV"
         return "Fahrgemeinschaften"
-
-    def get_absolute_url(self):
-        return reverse("admin:members_freizeit_change", args=[str(self.id)])
 
     @property
     def night_count(self):
@@ -246,13 +247,27 @@ class Freizeit(CommonModel):
     def staff_count(self):
         return self.jugendleiter.count()
 
-    # The helpers below read both relations with ``.all()``, which reuses a
-    # prefetched list (the statement list prefetches them for its totals).
+    def members_on_list(self):
+        """The participant list's entries, each with its member loaded.
+
+        From the prefetch when there is one (the statement list and the
+        statement detail prefetch exactly this), otherwise in one query.
+        ``self.membersonlist.all()`` without a prefetch costs one more query
+        per entry for ``entry.member``, which the helpers below read: a
+        statement of a 40-person excursion paid that a few hundred times over
+        on every save.
+        """
+        if "membersonlist" in getattr(self, "_prefetched_objects_cache", {}):
+            return self.membersonlist.all()
+        return self.membersonlist.select_related("member")
+
+    # The helpers below read the leaders with ``.all()`` and the list through
+    # ``members_on_list``, both of which reuse a prefetched list.
     # ``.distinct()`` never deduplicated anything here: the rows have distinct
     # pks even when a member is on the list twice; the ``set()`` does that.
     @property
     def staff_on_memberlist(self):
-        ps = set(map(lambda x: x.member, self.membersonlist.all()))
+        ps = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         return ps.intersection(jls)
 
@@ -266,7 +281,7 @@ class Freizeit(CommonModel):
 
     @property
     def participants(self):
-        ps = set(map(lambda x: x.member, self.membersonlist.all()))
+        ps = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         return list(ps - jls)
 
@@ -303,7 +318,7 @@ class Freizeit(CommonModel):
         This is the theoretic value, ignoring the cutoff at 5 participants.
         """
         # participants (possibly including youth leaders)
-        ps = {x.member for x in self.membersonlist.all()}
+        ps = {x.member for x in self.members_on_list()}
         # youth leaders
         jls = set(self.jugendleiter.all())
         # non-youth leader participants
@@ -334,7 +349,7 @@ class Freizeit(CommonModel):
         than 5, this is zero, otherwise it is `theoretic_ljp_participant_count`.
         """
         # participants (possibly including youth leaders)
-        ps = {x.member for x in self.membersonlist.all()}
+        ps = {x.member for x in self.members_on_list()}
         # youth leaders
         jls = set(self.jugendleiter.all())
         if len(ps.union(jls)) < 5:
@@ -401,10 +416,12 @@ class Freizeit(CommonModel):
         activities = [a.name for a in self.activity.all()]
         skills = {a: [] for a in activities}
         people = []
-        for memberonlist in self.membersonlist.all():
+        members_on_list = list(self.members_on_list())
+        skills_by_member = skills_of(mol.member for mol in members_on_list)
+        for memberonlist in members_on_list:
             m = memberonlist.member
             qualities = []
-            for activity, value in m.get_skills().items():
+            for activity, value in skills_by_member[m.pk].items():
                 if activity not in activities:
                     continue
                 skills[activity].append(value)
@@ -432,7 +449,7 @@ class Freizeit(CommonModel):
         return (people, sks)
 
     def sjr_application_numbers(self):
-        members = set(map(lambda x: x.member, self.membersonlist.all()))
+        members = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         participants = members - jls
         b27_local = len(
@@ -462,7 +479,7 @@ class Freizeit(CommonModel):
         }
 
     def sjr_application_fields(self):
-        members = set(map(lambda x: x.member, self.membersonlist.all()))
+        members = set(map(lambda x: x.member, self.members_on_list()))
         jls = set(self.jugendleiter.all())
         numbers = self.sjr_application_numbers()
         title = self.ljpproposal.title if hasattr(self, "ljpproposal") else self.name
@@ -496,68 +513,6 @@ class Freizeit(CommonModel):
             base["Status" + str(i + 1)] = (
                 "2" if m in jls else "Auswahl1" if settings.SEKTION in m.address else "Auswahl2"
             )
-        return base
-
-    def v32_fields(self):
-        title = self.ljpproposal.title if hasattr(self, "ljpproposal") else self.name
-        base = {
-            # AntragstellerIn
-            "Textfeld 2": settings.ADDRESS,
-            # Dachorganisation
-            "Textfeld 3": settings.V32_HEAD_ORGANISATION,
-            # Datum der Maßnahme am/vom
-            "Textfeld 20": self.date.strftime("%d.%m.%Y"),
-            # bis
-            "Textfeld 28": self.end.strftime("%d.%m.%Y"),
-            # Thema der Maßnahme
-            "Textfeld 22": title,
-            # IBAN
-            "Textfeld 36": settings.SEKTION_IBAN,
-            # Kontoinhaber
-            "Textfeld 37": settings.SEKTION_ACCOUNT_HOLDER,
-            # Zahl der zuwendungsfähigen Teilnehemr
-            "Textfeld 43": str(self.ljp_participant_count),
-            # Teilnahmetage
-            "Textfeld 46": str(round(self.duration * self.ljp_participant_count, 1)).replace(
-                ".", ","
-            ),
-            # Euro Tagessatz
-            "Textfeld 48": str(settings.LJP_CONTRIBUTION_PER_DAY),
-            # Erbetener Zuschuss
-            "Textfeld 50": str(self.maximal_ljp_contributions).replace(".", ","),
-            # Stunden Bildungsprogramm
-            "Textfeld 52": "??",
-            # Tage
-            "Textfeld 53": str(round(self.duration, 1)).replace(".", ","),
-            # Haushaltsjahr
-            "Textfeld 54": str(datetime.now().year),
-            # nicht anrechenbare Teilnahmetage
-            "Textfeld 55": "0",
-            # Gesamt-Teilnahmetage
-            "Textfeld 56": str(round(self.duration * self.ljp_participant_count, 1)).replace(
-                ".", ","
-            ),
-            # Ort, Datum
-            "DatumOrt 2": "{place}, {date}".format(
-                place=settings.SEKTION, date=datetime.now().strftime("%d.%m.%Y")
-            ),
-        }
-        if hasattr(self, "statement"):
-            possible_contributions = self.maximal_ljp_contributions
-            total_contributions = min(self.statement.total_theoretic, possible_contributions)
-            self_participation = max(
-                cvt_to_decimal(0), self.statement.total_theoretic - possible_contributions
-            )
-            # Gesamtkosten von
-            base["Textfeld 62"] = str(self.statement.total_theoretic).replace(".", ",")
-            # Eigenmittel und Teilnahmebeiträge
-            base["Textfeld 59"] = str(self_participation).replace(".", ",")
-            # Drittmittel
-            base["Textfeld 60"] = "0,00"
-            # Erbetener Zuschuss
-            base["Textfeld 61"] = str(total_contributions).replace(".", ",")
-            # Ergibt wieder
-            base["Textfeld 58"] = base["Textfeld 62"]
         return base
 
     def get_ljp_activity_category(self):
@@ -600,7 +555,7 @@ class Freizeit(CommonModel):
             end_date=self.end,
             tour_type=self.get_tour_type_display(),
             tour_approach=self.get_tour_approach_display(),
-            members=[mol.member for mol in self.membersonlist.all()],
+            members=[mol.member for mol in self.members_on_list()],
             filename_base=f"{self.code}_{self.name}",
             save_only=save_only,
         )
@@ -649,14 +604,14 @@ class Freizeit(CommonModel):
         registered participants and a heads-up that the crisis intervention list
         will be automatically sent on the night of this day.
         """
-        participants = "\n".join([f"- {p.member.name}" for p in self.membersonlist.all()])
+        participants = "\n".join([f"- {p.member.name}" for p in self.members_on_list()])
         if not sending_time:
             sending_time = coming_midnight().strftime("%d.%m.%y %H:%M")
         elif not isinstance(sending_time, str):
             sending_time = sending_time.strftime("%d.%m.%y %H:%M")
         start_date = timezone.localtime(self.date).strftime("%d.%m.%Y")
         end_date = timezone.localtime(self.end).strftime("%d.%m.%Y")
-        excursion_link = prepend_base_url(self.get_absolute_url())
+        excursion_link = kompass_link("/excursions/{}".format(self.pk))
         for yl in self.jugendleiter.all():
             yl.send_mail(
                 _("Participant list for %(excursion)s from %(start)s to %(end)s")
@@ -675,8 +630,30 @@ class Freizeit(CommonModel):
     def add_members(self, queryset):
         content_type = ContentType.objects.get_for_model(Freizeit)
 
-        # Add selected members to the excursion
-        for member in queryset:
-            NewMemberOnList.objects.get_or_create(
-                member=member, content_type=content_type, object_id=self.pk
-            )
+        # Add selected members to the excursion, the ones not on it yet.
+        entries = NewMemberOnList.objects.filter(content_type=content_type, object_id=self.pk)
+        present = set(entries.values_list("member_id", flat=True))
+        new = sorted({member.pk for member in queryset} - present)
+        NewMemberOnList.objects.bulk_create(
+            NewMemberOnList(member_id=pk, content_type=content_type, object_id=self.pk)
+            for pk in new
+        )
+
+
+def skills_of(members):
+    """Each of ``members``' skills, by member pk, in two queries whatever their number.
+
+    A member's skill in an activity is three points per difficulty level of
+    every past excursion of that activity they were on (once per entry on its
+    list), and every activity there is has a value, ``0`` if they never did it.
+    """
+    pks = {member.pk for member in members}
+    points = {pk: {} for pk in pks}
+    past = Freizeit.objects.filter(membersonlist__member__in=pks, date__lt=timezone.now())
+    # The member is read through the join the filter made: one row per entry
+    # on a list and activity of its excursion.
+    rows = past.values_list("membersonlist__member", "activity", "difficulty")
+    for pk, kind_id, difficulty in rows:
+        points[pk][kind_id] = points[pk].get(kind_id, 0) + difficulty * 3
+    kinds = list(ActivityCategory.objects.all())
+    return {pk: {kind.name: points[pk].get(kind.pk, 0) for kind in kinds} for pk in pks}

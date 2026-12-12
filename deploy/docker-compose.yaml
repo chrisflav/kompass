@@ -4,6 +4,12 @@ x-kompass:
     environment:
       - DJANGO_SETTINGS_MODULE=jdav_web.settings
       - KOMPASS_CONFIG_DIR_PATH=/app/config/
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
+      # The frontend's OAuth2 redirect URIs, which the master container
+      # registers on every start, e.g. `https://jdav-town.de/callback`; set it
+      # in .env. Unset adds `<frontend_base_url>/callback` (the main domain's) to
+      # the registered ones; set, it replaces them.
+      - FRONTEND_OAUTH_REDIRECT_URIS=${FRONTEND_OAUTH_REDIRECT_URIS:-}
     restart: always
     depends_on:
       - redis
@@ -21,9 +27,16 @@ services:
           - ./config:/app/config:ro
         networks:
           - main
+          - backend
         extra_hosts:
           - "host:10.26.42.1"
 
+    # Deprecated: the old administration's hostname. The administration was
+    # removed in 3.0; every page Django used to render there, the
+    # administration's included, now forwards to the frontend. Kept only so
+    # that bookmarks keep working: delete this service once nobody uses that
+    # hostname any more (see "The frontend and the old administration" in the
+    # deployment docs). Bound to localhost, like the SPA container below.
     nginx:
         image: ghcr.io/chrisflav/kompass-nginx:latest
         restart: always
@@ -32,14 +45,15 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
           - ./media:/var/www/jdav_web/media/:ro
         ports:
-          - "3000:80"
+          - "127.0.0.1:3001:80"
         depends_on:
           - master
         networks:
-          - main
+          - web
 
-    # The pilot frontend's own application server. Separate from `master` so its
-    # worker pool cannot queue in front of the requests real users are making.
+    # The application server behind the main domain. Separate from `master`, which
+    # runs the migrations and serves the old administration's hostname, so the
+    # two worker pools cannot queue in front of each other.
     spa_master:
         <<: *kompass
         entrypoint: /app/docker/production/entrypoint-spa-master.sh
@@ -54,13 +68,15 @@ services:
           - master
         networks:
           - main
+          - backend
         extra_hosts:
           - "host:10.26.42.1"
 
-    # The new frontend, on its own port so a second domain can be pointed at it
-    # while nginx above keeps serving the Django site unchanged. Bound to
-    # localhost: the TLS proxy is the only thing that should reach it, and the
-    # port otherwise offers the API in cleartext to anything on the network.
+    # The frontend, serving the main domain: point its TLS proxy at port 3000. It
+    # proxies the API, the sign-in and the uploaded files through to Django on
+    # the same origin. Bound to localhost: the TLS proxy is the only thing that
+    # should reach it, and the port otherwise offers the API in cleartext to
+    # anything on the network.
     spa:
         image: ghcr.io/chrisflav/kompass-spa:latest
         restart: always
@@ -69,23 +85,31 @@ services:
           - web_static:/var/www/jdav_web/static/:ro
           - ./media:/var/www/jdav_web/media/:ro
         ports:
-          - "127.0.0.1:3001:80"
+          - "127.0.0.1:3000:80"
         depends_on:
           - spa_master
         networks:
-          - main
+          - web
 
+    # memcached has no authentication, and Django unpickles what it reads from
+    # it: write access means code execution in the web workers. So it is on the
+    # `backend` network only, which nothing but the Kompass containers joins.
     cache:
         restart: always
         image: memcached:alpine
         networks:
-          - main
+          - backend
 
+    # Reachable only on the `backend` network, and only with the password.
+    # Anyone who can write to redis can queue tasks, mail sending included.
     redis:
         restart: always
         image: redis:6-alpine
+        environment:
+          - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
+        command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\""]
         networks:
-          - main
+          - backend
 
     celery_worker:
         <<: *kompass
@@ -99,21 +123,25 @@ services:
           - ./config:/app/config:ro
         networks:
           - main
+          - backend
         extra_hosts:
           - "host:10.26.42.1"
 
     # Receives incoming mail from the MTA over LMTP and forwards it to the
     # targets configured in kompass. The MTA reaches this on port 8024; when it
-    # runs in another compose project, attach that project's network here.
+    # runs in another compose project, attach that project's network here (see
+    # the mail routing docs). Never publish the port: whatever reaches it can
+    # have mail sent under the section's name.
     lmtp:
         <<: *kompass
         entrypoint: /app/docker/production/entrypoint-lmtp.sh
         volumes:
           - ./config:/app/config:ro
-        ports:
-          - "127.0.0.1:8024:8024"
         networks:
           - main
+          - backend
+        extra_hosts:
+          - "host:10.26.42.1"
 
     celery_beat:
         <<: *kompass
@@ -122,6 +150,7 @@ services:
           - ./config:/app/config:ro
         networks:
           - main
+          - backend
         extra_hosts:
           - "host:10.26.42.1"
 
@@ -131,9 +160,18 @@ volumes:
   web_static:
 
 networks:
+  # The Kompass containers, with the host (the database and the mail relay) at
+  # 10.26.42.1.
   main:
     driver: bridge
     ipam:
       config:
         - subnet: 10.26.42.0/24
           gateway: 10.26.42.1
+  # Only for publishing the ports of the SPA container and nginx.
+  web:
+    driver: bridge
+  # redis and memcached: reachable from the Kompass containers only.
+  backend:
+    driver: bridge
+    internal: true

@@ -111,10 +111,10 @@ def trusted_results(message, authserv_id):
 
 def header_from(message):
     """The single author address in ``From:``, or ``None`` if there is not exactly one."""
-    headers = message.get_all("From", [])
-    if len(headers) != 1:
-        return None
     try:
+        headers = message.get_all("From", [])
+        if len(headers) != 1:
+            return None
         addresses = headers[0].addresses
     except Exception:
         return None
@@ -165,3 +165,19 @@ def verify_sender(message, envelope_from):
     if not any(_aligned(r, envelope_domain) for r in trusted_results(message, authserv_id)):
         return False, "sender could not be authenticated"
     return True, ""
+
+
+def envelope_verified(message, envelope_from):
+    """Whether our MTA verified ``envelope_from`` itself with a passing SPF check.
+
+    Only then does a bounce to it reach whoever really sent the message rather
+    than somebody whose address was forged into the envelope.
+    """
+    authserv_id = settings.MAIL_AUTHSERV_ID
+    envelope_domain = _domain(envelope_from)
+    if not authserv_id or not envelope_domain:
+        return False
+    return any(
+        result.method == "spf" and _aligned(result, envelope_domain)
+        for result in trusted_results(message, authserv_id)
+    )

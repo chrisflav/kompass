@@ -11,21 +11,17 @@ migrated into it by ``0021`` and dropped by ``0022``, so an answer that arrives
 here is stored under the key the rules declared and read back from there.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 from unittest.mock import patch
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django import forms
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext as _
-from finance.api.tests import AccessToken
-from finance.api.tests import Application
 from finance.api.tests import grant
-from finance.api.tests import make_member_user
 from finance.inputs import clean_value
 from finance.inputs import form_field
 from finance.models import Bill
@@ -41,49 +37,35 @@ from members.models import MUSKELKRAFT_ANREISE
 from members.models import NewMemberOnList
 
 
-class FinanceFormApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-forms",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("fowner")
-        self.leader_user, self.leader = make_member_user("fleader")
-        self.manager_user, self.manager = make_member_user("fmanager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceFormApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("fowner")
+        cls.leader_user, cls.leader = make_member_user("fleader")
+        cls.manager_user, cls.manager = make_member_user("fmanager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "view_global_statement",
             "change_global_statement",
             "process_statementsubmitted",
         )
-        self.excursion = Freizeit.objects.create(
+        cls.excursion = Freizeit.objects.create(
             name="Formfahrt",
             kilometers_traveled=100,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.excursion.jugendleiter.add(self.leader)
+        cls.excursion.jugendleiter.add(cls.leader)
         # Four participants, so the section approves two youth leaders: the
         # allowance declaration's `max` comes from that ratio.
         for index in range(4):
             _user, participant = make_member_user(f"fteil{index}")
-            NewMemberOnList.objects.create(member=participant, memberlist=self.excursion)
-        self.statement = Statement.objects.create(
-            short_description="Formular", excursion=self.excursion, created_by=self.owner
+            NewMemberOnList.objects.create(member=participant, memberlist=cls.excursion)
+        cls.statement = Statement.objects.create(
+            short_description="Formular", excursion=cls.excursion, created_by=cls.owner
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     # --- the form ---------------------------------------------------------
 

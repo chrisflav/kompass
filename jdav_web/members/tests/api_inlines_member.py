@@ -6,20 +6,19 @@ inlines nested under a member (authorized 200/201, unauthorized 403, and a
 validation 422).
 """
 
-import datetime
 import uuid
 
+from contrib.testing import ApiTestMixin
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
+from contrib.testing import make_member_user
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
 from django.conf import settings
-from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from django.utils import timezone
 from members.models import DIVERSE
 from members.models import EmergencyContact
 from members.models import Member
@@ -27,51 +26,18 @@ from members.models import MemberDocument
 from members.models import MemberTraining
 from members.models import PermissionMember
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from .api import grant
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
-
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-class MemberInlineApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class MemberInlineApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # A member may view/change themselves (is_oneself), so the owner is
         # authorized on their own nested rows but not on another member's.
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
 
     # --- emergency contacts ----------------------------------------------
 

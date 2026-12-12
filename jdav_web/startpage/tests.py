@@ -1,28 +1,14 @@
 import os
-from importlib import reload
-from unittest import mock
-from unittest.mock import Mock
 
 from contrib.testing import jpeg_upload
 from django.conf import settings
-from django.template import Context
-from django.template import TemplateSyntaxError
-from django.test import Client
-from django.test import RequestFactory
+from django.test import override_settings
 from django.test import TestCase
-from django.urls import NoReverseMatch
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from members.models import DIVERSE
 from members.models import Group
 from members.models import Member
-from members.models import RegistrationPassword
-from startpage import urls
-from startpage.templatetags.markdown_extras import render_as_template
-from startpage.templatetags.markdown_extras import RenderAsTemplateNode
-from startpage.views import handler500
-from startpage.views import redirect
 
 from .models import FAQ
 from .models import Image
@@ -32,7 +18,8 @@ from .models import Section
 
 
 class BasicTestCase(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         orga = Section.objects.create(
             title="Organisation", urlname="orga", website_text="Section is a about everything."
         )
@@ -55,7 +42,7 @@ class BasicTestCase(TestCase):
         staff_post = Post.objects.create(
             title="Staff", urlname="staff", website_text="This is our staff: Peter.", section=orga
         )
-        self.image_with_file = Image.objects.create(post=staff_post, f=file)
+        cls.image_with_file = Image.objects.create(post=staff_post, f=file)
         file = jpeg_upload("member_image.jpg")
         m = Member.objects.create(
             prename="crazy",
@@ -74,12 +61,11 @@ class BasicTestCase(TestCase):
         )
         crazy_post.groups.add(crazy_group)
         crazy_post.save()
-
-        self.post_no_section = Post.objects.create(
+        cls.post_no_section = Post.objects.create(
             title="No Section", urlname="no-section", section=None
         )
-        self.image_no_file = Image.objects.create(post=staff_post)
-        self.test_link = Link.objects.create(title="Test Link", url="https://example.com")
+        cls.image_no_file = Image.objects.create(post=staff_post)
+        cls.test_link = Link.objects.create(title="Test Link", url="https://example.com")
 
 
 class ModelsTestCase(BasicTestCase):
@@ -95,41 +81,22 @@ class ModelsTestCase(BasicTestCase):
         self.assertEqual(str(post), post.title, "String representation does not match title.")
 
     def test_absolute_urlnames(self):
+        # The pages of the public website in the frontend.
         orga = Section.objects.get(urlname="orga")
-        recent = Section.objects.get(urlname=settings.RECENT_SECTION)
-        reports = Section.objects.get(urlname=settings.REPORTS_SECTION)
-        self.assertEqual(orga.absolute_urlname(), "/de/orga")
-
+        self.assertEqual(orga.absolute_urlname(), "/bereich/orga")
         post1 = Post.objects.get(urlname="staff", section=orga)
-        self.assertEqual(post1.absolute_urlname(), "/de/orga/staff")
-        self.assertEqual(
-            post1.absolute_urlname(), reverse("startpage:post", args=(orga.urlname, "staff"))
-        )
-        post2 = Post.objects.get(urlname="climbing-is-fun", section=recent)
-        self.assertEqual(
-            post2.absolute_urlname(),
-            "/de/{name}/climbing-is-fun".format(name=settings.RECENT_SECTION),
-        )
-        self.assertEqual(
-            post2.absolute_urlname(),
-            reverse("startpage:post", args=(recent.urlname, "climbing-is-fun")),
-        )
-        post3 = Post.objects.get(urlname="last-trip", section=reports)
-        self.assertEqual(
-            post3.absolute_urlname(), "/de/{name}/last-trip".format(name=settings.REPORTS_SECTION)
-        )
-        self.assertEqual(
-            post3.absolute_urlname(), reverse("startpage:post", args=(reports.urlname, "last-trip"))
-        )
+        self.assertEqual(post1.absolute_urlname(), "/beitrag/orga/staff")
+        self.assertEqual(self.post_no_section.absolute_urlname(), "/beitrag/aktuelles/no-section")
+
+    @override_settings(STARTPAGE_REDIRECT_URL="https://www.example.org")
+    def test_no_urlnames_where_the_website_is_elsewhere(self):
+        section = Section.objects.get(urlname="orga")
+        self.assertEqual(section.absolute_urlname(), str(_("deactivated")))
+        self.assertEqual(self.post_no_section.absolute_urlname(), str(_("deactivated")))
 
     def test_post_absolute_section_none(self):
         """Test Post.absolute_section when section is None"""
         self.assertEqual(self.post_no_section.absolute_section(), "Aktuelles")
-
-    def test_post_absolute_urlname_no_section(self):
-        """Test Post.absolute_urlname when section is None"""
-        expected_url = reverse("startpage:post", args=("aktuelles", "no-section"))
-        self.assertEqual(self.post_no_section.absolute_urlname(), expected_url)
 
     def test_image_str_without_file(self):
         """Test Image.__str__ when no file is associated"""
@@ -148,207 +115,3 @@ class ModelsTestCase(BasicTestCase):
     def test_faq_str(self):
         faq = FAQ.objects.create(question="Was kostet die Halbjahreskarte?", answer="30 Euro.")
         self.assertEqual(str(faq), "Was kostet die Halbjahreskarte?")
-
-    def test_section_absolute_urlname_no_reverse_match(self):
-        """Test Section.absolute_urlname when NoReverseMatch occurs"""
-        section = Section.objects.get(urlname="orga")
-        with mock.patch("startpage.models.reverse", side_effect=NoReverseMatch):
-            self.assertEqual(section.absolute_urlname(), str(_("deactivated")))
-
-    def test_post_absolute_urlname_no_reverse_match(self):
-        """Test Post.absolute_urlname when NoReverseMatch occurs"""
-        post = Post.objects.get(urlname="staff")
-        with mock.patch("startpage.models.reverse", side_effect=NoReverseMatch):
-            self.assertEqual(post.absolute_urlname(), str(_("deactivated")))
-
-
-class ViewTestCase(BasicTestCase):
-    def test_index(self):
-        c = Client()
-        url = reverse("startpage:index")
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for index.")
-
-    def test_posts_no_category(self):
-        c = Client()
-        url = reverse("startpage:post", args=(settings.RECENT_SECTION, "climbing-is-fun"))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for climbing post.")
-
-    def test_posts_orga(self):
-        c = Client()
-        url = reverse("startpage:post", args=("orga", "staff"))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for staff post.")
-
-    def test_section(self):
-        c = Client()
-        url = reverse("startpage:section", args=("orga",))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for section page.")
-
-    def test_section_recent(self):
-        c = Client()
-        url = reverse("startpage:" + settings.RECENT_SECTION)
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for section page.")
-
-    def test_section_reports(self):
-        c = Client()
-        url = reverse("startpage:" + settings.REPORTS_SECTION)
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for section page.")
-
-    def test_404(self):
-        c = Client()
-        response = c.get("/de/asdfasdfasdf")
-        self.assertEqual(response.status_code, 404, "Response code is not 404 when page not found.")
-
-    def test_impressum(self):
-        c = Client()
-        response = c.get("/de/impressum")
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for impressum.")
-
-    def test_gruppen(self):
-        c = Client()
-        url = reverse("startpage:gruppe_detail", args=("CrazyClimbers",))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200, "Response code is not 200 for group.")
-
-    def get_registration_group_response(self, name, show_registration, with_password):
-        """Create a group with the given registration settings and render its detail page.
-
-        Every group gets its own name, so that the responses are not served from
-        the cache of a previous request.
-        """
-        group = Group.objects.create(
-            name=name, show_website=True, show_website_registration=show_registration
-        )
-        if with_password:
-            RegistrationPassword.objects.create(group=group, password="pw-{}".format(group.pk))
-        return Client().get(reverse("startpage:gruppe_detail", args=(name,)))
-
-    def test_gruppen_registration_link_shown(self):
-        response = self.get_registration_group_response(
-            "RegistrationShown", show_registration=True, with_password=True
-        )
-        self.assertContains(
-            response,
-            reverse("members:register"),
-            msg_prefix="Registration link is missing although it is enabled for the group.",
-        )
-
-    def test_gruppen_registration_link_disabled(self):
-        response = self.get_registration_group_response(
-            "RegistrationDisabled", show_registration=False, with_password=True
-        )
-        self.assertNotContains(
-            response,
-            reverse("members:register"),
-            msg_prefix="Registration link is shown although it is disabled for the group.",
-        )
-
-    def test_gruppen_registration_link_without_password(self):
-        response = self.get_registration_group_response(
-            "RegistrationNoPassword", show_registration=True, with_password=False
-        )
-        self.assertNotContains(
-            response,
-            reverse("members:register"),
-            msg_prefix="Registration link is shown although the group has no password.",
-        )
-
-    def test_gruppen_404(self):
-        c = Client()
-        url = reverse("startpage:gruppe_detail", args=("SuperClimbers",))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 404, "Response code is not 404 for group.")
-        url = reverse("startpage:gruppe_detail", args=("SuperClimbersNotExisting",))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 404, "Response code is not 404 for group.")
-
-    def test_post_with_groups(self):
-        c = Client()
-        url = reverse("startpage:post", args=("orga", "crazy"))
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200)
-
-    def test_post_image(self):
-        c = Client()
-        url = self.image_with_file.f.url
-        response = c.get("/de" + url)
-        self.assertEqual(
-            response.status_code, 200, "Images on posts should be visible without login."
-        )
-
-    def test_urlpatterns_with_redirect_url(self):
-        """Test URL patterns when STARTPAGE_REDIRECT_URL is not empty"""
-
-        # Mock settings to have a non-empty STARTPAGE_REDIRECT_URL
-        with mock.patch.object(settings, "STARTPAGE_REDIRECT_URL", "https://example.com"):
-            # Reload the urls module to trigger the conditional urlpatterns creation
-            reload(urls)
-
-            # Check that urlpatterns contains the redirect view
-            url_names = [pattern.name for pattern in urls.urlpatterns if hasattr(pattern, "name")]
-            self.assertIn("index", url_names)
-            self.assertEqual(len(urls.urlpatterns), 2)  # Should have index and impressum only
-
-    def test_redirect_view(self):
-        """Test redirect view functionality"""
-        request = RequestFactory().get("/")
-        with mock.patch.object(settings, "STARTPAGE_REDIRECT_URL", "https://example.com"):
-            response = redirect(request)
-            self.assertEqual(response.status_code, 302)
-            self.assertEqual(response.url, "https://example.com")
-
-    def test_handler500(self):
-        """Test custom 500 error handler"""
-        request = RequestFactory().get("/")
-        response = handler500(request)
-        self.assertEqual(response.status_code, 500)
-
-    def test_faq_view(self):
-        c = Client()
-        url = reverse("startpage:faq")
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200)
-
-
-class FAQWithEntriesViewTestCase(BasicTestCase):
-    def test_faq_view_with_entries(self):
-        FAQ.objects.create(question="Wie alt müssen Kinder sein?", answer="Ab 5 Jahren.")
-        c = Client()
-        url = reverse("startpage:faq")
-        response = c.get(url)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Wie alt müssen Kinder sein?")
-
-
-class MarkdownExtrasTestCase(TestCase):
-    def test_render_as_template_node_variable_does_not_exist(self):
-        node = RenderAsTemplateNode("nonexistent_var", "result")
-        context = Context({})
-        result = node.render(context)
-        self.assertEqual(result, "")
-
-    def test_render_as_template_no_arguments(self):
-        token = Mock()
-        token.contents = "render_as_template"
-        parser = Mock()
-        with self.assertRaises(TemplateSyntaxError):
-            render_as_template(parser, token)
-
-    def test_render_as_template_invalid_syntax(self):
-        token = Mock()
-        token.contents = 'render_as_template "content"'
-        parser = Mock()
-        with self.assertRaises(TemplateSyntaxError):
-            render_as_template(parser, token)
-
-    def test_render_as_template_unquoted_argument(self):
-        token = Mock()
-        token.contents = "render_as_template content as result"
-        parser = Mock()
-        with self.assertRaises(TemplateSyntaxError):
-            render_as_template(parser, token)

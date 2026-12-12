@@ -10,24 +10,18 @@ with their values for one who has it.
 import datetime
 import uuid
 
-from django.contrib.admin.sites import AdminSite
-from django.contrib.admin.utils import flatten_fieldsets
-from django.test import RequestFactory
+from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
+from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.utils import timezone
-from members.admin import FreizeitAdmin
-from members.admin import MemberAdmin
-from members.admin import MemberUnconfirmedAdmin
 from members.api.schemas import ExcursionOut
 from members.api.schemas import MemberOut
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
-from members.models import Member
 
 from .api import AccessToken
-from .api import Application
 from .api import grant
-from .api import make_member_user
 
 # Every value the admin hides from a MemberAdmin change form without the field
 # permission, as the API names it.
@@ -41,26 +35,25 @@ MEMBER_FIELDS = {
     ),
 }
 EXCURSION_FIELDS = ("approved", "approval_comments")
+GATES = [codename.split(".")[1] for codename in MEMBER_FIELDS] + ["view_approval_excursion"]
 
 
-class FieldViewPermissionsTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="field-view-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class FieldViewFixture(ApiTestMixin):
+    """A viewer, and a member and an excursion with every gated field set."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # The viewer may see every member and excursion; only the field
         # permissions vary between the tests.
-        self.viewer_user, self.viewer = make_member_user("viewer")
-        grant(self.viewer_user, "view_global_member", "view_global_freizeit")
-        self.subject_user, self.subject = make_member_user("subject")
-        self.subject.good_conduct_certificate_presented_date = timezone.now().date()
-        self.subject.has_key = True
-        self.subject.has_free_ticket_gym = True
-        self.subject.save()
-        self.excursion = Freizeit.objects.create(
+        cls.viewer_user, cls.viewer = make_member_user("viewer")
+        grant(cls.viewer_user, "view_global_member", "view_global_freizeit")
+        cls.subject_user, cls.subject = make_member_user("subject")
+        cls.subject.good_conduct_certificate_presented_date = timezone.now().date()
+        cls.subject.has_key = True
+        cls.subject.has_free_ticket_gym = True
+        cls.subject.save()
+        cls.excursion = Freizeit.objects.create(
             name="Zugspitze",
             tour_type=GEMEINSCHAFTS_TOUR,
             kilometers_traveled=10,
@@ -70,6 +63,8 @@ class FieldViewPermissionsTestCase(TestCase):
             approved_extra_youth_leader_count=1,
         )
 
+
+class FieldViewPermissionsTestCase(FieldViewFixture, TestCase):
     def get(self, path, *codenames):
         user = grant(self.viewer_user, *codenames)
         token = AccessToken.objects.create(
@@ -77,7 +72,7 @@ class FieldViewPermissionsTestCase(TestCase):
             application=self.application,
             token="tok-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         r = self.client.get(path, HTTP_AUTHORIZATION="Bearer {}".format(token.token))
         self.assertEqual(r.status_code, 200, r.content)
@@ -154,46 +149,35 @@ class FieldViewPermissionsTestCase(TestCase):
         body = ExcursionOut.from_orm(self.excursion).dict()
         self.assertIsNone(body["approved"])
 
-    # --- admin parity -----------------------------------------------------
+    # --- exactly these fields --------------------------------------------
 
-    def admin_fields(self, model_admin, obj, *codenames):
-        request = RequestFactory().get("/")
-        request.user = grant(self.viewer_user, *codenames)
-        # The change form renders the fieldsets, where the admin hides a row
-        # with several fields as a whole.
-        return set(flatten_fieldsets(model_admin.get_fieldsets(request, obj)))
+    def revealed(self, fetch, *codenames):
+        """The fields that read differently once ``codenames`` are granted."""
+        self.viewer_user.user_permissions.remove(*Permission.objects.filter(codename__in=GATES))
+        hidden = fetch()
+        shown = fetch(*codenames)
+        self.assertEqual(set(hidden), set(shown))
+        return {field for field in shown if shown[field] != hidden[field]}
 
-    def test_gated_fields_match_the_admin(self):
-        # The permissions the API gates on are exactly the admin's, so a field
-        # permission added there without the API following fails here.
-        for admin_cls in (MemberAdmin, MemberUnconfirmedAdmin):
-            self.assertEqual(set(admin_cls.field_view_permissions.values()), set(MEMBER_FIELDS))
-        self.assertEqual(
-            set(FreizeitAdmin.field_view_permissions), set(EXCURSION_FIELDS), "approval fields"
-        )
-        self.assertEqual(
-            set(FreizeitAdmin.field_view_permissions.values()),
-            {"members.view_approval_excursion"},
-        )
+    def test_each_field_permission_reveals_exactly_its_fields(self):
+        # The admin's ``field_view_permissions``, without asking the admin: a
+        # field gated on a permission that is not listed here, or listed here
+        # and not gated, fails.
+        for codename, fields in MEMBER_FIELDS.items():
+            with self.subTest(codename=codename):
+                revealed = self.revealed(self.member, codename.split(".")[1])
+                self.assertEqual(revealed, set(fields))
+        revealed = self.revealed(self.member, *(c.split(".")[1] for c in MEMBER_FIELDS))
+        self.assertEqual(revealed, {f for fields in MEMBER_FIELDS.values() for f in fields})
+        revealed = self.revealed(self.excursion_detail, "view_approval_excursion")
+        self.assertEqual(revealed, set(EXCURSION_FIELDS))
 
-    def test_admin_hides_the_same_fields(self):
-        site = AdminSite()
-        member_admin = MemberAdmin(Member, site)
-        hidden = self.admin_fields(member_admin, self.subject)
-        shown = self.admin_fields(
-            member_admin, self.subject, "may_set_auth_user", "may_change_organizationals"
+    def test_a_registration_gates_the_same_fields(self):
+        self.subject.confirmed = False
+        self.subject.save()
+        grant(self.viewer_user, "may_manage_all_registrations")
+        path = "/api/members/registrations/{}".format(self.subject.pk)
+        revealed = self.revealed(
+            lambda *codenames: self.get(path, *codenames), *(c.split(".")[1] for c in MEMBER_FIELDS)
         )
-        self.assertEqual(
-            shown - hidden,
-            {
-                "user",
-                "good_conduct_certificate_presented_date",
-                "good_conduct_certificate_valid",
-                "has_key",
-                "has_free_ticket_gym",
-            },
-        )
-        excursion_admin = FreizeitAdmin(Freizeit, site)
-        hidden = self.admin_fields(excursion_admin, self.excursion)
-        shown = self.admin_fields(excursion_admin, self.excursion, "view_approval_excursion")
-        self.assertEqual(shown - hidden, set(EXCURSION_FIELDS))
+        self.assertEqual(revealed, {f for fields in MEMBER_FIELDS.values() for f in fields})

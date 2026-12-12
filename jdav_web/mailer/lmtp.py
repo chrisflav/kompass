@@ -11,23 +11,37 @@ reads.
 Recipients are accepted or rejected during RCPT, where a rejection is still
 cheap and precise. Everything that can only be decided once the body is known
 happens in DATA.
+
+By the time postfix hands a message over, it has accepted it from the sender,
+so every permanent refusal here makes postfix send a bounce to the envelope
+sender. That sender is forged in most spam, so a refusal would hit an innocent
+third party (backscatter). Refusals after DATA are therefore only sent to a
+sender our MTA verified; anything else is accepted and dropped, and logged.
+Loops and out of office replies to lists are always dropped: bouncing them
+only feeds the loop.
 """
 
 import hashlib
 import logging
 
 from asgiref.sync import sync_to_async
+from audit import context as audit_context
 from django.conf import settings
 from django.db import close_old_connections
 
 from . import bounce
 from . import delivery
 from . import munge as munging
+from . import ratelimit
 from . import routing
+from .authentication import envelope_verified
+from .models import DeliveryAttempt
 
 logger = logging.getLogger(__name__)
 
 BOUNCE = "bounce"
+RATE_LIMITED = "450 4.7.1 Too much mail, try again later"
+DROPPED = "250 2.0.0 Accepted and dropped"
 
 
 def _classify(address):
@@ -55,6 +69,11 @@ def _classify(address):
     return route, None
 
 
+def _answers_our_copy(message_ids):
+    """Whether any of ``message_ids`` is a message we forwarded copies of."""
+    return DeliveryAttempt.objects.filter(message_id__in=message_ids).exists()
+
+
 def _with_connection(work):
     """Run ORM work with a connection that is known to be healthy.
 
@@ -65,7 +84,9 @@ def _with_connection(work):
     """
     close_old_connections()
     try:
-        return work()
+        # One audit scope per message (or recipient check), written when it is done.
+        with audit_context.scope(actor="command:run_lmtp"):
+            return work()
     finally:
         close_old_connections()
 
@@ -83,10 +104,15 @@ def _check_recipient(address, envelope_from):
     if isinstance(target, tuple):
         return "250 2.1.5 Ok"
 
-    allowed, reason = routing.envelope_allowed(target, envelope_from)
-    if not allowed:
-        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
-        return "550 5.7.1 {}".format(reason.capitalize())
+    if not envelope_from and routing.is_restricted(target):
+        # Nobody can be told about a refused null sender, so this one refusal
+        # costs no bounce. Every other sender restriction is checked at DATA,
+        # where it is known whether the sender is genuine.
+        logger.info("Rejecting mail from the null sender to %s.", address)
+        return "550 5.7.1 Address does not accept mail from the null sender"
+    if ratelimit.exceeded(target, envelope_from):
+        logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, address)
+        return RATE_LIMITED
     return "250 2.1.5 Ok"
 
 
@@ -96,27 +122,55 @@ def _deliver(address, envelope_from, content):
     if error is not None:
         return error
 
+    if (
+        not isinstance(target, tuple)
+        and len(target.targets) > 1
+        and len(content) > settings.MAIL_MAX_LIST_MESSAGE_SIZE
+    ):
+        # Every byte goes out once per target, so a list takes less than a
+        # personal address. Refused before parsing, which is the costly part.
+        logger.info("Refusing %d byte message to %s.", len(content), target.address)
+        return "552 5.3.4 Message too big for a mailing list"
+
     message = munging.parse(content)
     message_id = str(message.get("Message-ID", "")).strip()[:255]
 
     if isinstance(target, tuple):
         _, token = target
-        bounce.handle(token, message)
-        return "250 2.0.0 Bounce recorded"
-
-    # The RCPT check only saw the claimed envelope sender. Whether it is
-    # genuine can only be told from the headers our MTA added.
-    allowed, reason = routing.sender_allowed(target, envelope_from, message)
-    if not allowed:
-        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
-        return "550 5.7.1 {}".format(reason.capitalize())
+        if bounce.handle(token, message):
+            return "250 2.0.0 Bounce recorded"
+        return DROPPED
 
     looping, why = munging.is_loop(
         message, target.address, max_received=settings.MAIL_MAX_RECEIVED_HEADERS
     )
     if looping:
         logger.warning("Dropping looping message to %s (%s).", target.address, why)
-        return "554 5.4.6 Routing loop detected"
+        return DROPPED
+
+    if target.kind == routing.LIST and len(target.targets) > 1:
+        automatic, why = munging.is_auto_reply(message, _answers_our_copy)
+        if automatic:
+            # An out of office reply to a list would reach every member, and
+            # their own auto replies would answer it in turn. Other mail no
+            # person wrote, like newsletters and notifications, is delivered.
+            logger.info("Dropping automatic reply to %s (%s).", target.address, why)
+            return DROPPED
+
+    # The RCPT check only saw the claimed envelope sender. Whether it is
+    # genuine can only be told from the headers our MTA added.
+    allowed, reason = routing.sender_allowed(target, envelope_from, message)
+    if not allowed:
+        if envelope_from and not envelope_verified(message, envelope_from):
+            logger.info(
+                "Dropping mail from unverified sender %s to %s: %s",
+                envelope_from,
+                address,
+                reason,
+            )
+            return DROPPED
+        logger.info("Rejecting mail from %s to %s: %s", envelope_from, address, reason)
+        return "550 5.7.1 {}".format(reason.capitalize())
 
     if not message_id:
         # Without a Message-ID a retry cannot be recognised, so the key is
@@ -126,10 +180,33 @@ def _deliver(address, envelope_from, content):
         message_id = "<sha256-{}@{}>".format(digest, settings.DOMAIN)
         logger.info("Incoming message to %s had no Message-ID.", target.address)
 
-    deferred = delivery.forward(message, target, envelope_from, message_id)
-    if deferred:
-        return "451 4.4.1 Could not forward to {}, will retry".format(", ".join(deferred))
+    if ratelimit.exceeded(target, envelope_from):
+        # Checked again: several transactions may have passed RCPT at once.
+        logger.warning("Deferring mail from %s to %s: rate limit.", envelope_from, target.address)
+        return RATE_LIMITED
+    # Counted before forwarding, so that a transaction checking the limit in
+    # the meantime sees these copies, and corrected afterwards: copies skipped
+    # because a retry already delivered them, or deferred, were not sent.
+    reserved = len(target.targets)
+    ratelimit.record(target, envelope_from, reserved)
+    outcome = delivery.forward(message, target, envelope_from, message_id)
+    ratelimit.release(target, envelope_from, reserved - outcome.sent)
+
+    if outcome.deferred:
+        return "451 4.4.1 Could not forward to {}, will retry".format(", ".join(outcome.deferred))
     return "250 2.0.0 Forwarded"
+
+
+def _in_thread(work):
+    """Run ``work`` in a worker thread of its own.
+
+    ``sync_to_async`` normally runs everything in one shared thread, which would
+    make every LMTP session wait for the message currently being forwarded.
+    The work of one transaction is independent of any other, and each worker
+    thread keeps its own database connection, which ``_with_connection`` looks
+    after.
+    """
+    return sync_to_async(_with_connection, thread_sensitive=False)(work)
 
 
 class RouterHandler:
@@ -143,7 +220,7 @@ class RouterHandler:
             # separately instead of depending on its recipient limit.
             return "452 4.5.3 One recipient per transaction"
         mail_from = envelope.mail_from or ""
-        reply = await sync_to_async(_with_connection)(lambda: _check_recipient(address, mail_from))
+        reply = await _in_thread(lambda: _check_recipient(address, mail_from))
         if reply.startswith("250"):
             envelope.rcpt_tos.append(address)
         return reply
@@ -155,9 +232,7 @@ class RouterHandler:
         for address in envelope.rcpt_tos:
             try:
                 replies.append(
-                    await sync_to_async(_with_connection)(
-                        lambda address=address: _deliver(address, mail_from, content)
-                    )
+                    await _in_thread(lambda address=address: _deliver(address, mail_from, content))
                 )
             except Exception:
                 logger.exception("Unhandled error delivering to %s.", address)

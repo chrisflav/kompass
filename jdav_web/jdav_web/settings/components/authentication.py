@@ -29,18 +29,31 @@ OIDC_EXEMPT_URLS = [re.compile(r"^/api/")]
 OIDC_CLAIM_USERNAME = get_var("oidc", "claim_username", default="username")
 OIDC_GROUP_STAFF = get_var("oidc", "group_staff", default="staff")
 OIDC_GROUP_SUPERUSER = get_var("oidc", "group_superuser", default="superuser")
+# Logins are matched to users by the provider's `sub` claim. With this set, the
+# first login of a subject takes over an unlinked local user whose name equals
+# the username claim; only safe while users cannot choose that claim.
+OIDC_LINK_EXISTING_BY_USERNAME = get_var("oidc", "link_existing_by_username", default=False)
 
+# Where a sign-in without a `next` page ends up: the frontend's administration.
+# Relative, so it continues on the host the session was just started on; on the
+# old administration's hostname, `/kompass` forwards to the frontend.
 LOGIN_REDIRECT_URL = "/kompass"
 LOGOUT_REDIRECT_URL = "/"
 
 # Where anything `@login_required` sends an anonymous visitor — including the
 # OAuth2 authorization endpoint the frontend starts its login at. With OIDC the
 # provider handles it; without, Django's own form at `/accounts/login/` does.
-# Not the admin's login page: that one lives under `/kompass`, which the
-# frontend's own router owns on its domain.
 LOGIN_URL = (
     "/oidc/authenticate/" if get_var("oidc", "enabled", default=False) else "/accounts/login/"
 )
+
+# The sign-in form refuses to check a password after this many wrong ones for
+# the same username from the same address, or after the larger number from one
+# address for any usernames, until the lockout has passed without another
+# attempt (see logindata.login_limit). Addresses as for the API rate limits.
+LOGIN_FAILURE_LIMIT = get_var("django", "login_failure_limit", default=5)
+LOGIN_FAILURE_IP_LIMIT = get_var("django", "login_failure_ip_limit", default=30)
+LOGIN_LOCKOUT_SECONDS = get_var("django", "login_lockout_seconds", default=15 * 60)
 
 # Password validation
 # https://docs.djangoproject.com/en/1.10/ref/settings/#auth-password-validators

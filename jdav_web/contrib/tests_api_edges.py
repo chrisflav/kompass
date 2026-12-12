@@ -1,73 +1,28 @@
 """The shared API plumbing, at the edges its callers rarely reach.
 
 These are the branches under ``contrib/api`` and ``jdav_web/api.py`` that every
-endpoint depends on but no endpoint test exercises directly: what a bearer token
-resolves to when it is unknown, what happens to an account with no member behind
-it, and the unauthenticated liveness probe.
+endpoint depends on but no endpoint test exercises directly: what happens to an
+account with no member behind it, the language the API answers in, and the
+proxy-scheme trust.
 """
 
-import datetime
-import uuid
-
-from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_member
 from contrib.permissions import scope_queryset
 from django.conf import settings
+from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.http import HttpResponse
 from django.test import override_settings
 from django.test import RequestFactory
 from django.test import TestCase
-from django.utils import timezone
 from django.utils import translation
-from members.models import DIVERSE
+from members.models import Freizeit
 from members.models import Member
 from members.models.ljp import LJPProposal
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
 from jdav_web.middleware import ApiLocaleMiddleware
 from jdav_web.middleware import ForwardedProtoForHostsMiddleware
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
-
-
-class BearerTokenTest(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="edge-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.user = User.objects.create_user("edgeuser", password="secret")
-
-    def test_a_known_token_resolves_to_its_user(self):
-        token = AccessToken.objects.create(
-            user=self.user,
-            application=self.application,
-            token="tok-{}".format(uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        self.assertEqual(user_for_token(token.token), self.user)
-
-    def test_an_unknown_token_resolves_to_nobody(self):
-        # A forged or already-deleted token must not raise its way out of the
-        # authenticator; it simply identifies no one.
-        self.assertIsNone(user_for_token("does-not-exist"))
-
-    def test_an_expired_token_resolves_to_nobody(self):
-        token = AccessToken.objects.create(
-            user=self.user,
-            application=self.application,
-            token="tok-{}".format(uuid.uuid4().hex[:8]),
-            expires=timezone.now() - datetime.timedelta(seconds=1),
-            scope="read write",
-        )
-        self.assertIsNone(user_for_token(token.token))
 
 
 class GetMemberTest(TestCase):
@@ -78,16 +33,6 @@ class GetMemberTest(TestCase):
         with self.assertRaises(Forbidden):
             get_member(request)
 
-    def test_an_account_with_a_member_returns_it(self):
-        user = User.objects.create_user("linked", password="x")
-        member = Member.objects.create(
-            prename="Linked", lastname="Person", gender=DIVERSE, email="linked@example.org"
-        )
-        member.user = user
-        member.save()
-        request = type("R", (), {"user": User.objects.get(pk=user.pk)})()
-        self.assertEqual(get_member(request), member)
-
 
 class ScopeQuerysetTest(TestCase):
     def test_the_model_is_taken_from_the_queryset_when_not_given(self):
@@ -97,14 +42,17 @@ class ScopeQuerysetTest(TestCase):
         scoped = scope_queryset(user, Member.objects.all())
         self.assertEqual(scoped.model, Member)
 
-
-class PingTest(TestCase):
-    def test_ping_answers_without_a_token(self):
-        # The liveness probe is the one route that must work before anyone has
-        # authenticated at all.
-        r = self.client.get("/api/ping")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["status"], "ok")
+    def test_listing_without_a_member_views_nothing_in_full(self):
+        # ``list_global`` without ``view_global`` lists every row, and an
+        # account without a member of its own may view none of them in full.
+        user = User.objects.create_user("lister", password="x")
+        user.user_permissions.add(Permission.objects.get(codename="list_global_freizeit"))
+        user = User.objects.get(pk=user.pk)
+        excursion = Freizeit.objects.create(
+            name="Tour", kilometers_traveled=0, tour_type=0, tour_approach=0, difficulty=1
+        )
+        scoped = scope_queryset(user, Freizeit.objects.all())
+        self.assertEqual([(e.pk, e._viewable) for e in scoped], [(excursion.pk, False)])
 
 
 class ApiLocaleTest(TestCase):

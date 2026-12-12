@@ -1,6 +1,6 @@
 """Read schemas for the members API.
 
-The ``may_list`` vs ``may_view`` distinction of the permission model is honored
+The list vs view distinction of the permission model is honored
 structurally: list endpoints return the brief identity representation (what
 "listing" exposes), while full detail is only served by retrieve endpoints that
 are gated on ``view_obj_<model>``.
@@ -12,6 +12,16 @@ from datetime import time
 from typing import Any
 from typing import Literal
 
+from contrib.api.field_permissions import field_permission
+from contrib.api.resolvers import attr
+from contrib.api.resolvers import display
+from contrib.api.resolvers import flags_of
+from contrib.api.resolvers import gated
+from contrib.api.resolvers import ids
+from contrib.api.resolvers import names
+from contrib.api.resolvers import optional_text
+from contrib.api.resolvers import patch_of
+from contrib.api.resolvers import text
 from django.db.models import Prefetch
 from members.models import ActivityCategory
 from members.models import annotate_activity_score
@@ -29,11 +39,26 @@ from members.models import TrainingCategory
 from ninja import ModelSchema
 from ninja import Schema
 
+from . import guards
+from .capabilities import Capabilities
+
 
 class ConflictOut(Schema):
     """A refusal written for the user, e.g. deleting the youth leader group."""
 
     detail: str
+
+
+class HiddenFields(Schema):
+    """The fields this deployment hides, per model (``[fields] <model>_exclude``).
+
+    The SPA leaves them out of its forms, detail pages and list columns; the
+    API still sends and accepts them.
+    """
+
+    member: list[str] = []
+    excursion: list[str] = []
+    group: list[str] = []
 
 
 class MeOut(Schema):
@@ -56,17 +81,24 @@ class MeOut(Schema):
     # hid buttons the user had no permission for. Object-level rules still
     # decide per row, and the backend re-checks everything.
     permissions: list[str] = []
+    # What the caller may do beyond single objects, each answered by the
+    # endpoint's own guard (navigation entries and "new" buttons).
+    capabilities: Capabilities
+    hidden_fields: HiddenFields = HiddenFields()
 
 
-def may_view_field(context, perm) -> bool:
-    """Whether the requesting user may see a field the admin hid without ``perm``.
+#: The models whose gated fields the schemas below look up in
+#: ``contrib.api.field_permissions``.
+MEMBER = "members.member"
+EXCURSION = "members.freizeit"
+#: The validity of the certificate is hidden along with its date.
+GOOD_CONDUCT = field_permission(MEMBER, "good_conduct_certificate_presented_date")
+AUTH_USER = field_permission(MEMBER, "user")
 
-    ``context`` is what django-ninja hands a resolver that asks for it: the
-    response's validation context, carrying the request. Serialising without
-    one (no request, no user) shows nothing.
-    """
-    request = (context or {}).get("request")
-    return request is not None and request.user.has_perm(perm)
+
+def age_of(obj) -> int | None:
+    """A person's age today, ``None`` without a birth date."""
+    return obj.age() if obj.birth_date else None
 
 
 class GroupBrief(Schema):
@@ -98,6 +130,7 @@ class MemberBrief(ModelSchema):
     age: int | None = None
     groups: list[str] = []
     activity_score: int | None = None
+    permissions: guards.MemberRowPermissions
 
     class Meta:
         model = Member
@@ -115,19 +148,10 @@ class MemberBrief(ModelSchema):
             "comments",
         ]
 
-    @staticmethod
-    def resolve_age(obj) -> int | None:
-        return obj.age() if obj.birth_date else None
-
-    @staticmethod
-    def resolve_groups(obj) -> list[str]:
-        return [g.name for g in obj.group.all()]
-
-    @staticmethod
-    def resolve_activity_score(obj) -> int | None:
-        # Present only when the queryset was annotated (list endpoints);
-        # absent for members nested in other schemas (jugendleiter, attendees).
-        return getattr(obj, "_activity_score", None)
+    resolve_age = staticmethod(age_of)
+    resolve_groups = names("group")
+    resolve_activity_score = staticmethod(lambda obj: getattr(obj, "_activity_score", None))
+    resolve_permissions = flags_of(guards.member_row_permissions, guards.MemberRowPermissions)
 
 
 class AuthUserBrief(Schema):
@@ -178,6 +202,7 @@ class MemberOut(ModelSchema):
     has_free_ticket_gym: bool | None = None
     skills: dict[str, int] = {}
     activities: list["ExcursionBrief"] = []
+    permissions: guards.MemberPermissions
 
     class Meta:
         model = Member
@@ -195,6 +220,8 @@ class MemberOut(ModelSchema):
             "address_extra",
             "country",
             "dav_badge_no",
+            "dav_badge_confirmed_date",
+            "dav_other_section",
             "ticket_no",
             "iban",
             "join_date",
@@ -218,41 +245,17 @@ class MemberOut(ModelSchema):
             "created",
         ]
 
-    @staticmethod
-    def resolve_age(obj) -> int | None:
-        return obj.age() if obj.birth_date else None
-
-    @staticmethod
-    def resolve_groups(obj):
-        return obj.group.all()
-
-    @staticmethod
-    def resolve_gender_display(obj) -> str:
-        return obj.get_gender_display()
-
-    @staticmethod
-    def resolve_good_conduct_certificate_presented_date(obj, context) -> Date | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
-            return None
-        return obj.good_conduct_certificate_presented_date
-
-    @staticmethod
-    def resolve_good_conduct_certificate_valid(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
-            return None
-        return obj.good_conduct_certificate_valid()
-
-    @staticmethod
-    def resolve_has_key(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
-            return None
-        return obj.has_key
-
-    @staticmethod
-    def resolve_has_free_ticket_gym(obj, context) -> bool | None:
-        if not may_view_field(context, "members.may_change_organizationals"):
-            return None
-        return obj.has_free_ticket_gym
+    resolve_age = staticmethod(age_of)
+    resolve_groups = attr("group")
+    resolve_gender_display = display("gender")
+    resolve_good_conduct_certificate_presented_date = gated(
+        GOOD_CONDUCT, "good_conduct_certificate_presented_date"
+    )
+    resolve_good_conduct_certificate_valid = gated(GOOD_CONDUCT, "good_conduct_certificate_valid")
+    resolve_has_key = gated(field_permission(MEMBER, "has_key"), "has_key")
+    resolve_has_free_ticket_gym = gated(
+        field_permission(MEMBER, "has_free_ticket_gym"), "has_free_ticket_gym"
+    )
 
     @staticmethod
     def resolve_activity_score(obj) -> int | None:
@@ -262,29 +265,9 @@ class MemberOut(ModelSchema):
         annotated = annotate_activity_score(Member.objects.filter(pk=obj.pk)).first()
         return getattr(annotated, "_activity_score", None)
 
-    @staticmethod
-    def resolve_registration_form(obj) -> str | None:
-        return obj.registration_form.url if obj.registration_form else None
-
-    @staticmethod
-    def resolve_image(obj) -> str | None:
-        return obj.image.url if obj.image else None
-
-    @staticmethod
-    def resolve_user_id(obj, context) -> int | None:
-        if not may_view_field(context, "members.may_set_auth_user"):
-            return None
-        return obj.user_id
-
-    @staticmethod
-    def resolve_user_display(obj, context) -> str | None:
-        if not may_view_field(context, "members.may_set_auth_user"):
-            return None
-        return obj.user.get_username() if obj.user_id else None
-
-    @staticmethod
-    def resolve_skills(obj) -> dict[str, int]:
-        return obj.get_skills()
+    resolve_user_id = gated(AUTH_USER, "user_id")
+    resolve_user_display = gated(AUTH_USER, "user.username")
+    resolve_skills = attr("get_skills")
 
     @staticmethod
     def resolve_activities(obj):
@@ -292,6 +275,8 @@ class MemberOut(ModelSchema):
         return obj.get_activities().prefetch_related(
             "groups", prefetch_excursion_leaders(), "membersonlist"
         )
+
+    resolve_permissions = flags_of(guards.member_permissions, guards.MemberPermissions)
 
 
 class GroupOut(ModelSchema):
@@ -305,6 +290,7 @@ class GroupOut(ModelSchema):
     # Prefill for the waiting-list invite dialog's editable text (the admin form's
     # initial value).
     invitation_text_template: str = ""
+    permissions: guards.GroupPermissions
 
     class Meta:
         model = Group
@@ -325,35 +311,12 @@ class GroupOut(ModelSchema):
             "show_website_registration",
         ]
 
-    @staticmethod
-    def resolve_contact_email_display(obj) -> str | None:
-        return str(obj.contact_email) if obj.contact_email_id else None
-
-    @staticmethod
-    def resolve_has_registration_password(obj) -> bool:
-        return obj.has_registration_password()
-
-    @staticmethod
-    def resolve_invitation_text_template(obj) -> str:
-        return obj.get_invitation_text_template()
-
-    @staticmethod
-    def resolve_weekday_display(obj) -> str:
-        # These helpers can return None (unset weekday/time) or a lazy
-        # translation proxy; the field is a non-null str, so coerce explicitly.
-        return str(obj.get_weekday_display_info() or "")
-
-    @staticmethod
-    def resolve_time_info(obj) -> str:
-        return str(obj.get_time_info() or "")
-
-    @staticmethod
-    def resolve_age_info(obj) -> str:
-        return str(obj.get_age_info() or "")
-
-    @staticmethod
-    def resolve_leiters(obj):
-        return obj.leiters.all()
+    resolve_contact_email_display = optional_text("contact_email")
+    resolve_invitation_text_template = attr("get_invitation_text_template")
+    resolve_weekday_display = text("get_weekday_display_info")
+    resolve_time_info = text("get_time_info")
+    resolve_age_info = text("get_age_info")
+    resolve_permissions = flags_of(guards.group_permissions, guards.GroupPermissions)
 
 
 def waiters():
@@ -407,14 +370,6 @@ class ExcursionBrief(ModelSchema):
         fields = ["name", "place", "approved"]
 
     @staticmethod
-    def resolve_code(obj) -> str:
-        return obj.code
-
-    @staticmethod
-    def resolve_groups(obj):
-        return obj.groups.all()
-
-    @staticmethod
     def resolve_participant_ids(obj) -> list[int]:
         # Anyone on the member list OR a youth leader — matches the admin's
         # ParticipantFilter (Q(membersonlist__member) | Q(jugendleiter)).
@@ -457,6 +412,7 @@ class ExcursionOut(ModelSchema):
     # shares the fieldset but was never hidden.
     approved: bool | None = None
     approval_comments: str | None = None
+    permissions: guards.ExcursionPermissions
 
     class Meta:
         model = Freizeit
@@ -469,25 +425,15 @@ class ExcursionOut(ModelSchema):
             "tour_type",
             "tour_approach",
             "kilometers_traveled",
+            "no_costs",
             "difficulty",
             "approved_extra_youth_leader_count",
         ]
 
-    @staticmethod
-    def resolve_code(obj) -> str:
-        return obj.code
-
-    @staticmethod
-    def resolve_approved(obj, context) -> bool | None:
-        if not may_view_field(context, "members.view_approval_excursion"):
-            return None
-        return obj.approved
-
-    @staticmethod
-    def resolve_approval_comments(obj, context) -> str | None:
-        if not may_view_field(context, "members.view_approval_excursion"):
-            return None
-        return obj.approval_comments
+    resolve_approved = gated(field_permission(EXCURSION, "approved"), "approved")
+    resolve_approval_comments = gated(
+        field_permission(EXCURSION, "approval_comments"), "approval_comments"
+    )
 
     @staticmethod
     def resolve_statement_id(obj) -> int | None:
@@ -495,29 +441,10 @@ class ExcursionOut(ModelSchema):
         # DoesNotExist (not AttributeError) when absent, so guard with hasattr.
         return obj.statement.pk if hasattr(obj, "statement") else None
 
-    @staticmethod
-    def resolve_tour_type_str(obj) -> str:
-        return obj.get_tour_type()
-
-    @staticmethod
-    def resolve_tour_approach_str(obj) -> str:
-        return obj.get_tour_approach()
-
-    @staticmethod
-    def resolve_difficulty_str(obj) -> str:
-        return str(obj.get_difficulty_display())
-
-    @staticmethod
-    def resolve_groups(obj):
-        return obj.groups.all()
-
-    @staticmethod
-    def resolve_jugendleiter(obj):
-        return obj.jugendleiter.all()
-
-    @staticmethod
-    def resolve_activity(obj):
-        return obj.activity.all()
+    resolve_tour_type_str = attr("get_tour_type")
+    resolve_tour_approach_str = attr("get_tour_approach")
+    resolve_difficulty_str = display("difficulty")
+    resolve_permissions = flags_of(guards.excursion_permissions, guards.ExcursionPermissions)
 
 
 class ExcursionUpdate(Schema):
@@ -543,6 +470,7 @@ class ExcursionUpdate(Schema):
     tour_type: int | None = None
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] | None = None
     jugendleiter_ids: list[int] | None = None
     activity_ids: list[int] | None = None
@@ -551,21 +479,6 @@ class ExcursionUpdate(Schema):
     approved: bool | None = None
     approval_comments: str | None = None
 
-
-EXCURSION_UPDATE_SCALAR_FIELDS = (
-    "name",
-    "place",
-    "postcode",
-    "destination",
-    "date",
-    "end",
-    "description",
-    "difficulty",
-    "tour_type",
-    "tour_approach",
-    "kilometers_traveled",
-    "approved_extra_youth_leader_count",
-)
 
 # The approval fields of FreizeitAdmin: read-only without
 # members.manage_approval_excursion (field_change_permissions) and hidden, so
@@ -581,7 +494,9 @@ class ExcursionCreate(Schema):
     scalars fall back to the model defaults when omitted. Relations
     (``group_ids`` / ``jugendleiter_ids`` / ``activity_ids``) are applied in the
     route. Approval fields are not settable at create (they mirror the admin's
-    permission-gated Approval fieldset, edited afterwards).
+    permission-gated Approval fieldset, edited afterwards). ``participant_ids``
+    are the members put on the excursion right away, like the participants the
+    admin's add form was pre-filled with (``?members=``) from a member selection.
     """
 
     name: str | None = None
@@ -595,9 +510,11 @@ class ExcursionCreate(Schema):
     tour_type: int
     tour_approach: int | None = None
     kilometers_traveled: int | None = None
+    no_costs: bool | None = None
     group_ids: list[int] = []
     jugendleiter_ids: list[int] = []
     activity_ids: list[int] = []
+    participant_ids: list[int] = []
 
 
 class MemberUpdate(Schema):
@@ -642,48 +559,17 @@ class MemberUpdate(Schema):
     user_id: int | None = None
     # Per-field permission-gated (members.may_change_organizationals).
     good_conduct_certificate_presented_date: Date | None = None
+    dav_other_section: bool | None = None
     has_key: bool | None = None
     has_free_ticket_gym: bool | None = None
 
-
-# Scalar member fields that are safe to ``setattr`` directly; excludes the
-# relational and per-field-gated fields handled explicitly in the route.
-MEMBER_UPDATE_SCALAR_FIELDS = (
-    "prename",
-    "lastname",
-    "email",
-    "alternative_email",
-    "phone_number",
-    "birth_date",
-    "gender",
-    "street",
-    "plz",
-    "town",
-    "address_extra",
-    "country",
-    "iban",
-    "join_date",
-    "leave_date",
-    "dav_badge_no",
-    "ticket_no",
-    "swimming_badge",
-    "climbing_badge",
-    "alpine_experience",
-    "allergies",
-    "medication",
-    "tetanus_vaccination",
-    "legal_guardians",
-    "comments",
-    "active",
-    "photos_may_be_taken",
-    "may_cancel_appointment_independently",
-)
 
 # Fields gated on members.may_change_organizationals (Organizational fieldset).
 MEMBER_ORGANIZATIONAL_FIELDS = (
     "good_conduct_certificate_presented_date",
     "has_key",
     "has_free_ticket_gym",
+    "dav_other_section",
 )
 
 
@@ -713,13 +599,8 @@ class RegistrationBrief(ModelSchema):
             "confirmed_alternative_mail",
         ]
 
-    @staticmethod
-    def resolve_age(obj) -> int | None:
-        return obj.age() if obj.birth_date else None
-
-    @staticmethod
-    def resolve_groups(obj) -> list[str]:
-        return [g.name for g in obj.group.all()]
+    resolve_age = staticmethod(age_of)
+    resolve_groups = names("group")
 
     @staticmethod
     def resolve_registration_form_uploaded(obj) -> bool:
@@ -734,26 +615,24 @@ class TrainingBrief(ModelSchema):
     category_name: str
     activities: list[str] = []
     certificate: str | None = None
+    permissions: guards.TrainingPermissions
 
     class Meta:
         model = MemberTraining
         fields = ["title", "date", "participated", "passed"]
 
-    @staticmethod
-    def resolve_member_name(obj) -> str:
-        return obj.member.name
-
-    @staticmethod
-    def resolve_category_name(obj) -> str:
-        return obj.category.name
-
-    @staticmethod
-    def resolve_activities(obj) -> list[str]:
-        return [a.name for a in obj.activity.all()]
+    resolve_member_name = attr("member.name")
+    resolve_category_name = attr("category.name")
+    resolve_activities = names("activity")
 
     @staticmethod
     def resolve_certificate(obj) -> str | None:
+        # ``GET /trainings`` lists trainings whose certificate the caller may not open.
+        if getattr(obj, "hide_certificate", False):
+            return None
         return obj.certificate.url if obj.certificate else None
+
+    resolve_permissions = flags_of(guards.training_permissions, guards.TrainingPermissions)
 
 
 class TrainingOut(ModelSchema):
@@ -764,26 +643,16 @@ class TrainingOut(ModelSchema):
     activities: list[str]
     activity_ids: list[int] = []
     certificate: str | None = None
+    permissions: guards.TrainingPermissions
 
     class Meta:
         model = MemberTraining
         fields = ["title", "date", "comments", "participated", "passed"]
 
-    @staticmethod
-    def resolve_category(obj) -> str:
-        return obj.category.name
-
-    @staticmethod
-    def resolve_activities(obj) -> list[str]:
-        return [a.name for a in obj.activity.all()]
-
-    @staticmethod
-    def resolve_activity_ids(obj) -> list[int]:
-        return [a.id for a in obj.activity.all()]
-
-    @staticmethod
-    def resolve_certificate(obj) -> str | None:
-        return obj.certificate.url if obj.certificate else None
+    resolve_category = attr("category.name")
+    resolve_activities = names("activity")
+    resolve_activity_ids = ids("activity")
+    resolve_permissions = flags_of(guards.training_permissions, guards.TrainingPermissions)
 
 
 class MemberTrainingUpdate(Schema):
@@ -865,25 +734,6 @@ class GroupCreate(Schema):
     leiter_ids: list[int] = []
 
 
-# Scalar group fields that are safe to ``setattr`` directly (excludes the
-# relational fields handled explicitly in the route).
-GROUP_UPDATE_SCALAR_FIELDS = (
-    "name",
-    "description",
-    "show_website",
-    "year_from",
-    "year_to",
-    "weekday",
-    "start_time",
-    "end_time",
-    "show_website_year",
-    "show_website_weekday",
-    "show_website_time",
-    "show_website_contact_email",
-    "show_website_registration",
-)
-
-
 def prefetch_klettertreff_leaders():
     """Prefetch a Klettertreff's youth leaders, loading only their names.
 
@@ -923,14 +773,34 @@ class KlettertreffBrief(ModelSchema):
     id: int
     group: GroupBrief
     jugendleiter: list[str] = []
+    permissions: guards.KlettertreffPermissions
 
     class Meta:
         model = Klettertreff
         fields = ["date", "location", "topic"]
 
-    @staticmethod
-    def resolve_jugendleiter(obj) -> list[str]:
-        return [jl.name for jl in obj.jugendleiter.all()]
+    resolve_jugendleiter = names("jugendleiter")
+    resolve_permissions = flags_of(guards.klettertreff_permissions, guards.KlettertreffPermissions)
+
+
+class KlettertreffOverviewRow(Schema):
+    """A person in the Klettertreff overview and the selected dates they were at."""
+
+    member: MemberRef
+    klettertreff_ids: list[int]
+
+
+class KlettertreffOverviewOut(Schema):
+    """``KlettertreffAdmin.overview``: who led and who attended which date.
+
+    ``klettertreffs`` are the columns, oldest first. ``youth_leaders`` lists
+    every youth leader with the dates they led, ``members`` the members of the
+    chosen group (or every member) with the dates they attended.
+    """
+
+    klettertreffs: list[KlettertreffBrief]
+    youth_leaders: list[KlettertreffOverviewRow]
+    members: list[KlettertreffOverviewRow]
 
 
 class KlettertreffOut(ModelSchema):
@@ -938,32 +808,14 @@ class KlettertreffOut(ModelSchema):
     group: GroupBrief
     jugendleiter: list[MemberRef]
     attendees: list[KlettertreffAttendeeOut]
+    permissions: guards.KlettertreffPermissions
 
     class Meta:
         model = Klettertreff
         fields = ["date", "location", "topic"]
 
-    @staticmethod
-    def resolve_jugendleiter(obj):
-        return obj.jugendleiter.all()
-
-    @staticmethod
-    def resolve_attendees(obj):
-        return obj.klettertreffattendee_set.all()
-
-
-class KlettertreffUpdate(Schema):
-    """Editable Klettertreff fields (every editable change-view field).
-
-    All fields optional for PATCH semantics; only supplied fields are applied.
-    ``group`` (FK) and ``jugendleiter`` (M2M) are applied via ids in the route.
-    """
-
-    date: Date | None = None
-    location: str | None = None
-    topic: str | None = None
-    group_id: int | None = None
-    jugendleiter_ids: list[int] | None = None
+    resolve_attendees = attr("klettertreffattendee_set")
+    resolve_permissions = flags_of(guards.klettertreff_permissions, guards.KlettertreffPermissions)
 
 
 class KlettertreffCreate(Schema):
@@ -976,12 +828,26 @@ class KlettertreffCreate(Schema):
     jugendleiter_ids: list[int] = []
 
 
+KlettertreffUpdate = patch_of(
+    KlettertreffCreate,
+    "KlettertreffUpdate",
+    """Editable Klettertreff fields (every editable change-view field).
+
+    All fields optional for PATCH semantics; only supplied fields are applied.
+    ``group`` (FK) and ``jugendleiter`` (M2M) are applied via ids in the route.
+    """,
+)
+
+
 class MemberNoteListBrief(ModelSchema):
     id: int
+    permissions: guards.NoteListRowPermissions
 
     class Meta:
         model = MemberNoteList
         fields = ["title", "date"]
+
+    resolve_permissions = flags_of(guards.note_list_row_permissions, guards.NoteListRowPermissions)
 
 
 class MemberNoteListOut(ModelSchema):
@@ -993,6 +859,7 @@ class MemberNoteListOut(ModelSchema):
 
     id: int
     members: list[MemberRef]
+    permissions: guards.NoteListPermissions
 
     class Meta:
         model = MemberNoteList
@@ -1001,6 +868,8 @@ class MemberNoteListOut(ModelSchema):
     @staticmethod
     def resolve_members(obj):
         return [mol.member for mol in obj.membersonlist.all()]
+
+    resolve_permissions = flags_of(guards.note_list_permissions, guards.NoteListPermissions)
 
 
 class MemberNoteListUpdate(Schema):
@@ -1047,6 +916,23 @@ class WaiterInviteIn(Schema):
     # When omitted, the group's default invitation template is used (mirrors the
     # admin's two-step form, which prefills the same template for editing).
     text: str | None = None
+    # A group without a contact email is refused (422 on this field) unless the
+    # caller acknowledges inviting without one; the mail then goes without CC.
+    confirm_without_contact_email: bool = False
+
+
+class WaiterPromoteIn(Schema):
+    """The group of the unconfirmed registration a waiter is promoted to."""
+
+    group_id: int
+
+
+class ForceConfirmIn(Schema):
+    """Explicit acknowledgement for overriding the alternative email confirmation."""
+
+    # Must be ``true``: the override is deliberate, like the admin's required
+    # checkbox it replaces.
+    acknowledge: bool = False
 
 
 # ``InvitationToGroup.status_code()``; ``status`` carries the translated label.
@@ -1065,13 +951,7 @@ class InvitationBrief(ModelSchema):
         model = InvitationToGroup
         fields = ["date", "confirmed_at"]
 
-    @staticmethod
-    def resolve_status(obj) -> str:
-        return str(obj.status())
-
-    @staticmethod
-    def resolve_status_code(obj) -> str:
-        return obj.status_code()
+    resolve_status = text("status")
 
 
 def latest_invitation_status(waiter) -> str | None:
@@ -1086,6 +966,7 @@ class WaiterBrief(ModelSchema):
     latest_group_invitation: str
     latest_group_invitation_status: InvitationStatus | None = None
     waiting_confirmed: bool | None = None
+    permissions: guards.WaiterPermissions
 
     class Meta:
         model = MemberWaitingList
@@ -1102,21 +983,9 @@ class WaiterBrief(ModelSchema):
             "sent_reminders",
         ]
 
-    @staticmethod
-    def resolve_age(obj) -> int | None:
-        return obj.age() if obj.birth_date else None
-
-    @staticmethod
-    def resolve_latest_group_invitation(obj) -> str:
-        return obj.latest_group_invitation()
-
-    @staticmethod
-    def resolve_latest_group_invitation_status(obj) -> str | None:
-        return latest_invitation_status(obj)
-
-    @staticmethod
-    def resolve_waiting_confirmed(obj) -> bool | None:
-        return obj.waiting_confirmed()
+    resolve_age = staticmethod(age_of)
+    resolve_latest_group_invitation_status = staticmethod(latest_invitation_status)
+    resolve_permissions = flags_of(guards.waiter_permissions, guards.WaiterPermissions)
 
 
 class WaiterOut(ModelSchema):
@@ -1128,6 +997,7 @@ class WaiterOut(ModelSchema):
     latest_group_invitation: str
     latest_group_invitation_status: InvitationStatus | None = None
     invitations: list[InvitationBrief] = []
+    permissions: guards.WaiterPermissions
 
     class Meta:
         model = MemberWaitingList
@@ -1144,29 +1014,14 @@ class WaiterOut(ModelSchema):
             "sent_reminders",
         ]
 
-    @staticmethod
-    def resolve_age(obj) -> int | None:
-        return obj.age() if obj.birth_date else None
-
-    @staticmethod
-    def resolve_gender_str(obj) -> str:
-        return obj.gender_str
-
-    @staticmethod
-    def resolve_waiting_confirmed(obj) -> bool | None:
-        return obj.waiting_confirmed()
-
-    @staticmethod
-    def resolve_latest_group_invitation(obj) -> str:
-        return obj.latest_group_invitation()
-
-    @staticmethod
-    def resolve_latest_group_invitation_status(obj) -> str | None:
-        return latest_invitation_status(obj)
+    resolve_age = staticmethod(age_of)
+    resolve_latest_group_invitation_status = staticmethod(latest_invitation_status)
 
     @staticmethod
     def resolve_invitations(obj):
         return sorted(obj.invitationtogroup_set.all(), key=lambda inv: inv.pk, reverse=True)
+
+    resolve_permissions = flags_of(guards.waiter_permissions, guards.WaiterPermissions)
 
 
 class WaiterUpdate(Schema):
@@ -1184,6 +1039,42 @@ class WaiterUpdate(Schema):
     comments: str | None = None
 
 
+# --- object permission rows (PermissionMember, PermissionGroup) -----------
+
+#: The payload keys of an ACL row's grantee sets, with their M2M accessors.
+ACL_M2M = {
+    f"{verb}_{kind}_ids": f"{verb}_{kind}s"
+    for kind in ("member", "group")
+    for verb in ("list", "view", "change", "delete")
+}
+
+
+class AclGrantsOut(Schema):
+    """Resolves the ids of an ACL row's grantees; subclasses declare the fields."""
+
+    resolve_list_member_ids = ids("list_members")
+    resolve_view_member_ids = ids("view_members")
+    resolve_change_member_ids = ids("change_members")
+    resolve_delete_member_ids = ids("delete_members")
+    resolve_list_group_ids = ids("list_groups")
+    resolve_view_group_ids = ids("view_groups")
+    resolve_change_group_ids = ids("change_groups")
+    resolve_delete_group_ids = ids("delete_groups")
+
+
+class AclGrantsIn(Schema):
+    """The grantee sets of an ACL row; each one supplied replaces the stored set."""
+
+    list_member_ids: list[int] | None = None
+    view_member_ids: list[int] | None = None
+    change_member_ids: list[int] | None = None
+    delete_member_ids: list[int] | None = None
+    list_group_ids: list[int] | None = None
+    view_group_ids: list[int] | None = None
+    change_group_ids: list[int] | None = None
+    delete_group_ids: list[int] | None = None
+
+
 # --- selector / choice schemas -------------------------------------------
 
 
@@ -1195,9 +1086,7 @@ class ActivityCategoryOut(ModelSchema):
         model = ActivityCategory
         fields = ["name", "ljp_category", "description"]
 
-    @staticmethod
-    def resolve_ljp_category_display(obj) -> str:
-        return str(obj.get_ljp_category_display())
+    resolve_ljp_category_display = display("ljp_category")
 
 
 class ActivityCategoryUpdate(Schema):

@@ -17,16 +17,36 @@
 mail = "test@localhost"
 
 [django]
+# Not production: every page carries a banner saying so, in this colour.
+instance_label = 'TEST'
+instance_color = '#b3261e'
+# As for the API rate limits below.
+login_failure_limit = 100000
+login_failure_ip_limit = 100000
 trust_forwarded_proto_hosts = ['testserver']
-deployed = true
+# Not a deployment: the suite runs in debug mode, which a deployment refuses
+# (see `check_deployment` in jdav_web/settings/__init__.py).
+deployed = false
 debug = true
 secret_key = '6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw'
 allowed_hosts = ['*']
 protocol = 'http'
 base_url = 'localhost:8000'
 host = 'localhost'
+# Where the frontend is: every link in a mail goes there (mandatory, mailer.E001).
+frontend_base_url = 'http://localhost:5173'
 static_root = '/tmp/kompass-test-assets'
 cache_backend = 'django.core.cache.backends.locmem.LocMemCache'
+
+[api]
+# The rate limits count across tests (memcached even across the parallel
+# processes), and the suite sends many more requests from one address than a
+# visitor would. Tests of the limits set their own rates.
+anon_throttle_rate = '100000/m'
+password_throttle_rate = '100000/m'
+secret_key_throttle_rate = '100000/m'
+public_form_throttle_rate = '100000/m'
+invitation_throttle_rate = '100000/m'
 
 [mail]
 host = 'localhost'
@@ -51,3 +71,7 @@ enabled = true
 [logging]
 level = "CRITICAL"
 django_level = "CRITICAL"
+
+[audit]
+# Each request writes its reads at its end, so a test finds them at once (no read buffer).
+read_buffer_size = 0

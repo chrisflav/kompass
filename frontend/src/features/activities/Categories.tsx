@@ -54,7 +54,7 @@ function kindFromParam(value: string | null): CategoryKind {
 }
 
 /** The list URL for a kind — also where a detail page's breadcrumb returns to. */
-export function categoriesPath(kind: CategoryKind): string {
+function categoriesPath(kind: CategoryKind): string {
   return kind === DEFAULT_KIND ? "/kompass/categories" : `/kompass/categories?type=${kind}`;
 }
 
@@ -63,14 +63,26 @@ export function categoriesPath(kind: CategoryKind): string {
 /* ====================================================================== */
 
 export function CategoriesPage() {
-  const { can } = usePermissions();
+  const { can, capable, loaded } = usePermissions();
   const [params, setParams] = useSearchParams();
-  const kind = kindFromParam(params.get("type"));
+  // Each tab's list asks for its own view capability. With only one of the
+  // two, the other tab is left out rather than shown as a refusal; with
+  // neither both stay, and the API decides. The lists wait for /me, so the
+  // one left out is never asked for.
+  const mayActivity = capable("view_activity_categories");
+  const mayTraining = capable("view_training_categories");
+  const onlyOne = loaded && mayActivity !== mayTraining;
+  const showActivity = !onlyOne || mayActivity;
+  const showTraining = !onlyOne || mayTraining;
+  const requested = kindFromParam(params.get("type"));
+  const kind: CategoryKind = onlyOne ? (mayActivity ? "activity" : "training") : requested;
 
-  const activityQuery = useApiQuery(["activity-categories"], () =>
-    unwrap(client.GET("/api/members/activity-categories")),
+  const activityQuery = useApiQuery(
+    ["activity-categories"],
+    () => unwrap(client.GET("/api/members/activity-categories")),
+    { enabled: loaded && showActivity },
   );
-  const trainingQuery = useTrainingCategories();
+  const trainingQuery = useTrainingCategories({ enabled: loaded && showTraining });
   // The choice list the activity-category create form's LJP select is built
   // from. Fetched with the lists so it's there by the time anyone opens the
   // modal, which waits on it regardless rather than showing a select with
@@ -118,16 +130,24 @@ export function CategoriesPage() {
           setParams(id === DEFAULT_KIND ? {} : { type: id }, { replace: true });
         }}
         tabs={[
-          {
-            id: "activity",
-            label: "Aktivitäten",
-            content: <ActivityCategoryTable query={activityQuery} />,
-          },
-          {
-            id: "training",
-            label: "Ausbildungen",
-            content: <TrainingCategoryTable query={trainingQuery} />,
-          },
+          ...(showActivity
+            ? [
+                {
+                  id: "activity",
+                  label: "Aktivitäten",
+                  content: <ActivityCategoryTable query={activityQuery} />,
+                },
+              ]
+            : []),
+          ...(showTraining
+            ? [
+                {
+                  id: "training",
+                  label: "Ausbildungen",
+                  content: <TrainingCategoryTable query={trainingQuery} />,
+                },
+              ]
+            : []),
         ]}
       />
     </div>
@@ -272,6 +292,7 @@ function ActivityCategoryDetailBody({
   // Attach recovered model help_text to each row by its backend field name.
   const withHints = useRowHints();
   const confirm = useConfirmDialog();
+  const { can } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -386,26 +407,30 @@ function ActivityCategoryDetailBody({
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={remove.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Diese Aktivitätskategorie wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    remove.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.delete_activitycategory") && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  busy={remove.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        message: "Diese Aktivitätskategorie wirklich löschen?",
+                        danger: true,
+                        confirmLabel: "Löschen",
+                      })
+                    )
+                      remove.mutate(undefined);
+                  }}
+                >
+                  Löschen
+                </Button>
+              )}
+              {can("members.change_activitycategory") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -537,6 +562,7 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
+  const { can } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -639,26 +665,30 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={remove.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Diese Ausbildungskategorie wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    remove.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {can("members.delete_trainingcategory") && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  busy={remove.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        message: "Diese Ausbildungskategorie wirklich löschen?",
+                        danger: true,
+                        confirmLabel: "Löschen",
+                      })
+                    )
+                      remove.mutate(undefined);
+                  }}
+                >
+                  Löschen
+                </Button>
+              )}
+              {can("members.change_trainingcategory") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

@@ -814,22 +814,23 @@ class HeidelbergApprovalTestCase(TestCase):
     tests that say the behaviour did not move.
     """
 
-    def setUp(self):
-        self.user, self.treasurer = a_user("kasse", permitted=True)
-        self.other_user, self.other = a_user("andere")
-        self.statement = Statement.objects.create(short_description="Freigabe")
+    @classmethod
+    def setUpTestData(cls):
+        cls.user, cls.treasurer = a_user("kasse", permitted=True)
+        cls.other_user, cls.other = a_user("andere")
+        cls.statement = Statement.objects.create(short_description="Freigabe")
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("10.00"),
             costs_covered=True,
-            paid_by=self.other,
+            paid_by=cls.other,
         )
-        self.statement.submit(submitter=self.other)
-        self.statement.generate_transactions()
+        cls.statement.submit(submitter=cls.other)
+        cls.statement.generate_transactions()
         # A payout needs somewhere to book it: a statement without ledgers is
         # not ready to be paid, whatever anybody signs.
-        self.statement.transaction_set.update(ledger=Ledger.objects.create(name="Konto"))
+        cls.statement.transaction_set.update(ledger=Ledger.objects.create(name="Konto"))
 
     def test_submission_freezes_one_constraint_over_the_permission_holders(self):
         constraint = self.statement.approval_constraint_set.get()
@@ -1134,17 +1135,21 @@ class SectionWithTwoSignaturesTestCase(TestCase):
     statement's fields.
     """
 
+    @classmethod
+    def setUpTestData(cls):
+        cls.anna_user, cls.anna = a_user("anna", permitted=True)
+        cls.bernd_user, cls.bernd = a_user("bernd", permitted=True)
+        cls.clara_user, cls.clara = a_user("clara", permitted=True)
+        cls.ledger = Ledger.objects.create(name="Konto")
+        with TemporaryDirectory() as directory:
+            package = Path(directory)
+            (package / "__init__.py").write_text(TWO_SIGNATURES, encoding="utf-8")
+            cls.version, cls.problems = import_from_directory(package, name="two-signatures")
+
     def setUp(self):
-        self.anna_user, self.anna = a_user("anna", permitted=True)
-        self.bernd_user, self.bernd = a_user("bernd", permitted=True)
-        self.clara_user, self.clara = a_user("clara", permitted=True)
-        self.ledger = Ledger.objects.create(name="Konto")
+        self.assertEqual(self.problems, [])
+        # For the rules a test imports of its own.
         self.directory = TemporaryDirectory()
-        package = Path(self.directory.name)
-        (package / "__init__.py").write_text(TWO_SIGNATURES, encoding="utf-8")
-        row, problems = import_from_directory(package, name="two-signatures")
-        self.assertEqual(problems, [])
-        self.version = row
 
     def tearDown(self):
         self.directory.cleanup()
@@ -2051,17 +2056,21 @@ class ThresholdByOmissionTestCase(TestCase):
     the second as the first makes a healthy statement unsettleable.
     """
 
+    @classmethod
+    def setUpTestData(cls):
+        cls.anna_user, cls.anna = a_user("anna", permitted=True)
+        cls.bernd_user, cls.bernd = a_user("bernd", permitted=True)
+        cls.clara_user, cls.clara = a_user("clara", permitted=True)
+        cls.ledger = Ledger.objects.create(name="Konto")
+        with TemporaryDirectory() as directory:
+            package = Path(directory)
+            (package / "__init__.py").write_text(THRESHOLD_BY_OMISSION, encoding="utf-8")
+            cls.version, cls.problems = import_from_directory(package, name="threshold-by-omission")
+
     def setUp(self):
-        self.anna_user, self.anna = a_user("anna", permitted=True)
-        self.bernd_user, self.bernd = a_user("bernd", permitted=True)
-        self.clara_user, self.clara = a_user("clara", permitted=True)
-        self.ledger = Ledger.objects.create(name="Konto")
+        self.assertEqual(self.problems, [])
+        # For the rules a test imports of its own.
         self.directory = TemporaryDirectory()
-        package = Path(self.directory.name)
-        (package / "__init__.py").write_text(THRESHOLD_BY_OMISSION, encoding="utf-8")
-        row, problems = import_from_directory(package, name="threshold-by-omission")
-        self.assertEqual(problems, [])
-        self.version = row
 
     def tearDown(self):
         self.directory.cleanup()
@@ -2252,16 +2261,22 @@ class UnresolvableUnderTheThresholdTestCase(TestCase):
     is fully approved.
     """
 
+    @classmethod
+    def setUpTestData(cls):
+        cls.anna_user, cls.anna = a_user("anna", permitted=True)
+        cls.clara_user, cls.clara = a_user("clara", permitted=True)
+        cls.ledger = Ledger.objects.create(name="Konto")
+        with TemporaryDirectory() as directory:
+            package = Path(directory)
+            (package / "__init__.py").write_text(THRESHOLD_WITHOUT_THE_PAYOUT, encoding="utf-8")
+            cls.version, cls.problems = import_from_directory(
+                package, name="threshold-without-the-payout"
+            )
+
     def setUp(self):
-        self.anna_user, self.anna = a_user("anna", permitted=True)
-        self.clara_user, self.clara = a_user("clara", permitted=True)
-        self.ledger = Ledger.objects.create(name="Konto")
+        self.assertEqual(self.problems, [])
+        # For the rules a test imports of its own.
         self.directory = TemporaryDirectory()
-        package = Path(self.directory.name)
-        (package / "__init__.py").write_text(THRESHOLD_WITHOUT_THE_PAYOUT, encoding="utf-8")
-        row, problems = import_from_directory(package, name="threshold-without-the-payout")
-        self.assertEqual(problems, [])
-        self.version = row
 
     def tearDown(self):
         self.directory.cleanup()

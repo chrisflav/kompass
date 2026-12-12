@@ -7,7 +7,9 @@ WORKDIR /app
 
 # install requirements
 COPY ./pyproject.toml ./uv.lock /app/
-RUN pip install uv && uv export -o requirements.txt && pip install -r requirements.txt
+# with the `dev` group (coverage, for `make dev test`) and the `docs` group (Sphinx, for
+# `make dev docs`)
+RUN pip install uv && uv export --group docs -o requirements.txt && pip install -r requirements.txt
 
 ARG GID
 ARG UID

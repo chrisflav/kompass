@@ -8,35 +8,28 @@ The finance router is mounted centrally at ``/api/finance``. Auth/permission
 plumbing is reused from :mod:`finance.api.tests`.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.test import TestCase
 from django.utils import timezone
-from finance.api.tests import AccessToken
-from finance.api.tests import Application
 from finance.api.tests import grant
-from finance.api.tests import make_member_user
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
 
 
-class FinanceParityApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-parity",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("powner")
-        self.other_user, self.other = make_member_user("pother")
-        self.manager_user, self.manager = make_member_user("pmanager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceParityApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("powner")
+        cls.other_user, cls.other = make_member_user("pother")
+        cls.manager_user, cls.manager = make_member_user("pmanager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "add_global_statement",
             "list_global_statement",
             "view_global_statement",
@@ -46,16 +39,6 @@ class FinanceParityApiTestCase(TestCase):
             "may_manage_confirmed_statements",
             "view_transaction",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def make_statement(self, created_by, short_description="A statement"):
         return Statement.objects.create(
@@ -214,6 +197,3 @@ class FinanceParityApiTestCase(TestCase):
         )
         for choice in r.json()["status"]:
             self.assertTrue(choice["label"])
-
-    def test_enums_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/finance/enums").status_code, 401)

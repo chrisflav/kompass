@@ -59,17 +59,21 @@ if [[ "$DJANGO_TEST_KEEPDB" == 1 ]]; then
 fi
 
 coverage erase
-coverage run manage.py test startpage finance members contrib logindata mailer material equipment ludwigsburgalpin feedback test_data jdav_web -v $VERBOSITY --noinput --parallel $PARALLEL $KEEPDB_ARG 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
+coverage run manage.py test startpage finance members contrib logindata mailer notify material equipment ludwigsburgalpin feedback audit access test_data jdav_web -v $VERBOSITY --noinput --parallel $PARALLEL $KEEPDB_ARG 2>&1 | tee "$HTMLCOV_DIR/test_output.txt"
 TEST_EXIT_CODE=${PIPESTATUS[0]}
 
 set -o errexit
 
 # Each worker process wrote its own data file.
 coverage combine
-coverage html --show-contexts
+# Each report analyses every source file again, the HTML one for about 20 s.
+# CI publishes none of it, so it skips the HTML (KOMPASS_TEST_HTML_REPORT=0)
+# and reads the totals from the JSON and the text report.
+if [[ "${KOMPASS_TEST_HTML_REPORT:-1}" == 1 ]]; then
+    coverage html --show-contexts
+fi
 coverage json -o htmlcov/coverage.json
-coverage report --show-missing
-coverage report --show-missing > htmlcov/coverage_report.txt
+coverage report --show-missing | tee htmlcov/coverage_report.txt
 
 echo "$TEST_EXIT_CODE" > "$HTMLCOV_DIR/test_exit_code.txt"
 echo "ok" > "$HTMLCOV_DIR/run_status.txt"

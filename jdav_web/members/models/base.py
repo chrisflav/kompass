@@ -6,7 +6,6 @@ from contrib.models import CommonModel
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
 from django.db import models
-from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import get_mail_confirmation_link
 from mailer.mailutils import send as send_mail
@@ -20,6 +19,16 @@ def gen_key():
     return uuid.uuid4().hex
 
 
+def is_blank_key(key):
+    """Whether a secret key from a link or form is empty or only whitespace.
+
+    Most key fields default to ``""``, and MySQL compares strings ignoring
+    trailing spaces, so looking such a key up would find everybody without a
+    key. It must be refused before any lookup.
+    """
+    return not key or not key.strip()
+
+
 class Contact(CommonModel):
     """
     Represents an abstract person with only absolutely necessary contact information.
@@ -30,7 +39,7 @@ class Contact(CommonModel):
 
     email = models.EmailField(max_length=100, default="")
     confirmed_mail = models.BooleanField(default=False, verbose_name=_("Email confirmed"))
-    confirm_mail_key = models.CharField(max_length=32, default="")
+    confirm_mail_key = models.CharField(max_length=32, default="", db_index=True)
 
     class Meta(CommonModel.Meta):
         abstract = True
@@ -43,20 +52,6 @@ class Contact(CommonModel):
     def name(self):
         """Returning whole name (prename + lastname)"""
         return "{} {}".format(self.prename, self.lastname)
-
-    def phone_number_tel_link(self):
-        """Returns the phone number as tel link."""
-        return format_html('<a href="tel:{tel}">{tel}</a>'.format(tel=self.phone_number))
-
-    phone_number_tel_link.short_description = _("phone number")
-    phone_number_tel_link.admin_order_field = "phone_number"
-
-    def email_mailto_link(self):
-        """Returns the emails as a mailto link."""
-        return format_html('<a href="mailto:{email}">{email}</a>'.format(email=self.email))
-
-    email_mailto_link.short_description = "Email"
-    email_mailto_link.admin_order_field = "email"
 
     @property
     def email_fields(self):

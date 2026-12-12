@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useFlushRegistry } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -20,6 +20,7 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
 } from "../../components/ui";
 import { ParticipantsInline } from "./_controls";
 import type { components } from "../../api/schema";
@@ -29,19 +30,13 @@ type MemberNoteListOut = components["schemas"]["MemberNoteListOut"];
 type MemberNoteListCreate = components["schemas"]["MemberNoteListCreate"];
 type MemberNoteListUpdate = components["schemas"]["MemberNoteListUpdate"];
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
 /* --- list ----------------------------------------------------------------
  * Admin MemberNoteListAdmin: list_display (title, date), ordering (-date). The
  * declared search_fields=('name',) is a bug (the field is `title`); we search
  * the effective field, title. */
 
 export function NoteListsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["note-lists"], () => unwrap(client.GET("/api/members/note-lists")));
@@ -64,7 +59,7 @@ export function NoteListsList() {
         breadcrumbs={[{ label: "Notizlisten" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_membernotelist") && (
+          capable("create_note_list") && (
             <Button onClick={() => setCreating(true)}>Neue Notizliste</Button>
           )
         }
@@ -171,7 +166,6 @@ export function NoteListDetailPage() {
 function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -275,16 +269,18 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              <Menu label="Dokumente">
-                <DownloadButton
-                  path={`/api/members/documents/note-lists/${list.id}/summary`}
-                  method="POST"
-                  filename={`Notizliste_${list.id}.pdf`}
-                >
-                  Zusammenfassung (pdf)
-                </DownloadButton>
-              </Menu>
-              {can("members.delete_membernotelist") && (
+              {allows(list, "summary") && (
+                <Menu label="Dokumente">
+                  <DownloadButton
+                    path={`/api/members/documents/note-lists/${list.id}/summary`}
+                    method="POST"
+                    filename={`Notizliste_${list.id}.pdf`}
+                  >
+                    Zusammenfassung (pdf)
+                  </DownloadButton>
+                </Menu>
+              )}
+              {allows(list, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -303,9 +299,11 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(list, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -324,6 +322,7 @@ function NoteListDetailBody({ list }: { list: MemberNoteListOut }) {
               <ParticipantsInline
                 title="Teilnehmende"
                 editing={editing}
+                refsFor={{ notelist_id: list.id }}
                 queryKey={["note-lists", list.id, "participants"]}
                 listFn={() =>
                   unwrap(

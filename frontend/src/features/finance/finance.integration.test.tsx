@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFields,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -80,6 +82,80 @@ const FULL_STATEMENT: Record<string, unknown> = {
   submitted_date: null,
   confirmed_date: null,
 };
+
+/* --- Abrechnung: Verlauf -------------------------------------------------- */
+
+describe("finance — Abrechnung Verlauf", () => {
+  function detailReturns(overrides: Record<string, unknown> = {}) {
+    server.use(
+      http.get(api("/api/finance/statements/1"), () =>
+        HttpResponse.json({ ...FULL_STATEMENT, ...overrides }),
+      ),
+    );
+  }
+
+  it("shows the statement's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "update", label: "Geändert", kind: "write" }]),
+      ),
+      http.get(api("/api/audit/history/finance.statement/1"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "write",
+              action: "update",
+              model: "finance.statement",
+              object_id: "1",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/finance/statements/1",
+              data: { fields: ["status"] },
+              field_labels: { status: "Bearbeitungsstand" },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Geändert")).toBeInTheDocument();
+    expect(screen.getByText("Bearbeitungsstand")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
+    renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/finance.statement/1"), () =>
+        HttpResponse.json({ items: [], more: false }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await screen.findAllByText("F26-01 Skifreizeit");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Keine Einträge.")).toBeInTheDocument();
+  });
+});
 
 /* --- Konten (Ledger) ------------------------------------------------------ */
 
@@ -214,6 +290,19 @@ describe("finance — Konten", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["finance.view_ledger"] });
+    server.use(
+      http.get(api("/api/finance/ledgers/1"), () =>
+        HttpResponse.json({ id: 1, name: "Jugendetat" }),
+      ),
+    );
+    renderRoute("/kompass/finance/ledgers/1");
+    await screen.findAllByText("Jugendetat");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("leaves edit mode on Abbrechen", async () => {
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>
@@ -257,7 +346,7 @@ describe("finance — Konten", () => {
   });
 
   it("closes the create modal with × and opens a ledger from its row", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ permissions: ["finance.add_ledger", "finance.change_ledger"] });
     listReturns();
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>
@@ -615,12 +704,45 @@ describe("finance — Belege", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
-  it("hides the create button without finance.view_statement", async () => {
-    useMe({ permissions: [] });
+  it("hides the create button without a draft the caller may change", async () => {
     listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json(
+          STATEMENT_BRIEFS.map((s) => ({ ...s, permissions: denying("change", "delete") })),
+        ),
+      ),
+    );
     renderRoute("/kompass/finance/bills");
     await screen.findByText("Verpflegung");
     expect(screen.queryByRole("button", { name: "Neuer Beleg" })).not.toBeInTheDocument();
+  });
+
+  it("offers a new bill to an excursion leader by the statement's flag alone", async () => {
+    // No finance codename at all: the leader may change their trip's draft,
+    // and the statement's own `change` flag says so.
+    useMe({ permissions: [], capabilities: NO_CAPABILITIES });
+    listReturns();
+    server.use(
+      http.get(api("/api/finance/statements"), () =>
+        HttpResponse.json([
+          { ...STATEMENT_BRIEFS[0], permissions: { change: true, delete: false } },
+          {
+            ...STATEMENT_BRIEFS[0],
+            id: 2,
+            title: "F26-02 Fremde Fahrt",
+            permissions: { change: false, delete: false },
+          },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abrechnung" }));
+    expect(dropdown().getByRole("button", { name: "F26-01 Skifreizeit" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "F26-02 Fremde Fahrt" })).not.toBeInTheDocument();
   });
 
   it("offers only draft statements for a new bill", async () => {
@@ -630,7 +752,13 @@ describe("finance — Belege", () => {
       http.get(api("/api/finance/statements"), () =>
         HttpResponse.json([
           ...STATEMENT_BRIEFS,
-          { ...STATEMENT_BRIEFS[0], id: 2, title: "F26-02 Eingereicht", submitted: true },
+          {
+            ...STATEMENT_BRIEFS[0],
+            id: 2,
+            title: "F26-02 Eingereicht",
+            submitted: true,
+            permissions: denying("change", "delete"),
+          },
         ]),
       ),
     );
@@ -973,7 +1101,9 @@ describe("finance — Belege", () => {
   it("offers nothing to change on a submitted statement's bill but to its reviewer", async () => {
     useMe({ permissions: ["finance.view_statement"] });
     server.use(
-      http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
+      http.get(api("/api/finance/bills/12"), () =>
+        HttpResponse.json({ ...BILL, permissions: denying("change", "delete", "upload_proof") }),
+      ),
       http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
       http.get(api("/api/finance/statements"), () =>
         HttpResponse.json([{ ...STATEMENT_BRIEFS[0], submitted: true }]),
@@ -984,6 +1114,20 @@ describe("finance — Belege", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument(),
     );
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
+  });
+
+  it("offers a draft's bill only the actions its permissions allow", async () => {
+    server.use(
+      http.get(api("/api/finance/bills/12"), () =>
+        HttpResponse.json({ ...BILL, permissions: denying("delete", "upload_proof") }),
+      ),
+      http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+      http.get(api("/api/finance/statements"), () => HttpResponse.json(STATEMENT_BRIEFS)),
+    );
+    renderRoute("/kompass/finance/bills/12");
+    expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Beleg-Scan/ })).not.toBeInTheDocument();
   });

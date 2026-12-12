@@ -4,10 +4,38 @@
 Production Deployment
 =====================
 
-The production setup is based on the docker configuration in the ``production/`` folder of the repository. In
-contrast to the development setup, there is no database service configured in the ``docker-compose.yaml``. This
-is to allow for a more flexible setup with a database service installed on the host, for which it is easier
-to ensure data safety.
+Kompass runs in production as a set of containers started with ``docker compose``. The images are
+published on ``ghcr.io`` with every release (see :ref:`development_manual/releases`), so a
+deployment needs no checkout of the source code, only a compose file and a configuration directory.
+The ``deploy/`` directory of the repository contains both:
+
+``deploy/docker-compose.yaml``
+   The recommended setup, which the installation guide below follows. It runs Kompass, the
+   frontend, nginx, the background workers, redis and memcached, but **no database**: Kompass
+   connects to a MySQL/MariaDB (or PostgreSQL) server on the host, at ``host`` (``10.26.42.1``).
+   A database on the host is easier to back up, upgrade and keep safe than one inside a container.
+   Uploaded files are kept in ``media/`` next to the compose file.
+
+``deploy/complete/docker-compose.yaml``
+   The same services plus a MariaDB container (``db``), which reads its root password, user,
+   password and database from a ``docker.env`` file next to the compose file (``MYSQL_ROOT_PASSWORD``,
+   ``MYSQL_USER``, ``MYSQL_PASSWORD``, ``MYSQL_DATABASE``); in ``settings.toml`` the database
+   ``host`` is then ``'db'``. It needs nothing on the host but docker, which makes it the quickest way
+   to try Kompass or to run a test instance, and CI starts it to check every build. It keeps the
+   database and the uploaded files in the containers rather than in directories on the host, so for
+   an instance whose data matters, prefer ``deploy/docker-compose.yaml``, or add volumes for the
+   database and ``media/`` (as in ``deploy/docker-compose.yaml``) and back them up.
+
+``deploy/config/``
+   An example configuration directory with a ``settings.toml`` listing the settings and their
+   defaults. Both compose files mount ``./config`` into the containers.
+
+``deploy/config-template/``
+   A template for the section's finance rules, see `Local configuration`_.
+
+``docker/production/docker-compose.yaml`` is a third compose file, which builds the images from
+the source code instead of pulling them; it is for testing the images locally, not for a
+deployment.
 
 .. _user_manual/initial_installation:
 
@@ -83,8 +111,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       mkdir /opt/kompass
       cd /opt/kompass
 
-   Copy the contents of the ``deploy/`` directory of the Kompass repository into this folder. Afterwards,
-   the folder structure should look like this:
+   Copy ``deploy/docker-compose.yaml`` and ``deploy/config/`` of the `Kompass repository`_ into this
+   folder. Afterwards, the folder structure should look like this:
 
    .. code-block::
 
@@ -93,17 +121,9 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       │   └── settings.toml
       └── docker-compose.yaml
 
-   .. note::
-      As long as the Kompass repository is private, you need to ask the maintainers to add a read-only deploy
-      key for your installation to the `Gitea`_. Then you can add a ``.ssh`` config file on your server with a
-      section
-
-      .. code-block:: console
-
-         Host git.jdav-hd.merten.dev
-             HostName git.jdav-hd.merten.dev
-             User git
-             IdentityFile ~/.ssh/your_deploy_key
+   The compose file uses the images tagged ``latest``, which follow ``main``. To run a release
+   instead, replace ``latest`` by its tag (``vX.Y.Z``) for all three images, see
+   :ref:`development_manual/releases`.
 
    Now set the password of the MySQL user in the ``settings.toml`` by running
 
@@ -111,13 +131,34 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       sed -i "s/kompass-db-user-password/$PASSWORD/g" config/settings.toml
 
+   redis, which queues the background tasks, only accepts clients that know its password. Docker
+   compose reads it from a ``.env`` file next to the ``docker-compose.yaml`` and hands it to redis
+   and to the Kompass containers alike (see `Networks and internal services`_):
+
+   .. code-block:: console
+
+      echo "REDIS_PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)" > .env
+      chmod 600 .env
+
+   The frontend signs in through an OAuth2 application that the ``master`` container registers
+   on every start. Its redirect URIs come from ``FRONTEND_OAUTH_REDIRECT_URIS`` in the same file,
+   separated by spaces. Without it, the main domain's ``<protocol>://<base_url>/callback`` (or
+   ``<frontend_base_url>/callback``, where that is set) is added, which is all a single domain
+   needs. To list them yourself, e.g. for a second domain serving the frontend:
+
+   .. code-block:: console
+
+      echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback" >> .env
+
+   See `The frontend and the old administration`_.
+
    Finally, we can start the docker containers for the first time by running:
 
    .. code-block:: console
 
-      docker compose up --build
+      docker compose up
 
-   This will start building the docker images and then launch the application. If everything
+   This will download the images and then launch the application. If everything
    works as expected, there should be no error messages. In this case open a second terminal,
    navigate to ``/opt/kompass/`` and run
 
@@ -128,10 +169,12 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       python3 manage.py createsuperuser
 
    This will prompt you for a username and a password for the initial admin user. Use a strong password
-   and don't use the same password as the one for the MySQL user above!
+   and don't use the same password as the one for the MySQL user above! With this account you
+   sign in to Kompass under ``/kompass`` on your domain.
 
-   The webserver will be available on ``localhost`` on port ``3000``. To expose it to the
-   outer world, we need to setup a web server, such as ``apache2``.
+   The frontend will be available on ``localhost`` on port ``3000`` (see `The frontend and the
+   old administration`_). To expose it to the outer world, we need to setup a web server, such
+   as ``apache2``.
 
 4. Install a webserver: This is standard and not Kompass specific, but we still include the
    steps here for completeness. First, we need to install ``apache2``:
@@ -169,16 +212,18 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
           CustomLog /var/log/apache2/access.log vhost_combined
           SSLProxyEngine on
 
-          ProxyPass / http://localhost:3000/
-          ProxyPassReverse / http://localhost:3000/
+          ProxyPreserveHost On
+          ProxyPass / http://127.0.0.1:3000/
+          ProxyPassReverse / http://127.0.0.1:3000/
           RequestHeader set X-Forwarded-Proto "https"
           RequestHeader set X-Forwarded-Ssl on
           RequestHeader set X-Forwarded-Port 443
 
       </VirtualHost>
 
-   Replace the ``jdav-town.de`` domain by a domain pointing to your server. Now activate the site
-   and restart apache:
+   Replace the ``jdav-town.de`` domain by a domain pointing to your server. This serves the
+   frontend, and with it everything there is to Kompass; see `The frontend and the old
+   administration`_. Now activate the site and restart apache:
 
    .. code-block:: console
 
@@ -235,6 +280,11 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       ``charset = 'utf8mb4'`` for MySQL.
 
    .. note::
+      Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
+      later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
+      MySQL and MariaDB with the ``utf8mb4`` character set unless ``charset`` says otherwise.
+
+   .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
       to the local configuration.
 
@@ -275,15 +325,104 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
            kompass_secrets:
              file: ./secrets.toml
 
+   .. note::
+      Kompass refuses to start with ``debug = false`` unless ``secret_key`` is a key of its own:
+      a string of at least 50 characters, with at least 5 different ones, that is not one of the
+      example values shipped with Kompass or shown in this documentation (such as ``'...'``) and
+      does not start with ``django-insecure-``. This holds whether or not ``deployed`` is set, and
+      also when ``secret_key`` is left out, since it then defaults to ``secret``. Only
+      ``compilemessages`` and ``makemessages``, which sign nothing, run without one.
+      ``deployed = true`` in the ``[django]`` section marks a production instance, which in
+      addition refuses to start with ``debug = true``. The error says what is wrong. Generate a
+      key with
+
+      .. code-block:: console
+
+         python3 -c 'import secrets; print(secrets.token_urlsafe(50))'
+
+      ``debug`` and ``allowed_hosts`` default to ``false`` and to no host at all, so list every
+      domain Kompass is reached under in ``allowed_hosts``.
+
+      A deployed instance also hardens the connection to the browser:
+
+      - Its session and CSRF cookies are marked ``Secure``, so browsers send them over HTTPS only.
+        Set ``secure_cookies = false`` only if the instance is served over plain HTTP.
+      - It sends ``Strict-Transport-Security`` for one year (``hsts_seconds = 31536000``;
+        ``0`` sends nothing, ``hsts_include_subdomains = true`` extends it to every subdomain;
+        ``hsts_seconds`` must be a whole number of seconds).
+        Django only adds the header to responses it knows went out over HTTPS, which behind the
+        TLS proxy are those for the hosts in ``trust_forwarded_proto_hosts``. For the other
+        domains, let the TLS proxy send it, e.g. with Apache's
+        ``Header always set Strict-Transport-Security "max-age=31536000"``.
+
+      Django takes the domain a request was made for from the ``Host`` header, and trusts
+      ``X-Forwarded-Host`` only with ``use_x_forwarded_host = true``. The Apache configuration
+      above passes ``Host`` on unchanged (``ProxyPreserveHost On``). A TLS proxy that replaces
+      ``Host`` with the address it connects to (``127.0.0.1:3000``) makes every request fail with
+      ``400 Bad Request``: either have it keep ``Host`` (preferred), or set
+      ``use_x_forwarded_host = true``.
+
+   .. note::
+      A test or staging instance can say so on every page: with ``instance_label = 'TEST'`` in
+      the ``[django]`` section, the frontend shows a banner reading
+      ``TEST · Kompass <version>`` in ``instance_color``, a CSS colour such as ``'#b3261e'``
+      (the default) or ``'darkorange'``; any other value stops Kompass with an error. The
+      text is white, so pick a dark enough colour. Production leaves ``instance_label`` empty,
+      the default, and shows no banner. The version is the one the image was built with (see
+      :ref:`development_manual/releases`); it is also at the bottom of every page of the frontend.
+
+   .. note::
+      Kompass limits how often a client may call the public API (registration and echo
+      passwords, links from mails, the waiting list) and how many wrong passwords the sign-in
+      form accepts. Both count per client address, so Django has to know the visitor's address
+      behind the TLS proxy, and must not take one the visitor made up.
+
+      The shipped nginx sees to the first part: it takes the address the TLS proxy appended to
+      ``X-Forwarded-For``, but only if the proxy connects from the docker network, the host or
+      another private address, and passes Django exactly that one address. So the default
+
+      .. code-block:: toml
+
+         [django]
+         num_proxies = 1
+
+      is right for this setup. ``num_proxies`` is the number of proxies in front of Django whose
+      ``X-Forwarded-For`` entries are trusted; set it to ``0`` only if Django is reached without
+      any proxy. A number larger than the real one lets anyone choose their address and so evade
+      every limit.
+
+      If your TLS proxy connects from a public address, add it to the ``set_real_ip_from`` lines
+      of the nginx configuration; otherwise all visitors share its address, and with it the
+      limits. The shipped compose files publish port ``3000`` (and ``3001``) on ``127.0.0.1``
+      only, which is where the TLS proxy on the same host connects. Keep it that way: nginx
+      trusts ``X-Forwarded-For`` from every private address, and a client reaching the port
+      directly can arrive from one, e.g. over IPv6 through Docker's port forwarding, which
+      hands the connection on from the docker network's gateway. If the TLS proxy runs on
+      another host, publish the port only on an interface that host alone can reach.
+
+      An IPv6 client is counted by the ``/64`` network its address is in, as a single host
+      may use any address of it. Visitors behind one NAT (e.g. a shared office, school or
+      mobile network) reach Django from the same address and therefore share the limits;
+      raise them if many of your users sign in from such a network. The limits themselves are
+      set in the ``[api]`` section and by ``login_failure_limit``, ``login_failure_ip_limit`` and
+      ``login_lockout_seconds`` in ``[django]``; ``deploy/config/settings.toml`` lists them with
+      their defaults.
+
 6. Run the container in background mode: If everything is working, you can cancel the
-   ``docker compose up --build`` command from above and run
+   ``docker compose up`` command from above and run
 
    .. code-block:: console
 
-     docker compose up -d --build
+     docker compose up -d
 
-   Whenever you change your configuration or want to update to the latest version,
-   run this command again.
+   Whenever you change your configuration, run this command again. To update to a new version,
+   read its upgrade notes in ``CHANGELOG.md`` first, change the image tags in
+   ``docker-compose.yaml`` if you pinned a release, and run
+
+   .. code-block:: console
+
+     docker compose pull
+     docker compose up -d
 
 7. Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
    mails on personal mail accounts and on configured forward mail addresses. You can either setup
@@ -293,8 +432,8 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    the ``[mail]`` sections needs to be updated with authentication details for an SMTP server.
 
    If you are using (and have already installed) the docker-based mailserver, proceed as follows:
-   In the Kompass administrative interface create a new user account (i.e. login data) with
-   a strong password and without staff access. Then update the ``[mail]`` section
+   In Kompass, create a new user account under *Verwaltung* > *Benutzer\*innen*
+   (``/kompass/users``) with a strong password and without Kompass access (``is_staff``). Then update the ``[mail]`` section
    in the ``settings.toml`` accordingly with the created user name and password.
    The ``host = 'host'`` setting is correct in this case and points to the underlying host.
 
@@ -304,85 +443,380 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
    :ref:`development_manual/mail_routing` for what has to be configured on both sides and
    how to verify it.
 
+   Incoming mail is limited so that an open list cannot be used to make Kompass send mail in
+   bulk: ``[mail] max_list_message_size`` (default 10 MiB) caps messages to addresses with more
+   than one target, and ``sender_copies_per_hour`` (default 1000) and ``address_copies_per_hour``
+   (default 2000) cap the forwarded copies per envelope sender and per address. Mail beyond the
+   hourly limits is deferred, not lost: the mailserver delivers it later. The counts need the
+   cache (memcached). Raise the limits if your lists are larger; ``0`` disables one. See
+   :ref:`development_manual/mail_routing` (*Limits*).
 
-Trying the new frontend on a second domain
-==========================================
 
-The new TypeScript frontend ships as its own image and its own service, ``spa``,
-which publishes port ``3001`` on localhost. The Django site keeps port ``3000``
-and its nginx configuration untouched, so this can be switched on without
-disturbing what users are working in today. Point a second domain's TLS proxy at
-``127.0.0.1:3001`` and both are live side by side: the old interface on the main
-domain, the new one on the second.
+.. _development_manual/deployment/frontend:
 
-The ``spa`` container serves the frontend's static files and proxies ``/api/``,
-``/o/``, ``/accounts/`` and ``/media/`` through to Django, so everything runs on
-one origin. That is what keeps the setup simple — there is no CORS to configure
-and no cross-site cookie to get right.
+The frontend and the old administration
+=======================================
 
-It proxies to ``spa_master``, a **second uwsgi** running the same application
-image, not to the one serving the existing site. That separation is the point:
-a single visitor on the pilot opens several API requests per page, and sharing
-the two workers the live site runs on would let them queue in front of real
-users until nginx starts answering with the downtime page.
+The main domain is served by the frontend: the ``spa`` service, published on
+port ``3000``. It serves the frontend's static files and proxies ``/api/``,
+``/o/``, ``/accounts/`` (or ``/oidc/``) and ``/media/`` through to Django, so
+everything runs on one origin. That is what keeps the setup simple — there is no
+CORS to configure and no cross-site cookie to get right. Every other address is
+the frontend's: the public website, every self-service page and the event
+submission form. The addresses of the pages Django used to render
+(``/members/...``, ``/newsletter/...``, ``/login/register``,
+``/LBAlpin/Programm``, the old website's) and of the old administration
+(``/de/kompass/members/freizeit/<id>/change/`` and the like, ``/admin`` and
+``/jet/``) are forwarded to their new pages by its router.
+
+The frontend proxies to ``spa_master``, a uwsgi of its own running the same
+application image. The ``master`` container runs the migrations on start.
+
+The old Django administration was removed in 3.0. In 2.2 it had moved to a
+hostname of its own (e.g. ``admin.jdav-town.de``, see `Making the SPA the
+default`_), served by the ``master`` container through the ``nginx`` service on
+port ``3001``. There is nothing left to serve there: every address on that
+hostname that Django used to answer with a page, the administration's included
+(``/de/kompass/members/freizeit/<id>/change/``, ``/admin``, ``/jet/``), is
+forwarded to the same address at ``frontend_base_url``, whose router leads to
+the matching page. The ``nginx`` service and the port stay in the compose files
+for 3.0 only so that bookmarks of the old administration keep working; both are
+deprecated. Once nobody uses that hostname any more, take its virtual host out
+of the TLS proxy and its name out of ``allowed_hosts`` and
+``csrf_trusted_origins``, and delete the ``nginx`` service from your
+``docker-compose.yaml``, or point the hostname's virtual host straight at the
+main domain:
+
+.. code-block::
+
+   <VirtualHost *:443>
+       ServerName admin.jdav-town.de
+       # ... TLS as for jdav-town.de, then:
+       Redirect permanent / https://jdav-town.de/
+   </VirtualHost>
+
+``frontend_base_url`` has to be the main domain, as before. Django answers every
+request for another host than ``frontend_base_url``'s with ``X-Robots-Tag:
+noindex``, so nothing on the old hostname is indexed beside the frontend's public
+site.
+
+The settings, for an installation without the old hostname (while it is still
+served, add it to ``allowed_hosts`` and ``csrf_trusted_origins``, e.g.
+``'admin.jdav-town.de'`` and ``'https://admin.jdav-town.de'``):
+
+.. code-block:: toml
+
+   [django]
+   host = 'jdav-town.de'
+   allowed_hosts = ['jdav-town.de']
+   csrf_trusted_origins = ['https://jdav-town.de']
+   trust_forwarded_proto_hosts = ['jdav-town.de']
+   # The default: <protocol>://<base_url>.
+   # frontend_base_url = 'https://jdav-town.de'
+
+``csrf_trusted_origins`` lists every hostname the sign-in form is served on
+(the frontend proxies ``/accounts/`` onto its domain) and posted back from.
+``trust_forwarded_proto_hosts`` makes Django believe the ``X-Forwarded-Proto``
+header from the TLS proxy for the frontend's domain: Django then knows the
+requests there came over HTTPS, and sends ``Strict-Transport-Security``
+(see ``hsts_seconds``). The setting is per host on purpose: Django's
+``SECURE_PROXY_SSL_HEADER`` would apply to every domain this one process
+serves, and turning it on for the old hostname, which has always run without it,
+also turns on stricter CSRF ``Referer`` checking there — which can start
+refusing POSTs that used to be accepted. Only list hosts that cannot reach the
+container except through the TLS proxy.
+
+Every link Kompass mails goes to the new frontend, at ``[django]
+frontend_base_url``, which defaults to the main domain. It must not be empty:
+with ``frontend_base_url = ''``, ``manage.py check``, ``migrate`` and every
+other management command stop with ``mailer.E001``. That covers the
+self-service links for members (registration, waiting list, mail
+confirmation, …), the ``List-Unsubscribe`` header of every mail, which leads to
+the unsubscribe page (``/abmelden``, where the recipient asks for a link by
+address), the group page in an invitation, and the links for youth leaders to
+a new registration, an excursion or the material management, which open those
+pages in the new frontend. Links sent earlier keep working on the main domain:
+the frontend forwards the old self-service and website addresses
+(``/de/members/echo?key=…``, ``/de/newsletter/unsubscribe``,
+``/de/gruppen/<name>``, ``/LBAlpin/Programm`` and the like) and those of the
+old administration (``/de/kompass/members/freizeit/<id>/change/``, ``/admin``,
+``/jet/``) to the matching page, keeping the key. Django renders none of
+those pages any more: on the old administration's hostname, it forwards their
+addresses to the same address at ``frontend_base_url`` itself.
+
+The frontend signs in with Authorization Code + PKCE, through an OAuth2
+application whose redirect URI is ``https://<main domain>/callback``. The
+``master`` container registers it on every start from
+``FRONTEND_OAUTH_REDIRECT_URIS`` in the ``.env`` file next to
+``docker-compose.yaml``, separated by spaces:
+
+.. code-block:: console
+
+   echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback" >> .env
+
+The entrypoint then resets the application on every start: its redirect URIs
+become exactly the ones listed (``--replace``), so one taken out of the list, or
+added by hand under ``/o/applications/``, is unregistered at the next restart.
+Its client type, grant type, secret and consent setting are set back to what
+the frontend needs as well. A malformed URI is reported in the container log
+without changing anything.
+
+An unset or blank variable registers the main domain's redirect URI:
+``<frontend_base_url>/callback``, which by default is
+``<protocol>://<base_url>/callback`` (``ensure_frontend_oauth_app
+--deployment-default``). That is added to the URIs already registered, so
+nothing registered by hand is lost; to drop a URI, list the ones to keep in
+``FRONTEND_OAUTH_REDIRECT_URIS``. To register one by hand:
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \
+       --redirect-uri https://jdav-town.de/callback
+
+The command is idempotent — run it again to add another domain, or pass
+``--replace`` to register exactly the URIs given and drop the others. It
+registers the client ``[oauth] frontend_client_id`` names in ``settings.toml``
+(``kompass-frontend-dev`` unless set); if the frontend image was built with a
+different ``VITE_OAUTH_CLIENT_ID``, set that setting to the same value.
+
+Security keys and passkeys (WebAuthn) are bound to the relying party ID, by
+default the host part of ``[django] host``, and accepted on the origins in
+``[two_factor] webauthn_origins``, by default ``<protocol>://<host>``,
+``frontend_base_url`` and ``csrf_trusted_origins`` (see
+:ref:`development_manual/authentication`). The sign-in form on the main domain
+is served on the same origin as before, so keys registered there keep working,
+as do keys registered on a subdomain such as the former pilot domain, as long
+as ``webauthn_rp_id`` does not change. **Never change ``webauthn_rp_id`` of a
+running installation**: that invalidates every registered key. An installation
+that sets ``webauthn_origins`` itself has to list every origin the sign-in
+form is served on: the main domain, the old administration's hostname as long as
+it is still served, and any other domain proxying ``/accounts/``. For example, an installation that serves
+Kompass on both ``jdav-ludwigsburg.de`` and ``wiki.jdav-ludwigsburg.de``:
+
+.. code-block:: toml
+
+   [two_factor]
+   webauthn_rp_id = 'jdav-ludwigsburg.de'
+   webauthn_origins = ['https://jdav-ludwigsburg.de', 'https://wiki.jdav-ludwigsburg.de']
+
+``manage.py check`` warns about an origin outside the relying party ID
+(``logindata.W001``).
 
 .. note::
 
-   The first deploy that includes this file also pulls
-   ``ghcr.io/…/kompass-spa``. A newly published GHCR package is private until
-   it is made visible and linked to the repository; until then
-   ``docker compose up -d`` fails on that pull and the app and nginx updates in
-   the same command do not land either. Make the package public before the
-   first deploy.
+   CI starts ``deploy/complete/docker-compose.yaml`` with the images of each
+   build, once on an empty database and once on one the previously published
+   image created, and checks the routing described here
+   (``.github/scripts/compose-smoke-test.sh``). Run it locally the same way
+   after building the three images.
 
-1. **Register the frontend with the OAuth2 provider.** The frontend signs in
-   with Authorization Code + PKCE, which needs an application whose redirect URI
-   matches the domain it is served from:
+.. _development_manual/deployment/spa-default:
 
-   .. code-block::
+Making the SPA the default
+--------------------------
 
-      docker compose exec master python jdav_web/manage.py ensure_frontend_oauth_app \
-          --redirect-uri https://neu.jdav-town.de/callback
+Up to 2.1 the compose files published the old Django site on port ``3000`` and
+the frontend on ``3001``, for a pilot on a second domain (e.g.
+``neu.jdav-town.de``). Since 2.2 the two ports are swapped: the frontend is
+the main domain's, the old administration moves to a hostname of its own. An
+installation that pulls the new compose file and changes nothing else serves
+the frontend on its main domain after the next ``docker compose up -d``, so
+make the following changes together.
 
-   The command is idempotent — run it again to add another domain. If the
-   frontend image was built with a different ``VITE_OAUTH_CLIENT_ID``, pass the
-   same value as ``--client-id``.
+.. note::
 
-2. **Let Django answer for the second domain.** In ``settings.toml``:
+   Since 3.0 the old administration is gone, and its hostname only forwards
+   to the frontend (see `The frontend and the old administration`_). An
+   installation upgrading from 2.1 straight to 3.0 makes the same changes;
+   it can leave the old administration's hostname out, unless bookmarks of
+   the old administration are to keep working for a while.
 
-   .. code-block::
+Before you start, note the relying party ID and the origins security keys and
+passkeys are checked against:
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py shell -c \
+       "from django.conf import settings; print(settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGINS)"
+
+The relying party ID has to be the same afterwards: keys are bound to it, and
+changing it invalidates every registered key.
+
+Recommended: swap the two hostnames
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An installation that ran the frontend's pilot on a hostname of its own reuses
+that hostname for the old administration: the main domain
+(``jdav-town.de``) gets the frontend, the former pilot hostname
+(``neu.jdav-town.de``) the old administration. No new hostname, DNS entry or
+certificate is needed.
+
+1. **The TLS proxy** stays as it is. The main domain's virtual host points at
+   ``127.0.0.1:3000`` and the pilot's at ``127.0.0.1:3001``; the new compose
+   file swaps what is published on these ports. If you keep your own
+   ``docker-compose.yaml``, swap the published ports of ``nginx`` (now
+   ``3001``) and ``spa`` (now ``3000``) yourself.
+
+2. **Update** ``config/settings.toml``:
+
+   .. code-block:: toml
 
       [django]
+      host = 'jdav-town.de'
       allowed_hosts = ['jdav-town.de', 'neu.jdav-town.de']
-      csrf_trusted_origins = ['https://neu.jdav-town.de']
-      trust_forwarded_proto_hosts = ['neu.jdav-town.de']
+      csrf_trusted_origins = ['https://jdav-town.de', 'https://neu.jdav-town.de']
+      trust_forwarded_proto_hosts = ['jdav-town.de']
+      # frontend_base_url = 'https://jdav-town.de'
 
-   ``csrf_trusted_origins`` is needed because the sign-in form is served under a
-   domain Django would not otherwise recognise.
-   ``trust_forwarded_proto_hosts`` makes Django believe the
-   ``X-Forwarded-Proto`` header from the reverse proxy; without it Django sees
-   plain HTTP behind the TLS termination and rejects the ``https://`` origin of
-   that same form.
+   * ``host`` stays the main domain. Do not change it to the administration's
+     hostname: the relying party ID of security keys and passkeys defaults to
+     its host part.
+   * ``allowed_hosts`` and ``csrf_trusted_origins`` already list both hostnames
+     for the pilot and do not change: both serve the sign-in form.
+   * ``trust_forwarded_proto_hosts`` lists the main domain, which the frontend
+     now serves. Take the former pilot hostname out: the old site has always
+     run without it (see above).
+   * ``frontend_base_url``: if the pilot set it to the pilot's hostname
+     (``'https://neu.jdav-town.de'``) or to ``''``, remove it or set it to the
+     main domain. Otherwise the mails link to the old administration's
+     hostname, or (``''``) Kompass does not start (``mailer.E001``).
 
-   List the new domain only. The setting is per host on purpose: Django's
-   ``SECURE_PROXY_SSL_HEADER`` would apply to every domain this one process
-   serves, and turning it on for the domain that has always run without it also
-   turns on stricter CSRF ``Referer`` checking there — which can start refusing
-   POSTs that used to be accepted. Only list hosts that cannot reach the
-   container except through the TLS proxy.
+3. **The frontend's redirect URI** is now the main domain's. Set it in
+   ``.env`` instead of the pilot's:
 
-3. **Point the second domain at port 3001**, the same way the main domain is
-   pointed at ``3000`` — including a certificate for it.
+   .. code-block:: console
 
-Two things stay deliberately unchanged while the pilot runs. Notification mails
-still link into the old interface, since that is where everyone is still
-working; ``frontend_base_url`` switches those links over when the time comes.
-The exception is the material management, which only exists in the new
-frontend: its mails link there once ``frontend_base_url`` is set, and to the
-start page of the main domain until then (``manage.py check`` warns about this
-as ``equipment.W001``).
-And the old interface remains the one users are sent to, so nothing depends on
-the pilot being up.
+      FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback
+
+   This registers exactly this URI on the next start (``--replace``) and drops
+   ``https://neu.jdav-town.de/callback``, which no longer serves the frontend.
+   Without the variable, the main domain's URI is added and the pilot's stays
+   registered. If you put the variable into the ``environment`` list of
+   ``docker-compose.yaml`` before, take it out there: the new compose file
+   passes it on from ``.env``.
+
+4. **Security keys and passkeys**: leave ``[two_factor] webauthn_rp_id`` as it
+   is. Keys registered on the main domain or on the pilot stay valid as long
+   as the relying party ID stays the parent domain of both (``jdav-town.de``,
+   by default the host part of ``host``), and they keep working on both
+   hostnames. Check:
+
+   * the relying party ID printed afterwards (see above) is the one printed
+     before, and is ``jdav-town.de``, not ``neu.jdav-town.de``. An installation
+     that set ``webauthn_rp_id`` to the pilot's hostname has keys that only
+     work there, i.e. now on the old administration; its users register their
+     keys again on the main domain.
+   * if you set ``webauthn_origins``, it lists both ``https://jdav-town.de`` and
+     ``https://neu.jdav-town.de``.
+   * ``manage.py check`` reports no ``logindata.W001`` (an origin outside the
+     relying party ID).
+
+5. **Single sign-on (OIDC)**: the identity provider has to allow the callback
+   on both hostnames, ``https://jdav-town.de/de/oidc/callback/`` for the
+   frontend and ``https://neu.jdav-town.de/de/oidc/callback/`` for the old
+   administration. Both were in use before (the pilot proxied ``/oidc/`` too),
+   but check that the pilot's is registered.
+
+6. **Start** the new release and check the result:
+
+   .. code-block:: console
+
+      docker compose pull
+      docker compose up -d
+      docker compose exec master python jdav_web/manage.py check
+      curl -sI https://jdav-town.de/de/kompass/   # 200, the frontend forwards it
+      curl -sI https://neu.jdav-town.de/de/kompass/   # since 3.0: 302 to https://jdav-town.de/kompass/
+
+   Sign in on the main domain with a passkey or security key if one is
+   registered, and open an old bookmark of the administration.
+
+To go back, point the main domain at ``3001`` and the pilot's hostname at
+``3000`` (or swap the ports in ``docker-compose.yaml`` back), and restore the
+previous ``FRONTEND_OAUTH_REDIRECT_URIS``. Set ``frontend_base_url`` to the
+hostname that serves the frontend then (it cannot be empty, see above).
+
+Alternatively: a new hostname for the administration
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An installation without a pilot, or one that wants to keep the pilot's
+hostname for the frontend for a while, gives the administration a new hostname:
+
+1. **Pick the administration's hostname** (e.g. ``admin.jdav-town.de``), point
+   its DNS at the server and add it to the TLS proxy, pointing at
+   ``127.0.0.1:3001`` (see above). The main domain stays at ``127.0.0.1:3000``.
+   The former pilot domain, which pointed at ``3001``, now has to point at
+   ``3000`` too, or better redirect to the main domain, e.g. with Apache's
+   ``Redirect permanent / https://jdav-town.de/`` in its virtual host.
+
+2. **Update** ``config/settings.toml``:
+
+   .. code-block:: toml
+
+      [django]
+      allowed_hosts = ['jdav-town.de', 'admin.jdav-town.de', 'neu.jdav-town.de']
+      csrf_trusted_origins = ['https://jdav-town.de', 'https://admin.jdav-town.de',
+                              'https://neu.jdav-town.de']
+      trust_forwarded_proto_hosts = ['jdav-town.de', 'neu.jdav-town.de']
+
+   Keep the former pilot domain in all three only while it is still served
+   (not redirected), and leave ``host`` at the main domain. A
+   ``frontend_base_url`` of ``''`` or one set to the pilot's hostname
+   (``'https://neu.jdav-town.de'``) has to go too: remove it or set it to the
+   main domain, so that the mails link to the frontend there; old links keep
+   working, as the frontend forwards them. Leave ``[two_factor]
+   webauthn_rp_id`` as it is (see step 4 above). If you set
+   ``webauthn_origins``, add ``https://admin.jdav-town.de`` and keep the main
+   domain.
+
+3. **Register the main domain's redirect URI** in ``.env``, together with any
+   other domain still serving the frontend:
+
+   .. code-block:: console
+
+      echo "FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback https://neu.jdav-town.de/callback" >> .env
+
+   If you put the variable into the ``environment`` list of
+   ``docker-compose.yaml`` before, take it out there: the new compose file
+   passes it on from ``.env``. With OIDC, register
+   ``https://admin.jdav-town.de/de/oidc/callback/`` with the identity provider.
+
+4. **Replace** ``docker-compose.yaml`` with the one of the new release. If you
+   keep your own, swap the published ports of ``nginx`` (now ``3001``) and
+   ``spa`` (now ``3000``) yourself.
+
+5. **Start** the new release and check it as in step 6 above, with
+   ``admin.jdav-town.de`` as the administration's hostname.
+
+To go back, point the main domain at ``3001`` and the administration's hostname
+at ``3000`` (or swap the ports in ``docker-compose.yaml`` back), and set
+``frontend_base_url`` to the administration's hostname, which then serves the
+frontend (it cannot be empty, see above).
+
+Kubernetes
+^^^^^^^^^^
+
+A Kubernetes deployment (with its manifests kept outside this repository) makes
+the same change in its ``Ingress``. Swapping the hostnames, the two rules swap
+their backends, and the hosts and certificates stay:
+
+* The main domain's rule (path ``/``, ``pathType: Prefix``) goes to the
+  ``Service`` of the frontend's pods (the ``kompass-spa`` image, port 80, with
+  the ``spa_master`` uwsgi sharing its socket), instead of to the old nginx.
+* The former pilot hostname's rule goes to the ``Service`` of the old nginx
+  instead of to the frontend's.
+
+With a new hostname for the administration instead, add a rule for it to the
+``Service`` of the old nginx, with a certificate for it (e.g. another host in
+the ``tls`` section), and remove the pilot's rule, keep it pointing at the
+frontend, or replace it by a redirect (with ingress-nginx, the annotation
+``nginx.ingress.kubernetes.io/permanent-redirect: https://jdav-town.de``).
+
+The settings, ``FRONTEND_OAUTH_REDIRECT_URIS`` (in the environment of the
+``master`` pods), security keys and OIDC change as described above. The
+frontend's nginx takes the client's address from ``X-Forwarded-For`` only from
+private addresses, as the old nginx does, which covers an ingress controller
+inside the cluster. A ``NetworkPolicy`` admitting only the ingress controller
+to the old nginx has to admit it to the frontend's pods too.
 
 Local configuration
 ===================
@@ -417,13 +851,58 @@ or texts used in automatically generated emails. Here we will explain how to con
 
   For example, to fill the impressum page with content, you need to create a file
   ``templates/startpage/impressum_content.html``. In this file you can put any ``.html`` document and this
-  will be placed in the impressum page.
+  will be placed in the impressum page of the frontend (served by ``/api/startpage/public/content``,
+  and sanitised there as a post is).
 
   Typical templates to override here are (with their respective paths):
 
   - ``templates/startpage/impressum_content``: impressum page
   - ``templates/startpage/faq_content``: group registration FAQ
   - ``templates/startpage/group_introduction``: introductory text placed above the group listing
+
+- Registration form: New members download a registration form pre-filled with their data during the
+  :ref:`registration <registration>`, sign it and upload the scan. The form is the section's own,
+  so Kompass only ships a placeholder that asks for one. Write it as a LaTeX document in
+  ``templates/members/registration_form.tex`` in your config directory, which takes precedence over
+  the placeholder. It is a Django template rendered with
+
+  - ``member``: the new member, e.g. ``{{ member.prename }}``, ``{{ member.lastname }}``,
+    ``{{ member.birth_date_str }}``, ``{{ member.email }}``, ``{{ member.phone_number }}``,
+    ``{{ member.street }}``, ``{{ member.plz }}``, ``{{ member.town }}``, ``{{ member.address }}``
+    and ``{{ member.legal_guardians }}``; the groups are ``member.group.all``, the emergency
+    contacts ``member.emergencycontact_set.all``;
+  - ``settings``: the Django settings, e.g. ``{{ settings.SEKTION }}``, ``{{ settings.SEKTION_STREET }}``
+    and ``{{ settings.SEKTION_TOWN }}`` from the ``[section]`` table of the ``settings.toml``;
+  - ``creation_date``: today's date (``DD.MM.YYYY``).
+
+  Every ``{{ value }}`` is escaped for LaTeX, so a value cannot break the document or run LaTeX
+  code. ``pdflatex`` runs sandboxed: it cannot read files by an absolute path, only files relative
+  to the render directory and to the static files shipped with Kompass, and nothing in your config
+  directory. Include images by a path relative to the static directory, e.g.
+  ``\includegraphics{general/img/dav_logo_sektion.png}``. The easiest start is to extend
+  ``members/tex_base.tex``, the base of Kompass's other documents, which sets up the page and the
+  section's letterhead:
+
+  .. code-block:: latex
+
+     {% extends "members/tex_base.tex" %}
+     {% block title %}Anmeldung zur Jugendgruppe{% endblock title %}
+     {% block content %}
+     \begin{tabular}{ll}
+       Name: & {{ member.prename }} {{ member.lastname }} \\
+       Geburtsdatum: & {{ member.birth_date_str }} \\
+       Anschrift: & {{ member.address }} \\
+     \end{tabular}
+
+     \vspace{3cm}
+     Ort, Datum, Unterschrift (bei Minderjährigen der Erziehungsberechtigten)
+     {% endblock content %}
+
+  Restart the containers after adding or changing the file (``docker compose up -d``, or
+  ``docker compose restart``): templates are read once and cached. To check the result, register
+  a test member through the waiting list or with a group's registration password, and download the
+  form on the upload page (``/anmeldebogen``) the registration leads to. A form that does not compile is reported in the
+  log of the ``spa_master`` container; ``pdflatex`` stops at the first error.
 
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named
@@ -448,13 +927,266 @@ or texts used in automatically generated emails. Here we will explain how to con
      the statements resolve, the books add up, and the figures are somebody else's. A section that
      deploys without a ruleset settles its statements under Heidelberg's rules.
 
+.. _development_manual/deployment/error-reports:
+
+DAV membership numbers
+======================
+
+A DAV membership number has the form ``NNN/NN/NNNNNN``: the section, the local group and the
+member, e.g. ``114/00/123456``. Every new or changed number must have that form, in every form
+that takes it (the echo, the old echo page, the member's page, the API and the old
+administration). A number a member already has is not checked, so members imported earlier keep
+saving whatever their number looks like. A new number is stored without surrounding blanks and
+without blanks around ``/``.
+
+With ``dav_number_prefix`` set, the member forms also prefill that start for a member without a
+number, and refuse a new or changed number that does not begin with it. A guest from another
+section is marked with "DAV-Mitglied einer anderen Sektion" (``dav_other_section``) on the
+member's page, which whoever may change the organisational fields
+(``members.may_change_organizationals``) may set: their number need not begin with the prefix,
+still has to have the form, and is not sent to the office.
+
+``dav_confirmation_mail`` is the office that confirms the numbers, the section's
+"Geschäftsstelle". It is a setting of its own, empty and so off by default; it is not one of the
+addresses Kompass otherwise mails. With it set, the office gets **one mail a day** (07:00, the
+beat entry "members: DAV membership confirmation digest") listing every number that is set,
+not confirmed, not a guest's, and not listed before, each with its own link to a page on which
+the office confirms that the number is a membership of the section. Every number is listed once;
+a new number is listed again. Numbers members had when this was installed count as listed, so the
+first mail does not ask about the whole section. The link carries a random key that names
+neither the member nor the number; it expires after ``dav_confirmation_days``, and a changed
+number invalidates it. The mail's text is ``dav_confirmation_digest`` in ``texts.toml``
+(placeholders ``{members}``, the list of names, numbers and links, ``{count}`` and ``{days}``).
+Without ``dav_confirmation_mail`` nothing is sent and nothing is noted, so the numbers entered
+meanwhile are in the first mail after it is set.
+
+The holders of the permission ``members.confirm_dav_membership`` ("Darf DAV-Mitgliedschaften
+bestätigen"; it is not part of editing a member) can confirm it on the member's page too, with
+"DAV-Mitgliedschaft bestätigen" (``POST /api/members/{id}/dav-confirmation``), and take the
+confirmation back with "DAV-Bestätigung zurücknehmen" (``DELETE``); taking it back does not ask
+the office again. The **four-eyes rule**: nobody confirms or unconfirms their own membership,
+even with the permission, unless they are a superuser. Grant it to the office's group; the
+office's link from the daily mail needs no permission. The member's page shows the date of the confirmation; a changed number clears
+it, wherever it is changed.
+
+.. code-block:: toml
+
+   [section]
+   dav_number_prefix = "114/"
+   dav_confirmation_mail = "geschaeftsstelle@dav-town.de"
+   dav_confirmation_days = 30
+
+Error reports to the admins
+===========================
+
+With ``[logging] email_admins = true``, Kompass mails errors to the addresses in ``[section]
+admins``: errors in requests, failed Celery tasks (the ``celery_worker`` container, which sends
+all mail) and errors of the LMTP mail router (the ``lmtp`` container, ``manage.py run_lmtp``).
+With ``admins`` empty, nobody is mailed.
+
+.. code-block:: toml
+
+   [section]
+   admins = [['Admin', 'admin@jdav-town.de']]
+
+   [logging]
+   email_admins = true
+   # Failed tasks and LMTP errors; on unless set to false.
+   email_worker_errors = true
+   # The same error is mailed at most once in this many seconds; 0 mails every occurrence.
+   error_email_interval = 3600
+
+A report of a failed task names the task, its id, its arguments (shortened; lists and dicts inside
+them show as ``[...]`` and ``{...}``) and the traceback. One of the LMTP router names the recipient
+address it was delivering to; the message itself is not included.
+
+Reports of tasks and the LMTP router are sent directly through the mail relay (``[mail] host``),
+not through Celery, so that a failing mail task does not report itself through another one. A
+relay that is down therefore gets no report through either; the errors are still in the logs of
+the containers. Each step of talking to the relay (connecting, logging in, sending) is given up
+after 10 seconds without an answer. Each kind of error (task and type of exception, or the place
+in the code) is mailed once per ``error_email_interval``, however often it occurs; the logs have
+every occurrence. ``error_email_interval = 0`` mails every occurrence. While memcached is
+unreachable, each process mails each kind of error once per interval.
+
+.. _development_manual/deployment/oauth-tokens:
+
+OAuth2 tokens
+=============
+
+Kompass is the OAuth2 provider of its own frontend and can be one for other applications (see
+:ref:`development_manual/authentication`). What its tokens may do and how long they last:
+
+- **The REST API takes only tokens meant for it:** those of the frontend (``[oauth]
+  frontend_client_id``), personal access tokens, and those of another application that asked for
+  the ``kompass-api`` scope and whose user agreed to it. The API is not reserved to the frontend:
+  an application with that scope acts with all its user's rights. A token another application
+  obtained to sign its user in (``openid profile email``) is refused with ``401``, so that
+  application cannot act in Kompass as that user. An application that asks for no scope gets
+  ``openid profile email``, never ``kompass-api``.
+- **The user's consent is the gate**, so register other applications without *skip
+  authorization*: an application with it gets every scope it asks for, ``kompass-api`` included,
+  without the user being shown the consent page. Only the frontend has it
+  (``ensure_frontend_oauth_app``). A user who agreed once is not asked again for the same scopes.
+- **Refresh tokens expire** after ``[oauth] refresh_token_expire_days`` (default ``14``) without
+  being used. Each use issues a new one, so an application in use stays signed in. Using a refresh
+  token a second time ends every token descended from the same sign-in. One of a deactivated
+  account is refused.
+- **A new password ends the account's OAuth2 tokens**, however it is set: the password reset link,
+  the user administration of the frontend, or code saving the user (a signal on the user model compares the stored hash). Refresh tokens
+  whose access token was revoked (``/o/revoke_token/``) end too. Django rehashing a password at
+  sign-in ends nothing.
+- **A reset ends the personal access tokens too**: the reset link, and someone setting another
+  user's password. Whoever took the account over may have created one. Someone setting their own
+  password from the frontend keeps their personal access tokens and the sign-in it is done from.
+- **Second factors:** adding the first one, and an administrator resetting someone's, end the
+  account's OAuth2 tokens as well; personal access tokens stay.
+- **No password grant:** ``/o/token/`` answers ``grant_type=password`` with
+  ``unsupported_grant_type``, whatever the application is registered for. It would swap a password
+  for a token past the second factor, the sign-in throttle and the OIDC identity provider.
+  Applications sign their users in with the authorization code grant (with PKCE where they cannot
+  keep a secret).
+- **The API's schema and docs** (``/api/openapi.json``, ``/api/docs``) are not served where
+  ``[django] deployed = true``, unless ``[api] docs = true``.
+- **Expired tokens are deleted every night** (03:30) by the ``celery_beat`` container, as
+  ``manage.py cleartokens`` would. The periodic task ``logindata: clear expired tokens`` is created
+  by a migration.
+
+.. code-block:: toml
+
+   [oauth]
+   refresh_token_expire_days = 14
+
+Hiding fields
+=============
+
+A section that does not use some fields of members, excursions or groups can hide them in
+Kompass. List them, by their model field names, in the ``[fields]`` table of the
+``settings.toml``:
+
+.. code-block:: toml
+
+   [fields]
+   member_exclude = ["dav_badge_no", "ticket_no", "has_free_ticket_gym"]
+   excursion_exclude = ["postcode"]
+   group_exclude = ["contact_email"]
+
+A hidden field is left out of the forms, the detail pages and the list columns and filters of the
+internal Kompass frontend, and a tab whose every field is hidden is left out too. A value derived
+from a hidden field goes with it, such as the age with ``birth_date`` or a group's time with
+``start_time`` or ``end_time``. Hiding loses nothing: the field stays in the database, the API
+still reads and writes it, and saving a form leaves its value as it is. Remove the name and
+restart to show it again.
+
+Hiding is not complete. It does not reach:
+
+- the public pages: the registration forms still ask for every field they asked for before, and
+  the data update (Echo) still asks for ``phone_number`` and requires ``dav_badge_no``. Hiding
+  them there needs the setting on the public API and is left for a follow-up;
+- the exports: the Excel and PDF files (member lists, excursion participant lists, crisis
+  intervention list, notifications, SJR application, group checklist and the like) still carry
+  the hidden fields' values.
+
+Some hideable fields drive behaviour, which goes on with their stored value or the model's
+default once they are hidden, and nobody can change it in the frontend any more:
+
+- a member's ``active`` decides whether the member counts as active; ``confirmed`` whether the
+  member is confirmed rather than a registration; ``user`` the account the member signs in with;
+- a group's ``leiters`` are its youth leaders, who may see and edit its members and excursions;
+  ``show_website`` and the other ``show_website_*`` fields decide what the public website shows;
+- a group's ``year_from`` and ``year_to`` decide which members' birth years belong to it. Hidden,
+  a new group keeps the model default, 2010 for both;
+- an excursion's ``approved`` and ``no_costs`` decide the approval status and whether its
+  leaders are reminded of a missing statement.
+
+``manage.py check``, ``migrate`` and the ``master`` container stop with an error naming the
+setting when it is not a list of names (``members.E001``), names a field that does not exist or
+can't be hidden (``members.E002``, which lists the ones that can), or names a required field
+(``members.E003``), or when ``[fields]`` has a key other than these three, such as a misspelt
+``members_exclude`` (``members.E004``). Required are the fields every record needs: a member's ``prename``,
+``lastname``, ``email``, ``gender`` and ``group``; an excursion's ``name``, ``date``, ``end``,
+``groups``, ``jugendleiter``, ``difficulty`` and ``tour_type``; a group's ``name``.
+
+.. _statement-reminders:
+
+Statement reminders
+===================
+
+The leaders of an excursion are mailed a reminder when its statement is missing:
+``statement_reminder_days`` days after the excursion's end there is still no statement, or only
+one in preparation. The reminder repeats every as many days until the statement is submitted,
+at most ``statement_reminder_count`` times. It links to the frontend's page that creates the
+statement for the excursion, or to the draft. Rejected excursions, excursions without leaders and
+excursions marked *No costs, no statement needed* are left out, and only excursions that ended within ``statement_reminder_days`` ×
+``statement_reminder_count`` days are looked at, so turning the reminders on does not mail about
+every old excursion. ``statement_reminder_days = 0`` turns them off.
+
+An excursion's end is the later of its begin and its end: the end is optional and defaults to the
+moment the excursion was created, so an excursion planned ahead may store an end before its begin.
+
+The reminders are counted from the last one sent, not from the end, and they stop once the
+window is over. An excursion that is first reminded about late in its window, e.g. because the
+reminders were just turned on, its statement was taken back into preparation, or the end was
+moved, therefore gets fewer than ``statement_reminder_count`` reminders. A reminder for an
+excursion none of whose leaders has an e-mail address is not recorded.
+
+*No costs, no statement needed* (``no_costs`` in the API) is a checkbox on the excursion, editable
+by everyone who may edit the excursion. Nothing else in the data says that an excursion had no
+costs: a statement in preparation without bills or allowances may just not have been filled in
+yet, so it does not count, and the kilometres or the means of transport say nothing about
+whether anything is claimed.
+
+Each reminder is recorded before its mails go out, in a transaction that locks the excursion's
+reminder record and checks again that the reminder is due. Two runs at once therefore never mail
+a leader the same reminder twice, and a run that crashes while mailing uses the reminder up
+rather than repeating it the next morning.
+
+.. code-block:: toml
+
+   [finance]
+   statement_reminder_days = 14
+   statement_reminder_count = 3
+
+The ``celery_beat`` container runs them every morning at 07:00; the periodic task ``finance:
+remind leaders of missing statements`` is created by a migration. The mail text is
+``statement_reminder`` in ``texts.toml``, with the placeholders ``{name}``, ``{excursion}``,
+``{time_period}``, ``{end}``, ``{status}``, ``{link}`` and ``{finance_mail}``.
+
+Waiting list and crisis intervention lists
+==========================================
+
+Three periodic tasks of the ``celery_beat`` container used to be set up by hand in the old
+administration's periodic-task pages. Since 3.0, ``migrate`` (which the master container runs on
+every start) creates their entries and sets their times from ``settings.toml``:
+
+- ``members: ask waiters to confirm`` asks everybody on the waiting list whose last confirmation
+  is older than ``[waitinglist] confirmation_frequency`` days to confirm again (at most
+  ``max_reminder_count`` reminders, ``confirmation_reminder_frequency`` days apart);
+- ``members: notify leaders of crisis intervention lists`` tells the leaders of every excursion
+  that starts within 48 hours which participants the list will have;
+- ``members: send crisis intervention lists`` sends the list of every excursion that starts within
+  24 hours to ``[section] crisis_intervention_mail``. It always runs at midnight, the time the
+  leaders' heads-up names.
+
+.. code-block:: toml
+
+   [schedules]
+   # Times of day, "HH:MM" in German time (Europe/Berlin); "" switches the task off.
+   waiting_confirmation = "10:00"
+   crisis_intervention_notification = "10:00"
+
+A changed time takes effect on the next start. An entry an installation created by hand for one of
+these tasks is taken over (renamed and rescheduled) instead of duplicated; if there were several,
+delete the others. Without the administration, ``manage.py shell`` is the way to look at the
+entries: ``PeriodicTask.objects.values("name", "task", "enabled", "crontab")`` from
+``django_celery_beat.models``.
+
 Youth leader group
 ==================
 
 Kompass knows who the youth leaders are by membership in one group. Only its members are offered
-as leaders of a group, an excursion or a Klettertreff in the admin, and the mail commands use it
-to forward mail to youth leaders. The group is called ``Jugendleiter`` unless the
-``settings.toml`` names another one:
+as leaders of a group, an excursion or a Klettertreff. The group is called
+``Jugendleiter`` unless the ``settings.toml`` names another one:
 
 .. code-block:: toml
 
@@ -462,13 +1194,195 @@ to forward mail to youth leaders. The group is called ``Jugendleiter`` unless th
    youth_leader_group = 'Jugendleiter'
 
 Kompass creates the group during ``migrate`` (which the ``master`` container runs when it starts),
-so it always exists. It can't be deleted or renamed, neither in the admin nor through the API,
-and no other group can be created with or renamed to its name. If the group is among the groups
-selected for the admin's "delete selected" action, the admin reports missing permission and deletes
-none of them; deselect it to delete the others.
+so it always exists. It can't be deleted or renamed, neither in Kompass nor through the API,
+and no other group can be created with or renamed to its name.
 To use a different group, change ``youth_leader_group`` and restart. If no group of that name
 exists yet, an empty one is created, and you need to add the youth leaders to it. The old group is
 then an ordinary group that can be deleted.
+
+.. _development_manual/deployment/upgrading-from-2.2:
+
+Upgrading from 2.2
+==================
+
+Release 3.0 removes the Django admin: everything is done in the frontend under ``/kompass``. The
+*Upgrade notes* of 3.0 in ``CHANGELOG.md`` are the checklist; in short:
+
+- **Back up the database**, and ``django_admin_log`` in particular if you want its raw rows:
+  ``migrate`` imports the admin's history into the audit trail and then drops
+  ``django_admin_log``, ``jet_bookmark`` and ``jet_pinnedapplication``.
+- **The old administration's hostname** (``nginx`` service, port ``3001``) only forwards to
+  ``frontend_base_url`` now. Keep it while old bookmarks should keep working, then remove it
+  (see `The frontend and the old administration`_).
+- **Remove** ``[sidebar]`` from ``settings.toml`` (ignored), and make sure ``[django]
+  frontend_base_url`` is not empty.
+- **Run** ``python jdav_web/manage.py collectstatic --clear --noinput`` once in the master
+  container to drop the admin's and django-jet's static files.
+- **Grant the new permissions** to the right permission groups: ``mailer.manage_mailtemplate``
+  (shared mail templates), ``notify.manage_notificationrule`` (notification rules),
+  ``members.confirm_dav_membership`` (DAV membership confirmation) and ``audit.view_auditentry``
+  (the "Protokoll" page). No default group has any of them.
+- **Check the new settings**: ``[schedules]`` (see `Waiting list and crisis intervention
+  lists`_), ``[fields]`` (see `Hiding fields`_), ``[section] dav_number_prefix``,
+  ``dav_confirmation_mail`` and ``dav_confirmation_days`` (see `DAV membership numbers`_),
+  ``[finance] statement_reminder_days`` and ``statement_reminder_count`` (see
+  `Statement reminders`_), ``[django] instance_label`` and ``instance_color``, ``[audit]``,
+  ``[notify] max_per_rule_per_hour``, ``[api] invitation_throttle_rate`` and ``[logging]
+  email_worker_errors`` and ``error_email_interval``.
+- **Celery worker and beat must run**: messages are now sent by the worker, and migrations
+  create new beat schedules (audit pruning, notification digests and pruning, DAV confirmation
+  digest, statement reminders, stale-message check, excursion registration key cleanup).
+
+.. _development_manual/deployment/upgrading-from-2.1:
+
+Upgrading from 2.1
+==================
+
+Release 2.2 makes the frontend the default interface: it serves the main domain, and the old
+administration moves, unchanged, to a hostname of its own until it is removed in 3.0. The
+recommended way is to swap the hostnames of the frontend's pilot and of the main site; see
+:ref:`development_manual/deployment/spa-default`.
+
+2.2 also contains changes that need an operator's action before the upgrade, among them a secret
+key of at least 50 characters whenever debug mode is off, ``REDIS_PASSWORD`` in ``.env`` for the
+compose files, the ``kompass-api`` scope for third-party OAuth2 applications, and linking OIDC
+accounts by ``sub``. The *Upgrade notes* of version 2.2.0 in ``CHANGELOG.md`` (see
+:ref:`development_manual/releases`) are an ordered checklist of everything to do before, during
+and after the upgrade. Work through it from the top.
+
+.. _development_manual/deployment/upgrading-from-2.0:
+
+Upgrading from 2.0
+==================
+
+Release 2.1 replaces the finance calculations of 2.0 with the section's finance rules (see
+*Finance rules* under `Local configuration`_). For the stock configuration the figures stay the
+same, but check this against your own data **before** you upgrade the production instance:
+
+1. Make a backup of the production database.
+2. Restore it into a staging instance that runs the new release, and let its ``master``
+   container run ``migrate`` as usual.
+3. In the staging instance, run
+
+   .. code-block:: console
+
+      docker compose exec master python jdav_web/manage.py finance_upgrade_check
+
+   The command changes nothing. For every submitted and every paid statement it computes the
+   allowance, the subsidies, the organisation fee, the LJP contribution and the total twice: the
+   way 2.0 did, and the way the new release does. It also checks that at least one member holds
+   the permission to process submitted statements (``finance.process_statementsubmitted``). It
+   prints every difference it finds and exits with an error if there is any.
+
+4. Upgrade the production instance only if the command reports no problem. If you cannot use a
+   staging instance, run the command right after the upgrade, before anybody works with
+   Kompass, and restore the backup if it reports a problem.
+
+The release notes in ``CHANGELOG.md`` list everything else to check when upgrading to 2.1, such
+as new settings and the Kompass access (``is_staff``) the frontend and the API now require.
+
+Who may confirm a statement
+---------------------------
+
+Since 2.1, confirming a submitted statement records a signature, and the finance rules decide
+whose signature counts. The reference rules ask for one signature from a **member** who holds
+``finance.process_statementsubmitted``, directly, through a group, or as a superuser. An
+account without a linked member counts as a signature only if at least one member holds the
+permission. If no member holds it, for example because the treasurers use administrator
+accounts without a member record, nobody can confirm a statement, and Kompass says so when
+somebody tries. ``finance_upgrade_check`` reports this case. To fix it, link a member to the
+treasurers' accounts, or give the permission to a member's account. The account that
+``ensuresuperuser`` creates on a new installation already has a member.
+
+Kompass does not count an administrator without a member record as a signer on its own. The
+rules name the people who may sign, and a step with nobody left to sign stays closed. Otherwise
+a rule that excludes everyone, for example "nobody who is paid by this statement", would let
+anybody sign instead.
+
+Migrating old material data
+===========================
+
+Kompass has two material managements. The old one (the ``material`` app: categories, material
+parts and their owners) was only reachable through the Django admin, which 3.0 removed. Its
+tables are still there in 3.0, but nothing shows them any more, and the app will be removed in
+a later release. The new one (the ``equipment`` app) is what the frontend shows. Upgrading does
+not touch either: the old data stays where it is, and the new material management starts empty.
+
+To carry the old data over, run ``migrate_material_to_equipment``. This is optional, and nothing
+runs it on its own. Run it **before upgrading to the release that removes the** ``material``
+**app**, since that release no longer has the old tables; running it now is simplest.
+Without ``--apply`` the command only prints what it would create, and the warnings below:
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py migrate_material_to_equipment
+   docker compose exec master python jdav_web/manage.py migrate_material_to_equipment --apply
+
+``--apply`` writes everything in one transaction. Every created row remembers the id of the old
+row it came from (``legacy_category_id`` on tags, ``legacy_material_id`` on product types and
+pieces), so a second run skips what it migrated before and only adds material parts created
+since. A material part is migrated once: later changes to it are not carried over. If the new
+material management already has tags, product types, pieces, sizes or locations that did not come
+from the old one, ``--apply`` refuses, so the same rope does not end up there twice. Pass
+``--allow-existing`` to migrate anyway.
+
+The old data maps as follows:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Old (``material``)
+     - New (``equipment``)
+   * - Material category, its name
+     - Tag, its name
+   * - Material part: name, description, photo
+     - Product type: name, description, photo (the same file)
+   * - Material part: lifetime (years)
+     - Product type: usage period (years); a lifetime of 0 gives none
+   * - Material part: categories
+     - Product type: tags
+   * - Material part: quantity
+     - That many pieces of the product type, each with the part's purchase date
+   * - Ownership: member and count
+     - ``count`` of these pieces get the member as holder, each recorded as a transfer to the
+       member in the piece's custody history. The remaining pieces have no holder.
+
+The old material management has no PSA marking, serial numbers, inspections, retirement, owner
+groups, locations, loans or reservations, so these stay empty in the new one: the pieces are
+active, not personal protective equipment, and belong to the whole section. No old field is
+dropped. The command warns about, and handles, rows that do not map cleanly:
+
+- An ownership of a member that no longer exists (possible only where the database did not
+  delete it along with the member): its pieces get no holder.
+- An ownership with a count of 0 or less: skipped.
+- Ownerships that add up to more than the part's quantity: one piece per owned piece is created.
+- A material part without any pieces: the product type is created without pieces.
+- A lifetime of 0 years: the product type gets no usage period.
+
+Startpage texts
+===============
+
+The text of a startpage post or section is markdown and nothing else. Up to 2.1 it was also
+rendered as a Django template, with the request of the visitor in its context, so that anybody
+allowed to edit a page could read the session cookies of the people visiting it. Template syntax
+in a text (``{{ … }}``, ``{% … %}``, for example ``{% static 'img/map.png' %}``) is now shown as
+written. Before upgrading, look for such texts, for example with
+
+.. code-block:: console
+
+   docker compose exec master python jdav_web/manage.py shell -c "from startpage.models import Post, Section; [print(type(o).__name__, o.urlname) for m in (Post, Section) for o in m.objects.all() if '{{' in o.website_text or '{%' in o.website_text]"
+
+and replace the template tags by plain URLs, such as ``/static/img/map.png``.
+
+Signing in through an OIDC provider
+===================================
+
+Where Kompass signs users in through an external OpenID Connect provider (``[oidc] enabled``),
+logins are matched to accounts by the provider's ``sub`` claim, not by the username claim, and
+every login sets Kompass access and superuser status to the ``groups`` claim. Accounts from
+before this change are not linked to a subject yet, and their next login is refused. Before
+upgrading, read :ref:`development_manual/oidc_accounts` and either link the accounts with
+``manage.py link_oidc_account`` or set ``link_existing_by_username`` for the transition.
 
 Forwarding addresses and usernames
 ==================================
@@ -486,6 +1400,132 @@ To list them:
 The command changes nothing and exits with an error while any pair remains. Rename one side of
 each pair it reports.
 
+.. _development_manual/deployment/access-report:
+
+Reporting who holds which permission
+====================================
+
+Kompass is getting a new permission model (roles of capabilities, see the permission redesign
+proposal, PR #493). Before anything is migrated, ``manage.py access_report`` lists today's grants,
+so the merges the new model needs can be decided on the section's real data:
+
+* the permission groups, their accounts and their permissions;
+* every account's own permissions, and where the ``auth`` and ``logindata`` copies of the
+  account permissions disagree (only the ``logindata`` copy counts);
+* the member access lists (the "Berechtigungen" of members and groups): rows per field, a few
+  examples, and whether the lists by member (``*_members``) are used at all;
+* group leaders, excursion leaders and the finance role assignments with their dates;
+* codenames that the new model merges into one capability, and every holder that has only
+  part of them (the import would refuse these), in particular for
+  ``may_invite_as_user``/``may_set_auth_user`` and the website, category, mail delivery and
+  transaction rights;
+* granted codenames the new model doesn't know, and those it drops on purpose;
+* superusers, and accounts with Kompass access with and without any permission that matters.
+
+.. code-block:: bash
+
+   docker compose exec -T master python jdav_web/manage.py access_report > access-report.txt
+   docker compose exec -T master python jdav_web/manage.py access_report --json > access-report.json
+
+The command only reads the database. Accounts appear by id and members by id (with the id of
+their account), never with names or contact data; ``--names`` adds usernames, and nothing shows
+more. Permission groups, member groups and finance roles appear by name. ``--examples N`` sets
+how many example rows to show per access-list field (default 5). Send the report to the
+maintainers as it is, or with ``--names`` only if they need to know who an account is.
+
+Who sees uploaded files
+=======================
+
+Uploaded files live in ``media/`` and are served under ``/media/`` only after Django has
+decided who may see them; nginx hands them out from its internal ``/protected`` location, so
+never point a web server directly at ``media/``.
+
+* Registration forms, extra documents, training certificates, receipts (``bill_images/``) and
+  mail attachments go to whoever may see the member, statement or message they belong to, the
+  same permission the API checks before it lists the file. Anyone else, staff included, gets
+  ``404``; visitors who are not signed in are sent to the login.
+* Member photos (``people/``) are public only for the people the public website shows: the
+  youth leaders of groups shown on the website, the members of groups a post is about and the
+  people credited on a post. Every other photo is treated like a registration form.
+* Post and material images (``images/``) are public. Equipment photos and manuals
+  (``equipment/``), link icons (``icons/``) and images that earlier versions uploaded into
+  markdown texts (``markdownx/``) need Kompass access. Any other directory in ``media/`` is not served at all.
+* ``memberlists/`` is never served. Generated lists and forms are written there into a
+  directory of their own for each request and deleted once they have been sent to the browser
+  or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
+  programme export (``termine.xlsx``) there; delete those files after upgrading:
+
+  .. code-block:: bash
+
+     find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
+
+Networks and internal services
+==============================
+
+Besides the containers serving Kompass, the compose files run redis (the task queue) and
+memcached (the cache), and the ``lmtp`` container accepts incoming mail. None of these may be
+reachable by anything but Kompass itself:
+
+* Whoever can write to **memcached** runs code in the web workers: Django unpickles what it
+  reads from the cache, and memcached has no authentication.
+* Whoever can write to **redis** can queue tasks, sending mail among them.
+* Whoever can reach **LMTP** can have mail forwarded under the section's name.
+
+The compose files therefore use three networks:
+
+``backend``
+   An ``internal`` network (no route out, no published ports) with redis and memcached, and in
+   ``deploy/complete`` the database. Only the Kompass containers (``master``, ``spa_master``,
+   ``celery_worker``, ``celery_beat`` and ``lmtp``) join it.
+``main`` (``default`` in ``deploy/complete``)
+   The Kompass containers, which reach the database and the mail relay on the host through it.
+``web``
+   nginx and the SPA container, only to publish their ports. They talk to uwsgi through a socket
+   on a shared volume and reach no other container.
+
+redis in addition requires a password (``requirepass``). The compose files take it from
+``REDIS_PASSWORD`` in the ``.env`` file and refuse to start without one. Kompass reads the same
+variable and puts the password into the broker URL. Where redis is not started by these compose
+files, set it in the settings (or the secrets file) instead:
+
+.. code-block:: toml
+
+   [django]
+   broker_url = 'redis://redis:6379/0'
+   # Overrides the REDIS_PASSWORD environment variable. Empty: no password.
+   redis_password = '...'
+
+memcached has no password to set, so keeping it off every network but ``backend`` is the only
+protection it has.
+
+The port of the ``lmtp`` service, 8024, is not published. The MTA reaches it over a network
+both share, see "Reaching the router" in the :ref:`mail routing docs
+<development_manual/mail_routing>`. nginx and the SPA container are published on
+``127.0.0.1`` only, for the TLS proxy on the same host.
+
+nginx runs its worker processes, which handle the requests, as the unprivileged ``nginx`` user
+(uid 101) of its image; only the master process is root, to bind port 80. The workers have to
+be able to read the static files, the uwsgi socket and the uploaded files under ``media/``.
+Kompass creates all of them readable for others (files ``0644``, directories ``0755``, the
+socket ``0666``), but a ``media`` directory created by hand on the host may not be. If uploaded
+files answer ``403``, run ``chmod -R o+rX media``.
+
+Kubernetes
+----------
+
+The same separation applies to a deployment on Kubernetes, where it is expressed as
+``NetworkPolicy`` objects (the cluster's network plugin has to enforce them):
+
+* Give redis and memcached an ingress policy that admits only the pods of the Kompass image
+  (web, SPA backend, celery worker and beat, LMTP), selected by their labels, on ports 6379 and
+  11211, and no egress at all.
+* Admit traffic to the LMTP pod on port 8024 only from the MTA's pods (or the MTA's address,
+  with an ``ipBlock``), and do not expose it through a ``Service`` of type ``NodePort`` or
+  ``LoadBalancer``.
+* Admit traffic to the nginx pods only from the ingress controller.
+* Set ``REDIS_PASSWORD`` from a ``Secret`` for both the redis pod (``--requirepass``) and the
+  Kompass pods.
+
 .. rubric:: Footnotes
 
 .. [#ip-address] The choice of the subnet ``10.26.42.0/24`` is arbitrarily chosen
@@ -496,7 +1536,7 @@ each pair it reports.
    of the ``docker-compose.yaml``.
 
 .. _official instructions: https://docs.docker.com/engine/install/debian/
-.. _Gitea: https://git.jdav-hd.merten.dev/digitales/kompass
+.. _Kompass repository: https://github.com/chrisflav/kompass
 .. _list of private IPv4 addresses: https://en.wikipedia.org/wiki/Private_network#Private_IPv4_addresses
 .. _certificate agreement: https://letsencrypt.org/documents/LE-SA-v1.4-April-3-2024.pdf
 .. _Kompass-tailored mailserver: https://git.jdav-hd.merten.dev/digitales/kompass-mailserver

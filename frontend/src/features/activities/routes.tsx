@@ -7,7 +7,11 @@ import {
 } from "./Categories";
 import { ExcursionDetailPage, ExcursionsList } from "./Excursions";
 import { GroupDetailPage, GroupsList } from "./Groups";
-import { KlettertreffDetailPage, KlettertreffList } from "./Klettertreff";
+import {
+  KlettertreffDetailPage,
+  KlettertreffList,
+  KlettertreffOverviewPage,
+} from "./Klettertreff";
 import { NoteListDetailPage, NoteListsList } from "./NoteLists";
 
 export const activitiesRoutes = (
@@ -17,6 +21,7 @@ export const activitiesRoutes = (
     <Route path="excursions" element={<ExcursionsList />} />
     <Route path="excursions/:id" element={<ExcursionDetailPage />} />
     <Route path="klettertreff" element={<KlettertreffList />} />
+    <Route path="klettertreff/overview" element={<KlettertreffOverviewPage />} />
     <Route path="klettertreff/:id" element={<KlettertreffDetailPage />} />
     <Route path="notelists" element={<NoteListsList />} />
     <Route path="notelists/:id" element={<NoteListDetailPage />} />

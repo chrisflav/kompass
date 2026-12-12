@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 00:40+0100\n"
+"POT-Creation-Date: 2026-12-11 23:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -34,57 +34,14 @@ msgstr ""
 "Die Adresse %(address)s wird bereits als Weiterleitungsadresse verwendet. "
 "Bitte wähle einen anderen Benutzernamen."
 
-msgid "Send message"
-msgstr "Nachricht verschicken"
-
-msgid ""
-"Your account is not connected to a member. Please contact your system "
-"administrator."
-msgstr ""
-"Dein Account ist nicht mit eine*r Teilnehmer*in verknüpft. Bitte kontaktiere "
-"deine*n Systemadministrator*in."
-
 #, python-format
-msgid ""
-"Your email address is not an internal email address. Please use an email "
-"address with one of the following domains: %(domains)s."
+msgid "The address %(address)s is reserved. Choose another username."
 msgstr ""
-"Deine E-Mail Adresse ist keine DAV360 E-Mail Adresse. Bitte stelle sicher, "
-"dass deine E-Mail Adresse eine der folgenden Domains hat: %(domains)s."
+"Die Adresse %(address)s ist reserviert. Bitte wähle einen anderen "
+"Benutzernamen."
 
-msgid "Failed to send message"
-msgstr "Fehler beim Senden der Email"
-
-msgid "Failed to send some messages"
-msgstr "Fehler beim Senden der Emails"
-
-msgid "Successfully sent message"
-msgstr "Email wurde erfolgreich verschickt"
-
-msgid "Reactivate forwarding to the selected addresses"
-msgstr "Weiterleitung an die ausgewählten Adressen reaktivieren"
-
-#, python-format
-msgid "Reactivated %(count)d addresses."
-msgstr "%(count)d Adressen reaktiviert."
-
-msgid "Can't verify this link. Try again!"
-msgstr "Ungültiger Link. Bitte nochmal versuchen!"
-
-#, python-format
-msgid "You may not select these members: %(ids)s"
-msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
-
-msgid "Either a group or at least one member is required as forward recipient."
-msgstr ""
-"Es muss entweder eine Gruppe oder mindestens ein*e Teilnehmer*in als "
-"Empfänger*in ausgewählt werden."
-
-msgid ""
-"Either a group, a memberlist or at least one member is required as recipient"
-msgstr ""
-"Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
-"ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
+msgid "This message is being sent."
+msgstr "Diese Nachricht wird gerade versendet."
 
 msgid "A sent message can no longer be edited."
 msgstr "Eine bereits versendete Nachricht kann nicht mehr bearbeitet werden."
@@ -96,21 +53,57 @@ msgstr ""
 "Deine E-Mail Adresse ist keine interne E-Mail Adresse und darf keine "
 "Nachrichten versenden."
 
+msgid "Can't verify this link. Try again!"
+msgstr "Ungültiger Link. Bitte nochmal versuchen!"
+
+msgid "Unsubscription confirmation"
+msgstr "Abmeldebestätigung"
+
+msgid "Please fill in every field"
+msgstr "Bitte jedes Feld ausfüllen!"
+
+#, python-format
+msgid "You may not select these members: %(ids)s"
+msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
+
+msgid ""
+"Either a group, a memberlist or at least one member is required as recipient"
+msgstr ""
+"Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
+"ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
+
+msgid "You may not use this template."
+msgstr "Diese Vorlage darfst du nicht verwenden."
+
+msgid "This template needs a group."
+msgstr "Diese Vorlage braucht eine Gruppe."
+
+msgid "This template needs an excursion."
+msgstr "Diese Vorlage braucht eine Ausfahrt."
+
 msgid "Some other members"
 msgstr "Andere Teilnehmer*innen"
 
 msgid "mailer"
 msgstr "Verteiler"
 
-#, python-format
-msgid "Congratulation %(name)s"
-msgstr "Herzlichen Glückwunsch %(name)s"
-
 msgid "Only alphanumeric characters, ., - and _ are allowed"
 msgstr "Nur Buchstaben, Zahlen, ., . und _ sind erlaubt"
 
 msgid "name"
 msgstr "Name"
+
+msgid "external email address"
+msgstr "Externe E-Mail-Adresse"
+
+msgid ""
+"Set this to an arbitrary external email address. No forwarding happens for "
+"external email addresses; forwarding fields (participants, groups) must be "
+"left empty."
+msgstr ""
+"Hier kann eine beliebige externe E-Mail-Adresse eingetragen werden. Für "
+"externe E-Mail-Adressen findet keine Weiterleitung statt; die "
+"Weiterleitungsfelder (Teilnehmer*innen, Gruppen) müssen leer bleiben."
 
 msgid "Forward to participants"
 msgstr "Weiterleitung an Teilnehmer*innen"
@@ -144,6 +137,18 @@ msgstr "Email-Adresse"
 msgid "email addresses"
 msgstr "Email-Adressen"
 
+msgid ""
+"No forwarding happens for external email addresses. Please leave the "
+"forwarding fields (participants, groups) empty."
+msgstr ""
+"Für externe E-Mail-Adressen findet keine Weiterleitung statt. Bitte die "
+"Weiterleitungsfelder (Teilnehmer*innen, Gruppen) leer lassen."
+
+msgid "Either a group or at least one member is required as forward recipient."
+msgstr ""
+"Es muss entweder eine Gruppe oder mindestens ein*e Teilnehmer*in als "
+"Empfänger*in ausgewählt werden."
+
 #, python-format
 msgid ""
 "Only allow forwarding to this e-mail address from one of the following "
@@ -152,8 +157,69 @@ msgstr ""
 "Leite nur E-Mails weiter, die von einer der folgenden Domains verschickt "
 "wurden: %(domains)s."
 
+msgid "No object"
+msgstr "Ohne Bezug"
+
+msgid "Excursion"
+msgstr "Ausfahrt"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Excursion invitation"
+msgstr "Einladung zur Ausfahrt"
+
 msgid "subject"
 msgstr "Betreff"
+
+msgid "body"
+msgstr "Text"
+
+msgid "context"
+msgstr "Bezug"
+
+msgid "shared"
+msgstr "geteilt"
+
+msgid "Created by"
+msgstr "Erstellt von"
+
+msgid "archived"
+msgstr "archiviert"
+
+msgid "mail template"
+msgstr "E-Mail-Vorlage"
+
+msgid "mail templates"
+msgstr "E-Mail-Vorlagen"
+
+msgid "Can manage shared and other people's mail templates"
+msgstr "Kann geteilte und fremde E-Mail-Vorlagen verwalten"
+
+#, python-brace-format
+msgid ""
+"An excursion invitation must contain the placeholder {registration_link}."
+msgstr ""
+"Eine Einladung zur Ausfahrt muss den Platzhalter {registration_link} "
+"enthalten."
+
+msgid "Not sent"
+msgstr "Nicht versendet"
+
+msgid "Queued"
+msgstr "Wartet auf Versand"
+
+msgid "Being sent"
+msgstr "Wird versendet"
+
+msgid "Sent"
+msgstr "Versendet"
+
+msgid "Partly sent"
+msgstr "Teilweise versendet"
+
+msgid "Failed"
+msgstr "Fehlgeschlagen"
 
 msgid "content"
 msgstr "Inhalt"
@@ -179,11 +245,28 @@ msgstr "Antwort an Email-Adresse"
 msgid "sent"
 msgstr "Gesendet"
 
-msgid "Created by"
-msgstr "Erstellt von"
-
 msgid "created"
 msgstr "Erstellt"
+
+msgid "template"
+msgstr "Vorlage"
+
+msgid "personalised"
+msgstr "personalisiert"
+
+#, python-brace-format
+msgid ""
+"Made from a template and naming {prename} or {name}: every recipient gets a "
+"mail of their own with these filled in."
+msgstr ""
+"Aus einer Vorlage erstellt und mit {prename} oder {name}: Jede*r "
+"Empfänger*in bekommt eine eigene Mail, in der diese ausgefüllt sind."
+
+msgid "sending"
+msgstr "Versand"
+
+msgid "sending state changed at"
+msgstr "Versandstatus geändert am"
 
 msgid "recipients"
 msgstr "Empfänger*innen"
@@ -268,83 +351,63 @@ msgstr "Zustellversuch"
 msgid "delivery attempts"
 msgstr "Zustellversuche"
 
-msgid "Save and send mail"
-msgstr "Speichern und Email senden"
+#, python-format
+msgid "Invalid template: %(error)s"
+msgstr "Ungültige Vorlage: %(error)s"
 
-msgid "Do you really want to send these mails?"
-msgstr "Möchtest du diese Emails wirklich verschicken?"
+#, python-format
+msgid "Invalid placeholder {%(field)s}: only plain names are allowed."
+msgstr "Ungültiger Platzhalter {%(field)s}: nur einfache Namen sind erlaubt."
 
-msgid "already sent"
-msgstr "schon verschickt"
+#, python-format
+msgid "No value for placeholder {%(name)s}."
+msgstr "Kein Wert für den Platzhalter {%(name)s}."
 
-msgid ""
-"Some messages have already been sent! Do you really want to resend them?"
-msgstr ""
-"Einige Emails wurden schon versendet! Möchtest du diese wirklich nochmal "
-"senden?"
+#, python-format
+msgid "Unknown placeholders: %(names)s"
+msgstr "Unbekannte Platzhalter: %(names)s"
 
-msgid "Send"
-msgstr "Senden"
+msgid "Recipient"
+msgstr "Empfänger*in"
 
-msgid "Cancel"
-msgstr "Abbruch"
+msgid "Prename of the recipient"
+msgstr "Vorname der Empfänger*in"
 
-msgid "Unsubscribe"
-msgstr "Vom Newsletter abmelden"
+msgid "Full name of the recipient"
+msgstr "Vollständiger Name der Empfänger*in"
 
-msgid "Sent confirmation mail to"
-msgstr "Bestätigungsmail gesendet an"
+msgid "Name of the excursion"
+msgstr "Name der Ausfahrt"
 
-msgid "Follow the link in your mail to confirm your unsubscription."
-msgstr "Folge dem Link in der Email, um die Abmeldung zu bestätigen."
+msgid "Place of the excursion"
+msgstr "Ort der Ausfahrt"
 
-msgid "This is the mailer app!"
-msgstr "Das ist die Mailer App!"
+msgid "Begin of the excursion"
+msgstr "Beginn der Ausfahrt"
 
-msgid "Here you can send new emails!"
-msgstr "Hier kannst du neue Emails verschicken!"
+msgid "End of the excursion"
+msgstr "Ende der Ausfahrt"
 
-msgid "Subject:"
-msgstr "Betreff"
+msgid "Link to the excursion in the Kompass"
+msgstr "Link zur Ausfahrt im Kompass"
 
-msgid "Content:"
-msgstr "Inhalt:"
+msgid "Youth leaders of the excursion"
+msgstr "Jugendleiter*innen der Ausfahrt"
 
-msgid "Receiving group:"
-msgstr "Erhaltende Gruppe"
+msgid "Personal registration link"
+msgstr "Persönlicher Anmeldelink"
 
-msgid "Send mail"
-msgstr "Email senden"
+msgid "Registration deadline"
+msgstr "Anmeldeschluss"
 
-msgid "Here you can register yourself to the newsletter"
-msgstr "Hier kannst du dich für den Newsletter anmelden."
+msgid "Name of the group"
+msgstr "Name der Gruppe"
 
-msgid "Prename"
-msgstr "Vorname"
+msgid "Meeting time of the group"
+msgstr "Gruppenstunde"
 
-msgid "Lastname"
-msgstr "Nachname"
+msgid "Contact email of the group"
+msgstr "Kontakt-E-Mail der Gruppe"
 
-msgid "Birthdate"
-msgstr "Geburtsdatum"
-
-msgid "Email address"
-msgstr "Email-Adresse"
-
-msgid "Register"
-msgstr "Registrieren"
-
-msgid "Subscribed successfully"
-msgstr "Erfolgreich angemeldet"
-
-msgid "Here you can unsubscribe from the newsletter"
-msgstr "Hier kannst du dich vom Newsletter abmelden"
-
-msgid "Successfully unsubscribed from the newsletter for "
-msgstr "Newsletter erfolgreich abbestellt für "
-
-msgid "Please fill in every field"
-msgstr "Bitte jedes Feld ausfüllen!"
-
-msgid "Unsubscription confirmation"
-msgstr "Abmeldebestätigung"
+msgid "No member is linked to this account."
+msgstr "Diesem Konto ist kein Mitglied zugeordnet."

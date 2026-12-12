@@ -2,7 +2,8 @@
 
 import sys
 
-deployed = get_var("django", "deployed", default=False)
+# A production instance. Enables the checks and the transport hardening below.
+deployed = as_bool(get_var("django", "deployed", default=False))
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,18 +12,43 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 SECRET_KEY = get_var("django", "secret_key", default="secret")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = get_var("django", "debug", default=True)
+DEBUG = as_bool(get_var("django", "debug", default=False))
 
-ALLOWED_HOSTS = get_var("django", "allowed_hosts", default=["*"])
+ALLOWED_HOSTS = get_var("django", "allowed_hosts", default=[])
+
+# Outside debug mode, Kompass does not start without a secret key of its own; a
+# deployment does not start in debug mode either.
+check_deployment(deployed, DEBUG, SECRET_KEY, command=sys.argv[1] if len(sys.argv) > 1 else None)
+
+# Visitors reach a deployment over HTTPS only (TLS is terminated by the proxy in
+# front of nginx), so its cookies are marked `Secure` and browsers never send
+# them over plain HTTP. Turn off only for a deployment served without TLS.
+SESSION_COOKIE_SECURE = as_bool(get_var("django", "secure_cookies", default=deployed))
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+# Strict-Transport-Security, for the responses Django sees as HTTPS: those to
+# the hosts in `trust_forwarded_proto_hosts`. For the other hosts, let the TLS
+# proxy send it. 0 sends no header.
+SECURE_HSTS_SECONDS = as_int(
+    get_var("django", "hsts_seconds", default=31536000 if deployed else 0), "[django] hsts_seconds"
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = as_bool(
+    get_var("django", "hsts_include_subdomains", default=False)
+)
 
 # hostname and base url
 HOST = get_var("django", "host", default="localhost:8000")
 PROTOCOL = get_var("django", "protocol", default="https")
 BASE_URL = get_var("django", "base_url", default=HOST)
-# Where the SPA is served, e.g. "https://kompass.example.org". When set, the
-# secret-key links in outgoing mail point at the SPA's own routes instead of the
-# pre-SPA Django views. Empty keeps the legacy behaviour.
-FRONTEND_BASE_URL = get_var("django", "frontend_base_url", default="")
+# Where the frontend is served, e.g. "https://kompass.example.org". Every link
+# in outgoing mail goes there (see `mailer.mailutils.frontend_url`). The SPA
+# serves the main domain by default, so that is the default too; in debug mode,
+# the frontend's dev server (`npm run dev` in frontend/). It must not be empty:
+# the system check `mailer.E001` refuses an explicit empty value.
+FRONTEND_BASE_URL = get_var(
+    "django",
+    "frontend_base_url",
+    default="http://localhost:5173" if DEBUG else "{}://{}".format(PROTOCOL, BASE_URL),
+)
 
 # Define media paths e.g. for image storage
 MEDIA_URL = "/media/"
@@ -41,9 +67,22 @@ DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 # https://stackoverflow.com/questions/51439689/django-nginx-error-403-forbidden-when-serving-media-files-over-some-size
 FILE_UPLOAD_PERMISSIONS = 0o644
 
-# x forward
+# Take the host from `X-Forwarded-Host` instead of `Host`. Only for a reverse
+# proxy that rewrites `Host` and sets `X-Forwarded-Host` (e.g. Apache's
+# `ProxyPass` without `ProxyPreserveHost On`); otherwise the client chooses the
+# host Django believes it was asked for.
+USE_X_FORWARDED_HOST = as_bool(get_var("django", "use_x_forwarded_host", default=False))
 
-USE_X_FORWARDED_HOST = True
+# How many reverse proxies in front of Django append to `X-Forwarded-For`, and
+# so how far from its end the client's own address is read (see
+# `contrib.ratelimit.client_ip`). The rate limits key on that address, and any
+# entry before the trusted ones is whatever the client chose to send. The
+# shipped nginx resolves the client behind the TLS proxy itself and replaces
+# the header with that one address, hence 1. `0` ignores the header and uses
+# the connecting address, for a Django reached without any proxy.
+NUM_PROXIES = get_var("django", "num_proxies", default=1)
+# The same count for anything that asks django-ninja's own `get_ident`.
+NINJA_NUM_PROXIES = NUM_PROXIES
 
 # TLS is terminated by the reverse proxy in front of nginx, so Django sees a
 # plain HTTP request and would judge an `https://` Origin to be a mismatch.
@@ -64,25 +103,23 @@ INSTALLED_APPS = [
     "test_data.apps.TestDataConfig",
     "logindata.apps.LoginDataConfig",
     "contrib.apps.ContribConfig",
+    "audit.apps.AuditConfig",
     "startpage.apps.StartpageConfig",
     "material.apps.MaterialConfig",
     "equipment.apps.EquipmentConfig",
     "members.apps.MembersConfig",
     "mailer.apps.MailerConfig",
+    "notify.apps.NotifyConfig",
     "finance.apps.FinanceConfig",
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",
-    #'easy_select2',
+    "access.apps.AccessConfig",
     "markdownify.apps.MarkdownifyConfig",
-    "markdownx",
     "djcelery_email",
-    "nested_admin",
     "django_celery_beat",
     "mozilla_django_oidc",
     "rules",
-    "jet",
     "oauth2_provider",
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -92,10 +129,14 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.cache.UpdateCacheMiddleware",
+    # Outermost but for the cache: writes the request's audit trail last.
+    "audit.middleware.AuditMiddleware",
     "jdav_web.middleware.ForceLangMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Before CsrfViewMiddleware, which is what reads the resulting scheme.
     "jdav_web.middleware.ForwardedProtoForHostsMiddleware",
+    # On the old administration's hostname, the pages are not to be indexed.
+    "jdav_web.middleware.NoIndexOutsideFrontendMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -171,8 +212,12 @@ DEFAULT_STATIC_PATH = get_var(
 
 LOCALE_PATHS = (os.path.join(BASE_DIR, "locale"),)
 
-# Celery and Redis setup
-BROKER_URL = get_var("django", "broker_url", default="redis://redis:6379/0")
+# Celery and Redis setup. The password is the one redis is started with
+# (`requirepass`); the compose files pass the same `REDIS_PASSWORD` to both.
+BROKER_URL = with_password(
+    get_var("django", "broker_url", default="redis://redis:6379/0"),
+    get_var("django", "redis_password", default=os.environ.get("REDIS_PASSWORD", "")),
+)
 
 # password hash algorithms used
 
@@ -184,17 +229,8 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
 
-# The test suite creates a few thousand users and OAuth applications, and bcrypt
-# is slow on purpose: hashing their passwords and client secrets took over 90 %
-# of the suite's time. MD5 is fast and unfit for anything but a throwaway test
-# database. `sys.argv` rather than a test runner hook, so parallel test workers
-# started with `spawn` (which re-import the settings) pick it up as well.
-if sys.argv[1:2] == ["test"]:
-    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
-
-# Raster images only, which markdownx always re-encodes: it stores SVG and GIF
-# as uploaded, and its check of SVGs for script is easily bypassed.
-MARKDOWNX_UPLOAD_CONTENT_TYPES = ["image/jpeg", "image/png"]
+# Sets what only a test run may have, such as a fast password hasher.
+TEST_RUNNER = "jdav_web.test_runner.KompassTestRunner"
 
 MARKDOWNIFY = {
     "default": {
@@ -225,10 +261,11 @@ MARKDOWNIFY = {
             "h5",
             "h6",
         ],
+        # No `style`: an inline style can lay a post over the whole page, as a
+        # fake sign-in form for one. The frontend's renderer drops it as well.
         "WHITELIST_ATTRS": [
             "src",
             "href",
-            "style",
             "alt",
             "class",
         ],

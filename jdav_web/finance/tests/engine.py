@@ -80,6 +80,7 @@ from finance.rules_api import Transfer
 from finance.rulesets.heidelberg import cents
 from finance.rulesets.heidelberg import HeidelbergRules
 from finance.rulesets.heidelberg import ruleset as reference
+from finance.testing import org_fee_payant
 from finance.tests.harness import guard_lifted
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -1046,11 +1047,12 @@ class LoaderTestCase(SimpleTestCase):
 
 
 class ContextTestCase(TestCase):
-    def setUp(self):
-        self.member = MemberModel.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = MemberModel.objects.create(
             prename="Kontext", lastname="Test", birth_date=None, email="k@localhost", gender=MALE
         )
-        self.statement = Statement.objects.create(
+        cls.statement = Statement.objects.create(
             short_description="Kontext", inputs={"night_cost": "12.50"}
         )
 
@@ -1285,7 +1287,7 @@ class ContextTestCase(TestCase):
         payload = self.statement.transfer_payload()
         self.assertEqual(payload[-1]["source"], {"kind": "participants", "member": None})
         self.assertEqual(payload[-1]["destination"], {"kind": "section", "member": None})
-        self.assertIsNone(self.statement.org_fee_payant)
+        self.assertIsNone(org_fee_payant(self.statement))
 
     def test_the_reference_ruleset_asks_for_the_approver_permission(self):
         result = evaluate_statement(self.statement)
@@ -1306,7 +1308,7 @@ class ContextTestCase(TestCase):
 class CasesTestCase(SimpleTestCase):
     def test_the_reference_rulesets_cases_all_pass(self):
         self.assertEqual(run_cases(reference, REFERENCE / "cases"), {})
-        self.assertEqual(len(load_cases(REFERENCE / "cases")), 7)
+        self.assertEqual(len(load_cases(REFERENCE / "cases")), 8)
 
     def test_a_failing_case_is_reported_by_name(self):
         with TemporaryDirectory() as directory:

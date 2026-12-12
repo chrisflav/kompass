@@ -9,6 +9,9 @@ class MembersConfig(AppConfig):
     def ready(self):
         from django.db.models.signals import post_migrate
 
+        from . import checks  # noqa: F401
+        from .schedules import ensure_beat_schedules
         from .signals import ensure_youth_leader_group
 
         post_migrate.connect(ensure_youth_leader_group, sender=self)
+        post_migrate.connect(ensure_beat_schedules, sender=self)

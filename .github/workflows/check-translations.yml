@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install gettext
-        run: sudo apt-get install -y gettext
+        run: sudo apt-get update && sudo apt-get install -y gettext
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -30,6 +30,21 @@ jobs:
 
       - name: Verify no changes
         run: git diff --exit-code
+
+      # A model change without its migration leaves deployments running
+      # models that differ from their schema state. Needs no database: the
+      # consistency check against one only warns when it cannot connect.
+      - name: Check migrations are up to date
+        env:
+          DJANGO_SETTINGS_MODULE: jdav_web.settings
+        run: make uv check-migrations
+
+      # The committed schema is what the frontend's types are generated from,
+      # so it has to be the current export, byte for byte. A setting that
+      # leaked into a `help_text` shows up here as well. This used to be a
+      # test that ran the script in a subprocess, the slowest one in the suite.
+      - name: Check the OpenAPI schema is up to date
+        run: make uv check-openapi
 
       - name: Check for fuzzy entries
         run: |

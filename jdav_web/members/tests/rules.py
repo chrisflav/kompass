@@ -10,13 +10,10 @@ from ..models import GEMEINSCHAFTS_TOUR
 from ..models import Group
 from ..models import LJPProposal
 from ..models import Member
-from ..models import MemberTraining
-from ..models import TrainingCategory
 from ..rules import _is_leader
 from ..rules import is_leader
 from ..rules import is_leader_of_excursion
 from ..rules import is_oneself
-from ..rules import is_own_training
 from ..rules import may_change
 from ..rules import may_delete
 from ..rules import may_view
@@ -24,85 +21,72 @@ from ..rules import statement_not_submitted
 
 
 class RulesTestCase(TestCase):
-    def setUp(self):
-        # Create email address for groups
-        self.email_address = EmailAddress.objects.create(name="test@example.com")
+    @classmethod
+    def setUpTestData(cls):
+        cls.email_address = EmailAddress.objects.create(name="test@example.com")
 
         # Create test users and members
-        self.user1 = User.objects.create_user(username="user1", email="user1@example.com")
-        self.member1 = Member.objects.create(
+        cls.user1 = User.objects.create_user(username="user1", email="user1@example.com")
+        cls.member1 = Member.objects.create(
             prename="Test",
             lastname="Member1",
             birth_date=timezone.now().date(),
             email="member1@example.com",
             gender=DIVERSE,
         )
-        self.user1.member = self.member1
-        self.user1.save()
+        cls.user1.member = cls.member1
+        cls.user1.save()
 
-        self.user2 = User.objects.create_user(username="user2", email="user2@example.com")
-        self.member2 = Member.objects.create(
+        cls.user2 = User.objects.create_user(username="user2", email="user2@example.com")
+        cls.member2 = Member.objects.create(
             prename="Test",
             lastname="Member2",
             birth_date=timezone.now().date(),
             email="member2@example.com",
             gender=DIVERSE,
         )
-        self.user2.member = self.member2
-        self.user2.save()
+        cls.user2.member = cls.member2
+        cls.user2.save()
 
-        self.user3 = User.objects.create_user(username="user3", email="user3@example.com")
-        self.member3 = Member.objects.create(
+        cls.user3 = User.objects.create_user(username="user3", email="user3@example.com")
+        cls.member3 = Member.objects.create(
             prename="Test",
             lastname="Member3",
             birth_date=timezone.now().date(),
             email="member3@example.com",
             gender=DIVERSE,
         )
-        self.user3.member = self.member3
-        self.user3.save()
+        cls.user3.member = cls.member3
+        cls.user3.save()
 
         # Create test group
-        self.group = Group.objects.create(name="Test Group")
-        self.group.contact_email = self.email_address
-        self.group.leiters.add(self.member2)
-        self.group.save()
+        cls.group = Group.objects.create(name="Test Group")
+        cls.group.contact_email = cls.email_address
+        cls.group.leiters.add(cls.member2)
+        cls.group.save()
 
         # Create test excursion
-        self.excursion = Freizeit.objects.create(
+        cls.excursion = Freizeit.objects.create(
             name="Test Excursion",
             tour_type=GEMEINSCHAFTS_TOUR,
             kilometers_traveled=10,
             difficulty=1,
         )
-        self.excursion.jugendleiter.add(self.member1)
-        self.excursion.groups.add(self.group)
-        self.excursion.save()
-
-        # Create training category and training
-        self.training_category = TrainingCategory.objects.create(
-            name="Test Training", permission_needed=False
-        )
-
-        self.training = MemberTraining.objects.create(
-            member=self.member1,
-            title="Test Training",
-            category=self.training_category,
-            participated=True,
-            passed=True,
-        )
+        cls.excursion.jugendleiter.add(cls.member1)
+        cls.excursion.groups.add(cls.group)
+        cls.excursion.save()
 
         # Create LJP proposal
-        self.ljp_proposal = LJPProposal.objects.create(title="Test LJP", excursion=self.excursion)
+        cls.ljp_proposal = LJPProposal.objects.create(title="Test LJP", excursion=cls.excursion)
 
         # Create statement
-        self.statement_unsubmitted = Statement.objects.create(
+        cls.statement_unsubmitted = Statement.objects.create(
             short_description="Unsubmitted Statement",
-            excursion=self.excursion,
+            excursion=cls.excursion,
             status=Statement.UNSUBMITTED,
         )
 
-        self.statement_submitted = Statement.objects.create(
+        cls.statement_submitted = Statement.objects.create(
             short_description="Submitted Statement", status=Statement.SUBMITTED
         )
 
@@ -119,13 +103,6 @@ class RulesTestCase(TestCase):
         self.assertTrue(may_view(self.user1, self.member1))
         self.assertTrue(may_change(self.user1, self.member1))
         self.assertTrue(may_delete(self.user1, self.member1))
-
-    def test_is_own_training(self):
-        """Test is_own_training rule - member can access their own training."""
-        # Own training
-        self.assertTrue(is_own_training(self.user1, self.training))
-        # Other member's training
-        self.assertFalse(is_own_training(self.user2, self.training))
 
     def test_is_leader_of_excursion(self):
         """Test is_leader_of_excursion rule for LJP proposals."""

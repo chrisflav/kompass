@@ -1,10 +1,11 @@
+import audit
+import notify
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from mailer.mailutils import send as send_mail
 from members.rules import is_leader_of_relevant_invitation
 
 from .base import gen_key
@@ -23,7 +24,7 @@ class InvitationToGroup(CommonModel):
     confirmed_at = models.DateTimeField(
         verbose_name=_("Invitation confirmed at"), blank=True, null=True
     )
-    key = models.CharField(max_length=32, default=gen_key)
+    key = models.CharField(max_length=32, default=gen_key, db_index=True)
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
@@ -38,8 +39,8 @@ class InvitationToGroup(CommonModel):
         verbose_name_plural = _("Invitations to groups")
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_memberwaitinglist"),
-            "view_obj": is_leader_of_relevant_invitation
-            | has_global_perm("members.view_global_memberwaitinglist"),
+            "view_obj": has_global_perm("members.view_global_memberwaitinglist")
+            | is_leader_of_relevant_invitation,
             "change_obj": has_global_perm("members.change_global_memberwaitinglist"),
             "delete_obj": has_global_perm("members.delete_global_memberwaitinglist"),
         }
@@ -83,36 +84,6 @@ class InvitationToGroup(CommonModel):
 
     status.short_description = _("Status")
 
-    def send_left_waitinglist_notification_to(self, recipient):
-        send_mail(
-            _("%(waiter)s left the waiting list") % {"waiter": self.waiter},
-            settings.GROUP_INVITATION_LEFT_WAITINGLIST.format(
-                name=recipient.prename, waiter=self.waiter, group=self.group
-            ),
-            settings.DEFAULT_SENDING_MAIL,
-            recipient.email,
-        )
-
-    def send_reject_notification_to(self, recipient):
-        send_mail(
-            _("Group invitation rejected by %(waiter)s") % {"waiter": self.waiter},
-            settings.GROUP_INVITATION_REJECTED.format(
-                name=recipient.prename, waiter=self.waiter, group=self.group
-            ),
-            settings.DEFAULT_SENDING_MAIL,
-            recipient.email,
-        )
-
-    def send_confirm_notification_to(self, recipient):
-        send_mail(
-            _("Group invitation confirmed by %(waiter)s") % {"waiter": self.waiter},
-            settings.GROUP_INVITATION_CONFIRMED_TEXT.format(
-                name=recipient.prename, waiter=self.waiter, group=self.group
-            ),
-            settings.DEFAULT_SENDING_MAIL,
-            recipient.email,
-        )
-
     def send_confirm_confirmation(self):
         self.waiter.send_mail(
             _("Trial group meeting confirmed"),
@@ -129,10 +100,7 @@ class InvitationToGroup(CommonModel):
         Inform youth leaders of the group and the inviter that the waiter left the waitinglist,
         prompted by this group invitation.
         """
-        if self.created_by:
-            self.send_left_waitinglist_notification_to(self.created_by)
-        for jl in self.group.leiters.all():
-            self.send_left_waitinglist_notification_to(jl)
+        notify.emit("invitation.left_waitinglist", self)
 
     def reject(self):
         """Reject this invitation, also after it was confirmed. Informs the youth
@@ -140,11 +108,8 @@ class InvitationToGroup(CommonModel):
         self.rejected = True
         self.confirmed_at = None
         self.save()
-        # send notifications
-        if self.created_by:
-            self.send_reject_notification_to(self.created_by)
-        for jl in self.group.leiters.all():
-            self.send_reject_notification_to(jl)
+        audit.event("invitation.rejected", obj=self)
+        notify.emit("invitation.rejected", self)
 
     def confirm(self):
         """Confirm this invitation. Informs the youth leaders of the group of the confirmation.
@@ -166,11 +131,8 @@ class InvitationToGroup(CommonModel):
             self.refresh_from_db(fields=["rejected", "confirmed_at"])
             return False
         self.confirmed_at = now
+        audit.event("invitation.accepted", obj=self)
         # confirm the confirmation
         self.send_confirm_confirmation()
-        # send notifications
-        if self.created_by:
-            self.send_confirm_notification_to(self.created_by)
-        for jl in self.group.leiters.all():
-            self.send_confirm_notification_to(jl)
+        notify.emit("invitation.confirmed", self)
         return True

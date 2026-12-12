@@ -14,7 +14,7 @@ erste mal hier bist, schau doch mal :ref:`user_manual/getstarted` an.
 .. attention::
    Die Dokumentation befindet sich noch im Aufbau.  --  The documentation is still under construction.
 
-   (Stand: 08.01.2025)
+   (Stand: Kompass 3.0)
 
 
 Nutzer Dokumentation

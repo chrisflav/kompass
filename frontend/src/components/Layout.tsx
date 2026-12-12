@@ -1,9 +1,10 @@
 import { Outlet, Navigate, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { NoAccessError, useMe } from "../api/me";
 import { formatKompassVersion, useSite } from "../api/site";
 import { useAuth } from "../auth";
+import { externalRedirect } from "./externalRedirect";
 import { Button } from "./ui";
 import { SiteHeader } from "./SiteHeader";
 
@@ -28,7 +29,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
  * thing the API still lets the account do, so another account can sign in.
  * Nothing here asks the API again, so it does not loop.
  */
-export function NoAccess({ message }: { message: string }) {
+function NoAccess({ message }: { message: string }) {
   const { logout } = useAuth();
   return (
     <div className="site">
@@ -49,6 +50,7 @@ export function NoAccess({ message }: { message: string }) {
 export function AppLayout() {
   return (
     <div className="site">
+      <InstanceBanner />
       <SiteHeader variant="app" />
       <main className="site-main">
         <Outlet />
@@ -60,15 +62,54 @@ export function AppLayout() {
 
 /** Public-facing website — same shell as the Kompass workspace. */
 export function PublicLayout() {
+  const redirect = useStartpageRedirect();
   return (
     <div className="site">
+      <InstanceBanner />
       <SiteHeader variant="public" />
       <main className="site-main">
-        <Outlet />
+        {redirect ? (
+          <p className="state">
+            Unsere Website findest du unter <a href={redirect}>{redirect}</a>.
+          </p>
+        ) : (
+          <Outlet />
+        )}
       </main>
       <SiteFooter />
     </div>
   );
+}
+
+/**
+ * A test or development instance (`[django] instance_label`) says so in a
+ * strip of its colour above everything else, so nobody edits it believing it
+ * is production — or production believing it is a test. Production sets no
+ * label and shows nothing.
+ */
+export function InstanceBanner() {
+  const site = useSite();
+  if (!site.instance_label) return null;
+  return (
+    <div className="instance-banner" style={{ background: site.instance_color }}>
+      {site.instance_label} · {formatKompassVersion(site)}
+    </div>
+  );
+}
+
+/**
+ * Where a deployment whose website lives elsewhere (`[startpage] redirect_url`)
+ * sends the visitor, or `""`. As on the old site, only the imprint stays here:
+ * it has to name who runs this host.
+ */
+function useStartpageRedirect(): string {
+  const site = useSite();
+  const { pathname } = useLocation();
+  const target = site.redirect_url && pathname !== "/impressum" ? site.redirect_url : "";
+  useEffect(() => {
+    if (target) externalRedirect.replace(target);
+  }, [target]);
+  return target;
 }
 
 /**

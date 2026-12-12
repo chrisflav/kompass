@@ -1,6 +1,6 @@
 """Public (unauthenticated) logindata registration routes.
 
-Mirrors :func:`logindata.views.register`: a member sets their Kompass login
+Mirrors the former :func:`logindata.views.register`: a member sets their Kompass login
 credentials by following an emailed invite link carrying their
 ``invite_as_user_key``. If the member already has a linked ``User`` the flow is a
 password *reset* (``SetPasswordForm``); otherwise it creates the account
@@ -14,16 +14,21 @@ identical to the view; their errors surface as 422 via the root API's Django
 ``ValidationError`` handler.
 """
 
-from django.contrib.auth.forms import SetPasswordForm
+import audit
+from contrib.api.throttling import PASSWORD_THROTTLES
+from contrib.api.throttling import SECRET_KEY_THROTTLES
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
 from logindata.forms import LoginDatumCreationForm
+from logindata.forms import SetPasswordForm
 from logindata.models import initial_user_setup
 from logindata.models import RegistrationPassword
 from logindata.rights import login_key_member
 from ninja import Router
 
+from .schemas import LoginKeyVerifyIn
+from .schemas import LoginKeyVerifyOut
 from .schemas import RegisterIn
 from .schemas import RegisterInfo
 from .schemas import RegisterResult
@@ -34,7 +39,7 @@ router = Router()
 def _member_for_invite_key(key):
     """Return the member for a valid ``invite_as_user_key`` or raise 404.
 
-    See ``logindata.rights.login_key_member``, which ``logindata.views.register``
+    See ``logindata.rights.login_key_member``, which the former ``logindata.views.register``
     uses too.
     """
     member = login_key_member(key)
@@ -51,19 +56,44 @@ def _form_error_messages(form):
     return messages
 
 
-@router.get("/register", auth=None, response=RegisterInfo)
+def _check_registration_password(password):
+    """Refuse a password that is none of the active registration passwords."""
+    if not RegistrationPassword.objects.filter(password=password).exists():
+        raise ValidationError(_("You entered a wrong password."))
+
+
+@router.get("/register", auth=None, response=RegisterInfo, throttle=SECRET_KEY_THROTTLES)
 def verify_register_key(request, key: str):
-    """Verify an invite key and report the member name and reset-mode flag."""
+    """Verify an invite key and report the member's first name and the mode.
+
+    No more than the view's first page showed: until the registration password
+    is checked, the key only greets its member by first name.
+    """
     member = _member_for_invite_key(key)
+    return RegisterInfo(name=member.prename, is_reset_mode=bool(member.user))
+
+
+@router.post(
+    "/register/verify",
+    auth=None,
+    response=LoginKeyVerifyOut,
+    throttle=PASSWORD_THROTTLES,
+)
+def verify_registration_password(request, payload: LoginKeyVerifyIn):
+    """Check the registration password and return what the form is filled with.
+
+    The view's second page: the suggested username, for a new account only.
+    """
+    member = _member_for_invite_key(payload.key)
+    _check_registration_password(payload.registration_password)
     is_reset_mode = bool(member.user)
-    return RegisterInfo(
-        name=member.name,
+    return LoginKeyVerifyOut(
         is_reset_mode=is_reset_mode,
         suggested_username="" if is_reset_mode else member.suggested_username(),
     )
 
 
-@router.post("/register", auth=None, response=RegisterResult)
+@router.post("/register", auth=None, response=RegisterResult, throttle=PASSWORD_THROTTLES)
 def set_password(request, payload: RegisterIn):
     """Set the member's login password (reset an existing account or create one).
 
@@ -71,8 +101,7 @@ def set_password(request, payload: RegisterIn):
     """
     member = _member_for_invite_key(payload.key)
     is_reset_mode = bool(member.user)
-    if not RegistrationPassword.objects.filter(password=payload.registration_password).exists():
-        raise ValidationError(_("You entered a wrong password."))
+    _check_registration_password(payload.registration_password)
     if is_reset_mode:
         form = SetPasswordForm(
             member.user,
@@ -86,6 +115,7 @@ def set_password(request, payload: RegisterIn):
         form.save()
         member.clear_login_key()
         member.save()
+        audit.event("auth.password_reset_done", obj=member.user, actor=member.user)
     else:
         form = LoginDatumCreationForm(
             {

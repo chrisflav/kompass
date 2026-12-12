@@ -12,8 +12,8 @@ running container. Two things buy that, and neither of them is this script:
 is what keeps the compiled catalogues out of the document (see
 ``contrib.openapi``), and no model ``help_text`` interpolates a setting any
 more — the forms that want to name a domain or a maximum do so themselves.
-``contrib.tests.ExportOpenapiTest`` holds both ends down, including that the
-committed document is the current one.
+``contrib.tests.ExportOpenapiTest`` holds both ends down, and CI checks that
+the committed document is the current one (``make uv check-openapi``).
 
 The script stays a script, and deactivates translations before
 ``django.setup()``, as defence in depth: anything a model does resolve while

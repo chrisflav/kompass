@@ -83,6 +83,13 @@ class ResolveTestCase(BasicMailerTestCase):
         User.objects.create(username="orphan")
         self.assertIsNone(resolve("orphan"))
 
+    def test_external_address_is_not_routed(self):
+        # delivered by an external provider, even if forwards were left over
+        self.em.external_email = "contact@example.com"
+        self.em.save()
+        with self.assertNoLogs("mailer.routing"):
+            self.assertIsNone(resolve("foobar"))
+
     def test_list_without_targets_is_unknown(self):
         self.em.to_groups.clear()
         self.em.to_members.clear()
@@ -188,11 +195,12 @@ def message(sender, results=""):
 
 @override_settings(MAIL_AUTHSERV_ID="mx.club.example")
 class SenderAllowedTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         senders = Group.objects.create(name="Board")
-        self.em.allowed_senders.add(senders)
-        self.paul.group.add(senders)
+        cls.em.allowed_senders.add(senders)
+        cls.paul.group.add(senders)
 
     def test_is_restricted(self):
         self.assertTrue(is_restricted(resolve("foobar")))

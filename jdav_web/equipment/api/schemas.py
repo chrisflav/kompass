@@ -8,6 +8,7 @@ from datetime import date
 from datetime import datetime
 from decimal import Decimal
 
+from contrib.api.resolvers import patch_of
 from members.api.schemas import GroupBrief
 from members.api.schemas import MemberRef
 from ninja import Schema
@@ -78,13 +79,7 @@ class SizeIn(Schema):
     position: int = 0
 
 
-class SizeUpdate(Schema):
-    name: str | None = None
-    quantity: int | None = None
-    per_set: int | None = None
-    group: int | None = None
-    location: int | None = None
-    position: int | None = None
+SizeUpdate = patch_of(SizeIn, "SizeUpdate")
 
 
 class SizeRef(Schema):
@@ -208,17 +203,7 @@ class ProductTypeIn(Schema):
     tags: list[int] = []
 
 
-class ProductTypeUpdate(Schema):
-    name: str | None = None
-    manufacturer: str | None = None
-    product_group: str | None = None
-    description: str | None = None
-    is_psa: bool | None = None
-    article_number: str | None = None
-    usage_years: int | None = None
-    inspection_interval_days: int | None = None
-    daily_rate: Decimal | None = None
-    tags: list[int] | None = None
+ProductTypeUpdate = patch_of(ProductTypeIn, "ProductTypeUpdate")
 
 
 # --- parts -------------------------------------------------------------------

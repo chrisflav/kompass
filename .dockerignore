@@ -128,3 +128,8 @@ docker/test/media
 frontend/node_modules/
 frontend/dist/
 frontend/coverage/
+
+# Built into the image by its `docs` stage (docker/production/Dockerfile); a
+# local build must not end up in the build context next to it.
+docs/build/
+jdav_web/static/docs/

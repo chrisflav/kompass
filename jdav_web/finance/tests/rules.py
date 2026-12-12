@@ -19,47 +19,44 @@ from members.models import MUSKELKRAFT_ANREISE
 
 
 class FinanceRulesTestCase(TestCase):
-    def setUp(self):
-        self.group = Group.objects.create(name="Test Group")
-        self.ledger = Ledger.objects.create(name="Test Ledger")
-
-        self.user1 = User.objects.create_user(username="alice", password="test123")
-        self.member1 = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = Group.objects.create(name="Test Group")
+        cls.ledger = Ledger.objects.create(name="Test Ledger")
+        cls.user1 = User.objects.create_user(username="alice", password="test123")
+        cls.member1 = Member.objects.create(
             prename="Alice",
             lastname="Smith",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=FEMALE,
-            user=self.user1,
+            user=cls.user1,
         )
-        self.member1.group.add(self.group)
-
-        self.user2 = User.objects.create_user(username="bob", password="test123")
-        self.member2 = Member.objects.create(
+        cls.member1.group.add(cls.group)
+        cls.user2 = User.objects.create_user(username="bob", password="test123")
+        cls.member2 = Member.objects.create(
             prename="Bob",
             lastname="Jones",
             birth_date=timezone.now().date(),
             email=settings.TEST_MAIL,
             gender=MALE,
-            user=self.user2,
+            user=cls.user2,
         )
-        self.member2.group.add(self.group)
-
-        self.freizeit = Freizeit.objects.create(
+        cls.member2.group.add(cls.group)
+        cls.freizeit = Freizeit.objects.create(
             name="Test Excursion",
             kilometers_traveled=100,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=2,
         )
-        self.freizeit.jugendleiter.add(self.member1)
-
-        self.statement = Statement.objects.create(
+        cls.freizeit.jugendleiter.add(cls.member1)
+        cls.statement = Statement.objects.create(
             short_description="Test Statement",
             explanation="Test explanation",
-            inputs={"night_cost": "27", "allowance_to": [self.member1.pk]},
-            created_by=self.member1,
-            excursion=self.freizeit,
+            inputs={"night_cost": "27", "allowance_to": [cls.member1.pk]},
+            created_by=cls.member1,
+            excursion=cls.freizeit,
         )
 
     def test_is_creator_true(self):

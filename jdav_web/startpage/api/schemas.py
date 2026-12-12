@@ -247,7 +247,7 @@ class MemberOnPostIn(Schema):
 
 # --- public read schemas --------------------------------------------------
 #
-# These mirror the unauthenticated public website views (``startpage/views.py``)
+# These mirror the unauthenticated public website views (the former ``startpage/views.py``)
 # so the SPA can render the entire public site from the API. They intentionally
 # expose only the fields the corresponding templates render — no member contact
 # data or hidden groups leak through the public surface.
@@ -342,18 +342,42 @@ class PublicGroupBrief(Schema):
     name: str
 
 
-class PublicGroupDetail(ModelSchema):
-    """Public group detail mirroring ``startpage/gruppen/detail.html``.
+class PublicTimetableEntry(Schema):
+    """One group in the public weekly timetable (Stundenplan).
 
-    The ``show_website_*`` flags let the SPA reproduce the template's conditional
-    display of age / weekday / time / contact-email / registration link exactly.
+    Only what the group's own page would show: the weekday places the entry,
+    so a group appears only with ``show_website_weekday``; the times and the
+    years are null unless ``show_website_time`` / ``show_website_year`` allow
+    them.
     """
 
     id: int
-    age_info: str
-    has_age_info: bool
+    name: str
+    #: ``0`` (Monday) to ``6`` (Sunday), as ``members.models.constants.WEEKDAYS``.
+    weekday: int
     weekday_display: str
-    time_slot: str
+    #: ``HH:MM``.
+    start_time: str | None = None
+    end_time: str | None = None
+    age_info: str | None = None
+
+
+class PublicGroupDetail(ModelSchema):
+    """Public group detail mirroring ``startpage/gruppen/detail.html``.
+
+    Each detail is only published when the group's ``show_website_*`` flag for
+    it is set: otherwise ``age_info``, ``weekday_display``, ``time_slot`` and
+    ``contact_email`` are ``null`` (and ``has_age_info`` /
+    ``has_registration_password`` false), so the anonymous API never reveals
+    what the section chose not to publish. The flags themselves stay in the
+    response for the SPA's conditional display.
+    """
+
+    id: int
+    age_info: str | None = None
+    has_age_info: bool
+    weekday_display: str | None = None
+    time_slot: str | None = None
     contact_email: str | None = None
     has_registration_password: bool
     people: list[PublicMemberBrief]
@@ -371,28 +395,30 @@ class PublicGroupDetail(ModelSchema):
         ]
 
     @staticmethod
-    def resolve_age_info(obj) -> str:
-        return obj.get_age_info()
+    def resolve_age_info(obj) -> str | None:
+        return obj.get_age_info() if obj.show_website_year else None
 
     @staticmethod
     def resolve_has_age_info(obj) -> bool:
-        return bool(obj.has_age_info())
+        return bool(obj.show_website_year and obj.has_age_info())
 
     @staticmethod
-    def resolve_weekday_display(obj) -> str:
-        return obj.get_weekday_display_info()
+    def resolve_weekday_display(obj) -> str | None:
+        return obj.get_weekday_display_info() if obj.show_website_weekday else None
 
     @staticmethod
-    def resolve_time_slot(obj) -> str:
-        return obj.get_time_slot_info()
+    def resolve_time_slot(obj) -> str | None:
+        return obj.get_time_slot_info() if obj.show_website_time else None
 
     @staticmethod
     def resolve_contact_email(obj) -> str | None:
-        return obj.contact_email.email if obj.contact_email else None
+        if obj.show_website_contact_email and obj.contact_email:
+            return obj.contact_email.email
+        return None
 
     @staticmethod
     def resolve_has_registration_password(obj) -> bool:
-        return bool(obj.has_registration_password())
+        return bool(obj.show_website_registration and obj.has_registration_password())
 
     @staticmethod
     def resolve_people(obj):
@@ -412,6 +438,9 @@ class PublicSiteOut(Schema):
     # ``JDAV <name>``, so the wordmark is spelled in exactly one place.
     display_name: str
     dav_section: str
+    # The start of every DAV membership number of the section (``114/``), which
+    # the member forms prefill; empty where the deployment does not check it.
+    dav_number_prefix: str = ""
     street: str
     town: str
     telephone: str
@@ -426,6 +455,27 @@ class PublicSiteOut(Schema):
     # image. Public on purpose: it is what a bug report has to name.
     version: str
     build_sha: str
+    # ``[django] instance_label`` and ``instance_color``: the banner marking a
+    # test or development instance. The label is empty in production, where
+    # no banner is shown.
+    instance_label: str
+    instance_color: str
+    # ``[startpage] redirect_url``: where the deployment's own website lives
+    # instead of this one. Empty when this is the website.
+    redirect_url: str
+
+
+class PublicContentOut(Schema):
+    """The texts a deployment writes itself, as HTML; empty where it wrote none.
+
+    Each is a template in the config directory's ``templates`` (see the
+    deployment docs): the imprint's own text, the FAQ shown while there are no
+    entries, and the introduction above the group listing.
+    """
+
+    impressum: str
+    faq: str
+    group_introduction: str
 
 
 class NavigationOut(Schema):
@@ -444,7 +494,11 @@ class IndexOut(Schema):
 
 
 class SectionPostsOut(Schema):
-    """A section together with all of its posts (aktuelles / berichte pages)."""
+    """A section with one page of its posts, newest first (aktuelles / berichte pages).
+
+    ``total`` counts every post of the section, so the page can offer the older ones.
+    """
 
     section: SectionOut
     posts: list[PublicPostBrief]
+    total: int

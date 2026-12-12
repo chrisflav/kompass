@@ -9,10 +9,8 @@ langgediente\*r Jugendleiter\*in oder frischgebackene\*r Jugendreferent\*in, all
 einen Eintrag als Teilnehmer\*in im Kompass. Insbesondere heißt das, dass auch du selbst hier einen
 Eintrag hast, zu finden als :ref:`user_manual/myprofile`.
 
-In der Teilnehmer\*innenverwaltung siehst du in der Regel zwei Menüpunkte:
-
-- Meine Jugendgruppen: eine Auflistung der von dir geleiteten Jugendgruppen.
-- Teilnehmer\*innenverwaltung: Ausfahrten und *Alle Teilnehmer\*innen*.
+In der Navigation oben findest du dazu unter anderem den Bereich *Teilnehmende* mit dem Punkt
+*Alle Teilnehmende* sowie den Bereich *Aktivitäten* mit dem Punkt *Gruppen*.
 
 In diesem Abschnitt geht es nur um die Teilnehmer\*innen selbst. Wenn du etwas zum Punkt Ausfahrten
 lernen möchtest, kannst du zu :ref:`user_manual/excursions` springen.
@@ -22,14 +20,15 @@ lernen möchtest, kannst du zu :ref:`user_manual/excursions` springen.
    oder die Verwaltung der Warteliste zuständig ist, siehst du hier noch mehr Punkte. Mehr
    Informationen dazu findest du unter :ref:`user_manual/waitinglist`.
 
-Falls du direkt zu einer von dir geleiteten Jugendgruppe gehen möchtest, findest
-du unter `Teilnehmer*innenverwaltung`_ oder auf der `Startseite`_
-auch direkte Links zu den Teilnehmer\*innen deiner Gruppe.
+Falls du direkt zu einer von dir geleiteten Jugendgruppe gehen möchtest, findest du auf der
+`Startseite`_ im Abschnitt *Meine Gruppen* einen direkten Link zu den Teilnehmer\*innen deiner
+Gruppe.
 
 Teilnehmer\*innen Übersicht
 ---------------------------
 
-Um eine Übersicht über alle Teilnehmer\*innen zu bekommen, klicke auf `Alle Teilnehmer\*innen`_. Hier siehst du
+Um eine Übersicht über alle Teilnehmer\*innen zu bekommen, klicke in der Navigation unter
+*Teilnehmende* auf `Alle Teilnehmer\*innen`_. Hier siehst du
 nun alle Mitglieder, für die du die einfachen Anzeigeberechtigungen hast, das heißt deren Namen du sehen darfst.
 Typischerweise sind das die Gruppenkinder deiner Jugendgruppe, aber vielleicht noch zusätzlich alle Mitglieder
 des Jugendausschuss.
@@ -37,40 +36,35 @@ des Jugendausschuss.
 Wie sehe ich meine Gruppenkinder?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Oberhalb der großen Auflistung mit allen Teilnehmer\*innen siehst du verschiedene Auswahlfelder.
-Eines davon heißt *Nach Gruppe*. Wenn du dort drauf klickst, kannst du die Ansicht nach einer Gruppe
-filtern.
+Oberhalb der großen Auflistung mit allen Teilnehmer\*innen siehst du ein Suchfeld und mehrere
+Filter. Einer davon heißt *Gruppe*. Wählst du dort eine Gruppe aus, wird die Liste auf deren
+Mitglieder eingeschränkt.
 
-.. image:: images/members_changelist_group_filter.png
-
-In der selben Zeile siehst du noch weitere Filtermöglichkeiten.
+In der selben Zeile siehst du noch weitere Filtermöglichkeiten, etwa nach *Echo*.
 
 .. note::
-   Du kannst auch aus der Seitenleiste oder von der `Startseite`_ direkt zu den Gruppenkindern
+   Du kannst auch über die Navigation oder von der `Startseite`_ direkt zu den Gruppenkindern
    einer von dir geleiteten Gruppe springen.
 
 Ich möchte nach Alter sortieren, wie geht das?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Standardmäßig ist die Teilnehmer\*innenanzeige nach Nachname sortiert, wie du im folgenden Bild an dem
-kleinen Pfeil erkennen kannst:
+Standardmäßig ist die Teilnehmer\*innenanzeige nach Nachname sortiert, wie du an dem kleinen Pfeil
+neben der Spaltenüberschrift *Name* erkennen kannst.
 
-.. image:: images/members_changelist_sorting.png
-
-Um zum Beispiel nach Geburtsdatum zu sortieren, klicke auf die Spalte *Geburtsdatum*. Wenn du die Reihenfolge
-(das heißt von jung nach alt oder von alt nach jung), klicke auf den kleinen Pfeil im *Geburtsdatum* Reiter.
+Um zum Beispiel nach Geburtsdatum zu sortieren, klicke auf die Spaltenüberschrift *Geburtsdatum*.
+Ein erneuter Klick kehrt die Reihenfolge um (das heißt von jung nach alt oder von alt nach jung).
 
 Wieso sehe ich nicht alle meine Gruppenkinder?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Hast du deine Gruppe ausgewählt und siehst trotzdem nicht alle deine Gruppenkinder auf einer Seite?
-Dann liegt das vermutlich daran, dass deine Gruppe mehr als 25 Teilnehmer\*innen hat. Chapeau!
-In diesem Fall kannst du unten Rechts auf der Seite zwischen den verschiedenen Seiten auswählen oder
-alle auf einmal anzeigen lassen:
-
-.. image:: images/members_changelist_pages.png
+Die Teilnehmer\*innenanzeige zeigt dir immer alle Teilnehmer\*innen auf einmal an, für die du eine
+Berechtigung hast – es gibt keine Unterteilung in mehrere Seiten. Siehst du trotzdem nicht alle
+deine Gruppenkinder, liegt das meist an einem noch aktiven Filter oder Suchbegriff. Über den Button
+*Filter zurücksetzen* im Suchbereich kannst du Suche und Filter wieder löschen.
 
 .. _detailansicht:
+
 Teilnehmer\*in Detailansicht
 ----------------------------
 
@@ -78,23 +72,20 @@ Möchtest du eine\*n Teilnehmer\*in im Detail ansehen, um zum Beispiel Personend
 nachzuschauen oder eine Änderung an den Daten machen, klicke auf den entsprechenden Eintrag in der Liste.
 
 Die nun folgende Seite kann auf den ersten Blick ein wenig erschlagen, daher dröseln wir hier die wichtigsten
-Punkte auf. Zunächst ist die Seite in mehrere Reiter unterteilt:
+Punkte auf. Zunächst ist die Seite in mehrere Reiter unterteilt. Diese sind
 
-.. image:: images/members_change_tabs.png
-
-Diese sind
-
-- Allgemein: wichtigste Informationen wie Name und E-Mail Adresse
-- Kontaktinformationen: Anschrift, Kontodaten (für Jugendleiter\*innen beim Abwickeln von Ausfahrten)
+- Stammdaten: wichtigste Informationen wie Name und E-Mail-Adresse
+- Kontaktdaten: Anschrift, Kontodaten (für Jugendleiter\*innen beim Abwickeln von Ausfahrten)
 - Fähigkeiten: z.B. alpine Erfahrungen
 - Sonstiges: z.B. medizinische Daten
 - Notfallkontakte: Liste mit Namen und mindestens Telefonnummern. Mehr Informationen
   unter :ref:`emergency-contacts`.
-- Fortbildungen: eine Liste von besuchten Fortbildungen.
+- Dokumente: hochgeladene Dateien wie Anmeldeformular und Bild.
+- Ausbildungen: eine Liste von besuchten Aus- und Fortbildungen.
 
 .. note::
-   Der Reiter *Fortbildungen* wird nur auf deiner Seite angezeigt, das heißt falls du eines deiner
-   Gruppenkinder ausgewählt hast, ist dieser Reiter nicht vorhanden.
+   Je nach deinen Berechtigungen siehst du zusätzlich die Reiter *Organisatorisch* oder
+   *Berechtigungen*.
 
 Wieso kann ich nicht alle Felder ändern?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -123,13 +114,10 @@ Rückmeldung
 -----------
 
 Damit die Teilnehmer\*innendaten im Kompass aktuell bleiben, kannst du jederzeit deine Gruppenkinder
-zu einer Rückmeldung auffordern. Dazu wählst du in der Teilnehmer\*innenübersicht alle
-Teilnehmer\*innen aus, die du zur Rückmeldung auffordern möchtest,
-
-.. image:: images/members_changelist_action.png
-
-und wählst dann im Menü unten links *Rückmeldungsaufforderungen an ausgewählte Teilnehmer\*innen verschicken*
-aus. Um die Aufforderungen zu verschicken, musst du dann nur noch auf *Ausführen* klicken.
+zu einer Rückmeldung auffordern. Dazu wählst du in der Teilnehmer\*innenübersicht über die
+Kästchen am Zeilenanfang alle Teilnehmer\*innen aus, die du zur Rückmeldung auffordern möchtest,
+und wählst dann im Menü *Aktionen für Auswahl* den Eintrag *Echo anfordern* aus. Bestätige die
+Nachfrage, um die Rückmeldungsaufforderungen zu verschicken.
 
 Was passiert nach der Aufforderung zur Rückmeldung?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -149,6 +137,28 @@ immer 30 Tage lang gültig und kann in dieser Zeit auch beliebig oft benutzt wer
    Die DAV Mitgliedsnummer ist ein Pflichtfeld der Rückmeldung. Die Rückmeldung kann also nur
    abgeschickt werden, wenn die DAV Mitgliedsnummer angegeben ist. Sie steht auf dem
    DAV Mitgliedsausweis.
+
+.. note::
+   Eine neue oder geänderte DAV-Mitgliedsnummer muss die Form ``123/45/678901`` haben
+   (Sektion/Ortsgruppe/Mitglied). Ist für die Sektion ein Präfix eingestellt (z.B. ``114/``),
+   ist es im Formular schon eingetragen, und die Nummer muss damit beginnen. Nummern, die ein
+   Mitglied schon hat, bleiben gültig, auch wenn sie anders aussehen.
+
+   Gastmitglieder aus einer anderen Sektion bekommen in den Mitgliedsdaten unter
+   *Organisatorisch* den Haken *DAV-Mitglied einer anderen Sektion*. Ihre Nummer muss dann nicht
+   mit dem Präfix beginnen (die Form wird weiter geprüft), und die Geschäftsstelle wird nicht
+   gefragt. Den Haken setzen kann, wer die organisatorischen Felder ändern darf.
+
+   Ist eine Adresse der Geschäftsstelle eingestellt, bekommt diese einmal am Tag eine E-Mail mit
+   allen neuen, noch nicht bestätigten Nummern, jede mit einem eigenen Link, über den sie die
+   Mitgliedschaft in der Sektion bestätigt. Jede Nummer steht nur einmal darin, eine neu
+   eingetragene Nummer wieder. Wer die Berechtigung *Darf DAV-Mitgliedschaften bestätigen* hat,
+   kann die Mitgliedschaft auch selbst bestätigen: im Menü *Aktionen* des Mitglieds mit
+   *DAV-Mitgliedschaft bestätigen*, und mit *DAV-Bestätigung zurücknehmen* wieder zurücknehmen.
+   Das Mitglied bearbeiten zu dürfen reicht dafür nicht. Es gilt das Vier-Augen-Prinzip: die
+   eigene Mitgliedschaft kann niemand selbst bestätigen, auch nicht mit der Berechtigung. Wann bestätigt wurde, steht in den
+   Mitgliedsdaten unter *Sonstiges* bei *DAV-Mitgliedschaft bestätigt*. Ändert sich die Nummer,
+   ist die Bestätigung hinfällig.
 
 Klingt alles noch abstrakt? Dann fordere dich doch mal selbst zur Rückmeldung auf und probiere es aus.
 
@@ -179,6 +189,5 @@ eine :ref:`crisis-intervention-list` generieren lassen, die zu allen Teilnehmer\
 auch alle Notfallkontakte auflistet.
 
 
-.. _Startseite: https://jdav-hd.de/kompass
-.. _Teilnehmer*innenverwaltung: https://jdav-hd.de/kompassmembers
-.. _Alle Teilnehmer\*innen: https://jdav-hd.de/kompassmembers/member/
+.. _Startseite: /kompass
+.. _Alle Teilnehmer\*innen: /kompass/members

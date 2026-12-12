@@ -1,29 +1,37 @@
 """Query-count tests for the finance API statements, bills and transactions."""
 
 import datetime
+import json
+from unittest.mock import patch
 
+from contrib.testing import make_member_user
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
+from members.models import Freizeit
 from members.models import Intervention
 from members.models import LJPProposal
-from members.tests.api import make_member_user
+from members.models import NewMemberOnList
 from members.tests.api_queries import QueryCountMixin
 
 
 class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
-    def setUp(self):
-        super().setUp()
-        self.manager_user, self.manager = make_member_user("manager")
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.manager_user, cls.manager = make_member_user("manager")
         for codename in ("list_global_statement", "view_global_statement", "view_transaction"):
-            self.manager_user.user_permissions.add(
+            cls.manager_user.user_permissions.add(
                 Permission.objects.get(content_type__app_label="finance", codename=codename)
             )
-        self.manager_user = User.objects.get(pk=self.manager_user.pk)
+        cls.manager_user = User.objects.get(pk=cls.manager_user.pk)
 
     def make_statement(self, with_excursion, with_ljp):
         leaders = [self.make_member("leader"), self.make_member("leader")]
@@ -206,3 +214,186 @@ class StatementListQueryCountTestCase(QueryCountMixin, TestCase):
         expected = list(statement.transaction_set.order_by("id"))
         self.assertEqual([t["id"] for t in body], [t.pk for t in expected])
         self.assertEqual([t["member"]["name"] for t in body], [t.member.name for t in expected])
+
+
+class StatementWriteQueryCountTestCase(QueryCountMixin, TestCase):
+    """Saving a statement and the routes that answer with one, as its excursion grows.
+
+    Each read the rules' result anew per figure, and every read walked the
+    excursion's list one query per participant: a statement of a 40-person
+    excursion cost some 400 queries per save and 1400 per ``PATCH``.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.office, _ = make_member_user("office")
+        for codename in (
+            "view_global_statement",
+            "change_global_statement",
+            "process_statementsubmitted",
+            "may_manage_confirmed_statements",
+        ):
+            cls.office.user_permissions.add(
+                Permission.objects.get(content_type__app_label="finance", codename=codename)
+            )
+        cls.office = User.objects.get(pk=cls.office.pk)
+        cls.leaders = [cls.make_member("leader"), cls.make_member("leader")]
+        cls.excursion = cls.make_excursion(leaders=cls.leaders)
+        cls.statement = Statement.objects.create(
+            short_description="Abrechnung",
+            excursion=cls.excursion,
+            created_by=cls.leaders[0],
+            inputs={
+                "night_cost": "20",
+                "subsidy_to": cls.leaders[0].pk,
+                "ljp_to": None,
+                "allowance_to": sorted(leader.pk for leader in cls.leaders),
+            },
+        )
+        Bill.objects.create(
+            statement=cls.statement,
+            short_description="Beleg",
+            amount=12,
+            paid_by=cls.leaders[1],
+            costs_covered=True,
+        )
+
+    def add_participants(self, n):
+        content_type = ContentType.objects.get_for_model(Freizeit)
+        for _ in range(n):
+            NewMemberOnList.objects.create(
+                member=self.make_member(), content_type=content_type, object_id=self.excursion.pk
+            )
+
+    def count(self, method, url, body=None):
+        headers = self.auth(self.office)
+        with CaptureQueriesContext(connection) as ctx:
+            if body is None:
+                r = self.client.generic(method, url, **headers)
+            else:
+                r = self.client.generic(
+                    method, url, json.dumps(body), "application/json", **headers
+                )
+        self.assertEqual(r.status_code, 200, r.content)
+        return len(ctx.captured_queries), r.json()
+
+    def assertConstant(self, measure):
+        """``measure()`` costs the same with 8 and with 24 participants.
+
+        At least 8, so that the rules accept both leaders as recipients of the
+        allowance and the statement may be submitted.
+        """
+        self.add_participants(8)
+        measure()
+        few, _ = measure()
+        self.add_participants(16)
+        many, body = measure()
+        self.assertEqual(few, many, "{} queries with 8 participants, {} with 24".format(few, many))
+        return body
+
+    def test_save_draft(self):
+        def measure():
+            statement = Statement.objects.get(pk=self.statement.pk)
+            with CaptureQueriesContext(connection) as ctx:
+                statement.save()
+            return len(ctx.captured_queries), None
+
+        self.assertConstant(measure)
+
+    def test_overview(self):
+        url = "/api/finance/statements/{}/overview".format(self.statement.pk)
+        body = self.assertConstant(lambda: self.count("GET", url))
+        self.assertEqual(body["old_participant_count"], self.excursion.old_participant_count)
+        self.assertEqual(body["real_staff_count"], Statement.objects.get().real_staff_count)
+
+    def test_update(self):
+        url = "/api/finance/statements/{}".format(self.statement.pk)
+        body = self.assertConstant(lambda: self.count("PATCH", url, {"explanation": "neu"}))
+        statement = Statement.objects.get(pk=self.statement.pk)
+        self.assertEqual(body["explanation"], "neu")
+        self.assertEqual(body["total"], float(statement.total))
+
+    def test_submit_and_reject(self):
+        submit = "/api/finance/statements/{}/submit".format(self.statement.pk)
+        reject = "/api/finance/statements/{}/reject".format(self.statement.pk)
+
+        def measure():
+            submitted, body = self.count("POST", submit)
+            self.assertTrue(body["submitted"])
+            rejected, body = self.count("POST", reject)
+            self.assertFalse(body["submitted"])
+            return submitted + rejected, body
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["total"], float(Statement.objects.get().total))
+
+    def test_create(self):
+        url = "/api/finance/statements"
+        body = {"short_description": "Neu", "excursion_id": None}
+        self.office.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="finance", codename="add_global_statement"
+            )
+        )
+        self.office = User.objects.get(pk=self.office.pk)
+
+        def measure():
+            queries, response = self.count("POST", url, body)
+            Statement.objects.get(pk=response["id"]).delete()
+            return queries, response
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["short_description"], "Neu")
+
+    def test_processing(self):
+        """Every step of paying a statement out, and back."""
+        base = "/api/finance/statements/{}/".format(self.statement.pk)
+        steps = (
+            "submit",
+            "generate-transactions",
+            "reduce-transactions",
+            "confirm",
+            "unconfirm",
+            "reject",
+        )
+        ledger = Ledger.objects.create(name="Kasse")
+
+        def measure():
+            total = 0
+            for step in steps:
+                if step == "confirm":
+                    # What the finance office books them on before paying out.
+                    Transaction.objects.filter(statement=self.statement).update(ledger=ledger)
+                queries, body = self.count("POST", base + step)
+                total += queries
+            # Back to the draft it was, for the next measurement.
+            Transaction.objects.filter(statement=self.statement).delete()
+            return total, body
+
+        body = self.assertConstant(measure)
+        self.assertFalse(body["submitted"])
+        self.assertEqual(body["total"], float(Statement.objects.get().total))
+
+    def test_confirm_waiting_for_a_second_signature(self):
+        """The ``200`` that records one signature of two answers with the statement too."""
+        submit = "/api/finance/statements/{}/submit".format(self.statement.pk)
+        generate = "/api/finance/statements/{}/generate-transactions".format(self.statement.pk)
+        confirm = "/api/finance/statements/{}/confirm".format(self.statement.pk)
+        reject = "/api/finance/statements/{}/reject".format(self.statement.pk)
+
+        ledger = Ledger.objects.create(name="Kasse")
+
+        def measure():
+            self.count("POST", submit)
+            self.count("POST", generate)
+            Transaction.objects.filter(statement=self.statement).update(ledger=ledger)
+            with patch.object(Statement, "confirm", return_value=False):
+                queries, body = self.count("POST", confirm)
+            self.assertFalse(body["confirmed"])
+            self.count("POST", reject)
+            Transaction.objects.filter(statement=self.statement).delete()
+            return queries, body
+
+        body = self.assertConstant(measure)
+        self.assertEqual(body["total"], float(Statement.objects.get().total))

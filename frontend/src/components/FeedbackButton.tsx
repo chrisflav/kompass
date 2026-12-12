@@ -85,6 +85,11 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
         <p className="muted">
           Was ist dir aufgefallen? Fehler, Wünsche und Lob landen alle beim Team.
         </p>
+        {/* Maintainer decision: senders must know before submitting. */}
+        <p className="notice" role="note">
+          Hinweis: Dein Feedback wird auch von kommerziellen KI-Modellen gelesen und
+          verarbeitet. Bitte gib keine sensiblen persönlichen Daten an.
+        </p>
 
         <Field label="Dein Feedback">
           <textarea

@@ -13,21 +13,14 @@ email or the account they were issued for.
 """
 
 import datetime
-import uuid
 
-from django.contrib import admin
+from contrib.testing import ApiTestMixin
+from contrib.testing import make_member_user
 from django.contrib.auth.models import User
-from django.contrib.messages import get_messages
-from django.contrib.messages.storage.fallback import FallbackStorage
-from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
-from django.core.exceptions import ValidationError
 from django.test import override_settings
-from django.test import RequestFactory
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_key_member
 from logindata.rights import member_has_rights
 from logindata.rights import MEMBER_RIGHTS
@@ -37,20 +30,12 @@ from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
 from members.models import Member
-from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionGroup
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
 
-from .api import Application
 from .api import grant
-from .api import make_member_user
-from .basic import EMERGENCY_CONTACT_DATA
-from .utils import ECHO_DATA
-
-AccessToken = get_access_token_model()
 
 DOMAIN = "test-organization.org"
 
@@ -72,38 +57,24 @@ def linked_member(username, **account):
 
 
 @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[DOMAIN])
-class AccountTakeoverApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="takeover-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.actor, self.actor_member = make_member_user("verwalter")
-        self.actor = grant(
-            self.actor,
+class AccountTakeoverApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.actor, cls.actor_member = make_member_user("verwalter")
+        cls.actor = grant(
+            cls.actor,
             "change_global_member",
             "view_global_member",
             "may_set_auth_user",
             "may_invite_as_user",
         )
-        self.superuser = User.objects.create_superuser("root", password="secret")
-        self.chef, self.chef_member = linked_member("chef", is_superuser=True)
-        self.plain, self.plain_member = linked_member("plain")
-        self.target = Member.objects.create(
+        cls.superuser = User.objects.create_superuser("root", password="secret")
+        cls.chef, cls.chef_member = linked_member("chef", is_superuser=True)
+        cls.plain, cls.plain_member = linked_member("plain")
+        cls.target = Member.objects.create(
             prename="Ohne", lastname="Konto", gender=DIVERSE, email="ohne@{}".format(DOMAIN)
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def patch(self, member, payload, user):
         return self.client.patch(
@@ -443,17 +414,21 @@ class AccountTakeoverApiTestCase(TestCase):
 class MemberRightsTestCase(TestCase):
     """What counts as rights through a member record."""
 
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="Jule", lastname="Leiter", gender=DIVERSE, email="jule@example.org"
         )
-        self.other = Member.objects.create(
+        cls.other = Member.objects.create(
             prename="Ole", lastname="Teil", gender=DIVERSE, email="ole@example.org"
         )
-        self.group = Group.objects.create(name="Gemsen")
+        cls.group = Group.objects.create(name="Gemsen")
 
     def test_a_plain_member_has_none(self):
         self.assertFalse(member_has_rights(self.member))
+
+    def test_a_record_not_saved_yet_has_none(self):
+        self.assertFalse(member_has_rights(Member(prename="Neu", lastname="Ling")))
 
     def test_an_empty_access_list_grants_nothing(self):
         PermissionMember.objects.create(member=self.member)
@@ -485,204 +460,18 @@ class MemberRightsTestCase(TestCase):
 
 
 @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[DOMAIN])
-class AccountTakeoverAdminTestCase(TestCase):
-    """The same rules in the member admin's form and its password-reset button."""
-
-    def setUp(self):
-        self.factory = RequestFactory()
-        self.actor = User.objects.create_user("verwalter", password="secret", is_staff=True)
-        self.actor = grant(
-            self.actor,
-            "change_global_member",
-            "view_global_member",
-            "may_set_auth_user",
-            "may_invite_as_user",
-        )
-        self.superuser = User.objects.create_superuser("root", password="secret")
-        self.chef, self.chef_member = linked_member("chef", is_superuser=True)
-        self.target = Member.objects.create(
-            prename="Ohne", lastname="Konto", gender=DIVERSE, email="ohne@{}".format(DOMAIN)
-        )
-
-    def clean(self, model, member, actor, changes):
-        """Run the admin form's ``clean`` for ``changes`` on ``member``."""
-        request = self.factory.post("/")
-        request.user = actor
-        form = admin.site._registry[model].get_form(request, member)(instance=member)
-        form.cleaned_data = changes
-        return form.clean()
-
-    def test_a_stronger_account_cannot_be_linked(self):
-        self.chef_member.user = None
-        self.chef_member.save()
-        for model in (Member, MemberUnconfirmedProxy):
-            with self.subTest(model=model.__name__):
-                with self.assertRaisesMessage(ValidationError, str(SUPERUSER_ACCOUNT)):
-                    self.clean(model, self.target, self.actor, {"user": self.chef})
-
-    def test_the_email_of_a_stronger_account_cannot_be_changed(self):
-        with self.assertRaisesMessage(ValidationError, str(SUPERUSER_ACCOUNT)):
-            self.clean(Member, self.chef_member, self.actor, {"email": "mine@{}".format(DOMAIN)})
-
-    def test_the_alternative_email_of_a_stronger_account_cannot_be_changed(self):
-        with self.assertRaisesMessage(ValidationError, str(SUPERUSER_ACCOUNT)):
-            self.clean(
-                Member, self.chef_member, self.actor, {"alternative_email": "mine@else.example"}
-            )
-
-    def test_an_unset_alternative_email_is_no_change(self):
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        changes = {"alternative_email": None}
-        self.assertEqual(self.clean(Member, self.target, self.actor, changes), changes)
-
-    def test_the_add_form_checks_only_the_account(self):
-        # An unsaved record has no rights, and asking for them would fail.
-        changes = {"user": None, "email": "neu@{}".format(DOMAIN), "alternative_email": None}
-        self.assertEqual(self.clean(Member, Member(), self.actor, changes), changes)
-        weak = User.objects.create_user("frei", password="secret")
-        self.assertEqual(self.clean(Member, Member(), self.actor, {"user": weak}), {"user": weak})
-        self.chef_member.user = None
-        self.chef_member.save()
-        with self.assertRaisesMessage(ValidationError, str(SUPERUSER_ACCOUNT)):
-            self.clean(Member, Member(), self.actor, {"user": self.chef})
-
-    def test_the_add_page_saves_a_member_with_an_email(self):
-        actor = grant(self.actor, "add_global_member")
-        self.client.force_login(actor, backend="django.contrib.auth.backends.ModelBackend")
-        response = self.client.post(
-            reverse("admin:members_member_add"),
-            {
-                "prename": "Neue",
-                "lastname": "Person",
-                "gender": DIVERSE,
-                "email": "neue@{}".format(DOMAIN),
-            },
-        )
-        self.assertNotEqual(response.status_code, 500)
-        self.assertNotContains(response, str(SUPERUSER_ACCOUNT), status_code=response.status_code)
-
-    def test_a_record_with_rights_cannot_be_deleted(self):
-        actor = grant(self.actor, "delete_global_member", "list_global_member")
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        plain = Member.objects.create(prename="Neu", lastname="Ling", gender=DIVERSE)
-        self.client.force_login(actor, backend="django.contrib.auth.backends.ModelBackend")
-        response = self.client.post(
-            reverse("admin:members_member_delete", args=(self.target.pk,)), {"post": "yes"}
-        )
-        self.assertEqual(response.status_code, 403)
-        self.client.post(
-            reverse("admin:members_member_changelist"),
-            {
-                "action": "delete_selected",
-                "_selected_action": [self.target.pk, self.chef_member.pk, plain.pk],
-                "post": "yes",
-            },
-        )
-        self.assertTrue(Member.objects.filter(pk=self.target.pk).exists())
-        self.assertTrue(Member.objects.filter(pk=self.chef_member.pk).exists())
-        site = admin.site._registry[Member]
-        request = self.factory.post("/")
-        request.user = actor
-        self.assertTrue(site.has_delete_permission(request, plain))
-        request.user = self.superuser
-        self.assertTrue(site.has_delete_permission(request, self.target))
-
-    def test_harmless_changes_pass(self):
-        changes = {"user": None, "email": "neu@{}".format(DOMAIN)}
-        self.assertEqual(self.clean(Member, self.target, self.actor, changes), changes)
-        self.assertEqual(self.clean(Member, self.chef_member, self.superuser, changes), changes)
-
-    def reset(self, user, member=None):
-        """Press the change page's reset button; return the messages it leaves."""
-        member = member or self.chef_member
-        self.client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
-        mail.outbox = []
-        response = self.client.post(
-            reverse("admin:members_member_inviteasuser", args=(member.pk,)),
-            {"apply": ""},
-        )
-        self.assertEqual(response.status_code, 302)
-        return [str(m) for m in get_messages(response.wsgi_request)]
-
-    def test_the_reset_button_refuses_a_stronger_account(self):
-        self.assertIn(str(SUPERUSER_ACCOUNT), self.reset(self.actor))
-        self.assertEqual(mail.outbox, [])
-
-    def test_the_reset_button_refuses_an_account_with_member_rights(self):
-        _, leader = linked_member("leiterin")
-        Group.objects.create(name="Gemsen").leiters.add(leader)
-        self.assertIn(str(MEMBER_RIGHTS), self.reset(self.actor, leader))
-        self.assertEqual(mail.outbox, [])
-
-    def test_the_reset_button_works_for_a_superuser(self):
-        self.assertIn(
-            _("Password reset email sent to %(name)s.") % {"name": str(self.chef_member)},
-            self.reset(self.superuser),
-        )
-        self.assertEqual(mail.outbox[0].to, ["chef@{}".format(DOMAIN)])
-
-    def test_unlinking_a_stronger_account_is_refused(self):
-        with self.assertRaisesMessage(ValidationError, str(SUPERUSER_ACCOUNT)):
-            self.clean(Member, self.chef_member, self.actor, {"user": None})
-
-    def test_the_email_of_an_unlinked_record_with_rights_cannot_be_changed(self):
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        with self.assertRaisesMessage(ValidationError, str(MEMBER_RIGHTS)):
-            self.clean(Member, self.target, self.actor, {"email": "mine@{}".format(DOMAIN)})
-
-    def invite_action(self, user, *members):
-        request = self.factory.post("/")
-        request.user = user
-        SessionMiddleware(lambda r: None).process_request(request)
-        request._messages = FallbackStorage(request)
-        mail.outbox = []
-        admin.site._registry[Member].invite_as_user(
-            request, Member.objects.filter(pk__in=[m.pk for m in members])
-        )
-        return [str(m) for m in get_messages(request)]
-
-    def test_the_invite_action_skips_a_record_with_rights(self):
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        plain = Member.objects.create(
-            prename="Neu", lastname="Ling", gender=DIVERSE, email="neu@{}".format(DOMAIN)
-        )
-        messages = self.invite_action(self.actor, self.target, plain)
-        self.assertIn("{}: {}".format(self.target.name, MEMBER_RIGHTS), messages)
-        self.assertEqual([m.to for m in mail.outbox], [["neu@{}".format(DOMAIN)]])
-        plain.refresh_from_db()
-        self.assertEqual(plain.invite_as_user_key_issuer, self.actor)
-
-    def test_the_invite_button_refuses_a_record_with_rights(self):
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        self.client.force_login(self.actor, backend="django.contrib.auth.backends.ModelBackend")
-        mail.outbox = []
-        response = self.client.post(
-            reverse("admin:members_member_inviteasuser", args=(self.target.pk,)),
-            {"apply": ""},
-        )
-        self.assertEqual(response.status_code, 302)
-        messages = [str(m) for m in get_messages(response.wsgi_request)]
-        self.assertIn("{}: {}".format(self.target.name, MEMBER_RIGHTS), messages)
-        self.assertEqual(mail.outbox, [])
-
-    def test_the_invite_action_lets_a_superuser_invite_a_record_with_rights(self):
-        Group.objects.create(name="Gemsen").leiters.add(self.target)
-        self.invite_action(self.superuser, self.target)
-        self.assertEqual([m.to for m in mail.outbox], [["ohne@{}".format(DOMAIN)]])
-
-
-@override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[DOMAIN])
 class LoginKeyTestCase(TestCase):
     """A login key is valid for a limited time, and only for its own account."""
 
     REGISTER = "/api/logindata/register"
 
-    def setUp(self):
-        self.member = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = Member.objects.create(
             prename="Neu", lastname="Ling", gender=DIVERSE, email="neu@{}".format(DOMAIN)
         )
-        self.account, self.linked = linked_member("konto")
-        self.issuer = User.objects.create_user("verwalter", password="secret")
+        cls.account, cls.linked = linked_member("konto")
+        cls.issuer = User.objects.create_user("verwalter", password="secret")
 
     def test_an_invitation_lasts_a_week_and_a_reset_a_day(self):
         now = timezone.now()
@@ -813,8 +602,6 @@ class LoginKeyTestCase(TestCase):
         Group.objects.create(name="Gemsen").leiters.add(self.member)
         r = self.client.get(self.REGISTER, {"key": self.member.invite_as_user_key})
         self.assertEqual(r.status_code, 404)
-        r = self.client.get(reverse("logindata:register"), {"key": self.member.invite_as_user_key})
-        self.assertTemplateUsed(r, "logindata/register_failed.html")
 
     def test_a_partial_save_of_the_email_clears_the_key_too(self):
         self.member.invite_as_user(self.issuer)
@@ -834,32 +621,18 @@ class LoginKeyTestCase(TestCase):
 class EchoTestCase(TestCase):
     """The echo flows never touch the addresses that login and echo mails go to."""
 
-    def setUp(self):
-        self.account, self.member = linked_member("leiterin")
-        Group.objects.create(name="Gemsen").leiters.add(self.member)
-        self.member.birth_date = datetime.date(2005, 4, 3)
-        self.member.save()
-        self.key = self.member.generate_echo_key()
+    @classmethod
+    def setUpTestData(cls):
+        cls.account, cls.member = linked_member("leiterin")
+        Group.objects.create(name="Gemsen").leiters.add(cls.member)
+        cls.member.birth_date = datetime.date(2005, 4, 3)
+        cls.member.save()
+        cls.key = cls.member.generate_echo_key()
 
     def assertAddressesKept(self):
         self.member.refresh_from_db()
         self.assertEqual(self.member.email, "leiterin@{}".format(DOMAIN))
         self.assertEqual(self.member.alternative_email, "leiterin@elsewhere.example")
-
-    def test_the_echo_form_keeps_the_addresses(self):
-        data = dict(
-            ECHO_DATA,
-            email="mine@{}".format(DOMAIN),
-            alternative_email="mine@else.example",
-            key=self.key,
-            password=self.member.echo_password,
-            save="",
-        )
-        data.update(EMERGENCY_CONTACT_DATA)
-        self.client.post(reverse("members:echo"), data=data)
-        self.member.refresh_from_db()
-        self.assertTrue(self.member.echoed)
-        self.assertAddressesKept()
 
     def test_the_echo_api_keeps_the_addresses(self):
         r = self.client.post(
@@ -869,6 +642,7 @@ class EchoTestCase(TestCase):
                 "prename": "Leiterin",
                 "lastname": "Konto",
                 "gender": DIVERSE,
+                "dav_badge_no": "123/00/456789",
                 "email": "mine@{}".format(DOMAIN),
                 "alternative_email": "mine@else.example",
                 "emergency_contacts": [

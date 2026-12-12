@@ -13,6 +13,12 @@ moment can still collide; that race is accepted, and
 
 Only a new record or a changed name is checked: a pair that collided before
 these checks existed must not block every other edit of either side.
+
+Some local parts belong to the operators (``postmaster``, ``abuse``, the bounce
+address, the configured section addresses, see :func:`reserved_local_parts`).
+No new login may take one of them as its username, and ``mailer.routing`` does
+not forward them to a login that has one anyway. A forwarding address may use
+them: that is how an operator routes them somewhere on purpose.
 """
 
 from django.conf import settings
@@ -25,6 +31,19 @@ USERNAME_TAKEN = _(
 )
 EMAIL_ADDRESS_TAKEN = _(
     "The address %(address)s is already used as a forwarding address. Choose another username."
+)
+NAME_RESERVED = _("The address %(address)s is reserved. Choose another username.")
+
+#: Settings naming addresses of the section or of kompass itself. Those in our
+#: own domain must not become anybody's personal address.
+CONFIGURED_ADDRESSES = (
+    "DEFAULT_SENDING_MAIL",
+    "SEKTION_CONTACT_MAIL",
+    "SEKTION_BOARD_MAIL",
+    "SEKTION_CRISIS_INTERVENTION_MAIL",
+    "SEKTION_FINANCE_MAIL",
+    "RESPONSIBLE_MAIL",
+    "DIGITAL_MAIL",
 )
 
 
@@ -40,6 +59,34 @@ def name_unchanged(instance, field):
         type(instance)._default_manager.filter(pk=instance.pk).values_list(field, flat=True).first()
     )
     return stored is not None and stored.lower() == (getattr(instance, field) or "").lower()
+
+
+def reserved_local_parts():
+    """The lowercased local parts no login may use as its username.
+
+    ``settings.MAIL_RESERVED_LOCAL_PARTS``, the bounce local part, and the local
+    parts of the configured addresses that are in ``settings.DOMAIN``.
+    """
+    reserved = {name.lower() for name in settings.MAIL_RESERVED_LOCAL_PARTS}
+    reserved.add(settings.MAIL_BOUNCE_LOCAL_PART.lower())
+    domain = settings.DOMAIN.lower()
+    for setting in CONFIGURED_ADDRESSES:
+        local_part, _at, address_domain = (getattr(settings, setting, "") or "").rpartition("@")
+        if local_part and address_domain.strip().lower() == domain:
+            reserved.add(local_part.strip().lower())
+    return reserved
+
+
+def is_reserved(username):
+    """Whether the personal address of ``username`` would be a reserved one."""
+    return bool(username) and username.lower() in reserved_local_parts()
+
+
+def reserved_conflict(username):
+    """The error for a ``username`` that is a reserved local part, or ``None``."""
+    if not is_reserved(username):
+        return None
+    return NAME_RESERVED % {"address": _address(username)}
 
 
 def username_conflict(name):

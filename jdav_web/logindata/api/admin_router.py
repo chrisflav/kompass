@@ -34,17 +34,19 @@ without a requirement it had) follows ``requirement_change_refusal`` and
 
 import logging
 
+import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from django.conf import settings
-from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
 from logindata.forms import LoginDatumCreationForm
+from logindata.forms import SetPasswordForm
 from logindata.models import AuthGroup
 from logindata.models import LoginDatum
 from logindata.models import RegistrationPassword
@@ -94,7 +96,10 @@ def _user_payload(user):
         "is_superuser": user.is_superuser,
         "last_login": user.last_login,
         "date_joined": user.date_joined,
-        "groups": [_group_brief(g) for g in user.groups.all()],
+        "groups": [
+            _group_brief(g)
+            for g in _with_counts(AuthGroup.objects.filter(pk__in=user.groups.values("pk")))
+        ],
         "member_id": member.pk if member else None,
         "member_name": member.name if member else None,
         "two_factor_enabled": two_factor.enabled_for(user),
@@ -105,12 +110,25 @@ def _user_payload(user):
     }
 
 
+def _with_counts(groups):
+    """``groups`` with the two counts ``_group_brief`` shows, in the same query.
+
+    ``groups`` must not be filtered through its users (as ``user.groups`` is):
+    the count would reuse that join and only ever see the one user.
+    """
+    return groups.annotate(
+        permission_count=Count("permissions", distinct=True),
+        user_count=Count("user", distinct=True),
+    )
+
+
 def _group_brief(group):
+    """A group from :func:`_with_counts`, as ``AuthGroupBrief``."""
     return {
         "id": group.pk,
         "name": group.name,
-        "permission_count": group.permissions.count(),
-        "user_count": group.user_set.count(),
+        "permission_count": group.permission_count,
+        "user_count": group.user_count,
     }
 
 
@@ -144,7 +162,14 @@ def _guard_granted_permissions(request, permissions):
 def list_users(request):
     """All login accounts (``LoginDatumAdmin.list_display`` plus their groups)."""
     authorize_any(request, "logindata.view_logindatum", "logindata.change_logindatum")
-    users = LoginDatum.objects.all().prefetch_related("groups").order_by("username")
+    # ``select_related`` follows the reverse one-to-one without the default
+    # manager, so an unconfirmed member's name is still shown.
+    users = (
+        LoginDatum.objects.all()
+        .select_related("member")
+        .prefetch_related("groups")
+        .order_by("username")
+    )
     out = []
     for user in users:
         member = _member_of(user)
@@ -233,8 +258,14 @@ def set_user_password(request, user_id: int, payload: SetPasswordIn):
     refusal = credential_refusal(request.user, user)
     if refusal:
         raise Forbidden(refusal)
+    own = user.pk == request.user.pk
     form = SetPasswordForm(
-        user, {"new_password1": payload.new_password1, "new_password2": payload.new_password2}
+        user,
+        {"new_password1": payload.new_password1, "new_password2": payload.new_password2},
+        # Setting one's own password keeps the sign-in it is done from and the
+        # personal access tokens; anyone else's is a reset and ends them all.
+        keep_token=request.access_token if own else None,
+        reset=not own,
     )
     if not form.is_valid():
         _raise_form_errors(form)
@@ -257,6 +288,11 @@ def reset_two_factor(request, user_id: int):
     if refusal:
         raise Forbidden(refusal)
     two_factor.remove_all(user)
+    audit.event("auth.two_factor_reset", obj=user)
+    # A token obtained with the lost factor ends with it, but the caller's own.
+    two_factor.revoke_other_tokens(
+        user, request.access_token if user.pk == request.user.pk else None
+    )
     two_factor.notify(
         user,
         _("The two-factor authentication of your Kompass login was reset"),
@@ -290,7 +326,7 @@ def delete_user(request, user_id: int):
 @router.get("/permission-groups", response=list[AuthGroupBrief])
 def list_permission_groups(request):
     authorize_any(request, "logindata.view_authgroup", "logindata.change_authgroup")
-    return [_group_brief(g) for g in AuthGroup.objects.all().order_by("name")]
+    return [_group_brief(g) for g in _with_counts(AuthGroup.objects.all()).order_by("name")]
 
 
 @router.post("/permission-groups", response={201: AuthGroupOut})

@@ -34,6 +34,7 @@ import time
 from collections import namedtuple
 from datetime import timedelta
 
+import audit
 import pyotp
 from cryptography.fernet import Fernet
 from cryptography.fernet import InvalidToken
@@ -284,6 +285,9 @@ def attempt_failed(user, number):
     conditional UPDATE, so neither a refunded attempt that hands out the same
     number again nor two racing requests mail twice.
     """
+    audit.event(
+        "auth.login_failed", obj=user, actor=user, transactional=False, reason="second_factor"
+    )
     if number % settings.TWO_FACTOR_MAX_FAILURES == 0 and TwoFactorAttempts.objects.filter(
         user=user, lock_mailed=False
     ).update(lock_mailed=True):
@@ -311,17 +315,29 @@ def record_success(user):
     TwoFactorAttempts.objects.filter(user=user).delete()
 
 
-def revoke_other_tokens(user, keep):
+def revoke_other_tokens(user, keep=None, personal=False):
     """End every OAuth2 token of ``user`` but ``keep`` (and its refresh token).
 
-    For when the first factor is added: a token obtained with the password alone
-    before (through the password grant, say) must not outlive that. Personal
-    access tokens stay; they can only be created from a frontend sign-in.
+    For when the first factor is added or reset: a token obtained with the
+    password alone before (through the password grant, say) must not outlive
+    that. Likewise whenever the password changes (``logindata.signals``).
+    Personal access tokens stay unless ``personal``; they can only be created
+    from a frontend sign-in.
+
+    Every refresh token goes, those whose access token was revoked already
+    (``/o/revoke_token/`` leaves them without one) included: they would still
+    be exchanged for a new access token.
     """
-    get_refresh_token_model().objects.filter(user=user).exclude(access_token=keep).delete()
-    get_access_token_model().objects.filter(user=user, personal__isnull=True).exclude(
-        pk=getattr(keep, "pk", None)
-    ).delete()
+    refresh_tokens = get_refresh_token_model().objects.filter(user=user)
+    if keep is not None:
+        refresh_tokens = refresh_tokens.exclude(access_token=keep)
+    refresh_tokens.delete()
+    access_tokens = get_access_token_model().objects.filter(user=user)
+    if not personal:
+        access_tokens = access_tokens.filter(personal__isnull=True)
+    if keep is not None:
+        access_tokens = access_tokens.exclude(pk=keep.pk)
+    access_tokens.delete()
 
 
 def revoke_older_personal_tokens(user, before):
@@ -342,6 +358,7 @@ def factor_added(user, factor, first):
     tokens it created before stop working: they were made with the password
     alone, and are not accepted while it has no factor.
     """
+    audit.event("auth.two_factor_added", obj=factor, actor=user, first=first)
     revoked = 0
     if first and mandatory_for(user):
         revoked = revoke_older_personal_tokens(user, factor.created)

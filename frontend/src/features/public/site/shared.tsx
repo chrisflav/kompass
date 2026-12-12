@@ -2,6 +2,8 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { mediaUrl } from "../../../api/client";
+import { useApiQuery } from "../../../api/hooks";
+import { client, unwrap } from "../../../api/http";
 import { ChunkBoundary } from "../../../components/ChunkBoundary";
 import { ContourField, contourSeed } from "../../../components/Contour";
 import { useDocumentTitle } from "../../../components/ui";
@@ -9,8 +11,10 @@ import type { components } from "../../../api/schema";
 
 type PostBrief = components["schemas"]["PublicPostBrief"];
 type MemberBrief = components["schemas"]["PublicMemberBrief"];
+export type PublicContent = components["schemas"]["PublicContentOut"];
 
 const Markdown = lazy(() => import("./Markdown"));
+const MathMarkdown = lazy(() => import("./MathMarkdown"));
 
 /**
  * Render a model's ``website_text`` (authored as Markdown in the backend) as
@@ -18,13 +22,16 @@ const Markdown = lazy(() => import("./Markdown"));
  * kept safe. The renderer is fetched on first use, so pages without authored
  * text never download it. No loading state while it does: a page such as the
  * FAQ holds many of these, and a status message apiece would only flicker.
+ * KaTeX comes in a second chunk, fetched only for a text that can hold math:
+ * one with a ``$`` in it.
  */
 export function Prose({ text }: { text?: string | null }) {
   if (!text) return null;
+  const Renderer = text.includes("$") ? MathMarkdown : Markdown;
   return (
     <ChunkBoundary>
       <Suspense fallback={null}>
-        <Markdown text={text} />
+        <Renderer text={text} />
       </Suspense>
     </ChunkBoundary>
   );
@@ -128,7 +135,7 @@ export function initials(person: MemberBrief): string {
  * they are decorative: the name underneath is what a screen reader reads, and
  * it is there either way.
  */
-export function PersonPortrait({ person }: { person: MemberBrief }) {
+function PersonPortrait({ person }: { person: MemberBrief }) {
   return (
     <div className="shortcut-card portrait-card">
       <span className="portrait">
@@ -182,4 +189,31 @@ export function PostTeaser({ post }: { post: PostBrief }) {
       <span className="post-teaser-more">Weiterlesen →</span>
     </Link>
   );
+}
+
+/**
+ * The texts the deployment wrote itself (``/api/startpage/public/content``):
+ * the imprint's, the FAQ's while it has no entries, the group listing's
+ * introduction. Configuration, not content: fetched once.
+ */
+export function usePublicContent() {
+  return useApiQuery(
+    ["public", "content"],
+    () => unwrap(client.GET("/api/startpage/public/content")),
+    { staleTime: Infinity },
+  );
+}
+
+/**
+ * One of those texts. It is a template's HTML, not Markdown, so it is handed
+ * to the renderer as one raw HTML block: lines unindented (an indented line
+ * would be a code block) and blank lines dropped (one would end the block).
+ * The sanitiser treats it as it treats a post.
+ */
+export function SiteContent({ name }: { name: keyof PublicContent }) {
+  const { data } = usePublicContent();
+  const html = data?.[name] ?? "";
+  const lines = html.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  return <Prose text={["<div>", ...lines, "</div>"].join("\n")} />;
 }

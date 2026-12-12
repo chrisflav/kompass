@@ -6,20 +6,23 @@ object/row-level permission model, mirroring the guarantees of
 """
 
 import base64
-import datetime
 import hashlib
 import secrets
 import time
-import uuid
+from functools import partial
 from urllib.parse import parse_qs
 from urllib.parse import urlencode
 from urllib.parse import urlparse
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from members.models import DIVERSE
@@ -38,68 +41,23 @@ OAUTH_BASE = "/de/o"
 REDIRECT_URI = "https://kompass.example.org/callback"
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
+grant = partial(grant_permissions, app_label="members")
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
-
-
-class MembersApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Provide a short secret; the default 128-char one exceeds bcrypt's
-            # 72-byte limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+class MembersApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_member",
             "view_global_member",
             "view_group",
         )
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
-
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/members/").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/members/", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- list scoping -----------------------------------------------------
 
@@ -341,6 +299,84 @@ class MembersApiTestCase(TestCase):
         call_command("ensure_frontend_oauth_app")
         app = Application.objects.get(client_id=CLIENT_ID)
         self.assertIn("http://localhost:5173/callback", app.redirect_uris.split())
+
+    @override_settings(FRONTEND_OAUTH_CLIENT_ID="kompass-spa")
+    def test_ensure_frontend_oauth_app_registers_the_configured_client(self):
+        # The entrypoint passes no client id: the one the provider enforces PKCE
+        # for (`[oauth] frontend_client_id`) is the one that gets the URIs.
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        app = Application.objects.get(client_id="kompass-spa")
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+        self.assertFalse(Application.objects.filter(client_id=CLIENT_ID).exists())
+
+    @override_settings(FRONTEND_OAUTH_CLIENT_ID="kompass-spa")
+    def test_ensure_frontend_oauth_app_explicit_client_id_wins(self):
+        call_command(
+            "ensure_frontend_oauth_app", "--client-id", "other", "--redirect-uri", REDIRECT_URI
+        )
+        self.assertTrue(Application.objects.filter(client_id="other").exists())
+        self.assertFalse(Application.objects.filter(client_id="kompass-spa").exists())
+
+    def test_ensure_frontend_oauth_app_replace_drops_the_others(self):
+        # The entrypoint's run: what lingered from a bare run (the dev defaults)
+        # or from an origin given up is unregistered.
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app")
+        call_command(
+            "ensure_frontend_oauth_app",
+            "--replace",
+            "--redirect-uri",
+            REDIRECT_URI,
+            "--redirect-uri",
+            REDIRECT_URI,
+        )
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+
+    @override_settings(FRONTEND_BASE_URL="https://jdav-town.de/")
+    def test_ensure_frontend_oauth_app_deployment_default_adds_the_main_domain(self):
+        # The entrypoint's run without FRONTEND_OAUTH_REDIRECT_URIS: a fresh
+        # install can sign in on its main domain, and the URIs an installation
+        # registered itself stay.
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback"])
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app.refresh_from_db()
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback", REDIRECT_URI])
+
+    @override_settings(FRONTEND_BASE_URL="", PROTOCOL="https", BASE_URL="jdav-town.de")
+    def test_ensure_frontend_oauth_app_deployment_default_without_frontend_base_url(self):
+        Application.objects.filter(client_id=CLIENT_ID).delete()
+        call_command("ensure_frontend_oauth_app", "--deployment-default")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), ["https://jdav-town.de/callback"])
+
+    def test_ensure_frontend_oauth_app_replace_needs_a_uri(self):
+        call_command("ensure_frontend_oauth_app", "--redirect-uri", REDIRECT_URI)
+        with self.assertRaisesMessage(CommandError, "--replace needs at least one"):
+            call_command("ensure_frontend_oauth_app", "--replace")
+        app = Application.objects.get(client_id=CLIENT_ID)
+        self.assertEqual(app.redirect_uris.split(), [REDIRECT_URI])
+
+    def test_ensure_frontend_oauth_app_refuses_malformed_uris(self):
+        cases = {
+            "": "is not an absolute",
+            "neu.example.org/callback": "is not an absolute",
+            "ftp://neu.example.org/callback": "is not an absolute",
+            "https:///callback": "is not an absolute",
+            "http://[::1/callback": "is not a URL",
+            "https://neu.example.org/callback#x": "has a fragment",
+            "https://neu.example.org/callback#": "has a fragment",
+            "https://neu.example.org/call back": "contains whitespace",
+        }
+        for uri, problem in cases.items():
+            with self.subTest(uri=uri):
+                with self.assertRaisesMessage(CommandError, problem):
+                    call_command("ensure_frontend_oauth_app", "--replace", "--redirect-uri", uri)
+        self.assertFalse(Application.objects.filter(client_id=CLIENT_ID).exists())
 
     # --- member update (write) -------------------------------------------
 
@@ -601,6 +637,99 @@ class MembersApiTestCase(TestCase):
         reg = self.make_unconfirmed("Guarded")
         r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(self.owner_user))
         self.assertEqual(r.status_code, 403)
+
+    def make_alt_unconfirmed(self, prename, mail_confirmed=True):
+        """A registration whose alternative email is set but unconfirmed."""
+        reg = self.make_unconfirmed(prename, mail_confirmed=mail_confirmed)
+        reg.alternative_email = "alt@example.com"
+        reg.confirmed_alternative_mail = False
+        reg.save()
+        return reg
+
+    def force_confirm(self, reg, user, body):
+        return self.client.post(
+            "/api/members/{}/force-confirm".format(reg.pk),
+            data=body,
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def test_force_confirm_registration_success(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_alt_unconfirmed("Override")
+        # The plain confirmation is blocked by the alternative email...
+        r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(manager))
+        self.assertEqual(r.status_code, 422)
+        # ...the override confirms and marks the alternative email confirmed.
+        r = self.force_confirm(reg, manager, {"acknowledge": True})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["confirmed_alternative_mail"])
+        reg.refresh_from_db()
+        self.assertTrue(reg.confirmed)
+        self.assertTrue(reg.confirmed_alternative_mail)
+
+    def test_force_confirm_registration_by_object_permission(self):
+        # ``change_obj`` admits whoever may change the registration, without
+        # ``may_manage_all_registrations`` -- as for the plain confirmation.
+        from members.models import PermissionMember
+
+        reg = self.make_alt_unconfirmed("Delegated")
+        reg.group.add(self.group)
+        PermissionMember.objects.create(member=self.owner).change_groups.add(self.group)
+        r = self.force_confirm(reg, self.owner_user, {"acknowledge": True})
+        self.assertEqual(r.status_code, 200, r.content)
+        reg.refresh_from_db()
+        self.assertTrue(reg.confirmed)
+
+    def test_force_confirm_registration_requires_acknowledgement(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_alt_unconfirmed("Hasty")
+        for body in ({}, {"acknowledge": False}):
+            r = self.force_confirm(reg, manager, body)
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("acknowledge", r.json()["errors"])
+        reg.refresh_from_db()
+        self.assertFalse(reg.confirmed)
+        self.assertFalse(reg.confirmed_alternative_mail)
+
+    def test_force_confirm_registration_rejected_with_unconfirmed_primary_mail(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_alt_unconfirmed("Unreachable", mail_confirmed=False)
+        r = self.force_confirm(reg, manager, {"acknowledge": True})
+        self.assertEqual(r.status_code, 422)
+        reg.refresh_from_db()
+        self.assertFalse(reg.confirmed)
+        self.assertFalse(reg.confirmed_alternative_mail)
+
+    def test_force_confirm_registration_rejected_without_unconfirmed_alternative_mail(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        # No alternative email at all, and one that is already confirmed: the
+        # plain confirmation applies, there is nothing to override.
+        plain = self.make_unconfirmed("Plain")
+        confirmed_alt = self.make_unconfirmed("ConfirmedAlt")
+        confirmed_alt.alternative_email = "alt@example.com"
+        confirmed_alt.save()
+        for reg in (plain, confirmed_alt):
+            r = self.force_confirm(reg, manager, {"acknowledge": True})
+            self.assertEqual(r.status_code, 422)
+            reg.refresh_from_db()
+            self.assertFalse(reg.confirmed)
+
+    def test_force_confirm_registration_forbidden_without_permission(self):
+        reg = self.make_alt_unconfirmed("Guarded")
+        r = self.force_confirm(reg, self.owner_user, {"acknowledge": True})
+        self.assertEqual(r.status_code, 403)
+        # Viewing all members is not enough either.
+        r = self.force_confirm(reg, self.admin_user, {"acknowledge": True})
+        self.assertEqual(r.status_code, 403)
+        reg.refresh_from_db()
+        self.assertFalse(reg.confirmed)
+        self.assertFalse(reg.confirmed_alternative_mail)
+
+    def test_force_confirm_confirmed_member_not_found(self):
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        r = self.force_confirm(self.other, manager, {"acknowledge": True})
+        self.assertEqual(r.status_code, 404)
 
     def test_request_registration_form_for_registration(self):
         manager = grant(self.admin_user, "may_manage_all_registrations")

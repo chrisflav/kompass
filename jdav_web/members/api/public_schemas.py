@@ -1,6 +1,6 @@
 """Schemas for the members app's PUBLIC (unauthenticated) secret-key flows.
 
-These mirror the forms in ``members/views.py`` (``MemberForm``,
+These mirror the forms in the former ``members/views.py`` (``MemberForm``,
 ``MemberRegistrationForm``, ``EmergencyContactsFormSet`` etc.). They live in a
 separate module from ``schemas.py`` so the authenticated API surface is left
 untouched. Every endpoint that consumes/produces them is keyed by one of the
@@ -8,7 +8,9 @@ model secret tokens rather than by the object's primary key.
 """
 
 from datetime import date
+from datetime import datetime
 from typing import Annotated
+from typing import Literal
 
 from ninja import Schema
 from pydantic import StringConstraints
@@ -72,15 +74,64 @@ class EchoMemberFields(Schema):
 
 
 class EchoMemberData(EchoMemberFields):
-    """Same fields on the way IN, with the form's required ones enforced."""
+    """Same fields on the way IN, with the form's required ones enforced.
+
+    ``dav_badge_no`` is blank-able on the model but listed in the form's
+    ``Meta.required``, so it is required here too.
+    """
 
     prename: RequiredStr
     lastname: RequiredStr
+    dav_badge_no: RequiredStr
 
 
 class EchoPrefillOut(Schema):
     member: EchoMemberFields
     emergency_contacts: list[EmergencyContactOut] = []
+
+
+class DavConfirmationOut(Schema):
+    """The member whose DAV membership number the office is asked to confirm."""
+
+    name: str
+    dav_badge_no: str
+    already_confirmed: bool
+
+
+class ExcursionRegistrationOut(Schema):
+    """What a member invited to an excursion sees: the excursion and their answer.
+
+    Of the member only the prename: whoever holds a forwarded link learns
+    nothing else about them.
+    """
+
+    prename: str
+    excursion: str
+    place: str
+    begin: datetime
+    end: datetime
+    description: str
+    leaders: list[str]
+    deadline: datetime
+    question: str
+    #: the text of the tick box registering needs; empty when none is asked for
+    consent_text: str
+    full: bool
+    status: Literal["pending", "registered", "declined"]
+    answer: str
+    #: whether the member ticked the consent box when registering
+    consent: bool
+
+
+class ExcursionRegistrationIn(Schema):
+    """Register for the excursion (``attending``) or decline, with the answer.
+
+    ``consent`` is the tick box; registering needs it when the excursion asks for it.
+    """
+
+    attending: bool
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    consent: bool = False
 
 
 class EchoSubmitIn(EchoMemberData):

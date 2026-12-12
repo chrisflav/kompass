@@ -31,7 +31,9 @@ that router's single-segment ``/{member_id}`` route.
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
-from contrib.api.perms import partial_clean
+from contrib.api.perms import save_payload
+from contrib.api.perms import set_relations
+from contrib.api.resolvers import text
 from django.shortcuts import get_object_or_404
 from members.models import Group
 from members.models import InvitationToGroup
@@ -45,6 +47,9 @@ from ninja import ModelSchema
 from ninja import Router
 from ninja import Schema
 
+from .schemas import ACL_M2M
+from .schemas import AclGrantsIn
+from .schemas import AclGrantsOut
 from .schemas import GroupBrief
 from .schemas import InvitationStatus
 from .schemas import klettertreff_attendees
@@ -83,7 +88,7 @@ class RegistrationPasswordUpdate(Schema):
 # --- schemas: group permission ACL (SENSITIVE) ----------------------------
 
 
-class PermissionGroupOut(Schema):
+class PermissionGroupOut(AclGrantsOut):
     """A group's object-level ACL (admin ``PermissionOnGroupInline``).
 
     SENSITIVE: every list exposed here is a set of grantees that the ACL confers
@@ -101,74 +106,13 @@ class PermissionGroupOut(Schema):
     change_group_ids: list[int]
     delete_group_ids: list[int]
 
-    @staticmethod
-    def resolve_list_member_ids(obj) -> list[int]:
-        return list(obj.list_members.values_list("id", flat=True))
 
-    @staticmethod
-    def resolve_view_member_ids(obj) -> list[int]:
-        return list(obj.view_members.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_change_member_ids(obj) -> list[int]:
-        return list(obj.change_members.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_delete_member_ids(obj) -> list[int]:
-        return list(obj.delete_members.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_list_group_ids(obj) -> list[int]:
-        return list(obj.list_groups.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_view_group_ids(obj) -> list[int]:
-        return list(obj.view_groups.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_change_group_ids(obj) -> list[int]:
-        return list(obj.change_groups.values_list("id", flat=True))
-
-    @staticmethod
-    def resolve_delete_group_ids(obj) -> list[int]:
-        return list(obj.delete_groups.values_list("id", flat=True))
-
-
-class PermissionGroupUpdate(Schema):
+class PermissionGroupUpdate(AclGrantsIn):
     """Editable ACL grantee sets (all optional; only supplied sets are applied).
 
     Each ``*_ids`` list replaces the corresponding M2M grantee set. SENSITIVE —
     these grant object permissions.
     """
-
-    list_member_ids: list[int] | None = None
-    view_member_ids: list[int] | None = None
-    change_member_ids: list[int] | None = None
-    delete_member_ids: list[int] | None = None
-    list_group_ids: list[int] | None = None
-    view_group_ids: list[int] | None = None
-    change_group_ids: list[int] | None = None
-    delete_group_ids: list[int] | None = None
-
-
-# Maps the schema ``*_ids`` keys to the model's M2M attribute names.
-PERMISSION_GROUP_M2M = {
-    "list_member_ids": "list_members",
-    "view_member_ids": "view_members",
-    "change_member_ids": "change_members",
-    "delete_member_ids": "delete_members",
-    "list_group_ids": "list_groups",
-    "view_group_ids": "view_groups",
-    "change_group_ids": "change_groups",
-    "delete_group_ids": "delete_groups",
-}
-
-
-def _apply_permission_group_m2m(permission_group, data):
-    """Replace each supplied ACL grantee set on ``permission_group``."""
-    for key, field in PERMISSION_GROUP_M2M.items():
-        if data.get(key) is not None:
-            getattr(permission_group, field).set(data[key])
 
 
 # --- schemas: klettertreff attendees --------------------------------------
@@ -195,13 +139,7 @@ class WaiterInvitationOut(ModelSchema):
         model = InvitationToGroup
         fields = ["date", "confirmed_at"]
 
-    @staticmethod
-    def resolve_status(obj) -> str:
-        return str(obj.status())
-
-    @staticmethod
-    def resolve_status_code(obj) -> str:
-        return obj.status_code()
+    resolve_status = text("status")
 
 
 # --- registration passwords -----------------------------------------------
@@ -237,17 +175,7 @@ def update_registration_password(request, password_id: int, payload: Registratio
     """Update a registration password (``members.change_group``)."""
     authorize(request, "members.change_group")
     password = get_object_or_404(RegistrationPassword, pk=password_id)
-    data = payload.dict(exclude_unset=True)
-    changed = []
-    if "password" in data:
-        password.password = data["password"]
-        changed.append("password")
-    if "group_id" in data:
-        password.group_id = data["group_id"]
-        changed.append("group")
-    partial_clean(password, changed)
-    password.save()
-    return password
+    return save_payload(password, payload.dict(exclude_unset=True), fks=("group",))
 
 
 @router.delete("/registration-passwords/{password_id}", response={204: None})
@@ -291,7 +219,7 @@ def create_permission_group(request, group_id: int, payload: PermissionGroupUpda
     permission_group = PermissionGroup(group=group)
     permission_group.full_clean()
     permission_group.save()
-    _apply_permission_group_m2m(permission_group, payload.dict(exclude_unset=True))
+    set_relations(permission_group, payload.dict(exclude_unset=True), ACL_M2M)
     return 201, permission_group
 
 
@@ -304,7 +232,7 @@ def update_permission_group(request, permission_group_id: int, payload: Permissi
     authorize(request, "members.change_group")
     authorize(request, "members.change_permissiongroup")
     permission_group = get_object_or_404(PermissionGroup, pk=permission_group_id)
-    _apply_permission_group_m2m(permission_group, payload.dict(exclude_unset=True))
+    set_relations(permission_group, payload.dict(exclude_unset=True), ACL_M2M)
     return permission_group
 
 

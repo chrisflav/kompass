@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useSectionHelp } from "../../api/helpTexts";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
@@ -12,6 +12,7 @@ import {
   DataTable,
   EditableDetail,
   Menu,
+  Modal,
   PageHeader,
   QueryBoundary,
   Select,
@@ -20,22 +21,13 @@ import {
   useToast,
   type Crumb,
   type DetailRow,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 type RegistrationBrief = components["schemas"]["RegistrationBrief"];
 type MemberOut = components["schemas"]["MemberOut"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
 
 /* --- list ----------------------------------------------------------------
  * Full parity with MemberUnconfirmedAdmin: all list_display columns (name,
@@ -45,6 +37,14 @@ function boolBadge(value: boolean | null | undefined) {
 
 export function RegistrationsList() {
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
+  const birthShown = hidden.shown("member", "birth_date");
+  const mailShown = hidden.shown("member", "confirmed_mail");
+  // Whether the alternative address is confirmed says nothing without it.
+  const altMailShown =
+    hidden.shown("member", "alternative_email") &&
+    hidden.shown("member", "confirmed_alternative_mail");
+  const formShown = hidden.shown("member", "registration_form");
   const query = useApiQuery(["registrations"], () =>
     unwrap(client.GET("/api/members/registrations")),
   );
@@ -64,7 +64,7 @@ export function RegistrationsList() {
           key: "group",
           label: "Gruppe",
           options: groupOptions,
-          match: (r, v) => r.groups.includes(v),
+          match: (r: RegistrationBrief, v: string) => r.groups.includes(v),
         },
         {
           key: "confirmed_mail",
@@ -73,7 +73,7 @@ export function RegistrationsList() {
             { value: "yes", label: "Ja" },
             { value: "no", label: "Nein" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.confirmed_mail),
+          match: (r: RegistrationBrief, v: string) => (v === "yes") === Boolean(r.confirmed_mail),
         },
         {
           key: "confirmed_alternative_mail",
@@ -82,7 +82,8 @@ export function RegistrationsList() {
             { value: "yes", label: "Ja" },
             { value: "no", label: "Nein" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.confirmed_alternative_mail),
+          match: (r: RegistrationBrief, v: string) =>
+            (v === "yes") === Boolean(r.confirmed_alternative_mail),
         },
         {
           key: "registration_form",
@@ -91,9 +92,17 @@ export function RegistrationsList() {
             { value: "yes", label: "Hochgeladen" },
             { value: "no", label: "Fehlt" },
           ],
-          match: (r, v) => (v === "yes") === Boolean(r.registration_form_uploaded),
+          match: (r: RegistrationBrief, v: string) =>
+            (v === "yes") === Boolean(r.registration_form_uploaded),
         },
-      ],
+      ].filter(
+        (f) =>
+          ({
+            confirmed_mail: mailShown,
+            confirmed_alternative_mail: altMailShown,
+            registration_form: formShown,
+          })[f.key] ?? true,
+      ),
       sort: {
         name: (r) => r.lastname,
         birth_date: (r) => r.birth_date,
@@ -102,7 +111,7 @@ export function RegistrationsList() {
       },
       defaultSort: { key: "name", dir: "asc" },
     }),
-    [groupOptions],
+    [groupOptions, mailShown, altMailShown, formShown],
   );
 
   const view = useListView(rows, config);
@@ -124,27 +133,45 @@ export function RegistrationsList() {
             onSort={view.toggleSort}
             columns={[
               { header: "Name", cell: (r) => r.name, sortKey: "name" },
-              {
-                header: "Geburtsdatum",
-                cell: (r) => formatDate(r.birth_date),
-                sortKey: "birth_date",
-              },
-              { header: "Alter", cell: (r) => r.age ?? "—", sortKey: "age" },
+              ...(birthShown
+                ? [
+                    {
+                      header: "Geburtsdatum",
+                      cell: (r: RegistrationBrief) => formatDate(r.birth_date),
+                      sortKey: "birth_date",
+                    },
+                    {
+                      header: "Alter",
+                      cell: (r: RegistrationBrief) => r.age ?? "—",
+                      sortKey: "age",
+                    },
+                  ]
+                : []),
               { header: "Gruppen", cell: (r) => r.groups.join(", ") || "—" },
-              {
-                header: "E-Mail bestätigt",
-                cell: (r) => (r.confirmed_mail ? <Badge tone="success">Ja</Badge> : "—"),
-                sortKey: "confirmed_mail",
-              },
-              {
-                header: "Alt. E-Mail bestätigt",
-                cell: (r) => (r.alternative_email ? boolBadge(r.confirmed_alternative_mail) : "—"),
-              },
-              {
+              ...(mailShown
+                ? [
+                    {
+                      header: "E-Mail bestätigt",
+                      cell: (r: RegistrationBrief) =>
+                        r.confirmed_mail ? <Badge tone="success">Ja</Badge> : "—",
+                      sortKey: "confirmed_mail",
+                    },
+                  ]
+                : []),
+              ...(altMailShown
+                ? [
+                    {
+                      header: "Alt. E-Mail bestätigt",
+                      cell: (r: RegistrationBrief) =>
+                        r.alternative_email ? boolBadge(r.confirmed_alternative_mail) : "—",
+                    },
+                  ]
+                : []),
+              ...hidden.when("member", "registration_form", {
                 header: "Anmeldeformular",
-                cell: (r) =>
+                cell: (r: RegistrationBrief) =>
                   r.registration_form_uploaded ? <Badge tone="success">Ja</Badge> : "—",
-              },
+              }),
             ]}
           />
         )}
@@ -201,9 +228,10 @@ function makeRegistrationForm(m: MemberOut) {
   };
 }
 
-function fileRow(label: string, url: string | null | undefined): DetailRow {
+function fileRow(label: string, field: string, url: string | null | undefined): DetailRow {
   return {
     label,
+    field,
     value: url ? (
       <a href={url} target="_blank" rel="noreferrer">
         Öffnen
@@ -219,6 +247,7 @@ function fileRow(label: string, url: string | null | undefined): DetailRow {
 function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb[] }) {
   const toast = useToast();
   const { can } = usePermissions();
+  const hidden = useHiddenFields();
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState(() => makeRegistrationForm(member));
@@ -234,11 +263,14 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       unwrap(
         client.PATCH("/api/members/registrations/{registration_id}", {
           params: { path: { registration_id: member.id } },
-          body: {
-            ...form,
-            gender: form.gender === "" ? undefined : Number(form.gender),
-            birth_date: form.birth_date || null,
-          },
+          body: hidden.omit(
+            {
+              ...form,
+              gender: form.gender === "" ? undefined : Number(form.gender),
+              birth_date: form.birth_date || null,
+            },
+            "member",
+          ),
         }),
       ),
     {
@@ -280,14 +312,18 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
     { label: "Vorname", field: "prename", value: member.prename, edit: text("prename") },
     { label: "Nachname", field: "lastname", value: member.lastname, edit: text("lastname") },
     { label: "E-Mail", field: "email", value: member.email || "—", edit: text("email", "email") },
-    { label: "E-Mail bestätigt", value: boolBadge(member.confirmed_mail) },
+    { label: "E-Mail bestätigt", field: "confirmed_mail", value: boolBadge(member.confirmed_mail) },
     {
       label: "Alternative E-Mail",
       field: "alternative_email",
       value: member.alternative_email || "—",
       edit: text("alternative_email", "email"),
     },
-    { label: "Alternative E-Mail bestätigt", value: boolBadge(member.confirmed_alternative_mail) },
+    {
+      label: "Alternative E-Mail bestätigt",
+      field: "confirmed_alternative_mail",
+      value: boolBadge(member.confirmed_alternative_mail),
+    },
     {
       label: "Telefon",
       field: "phone_number",
@@ -300,7 +336,7 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       value: formatDate(member.birth_date),
       edit: text("birth_date", "date"),
     },
-    { label: "Alter", value: member.age ?? "—" },
+    ...hidden.when<DetailRow>("member", "birth_date", { label: "Alter", value: member.age ?? "—" }),
     {
       label: "Geschlecht",
       field: "gender",
@@ -317,10 +353,10 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       label: "Gruppen",
       value: member.groups.length ? member.groups.map((g) => g.name).join(", ") : "—",
     },
-    fileRow("Anmeldeformular", member.registration_form),
-    fileRow("Bild", member.image),
-    { label: "Eintrittsdatum", value: formatDate(member.join_date) },
-    { label: "Austrittsdatum", value: formatDate(member.leave_date) },
+    fileRow("Anmeldeformular", "registration_form", member.registration_form),
+    fileRow("Bild", "image", member.image),
+    { label: "Eintrittsdatum", field: "join_date", value: formatDate(member.join_date) },
+    { label: "Austrittsdatum", field: "leave_date", value: formatDate(member.leave_date) },
     {
       label: "Kommentare",
       field: "comments",
@@ -333,14 +369,14 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       value: member.legal_guardians || "—",
       edit: area("legal_guardians"),
     },
-    { label: "DAV-Ausweisnummer", value: member.dav_badge_no || "—" },
-    { label: "Echo erhalten", value: boolBadge(member.echoed) },
+    { label: "DAV-Ausweisnummer", field: "dav_badge_no", value: member.dav_badge_no || "—" },
+    { label: "Echo erhalten", field: "echoed", value: boolBadge(member.echoed) },
     // Hidden without the field permission, as in the admin (the API sends null).
     ...(can("members.may_set_auth_user")
-      ? [{ label: "Nutzer*in", value: member.user_display || "—" }]
+      ? [{ label: "Nutzer*in", field: "user", value: member.user_display || "—" }]
       : []),
-    { label: "Bestätigt", value: boolBadge(member.confirmed) },
-    { label: "Erstellt", value: formatDate(member.created) },
+    { label: "Bestätigt", field: "confirmed", value: boolBadge(member.confirmed) },
+    { label: "Erstellt", field: "created", value: formatDate(member.created) },
   ];
 
   const contactRows: DetailRow[] = [
@@ -358,14 +394,18 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       value: member.address_extra || "—",
       edit: text("address_extra"),
     },
-    { label: "Land", value: member.country || "—" },
-    { label: "IBAN", value: member.iban || "—" },
+    { label: "Land", field: "country", value: member.country || "—" },
+    { label: "IBAN", field: "iban", value: member.iban || "—" },
   ];
 
   const skillsRows: DetailRow[] = [
-    { label: "Schwimmabzeichen", value: boolBadge(member.swimming_badge) },
-    { label: "Kletterabzeichen", value: member.climbing_badge || "—" },
-    { label: "Alpine Erfahrung", value: member.alpine_experience || "—" },
+    { label: "Schwimmabzeichen", field: "swimming_badge", value: boolBadge(member.swimming_badge) },
+    { label: "Kletterabzeichen", field: "climbing_badge", value: member.climbing_badge || "—" },
+    {
+      label: "Alpine Erfahrung",
+      field: "alpine_experience",
+      value: member.alpine_experience || "—",
+    },
   ];
 
   const othersRows: DetailRow[] = [
@@ -375,7 +415,11 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       value: member.allergies || "—",
       edit: area("allergies"),
     },
-    { label: "Tetanusimpfung", value: member.tetanus_vaccination || "—" },
+    {
+      label: "Tetanusimpfung",
+      field: "tetanus_vaccination",
+      value: member.tetanus_vaccination || "—",
+    },
     {
       label: "Medikamente",
       field: "medication",
@@ -393,16 +437,27 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
   const orgRows: DetailRow[] = [
     {
       label: "Führungszeugnis vorgelegt am",
+      field: "good_conduct_certificate_presented_date",
       value: formatDate(member.good_conduct_certificate_presented_date),
     },
-    { label: "Führungszeugnis gültig", value: boolBadge(member.good_conduct_certificate_valid) },
-    { label: "Schlüssel", value: boolBadge(member.has_key) },
-    { label: "Freikarte Halle", value: boolBadge(member.has_free_ticket_gym) },
+    ...hidden.when<DetailRow>("member", "good_conduct_certificate_presented_date", {
+      label: "Führungszeugnis gültig",
+      value: boolBadge(member.good_conduct_certificate_valid),
+    }),
+    { label: "Schlüssel", field: "has_key", value: boolBadge(member.has_key) },
+    {
+      label: "Freikarte Halle",
+      field: "has_free_ticket_gym",
+      value: boolBadge(member.has_free_ticket_gym),
+    },
   ];
 
   const panel = (rows: DetailRow[]) => (
-    <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />
+    <EditableDetail rows={hidden.rows(rows, "member")} editing={editing} errors={fieldErrors} />
   );
+  // A tab whose every field is hidden is left out.
+  const tab = (id: string, label: string, rows: DetailRow[]) =>
+    hidden.rows(rows, "member").length ? [{ id, label, content: panel(rows) }] : [];
 
   return (
     <form
@@ -430,7 +485,8 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
                 Zurück
               </Button>
               <RegistrationActions member={member} />
-              {can("members.change_memberunconfirmedproxy") && (
+              <ForceConfirmAction member={member} />
+              {allows(member, "change") && (
                 <Button
                   type="button"
                   onClick={() => {
@@ -449,11 +505,11 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
       <Tabs
         tabs={[
           { id: "stammdaten", label: "Stammdaten", content: panel(mainRows) },
-          { id: "kontakt", label: "Kontaktdaten", content: panel(contactRows) },
-          { id: "skills", label: "Fähigkeiten", content: panel(skillsRows) },
-          { id: "sonstiges", label: "Sonstiges", content: panel(othersRows) },
+          ...tab("kontakt", "Kontaktdaten", contactRows),
+          ...tab("skills", "Fähigkeiten", skillsRows),
+          ...tab("sonstiges", "Sonstiges", othersRows),
           ...(can("members.may_change_organizationals")
-            ? [{ id: "org", label: "Organisatorisch", content: panel(orgRows) }]
+            ? tab("org", "Organisatorisch", orgRows)
             : []),
           {
             id: "notfall",
@@ -496,6 +552,92 @@ function RegistrationEmergencyContacts({ registrationId }: { registrationId: num
         )}
       </QueryBoundary>
     </div>
+  );
+}
+
+/** Confirm a registration whose alternative email cannot be confirmed (issue
+ * #286): behind an explicit acknowledgement, the API marks the alternative
+ * address confirmed and confirms the registration. Only offered while that
+ * address is set and unconfirmed — otherwise the plain confirmation applies. */
+function ForceConfirmAction({ member }: { member: MemberOut }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setAcknowledged(false);
+  }
+
+  const mutation = useApiMutation<MemberOut, void>(
+    () =>
+      unwrap(
+        client.POST("/api/members/{member_id}/force-confirm", {
+          params: { path: { member_id: member.id } },
+          body: { acknowledge: true },
+        }),
+      ),
+    {
+      invalidate: [["members"], ["registrations"], ["members", member.id]],
+      // Like the plain confirmation: the record is now a full member.
+      onSuccess: () => {
+        toast.success("Registrierung bestätigt.");
+        navigate(`/kompass/members/${member.id}`);
+      },
+      onError: (e: Error) => {
+        close();
+        toast.error(e.message);
+      },
+    },
+  );
+
+  if (!allows(member, "confirm") || !member.alternative_email || member.confirmed_alternative_mail)
+    return null;
+
+  return (
+    <>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
+        Bestätigung erzwingen
+      </Button>
+      {open && (
+        <Modal title="Bestätigung erzwingen" onClose={close} size="sm">
+          <div className="stack">
+            <p>
+              Die alternative E-Mail-Adresse von {member.name} ({member.alternative_email}) wurde
+              nicht bestätigt.
+            </p>
+            <p>
+              Du kannst die fehlende Bestätigung manuell übergehen. Die Registrierung wird
+              bestätigt und die alternative E-Mail-Adresse als bestätigt markiert. Die primäre
+              E-Mail-Adresse muss weiterhin bestätigt sein.
+            </p>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+              />
+              Ich bestätige, dass ich die fehlende Bestätigung der alternativen E-Mail-Adresse
+              manuell übergehen möchte.
+            </label>
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={mutation.isPending}
+                disabled={!acknowledged}
+                onClick={() => mutation.mutate()}
+              >
+                Bestätigung erzwingen
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -576,76 +718,91 @@ function RegistrationActions({ member }: { member: MemberOut }) {
     registrationFormMutation.isPending ||
     demoteMutation.isPending;
 
+  // Offered as the registration's `permissions` allow them.
+  const offered = (["confirm", "request_registration_form", "demote_to_waiter"] as const).some(
+    (flag) => allows(member, flag),
+  );
+  if (!offered) return null;
   return (
     <Menu label="Aktionen">
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Registrierung bestätigen",
-              message: `${member.name} als Mitglied bestätigen?`,
-              confirmLabel: "Bestätigen",
-            })
-          )
-            confirmMutation.mutate();
-        }}
-      >
-        Bestätigen
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={() => mailConfirmMutation.mutate(true)}
-      >
-        Bestätigungsmail an alle Adressen senden
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={() => mailConfirmMutation.mutate(false)}
-      >
-        Bestätigungsmail nur an offene Adressen
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Anmeldebogen anfordern",
-              message: `${member.name} per E-Mail auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
-              confirmLabel: "Senden",
-            })
-          )
-            registrationFormMutation.mutate();
-        }}
-      >
-        Anmeldebogen anfordern
-      </Button>
-      <Button
-        type="button"
-        variant="danger"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Auf Warteliste zurückstufen",
-              message: `${member.name} auf die Warteliste zurückstufen?`,
-              confirmLabel: "Zurückstufen",
-              danger: true,
-            })
-          )
-            demoteMutation.mutate();
-        }}
-      >
-        Auf Warteliste zurückstufen
-      </Button>
+      {allows(member, "confirm") && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Registrierung bestätigen",
+                message: `${member.name} als Mitglied bestätigen?`,
+                confirmLabel: "Bestätigen",
+              })
+            )
+              confirmMutation.mutate();
+          }}
+        >
+          Bestätigen
+        </Button>
+      )}
+      {allows(member, "change") && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            busy={busy}
+            onClick={() => mailConfirmMutation.mutate(true)}
+          >
+            Bestätigungsmail an alle Adressen senden
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            busy={busy}
+            onClick={() => mailConfirmMutation.mutate(false)}
+          >
+            Bestätigungsmail nur an offene Adressen
+          </Button>
+        </>
+      )}
+      {allows(member, "request_registration_form") && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Anmeldebogen anfordern",
+                message: `${member.name} per E-Mail auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
+                confirmLabel: "Senden",
+              })
+            )
+              registrationFormMutation.mutate();
+          }}
+        >
+          Anmeldebogen anfordern
+        </Button>
+      )}
+      {allows(member, "demote_to_waiter") && (
+        <Button
+          type="button"
+          variant="danger"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Auf Warteliste zurückstufen",
+                message: `${member.name} auf die Warteliste zurückstufen?`,
+                confirmLabel: "Zurückstufen",
+                danger: true,
+              })
+            )
+              demoteMutation.mutate();
+          }}
+        >
+          Auf Warteliste zurückstufen
+        </Button>
+      )}
     </Menu>
   );
 }

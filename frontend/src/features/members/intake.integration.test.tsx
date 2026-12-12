@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -27,8 +29,14 @@ const ENUMS = {
 };
 
 const GROUPS = [
-  { id: 5, name: "Klettergruppe", invitation_text_template: "Hallo! Komm vorbei." },
-  { id: 6, name: "Bouldergruppe", invitation_text_template: "" },
+  {
+    id: 5,
+    name: "Klettergruppe",
+    invitation_text_template: "Hallo! Komm vorbei.",
+    contact_email: 1,
+  },
+  { id: 6, name: "Bouldergruppe", invitation_text_template: "", contact_email: 2 },
+  { id: 7, name: "Wandergruppe", invitation_text_template: "Hallo!", contact_email: null },
 ];
 
 /* --- Registrierungen ------------------------------------------------------ */
@@ -124,6 +132,35 @@ describe("Registrierungen", () => {
     expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
     expect(screen.getByText("Klettergruppe")).toBeInTheDocument();
     expect(screen.getByText("1.3.2012")).toBeInTheDocument();
+  });
+
+  it("leaves the columns and filters of hidden fields out of the list", async () => {
+    useMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: ["birth_date", "confirmed_mail", "alternative_email", "registration_form"],
+      },
+    });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Gruppen"))).toBe(true);
+    for (const gone of ["Geburtsdatum", "Alter", "E-Mail bestätigt", "Anmeldeformular"]) {
+      expect(headers.some((h) => h?.includes(gone))).toBe(false);
+    }
+    expect(screen.queryByText("1.3.2012")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bestätigt|Anmeldeformular/ })).toBeNull();
+  });
+
+  it("keeps the confirmations' columns while their fields are shown", async () => {
+    useMe({ hidden_fields: { ...DEFAULT_ME.hidden_fields, member: ["confirmed_alternative_mail"] } });
+    listReturns();
+    renderRoute("/kompass/registrations");
+    expect(await screen.findByText("Nils Neu")).toBeInTheDocument();
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.startsWith("E-Mail bestätigt"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Alt. E-Mail bestätigt"))).toBe(false);
   });
 
   it("says so when there are none open", async () => {
@@ -263,6 +300,50 @@ describe("Registrierungen", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("leaves out hidden fields, emptied tabs, and their values ([fields] member_exclude)", async () => {
+    detailReturns();
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/registrations/50"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(REGISTRATION);
+      }),
+    );
+    useMe({
+      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: [
+          "birth_date",
+          "allergies",
+          "swimming_badge",
+          "climbing_badge",
+          "alpine_experience",
+          "good_conduct_certificate_presented_date",
+          "has_key",
+          "has_free_ticket_gym",
+        ],
+      },
+    });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // The age goes with the birth date it is computed from.
+    expect(screen.queryByText("Geburtsdatum")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alter")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Fähigkeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Organisatorisch" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Sonstiges" }));
+    expect(screen.queryByText("Allergien")).not.toBeInTheDocument();
+    expect(screen.getByText("Medikamente")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toHaveProperty("prename", "Nils");
+    expect(patched).not.toHaveProperty("birth_date");
+    expect(patched).not.toHaveProperty("allergies");
+  });
+
   it("reports a rejected save and leaves edit mode on Abbrechen", async () => {
     detailReturns();
     server.use(
@@ -307,6 +388,70 @@ describe("Registrierungen", () => {
 
     await waitFor(() => expect(confirmed).toBe(true));
     expect(await screen.findByText("Registrierung bestätigt.")).toBeInTheDocument();
+  });
+
+  it("only offers the forced confirmation while the alternative email is unconfirmed", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: true });
+    renderRoute("/kompass/registrations/50");
+    await screen.findByRole("button", { name: /Aktionen/ });
+    expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();
+  });
+
+  it("forces the confirmation behind an acknowledgement", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: false });
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/50/force-confirm"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ id: 50 });
+      }),
+      http.get(api("/api/members/50"), () =>
+        HttpResponse.json({ ...REGISTRATION, skills: [], activities: [], image: null }),
+      ),
+      http.get(api("/api/members/50/emergency-contacts"), () => HttpResponse.json([])),
+      http.get(api("/api/members/50/documents"), () => HttpResponse.json([])),
+      http.get(api("/api/members/50/permission-members"), () => HttpResponse.json([])),
+      http.get(api("/api/members/trainings"), () => HttpResponse.json([])),
+      http.get(api("/api/members/training-categories"), () => HttpResponse.json([])),
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bestätigung erzwingen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/alt@example\.org/)).toBeInTheDocument();
+
+    // Cancelling closes the dialog and forgets the acknowledgement.
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bestätigung erzwingen" }));
+    const reopened = within(await screen.findByRole("dialog"));
+    const submit = reopened.getByRole("button", { name: "Bestätigung erzwingen" });
+    expect(reopened.getByRole("checkbox")).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    await user.click(reopened.getByRole("checkbox"));
+    await user.click(submit);
+
+    await waitFor(() => expect(body).toEqual({ acknowledge: true }));
+    expect(await screen.findByText("Registrierung bestätigt.")).toBeInTheDocument();
+  });
+
+  it("reports a refused forced confirmation", async () => {
+    detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: false });
+    server.use(
+      http.post(api("/api/members/50/force-confirm"), () =>
+        djangoValidation({ __all__: ["Unbestätigte primäre E-Mail-Adresse."] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bestätigung erzwingen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(dialog.getByRole("button", { name: "Bestätigung erzwingen" }));
+
+    expect(await screen.findByText("Unbestätigte primäre E-Mail-Adresse.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("re-requests the mail confirmation and the registration form", async () => {
@@ -365,11 +510,31 @@ describe("Registrierungen", () => {
   });
 
   it("hides the edit action without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/registrations/50");
     await screen.findAllByText("Nils Neu");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it("offers a registration only the actions its permissions allow", async () => {
+    detailReturns({ permissions: denying("confirm", "demote_to_waiter") });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Bestätigen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Auf Warteliste zurückstufen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anmeldebogen anfordern" })).toBeInTheDocument();
+  });
+
+  it("offers no actions on a registration its permissions refuse them for", async () => {
+    detailReturns({
+      alternative_email: "alt@example.org",
+      confirmed_alternative_mail: false,
+      permissions: denying("change", "confirm", "request_registration_form", "demote_to_waiter"),
+    });
+    renderRoute("/kompass/registrations/50");
+    await screen.findAllByText("Nils Neu");
+    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();
   });
 
   it("opens a registration from its row", async () => {
@@ -637,8 +802,85 @@ describe("Warteliste", () => {
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
     await waitFor(() => expect(body).not.toBeNull());
-    expect(body).toEqual({ group_id: 5, text: "Hallo! Komm vorbei." });
+    expect(body).toEqual({
+      group_id: 5,
+      text: "Hallo! Komm vorbei.",
+      confirm_without_contact_email: false,
+    });
     expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
+  });
+
+  async function promote(registration: Record<string, unknown>) {
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.get(api("/api/members/waiters"), () => HttpResponse.json([])),
+      http.post(api("/api/members/waiters/60/promote"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(registration, { status: 201 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Es wird keine E-Mail verschickt/)).toBeInTheDocument();
+    // Nothing to take over into before a group is chosen.
+    expect(dialog.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+    await waitFor(() => expect(body).toEqual({ group_id: 5 }));
+    expect(await screen.findByText("Als Registrierung übernommen.")).toBeInTheDocument();
+  }
+
+  it("promotes the applicant to a registration and opens it", async () => {
+    server.use(
+      http.get(api("/api/members/registrations/50"), () => HttpResponse.json(REGISTRATION)),
+      http.get(api("/api/members/registrations/50/emergency-contacts"), () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await promote(REGISTRATION);
+    expect(await screen.findAllByText("Nils Neu")).not.toHaveLength(0);
+  });
+
+  it("returns to the waiting list when the registration is not one's to complete", async () => {
+    await promote({ ...REGISTRATION, permissions: denying("change") });
+    expect(await screen.findByText("Keine Wartelisten-Bewerbungen sichtbar.")).toBeInTheDocument();
+  });
+
+  it("cancels the promotion without a request", async () => {
+    detailReturns();
+    server.use(http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)));
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("reports a failed promotion", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/promote"), () =>
+        HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(
+      await screen.findByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
   });
 
   it("sends a null text for a group without a template", async () => {
@@ -659,7 +901,97 @@ describe("Warteliste", () => {
     await user.click(dropdown().getByRole("button", { name: "Bouldergruppe" }));
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
-    await waitFor(() => expect(body).toEqual({ group_id: 6, text: null }));
+    await waitFor(() =>
+      expect(body).toEqual({ group_id: 6, text: null, confirm_without_contact_email: false }),
+    );
+  });
+
+  it("asks to acknowledge a group without contact email before inviting", async () => {
+    detailReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(WAITER);
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Wandergruppe" }));
+
+    expect(dialog.getByRole("alert")).toHaveTextContent(
+      "Die Gruppe Wandergruppe hat keine Kontakt-E-Mail-Adresse.",
+    );
+    const invite = dialog.getByRole("button", { name: "Einladen" });
+    expect(invite).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /ohne Kontakt-E-Mail-Adresse/ }));
+    expect(invite).toBeEnabled();
+    await user.click(invite);
+
+    await waitFor(() =>
+      expect(body).toEqual({ group_id: 7, text: "Hallo!", confirm_without_contact_email: true }),
+    );
+    expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
+  });
+
+  it("reports an invitation that cannot reach the server", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Einladen" }));
+
+    expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("turns the API's missing-contact refusal into the acknowledgement", async () => {
+    // The group lost its contact email after the dialog loaded the list.
+    detailReturns();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+      http.post(api("/api/members/waiters/60/invite"), async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return body.confirm_without_contact_email
+          ? HttpResponse.json(WAITER)
+          : djangoValidation({
+              confirm_without_contact_email: ["Die Gruppe Klettergruppe hat keine Kontakt-E-Mail."],
+            });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "In Gruppe einladen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Einladen" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Die Gruppe Klettergruppe hat keine Kontakt-E-Mail.",
+    );
+    const invite = dialog.getByRole("button", { name: "Einladen" });
+    expect(invite).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /ohne Kontakt-E-Mail-Adresse/ }));
+    await user.click(invite);
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ group_id: 5, confirm_without_contact_email: true });
+    expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
   });
 
   it("says so when no group is available to invite into", async () => {
@@ -713,8 +1045,7 @@ describe("Warteliste", () => {
   });
 
   it("hides the reminders from an account without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("invite", "delete") });
     renderRoute("/kompass/waiters/60");
     await screen.findAllByText("Wanda Wartend");
     expect(screen.queryByRole("button", { name: /Erinnerungen/ })).not.toBeInTheDocument();
@@ -739,6 +1070,17 @@ describe("Warteliste", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Bewerbung gelöscht.")).toBeInTheDocument();
+  });
+
+  it("offers neither inviting nor editing without the permissions", async () => {
+    detailReturns({ permissions: denying("invite", "change", "promote") });
+    renderRoute("/kompass/waiters/60");
+    await screen.findAllByText("Wanda Wartend");
+    expect(screen.queryByRole("button", { name: "In Gruppe einladen" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Direkt als Anmeldung übernehmen" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("opens an application from its row", async () => {
@@ -1010,7 +1352,7 @@ describe("Ausbildungen", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/trainings");
     await screen.findByText("Trainer C");
@@ -1215,6 +1557,20 @@ describe("Ausbildungen", () => {
 
     await user.click(screen.getByText("Trainer C"));
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
+  });
+
+  it("opens only the trainings whose detail the API allows, and offers what it allows", async () => {
+    listReturns([{ ...TRAINING_BRIEF, permissions: { view: false, change: false, delete: false } }]);
+    renderRoute("/kompass/trainings");
+    expect((await screen.findByText("Trainer C")).closest("tr")).not.toHaveClass("clickable");
+  });
+
+  it("offers no editing or deleting of a training the permissions refuse", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/trainings/70");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("copes with an API that sends null for every optional field", async () => {

@@ -1,7 +1,18 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  denying,
+  djangoValidation,
+  http,
+  HttpResponse,
+  memberRefsFrom,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../../test/server";
 import {
   currentSearch,
   fillEveryField,
@@ -256,6 +267,15 @@ describe("activities — Aktivitätskategorien", () => {
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["members.view_activitycategory"] });
+    detailReturns();
+    renderRoute("/kompass/categories/activity/1");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/activity/1");
@@ -422,6 +442,15 @@ describe("activities — Ausbildungskategorien", () => {
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides edit and delete without the permissions", async () => {
+    useMe({ permissions: ["members.view_trainingcategory"] });
+    detailReturns();
+    renderRoute("/kompass/categories/training/2");
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
   it("goes back through the browser history", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/training/2");
@@ -468,16 +497,19 @@ describe("activities — Notizlisten: remaining paths", () => {
   });
 
   it("closes the participant search with its own button", async () => {
+    const searches: URLSearchParams[] = [];
     server.use(
       http.get(api("/api/members/note-lists/8"), () => HttpResponse.json(NOTELIST)),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
-      http.get(api("/api/members/"), () => HttpResponse.json([{ id: 42, name: "Anna Ärmel" }])),
+      memberRefsFrom([{ id: 42, name: "Anna Ärmel" }], searches),
     );
     const { user } = renderRoute("/kompass/notelists/8");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
     expect(await dropdown().findByRole("button", { name: "Anna Ärmel" })).toBeInTheDocument();
+    // The search is for this note list, which the API gates it on.
+    expect(searches.map((p) => p.get("notelist_id"))).toEqual(["8"]);
     await user.click(screen.getByRole("button", { name: "Suche schließen" }));
     expect(document.querySelector(".ms-dropdown")).toBeNull();
   });
@@ -518,9 +550,47 @@ describe("activities — Notizlisten: remaining paths", () => {
   });
 });
 
+describe("activities — Kategorien with one of the two view capabilities", () => {
+  it("shows only the activity tab, and never asks for the training list", async () => {
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_training_categories: false } });
+    let trainingAsked = false;
+    server.use(
+      http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
+      http.get(api("/api/members/training-categories"), () => {
+        trainingAsked = true;
+        return HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 });
+      }),
+    );
+    // Even a link to the other tab lands on the one this account may see.
+    renderRoute("/kompass/categories?type=training");
+    expect(await screen.findByText("Am Fels und in der Halle")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Aktivitäten" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Ausbildungen" })).not.toBeInTheDocument();
+    expect(trainingAsked).toBe(false);
+  });
+
+  it("shows only the training tab, and never asks for the activity list", async () => {
+    useMe({ capabilities: { ...DEFAULT_ME.capabilities, view_activity_categories: false } });
+    let activityAsked = false;
+    server.use(
+      http.get(api("/api/members/activity-categories"), () => {
+        activityAsked = true;
+        return HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 });
+      }),
+      http.get(api("/api/members/training-categories"), () => HttpResponse.json([TRAINING_CAT])),
+    );
+    renderRoute("/kompass/categories");
+    expect(await screen.findByText("Grundkurs")).toBeInTheDocument();
+    expect(screen.getByText("1 Ausbildungskategorien")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Ausbildungen" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Aktivitäten" })).not.toBeInTheDocument();
+    expect(activityAsked).toBe(false);
+  });
+});
+
 describe("activities — Kategorien: remaining paths", () => {
   it("opens an activity category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ permissions: ["members.add_activitycategory", "members.change_activitycategory"] });
     server.use(
       http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
       http.get(api("/api/members/activity-categories/1"), () => HttpResponse.json(ACTIVITY)),
@@ -538,7 +608,7 @@ describe("activities — Kategorien: remaining paths", () => {
   });
 
   it("opens a training category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_trainingcategory"] });
+    useMe({ permissions: ["members.add_trainingcategory", "members.change_trainingcategory"] });
     server.use(
       http.get(api("/api/members/training-categories"), () => HttpResponse.json([TRAINING_CAT])),
       http.get(api("/api/members/training-categories/2"), () => HttpResponse.json(TRAINING_CAT)),
@@ -599,12 +669,10 @@ describe("activities — Notizlisten", () => {
         HttpResponse.json({ ...NOTELIST, ...overrides }),
       ),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
-      http.get(api("/api/members/"), () =>
-        HttpResponse.json([
-          { id: 42, name: "Anna Ärmel" },
-          { id: 43, name: "Mila Nowak" },
-        ]),
-      ),
+      memberRefsFrom([
+        { id: 42, name: "Anna Ärmel" },
+        { id: 43, name: "Mila Nowak" },
+      ]),
     );
   }
 
@@ -680,7 +748,7 @@ describe("activities — Notizlisten", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/notelists");
     await screen.findByText("Gruppenabend");
@@ -794,7 +862,7 @@ describe("activities — Notizlisten", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Teilnehmende" }));
     await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click(await dropdown().findByRole("button", { name: "Anna Ärmel" }));
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
     await user.type(panel.getByRole("textbox"), "kommt später");
 
@@ -901,12 +969,34 @@ describe("activities — Notizlisten", () => {
     expect(await screen.findByText("Notizliste gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides the edit button without the change permission", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/notelists/8");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/notelists/8");
     await screen.findAllByText("Gruppenabend");
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers neither editing nor deleting without `change` and `delete`", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/notelists/8");
+    await screen.findAllByText("Gruppenabend");
+    expect(screen.getByRole("button", { name: /Dokumente/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers the summary PDF only with `summary`", async () => {
+    detailReturns({ permissions: denying("summary") });
+    renderRoute("/kompass/notelists/8");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: /Dokumente/ })).not.toBeInTheDocument();
   });
 
   it("goes back through the browser history", async () => {

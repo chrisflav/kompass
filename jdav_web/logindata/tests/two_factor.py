@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.parse import urlsplit
 
 import pyotp
+from audit.testing import AuditTestMixin
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
@@ -26,15 +27,11 @@ from logindata.models import TwoFactorAttempts
 from logindata.models import WebAuthnCredential
 from members.models import MALE
 from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 from webauthn.helpers.structs import UserVerificationRequirement
 
 from .authenticator import b64
 from .authenticator import SoftAuthenticator
 
-AccessToken = get_access_token_model()
-Application = get_application_model()
 PASSWORD = "ein-langes-pw-42"
 
 # Kompass checking passwords itself, whatever the configuration the tests run
@@ -68,8 +65,9 @@ def add_key(user, authenticator=None, name="Schlüssel"):
 
 
 class TwoFactorModuleTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("zweifach", password=PASSWORD)
 
     def test_secrets_are_stored_encrypted_and_survive_a_key_rotation(self):
         token = two_factor.encrypt_secret("GEHEIM")
@@ -343,9 +341,10 @@ class TwoFactorModuleTestCase(TestCase):
 class SecondStepLoginTestCase(TestCase):
     """After the password, a user with a second factor is not logged in yet."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("zweifach", password=PASSWORD)
-        self.secret = add_totp(self.user)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("zweifach", password=PASSWORD)
+        cls.secret = add_totp(cls.user)
 
     def password(self, next_url=""):
         data = {"username": "zweifach", "password": PASSWORD}
@@ -545,13 +544,14 @@ class SecondStepLoginTestCase(TestCase):
 
 
 @local_login
-class PasskeyLoginTestCase(TestCase):
+class PasskeyLoginTestCase(AuditTestMixin, TestCase):
     """One tap on a passkey signs in without a password."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("schluessel", password=PASSWORD)
-        self.authenticator = SoftAuthenticator()
-        add_key(self.user, self.authenticator)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("schluessel", password=PASSWORD)
+        cls.authenticator = SoftAuthenticator()
+        add_key(cls.user, cls.authenticator)
 
     def answer(self, authenticator=None):
         options = self.client.post("/accounts/login/passkey/options/").json()["publicKey"]
@@ -584,8 +584,10 @@ class PasskeyLoginTestCase(TestCase):
     def test_a_plain_security_key_does_not_sign_in_alone(self):
         plain = SoftAuthenticator(resident=False)
         add_key(self.user, plain)
-        r = self.client.post("/accounts/login/passkey/", {"credential": self.answer(plain)})
+        with self.recorded() as entries:
+            r = self.client.post("/accounts/login/passkey/", {"credential": self.answer(plain)})
         self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.assertEvent(entries, "auth.login_failed").data, {"reason": "passkey"})
         self.assertEqual(r.context["passkey_error"], login_views.PASSKEY_FAILED)
         self.assertNotIn("_auth_user_id", self.client.session)
 
@@ -618,24 +620,13 @@ class LoginWithIdentityProviderTestCase(TestCase):
 
 @local_login
 class AdminLoginTestCase(TestCase):
-    """The admin's own password form is gone; it sends everyone to LOGIN_URL."""
+    """The admin's password form is gone with the admin: its address forwards to the frontend."""
 
-    def test_anonymous_visitors_go_to_the_login_page(self):
-        r = self.client.get("/de/kompass/login/?next=/de/kompass/members/")
-        self.assertEqual(r["Location"], settings.LOGIN_URL + "?next=/de/kompass/members/")
-        # A password posted there logs no one in.
+    def test_a_password_posted_there_logs_no_one_in(self):
         User.objects.create_user("admin", password=PASSWORD, is_staff=True)
-        self.client.post("/de/kompass/login/", {"username": "admin", "password": PASSWORD})
+        r = self.client.post("/de/kompass/login/", {"username": "admin", "password": PASSWORD})
+        self.assertEqual(r["Location"], settings.FRONTEND_BASE_URL + "/kompass/login/")
         self.assertNotIn("_auth_user_id", self.client.session)
-
-    def test_a_foreign_next_is_replaced(self):
-        r = self.client.get("/de/kompass/login/?next=https://evil.example/")
-        self.assertEqual(r["Location"], settings.LOGIN_URL + "?next=/de/kompass")
-
-    def test_signed_in_staff_go_straight_on(self):
-        self.client.force_login(User.objects.create_user("staff", is_staff=True))
-        r = self.client.get("/de/kompass/login/?next=/de/kompass/members/")
-        self.assertEqual(r["Location"], "/de/kompass/members/")
 
 
 @local_login
@@ -707,55 +698,3 @@ class AuthorizeWithSecondFactorTestCase(TestCase):
         access = token.json()["access_token"]
         me = self.client.get("/api/logindata/two-factor", HTTP_AUTHORIZATION="Bearer " + access)
         self.assertTrue(me.json()["enabled"])
-
-
-class PasswordGrantTestCase(TestCase):
-    """The OAuth password grant swaps a password for a token, with no second step."""
-
-    def setUp(self):
-        Application.objects.create(
-            name="Skript",
-            client_id="skript",
-            client_secret="skript-secret",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-        )
-
-    def token(self, username):
-        return self.client.post(
-            "/o/token/",
-            {
-                "grant_type": "password",
-                "username": username,
-                "password": PASSWORD,
-                "client_id": "skript",
-                "client_secret": "skript-secret",
-            },
-        )
-
-    def test_an_account_without_a_second_factor_gets_a_token(self):
-        User.objects.create_user("einfach", password=PASSWORD)
-        r = self.token("einfach")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertIn("access_token", r.json())
-
-    def test_a_wrong_password_is_refused(self):
-        User.objects.create_user("einfach", password="ein-anderes-pw-43")
-        self.assertEqual(self.token("einfach").status_code, 400)
-
-    def test_an_account_with_one_is_refused(self):
-        add_totp(User.objects.create_user("zweifach", password=PASSWORD))
-        r = self.token("zweifach")
-        self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()["error"], "invalid_grant")
-        self.assertFalse(AccessToken.objects.exists())
-
-    def test_an_error_refuses_too(self):
-        User.objects.create_user("einfach", password=PASSWORD)
-        with (
-            patch.object(two_factor, "required_for", side_effect=RuntimeError),
-            self.assertLogs("logindata.oauth", "ERROR"),
-        ):
-            r = self.token("einfach")
-        self.assertEqual(r.status_code, 400)
-        self.assertFalse(AccessToken.objects.exists())

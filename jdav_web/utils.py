@@ -1,4 +1,3 @@
-import logging
 import unicodedata
 from datetime import datetime
 from datetime import timedelta
@@ -10,8 +9,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-
-logger = logging.getLogger(__name__)
 
 
 def file_size_validator(max_upload_size):
@@ -57,16 +54,6 @@ class RestrictedFileField(models.FileField):
         if self.content_types is not None and not data._committed:
             # Raises a ``ValidationError`` for the form; ``pre_save`` renames.
             safe_name(data.file, self.content_types)
-        f = data.file
-        try:
-            if self.max_upload_size is not None and f._size > self.max_upload_size:
-                raise ValidationError(
-                    _("Please keep filesize under {}. Current filesize: {}").format(
-                        self.max_upload_size, f._size
-                    )
-                )
-        except AttributeError as e:
-            logger.warning(e)
         return data
 
     def pre_save(self, model_instance, add):
@@ -79,13 +66,6 @@ class RestrictedFileField(models.FileField):
 
 def cvt_to_decimal(f):
     return Decimal(f).quantize(Decimal(".01"), rounding=ROUND_HALF_DOWN)
-
-
-def get_member(request):
-    if not hasattr(request.user, "member"):
-        return None
-    else:
-        return request.user.member
 
 
 def normalize_name(raw, nospaces=True, noumlaut=True):
@@ -103,7 +83,9 @@ def normalize_filename(filename, append_date=True, date=None):
         filename = filename + "_" + date.strftime("%d_%m_%Y")
     filename = filename.replace(" ", "_").replace("&", "").replace("/", "_")
     # drop umlauts, accents etc.
-    return unicodedata.normalize("NFKD", filename).encode("ASCII", "ignore").decode()
+    filename = unicodedata.normalize("NFKD", filename).encode("ASCII", "ignore").decode()
+    # A name starting with a dash reads as an option to a program it is passed to.
+    return filename.lstrip("-")
 
 
 def coming_midnight():

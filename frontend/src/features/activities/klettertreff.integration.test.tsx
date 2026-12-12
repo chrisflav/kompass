@@ -1,8 +1,19 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
 import {
+  api,
+  DEFAULT_ME,
+  denying,
+  djangoValidation,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../../test/server";
+import {
+  currentSearch,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -23,6 +34,9 @@ const MEMBERS = [
   { id: 43, name: "Mila Nowak" },
   { id: 44, name: "Jonas Berg" },
 ];
+
+/** The leader pickers offer the youth leaders: the signed-in user and the members. */
+const LEADERS = [{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }, ...MEMBERS];
 
 /** An ISO date `days` before today, so the date-bucket filters are testable. */
 function isoDaysAgo(days: number): string {
@@ -58,6 +72,7 @@ function listReturns(rows: unknown[] = [KT_BRIEF]) {
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     // The create form lists members for its leader picker.
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
   );
 }
 
@@ -66,6 +81,7 @@ function detailReturns(overrides: Record<string, unknown> = {}) {
     http.get(api("/api/members/klettertreff/9"), () => HttpResponse.json({ ...KT, ...overrides })),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
+    http.get(api("/api/members/youth-leaders/options"), () => HttpResponse.json(LEADERS)),
   );
 }
 
@@ -150,11 +166,44 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/klettertreff");
     await screen.findByText("Kletterhalle");
     expect(screen.queryByRole("button", { name: "Neuer Klettertreff" })).not.toBeInTheDocument();
+  });
+
+  it("offers only youth leaders and presets no leader for a creator who is none", async () => {
+    useMe({ permissions: ["members.add_klettertreff"] });
+    listReturns();
+    let body: unknown = null;
+    detailReturns();
+    server.use(
+      // The signed-in user (7) is not in the youth leader group.
+      http.get(api("/api/members/youth-leaders/options"), () =>
+        HttpResponse.json([{ id: 43, name: "Mila Nowak" }]),
+      ),
+      http.post(api("/api/members/klettertreff"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(KT);
+      }),
+    );
+    const { user } = renderRoute("/kompass/klettertreff");
+    await user.click(await screen.findByRole("button", { name: "Neuer Klettertreff" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    const leaders = within(dialog.getByRole("group", { name: "Leiter*innen" }));
+    await user.click(dialog.getByRole("button", { name: "+ Leiter*in hinzufügen…" }));
+    await user.click(await dropdown().findByRole("button", { name: "Mila Nowak" }));
+    expect(dropdown().queryByRole("button", { name: "Anna Ärmel" })).not.toBeInTheDocument();
+    expect(
+      leaders.queryByRole("button", { name: "Hannah Beckers entfernen" }),
+    ).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).toMatchObject({ jugendleiter_ids: [43] }));
   });
 
   it("creates a date, requiring a group, with today and the creator as leader preset", async () => {
@@ -594,11 +643,26 @@ describe("activities — Klettertreff detail", () => {
     expect(await screen.findByText("Klettertreff gelöscht.")).toBeInTheDocument();
   });
 
+  it("hides the edit button without the change permission", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/klettertreff/9");
+    await screen.findByRole("button", { name: "Löschen" });
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
   it("hides the delete button without the permission", async () => {
-    useMe({ permissions: [] });
-    detailReturns();
+    detailReturns({ permissions: denying("delete") });
     renderRoute("/kompass/klettertreff/9");
     await screen.findByText("Kletterhalle");
+    expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
+  });
+
+  it("offers neither editing nor deleting without `change` and `delete`", async () => {
+    detailReturns({ permissions: denying("change", "delete") });
+    renderRoute("/kompass/klettertreff/9");
+    await screen.findByText("Kletterhalle");
+    expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
@@ -607,6 +671,84 @@ describe("activities — Klettertreff detail", () => {
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+  });
+});
+
+describe("activities — Klettertreff overview", () => {
+  const OVERVIEW = {
+    klettertreffs: [
+      { ...KT_BRIEF, id: 9, date: "2026-03-01", location: "Kletterhalle" },
+      { ...KT_BRIEF, id: 10, date: "2026-03-08", location: "" },
+    ],
+    youth_leaders: [{ member: { id: 42, name: "Anna Ärmel" }, klettertreff_ids: [9] }],
+    members: [
+      { member: { id: 43, name: "Mila Nowak" }, klettertreff_ids: [9, 10] },
+      { member: { id: 44, name: "Jonas Berg" }, klettertreff_ids: [] },
+    ],
+  };
+
+  it("opens the overview of the selected dates with the filtered group", async () => {
+    listReturns([
+      KT_BRIEF,
+      { ...KT_BRIEF, id: 10, location: "Fels" },
+      { ...KT_BRIEF, id: 11, location: "Wand", group: { id: 6, name: "Bouldergruppe" } },
+    ]);
+    let query: URLSearchParams | null = null;
+    server.use(
+      http.get(api("/api/members/klettertreff/overview"), ({ request }) => {
+        query = new URL(request.url).searchParams;
+        return HttpResponse.json(OVERVIEW);
+      }),
+    );
+    const { user } = renderRoute("/kompass/klettertreff");
+    await screen.findByText("Fels");
+    expect(screen.queryByRole("button", { name: /Übersicht/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Gruppe:/ }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    const rows = screen.getAllByRole("checkbox", { name: "Zeile auswählen" });
+    await user.click(rows[0]);
+    await user.click(rows[1]);
+    await user.click(screen.getByRole("button", { name: "Übersicht (2)" }));
+
+    expect(await screen.findByText("Mila Nowak")).toBeInTheDocument();
+    expect(query!.getAll("ids").sort()).toEqual(["10", "9"]);
+    expect(query!.get("group_id")).toBe("5");
+    sessionStorage.clear();
+  });
+
+  it("opens the overview without a group when the list is not filtered", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/klettertreff");
+    await screen.findByText("Kletterhalle");
+    await user.click(screen.getByRole("checkbox", { name: "Zeile auswählen" }));
+    await user.click(screen.getByRole("button", { name: "Übersicht (1)" }));
+    await waitFor(() => expect(currentSearch()).toBe("?ids=9"));
+  });
+
+  it("marks who led and who attended each date", async () => {
+    let query: URLSearchParams | null = null;
+    server.use(
+      http.get(api("/api/members/klettertreff/overview"), ({ request }) => {
+        query = new URL(request.url).searchParams;
+        return HttpResponse.json(OVERVIEW);
+      }),
+    );
+    renderRoute("/kompass/klettertreff/overview?ids=9,10");
+    const anna = (await screen.findByRole("rowheader", { name: "Anna Ärmel" })).closest("tr")!;
+    expect(within(anna).getAllByRole("cell").map((c) => c.getAttribute("aria-label"))).toEqual([
+      "dabei",
+      "nicht dabei",
+    ]);
+    const mila = screen.getByRole("rowheader", { name: "Mila Nowak" }).closest("tr")!;
+    expect(within(mila).getAllByText("✓")).toHaveLength(2);
+    const jonas = screen.getByRole("rowheader", { name: "Jonas Berg" }).closest("tr")!;
+    expect(within(jonas).queryByText("✓")).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Jugendleiter*innen" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Teilnehmende" })).toBeInTheDocument();
+    expect(screen.getByText("Kletterhalle")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(query!.getAll("ids")).toEqual(["9", "10"]);
+    expect(query!.has("group_id")).toBe(false);
   });
 });
 
@@ -690,7 +832,7 @@ describe("dateBucket", () => {
 
 describe("activities — Klettertreff: remaining paths", () => {
   it("opens a date from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ permissions: ["members.add_klettertreff", "members.change_klettertreff"] });
     listReturns();
     detailReturns();
     const { user } = renderRoute("/kompass/klettertreff");

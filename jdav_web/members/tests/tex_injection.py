@@ -19,6 +19,8 @@ from io import BytesIO
 from unittest import mock
 
 from contrib.media import media_path
+from contrib.testing import body
+from contrib.testing import make_member_user
 from contrib.tex import TexSafe
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -41,7 +43,6 @@ from members.pdf import SOURCE
 from members.pdf import TexRenderError
 from members.pdf import without_images
 from members.tests.api_documents import grant
-from members.tests.api_documents import make_member_user
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 from pypdf import PdfReader
@@ -109,7 +110,10 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
             client_secret="test-secret",
         )
         self.viewer_user, self.viewer = make_member_user("viewer")
-        self.viewer_user = grant(self.viewer_user, "view_global_member", "view_group")
+        # add_global_freizeit for the ad-hoc crisis intervention list.
+        self.viewer_user = grant(
+            self.viewer_user, "view_global_member", "view_group", "add_global_freizeit"
+        )
         self.other = Member.objects.create(
             prename=self.loop,
             lastname="{ open ^ ~",
@@ -130,7 +134,9 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
             user=self.viewer_user,
             application=self.application,
             token="tok-viewer",
-            defaults=dict(expires=timezone.now() + timezone.timedelta(days=1), scope="read write"),
+            defaults=dict(
+                expires=timezone.now() + timezone.timedelta(days=1), scope="read write kompass-api"
+            ),
         )
         return {"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
 
@@ -138,8 +144,8 @@ class DocumentInjectionApiTestCase(SecretFileMixin, TestCase):
         started = time.monotonic()
         response = self.client.post(path, **kwargs, **self.auth())
         self.assertLess(time.monotonic() - started, RENDER_TIMEOUT)
-        self.assertEqual(response.status_code, 200, response.content)
-        return response.content
+        self.assertEqual(response.status_code, 200, body(response))
+        return response.getvalue()
 
     def excursion(self):
         excursion = Freizeit.objects.create(

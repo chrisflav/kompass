@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+} from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
 const MEMBERS = [
@@ -37,7 +45,7 @@ const MEMBERS = [
   },
 ];
 
-function listReturns(rows = MEMBERS) {
+function listReturns(rows: unknown[] = MEMBERS) {
   server.use(http.get(api("/api/members/"), () => HttpResponse.json(rows)));
 }
 
@@ -92,11 +100,19 @@ describe("members list", () => {
   it("hides the create button from someone who may not", async () => {
     // The admin never rendered an action the user had no permission for; a
     // filled-in modal that ends in a 403 is worse than no button.
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/members");
     await waitForList();
     expect(screen.queryByRole("button", { name: "Neues Mitglied" })).not.toBeInTheDocument();
+  });
+
+  it("opens only the members whose detail the API allows", async () => {
+    listReturns([MEMBERS[0], { ...MEMBERS[1], permissions: { view: false } }]);
+    renderRoute("/kompass/members");
+    await waitForList();
+    expect(screen.getByText(MEMBERS[0].name).closest("tr")).toHaveClass("clickable");
+    expect(screen.getByText(MEMBERS[1].name).closest("tr")).not.toHaveClass("clickable");
   });
 });
 
@@ -171,7 +187,7 @@ describe("members list — bulk actions", () => {
     await user.click(dialog.getByRole("button", { name: "Echo anfordern" }));
 
     // One succeeded, one failed — the user must be told both.
-    expect(await screen.findByText(/Rückmeldung von 1 Teilnehmenden angefordert/)).toBeInTheDocument();
+    expect(await screen.findByText(/Rückmeldung von 1 Teilnehmer\*in angefordert/)).toBeInTheDocument();
     expect(await screen.findByText(/Nele Braun.*Kein Geburtsdatum/)).toBeInTheDocument();
   });
 });
@@ -187,5 +203,32 @@ describe("members list — permission errors", () => {
 
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
     expect(screen.queryByText(/members\.view_member/)).not.toBeInTheDocument();
+  });
+});
+
+describe("members list — hidden fields ([fields] member_exclude)", () => {
+  it("leaves out the columns and create inputs of hidden fields", async () => {
+    useMe({
+      hidden_fields: {
+        ...DEFAULT_ME.hidden_fields,
+        member: ["birth_date", "phone_number", "echoed", "comments"],
+      },
+    });
+    listReturns();
+    const { user } = renderRoute("/kompass/members");
+    await waitForList();
+
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.join(" ")).toContain("E-Mail");
+    // The age goes with the birth date it is computed from.
+    for (const header of ["Geburtsdatum", "Alter", "Telefon", "Echo", "Kommentar"]) {
+      expect(headers.some((h) => h?.includes(header))).toBe(false);
+    }
+
+    await user.click(screen.getByRole("button", { name: "Neues Mitglied" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("E-Mail")).toBeInTheDocument();
+    expect(dialog.queryByLabelText("Geburtsdatum")).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText("Telefon")).not.toBeInTheDocument();
   });
 });

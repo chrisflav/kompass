@@ -20,6 +20,11 @@ MIDDLEWARE.insert(
     "jdav_web.middleware.ApiNoCacheMiddleware",
 )
 
+# Answer the public website's routes (/api/startpage/public/) from a short
+# cache. Last, right before the view, so every middleware above still runs on a
+# cached answer and adds what depends on the request.
+MIDDLEWARE.append("jdav_web.middleware.PublicApiCacheMiddleware")
+
 # Pin /api/ to the site language. Must run after LocaleMiddleware, whose
 # choice (cookie, then Accept-Language) it deliberately overrides.
 MIDDLEWARE.insert(
@@ -27,17 +32,34 @@ MIDDLEWARE.insert(
     "jdav_web.middleware.ApiLocaleMiddleware",
 )
 
+# The OpenAPI schema (/api/openapi.json) and the interactive docs (/api/docs).
+# They list every route and its parameters: a map for whoever probes the API,
+# and of no use to a deployment's users. Off by default where `deployed`.
+API_DOCS = as_bool(get_var("api", "docs", default=not deployed))
+
 CORS_ALLOWED_ORIGINS = list(get_var("api", "cors_allowed_origins", default=[]))
 CORS_ALLOW_CREDENTIALS = get_var("api", "cors_allow_credentials", default=False)
 
-# Rate limits applied to the whole ninja API (see jdav_web/api.py). These are a
-# coarse DoS backstop, keyed by client IP for unauthenticated requests (the
-# public secret-key/read surfaces) and by user for authenticated ones. Rates use
-# django-ninja's "<num>/<period>" syntax (period: s, m, h, d). Defaults are
-# deliberately generous; tighten them in production settings.toml (and prefer an
-# edge/reverse-proxy rate limit as the first line of defence).
-API_ANON_THROTTLE_RATE = get_var("api", "anon_throttle_rate", default="1000/m")
+# Rate limits applied to the ninja API (see contrib/api/throttling.py), keyed by
+# the client address (see NUM_PROXIES) for unauthenticated requests and by
+# token for authenticated ones. Rates use django-ninja's "<num>/<period>"
+# syntax (period: s, m, h, d) and are read on every request.
+#
+# The anonymous and authenticated rates apply to every route. The public
+# routes add a stricter limit of their own on top:
+#   password     routes that check a guessable password: the registration
+#                password and the echo's birth date
+#   secret_key   routes keyed by a random secret from a mail (confirmations,
+#                invitations, unsubscribing, uploads, setting a password)
+#   public_form  forms anyone may submit (waiting list, Ludwigsburg Alpin)
+# and the routes that mail members on a leader's request have their own:
+#   invitation   sending and resending excursion invitations
+API_ANON_THROTTLE_RATE = get_var("api", "anon_throttle_rate", default="120/m")
 API_AUTH_THROTTLE_RATE = get_var("api", "auth_throttle_rate", default="2000/m")
+API_PASSWORD_THROTTLE_RATE = get_var("api", "password_throttle_rate", default="30/h")
+API_SECRET_KEY_THROTTLE_RATE = get_var("api", "secret_key_throttle_rate", default="120/h")
+API_PUBLIC_FORM_THROTTLE_RATE = get_var("api", "public_form_throttle_rate", default="20/h")
+API_INVITATION_THROTTLE_RATE = get_var("api", "invitation_throttle_rate", default="60/h")
 
 # Allow the local Vite dev server (frontend prototype) during development.
 if DEBUG:

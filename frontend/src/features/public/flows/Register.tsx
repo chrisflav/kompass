@@ -5,7 +5,7 @@ import { client, unwrap } from "../../../api/http";
 import { useApiMutation } from "../../../api/hooks";
 import { Button, Field } from "../../../components/ui";
 import type { components } from "../../../api/schema";
-import { EmergencyContactsEditor, FlowResult, FlowShell, cleanContacts, newEmergencyContact } from "./shared";
+import { EmergencyContactsEditor, FlowResult, FlowShell, cleanContacts, newEmergencyContact, ConsentChecks } from "./shared";
 import { emptyRegisterMember, RegisterMemberFields } from "./RegisterFields";
 
 type RegisterVerifyOut = components["schemas"]["RegisterVerifyOut"];
@@ -90,6 +90,7 @@ function RegisterForm({ password, groupName }: { password: string; groupName: st
       </p>
       <RegisterMemberFields member={member} onChange={setMember} />
       <EmergencyContactsEditor contacts={contacts} onChange={setContacts} />
+      <ConsentChecks membership={true} />
       {mutation.error && <FlowResult tone="error">{mutation.error.message}</FlowResult>}
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending}>

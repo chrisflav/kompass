@@ -7,26 +7,23 @@ mirroring the structure of ``members/tests/api.py``.
 
 import datetime
 import uuid
+from functools import partial
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
+from contrib.testing import make_member_user
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
 from django.conf import settings
-from django.contrib.auth.models import Permission
-from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
-from members.models import DIVERSE
 from members.models import Group
-from members.models import Member
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 from startpage.models import FAQ
 from startpage.models import Image
 from startpage.models import Link
@@ -34,47 +31,17 @@ from startpage.models import MemberOnPost
 from startpage.models import Post
 from startpage.models import Section
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
+grant = partial(grant_permissions, app_label="startpage")
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="startpage", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
-
-
-class StartpageApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Short secret: the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.plain_user, self.plain_member = make_member_user("plain")
-        self.editor_user, self.editor_member = make_member_user("editor")
-        self.editor_user = grant(
-            self.editor_user,
+class StartpageApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user, cls.plain_member = make_member_user("plain")
+        cls.editor_user, cls.editor_member = make_member_user("editor")
+        cls.editor_user = grant(
+            cls.editor_user,
             "view_section",
             "add_section",
             "change_section",
@@ -100,27 +67,8 @@ class StartpageApiTestCase(TestCase):
             "change_memberonpost",
             "delete_memberonpost",
         )
-        self.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
-
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/startpage/sections").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/startpage/sections", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
+        cls.section = Section.objects.create(title="Aktuelles", urlname="aktuelles")
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- permission gating ------------------------------------------------
 
@@ -172,6 +120,36 @@ class StartpageApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Section.objects.filter(pk=section_id).exists())
+
+    def test_urlname_must_match_the_admin_pattern(self):
+        # ``SectionForm`` / ``PostForm``: only STARTPAGE_URL_NAME_PATTERN characters.
+        headers = self.auth(self.editor_user)
+        message = ["Die URL darf nur aus Buchstaben, Zahlen, _, -, :, * oder Leerzeichen bestehen."]
+        post = Post.objects.create(title="Alt", urlname="alt", section=self.section)
+        for method, url, data in (
+            ("post", "/api/startpage/sections", {"title": "X"}),
+            ("put", f"/api/startpage/sections/{self.section.pk}", {"title": "X"}),
+            ("post", "/api/startpage/posts", {"title": "X", "group_ids": []}),
+            ("put", f"/api/startpage/posts/{post.pk}", {"title": "X", "group_ids": []}),
+        ):
+            with self.subTest(method=method, url=url):
+                r = getattr(self.client, method)(
+                    url,
+                    data={**data, "urlname": "a/b?c"},
+                    content_type="application/json",
+                    **headers,
+                )
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertEqual(r.json()["errors"], {"urlname": message})
+        self.assertFalse(Section.objects.filter(urlname="a/b?c").exists())
+        self.assertFalse(Post.objects.filter(urlname="a/b?c").exists())
+        r = self.client.post(
+            "/api/startpage/sections",
+            data={"title": "Touren", "urlname": "touren-2024: alle*_x"},
+            content_type="application/json",
+            **headers,
+        )
+        self.assertEqual(r.status_code, 200, r.content)
 
     # --- posts (M2M groups + section FK) ----------------------------------
 
@@ -242,6 +220,46 @@ class StartpageApiTestCase(TestCase):
         )
         self.assertTrue(all(row["section_title"] == "Rubrik" for row in body))
 
+    # --- what the lists show ----------------------------------------------
+
+    def test_section_brief_exposes_absolute_urlname(self):
+        r = self.client.get("/api/startpage/sections", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        entry = next(s for s in r.json() if s["id"] == self.section.pk)
+        self.assertIsInstance(entry["absolute_urlname"], str)
+
+    def test_post_brief_exposes_section_title_and_urlname(self):
+        post = Post.objects.create(
+            title="Bericht", urlname="bericht", date=datetime.date(2026, 7, 1), section=self.section
+        )
+        r = self.client.get("/api/startpage/posts", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200, r.content)
+        entry = next(p for p in r.json() if p["id"] == post.pk)
+        self.assertEqual(entry["section_id"], self.section.pk)
+        self.assertEqual(entry["section_title"], "Aktuelles")
+        self.assertIsInstance(entry["absolute_urlname"], str)
+
+    def test_post_brief_section_title_none_when_no_section(self):
+        orphan = Post.objects.create(title="Solo", urlname="solo", section=None)
+        r = self.client.get("/api/startpage/posts", **self.auth(self.editor_user))
+        self.assertEqual(r.status_code, 200)
+        entry = next(p for p in r.json() if p["id"] == orphan.pk)
+        self.assertIsNone(entry["section_title"])
+
+    def test_post_list_forbidden_without_permission(self):
+        r = self.client.get("/api/startpage/posts", **self.auth(self.plain_user))
+        self.assertEqual(r.status_code, 403)
+
+    def test_create_section_blank_title_returns_422(self):
+        r = self.client.post(
+            "/api/startpage/sections",
+            data={"title": "", "urlname": "neu"},
+            content_type="application/json",
+            **self.auth(self.editor_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(Section.objects.filter(urlname="neu").exists())
+
     # --- faqs -------------------------------------------------------------
 
     def test_faq_crud(self):
@@ -299,6 +317,21 @@ class StartpageApiTestCase(TestCase):
         ids = {row["id"] for row in r.json()}
         self.assertIn(visible.pk, ids)
         self.assertNotIn(hidden.pk, ids)
+
+    def test_link_list_needs_no_permission_for_the_dashboard(self):
+        """The admin index showed the visible links to everyone signed in."""
+        visible = Link.objects.create(title="DAV", url="https://dav.de", visible=True)
+        hidden = Link.objects.create(title="Intern", url="https://intern.de", visible=False)
+
+        r = self.client.get("/api/startpage/links", **self.auth(self.plain_user))
+        self.assertEqual(r.status_code, 200)
+        ids = {row["id"] for row in r.json()}
+        self.assertIn(visible.pk, ids)
+        self.assertNotIn(hidden.pk, ids)
+        r = self.client.get(
+            "/api/startpage/links?include_hidden=true", **self.auth(self.plain_user)
+        )
+        self.assertEqual(r.status_code, 403)
 
     def test_link_list_include_hidden_shows_invisible_links(self):
         """The CMS editor passes include_hidden=true to manage hidden links too."""
@@ -605,3 +638,40 @@ class StartpageApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertFalse(MemberOnPost.objects.filter(pk=mop.pk).exists())
+
+
+class PublicSectionPostsQueryCountTestCase(TestCase):
+    """The public news and reports pages loaded each post's image and section apiece."""
+
+    def count(self, url):
+        with CaptureQueriesContext(connection) as ctx:
+            r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, r.content)
+        return len(ctx.captured_queries), r.json()
+
+    def test_section_posts(self):
+        for urlname, url in (
+            (settings.RECENT_SECTION, "/api/startpage/public/aktuelles"),
+            (settings.REPORTS_SECTION, "/api/startpage/public/berichte"),
+        ):
+            with self.subTest(url=url):
+                section = Section.objects.create(title=urlname, urlname=urlname)
+
+                def make_rows(n, section=section):
+                    for _ in range(n):
+                        post = Post.objects.create(
+                            title="Bericht",
+                            urlname="bericht-{}".format(uuid.uuid4().hex[:8]),
+                            section=section,
+                        )
+                        Image.objects.create(post=post, f="people/bild.jpg")
+
+                make_rows(3)
+                self.count(url)
+                few, _ = self.count(url)
+                make_rows(6)
+                many, body = self.count(url)
+                self.assertEqual(few, many)
+                self.assertEqual(len(body["posts"]), 9)
+                self.assertTrue(all(p["section_urlname"] == urlname for p in body["posts"]))
+                self.assertTrue(all(p["image"] for p in body["posts"]))

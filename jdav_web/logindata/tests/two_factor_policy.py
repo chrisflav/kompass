@@ -10,6 +10,8 @@ from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
+from contrib.testing import grant_permissions as grant
+from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -66,15 +68,6 @@ def group_with(name, setting=None, *users):
     return group
 
 
-def grant(user, *perms):
-    for perm in perms:
-        app_label, codename = perm.split(".")
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label=app_label, codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
-
-
 def lead_a_group(user):
     member = Member.objects.create(
         prename="Jule", lastname="Leiter", gender=DIVERSE, email="j@example.org", user=user
@@ -86,8 +79,9 @@ def lead_a_group(user):
 class PrecedenceTestCase(TestCase):
     """``mandatory_for``: the account, then its groups, then the configured default."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("person", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("person", password=PASSWORD)
 
     def assertRequirement(self, mandatory, source, groups=()):
         self.assertEqual(two_factor.requirement(self.user), (mandatory, source, list(groups)))
@@ -166,8 +160,9 @@ class PrecedenceTestCase(TestCase):
 class ForcedSetupTestCase(TestCase):
     """A correct password of an account that must have a factor leads to setting one up."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD)
 
     def password(self, next_url=""):
         data = {"username": "pflicht", "password": PASSWORD}
@@ -382,49 +377,23 @@ class ForcedSetupTestCase(TestCase):
 
 
 @local_login
-@mandatory
-class MandatoryPasswordGrantTestCase(TestCase):
-    def test_an_account_that_must_have_a_factor_gets_no_token(self):
-        Application.objects.create(
-            name="Skript",
-            client_id="skript",
-            client_secret="skript-secret",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-        )
-        user = User.objects.create_user("pflicht", password=PASSWORD)
-        data = {
-            "grant_type": "password",
-            "username": "pflicht",
-            "password": PASSWORD,
-            "client_id": "skript",
-            "client_secret": "skript-secret",
-        }
-        r = self.client.post("/o/token/", data)
-        self.assertEqual(r.status_code, 400)
-        self.assertFalse(AccessToken.objects.exists())
-        two_factor.set_own_requirement(user, NOT_REQUIRED)
-        self.assertEqual(self.client.post("/o/token/", data).status_code, 200)
-
-
-@local_login
 class TokenTestCase(TestCase):
     """No token of an account that still has to set up its mandatory factor is accepted."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
-        self.oauth = self.token()
-        self.personal = self.token()
-        PersonalAccessToken.objects.create(
-            access_token=self.personal, name="Skript", read_only=True
-        )
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+        cls.oauth = cls.token()
+        cls.personal = cls.token()
+        PersonalAccessToken.objects.create(access_token=cls.personal, name="Skript", read_only=True)
 
+    @hybridmethod
     def token(self):
         return AccessToken.objects.create(
             user=self.user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
 
     def get(self, token):
@@ -470,8 +439,9 @@ class TokenTestCase(TestCase):
 
 @local_login
 class LastFactorTestCase(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
         frontend = Application.objects.create(
             name="Kompass",
             client_id=settings.FRONTEND_OAUTH_CLIENT_ID,
@@ -479,19 +449,20 @@ class LastFactorTestCase(TestCase):
             authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
             client_secret="test-secret",
         )
-        self.session = AccessToken.objects.create(
-            user=self.user,
+        cls.session = AccessToken.objects.create(
+            user=cls.user,
             application=frontend,
             token="sitzung",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         TwoFactorElevation.objects.create(
-            access_token=self.session, expires=timezone.now() + datetime.timedelta(minutes=10)
+            access_token=cls.session, expires=timezone.now() + datetime.timedelta(minutes=10)
         )
-        self.app = TOTPDevice.objects.get(pk=self.add_app())
-        two_factor.generate_recovery_codes(self.user)
+        cls.app = TOTPDevice.objects.get(pk=cls.add_app())
+        two_factor.generate_recovery_codes(cls.user)
 
+    @hybridmethod
     def add_app(self):
         add_totp(self.user, name="App {}".format(TOTPDevice.objects.count()))
         return TOTPDevice.objects.latest("pk").pk
@@ -543,7 +514,7 @@ class AdminResetTestCase(TestCase):
             user=admin,
             token="chef",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         with self.assertLogs("logindata.api.admin_router", "WARNING"):
             r = self.client.post(
@@ -561,8 +532,9 @@ class AdminResetTestCase(TestCase):
 class EditRightsTestCase(TestCase):
     """Requiring a factor is open to whoever may change the account; exempting is not."""
 
-    def setUp(self):
-        self.manager = grant(
+    @classmethod
+    def setUpTestData(cls):
+        cls.manager = grant(
             User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True),
             "logindata.change_logindatum",
             "logindata.view_logindatum",
@@ -570,18 +542,18 @@ class EditRightsTestCase(TestCase):
             "logindata.add_authgroup",
             "logindata.view_authgroup",
         )
-        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
-        self.subject = User.objects.create_user("subject", password=PASSWORD)
+        cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        cls.subject = User.objects.create_user("subject", password=PASSWORD)
         # Where a factor is mandatory, the callers' tokens need one to be accepted.
-        add_totp(self.manager)
-        add_totp(self.superuser)
+        add_totp(cls.manager)
+        add_totp(cls.superuser)
 
     def headers(self, user):
         token = AccessToken.objects.create(
             user=user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return {"HTTP_AUTHORIZATION": "Bearer " + token.token}
 
@@ -700,104 +672,14 @@ class EditRightsTestCase(TestCase):
 
 
 @local_login
-class ClassicAdminTestCase(TestCase):
-    """The same settings and rules on the classic admin's user and group pages."""
-
-    def setUp(self):
-        self.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
-        self.manager.user_permissions.add(
-            *Permission.objects.filter(
-                content_type__app_label="logindata",
-                codename__in=(
-                    "view_logindatum",
-                    "change_logindatum",
-                    "view_authgroup",
-                    "add_authgroup",
-                    "change_authgroup",
-                ),
-            )
-        )
-        self.subject = User.objects.create_user("subject", password=PASSWORD)
-        # Made mandatory for a group of theirs, the session would end without one.
-        add_totp(self.manager)
-        self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
-
-    def user_form(self, user, **extra):
-        return {
-            "username": user.username,
-            "is_active": "on",
-            "date_joined_0": "2026-01-05",
-            "date_joined_1": "08:00:00",
-            "last_login_0": "",
-            "last_login_1": "",
-            **extra,
-        }
-
-    def change_user(self, user, **extra):
-        return self.client.post(
-            reverse("admin:logindata_logindatum_change", args=[user.pk]),
-            self.user_form(user, **extra),
-        )
-
-    def test_an_account_is_made_mandatory(self):
-        page = self.client.get(reverse("admin:logindata_logindatum_change", args=[self.subject.pk]))
-        self.assertContains(page, 'name="two_factor_requirement"')
-        r = self.change_user(self.subject, two_factor_requirement=REQUIRED)
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.own_requirement(self.subject), REQUIRED)
-        # Left empty, the setting stays.
-        self.change_user(self.subject)
-        self.assertEqual(two_factor.own_requirement(self.subject), REQUIRED)
-
-    def test_exempting_ones_own_account_is_refused(self):
-        r = self.change_user(self.manager, two_factor_requirement=NOT_REQUIRED)
-        self.assertEqual(r.status_code, 200)
-        self.assertIn(
-            str(EXEMPT_OWN_ACCOUNT), r.context["adminform"].form.errors["two_factor_requirement"]
-        )
-        self.assertEqual(two_factor.own_requirement(self.manager), INHERIT)
-
-    def test_a_new_account_has_nothing_to_lose(self):
-        self.manager.user_permissions.add(Permission.objects.get(codename="add_logindatum"))
-        r = self.client.post(
-            reverse("admin:logindata_logindatum_add"),
-            {
-                "username": "neu",
-                "password1": "noch-ein-langes-pw-7",
-                "password2": "noch-ein-langes-pw-7",
-            },
-        )
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.own_requirement(User.objects.get(username="neu")), INHERIT)
-
-    def test_a_group_is_made_mandatory_and_its_exemption_checked(self):
-        group = group_with("Kasse", None, self.manager)
-        url = reverse("admin:logindata_authgroup_change", args=[group.pk])
-        self.assertContains(self.client.get(url), 'name="two_factor_requirement"')
-        r = self.client.post(url, {"name": "Kasse", "two_factor_requirement": REQUIRED})
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(two_factor.group_requirement(group), REQUIRED)
-        r = self.client.post(url, {"name": "Kasse", "two_factor_requirement": NOT_REQUIRED})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(two_factor.group_requirement(group), REQUIRED)
-        r = self.client.post(
-            reverse("admin:logindata_authgroup_add"),
-            {"name": "Gäste", "two_factor_requirement": NOT_REQUIRED},
-        )
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(
-            two_factor.group_requirement(AuthGroup.objects.get(name="Gäste")), NOT_REQUIRED
-        )
-
-
-@local_login
 @mandatory
 class FactorAddedMailTestCase(TestCase):
     """Adding a factor is mailed; the first one of a mandatory account ends older PATs."""
 
-    def setUp(self):
-        self.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
-        add_member(self.user)
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("pflicht", password=PASSWORD, is_staff=True)
+        add_member(cls.user)
 
     def pat(self, name):
         token = AccessToken.objects.create(
@@ -864,7 +746,7 @@ class FactorAddedMailTestCase(TestCase):
             application=frontend,
             token="sitzung",
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         old = self.pat("Skript")
         TwoFactorElevation.objects.create(
@@ -889,26 +771,27 @@ class FactorAddedMailTestCase(TestCase):
 class GroupDeletionTestCase(TestCase):
     """Deleting a group that requires a factor exempts its members like "inherit" does."""
 
-    def setUp(self):
-        self.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
-        self.manager.user_permissions.add(
+    @classmethod
+    def setUpTestData(cls):
+        cls.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
+        cls.manager.user_permissions.add(
             *Permission.objects.filter(
                 content_type__app_label="logindata",
                 codename__in=("view_authgroup", "delete_authgroup"),
             ),
         )
-        add_totp(self.manager)
-        self.superuser = User.objects.create_superuser("chef", password=PASSWORD)
-        add_totp(self.superuser)
-        self.required = group_with("Kasse", REQUIRED, self.superuser)
-        self.plain = group_with("Gäste", None, self.superuser)
+        add_totp(cls.manager)
+        cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
+        add_totp(cls.superuser)
+        cls.required = group_with("Kasse", REQUIRED, cls.superuser)
+        cls.plain = group_with("Gäste", None, cls.superuser)
 
     def api_delete(self, group, user):
         token = AccessToken.objects.create(
             user=user,
             token="t-{}".format(uuid.uuid4().hex),
             expires=timezone.now() + datetime.timedelta(hours=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         return self.client.delete(
             "/api/logindata/permission-groups/{}".format(group.pk),
@@ -922,25 +805,6 @@ class GroupDeletionTestCase(TestCase):
         self.assertTrue(AuthGroup.objects.filter(pk=self.required.pk).exists())
         self.assertEqual(self.api_delete(self.plain, self.manager).status_code, 204)
         self.assertEqual(self.api_delete(self.required, self.superuser).status_code, 204)
-
-    def test_the_admin_refuses_single_and_bulk_deletes(self):
-        self.client.force_login(self.manager, backend="django.contrib.auth.backends.ModelBackend")
-        url = reverse("admin:logindata_authgroup_delete", args=[self.required.pk])
-        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
-        r = self.client.post(
-            reverse("admin:logindata_authgroup_changelist"),
-            {
-                "action": "delete_selected",
-                "_selected_action": [self.required.pk, self.plain.pk],
-                "post": "yes",
-            },
-        )
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(
-            AuthGroup.objects.filter(pk__in=[self.required.pk, self.plain.pk]).count(), 2
-        )
-        url = reverse("admin:logindata_authgroup_delete", args=[self.plain.pk])
-        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 302)
 
 
 @local_login
@@ -960,9 +824,6 @@ class OldSessionTestCase(TestCase):
         # Signed out now: no loop, the login page itself is served.
         self.assertEqual(self.client.get(settings.LOGIN_URL).status_code, 200)
 
-    def test_the_classic_admin(self):
-        self.assertSentToLogin("/de/kompass/")
-
     def test_protected_media(self):
         self.assertSentToLogin("/de/media/memberlists/liste.pdf")
 
@@ -981,9 +842,10 @@ class OldSessionTestCase(TestCase):
 
     def test_a_session_with_a_factor_stays(self):
         add_totp(self.user)
-        self.assertEqual(self.client.get("/de/kompass/").status_code, 200)
+        self.client.get("/de/media/memberlists/liste.pdf")
+        self.assertIn("_auth_user_id", self.client.session)
 
     @override_settings(OIDC_ENABLED=True)
     def test_nothing_happens_where_the_identity_provider_signs_in(self):
-        self.client.get("/de/kompass/")
+        self.client.get("/de/media/memberlists/liste.pdf")
         self.assertIn("_auth_user_id", self.client.session)

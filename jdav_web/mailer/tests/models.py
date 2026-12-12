@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.conf import settings
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -12,6 +13,7 @@ from mailer.mailutils import SENT
 from mailer.models import Attachment
 from mailer.models import EmailAddress
 from mailer.models import EmailAddressForm
+from mailer.models import MailTemplate
 from mailer.models import Message
 from mailer.models import MessageForm
 from members.models import DIVERSE
@@ -34,12 +36,52 @@ class EmailAddressTestCase(BasicMailerTestCase):
     def test_forwards(self):
         self.assertEqual(self.em.forwards, {"fritz@foo.com", "paul@foo.com"})
 
+    def test_external_email_overrides_domain_email(self):
+        em = EmailAddress.objects.create(name="external", external_email="contact@example.com")
+        self.assertEqual(em.email, "contact@example.com")
+        self.assertEqual(str(em), "contact@example.com")
+
+    def test_external_email_does_not_forward(self):
+        self.em.external_email = "contact@example.com"
+        self.assertEqual(self.em.forwards, set())
+
+    def test_group_contact_address_is_the_external_email(self):
+        self.em.external_email = "contact@example.com"
+        self.em.save()
+        self.mygroup.contact_email = self.em
+        self.mygroup.save()
+        self.assertEqual(self.mygroup.contact_email.email, "contact@example.com")
+
 
 class EmailAddressFormTestCase(BasicMailerTestCase):
     def test_clean(self):
         # instantiate form with only name field set
         form = EmailAddressForm(data={"name": "bar"})
         # validate the form - this should fail due to missing required recipients
+        self.assertFalse(form.is_valid())
+
+    def test_clean_external_email_valid(self):
+        form = EmailAddressForm(data={"name": "ext", "external_email": "contact@example.com"})
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_clean_external_email_with_members_invalid(self):
+        form = EmailAddressForm(
+            data={
+                "name": "ext",
+                "external_email": "contact@example.com",
+                "to_members": [self.fritz.pk],
+            }
+        )
+        self.assertFalse(form.is_valid())
+
+    def test_clean_external_email_with_groups_invalid(self):
+        form = EmailAddressForm(
+            data={
+                "name": "ext",
+                "external_email": "contact@example.com",
+                "to_groups": [self.mygroup.pk],
+            }
+        )
         self.assertFalse(form.is_valid())
 
     @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])
@@ -68,29 +110,30 @@ class MessageFormTestCase(BasicMailerTestCase):
 
 
 class MessageTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.message = Message.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.message = Message.objects.create(
             subject="Test Message", content="This is a test message"
         )
-        self.freizeit = Freizeit.objects.create(
+        cls.freizeit = Freizeit.objects.create(
             name="Test Freizeit",
             kilometers_traveled=120,
             tour_type=GEMEINSCHAFTS_TOUR,
             tour_approach=MUSKELKRAFT_ANREISE,
             difficulty=1,
         )
-        self.notelist = MemberNoteList.objects.create(title="Test Note List")
+        cls.notelist = MemberNoteList.objects.create(title="Test Note List")
 
         # Set up message with multiple recipient types
-        self.message.to_groups.add(self.mygroup)
-        self.message.to_freizeit = self.freizeit
-        self.message.to_notelist = self.notelist
-        self.message.to_members.add(self.fritz)
-        self.message.save()
+        cls.message.to_groups.add(cls.mygroup)
+        cls.message.to_freizeit = cls.freizeit
+        cls.message.to_notelist = cls.notelist
+        cls.message.to_members.add(cls.fritz)
+        cls.message.save()
 
         # Create a sender member for submit tests
-        self.sender = Member.objects.create(
+        cls.sender = Member.objects.create(
             prename="Sender",
             lastname="Test",
             birth_date=timezone.now().date(),
@@ -138,6 +181,7 @@ class MessageTestCase(BasicMailerTestCase):
         # Verify the message was marked as sent
         self.message.refresh_from_db()
         self.assertTrue(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.SENT)
         self.assertEqual(result, SENT)
 
         # Verify send was called
@@ -151,11 +195,11 @@ class MessageTestCase(BasicMailerTestCase):
         # Test submit method
         result = self.message.submit(sender=self.sender)
 
-        # Verify the message was not marked as sent
+        # Verify the message was not marked as sent, and says so (#662)
         self.message.refresh_from_db()
         self.assertFalse(self.message.sent)
-        # Note: The submit method always returns SENT when an exception occurs
-        self.assertEqual(result, SENT)
+        self.assertEqual(self.message.send_state, Message.FAILED)
+        self.assertEqual(result, NOT_SENT)
 
     @mock.patch("mailer.models.send")
     def test_submit_without_sender(self, mock_send):
@@ -199,11 +243,24 @@ class MessageTestCase(BasicMailerTestCase):
         # Verify the message was not marked as sent
         self.message.refresh_from_db()
         self.assertFalse(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.FAILED)
         # When exception occurs, it should return NOT_SENT
         self.assertEqual(result, NOT_SENT)
 
+    @mock.patch("mailer.models.send", return_value=SENT)
+    @mock.patch("os.remove", side_effect=OSError)
+    def test_submit_sent_even_if_cleaning_up_fails(self, _remove, _send):
+        """Mails handed over are sent: a failure afterwards must not offer to send them again."""
+        Attachment.objects.create(
+            msg=self.message, f=SimpleUploadedFile("a.pdf", b"x", content_type="application/pdf")
+        )
+        self.assertEqual(self.message.submit(sender=self.sender), SENT)
+        self.message.refresh_from_db()
+        self.assertTrue(self.message.sent)
+        self.assertEqual(self.message.send_state, Message.SENT)
+
     @mock.patch("mailer.models.send")
-    @mock.patch("django.conf.settings.SEND_FROM_ASSOCIATION_EMAIL", False)
+    @override_settings(SEND_FROM_ASSOCIATION_EMAIL=False)
     def test_submit_with_sender_no_association_email(self, mock_send):
         # Mock successful email sending
         mock_send.return_value = PARTLY_SENT
@@ -211,13 +268,13 @@ class MessageTestCase(BasicMailerTestCase):
         # Test submit method with sender but SEND_FROM_ASSOCIATION_EMAIL disabled
         result = self.message.submit(sender=self.sender)
 
-        # Verify the message was marked as sent
+        # Verify the message was marked as sent, and the partial result reported
         self.message.refresh_from_db()
         self.assertTrue(self.message.sent)
-        self.assertEqual(result, SENT)
+        self.assertEqual(result, PARTLY_SENT)
 
     @mock.patch("mailer.models.send")
-    @mock.patch("django.conf.settings.SEND_FROM_ASSOCIATION_EMAIL", False)
+    @override_settings(SEND_FROM_ASSOCIATION_EMAIL=False)
     def test_submit_with_reply_to_logic(self, mock_send):
         # Mock successful email sending
         mock_send.return_value = SENT
@@ -268,12 +325,28 @@ class MessageTestCase(BasicMailerTestCase):
             attachment.refresh_from_db()
 
     @mock.patch("mailer.models.send")
+    @mock.patch("os.remove")
+    def test_attachments_stay_with_a_message_that_was_not_sent(self, mock_os_remove, mock_send):
+        """It stays a draft and can be sent again, attachments included (#662)."""
+        mock_send.return_value = NOT_SENT
+        test_file = SimpleUploadedFile(
+            "test_file.pdf", b"file_content", content_type="application/pdf"
+        )
+        attachment = Attachment.objects.create(msg=self.message, f=test_file)
+
+        self.assertEqual(self.message.submit(), NOT_SENT)
+
+        mock_os_remove.assert_not_called()
+        attachment.refresh_from_db()
+        self.message.refresh_from_db()
+        self.assertFalse(self.message.sent)
+
+    @mock.patch("mailer.models.send")
     def test_submit_with_association_email_enabled(self, mock_send):
         """Test submit method when SEND_FROM_ASSOCIATION_EMAIL is True and sender has association_email"""
         mock_send.return_value = SENT
 
-        # Mock settings to enable association email sending
-        with mock.patch.object(settings, "SEND_FROM_ASSOCIATION_EMAIL", True):
+        with override_settings(SEND_FROM_ASSOCIATION_EMAIL=True):
             self.message.submit(sender=self.sender)
 
         # Check that send was called with sender's association email
@@ -291,11 +364,102 @@ class MessageTestCase(BasicMailerTestCase):
         self.assertEqual(filtered.count(), 0)
 
 
+class PersonalisedSubmitTestCase(BasicMailerTestCase):
+    """D-T2: a message from a template that names {prename} or {name} is personalised."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.template = MailTemplate.objects.create(name="T", subject="S", body="B")
+        cls.fritz.alternative_email = "eltern@foo.com"
+        cls.fritz.save()
+
+    def message(self, subject, content, **kwargs):
+        message = Message.objects.create(subject=subject, content=content, **kwargs)
+        message.to_members.add(self.fritz, self.paul)
+        return message
+
+    def mails(self):
+        return sorted((m.to[0], m.subject, m.body) for m in mail.outbox)
+
+    def test_personalised(self):
+        message = self.message(
+            "Hallo_{prename}",
+            "Liebe*r {name}, {excursion} und { bleiben }.",
+            template=self.template,
+            personalised=True,
+        )
+        self.assertEqual(message.submit(), SENT)
+        self.assertEqual(
+            self.mails(),
+            [
+                (
+                    "eltern@foo.com",
+                    "Hallo Fritz",
+                    "Liebe*r Fritz Wulter, {excursion} und { bleiben }.",
+                ),
+                (
+                    "fritz@foo.com",
+                    "Hallo Fritz",
+                    "Liebe*r Fritz Wulter, {excursion} und { bleiben }.",
+                ),
+                ("paul@foo.com", "Hallo Paul", "Liebe*r Paul Wulter, {excursion} und { bleiben }."),
+            ],
+        )
+        ids = {m.extra_headers["Message-ID"] for m in mail.outbox}
+        self.assertEqual(len(ids), 3)
+        self.assertTrue(all("List-Unsubscribe" in m.extra_headers for m in mail.outbox))
+        message.refresh_from_db()
+        self.assertTrue(message.sent)
+
+    def test_not_personalised_is_sent_as_written(self):
+        """Parity: without ``personalised`` the text goes out byte for byte, as before T3.
+
+        A message typed by hand is never personalised, whatever the flag said.
+        """
+        for kwargs in ({}, {"personalised": True}):
+            mail.outbox = []
+            message = self.message("Hallo {prename}", "Text {name} {{ }", **kwargs)
+            self.assertEqual(message.submit(), SENT)
+            self.assertEqual(
+                self.mails(),
+                [
+                    (address, "Hallo {prename}", "Text {name} {{ }")
+                    for address in ("eltern@foo.com", "fritz@foo.com", "paul@foo.com")
+                ],
+            )
+            ids = {m.extra_headers["Message-ID"] for m in mail.outbox}
+            self.assertEqual(ids, {f"<{message.pk}@{settings.DOMAIN}>"})
+
+    def test_personalised_decided_on_save(self):
+        """Every save decides ``personalised``, so an edit in the admin keeps it right."""
+        message = self.message("Hallo {prename}", "Text", template=self.template)
+        self.assertTrue(message.personalised)
+        message.subject = "Hallo"
+        message.save()
+        message.refresh_from_db()
+        self.assertFalse(message.personalised)
+        message.content = "Liebe*r {name}"
+        message.save()
+        self.assertTrue(message.personalised)
+        message.template = None
+        message.save()
+        self.assertFalse(message.personalised)
+
+    @mock.patch("mailer.mailutils.mail.get_connection", side_effect=OSError)
+    def test_personalised_not_sent(self, _connection):
+        message = self.message("{prename}", "B", template=self.template, personalised=True)
+        self.assertEqual(message.submit(), NOT_SENT)
+        message.refresh_from_db()
+        self.assertFalse(message.sent)
+
+
 class AttachmentTestCase(BasicMailerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.message = Message.objects.create(subject="Test Message", content="Test content")
-        self.attachment = Attachment.objects.create(msg=self.message)
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.message = Message.objects.create(subject="Test Message", content="Test content")
+        cls.attachment = Attachment.objects.create(msg=cls.message)
 
     def test_str_with_file(self):
         # Simulate a file name

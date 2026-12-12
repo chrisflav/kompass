@@ -37,13 +37,15 @@ If you need to rebuild the container (e.g. after changing the ``requirements.txt
 
     make dev build
 
-4. Setup admin user: in a separate shell, while the docker container is running, execute
+4. Set up a superuser: in a separate shell, while the docker container is running, execute
 
 .. code-block:: bash
 
     make dev createsuperuser
 
-This creates an admin user for the administration interface.
+This creates a superuser with Kompass access. The development server serves Django on ``http://localhost:8000``;
+the frontend runs separately with ``npm run dev`` in ``frontend/`` (see ``frontend/README.md``)
+and is reached at ``http://localhost:5173``, where you sign in under ``/kompass`` with this user.
 
 Alternative: Using docker compose directly
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -83,6 +85,11 @@ project dependencies into a local virtual environment, run:
 .. code-block:: bash
 
    uv sync
+
+This also installs the ``dev`` dependency group (``coverage``). Sphinx, for building this
+documentation, is in the ``docs`` group: ``uv sync --group docs``, or
+``uv run --group docs sphinx-build -b html docs/source docs/build/html``. Neither group is
+installed in the production image.
 
 After syncing, commands can be run with ``uv run``, for example:
 
@@ -124,7 +131,7 @@ In the container shell, you can run Django management commands, such as:
 
     python3 manage.py makemigrations # run when you made changes to the data models
     python3 manage.py migrate # run to apply database migrations
-    python3 manage.py import_members members/test_data/members.csv # import example members data from CSV file
+    python3 manage.py import_members test_data/members.csv # import example members data from CSV file
     python3 manage.py <command>
 
 For more information on Django management commands, see the https://docs.djangoproject.com/en/4.0/ref/django-admin.
@@ -178,6 +185,16 @@ To switch from the console backend to actually sending emails via SMTP, you need
 
 When ``use_console_backend = true`` (the default for development), the SMTP configuration is ignored and
 all emails are printed to the console where you can inspect their content.
+
+
+Rate Limits
+~~~~~~~~~~~
+
+The public API, the public forms and the sign-in form count requests per client address. Django
+reads that address from the last entry of ``X-Forwarded-For``, as ``num_proxies = 1`` in the
+``[django]`` section assumes a proxy in front. That is harmless for development: without the
+header, as with ``runserver`` or the development container, the connecting address is used. Set
+``num_proxies = 0`` if you want Django to ignore the header entirely.
 
 
 Known Issues

@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
   useToast,
   type Crumb,
   euro,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -34,15 +36,10 @@ function StatusBadge({ statement }: { statement: { confirmed: boolean; submitted
   return <Badge tone={tone}>{statement.status_display}</Badge>;
 }
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("de-DE");
-}
-
 /* --- list ---------------------------------------------------------------- */
 
 export function StatementsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const query = useApiQuery(["finance", "statements"], () =>
     unwrap(client.GET("/api/finance/statements")),
@@ -86,7 +83,7 @@ export function StatementsList() {
         breadcrumbs={[{ label: "Abrechnungen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("finance.add_global_statement") && (
+          capable("create_statement") && (
             <Button onClick={() => navigate("/kompass/finance/statements/new")}>
               Neue Abrechnung
             </Button>
@@ -231,6 +228,17 @@ function StatementDetailBody({ statement, crumbs }: { statement: StatementOut; c
             label: "Belege",
             content: <StatementBills statement={statement} />,
           },
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(statement, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="finance.statement" objectId={statement.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </div>
@@ -292,7 +300,6 @@ function StatementActions({ statement }: { statement: StatementOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const [pending, setPending] = useState<StatementAction | null>(null);
 
   const mutation = useApiMutation((run: () => Promise<unknown>) => run(), {
@@ -330,8 +337,8 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   // Submitting is the ending of the submission flow, not a loose button here —
   // a statement is handed in from the screen that shows what is being handed in.
-  // unconfirm only while confirmed
-  if (confirmed) {
+  // Every action below is offered as the statement's `permissions` allow it.
+  if (confirmed && allows(statement, "unconfirm")) {
     actions.push({
       label: "Bestätigung aufheben",
       variant: "ghost",
@@ -354,7 +361,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
       {a.label}
     </Button>
   ));
-  if (!submitted) {
+  if (!submitted && allows(statement, "delete")) {
     workflowButtons.push(
       <Button
         key="__delete"
@@ -379,7 +386,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
 
   return (
     <>
-      {confirmed && (
+      {confirmed && allows(statement, "summary") && (
         <DownloadButton
           path={`/api/finance/documents/statements/${statement.id}/summary`}
           filename={`Abrechnung_${statement.id}_Zusammenfassung.pdf`}
@@ -390,7 +397,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
       {/* Both working modes leave the record view for their own guided route:
           a draft is finished in the submission flow, a submitted statement is
           worked through the review pipeline. */}
-      {!submitted && (
+      {!submitted && allows(statement, "change") && (
         <Button
           type="button"
           onClick={() => navigate(`/kompass/finance/statements/${statement.id}/edit`)}
@@ -398,7 +405,7 @@ function StatementActions({ statement }: { statement: StatementOut }) {
           Weiter bearbeiten
         </Button>
       )}
-      {processable && can("finance.process_statementsubmitted") && (
+      {processable && allows(statement, "process") && (
         <Button
           type="button"
           onClick={() => navigate(`/kompass/finance/statements/${statement.id}/review`)}

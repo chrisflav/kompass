@@ -9,9 +9,16 @@ endif
 uv:
 ifeq ($(UV_CMD),translate)
 	cd jdav_web && uv run python manage.py makemessages --locale de --no-location --no-obsolete
+else ifeq ($(UV_CMD),check-migrations)
+	cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config uv run python manage.py makemigrations --check --dry-run
+else ifeq ($(UV_CMD),check-openapi)
+	cd jdav_web && KOMPASS_CONFIG_DIR_PATH=../.agent/config uv run python export_openapi.py
+	git diff --exit-code frontend/openapi.json
 else
-	@echo "Usage: make uv [translate]"
-	@echo "  make uv translate  - Generate translation files using uv"
+	@echo "Usage: make uv [translate|check-migrations|check-openapi]"
+	@echo "  make uv translate         - Generate translation files using uv"
+	@echo "  make uv check-migrations  - Fail if a model change has no migration"
+	@echo "  make uv check-openapi     - Fail if frontend/openapi.json is not the current export"
 endif
 
 # Check if 'dev' is being called with arguments

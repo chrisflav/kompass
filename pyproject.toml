@@ -1,29 +1,25 @@
 [project]
 name = "kompass"
-version = "2.0.1"
+version = "2.2.0"
 description = "Administration platform for local sections of the Young German Alpine Club"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "aiosmtpd",
-    "auditlog3",
     "bcrypt",
     "celery",
-    "coverage",
-    "django==5.1.15",
+    "django==5.2.20",
     "django-celery-beat",
     "django-celery-email",
     "django-cors-headers>=4.9.0",
-    "django-jet-reboot",
     "django-markdownify",
-    "django-markdownx",
-    "django-nested-admin",
     "django-ninja>=1.6.2",
     "django-oauth-toolkit",
     "django-split-settings",
     "mozilla-django-oidc",
     "mysqlclient",
     "openpyxl",
+    "pillow",
     "psycopg[binary]>=3.3.9",
     "pymemcache",
     "pyotp>=2.10.0",
@@ -32,12 +28,20 @@ dependencies = [
     "rules",
     "schwifty",
     "segno>=1.6.6",
-    "sphinx",
-    "sphinxawesome-theme",
-    "tomli",
     "uwsgi",
     "webauthn>=3.0.1",
     "xlsxwriter",
+]
+
+# Tools the application does not import. `uv sync` and `uv run` install `dev`
+# by default; the production image installs neither group.
+[dependency-groups]
+dev = [
+    "coverage",
+]
+docs = [
+    "sphinx",
+    "sphinxawesome-theme",
 ]
 
 [tool.ruff]
@@ -69,6 +73,8 @@ python_version = "3.13"
 mypy_path = "jdav_web"
 files = [
     "jdav_web/finance/api/approval.py",
+    "jdav_web/finance/api/guards.py",
+    "jdav_web/finance/api/inlines.py",
     "jdav_web/finance/api/router.py",
     "jdav_web/finance/api/schemas.py",
     "jdav_web/finance/engine",
@@ -93,6 +99,8 @@ module = [
     "finance.models",
     "finance.store",
     "contrib.*",
+    "audit",
+    "audit.*",
     "utils",
 ]
 ignore_missing_imports = true
@@ -122,7 +130,12 @@ disallow_untyped_decorators = false
 # and cheaper than annotating 40 endpoints for a type checker that cannot see
 # past the decorator anyway.
 [[tool.mypy.overrides]]
-module = ["finance.api.router", "finance.api.schemas"]
+module = [
+    "finance.api.guards",
+    "finance.api.inlines",
+    "finance.api.router",
+    "finance.api.schemas",
+]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_decorators = false

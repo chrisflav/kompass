@@ -7,9 +7,12 @@ tested for its state/permission effects without touching a mail server.
 """
 
 import datetime
-import uuid
+from functools import partial
 from unittest import mock
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -20,9 +23,13 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer.api import router as mailer_router
 from mailer.mailutils import SENT
 from mailer.models import Attachment
+from mailer.models import DeliveryAttempt
 from mailer.models import EmailAddress
+from mailer.models import MailDeliveryState
+from mailer.models import MailTemplate
 from mailer.models import Message
 from members.models import DIVERSE
 from members.models import Freizeit
@@ -32,11 +39,6 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
 from members.models import PermissionMember
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 
 def internal_email(local_part):
@@ -46,45 +48,21 @@ def internal_email(local_part):
     return "{}@{}".format(local_part, domain)
 
 
-def make_member_user(username, email=None):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=email or settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
+grant = partial(grant_permissions, app_label="mailer")
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="mailer", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
-
-
-class MailerApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
+class MailerApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
         # Owner has an internal email so it may compose/submit; it becomes the
         # creator of its own messages (the ``is_creator`` predicate).
-        self.owner_user, self.owner = make_member_user("owner", internal_email("owner"))
-        self.owner_user = grant(self.owner_user, "add_global_message")
-        self.other_user, self.other = make_member_user("other")
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+        cls.owner_user, cls.owner = make_member_user("owner", internal_email("owner"))
+        cls.owner_user = grant(cls.owner_user, "add_global_message")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_message",
             "view_global_message",
             "change_global_message",
@@ -96,35 +74,16 @@ class MailerApiTestCase(TestCase):
         )
         # As in the admin, choosing arbitrary members as recipients needs the
         # global member list permission.
-        self.admin_user.user_permissions.add(
+        cls.admin_user.user_permissions.add(
             Permission.objects.get(content_type__app_label="members", codename="list_global_member")
         )
-        self.admin_user = User.objects.get(pk=self.admin_user.pk)
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.admin_user = User.objects.get(pk=cls.admin_user.pk)
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     def make_message(self, creator):
         message = Message.objects.create(subject="Hello", content="Body", created_by=creator)
         message.to_members.add(creator)
         return message
-
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/mailer/messages").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/mailer/messages", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
 
     # --- email addresses (standard perms, no scoping) ---------------------
 
@@ -253,6 +212,108 @@ class MailerApiTestCase(TestCase):
         address.refresh_from_db()
         self.assertEqual(address.name, "new")
         self.assertTrue(address.internal_only)
+
+    def test_email_address_create_external(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": " kontakt@example.com "},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["external_email"], "kontakt@example.com")
+        self.assertEqual(body["email"], "kontakt@example.com")
+        self.assertEqual(body["to_members"], [])
+        address = EmailAddress.objects.get(name="kontakt")
+        self.assertEqual(address.external_email, "kontakt@example.com")
+
+    def test_email_address_external_with_recipients_rejected(self):
+        for data in (
+            {"to_members": [self.owner.pk]},
+            {"to_groups": [self.group.pk]},
+        ):
+            r = self.client.post(
+                "/api/mailer/email-addresses",
+                data={"name": "kontakt", "external_email": "kontakt@example.com", **data},
+                content_type="application/json",
+                **self.auth(self.admin_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("external_email", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="kontakt").exists())
+
+    def test_email_address_external_must_be_an_email(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": "no-address"},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("external_email", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="kontakt").exists())
+
+    def test_email_address_switch_between_external_and_forwarding(self):
+        address = EmailAddress.objects.create(name="kontakt")
+        address.to_members.add(self.owner)
+        url = "/api/mailer/email-addresses/{}".format(address.pk)
+        r = self.client.put(
+            url,
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.email, "kontakt@example.com")
+        self.assertFalse(address.to_members.exists())
+        r = self.client.put(
+            url,
+            data={"name": "kontakt", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.external_email, "")
+        self.assertEqual(address.email, "kontakt@{}".format(settings.DOMAIN))
+
+    def test_email_address_external_shown_to_viewers(self):
+        address = EmailAddress.objects.create(name="kontakt", external_email="kontakt@example.com")
+        viewer = grant(self.other_user, "view_emailaddress")
+        rows = self.client.get("/api/mailer/email-addresses", **self.auth(viewer)).json()
+        self.assertEqual(rows[0]["external_email"], "kontakt@example.com")
+        self.assertEqual(rows[0]["email"], "kontakt@example.com")
+        body = self.client.get(
+            "/api/mailer/email-addresses/{}".format(address.pk), **self.auth(viewer)
+        ).json()
+        self.assertEqual(body["external_email"], "kontakt@example.com")
+
+    def test_email_address_external_change_needs_change_permission(self):
+        address = EmailAddress.objects.create(name="kontakt")
+        address.to_members.add(self.owner)
+        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        address.refresh_from_db()
+        self.assertEqual(address.external_email, "")
+
+    def test_email_address_external_create_needs_add_permission(self):
+        viewer = grant(self.other_user, "view_emailaddress", "change_emailaddress")
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={"name": "kontakt", "external_email": "kontakt@example.com"},
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(EmailAddress.objects.exists())
 
     def test_email_address_delete(self):
         address = EmailAddress.objects.create(name="gone")
@@ -511,7 +572,9 @@ class MailerApiTestCase(TestCase):
             ["bare", "three", "two and unconfirmed", "two", "none"],
         )
         for row in rows:
-            self.assertEqual(set(row), {"id", "subject", "sent", "created_at", "recipients"})
+            self.assertEqual(
+                set(row), {"id", "subject", "sent", "send_state", "created_at", "recipients"}
+            )
             self.assertFalse(row["sent"])
         recipients = {row["subject"]: row["recipients"].split(", ") for row in rows}
         shared = ["Alpenfuechse", "Hüttentour", "Kletterliste"]
@@ -627,17 +690,120 @@ class MailerApiTestCase(TestCase):
 
     # --- submit action -----------------------------------------------------
 
+    def submit(self, message, user=None):
+        """Submit ``message`` and run the task it queued, as the worker would."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(
+                "/api/mailer/messages/{}/submit".format(message.pk),
+                **self.auth(user or self.owner_user),
+            )
+
     @mock.patch("mailer.models.send")
     def test_submit_sends_and_marks_sent(self, mock_send):
         mock_send.return_value = SENT
         message = self.make_message(self.owner)
-        r = self.client.post(
-            "/api/mailer/messages/{}/submit".format(message.pk), **self.auth(self.owner_user)
-        )
+        r = self.submit(message)
         self.assertEqual(r.status_code, 200, r.content)
+        # D-T3: the answer comes before the task: the message is on its way out.
+        self.assertEqual(r.json()["send_state"], "queued")
+        self.assertFalse(r.json()["sent"])
+        self.assertFalse(r.json()["permissions"]["send"])
+        self.assertFalse(r.json()["permissions"]["change"])
         self.assertTrue(mock_send.called)
         message.refresh_from_db()
         self.assertTrue(message.sent)
+        self.assertEqual(message.send_state, Message.SENT)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(message.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.json()["send_state"], "sent")
+
+    @mock.patch("mailer.models.send")
+    def test_submit_reports_failure(self, mock_send):
+        # The admin said "Failed to send message"; the API says ``failed`` and
+        # the message stays a draft that can be sent again.
+        mock_send.side_effect = RuntimeError("smtp down")
+        message = self.make_message(self.owner)
+        r = self.submit(message)
+        self.assertEqual(r.status_code, 200, r.content)
+        message.refresh_from_db()
+        self.assertFalse(message.sent)
+        self.assertEqual(message.send_state, Message.FAILED)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(message.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.json()["send_state"], "failed")
+        self.assertTrue(r.json()["permissions"]["send"])
+        mock_send.side_effect = None
+        mock_send.return_value = SENT
+        self.assertEqual(self.submit(message).status_code, 200)
+        message.refresh_from_db()
+        self.assertEqual(message.send_state, Message.SENT)
+
+    def test_a_message_being_sent_is_left_alone(self):
+        """Nothing is sent twice: while queued or sending it is not sent, changed or deleted."""
+        message = self.make_message(self.owner)
+        url = "/api/mailer/messages/{}".format(message.pk)
+        payload = {"subject": "Neu", "content": "Body", "to_members": [self.owner.pk]}
+        for state in Message.BUSY:
+            Message.objects.filter(pk=message.pk).update(send_state=state)
+            with mock.patch("mailer.tasks.send_message.delay") as delay:
+                r = self.submit(message)
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
+            delay.assert_not_called()
+            r = self.client.put(
+                url, payload, content_type="application/json", **self.auth(self.owner_user)
+            )
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(self.client.delete(url, **self.auth(self.owner_user)).status_code, 403)
+            flags = self.client.get(url, **self.auth(self.owner_user)).json()["permissions"]
+            self.assertFalse(flags["send"] or flags["change"] or flags["delete"])
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Hello")
+
+    def test_attachments_of_a_message_being_sent_are_kept(self):
+        message = self.make_message(self.owner)
+        attachment = Attachment.objects.create(
+            msg=message, f=SimpleUploadedFile("a.txt", b"x", content_type="text/plain")
+        )
+        Message.objects.filter(pk=message.pk).update(send_state=Message.SENDING)
+        r = self.client.delete(
+            "/api/mailer/attachments/{}".format(attachment.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
+        self.assertTrue(Attachment.objects.filter(pk=attachment.pk).exists())
+
+    def test_a_stale_edit_keeps_the_message_queued(self):
+        """An edit loaded before the message was queued does not undo that (no double send)."""
+        message = self.make_message(self.owner)
+        url = "/api/mailer/messages/{}".format(message.pk)
+        payload = {"subject": "Neu", "content": "Body", "to_members": [self.owner.pk]}
+        real_guard = mailer_router.guard_change_message
+
+        def queue_meanwhile(request, loaded):
+            real_guard(request, loaded)
+            with self.captureOnCommitCallbacks():
+                self.assertTrue(Message.objects.get(pk=loaded.pk).enqueue(self.owner))
+
+        with mock.patch.object(mailer_router, "guard_change_message", queue_meanwhile):
+            r = self.client.put(
+                url, payload, content_type="application/json", **self.auth(self.owner_user)
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Neu")
+        self.assertEqual(message.send_state, Message.QUEUED)
+        self.assertIsNotNone(message.send_state_changed_at)
+
+    def test_submit_refused_when_queued_meanwhile(self):
+        """Two requests at once: the one that does not queue the message is refused."""
+        message = self.make_message(self.owner)
+        with mock.patch("mailer.models.Message.enqueue", return_value=False):
+            r = self.submit(message)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()["detail"], str(_("This message is being sent.")))
 
     @mock.patch("mailer.models.send")
     def test_submit_forbidden_without_internal_email(self, mock_send):
@@ -891,3 +1057,525 @@ class MailerApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         address = EmailAddress.objects.get(name="selbst")
         self.assertEqual(list(address.to_members.all()), [self.other])
+
+
+class DeliveryApiTestCase(ApiTestMixin, TestCase):
+    """Delivery health (``MailDeliveryState``) and the audit trail (``DeliveryAttempt``).
+
+    Ports ``MailDeliveryStateAdminTestCase`` and ``DeliveryAttemptAdminTestCase``.
+    """
+
+    auth = MailerApiTestCase.auth
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.other_user, cls.other = make_member_user("other")
+        cls.suspended = MailDeliveryState.objects.create(
+            email="gone@foo.com", suspended=True, hard_bounces=5, soft_bounces=2
+        )
+        cls.healthy = MailDeliveryState.objects.create(email="ok@foo.com", soft_bounces=1)
+
+    def attempt(self, n, **kwargs):
+        fields = {
+            "token": "tok{}".format(n),
+            "message_id": "<m{}@example.org>".format(n),
+            "address": "jugend@example.org",
+            "recipient": "r{}@foo.com".format(n),
+            "subject": "Nachricht {}".format(n),
+        }
+        fields.update(kwargs)
+        return DeliveryAttempt.objects.create(**fields)
+
+    def reactivate(self, user, ids):
+        return self.client.post(
+            "/api/mailer/delivery-states/reactivate",
+            data={"ids": ids},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    # --- delivery states ----------------------------------------------------
+
+    def test_delivery_states_need_view_or_change(self):
+        r = self.client.get("/api/mailer/delivery-states", **self.auth(self.other_user))
+        self.assertEqual(r.status_code, 403)
+        for codename in ("view_maildeliverystate", "change_maildeliverystate"):
+            user, _member = make_member_user(f"states{codename[:2]}")
+            user = grant(user, codename)
+            r = self.client.get("/api/mailer/delivery-states", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual([row["email"] for row in r.json()], ["gone@foo.com", "ok@foo.com"])
+        row = r.json()[0]
+        self.assertTrue(row["suspended"])
+        self.assertEqual((row["hard_bounces"], row["soft_bounces"]), (5, 2))
+
+    def test_reactivate_clears_suspension_and_counters(self):
+        user = grant(self.other_user, "change_maildeliverystate")
+        r = self.reactivate(user, [self.suspended.pk, self.healthy.pk, 999999])
+        self.assertEqual(r.status_code, 200, r.content)
+        # The admin reported how many it reactivated; unknown ids do not count.
+        self.assertEqual(r.json(), {"count": 2})
+        self.suspended.refresh_from_db()
+        self.assertFalse(self.suspended.suspended)
+        self.assertEqual(self.suspended.hard_bounces, 0)
+        self.assertEqual(self.suspended.soft_bounces, 0)
+
+    def test_reactivate_only_touches_the_selection(self):
+        user = grant(self.other_user, "change_maildeliverystate")
+        r = self.reactivate(user, [self.healthy.pk])
+        self.assertEqual(r.json(), {"count": 1})
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+        self.assertEqual(self.suspended.hard_bounces, 5)
+
+    def test_reactivate_refused_without_permission(self):
+        r = self.reactivate(self.other_user, [self.suspended.pk])
+        self.assertEqual(r.status_code, 403)
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+
+    def test_reactivate_refused_with_view_only(self):
+        # Looking at the list is not enough to write to it.
+        user = grant(self.other_user, "view_maildeliverystate")
+        r = self.reactivate(user, [self.suspended.pk])
+        self.assertEqual(r.status_code, 403)
+        self.suspended.refresh_from_db()
+        self.assertTrue(self.suspended.suspended)
+
+    def suspend(self, user, email):
+        return self.client.post(
+            "/api/mailer/delivery-states/suspend",
+            data={"email": email},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def test_suspend_an_address_with_a_record(self):
+        """#662: the admin's change form could suspend an address by hand."""
+        user = grant(self.other_user, "change_maildeliverystate")
+        r = self.suspend(user, " OK@foo.com ")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["suspended"])
+        self.healthy.refresh_from_db()
+        self.assertTrue(self.healthy.suspended)
+        self.assertEqual(MailDeliveryState.objects.count(), 2)
+
+    def test_suspend_a_new_address_needs_add(self):
+        changer = grant(self.other_user, "change_maildeliverystate")
+        r = self.suspend(changer, "new@foo.com")
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(MailDeliveryState.objects.filter(email="new@foo.com").exists())
+
+        adder, _member = make_member_user("adder")
+        adder = grant(adder, "change_maildeliverystate", "add_maildeliverystate")
+        r = self.suspend(adder, "new@foo.com")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(MailDeliveryState.objects.get(email="new@foo.com").suspended)
+        self.assertEqual(MailDeliveryState.suspended_addresses(["new@foo.com"]), {"new@foo.com"})
+
+    def test_suspend_refuses_an_invalid_address(self):
+        user = grant(self.other_user, "change_maildeliverystate", "add_maildeliverystate")
+        r = self.suspend(user, "not an address")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("email", r.json()["errors"])
+
+    def test_suspend_refused_without_permission(self):
+        viewer = grant(self.other_user, "view_maildeliverystate")
+        r = self.suspend(viewer, "ok@foo.com")
+        self.assertEqual(r.status_code, 403)
+        self.healthy.refresh_from_db()
+        self.assertFalse(self.healthy.suspended)
+
+    def test_delete_delivery_state(self):
+        url = "/api/mailer/delivery-states/{}".format(self.suspended.pk)
+        viewer = grant(self.other_user, "view_maildeliverystate", "change_maildeliverystate")
+        r = self.client.delete(url, **self.auth(viewer))
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(MailDeliveryState.objects.filter(pk=self.suspended.pk).exists())
+
+        deleter, _member = make_member_user("deleter")
+        deleter = grant(deleter, "delete_maildeliverystate")
+        r = self.client.delete(url, **self.auth(deleter))
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(MailDeliveryState.objects.filter(pk=self.suspended.pk).exists())
+        r = self.client.delete(url, **self.auth(deleter))
+        self.assertEqual(r.status_code, 404)
+
+    # --- delivery attempts --------------------------------------------------
+
+    def test_delivery_attempts_need_view_or_change(self):
+        self.attempt(1)
+        r = self.client.get("/api/mailer/delivery-attempts", **self.auth(self.other_user))
+        self.assertEqual(r.status_code, 403)
+        for codename in ("view_deliveryattempt", "change_deliveryattempt"):
+            user, _member = make_member_user(f"attempts{codename[:2]}")
+            user = grant(user, codename)
+            r = self.client.get("/api/mailer/delivery-attempts", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(r.json()["total"], 1)
+            self.assertEqual(r.json()["items"][0]["recipient"], "r1@foo.com")
+
+    def test_delivery_attempts_are_read_only(self):
+        # The admin offered no add form and every field read-only; the API has
+        # no write route for the trail at all.
+        user = grant(self.other_user, "view_deliveryattempt", "change_deliveryattempt")
+        r = self.client.post(
+            "/api/mailer/delivery-attempts",
+            data={},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 405)
+
+    def test_delivery_attempts_search_filter_and_page(self):
+        user = grant(self.other_user, "view_deliveryattempt")
+        for n in range(1, 6):
+            self.attempt(n)
+        self.attempt(
+            6, address="vorstand@example.org", subject="Sitzung", envelope_from="chef@foo.com"
+        )
+
+        r = self.client.get("/api/mailer/delivery-attempts", **self.auth(user))
+        data = r.json()
+        self.assertEqual(data["total"], 6)
+        self.assertEqual(data["addresses"], ["jugend@example.org", "vorstand@example.org"])
+        # Newest first.
+        self.assertEqual(data["items"][0]["recipient"], "r6@foo.com")
+
+        r = self.client.get(
+            "/api/mailer/delivery-attempts",
+            {"address": "jugend@example.org", "offset": 1, "limit": 2},
+            **self.auth(user),
+        )
+        data = r.json()
+        self.assertEqual(data["total"], 5)
+        self.assertEqual([a["recipient"] for a in data["items"]], ["r4@foo.com", "r3@foo.com"])
+
+        # Every search term has to match one of the searched fields.
+        for q, expected in (
+            ("chef", ["r6@foo.com"]),
+            ("<m2@", ["r2@foo.com"]),
+            ("Nachricht r3", ["r3@foo.com"]),
+            ("nirgends", []),
+        ):
+            r = self.client.get("/api/mailer/delivery-attempts", {"q": q}, **self.auth(user))
+            self.assertEqual([a["recipient"] for a in r.json()["items"]], expected, q)
+
+    def test_delivery_attempts_page_bounds_are_clamped(self):
+        user = grant(self.other_user, "view_deliveryattempt")
+        self.attempt(1)
+        self.attempt(2)
+        r = self.client.get(
+            "/api/mailer/delivery-attempts", {"offset": -5, "limit": 0}, **self.auth(user)
+        )
+        self.assertEqual(len(r.json()["items"]), 1)
+        self.assertEqual(r.json()["items"][0]["recipient"], "r2@foo.com")
+
+
+class TemplateApiTestCase(ApiTestMixin, TestCase):
+    """Mail templates: personal ones for message writers, shared ones for managers."""
+
+    auth = MailerApiTestCase.auth
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.writer_user, cls.writer = make_member_user("writer")
+        cls.writer_user = grant(cls.writer_user, "add_global_message")
+        cls.colleague_user, cls.colleague = make_member_user("colleague")
+        cls.colleague_user = grant(cls.colleague_user, "add_global_message")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        # Without the default invitation template of the migration, so the lists are these.
+        MailTemplate.objects.all().delete()
+        cls.manager_user = grant(cls.manager_user, "add_global_message", "manage_mailtemplate")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.own = MailTemplate.objects.create(
+            name="Eigen", subject="Hallo {prename}", body="Text", created_by=cls.writer
+        )
+        cls.foreign = MailTemplate.objects.create(
+            name="Fremd", subject="Fremd", body="Text", created_by=cls.colleague
+        )
+        cls.shared = MailTemplate.objects.create(
+            name="Geteilt",
+            subject="{excursion}",
+            body="Hallo {prename}, wir fahren nach {place}.",
+            context_kind=MailTemplate.EXCURSION,
+            shared=True,
+            created_by=cls.manager,
+        )
+        cls.archived = MailTemplate.objects.create(
+            name="Alt", subject="Alt", body="Text", shared=True, archived=True
+        )
+        cls.excursion = Freizeit.objects.create(
+            name="Hüttentour",
+            place="Hütte",
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+        )
+        cls.group = Group.objects.create(name="Gemsen", year_from=2010, year_to=2015)
+
+    def get(self, user, path):
+        return self.client.get("/api/mailer/templates" + path, **self.auth(user))
+
+    def send(self, user, method, path, data=None):
+        return getattr(self.client, method)(
+            "/api/mailer/templates" + path,
+            data=data or {},
+            content_type="application/json",
+            **self.auth(user),
+        )
+
+    def names(self, response):
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row["name"] for row in response.json()]
+
+    # --- reading --------------------------------------------------------------
+
+    def test_list_shared_and_own(self):
+        self.assertEqual(self.names(self.get(self.writer_user, "")), ["Eigen", "Geteilt"])
+        self.assertEqual(
+            self.names(self.get(self.writer_user, "?archived=1")), ["Alt", "Eigen", "Geteilt"]
+        )
+        self.assertEqual(
+            self.names(self.get(self.writer_user, "?context_kind=excursion")), ["Geteilt"]
+        )
+
+    def test_list_needs_message_writers(self):
+        self.assertEqual(self.get(self.other_user, "").status_code, 403)
+        self.assertEqual(self.get(self.other_user, "/placeholders").status_code, 403)
+
+    def test_list_others_only_for_managers(self):
+        self.assertEqual(self.get(self.writer_user, "?others=1").status_code, 403)
+        self.assertEqual(
+            self.names(self.get(self.manager_user, "?others=1")), ["Eigen", "Fremd", "Geteilt"]
+        )
+
+    def test_retrieve(self):
+        r = self.get(self.writer_user, "/{}".format(self.own.pk))
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["created_by"], {"id": self.writer.pk, "name": self.writer.name})
+        self.assertEqual(body["context_kind"], "none")
+        self.assertEqual(body["permissions"], {"change": True, "delete": True})
+        r = self.get(self.writer_user, "/{}".format(self.shared.pk))
+        self.assertEqual(r.json()["permissions"], {"change": False, "delete": False})
+        self.assertEqual(self.get(self.writer_user, "/{}".format(self.foreign.pk)).status_code, 403)
+        r = self.get(self.manager_user, "/{}".format(self.foreign.pk))
+        self.assertEqual(r.json()["permissions"], {"change": True, "delete": True})
+
+    def test_placeholders(self):
+        r = self.get(self.writer_user, "/placeholders")
+        self.assertEqual(r.status_code, 200, r.content)
+        kinds = {kind["context_kind"]: kind for kind in r.json()}
+        self.assertEqual(list(kinds), ["none", "excursion", "group", "excursion_invitation"])
+        names = {kind: [p["name"] for p in kinds[kind]["placeholders"]] for kind in kinds}
+        self.assertEqual(names["none"], ["prename", "name"])
+        self.assertIn("place", names["excursion"])
+        self.assertIn("registration_link", names["excursion_invitation"])
+        self.assertIn("group_time", names["group"])
+        self.assertNotIn("group", names["excursion"])
+
+    # --- writing --------------------------------------------------------------
+
+    def test_create_personal(self):
+        data = {"name": "Neu", "subject": "Hallo {prename}", "body": "Gruppe {group}"}
+        data["context_kind"] = "group"
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 200, r.content)
+        template = MailTemplate.objects.get(pk=r.json()["id"])
+        self.assertEqual(template.created_by, self.writer)
+        self.assertFalse(template.shared)
+        self.assertEqual(template.context_kind, MailTemplate.GROUP)
+
+    def test_create_needs_message_writers(self):
+        r = self.send(self.other_user, "post", "", {"name": "N", "subject": "S", "body": "B"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_shared_needs_manage(self):
+        data = {"name": "Neu", "subject": "S", "body": "B", "shared": True}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 403)
+        path = "/{}".format(self.own.pk)
+        self.assertEqual(self.send(self.writer_user, "put", path, data).status_code, 403)
+        self.own.refresh_from_db()
+        self.assertFalse(self.own.shared)
+        r = self.send(self.manager_user, "post", "", data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["shared"])
+
+    def test_update(self):
+        data = {"name": "Umbenannt", "subject": "S", "body": "B"}
+        path = "/{}".format(self.own.pk)
+        r = self.send(self.writer_user, "put", path, data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.own.refresh_from_db()
+        self.assertEqual(self.own.name, "Umbenannt")
+        for template in (self.shared, self.foreign):
+            path = "/{}".format(template.pk)
+            self.assertEqual(self.send(self.writer_user, "put", path, data).status_code, 403)
+        r = self.send(self.manager_user, "put", "/{}".format(self.foreign.pk), data)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_unknown_placeholders_are_refused(self):
+        data = {"name": "N", "subject": "{prenme}", "body": "{place}"}
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        content = r.content.decode()
+        self.assertIn("prenme", content)
+        self.assertIn("place", content)
+        data = {"name": "N", "subject": "S", "body": "{member.user.password}"}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 422)
+        data = {"name": "N", "subject": "S", "body": "{place}", "context_kind": "excursion"}
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 200)
+        self.assertFalse(MailTemplate.objects.filter(subject="{prenme}").exists())
+
+    def test_invitation_needs_registration_link(self):
+        data = {"name": "N", "subject": "S", "body": "{excursion}"}
+        data["context_kind"] = "excursion_invitation"
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("registration_link", r.content.decode())
+        data["body"] = "Hier anmelden: {registration_link}"
+        self.assertEqual(self.send(self.writer_user, "post", "", data).status_code, 200)
+
+    def test_delete(self):
+        path = "/{}".format(self.foreign.pk)
+        self.assertEqual(self.send(self.writer_user, "delete", path).status_code, 403)
+        self.assertEqual(
+            self.send(self.writer_user, "delete", "/{}".format(self.own.pk)).status_code, 204
+        )
+        self.assertFalse(MailTemplate.objects.filter(pk=self.own.pk).exists())
+
+    def test_delete_archives_a_used_template(self):
+        Message.objects.create(subject="S", content="C", template=self.shared)
+        r = self.send(self.manager_user, "delete", "/{}".format(self.shared.pk))
+        self.assertEqual(r.status_code, 204)
+        self.shared.refresh_from_db()
+        self.assertTrue(self.shared.archived)
+
+    # --- rendering ------------------------------------------------------------
+
+    def render(self, user, template, data=None):
+        return self.send(user, "post", "/{}/render".format(template.pk), data)
+
+    def test_render_excursion(self):
+        viewer = grant(self.writer_user, "members.view_global_freizeit", app_label=None)
+        r = self.render(viewer, self.shared, {"excursion_id": self.excursion.pk})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            r.json(),
+            {"subject": "Hüttentour", "body": "Hallo {prename}, wir fahren nach Hütte."},
+        )
+
+    def test_render_excursion_needs_view(self):
+        r = self.render(self.writer_user, self.shared, {"excursion_id": self.excursion.pk})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.render(self.writer_user, self.shared).status_code, 422)
+
+    def test_render_group(self):
+        template = MailTemplate.objects.create(
+            name="G",
+            subject="{group}",
+            body="{name}: {contact_email}",
+            context_kind="group",
+            created_by=self.writer,
+        )
+        self.assertEqual(self.render(self.writer_user, template).status_code, 422)
+        data = {"group_id": self.group.pk}
+        self.assertEqual(self.render(self.writer_user, template, data).status_code, 403)
+        viewer = grant(self.writer_user, "members.view_group", app_label=None)
+        r = self.render(viewer, template, data)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"subject": "Gemsen", "body": "{name}: "})
+
+    def test_render_without_object(self):
+        r = self.render(self.writer_user, self.own)
+        self.assertEqual(r.json(), {"subject": "Hallo {prename}", "body": "Text"})
+        self.assertEqual(self.render(self.writer_user, self.foreign).status_code, 403)
+
+    def test_render_stale_template(self):
+        # Saved before a placeholder was removed from the registry.
+        template = MailTemplate.objects.create(
+            name="Alt", subject="S", body="{gone}", created_by=self.writer
+        )
+        self.assertEqual(self.render(self.writer_user, template).status_code, 422)
+
+    # --- messages -------------------------------------------------------------
+
+    def test_message_records_its_template(self):
+        data = {"subject": "S", "content": "C", "to_members": [self.writer.pk]}
+        r = self.client.post(
+            "/api/mailer/messages",
+            data={**data, "template": self.shared.pk},
+            content_type="application/json",
+            **self.auth(self.writer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["template"], {"id": self.shared.pk, "name": "Geteilt"})
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(message.template, self.shared)
+        # A template the writer may not see is refused, an unknown one too.
+        for pk in (self.foreign.pk, 0):
+            r = self.client.post(
+                "/api/mailer/messages",
+                data={**data, "template": pk},
+                content_type="application/json",
+                **self.auth(self.writer_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+        # Keeping a template the writer may no longer see is fine.
+        self.shared.shared = False
+        self.shared.save()
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={**data, "template": self.shared.pk},
+            content_type="application/json",
+            **self.auth(self.writer_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_message_from_a_template_is_personalised(self):
+        def save(data, message=None):
+            data = {"subject": "S", "content": "C", "to_members": [self.writer.pk], **data}
+            path = "/api/mailer/messages" + (f"/{message}" if message else "")
+            r = getattr(self.client, "put" if message else "post")(
+                path, data=data, content_type="application/json", **self.auth(self.writer_user)
+            )
+            self.assertEqual(r.status_code, 200, r.content)
+            return r.json()
+
+        r = save({"content": "Hallo {prename}", "template": self.own.pk})
+        self.assertTrue(r["personalised"])
+        self.assertTrue(Message.objects.get(pk=r["id"]).personalised)
+        self.assertTrue(save({"subject": "{name}", "template": self.own.pk})["personalised"])
+        # Without a recipient placeholder, or typed by hand, a message stays as written.
+        self.assertFalse(
+            save({"content": "Hallo", "template": self.own.pk}, r["id"])["personalised"]
+        )
+        self.assertFalse(save({"content": "Hallo {prename}"}, r["id"])["personalised"])
+        self.assertFalse(Message.objects.get(pk=r["id"]).personalised)
+
+    def test_message_names_a_personal_template_to_its_owner_only(self):
+        message = Message.objects.create(subject="S", content="C", template=self.own)
+        visible = {}
+        for user in (self.writer_user, self.colleague_user, self.manager_user):
+            user = grant(user, "view_global_message")
+            r = self.client.get(f"/api/mailer/messages/{message.pk}", **self.auth(user))
+            self.assertEqual(r.status_code, 200, r.content)
+            visible[user.username] = r.json()["template"]
+        self.assertEqual(visible[self.writer_user.username], {"id": self.own.pk, "name": "Eigen"})
+        self.assertEqual(visible[self.manager_user.username], {"id": self.own.pk, "name": "Eigen"})
+        # The id is kept, so saving the message keeps the template and its personalisation.
+        self.assertEqual(visible[self.colleague_user.username], {"id": self.own.pk, "name": None})
+        # A shared template is named to everybody.
+        message.template = self.shared
+        message.save()
+        colleague = grant(self.colleague_user, "view_global_message")
+        r = self.client.get(f"/api/mailer/messages/{message.pk}", **self.auth(colleague))
+        self.assertEqual(r.json()["template"], {"id": self.shared.pk, "name": "Geteilt"})
+
+    def test_template_name_without_request(self):
+        from mailer.api.schemas import MailTemplateBrief
+
+        self.assertIsNone(MailTemplateBrief.from_orm(self.shared).name)

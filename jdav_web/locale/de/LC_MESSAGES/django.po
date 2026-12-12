@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 03:14+0100\n"
+"POT-Creation-Date: 2026-12-11 23:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,16 +18,671 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#, python-format
-msgid "%(modelname)s not found."
-msgstr "%(modelname)s nicht gefunden."
+msgid "Access"
+msgstr "Zugriff"
 
-msgid "Insufficient permissions."
-msgstr "Unzureichende Berechtigungen"
+msgid "Use Kompass"
+msgstr "Kompass nutzen"
 
-#, python-format
-msgid "You are not allowed to view %(name)s."
-msgstr "Du hast nicht die notwendigen Berechtigungen um %(name)s zu sehen."
+msgid "List members (name only)"
+msgstr "Mitglieder auflisten (nur Name)"
+
+msgid "View members"
+msgstr "Mitglieder ansehen"
+
+msgid "Edit members"
+msgstr "Mitglieder bearbeiten"
+
+msgid "Delete members"
+msgstr "Mitglieder löschen"
+
+msgid "Create members"
+msgstr "Mitglieder anlegen"
+
+msgid "Change the groups of members"
+msgstr "Gruppen von Mitgliedern ändern"
+
+msgid "Edit organisational fields of members"
+msgstr "Organisatorische Felder von Mitgliedern bearbeiten"
+
+msgid "View qualifications"
+msgstr "Qualifikationen ansehen"
+
+msgid "Confirm DAV memberships"
+msgstr "DAV-Mitgliedschaften bestätigen"
+
+msgid "Manage the logins of members"
+msgstr "Zugänge von Mitgliedern verwalten"
+
+msgid "List registrations"
+msgstr "Anmeldungen auflisten"
+
+msgid "View registrations"
+msgstr "Anmeldungen ansehen"
+
+msgid "Edit and confirm registrations"
+msgstr "Anmeldungen bearbeiten und bestätigen"
+
+msgid "Delete registrations"
+msgstr "Anmeldungen löschen"
+
+msgid "List the waiting list"
+msgstr "Warteliste auflisten"
+
+msgid "View waiters"
+msgstr "Wartende ansehen"
+
+msgid "Manage the waiting list"
+msgstr "Warteliste verwalten"
+
+msgid "List groups"
+msgstr "Gruppen auflisten"
+
+msgid "View groups"
+msgstr "Gruppen ansehen"
+
+msgid "Create, edit and delete groups"
+msgstr "Gruppen anlegen, bearbeiten und löschen"
+
+msgid "List trainings"
+msgstr "Fortbildungen auflisten"
+
+msgid "View trainings"
+msgstr "Fortbildungen ansehen"
+
+msgid "Create and edit trainings"
+msgstr "Fortbildungen anlegen und bearbeiten"
+
+msgid "Delete trainings"
+msgstr "Fortbildungen löschen"
+
+msgid "Record the success of trainings"
+msgstr "Erfolg von Fortbildungen eintragen"
+
+msgid "View training categories"
+msgstr "Fortbildungskategorien ansehen"
+
+msgid "Manage training categories"
+msgstr "Fortbildungskategorien verwalten"
+
+msgid "View activity categories"
+msgstr "Aktivitätskategorien ansehen"
+
+msgid "Manage activity categories"
+msgstr "Aktivitätskategorien verwalten"
+
+msgid "View climbing meetings"
+msgstr "Klettertreffs ansehen"
+
+msgid "Manage climbing meetings"
+msgstr "Klettertreffs verwalten"
+
+msgid "View note lists"
+msgstr "Notizlisten ansehen"
+
+msgid "Manage note lists"
+msgstr "Notizlisten verwalten"
+
+msgid "List excursions"
+msgstr "Ausfahrten auflisten"
+
+msgid "View excursions"
+msgstr "Ausfahrten ansehen"
+
+msgid "Edit excursions"
+msgstr "Ausfahrten bearbeiten"
+
+msgid "Delete excursions"
+msgstr "Ausfahrten löschen"
+
+msgid "Create excursions"
+msgstr "Ausfahrten anlegen"
+
+msgid "View the approval of excursions"
+msgstr "Genehmigung von Ausfahrten ansehen"
+
+msgid "Approve excursions"
+msgstr "Ausfahrten genehmigen"
+
+msgid "List statements"
+msgstr "Abrechnungen auflisten"
+
+msgid "View statements"
+msgstr "Abrechnungen ansehen"
+
+msgid "View draft statements"
+msgstr "Abrechnungsentwürfe ansehen"
+
+msgid "Edit draft statements"
+msgstr "Abrechnungsentwürfe bearbeiten"
+
+msgid "Edit submitted statements"
+msgstr "Eingereichte Abrechnungen bearbeiten"
+
+msgid "Move statements to another excursion"
+msgstr "Abrechnungen einer anderen Ausfahrt zuordnen"
+
+msgid "Delete draft statements"
+msgstr "Abrechnungsentwürfe löschen"
+
+msgid "Create statements"
+msgstr "Abrechnungen anlegen"
+
+msgid "Process submitted statements"
+msgstr "Eingereichte Abrechnungen prüfen und abschließen"
+
+msgid "Manage completed statements"
+msgstr "Abgeschlossene Abrechnungen verwalten"
+
+msgid "View transactions"
+msgstr "Überweisungen ansehen"
+
+msgid "Edit transactions"
+msgstr "Überweisungen bearbeiten"
+
+msgid "Manage ledgers"
+msgstr "Geldtöpfe verwalten"
+
+msgid "View the finance rules"
+msgstr "Finanzregeln ansehen"
+
+msgid "Manage the finance rules"
+msgstr "Finanzregeln verwalten"
+
+msgid "Manage the finance role assignments"
+msgstr "Finanzrollen zuweisen"
+
+msgid "Write messages"
+msgstr "Nachrichten schreiben"
+
+msgid "List messages"
+msgstr "Nachrichten auflisten"
+
+msgid "View messages"
+msgstr "Nachrichten ansehen"
+
+msgid "Edit messages"
+msgstr "Nachrichten bearbeiten"
+
+msgid "Delete messages"
+msgstr "Nachrichten löschen"
+
+msgid "Manage shared mail templates"
+msgstr "Geteilte E-Mail-Vorlagen verwalten"
+
+msgid "Manage email addresses"
+msgstr "E-Mail-Adressen verwalten"
+
+msgid "Manage mail delivery"
+msgstr "Mailzustellung verwalten"
+
+msgid "Manage notification rules"
+msgstr "Benachrichtigungsregeln verwalten"
+
+msgid "Manage the equipment inventory"
+msgstr "Materialbestand verwalten"
+
+msgid "Manage equipment lending"
+msgstr "Materialausleihe verwalten"
+
+msgid "Manage the website"
+msgstr "Website verwalten"
+
+msgid "View feedback"
+msgstr "Feedback ansehen"
+
+msgid "Manage feedback"
+msgstr "Feedback verwalten"
+
+msgid "Manage events"
+msgstr "Termine verwalten"
+
+msgid "View accounts"
+msgstr "Zugänge ansehen"
+
+msgid "Manage accounts"
+msgstr "Zugänge verwalten"
+
+msgid "Manage registration passwords"
+msgstr "Registrierungspasswörter verwalten"
+
+msgid "Create personal access tokens"
+msgstr "Persönliche Zugangstoken erstellen"
+
+msgid "View roles"
+msgstr "Rollen ansehen"
+
+msgid "Manage roles"
+msgstr "Rollen verwalten"
+
+msgid "Read the audit log"
+msgstr "Protokoll lesen"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "Key"
+msgstr "Schlüssel"
+
+msgid ""
+"The name the finance rules read the holders of this role under, e.g. "
+"'kassenwart'. Empty for a role the rules don't route by."
+msgstr ""
+"Der Name, unter dem die Finanzregeln die Inhaber*innen dieser Rolle lesen, "
+"z. B. 'kassenwart'. Leer für eine Rolle, nach der die Regeln nicht leiten."
+
+msgid "OIDC groups"
+msgstr "OIDC-Gruppen"
+
+msgid "Groups of the identity provider whose members hold this role."
+msgstr "Gruppen des Identitätsanbieters, deren Mitglieder diese Rolle haben."
+
+msgid "Assign on sign-up"
+msgstr "Bei der Registrierung vergeben"
+
+msgid "Every new account gets this role. At most one role has it."
+msgstr ""
+"Jeder neue Zugang erhält diese Rolle. Höchstens eine Rolle hat diese "
+"Einstellung."
+
+msgid "Template"
+msgstr "Vorlage"
+
+msgid "The built-in template this role was created from, if any."
+msgstr ""
+"Die eingebaute Vorlage, aus der diese Rolle angelegt wurde, falls vorhanden."
+
+msgid "Role"
+msgstr "Rolle"
+
+msgid "Roles"
+msgstr "Rollen"
+
+msgid "Another role is already assigned on sign-up."
+msgstr "Eine andere Rolle wird bereits bei der Registrierung vergeben."
+
+msgid "Capability"
+msgstr "Recht"
+
+msgid "Scope"
+msgstr "Umfang"
+
+msgid "Groups"
+msgstr "Gruppen"
+
+msgid "Members"
+msgstr "Mitglieder"
+
+msgid "Grant"
+msgstr "Recht der Rolle"
+
+msgid "Grants"
+msgstr "Rechte der Rolle"
+
+msgid "Unknown capability."
+msgstr "Unbekanntes Recht."
+
+msgid "This capability takes no scope."
+msgstr "Dieses Recht hat keinen Umfang."
+
+msgid "This capability can't be granted with this scope."
+msgstr "Dieses Recht kann nicht mit diesem Umfang vergeben werden."
+
+msgid "manual"
+msgstr "manuell"
+
+msgid "OIDC"
+msgstr "OIDC"
+
+msgid "migration"
+msgstr "Migration"
+
+msgid "Account"
+msgstr "Zugang"
+
+msgid "Group"
+msgstr "Gruppe"
+
+msgid "Member"
+msgstr "Mitglied"
+
+msgid "Valid from"
+msgstr "Gültig ab"
+
+msgid "Valid to"
+msgstr "Gültig bis"
+
+msgid "Source"
+msgstr "Quelle"
+
+msgid "Origin"
+msgstr "Herkunft"
+
+msgid "Comment"
+msgstr "Kommentar"
+
+msgid "Role assignment"
+msgstr "Rollenzuweisung"
+
+msgid "Role assignments"
+msgstr "Rollenzuweisungen"
+
+msgid "The end must not be before the start."
+msgstr "Das Ende darf nicht vor dem Beginn liegen."
+
+msgid "Kompass"
+msgstr "Kompass"
+
+msgid "Using Kompass: one's own record, and what one created or leads."
+msgstr ""
+"Kompass nutzen: der eigene Datensatz und was man angelegt hat oder leitet."
+
+msgid "Youth leader"
+msgstr "Jugendleiter*in"
+
+msgid ""
+"Excursions, messages and statements; the groups they lead and their "
+"registrations."
+msgstr ""
+"Ausfahrten, Nachrichten und Abrechnungen; die geleiteten Gruppen und ihre "
+"Anmeldungen."
+
+msgid "Office"
+msgstr "Geschäftsstelle"
+
+msgid ""
+"Members, registrations, the waiting list, groups, excursions and messages."
+msgstr ""
+"Mitglieder, Anmeldungen, Warteliste, Gruppen, Ausfahrten und Nachrichten."
+
+msgid "Finance"
+msgstr "Finanzen"
+
+msgid "Checks, processes and pays statements; transactions and ledgers."
+msgstr ""
+"Prüft, bearbeitet und zahlt Abrechnungen aus; Überweisungen und Geldtöpfe."
+
+msgid "Auditing the accounts"
+msgstr "Kassenprüfung"
+
+msgid "Reads every statement and transaction, changes nothing."
+msgstr "Liest alle Abrechnungen und Überweisungen, ändert nichts."
+
+msgid "Equipment"
+msgstr "Materialwart*in"
+
+msgid "The equipment inventory and lending."
+msgstr "Materialbestand und Ausleihe."
+
+msgid "Website"
+msgstr "Website"
+
+msgid "The public website and its events."
+msgstr "Die öffentliche Website und ihre Termine."
+
+msgid "Administration"
+msgstr "Administration"
+
+msgid "Accounts, roles, the finance rules, mail delivery and the audit log."
+msgstr "Zugänge, Rollen, Finanzregeln, Mailzustellung und Protokoll."
+
+msgid "all"
+msgstr "alle"
+
+msgid "groups I lead"
+msgstr "meine Gruppen"
+
+msgid "excursions I lead"
+msgstr "meine Ausfahrten"
+
+msgid "created by me"
+msgstr "eigene"
+
+msgid "only myself"
+msgstr "nur ich selbst"
+
+msgid "selected groups"
+msgstr "bestimmte Gruppen"
+
+msgid "selected members"
+msgstr "bestimmte Mitglieder"
+
+msgid "Created"
+msgstr "Angelegt"
+
+msgid "Changed"
+msgstr "Geändert"
+
+msgid "Deleted"
+msgstr "Gelöscht"
+
+msgid "Changed in bulk"
+msgstr "Mehrere geändert"
+
+msgid "Read"
+msgstr "Lesen"
+
+msgid "Listed"
+msgstr "Aufgelistet"
+
+msgid "File opened"
+msgstr "Datei geöffnet"
+
+msgid "You may not see the history of this object."
+msgstr "Den Verlauf dieses Objekts darfst du nicht sehen."
+
+msgid "Echo requested"
+msgstr "Echo angefordert"
+
+msgid "Echo answered"
+msgstr "Echo beantwortet"
+
+msgid "Echo failed"
+msgstr "Echo fehlgeschlagen"
+
+msgid "Registration submitted"
+msgstr "Anmeldung abgeschickt"
+
+msgid "Email address confirmed"
+msgstr "E-Mail-Adresse bestätigt"
+
+msgid "Registration confirmed"
+msgstr "Anmeldung bestätigt"
+
+msgid "Registration unconfirmed"
+msgstr "Anmeldebestätigung zurückgenommen"
+
+msgid "Registration moved to the waiting list"
+msgstr "Anmeldung auf die Warteliste verschoben"
+
+msgid "Unsubscribed from emails"
+msgstr "Vom Newsletter abgemeldet"
+
+msgid "Password reset requested"
+msgstr "Passwort-Zurücksetzen angefordert"
+
+msgid "Invited to create an account"
+msgstr "Zum Anlegen eines Kontos eingeladen"
+
+msgid "DAV membership confirmation requested"
+msgstr "Bestätigung der DAV-Mitgliedschaft angefragt"
+
+msgid "DAV membership confirmed"
+msgstr "DAV-Mitgliedschaft bestätigt"
+
+msgid "DAV membership confirmation taken back"
+msgstr "Bestätigung der DAV-Mitgliedschaft zurückgenommen"
+
+msgid "Registered for the waiting list"
+msgstr "Auf die Warteliste eingetragen"
+
+msgid "Asked to confirm waiting"
+msgstr "Um Wartebestätigung gebeten"
+
+msgid "Confirmed still waiting"
+msgstr "Warten bestätigt"
+
+msgid "Left the waiting list"
+msgstr "Von der Warteliste abgemeldet"
+
+msgid "Invitation sent"
+msgstr "Einladung verschickt"
+
+msgid "Invitation accepted"
+msgstr "Einladung angenommen"
+
+msgid "Invitation rejected"
+msgstr "Einladung abgelehnt"
+
+msgid "Invitations to the excursion sent"
+msgstr "Einladungen zur Ausfahrt verschickt"
+
+msgid "Registered for the excursion"
+msgstr "Zur Ausfahrt angemeldet"
+
+msgid "Declined the excursion"
+msgstr "Ausfahrt abgesagt"
+
+msgid "Withdrew from the excursion"
+msgstr "Von der Ausfahrt abgemeldet"
+
+msgid "Signed in"
+msgstr "Angemeldet"
+
+msgid "Signed out"
+msgstr "Abgemeldet"
+
+msgid "Sign-in failed"
+msgstr "Anmeldung fehlgeschlagen"
+
+msgid "Password set"
+msgstr "Passwort gesetzt"
+
+msgid "Password changed"
+msgstr "Passwort geändert"
+
+msgid "Second factor added"
+msgstr "Zweiter Faktor hinzugefügt"
+
+msgid "Second factor removed"
+msgstr "Zweiter Faktor entfernt"
+
+msgid "Second factors reset"
+msgstr "Zweite Faktoren zurückgesetzt"
+
+msgid "Access token created"
+msgstr "Zugangstoken erstellt"
+
+msgid "Access token revoked"
+msgstr "Zugangstoken widerrufen"
+
+msgid "Application authorised"
+msgstr "Anwendung autorisiert"
+
+msgid "Application signed in"
+msgstr "Anwendung angemeldet"
+
+msgid "Groups changed"
+msgstr "Gruppen geändert"
+
+msgid "Permissions changed"
+msgstr "Berechtigungen geändert"
+
+msgid "Message sent"
+msgstr "Nachricht verschickt"
+
+msgid "Delivery suspended"
+msgstr "Zustellung ausgesetzt"
+
+msgid "Delivery reactivated"
+msgstr "Zustellung wieder aufgenommen"
+
+msgid "Notification sent"
+msgstr "Benachrichtigung verschickt"
+
+msgid "Notification opted out of"
+msgstr "Benachrichtigung abbestellt"
+
+msgid "Notification opted into again"
+msgstr "Benachrichtigung wieder bestellt"
+
+msgid "Statement submitted"
+msgstr "Abrechnung eingereicht"
+
+msgid "Statement signed"
+msgstr "Abrechnung abgezeichnet"
+
+msgid "Statement confirmed and paid out"
+msgstr "Abrechnung bestätigt und ausgezahlt"
+
+msgid "Statement rejected"
+msgstr "Abrechnung abgelehnt"
+
+msgid "Statement confirmation undone"
+msgstr "Abrechnungsbestätigung zurückgenommen"
+
+msgid "Export downloaded"
+msgstr "Export heruntergeladen"
+
+msgid "Access denied"
+msgstr "Zugriff verweigert"
+
+msgid "Write"
+msgstr "Änderung"
+
+msgid "Event"
+msgstr "Ereignis"
+
+msgid "Time"
+msgstr "Zeitpunkt"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "Action"
+msgstr "Aktion"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Object ID"
+msgstr "Objekt-ID"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "Actor"
+msgstr "Handelnde*r"
+
+msgid "Client"
+msgstr "Zugang"
+
+msgid "IP address"
+msgstr "IP-Adresse"
+
+msgid "User agent"
+msgstr "Browser"
+
+msgid "Request ID"
+msgstr "Anfrage-ID"
+
+msgid "Endpoint"
+msgstr "Endpunkt"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Audit entry"
+msgstr "Protokolleintrag"
+
+msgid "Audit log"
+msgstr "Protokoll"
+
+msgid "Only auditors may read the audit log."
+msgstr "Nur Prüfende dürfen das Protokoll lesen."
 
 msgid ""
 "Two-factor authentication is mandatory for your account. Please sign out and "
@@ -55,8 +710,9 @@ msgstr "Maximale Dateigröße {} MiB. Aktuelle Dateigröße: {:10.2f} MiB."
 msgid "Filetype not supported."
 msgstr "Dateityp nicht unterstützt."
 
-msgid "Please keep filesize under {}. Current filesize: {}"
-msgstr "Maximale Dateigröße {}. Aktuelle Dateigröße: {}."
+#, python-format
+msgid "Please keep filesize under %(mb)s MiB."
+msgstr "Bitte halte die Dateigröße unter %(mb)s MiB."
 
 msgid "Please enter your feedback."
 msgstr "Bitte gib dein Feedback ein."
@@ -128,27 +784,6 @@ msgstr "Antwort auf Feedback"
 
 msgid "Feedback responses"
 msgstr "Antworten auf Feedback"
-
-msgid "Startpage"
-msgstr "Startseite"
-
-msgid "Two-factor authentication"
-msgstr "Zwei-Faktor-Authentifizierung"
-
-msgid ""
-"Whether signing in needs a second factor. An account's own setting comes "
-"first, then its permission groups (required before not required), then the "
-"configured default."
-msgstr ""
-"Ob die Anmeldung einen zweiten Faktor braucht. Die Einstellung des Kontos "
-"selbst geht vor, dann die seiner Rechtegruppen (vorgeschrieben vor nicht "
-"vorgeschrieben), dann die Voreinstellung."
-
-msgid "Permissions"
-msgstr "Berechtigungen"
-
-msgid "Important dates"
-msgstr "Wichtigen Daten"
 
 msgid "Only a superuser may grant or revoke superuser status."
 msgstr ""
@@ -320,6 +955,21 @@ msgstr "Vorgeschrieben"
 msgid "Not required"
 msgstr "Nicht vorgeschrieben"
 
+msgid "Two-factor authentication"
+msgstr "Zwei-Faktor-Authentifizierung"
+
+msgid "user"
+msgstr "Benutzer*in"
+
+msgid "subject at the identity provider"
+msgstr "Subjekt beim Identitätsanbieter"
+
+msgid "OIDC account"
+msgstr "OIDC-Konto"
+
+msgid "OIDC accounts"
+msgstr "OIDC-Konten"
+
 msgid "Only a superuser may change a superuser account."
 msgstr ""
 "Nur Administrator*innen können das Konto einer Administrator*in ändern."
@@ -354,76 +1004,6 @@ msgstr ""
 "ausnehmen: Sie oder eines ihrer Mitglieder hat Rechte, die du selbst nicht "
 "hast."
 
-msgid "Registration"
-msgstr "Registrierung"
-
-msgid "Set login data"
-msgstr "Zugangsdaten wählen"
-
-msgid "Something went wrong. The registration key is invalid or has expired."
-msgstr ""
-"Etwas ist schief gegangen. Der Registrierungscode ist ungültig oder ist "
-"abgelaufen."
-
-msgid "If you think this is a mistake, please"
-msgstr "Falls du denkst, dass das ein Fehler ist, bitte"
-
-msgid "contact us."
-msgstr "kontaktiere uns."
-
-msgid "Reset password"
-msgstr "Passwort zurücksetzen"
-
-msgid "Register"
-msgstr "Registrieren"
-
-msgid "Welcome, "
-msgstr "Willkommen, "
-
-msgid "To reset your password, please enter a new password below."
-msgstr ""
-"Um dein Passwort zurückzusetzen, gib bitte unten ein neues Passwort ein."
-
-msgid ""
-"To set your personal login data, please enter the password that you received."
-msgstr ""
-"Um deine persönlichen Zugansdaten festzulegen, gib bitte das Passwort ein, "
-"das du erhalten hast."
-
-msgid "Username"
-msgstr "Benutzername"
-
-msgid "submit"
-msgstr "Einreichen"
-
-msgid ""
-"To reset your password for Kompass, please enter the password that you "
-"received."
-msgstr ""
-"Um dein Passwort für Kompass zurückzusetzen, gib bitte das Passwort ein, das "
-"du erhalten hast."
-
-msgid ""
-"To set your personal login data for Kompass, please enter the password that "
-"you received."
-msgstr ""
-"Um deine persönlichen Zugangsdaten festzulegen, gib bitte das Passwort ein, "
-"das du erhalten hast."
-
-msgid "Password reset successful"
-msgstr "Passwort erfolgreich zurückgesetzt"
-
-msgid "Registration successful"
-msgstr "Zugangsdaten erfolgreich festgelegt"
-
-msgid "You successfully reset your password. You can now proceed to"
-msgstr ""
-"Du hast dein Passwort erfolgreich zurückgesetzt. Du kannst nun weiter zum"
-
-msgid "You successfully set your login data. You can now proceed to"
-msgstr ""
-"Du hast deine Zugangsdaten erfolgreich festgelegt. Du kannst nun weiter zum"
-
 msgid "Your Kompass login was locked"
 msgstr "Die Anmeldung in deinem Kompass-Konto wurde gesperrt"
 
@@ -438,175 +1018,6 @@ msgstr[1] ""
 
 msgid "A second factor was added to your Kompass login"
 msgstr "Zu deinem Kompass-Konto wurde ein zweiter Faktor hinzugefügt"
-
-msgid "Documentation"
-msgstr "Dokumentation"
-
-msgid "Welcome,"
-msgstr "Willkommen, "
-
-msgid "View site"
-msgstr "Auf der Website anzeigen"
-
-msgid "My Profile"
-msgstr "Mein Profil"
-
-msgid "Change password"
-msgstr "Passwort ändern"
-
-msgid "Log out"
-msgstr "Abmelden"
-
-msgid "Home"
-msgstr "Start"
-
-msgid "back"
-msgstr "zurück"
-
-msgid "Applications"
-msgstr "Anwendungen"
-
-msgid "Hide applications"
-msgstr "Anwendungen verstecken"
-
-msgid "Show hidden"
-msgstr "Zeige Verstecktes"
-
-msgid "External links"
-msgstr "Externe Links"
-
-msgid "Add bookmark"
-msgstr "Lesezeichen hinzufügen"
-
-msgid "Title"
-msgstr "Titel"
-
-msgid "URL"
-msgstr "URL"
-
-msgid "Delete bookmark"
-msgstr "Lesezeichen entfernen"
-
-msgid "Are you sure want to delete this bookmark?"
-msgstr "Bist du sicher, dass du dieses Lesezeichen entfernen möchtest?"
-
-msgid "bookmarks"
-msgstr "Lesezeichen"
-
-msgid "Remove"
-msgstr "Löschen"
-
-msgid "Search"
-msgstr "Suchen"
-
-msgid "Application page"
-msgstr "Anwendungsseite"
-
-msgid "current theme"
-msgstr "Aktuelles Thema"
-
-msgid "History"
-msgstr "Verlauf"
-
-msgid "View on site"
-msgstr "Auf der Website anzeigen"
-
-#, python-format
-msgid ""
-"Deleting the %(object_name)s '%(escaped_object)s' would result in deleting "
-"related objects, but your account doesn't have permission to delete the "
-"following types of objects:"
-msgstr ""
-"Löschen von %(object_name)s '%(escaped_object)s' würde zur Löschung der "
-"folgenden verknüpften Objekte führen, aber du hast nicht die Berechtigung "
-"die folgenden Typen von Objekten zu löschen:"
-
-#, python-format
-msgid ""
-"Deleting the %(object_name)s '%(escaped_object)s' would require deleting the "
-"following protected related objects:"
-msgstr ""
-"Löschen von %(object_name)s '%(escaped_object)s' würde zur Löschung der "
-"folgenden geschützten verknüpften Objekte führen:"
-
-#, python-format
-msgid ""
-"Are you sure you want to delete the %(object_name)s \"%(escaped_object)s\"?"
-msgstr ""
-"Bist du sicher, dass du %(object_name)s \"%(escaped_object)s\" und alle "
-"davon abhängigen Objekte löschen möchtest? "
-
-msgid "Yes, I’m sure"
-msgstr "Ja, ich bin sicher"
-
-msgid "No, take me back"
-msgstr "Nein, bitte abbrechen"
-
-#, python-format
-msgid ""
-"Deleting the selected %(objects_name)s would result in deleting related "
-"objects, but your account doesn't have permission to delete the following "
-"types of objects:"
-msgstr ""
-"Löschen der ausgewählten %(objects_name)s würde zur Löschung der folgenden "
-"verknüpften Objekte führen, aber du hast nicht die Berechtigung die "
-"folgenden Typen von Objekten zu löschen:"
-
-#, python-format
-msgid ""
-"Deleting the selected %(objects_name)s would require deleting the following "
-"protected related objects:"
-msgstr ""
-"Löschen der ausgewählten %(objects_name)s würde zur Löschung der folgenden "
-"geschützten verknüpften Objekte führen:"
-
-#, python-format
-msgid ""
-"Are you sure you want to delete the selected %(objects_name)s? All of the "
-"following objects and their related items will be deleted:"
-msgstr ""
-"Bist du sicher, dass du die ausgewählten %(objects_name)s löschen möchtest? "
-"Alle folgenden Objekte und alle davon abhängigen Objekte werden gelöscht:"
-
-msgid "Summary"
-msgstr "Zusammenfassung"
-
-msgid "Objects"
-msgstr "Objekte"
-
-msgid "Change"
-msgstr "Ändern"
-
-msgid "View"
-msgstr "Anzeigen"
-
-msgid "Delete?"
-msgstr "Löschen?"
-
-msgid ""
-"To submit the statement to the finance department, use \"Save and submit\". "
-"Submitted statements can no longer be edited. If you want to make further "
-"changes, use \"Save\" instead."
-msgstr ""
-"Um die Abrechnung einzureichen, verwende \"Speichern und einreichen\". "
-"Eingereichte Abrechnungen können nicht mehr verändert werden. Wenn du "
-"weitere Änderungen machen willst, verwende \"Speichern\"."
-
-msgid "Save and submit"
-msgstr "Speichern und einreichen"
-
-msgid "Generate group overview"
-msgstr "Gruppenübersicht erstellen"
-
-msgid "Generate group checklist"
-msgstr "Gruppencheckliste erstellen"
-
-msgid "Invite to group"
-msgstr "Zu Gruppe einladen"
-
-#, python-format
-msgid "Add another %(verbose_name)s"
-msgstr "%(verbose_name)s hinzufügen"
 
 msgid "Try again"
 msgstr "Erneut versuchen"
@@ -678,6 +1089,9 @@ msgid "Your username and password did not match. Please try again."
 msgstr ""
 "Benutzername und Passwort passen nicht zusammen. Bitte versuche es erneut."
 
+msgid "Username"
+msgstr "Benutzername"
+
 msgid "Sign in"
 msgstr "Anmelden"
 
@@ -747,9 +1161,6 @@ msgstr "In der Authenticator-App öffnen"
 
 msgid "Key:"
 msgstr "Schlüssel:"
-
-msgid "Name"
-msgstr "Name"
 
 msgid "Set up authenticator app"
 msgstr "Authenticator-App einrichten"

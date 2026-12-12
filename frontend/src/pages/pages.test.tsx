@@ -4,7 +4,15 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE } from "../api/client";
-import { api, http, HttpResponse, server, useMe } from "../test/server";
+import {
+  api,
+  http,
+  HttpResponse,
+  NO_CAPABILITIES,
+  server,
+  useMe,
+  useSite,
+} from "../test/server";
 import {
   captureNavigations,
   renderRoute,
@@ -29,6 +37,12 @@ describe("Login", () => {
     // Credentials belong on the provider's page, never on this one.
     expect(screen.queryByLabelText("Passwort")).not.toBeInTheDocument();
     expect(document.title).toBe("Anmelden · Kompass");
+  });
+
+  it("marks a test instance before anyone signs in", async () => {
+    useSite({ instance_label: "TEST", instance_color: "#1565c0" });
+    renderWithApp(<Login />, { authenticated: false });
+    expect(await screen.findByText("TEST · Kompass 2.0.1")).toBeInTheDocument();
   });
 
   it("sends the user straight on when a token already exists", () => {
@@ -541,6 +555,17 @@ describe("Dashboard", () => {
     expect(bare.querySelector(".dash-link-desc")).toBeNull();
   });
 
+  it("links the user manual the backend serves, like the admin index", async () => {
+    dashboardReturns({ links: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    const docs = await screen.findByRole("link", { name: "Dokumentation ↗" });
+    expect(docs).toHaveAttribute(
+      "href",
+      `${API_BASE}/static/docs/user_manual/getstarted.html`,
+    );
+    expect(docs).toHaveAttribute("target", "_blank");
+  });
+
   it("drops the links panel entirely when none are visible", async () => {
     dashboardReturns({ links: [] });
     renderWithApp(<Dashboard />, { route: "/kompass" });
@@ -595,7 +620,7 @@ describe("Dashboard", () => {
   });
 
   it("hides the compose shortcut from someone who may not send messages", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     dashboardReturns();
     renderWithApp(<Dashboard />, { route: "/kompass" });
 

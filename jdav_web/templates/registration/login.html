@@ -2,7 +2,9 @@
 {% load i18n %}
 {% block content %}
     <p class="sub">{% translate "Please sign in to continue." %}</p>
-    {% if form.errors %}
+    {% if locked %}
+      <p class="errors">{{ locked }}</p>
+    {% elif form.errors %}
       <p class="errors">{% translate "Your username and password did not match. Please try again." %}</p>
     {% endif %}
     {% if passkey_error %}

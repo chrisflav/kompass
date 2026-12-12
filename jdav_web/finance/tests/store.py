@@ -813,15 +813,16 @@ class BindingTestCase(TestCase):
 
 
 class MaterialisationTestCase(TestCase):
-    def setUp(self):
-        self.member = a_member()
-        self.statement = Statement.objects.create(short_description="Zeilen")
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = a_member()
+        cls.statement = Statement.objects.create(short_description="Zeilen")
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("12.34"),
             costs_covered=True,
-            paid_by=self.member,
+            paid_by=cls.member,
         )
 
     def test_a_draft_is_written_down_on_every_save(self):
@@ -951,19 +952,20 @@ class MaterialisationTestCase(TestCase):
 
 
 class VerifyTestCase(TestCase):
-    def setUp(self):
-        self.member = a_member()
-        self.statement = Statement.objects.create(short_description="Prüfung")
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = a_member()
+        cls.statement = Statement.objects.create(short_description="Prüfung")
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("10.00"),
             costs_covered=True,
-            paid_by=self.member,
+            paid_by=cls.member,
         )
-        self.statement.submit(submitter=self.member)
-        self.statement.status = Statement.CONFIRMED
-        self.statement.save()
+        cls.statement.submit(submitter=cls.member)
+        cls.statement.status = Statement.CONFIRMED
+        cls.statement.save()
 
     def test_what_is_stored_verifies(self):
         self.assertEqual(verify(Statement.objects.all()), [])
@@ -1361,20 +1363,21 @@ class ReplayComparesWhoWasPaidTestCase(TestCase):
     amount)`` alone reported it as agreement.
     """
 
-    def setUp(self):
-        self.anna = a_member("Anna")
-        self.bernd = a_member("Bernd")
-        self.statement = Statement.objects.create(short_description="Wem")
+    @classmethod
+    def setUpTestData(cls):
+        cls.anna = a_member("Anna")
+        cls.bernd = a_member("Bernd")
+        cls.statement = Statement.objects.create(short_description="Wem")
         Bill.objects.create(
-            statement=self.statement,
+            statement=cls.statement,
             short_description="Seil",
             amount=Decimal("10.00"),
             costs_covered=True,
-            paid_by=self.anna,
+            paid_by=cls.anna,
         )
-        self.statement.submit(submitter=self.anna)
-        self.statement.status = Statement.CONFIRMED
-        self.statement.save()
+        cls.statement.submit(submitter=cls.anna)
+        cls.statement.status = Statement.CONFIRMED
+        cls.statement.save()
 
     def test_the_same_amount_to_somebody_else_is_a_problem(self):
         self.assertEqual(verify(Statement.objects.all()), [])

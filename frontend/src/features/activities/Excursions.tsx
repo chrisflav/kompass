@@ -1,16 +1,26 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { queryKeys, useExcursions, useGroups, useMembers } from "../../api/queries";
+import {
+  queryKeys,
+  useExcursions,
+  useGroups,
+  useMemberRefs,
+  useMembers,
+} from "../../api/queries";
 import { useFieldsetHelp, useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
+import { ExcursionRegistrationTab } from "./ExcursionRegistration";
 import { InlineTable } from "../../components/inline";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
+import { parseMemberSelection } from "../../components/memberSelection";
 import {
   Badge,
+  boolBadge,
   Button,
   DataTable,
   DownloadButton,
@@ -26,6 +36,7 @@ import {
   useConfirmDialog,
   useToast,
   euro,
+  formatDate,
 } from "../../components/ui";
 import {
   ChoiceSelect,
@@ -33,6 +44,7 @@ import {
   ParticipantsInline,
   fromDatetimeLocal,
   toDatetimeLocal,
+  useLeaderOptions,
   useNewLeaders,
   type Option,
 } from "./_controls";
@@ -54,17 +66,28 @@ type LJPProposalUpdate = components["schemas"]["LJPProposalUpdate"];
 type LJPInterventionOut = components["schemas"]["LJPInterventionOut"];
 type FinanceOverviewOut = components["schemas"]["FinanceOverviewOut"];
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
 function approvedBadge(approved: boolean | null | undefined) {
   if (approved === true) return <Badge tone="success">Genehmigt</Badge>;
   if (approved === false) return <Badge tone="danger">Abgelehnt</Badge>;
   return <Badge tone="warning">Unbekannt</Badge>;
 }
+
+/** The list's "Genehmigt" filter, left out with the hidden `approved`. */
+const approvedFilter = {
+  key: "approved",
+  label: "Genehmigt",
+  options: [
+    { value: "yes", label: "Genehmigt" },
+    { value: "no", label: "Abgelehnt" },
+    { value: "unknown", label: "Unbekannt" },
+  ],
+  match: (e: ExcursionBrief, v: string) =>
+    v === "yes"
+      ? e.approved === true
+      : v === "no"
+        ? e.approved === false
+        : e.approved === null || e.approved === undefined,
+};
 
 /* --- list ----------------------------------------------------------------
  * Admin FreizeitAdmin: list_display (__str__/name, date "Begin", place,
@@ -73,9 +96,28 @@ function approvedBadge(approved: boolean | null | undefined) {
  * approved filter, and sortable date defaulting to newest first. */
 
 export function ExcursionsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
+  const hidden = useHiddenFields();
+  const approvedShown = hidden.shown("excursion", "approved");
   const [creating, setCreating] = useState(false);
+  // "Ausfahrt aus Auswahl" on the member list arrives with `?members=`: the
+  // create form opens with those members as participants.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const preselected = useMemo(
+    () => parseMemberSelection(searchParams.get("members")),
+    [searchParams],
+  );
+  const mayCreate = capable("create_excursion");
+  const createOpen = mayCreate && (creating || preselected.length > 0);
+  const closeCreate = () => {
+    setCreating(false);
+    if (searchParams.has("members")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("members");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const query = useExcursions();
   const rows = query.data ?? [];
   // Members back the participant filter's labels (the Brief carries only ids).
@@ -106,21 +148,7 @@ export function ExcursionsList() {
     () => ({
       search: (e) => [e.name, e.code, e.place],
       filters: [
-        {
-          key: "approved",
-          label: "Genehmigt",
-          options: [
-            { value: "yes", label: "Genehmigt" },
-            { value: "no", label: "Abgelehnt" },
-            { value: "unknown", label: "Unbekannt" },
-          ],
-          match: (e, v) =>
-            v === "yes"
-              ? e.approved === true
-              : v === "no"
-                ? e.approved === false
-                : e.approved === null || e.approved === undefined,
-        },
+        ...(approvedShown ? [approvedFilter] : []),
         {
           key: "group",
           label: "Gruppe",
@@ -145,7 +173,7 @@ export function ExcursionsList() {
       },
       defaultSort: { key: "date", dir: "desc" },
     }),
-    [groupOptions, memberOptions, membersQuery.isLoading],
+    [groupOptions, memberOptions, membersQuery.isLoading, approvedShown],
   );
 
   const view = useListView(rows, config);
@@ -161,20 +189,24 @@ export function ExcursionsList() {
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <div className="row-actions">
-            <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
-              Kategorien verwalten
-            </Button>
-            {can("members.add_global_freizeit") && (
-              <Button onClick={() => setCreating(true)}>Neue Ausfahrt</Button>
+            {(capable("view_activity_categories") || capable("view_training_categories")) && (
+              <Button variant="ghost" onClick={() => navigate("/kompass/categories")}>
+                Kategorien verwalten
+              </Button>
             )}
+            {mayCreate && <Button onClick={() => setCreating(true)}>Neue Ausfahrt</Button>}
           </div>
         }
       />
-      {creating && (
-        <Modal title="Neue Ausfahrt" onClose={() => setCreating(false)} size="lg">
+      {createOpen && (
+        <Modal title="Neue Ausfahrt" onClose={closeCreate} size="lg">
           <QueryBoundary query={enumsQuery}>
             {(enums: ActivityEnums) => (
-              <ExcursionCreateForm enums={enums} onDone={() => setCreating(false)} />
+              <ExcursionCreateForm
+                enums={enums}
+                participantIds={preselected}
+                onDone={closeCreate}
+              />
             )}
           </QueryBoundary>
         </Modal>
@@ -192,8 +224,16 @@ export function ExcursionsList() {
               { header: "Code", cell: (e) => e.code, sortKey: "code" },
               { header: "Aktivität", cell: (e) => e.name || "—", sortKey: "name" },
               { header: "Datum", cell: (e) => formatDate(e.date), sortKey: "date" },
-              { header: "Ort", cell: (e) => e.place || "—", sortKey: "place" },
-              { header: "Genehmigt", cell: (e) => approvedBadge(e.approved), sortKey: "approved" },
+              ...hidden.when("excursion", "place", {
+                header: "Ort",
+                cell: (e: ExcursionBrief) => e.place || "—",
+                sortKey: "place",
+              }),
+              ...hidden.when("excursion", "approved", {
+                header: "Genehmigt",
+                cell: (e: ExcursionBrief) => approvedBadge(e.approved),
+                sortKey: "approved",
+              }),
             ]}
           />
         )}
@@ -206,13 +246,17 @@ export function ExcursionsList() {
 
 function ExcursionCreateForm({
   enums,
+  participantIds,
   onDone,
 }: {
   enums: ActivityEnums;
+  /** Participants to start with, like the admin's `?members=` pre-filled inline. */
+  participantIds: number[];
   onDone: () => void;
 }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const { shown } = useHiddenFields();
   const [form, setForm] = useState({
     name: "",
     place: "",
@@ -221,20 +265,41 @@ function ExcursionCreateForm({
     difficulty: String(defaultChoice(enums, "difficulty")),
     tour_type: String(defaultChoice(enums, "tour_type")),
     group_ids: [] as number[],
+    participant_ids: participantIds,
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const groupsQuery = useGroups();
-  const membersQuery = useMembers();
   const groupOptions: Option[] = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
+  // The picker searches every confirmed member, as the admin's participant
+  // inline offered them all; null until it first opens. The members of a
+  // selection come from the user's own list, which names them.
+  const [memberSearch, setMemberSearch] = useState<string | null>(null);
+  const refsQuery = useMemberRefs(memberSearch ?? "", {}, { enabled: memberSearch !== null });
+  const selectionQuery = useMembers({ enabled: participantIds.length > 0 });
   const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
+    () => (refsQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [refsQuery.data],
   );
-  const leaders = useNewLeaders(memberOptions);
+  const [pickedNames, setPickedNames] = useState(new Map<number, string>());
+  const memberNames = useMemo(
+    () =>
+      new Map([
+        ...(selectionQuery.data ?? []).map((m) => [m.id, m.name] as const),
+        ...pickedNames,
+      ]),
+    [selectionQuery.data, pickedNames],
+  );
+  const pickParticipants = (ids: number[]) => {
+    const names = new Map(pickedNames);
+    for (const o of memberOptions) if (ids.includes(o.value)) names.set(o.value, o.label);
+    setPickedNames(names);
+    setForm({ ...form, participant_ids: ids });
+  };
+  const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
     () => {
@@ -248,6 +313,7 @@ function ExcursionCreateForm({
         group_ids: form.group_ids,
         jugendleiter_ids: leaders.ids,
         activity_ids: [],
+        participant_ids: form.participant_ids,
       };
       return unwrap(client.POST("/api/members/excursions", { body }));
     },
@@ -279,9 +345,11 @@ function ExcursionCreateForm({
         <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
-      <Field label="Stützpunkt / Ort">
-        <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
-      </Field>
+      {shown("excursion", "place") && (
+        <Field label="Stützpunkt / Ort">
+          <input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} />
+        </Field>
+      )}
       <Field label="Von">
         <input
           type="datetime-local"
@@ -326,6 +394,20 @@ function ExcursionCreateForm({
           placeholder="Leiter*in hinzufügen…"
           searchable
         />
+      </Field>
+      <Field group label="Teilnehmende">
+        <MultiSelect
+          options={memberOptions}
+          names={memberNames}
+          selected={form.participant_ids}
+          onChange={pickParticipants}
+          placeholder="Teilnehmer*in hinzufügen…"
+          loading={refsQuery.isLoading}
+          onSearch={setMemberSearch}
+        />
+        {fieldErrors.participant_ids && (
+          <div className="field-error">{fieldErrors.participant_ids.join(" ")}</div>
+        )}
       </Field>
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending}>
@@ -387,6 +469,7 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     tour_type: String(e.tour_type),
     tour_approach: String(e.tour_approach),
     kilometers_traveled: String(e.kilometers_traveled),
+    no_costs: e.no_costs,
     group_ids: e.groups.map((g) => g.id),
     jugendleiter_ids: e.jugendleiter.map((j) => j.id),
     activity_ids: e.activity.map((a) => a.id),
@@ -400,6 +483,9 @@ function makeForm(e: ExcursionOut, enums: ActivityEnums) {
     ljp_category: String(defaultChoice(enums, "category")),
     ljp_goal: String(defaultChoice(enums, "goal")),
     ljp_goal_strategy: "",
+    ljp_methods: "",
+    ljp_pedagogical_goals: "",
+    ljp_alpine_goals: "",
     // `not_bw_reason` is nullable with no real model default (`default=None`),
     // so nothing in its options is marked default either — stay unset rather
     // than falling back to `defaultChoice`'s first option.
@@ -416,7 +502,9 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
+  const hidden = useHiddenFields();
+  const [searchParams] = useSearchParams();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -454,10 +542,11 @@ function ExcursionDetailBody({
   const [form, setForm] = useState(() => makeForm(excursion, enums));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [showFinance, setShowFinance] = useState(false);
+  const [showSjr, setShowSjr] = useState(false);
   const { getRegistrar, runFlushes } = useFlushRegistry();
 
   const groupsQuery = useGroups({ enabled: editing });
-  const membersQuery = useMembers({ enabled: editing });
+  const leaderOptions = useLeaderOptions(excursion.jugendleiter, editing);
   const categoriesQuery = useApiQuery(
     ["activity-categories"],
     () => unwrap(client.GET("/api/members/activity-categories")),
@@ -466,10 +555,6 @@ function ExcursionDetailBody({
   const groupOptions: Option[] = useMemo(
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
-  );
-  const memberOptions: Option[] = useMemo(
-    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
-    [membersQuery.data],
   );
   const categoryOptions: Option[] = useMemo(
     () => (categoriesQuery.data ?? []).map((c) => ({ value: c.id, label: c.name })),
@@ -515,6 +600,9 @@ function ExcursionDetailBody({
       ljp_category: target ? String(target.category) : String(defaultChoice(enums, "category")),
       ljp_goal: target ? String(target.goal) : String(defaultChoice(enums, "goal")),
       ljp_goal_strategy: target?.goal_strategy ?? "",
+      ljp_methods: target?.methods ?? "",
+      ljp_pedagogical_goals: target?.pedagogical_goals ?? "",
+      ljp_alpine_goals: target?.alpine_goals ?? "",
       ljp_not_bw_reason:
         target?.not_bw_reason === null || target?.not_bw_reason === undefined
           ? ""
@@ -652,7 +740,7 @@ function ExcursionDetailBody({
         : "—",
       edit: (
         <MultiSelect
-          options={memberOptions}
+          options={leaderOptions}
           selected={form.jugendleiter_ids}
           onChange={(ids) => setForm({ ...form, jugendleiter_ids: ids })}
           placeholder="Leiter*in hinzufügen…"
@@ -717,6 +805,18 @@ function ExcursionDetailBody({
           type="number"
           value={form.kilometers_traveled}
           onChange={(e) => setForm({ ...form, kilometers_traveled: e.target.value })}
+        />
+      ),
+    },
+    {
+      label: "Keine Kosten / keine Abrechnung nötig",
+      field: "no_costs",
+      value: boolBadge(excursion.no_costs),
+      edit: (
+        <input
+          type="checkbox"
+          checked={form.no_costs}
+          onChange={(e) => setForm({ ...form, no_costs: e.target.checked })}
         />
       ),
     },
@@ -824,6 +924,39 @@ function ExcursionDetailBody({
       ),
     },
     {
+      label: "Methoden",
+      field: "methods",
+      value: ljp?.methods || "—",
+      edit: (
+        <textarea
+          value={form.ljp_methods}
+          onChange={(e) => setForm({ ...form, ljp_methods: e.target.value })}
+        />
+      ),
+    },
+    {
+      label: "Pädagogische Ziele",
+      field: "pedagogical_goals",
+      value: ljp?.pedagogical_goals || "—",
+      edit: (
+        <textarea
+          value={form.ljp_pedagogical_goals}
+          onChange={(e) => setForm({ ...form, ljp_pedagogical_goals: e.target.value })}
+        />
+      ),
+    },
+    {
+      label: "Alpinsportliche Ziele",
+      field: "alpine_goals",
+      value: ljp?.alpine_goals || "—",
+      edit: (
+        <textarea
+          value={form.ljp_alpine_goals}
+          onChange={(e) => setForm({ ...form, ljp_alpine_goals: e.target.value })}
+        />
+      ),
+    },
+    {
       label: "Begründung außerhalb Baden-Württembergs",
       field: "not_bw_reason",
       value: ljp?.not_bw_reason_display || "—",
@@ -840,35 +973,43 @@ function ExcursionDetailBody({
 
   async function submit() {
     setFieldErrors({});
-    const body: ExcursionUpdate = {
-      name: form.name,
-      place: form.place,
-      postcode: form.postcode || null,
-      destination: form.destination || null,
-      date: fromDatetimeLocal(form.date),
-      end: fromDatetimeLocal(form.end),
-      description: form.description || null,
-      difficulty: Number(form.difficulty),
-      tour_type: Number(form.tour_type),
-      tour_approach: Number(form.tour_approach),
-      kilometers_traveled: Number(form.kilometers_traveled),
-      group_ids: form.group_ids,
-      jugendleiter_ids: form.jugendleiter_ids,
-      activity_ids: form.activity_ids,
-    };
+    const body: ExcursionUpdate = hidden.omit<ExcursionUpdate>(
+      {
+        name: form.name,
+        place: form.place,
+        postcode: form.postcode || null,
+        destination: form.destination || null,
+        date: fromDatetimeLocal(form.date),
+        end: fromDatetimeLocal(form.end),
+        description: form.description || null,
+        difficulty: Number(form.difficulty),
+        tour_type: Number(form.tour_type),
+        tour_approach: Number(form.tour_approach),
+        kilometers_traveled: Number(form.kilometers_traveled),
+        no_costs: form.no_costs,
+        group_ids: form.group_ids,
+        jugendleiter_ids: form.jugendleiter_ids,
+        activity_ids: form.activity_ids,
+      },
+      "excursion",
+    );
     // Approval status and comments are permission-gated server-side
     // (manage_approval_excursion and view_approval_excursion). Only send them
     // when the user actually changed one, so a non-approver editing the general
     // fields is not rejected with 403.
     const origApproved =
       excursion.approved === true ? "true" : excursion.approved === false ? "false" : "";
-    if (form.approved !== origApproved) {
+    if (hidden.shown("excursion", "approved") && form.approved !== origApproved) {
       body.approved = form.approved === "" ? null : form.approved === "true";
     }
-    if ((form.approval_comments || "") !== (excursion.approval_comments || "")) {
+    if (
+      hidden.shown("excursion", "approval_comments") &&
+      (form.approval_comments || "") !== (excursion.approval_comments || "")
+    ) {
       body.approval_comments = form.approval_comments || null;
     }
     if (
+      hidden.shown("excursion", "approved_extra_youth_leader_count") &&
       Number(form.approved_extra_youth_leader_count) !== excursion.approved_extra_youth_leader_count
     ) {
       body.approved_extra_youth_leader_count = Number(form.approved_extra_youth_leader_count);
@@ -882,11 +1023,20 @@ function ExcursionDetailBody({
         category: Number(form.ljp_category),
         goal: Number(form.ljp_goal),
         goal_strategy: form.ljp_goal_strategy,
+        methods: form.ljp_methods,
+        pedagogical_goals: form.ljp_pedagogical_goals,
+        alpine_goals: form.ljp_alpine_goals,
         not_bw_reason: form.ljp_not_bw_reason === "" ? null : Number(form.ljp_not_bw_reason),
       };
       if (ljp) {
         await ljpUpdate.mutateAsync({ id: ljp.id, payload: ljpBody });
-      } else if (form.ljp_title || form.ljp_goal_strategy) {
+      } else if (
+        form.ljp_title ||
+        form.ljp_goal_strategy ||
+        form.ljp_methods ||
+        form.ljp_pedagogical_goals ||
+        form.ljp_alpine_goals
+      ) {
         await ljpCreate.mutateAsync(ljpBody);
       }
       await runFlushes();
@@ -931,80 +1081,98 @@ function ExcursionDetailBody({
               {/* The statement is its own surface with its own flow, so the
                   excursion only points at it — or starts one with this trip
                   already chosen. */}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() =>
-                  navigate(
-                    excursion.statement_id != null
-                      ? `/kompass/finance/statements/${excursion.statement_id}`
-                      : `/kompass/finance/statements/new?excursion=${excursion.id}`,
-                  )
-                }
-              >
-                {excursion.statement_id != null ? "Abrechnung" : "Abrechnung anlegen"}
-              </Button>
+              {/* Starting one is offered as the API allows it for this trip,
+                  rather than refused after the whole flow was filled. */}
+              {(excursion.statement_id != null || allows(excursion, "create_statement")) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() =>
+                    navigate(
+                      excursion.statement_id != null
+                        ? `/kompass/finance/statements/${excursion.statement_id}`
+                        : `/kompass/finance/statements/new?excursion=${excursion.id}`,
+                    )
+                  }
+                >
+                  {excursion.statement_id != null ? "Abrechnung" : "Abrechnung anlegen"}
+                </Button>
+              )}
               {excursion.statement_id != null && (
                 <Button type="button" variant="ghost" onClick={() => setShowFinance(true)}>
                   Finanzübersicht
                 </Button>
               )}
-              <Menu label="Dokumente">
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/crisis-intervention-list`}
-                  method="POST"
-                  filename={`${excursion.code}_Kriseninterventionsliste.pdf`}
+              {/* The composer, addressed to this trip and offering its
+                  templates (the admin's "send_mail_to" action). */}
+              {capable("create_message") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => navigate(`/kompass/mailer/messages/new?excursion=${excursion.id}`)}
                 >
-                  Kriseninterventionsliste
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/notes-list`}
-                  method="POST"
-                  filename={`${excursion.code}_Notizen.pdf`}
-                >
-                  Notizenliste
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-vbk`}
-                  method="POST"
-                  filename={`${excursion.code}_V-BK.xlsx`}
-                >
-                  Seminar V-BK
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-report-docx`}
-                  method="POST"
-                  filename={`${excursion.code}_Seminarbericht.docx`}
-                >
-                  Seminarbericht (docx)
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/seminar-report-costs`}
-                  method="POST"
-                  filename={`${excursion.code}_TN_Kosten.pdf`}
-                >
-                  Seminar TN/Kosten
-                </DownloadButton>
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/ljp-proofs`}
-                  method="POST"
-                  filename={`${excursion.code}_LJP_Nachweis.pdf`}
-                >
-                  LJP-Nachweis
-                </DownloadButton>
-                {/* sjr-application requires a body; bill_id=null omits the invoice
-                    attachment. BACKEND-GAP: no endpoint to enumerate an excursion's
-                    bills, so the invoice cannot be selected here. */}
-                <DownloadButton
-                  path={`/api/members/documents/excursions/${excursion.id}/sjr-application`}
-                  method="POST"
-                  body={{ bill_id: null }}
-                  filename={`${excursion.code}_SJR_Antrag.pdf`}
-                >
-                  SJR-Antrag
-                </DownloadButton>
-              </Menu>
-              {can("members.delete_global_freizeit") && (
+                  Mail an Teilnehmende
+                </Button>
+              )}
+              {/* Every document lists the participants, so it needs each of
+                  them in view; the seminar documents an LJP proposal too. */}
+              {allows(excursion, "documents") && (
+                <Menu label="Dokumente">
+                  <DownloadButton
+                    path={`/api/members/documents/excursions/${excursion.id}/crisis-intervention-list`}
+                    method="POST"
+                    filename={`${excursion.code}_Kriseninterventionsliste.pdf`}
+                  >
+                    Kriseninterventionsliste
+                  </DownloadButton>
+                  <DownloadButton
+                    path={`/api/members/documents/excursions/${excursion.id}/notes-list`}
+                    method="POST"
+                    filename={`${excursion.code}_Notizen.pdf`}
+                  >
+                    Notizenliste
+                  </DownloadButton>
+                  {allows(excursion, "ljp_documents") && (
+                    <>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-vbk`}
+                        method="POST"
+                        filename={`${excursion.code}_V-BK.xlsx`}
+                      >
+                        Seminar V-BK
+                      </DownloadButton>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-report-docx`}
+                        method="POST"
+                        filename={`${excursion.code}_Seminarbericht.docx`}
+                      >
+                        Seminarbericht (docx)
+                      </DownloadButton>
+                      <DownloadButton
+                        path={`/api/members/documents/excursions/${excursion.id}/seminar-report-costs`}
+                        method="POST"
+                        filename={`${excursion.code}_TN_Kosten.pdf`}
+                      >
+                        Seminar TN/Kosten
+                      </DownloadButton>
+                    </>
+                  )}
+                  {allows(excursion, "ljp_proofs") && (
+                    <DownloadButton
+                      path={`/api/members/documents/excursions/${excursion.id}/ljp-proofs`}
+                      method="POST"
+                      filename={`${excursion.code}_LJP_Nachweis.pdf`}
+                    >
+                      LJP-Nachweis
+                    </DownloadButton>
+                  )}
+                  {/* The admin asks for the invoice to attach first (GenerateSjrForm). */}
+                  <Button type="button" variant="ghost" onClick={() => setShowSjr(true)}>
+                    SJR-Antrag
+                  </Button>
+                </Menu>
+              )}
+              {allows(excursion, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -1023,9 +1191,11 @@ function ExcursionDetailBody({
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(excursion, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -1040,27 +1210,32 @@ function ExcursionDetailBody({
               <>
                 {fsetNote("name")}
                 <EditableDetail
-                  rows={withHints(generalRows, "freizeit")}
+                  rows={withHints(hidden.rows(generalRows, "excursion"), "freizeit")}
                   editing={editing}
                   errors={fieldErrors}
                 />
               </>
             ),
           },
-          {
-            id: "genehmigung",
-            label: "Genehmigung",
-            content: (
-              <>
-                {fsetNote("approved")}
-                <EditableDetail
-                  rows={withHints(approvalRows, "freizeit")}
-                  editing={editing}
-                  errors={fieldErrors}
-                />
-              </>
-            ),
-          },
+          // Left out when every field on it is hidden.
+          ...(hidden.rows(approvalRows, "excursion").length
+            ? [
+                {
+                  id: "genehmigung",
+                  label: "Genehmigung",
+                  content: (
+                    <>
+                      {fsetNote("approved")}
+                      <EditableDetail
+                        rows={withHints(hidden.rows(approvalRows, "excursion"), "freizeit")}
+                        editing={editing}
+                        errors={fieldErrors}
+                      />
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             id: "teilnehmer",
             label: "Teilnehmer*innen",
@@ -1071,6 +1246,7 @@ function ExcursionDetailBody({
                   title="Teilnehmer*innen"
                   ageLabel="Alter zu Beginn der Ausfahrt"
                   editing={editing}
+                  refsFor={{ excursion_id: excursion.id }}
                   queryKey={["excursions", excursion.id, "participants"]}
                   listFn={() =>
                     unwrap(
@@ -1117,6 +1293,30 @@ function ExcursionDetailBody({
               </>
             ),
           },
+          // Registration by link (#120): its routes need the excursion's `change`.
+          // Every panel stays mounted, so it is fetched only once opened.
+          ...(allows(excursion, "change")
+            ? [
+                {
+                  id: "anmeldung",
+                  label: "Anmeldung",
+                  content: searchParams.get("tab") === "anmeldung" && (
+                    <ExcursionRegistrationTab excursionId={excursion.id} />
+                  ),
+                },
+              ]
+            : []),
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(excursion, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.freizeit" objectId={excursion.id} />,
+                },
+              ]
+            : []),
         ]}
       />
 
@@ -1126,7 +1326,97 @@ function ExcursionDetailBody({
           onClose={() => setShowFinance(false)}
         />
       )}
+      {showSjr && <SjrApplicationModal excursion={excursion} onClose={() => setShowSjr(false)} />}
     </form>
+  );
+}
+
+/* --- SJR application (the admin "Generate SJR application" button) ------- */
+
+/**
+ * Pick the invoice whose proof goes with the SJR application, as the admin's
+ * ``generate_sjr_application.html`` did: one of the statement's bills with an
+ * uploaded proof. Without any, the application is made without an invoice.
+ * No `<form>` here: the modal renders inside the excursion's edit form.
+ */
+function SjrApplicationModal({
+  excursion,
+  onClose,
+}: {
+  excursion: ExcursionOut;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const invoices = useApiQuery(["excursions", excursion.id, "sjr-invoices"], () =>
+    unwrap(
+      client.GET("/api/members/documents/excursions/{excursion_id}/sjr-application/invoices", {
+        params: { path: { excursion_id: excursion.id } },
+      }),
+    ),
+  );
+  const [billId, setBillId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const options = invoices.data ?? [];
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      await downloadArtifact(
+        `/api/members/documents/excursions/${excursion.id}/sjr-application`,
+        { method: "POST", body: { bill_id: billId }, filename: `${excursion.code}_SJR_Antrag.pdf` },
+      );
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Download fehlgeschlagen.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="SJR-Antrag erstellen" onClose={onClose}>
+      <QueryBoundary query={invoices}>
+        {() => (
+          <div className="stack">
+            {options.length > 0 ? (
+              <fieldset className="choice">
+                <legend>Rechnung</legend>
+                {options.map((invoice) => (
+                  <label key={invoice.id} className="inline-check">
+                    <input
+                      type="radio"
+                      name="sjr-invoice"
+                      checked={billId === invoice.id}
+                      onChange={() => setBillId(invoice.id)}
+                    />
+                    {invoice.label}
+                  </label>
+                ))}
+                <p className="muted small">Ihr Beleg wird an den Antrag angehängt.</p>
+              </fieldset>
+            ) : (
+              <p className="fieldset-help">
+                Die Abrechnung hat keine Rechnung mit Beleg. Der Antrag wird ohne Rechnung
+                erstellt.
+              </p>
+            )}
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={busy}
+                disabled={options.length > 0 && billId === null}
+                onClick={generate}
+              >
+                PDF erzeugen
+              </Button>
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        )}
+      </QueryBoundary>
+    </Modal>
   );
 }
 

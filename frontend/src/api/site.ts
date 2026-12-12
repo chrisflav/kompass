@@ -17,6 +17,7 @@ const FALLBACK: Site = {
   name: "",
   display_name: "JDAV",
   dav_section: "",
+  dav_number_prefix: "",
   street: "",
   town: "",
   telephone: "",
@@ -26,6 +27,9 @@ const FALLBACK: Site = {
   longitude: null,
   version: "",
   build_sha: "",
+  instance_label: "",
+  instance_color: "",
+  redirect_url: "",
 };
 
 /**

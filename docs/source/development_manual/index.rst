@@ -16,7 +16,12 @@ This part of the documentation describes the development and maintenance of the 
    mail_routing
    finance_rules
    anonymised_tokens
+   permissions-redesign
+   design-mail-notifications-registration
    testing
+   performance
+   audit
+   access
    translations
    ci
    releases

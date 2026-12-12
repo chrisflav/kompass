@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useGroups } from "../../api/queries";
-import { usePermissions } from "../../api/me";
+import { allows } from "../../api/me";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
   Badge,
@@ -22,20 +22,16 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 type WaiterBrief = components["schemas"]["WaiterBrief"];
 type WaiterOut = components["schemas"]["WaiterOut"];
+type MemberOut = components["schemas"]["MemberOut"];
 type WaiterUpdate = components["schemas"]["WaiterUpdate"];
 type GroupOut = components["schemas"]["GroupOut"];
 type EnumChoice = components["schemas"]["EnumChoice"];
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
 
 type InvitationStatus = components["schemas"]["InvitationBrief"]["status_code"];
 
@@ -248,7 +244,6 @@ function makeDraft(w: WaiterOut) {
 function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -439,8 +434,9 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
                 Zurück
               </Button>
               <WaiterInvite waiter={waiter} />
+              <WaiterPromote waiter={waiter} />
               <WaiterReminders waiter={waiter} />
-              {can("members.delete_global_memberwaitinglist") && (
+              {allows(waiter, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -459,9 +455,11 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(waiter, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -510,7 +508,6 @@ function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
 function WaiterReminders({ waiter }: { waiter: WaiterOut }) {
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
 
   const run = useApiMutation((a: { success: string; call: () => Promise<unknown> }) => a.call(), {
     invalidate: [["waiters"], ["waiters", waiter.id]],
@@ -518,7 +515,7 @@ function WaiterReminders({ waiter }: { waiter: WaiterOut }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (!can("members.change_global_memberwaitinglist")) return null;
+  if (!allows(waiter, "invite")) return null;
 
   const recipient = waiter.email || waiter.name;
   const actions = [
@@ -583,16 +580,31 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
   const [open, setOpen] = useState(false);
   const [groupId, setGroupId] = useState<string>("");
   const [text, setText] = useState("");
+  // A group without a contact email needs an explicit acknowledgement (#264);
+  // the API refuses with a 422 on ``confirm_without_contact_email`` otherwise.
+  const [confirmed, setConfirmed] = useState(false);
+  const [serverWarning, setServerWarning] = useState<string | null>(null);
 
   const groupsQuery = useGroups({ enabled: open });
   const groups = groupsQuery.data ?? [];
+  const group = groups.find((x) => String(x.id) === groupId);
+  const contactWarning =
+    serverWarning ??
+    (group && !group.contact_email
+      ? `Die Gruppe ${group.name} hat keine Kontakt-E-Mail-Adresse. Es wird empfohlen, zuerst eine einzustellen, da sie für die weitere Kommunikation mit den Eingeladenen verwendet wird. Ohne sie geht die Einladung ohne Kopie an die Gruppe, und der Einladungstext nennt keine Kontaktadresse.`
+      : null);
+  const missingContact = contactWarning !== null;
 
   const mutation = useApiMutation<WaiterOut, void>(
     () =>
       unwrap(
         client.POST("/api/members/waiters/{waiter_id}/invite", {
           params: { path: { waiter_id: waiter.id } },
-          body: { group_id: Number(groupId), text: text || null },
+          body: {
+            group_id: Number(groupId),
+            text: text || null,
+            confirm_without_contact_email: missingContact && confirmed,
+          },
         }),
       ),
     {
@@ -601,7 +613,15 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
         toast.success("Einladung versendet.");
         close();
       },
-      onError: (e: Error) => toast.error(e.message),
+      onError: (e: Error) => {
+        const warning =
+          e instanceof ApiError ? e.fieldErrors.confirm_without_contact_email?.[0] : undefined;
+        if (warning) {
+          // The group lost its contact email after the list was loaded: ask now.
+          setServerWarning(warning);
+          setConfirmed(false);
+        } else toast.error(e.message);
+      },
     },
   );
 
@@ -610,14 +630,21 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
     setGroupId(v);
     const g = groups.find((x) => String(x.id) === v);
     setText(g?.invitation_text_template ?? "");
+    setConfirmed(false);
+    setServerWarning(null);
   }
 
   function close() {
     setOpen(false);
     setGroupId("");
     setText("");
+    setConfirmed(false);
+    setServerWarning(null);
   }
 
+
+  // Inviting, like the reminders, is offered as the waiter's `permissions` allow it.
+  if (!allows(waiter, "invite")) return null;
   return (
     <>
       <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
@@ -637,6 +664,22 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
                       placeholder="Gruppe wählen …"
                     />
                   </Field>
+                  {missingContact && (
+                    <>
+                      <p className="notice" role="alert">
+                        {contactWarning}
+                      </p>
+                      <label className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(e) => setConfirmed(e.target.checked)}
+                        />
+                        Ich habe den Hinweis gelesen und möchte ohne Kontakt-E-Mail-Adresse
+                        einladen.
+                      </label>
+                    </>
+                  )}
                   {groupId !== "" && (
                     <Field label="Einladungstext" hint="Wird an die Bewerber*in gesendet.">
                       <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} />
@@ -649,12 +692,103 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
               <Button
                 type="button"
                 busy={mutation.isPending}
-                disabled={!groupId}
+                disabled={!groupId || (missingContact && !confirmed)}
                 onClick={() => {
                   if (groupId) mutation.mutate();
                 }}
               >
                 Einladen
+              </Button>
+              <Button type="button" variant="ghost" onClick={close}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/**
+ * "Direkt als Anmeldung übernehmen" (#265): the applicant becomes an
+ * unconfirmed registration in the chosen group, without invitation, form or
+ * mail. What the waiting list does not collect is filled in on the registration.
+ */
+function WaiterPromote({ waiter }: { waiter: WaiterOut }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [groupId, setGroupId] = useState<string>("");
+
+  const groupsQuery = useGroups({ enabled: open });
+
+  const mutation = useApiMutation<MemberOut, void>(
+    () =>
+      unwrap(
+        client.POST("/api/members/waiters/{waiter_id}/promote", {
+          params: { path: { waiter_id: waiter.id } },
+          body: { group_id: Number(groupId) },
+        }),
+      ),
+    {
+      invalidate: [["waiters"], ["registrations"]],
+      onSuccess: (registration) => {
+        toast.success("Als Registrierung übernommen.");
+        // Land on the registration to complete it, where the caller may.
+        navigate(
+          allows(registration, "change")
+            ? `/kompass/registrations/${registration.id}`
+            : "/kompass/waiters",
+        );
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+
+  function close() {
+    setOpen(false);
+    setGroupId("");
+  }
+
+  if (!allows(waiter, "promote")) return null;
+  return (
+    <>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
+        Direkt als Anmeldung übernehmen
+      </Button>
+      {open && (
+        <Modal title="Direkt als Anmeldung übernehmen" onClose={close}>
+          <div className="stack">
+            <p>
+              {waiter.name} wird ohne Einladung und ohne Anmeldeformular als unbestätigte
+              Registrierung in die gewählte Gruppe übernommen und von der Warteliste entfernt. Es
+              wird keine E-Mail verschickt.
+            </p>
+            <p className="notice">
+              Adresse, Telefonnummer und den unterschriebenen Anmeldebogen fehlen danach noch; bitte
+              ergänze sie in der Registrierung, bevor du sie bestätigst.
+            </p>
+            <QueryBoundary query={groupsQuery} empty="Keine Gruppen verfügbar.">
+              {(gs: GroupOut[]) => (
+                <Field label="Gruppe">
+                  <Select
+                    value={groupId}
+                    onChange={setGroupId}
+                    options={gs.map((g) => ({ value: g.id, label: g.name }))}
+                    placeholder="Gruppe wählen …"
+                  />
+                </Field>
+              )}
+            </QueryBoundary>
+            <div className="row-actions">
+              <Button
+                type="button"
+                busy={mutation.isPending}
+                disabled={!groupId}
+                onClick={() => mutation.mutate()}
+              >
+                Übernehmen
               </Button>
               <Button type="button" variant="ghost" onClick={close}>
                 Abbrechen

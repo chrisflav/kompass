@@ -1,11 +1,9 @@
 import os
 
+from django.conf import settings
 from django.db import models
-from django.urls import NoReverseMatch
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from markdownx.models import MarkdownxField
 from members.models import Group
 from members.models import Member
 from utils import RestrictedFileField
@@ -18,7 +16,7 @@ class Section(models.Model):
 
     title = models.CharField(verbose_name=_("Title"), max_length=50)
     urlname = models.CharField(verbose_name=_("URL"), max_length=25)
-    website_text = MarkdownxField(verbose_name=_("website text"), default="", blank=True)
+    website_text = models.TextField(verbose_name=_("website text"), default="", blank=True)
     show_in_navigation = models.BooleanField(verbose_name=_("Show in navigation"), default=True)
 
     class Meta:
@@ -30,10 +28,10 @@ class Section(models.Model):
         return self.title
 
     def absolute_urlname(self):
-        try:
-            return reverse("startpage:section", args=(self.urlname,))
-        except NoReverseMatch:
+        """The section's page on the public website, or that there is none."""
+        if settings.STARTPAGE_REDIRECT_URL:
             return _("deactivated")
+        return "/bereich/{}".format(self.urlname)
 
     absolute_urlname.short_description = "URL"
 
@@ -48,7 +46,7 @@ class Post(models.Model):
     date = models.DateField(
         default=timezone.localdate, verbose_name=_("Date"), null=True, blank=True
     )
-    website_text = MarkdownxField(verbose_name=_("website text"), default="", blank=True)
+    website_text = models.TextField(verbose_name=_("website text"), default="", blank=True)
 
     groups = models.ManyToManyField(Group, verbose_name=_("Groups"), blank=True)
     detailed = models.BooleanField(verbose_name=_("detailed"), default=False)
@@ -75,13 +73,11 @@ class Post(models.Model):
     absolute_section.short_description = _("Section")
 
     def absolute_urlname(self):
-        try:
-            if self.section is None:
-                return reverse("startpage:post", args=("aktuelles", self.urlname))
-            else:
-                return reverse("startpage:post", args=(self.section.urlname, self.urlname))
-        except NoReverseMatch:
+        """The post's page on the public website, or that there is none."""
+        if settings.STARTPAGE_REDIRECT_URL:
             return _("deactivated")
+        section = "aktuelles" if self.section is None else self.section.urlname
+        return "/beitrag/{}/{}".format(section, self.urlname)
 
     absolute_urlname.short_description = "URL"
 

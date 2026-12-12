@@ -16,27 +16,19 @@ Including another URLconf
 
 from django.conf import settings
 from django.conf.urls.i18n import i18n_patterns
-from django.contrib import admin
-from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import include
 from django.urls import path
 from django.urls import re_path
-from django.utils.translation import gettext_lazy as _
-from django.views.generic.base import RedirectView
 from logindata import login_views
-from markdownx.views import MarkdownifyView
 from oauth2_provider import urls as oauth2_urls
 from oauth2_provider import views as oauth2_views
 
+from . import legacy
 from .api import api
 from .views import BuiltinLoginView
 from .views import frontend_needs_kompass_access
-from .views import MarkdownxImageUploadView
 from .views import media_access
 from .views import superuser_only
-
-admin.site.index_title = _("Startpage")
-admin.site.site_header = "Kompass"
 
 urlpatterns = []
 
@@ -121,10 +113,6 @@ urlpatterns += [
     path("o/introspect/", oauth2_views.IntrospectTokenView.as_view()),
 ]
 
-# The admin's own password form would be a way around the second factor (and,
-# with OIDC, around the provider), so it only ever sends people to LOGIN_URL.
-admin.site.login = login_views.admin_login
-
 if settings.OIDC_ENABLED:
     urlpatterns += i18n_patterns(
         re_path(r"^oidc/", include("mozilla_django_oidc.urls")),
@@ -132,43 +120,25 @@ if settings.OIDC_ENABLED:
 
 urlpatterns += i18n_patterns(
     re_path(r"^media/(?P<path>.*)", media_access, name="media"),
-    re_path(r"^kompass/?", admin.site.urls, name="kompass"),
-    re_path(r"^jet/", include("jet.urls", "jet")),  # Django JET URLS
-    re_path(r"^admin/?", RedirectView.as_view(url="/kompass")),
-    re_path(r"^newsletter/", include("mailer.urls", namespace="mailer")),
-    re_path(r"^members/", include("members.urls", namespace="members")),
-    re_path(r"^login/", include("logindata.urls", namespace="logindata")),
-    re_path(
-        r"^LBAlpin/Programm(/)?(20)?[0-9]{0,2}",
-        include("ludwigsburgalpin.urls", namespace="ludwigsburgalpin"),
-    ),
-    re_path(r"^_nested_admin/", include("nested_admin.urls")),
+    # The pages Django rendered before the frontend, and the old
+    # administration: forwarded there (see jdav_web.legacy), as the old mails
+    # and bookmarks link them.
+    re_path(r"^kompass/?", include(legacy.prefix_patterns)),
+    re_path(r"^admin/?", include(legacy.prefix_patterns)),
+    re_path(r"^jet/", include(legacy.prefix_patterns)),
+    re_path(r"^newsletter/", include(legacy.prefix_patterns)),
+    re_path(r"^members/", include(legacy.prefix_patterns)),
+    re_path(r"^login/", include(legacy.prefix_patterns)),
+    re_path(r"^LBAlpin/", include(legacy.prefix_patterns)),
     # Stays inside i18n_patterns, where it has always been: every registered
     # OAuth2 client is configured with the language-prefixed URL, and the OIDC
     # issuer is derived from `reverse()`, so moving it would move the `iss`
     # claim and the discovery document with it. The frontend reaches it on its
     # own domain, whose nginx rewrites `/o/` onto the prefix for that host only.
     path("o/", include((oauth2_urlpatterns, oauth2_urls.app_name))),
-    re_path(r"^", include("startpage.urls", namespace="startpage")),
+    re_path(r"^", include(legacy.website_patterns)),
 )
 
-# The markdown editor of the admin's startpage forms previews and uploads through
-# these. Nothing else does, so they are for staff only.
-urlpatterns += [
-    path(
-        "markdownx/upload/",
-        staff_member_required(MarkdownxImageUploadView.as_view(), login_url=settings.LOGIN_URL),
-        name="markdownx_upload",
-    ),
-    path(
-        "markdownx/markdownify/",
-        staff_member_required(MarkdownifyView.as_view(), login_url=settings.LOGIN_URL),
-        name="markdownx_markdownify",
-    ),
-]
-
-handler404 = "startpage.views.handler404"
-handler500 = "startpage.views.handler500"
 
 # TODO: django serving from MEDIA_URL should be disabled in production stage
 # see

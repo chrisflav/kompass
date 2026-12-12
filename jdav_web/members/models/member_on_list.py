@@ -1,7 +1,5 @@
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
-from contrib.tex import tex_escape
-from contrib.tex import TexSafe
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -28,9 +26,15 @@ class NewMemberOnList(CommonModel):
     class Meta(CommonModel.Meta):
         verbose_name = _("Member")
         verbose_name_plural = _("Members")
+        # Every read of a list (an excursion's participants, a note list) asks
+        # for one ``(content_type, object_id)``; with only the content type
+        # indexed that scanned every excursion's entries.
+        indexes = [
+            models.Index(fields=["content_type", "object_id"], name="members_mol_list_idx"),
+        ]
         rules_permissions = {
             "add_obj": is_leader,
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
             "change_obj": is_leader,
             "delete_obj": is_leader,
         }
@@ -39,15 +43,3 @@ class NewMemberOnList(CommonModel):
     def comments_tex(self):
         raw = ". ".join(c for c in (self.member.comments, self.comments) if c).replace("..", ".")
         return raw if raw else "---"
-
-    @property
-    def skills(self):
-        activities = [a.name for a in self.memberlist.activity.all()]
-        return {k: v for k, v in self.member.get_skills().items() if k in activities}
-
-    @property
-    def qualities_tex(self):
-        qualities = []
-        for activity, value in self.skills.items():
-            qualities.append("\\textit{{{}:}} {}".format(tex_escape(activity), tex_escape(value)))
-        return TexSafe(", ".join(qualities))

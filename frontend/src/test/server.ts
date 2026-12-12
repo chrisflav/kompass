@@ -41,12 +41,123 @@ export const DEFAULT_ME = {
     "members.add_global_freizeit",
     "members.change_global_memberwaitinglist",
     "finance.add_global_statement",
+    "finance.may_manage_confirmed_statements",
+    "finance.view_ledger",
+    "finance.change_ledger",
+    "finance.delete_ledger",
+    "finance.view_transaction",
+    "members.view_klettertreff",
+    "members.change_klettertreff",
+    "members.view_membernotelist",
+    "members.change_membernotelist",
+    "members.view_activitycategory",
+    "members.change_activitycategory",
+    "members.delete_activitycategory",
+    "members.view_trainingcategory",
+    "members.change_trainingcategory",
+    "members.delete_trainingcategory",
+    "mailer.view_emailaddress",
+    "startpage.view_post",
+    "startpage.view_section",
+    "startpage.view_faq",
+    "startpage.view_link",
+    "ludwigsburgalpin.view_termin",
+    "feedback.view_feedback",
     "logindata.view_logindatum",
     "logindata.add_logindatum",
     "logindata.change_logindatum",
     "logindata.delete_logindatum",
   ],
+  // Every capability: tests of a hidden entry or button narrow these.
+  capabilities: {
+    has_member: true,
+    send_messages: true,
+    create_member: true,
+    create_group: true,
+    create_excursion: true,
+    create_training: true,
+    create_klettertreff: true,
+    create_note_list: true,
+    create_statement: true,
+    create_message: true,
+    manage_mail_templates: true,
+    manage_notification_rules: true,
+    view_klettertreff: true,
+    view_note_lists: true,
+    view_activity_categories: true,
+    view_training_categories: true,
+    view_transactions: true,
+    view_audit: false,
+    confirm_dav_membership: true,
+  },
+  // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
+  hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },
 };
+
+/** Every per-object flag the API sends, allowed: what a fixture without `permissions` gets. */
+export const ALL_ALLOWED = Object.fromEntries(
+  [
+    "view",
+    "change",
+    "delete",
+    "submit",
+    "add_bill",
+    "process",
+    "add_transactions",
+    "delete_transactions",
+    "edit_transactions",
+    "confirm",
+    "unconfirm",
+    "summary",
+    "upload_proof",
+    "send",
+    "invite",
+    "documents",
+    "ljp_documents",
+    "ljp_proofs",
+    "create_statement",
+    "request_echo",
+    "invite_as_user",
+    "request_password_reset",
+    "request_registration_form",
+    "confirm_dav_membership",
+    "demote_to_waiter",
+    "promote",
+    "view_history",
+  ].map((flag) => [flag, true]),
+);
+
+/** `/me`'s capabilities with none granted, for a test of a hidden entry or button. */
+export const NO_CAPABILITIES = Object.fromEntries(
+  Object.keys(DEFAULT_ME.capabilities).map((name) => [name, false]),
+) as typeof DEFAULT_ME.capabilities;
+
+/** Per-object `permissions` allowing every action but `flags`. */
+export function denying(...flags: string[]) {
+  return { ...ALL_ALLOWED, ...Object.fromEntries(flags.map((flag) => [flag, false])) };
+}
+
+/**
+ * `body` with `permissions` filled in on every object that has an `id` and no
+ * `permissions` of its own, at any depth: a statement's bills and a list's
+ * rows get them as well as the statement or the list itself.
+ *
+ * Fixtures predate the per-object flags, and they describe what a page shows to
+ * somebody who may act on it; a test of a hidden action states its flags.
+ */
+export function withDefaultPermissions(body: unknown): unknown {
+  if (Array.isArray(body)) return body.map(withDefaultPermissions);
+  if (!body || typeof body !== "object") return body;
+  const filled = Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [
+      key,
+      key === "permissions" ? value : withDefaultPermissions(value),
+    ]),
+  );
+  return "id" in filled && !("permissions" in filled)
+    ? { ...filled, permissions: ALL_ALLOWED }
+    : filled;
+}
 
 /**
  * The deployment every test runs against. The chrome asks for this on every
@@ -60,6 +171,7 @@ export const DEFAULT_SITE: Site = {
   name: "Ludwigsburg",
   display_name: "JDAV Ludwigsburg",
   dav_section: "Schwaben",
+  dav_number_prefix: "114/",
   street: "Musterweg 1",
   town: "71634 Ludwigsburg",
   telephone: "07141 123456",
@@ -69,6 +181,9 @@ export const DEFAULT_SITE: Site = {
   longitude: 9.1916,
   version: "2.0.1",
   build_sha: "",
+  instance_label: "",
+  instance_color: "",
+  redirect_url: "",
 };
 
 /**
@@ -170,7 +285,7 @@ const activityChoices = <V extends string | number>(
 ): EnumChoice[] =>
   options.map(([value, label]) => ({ value, label, default: value === defaultValue }));
 
-export const ACTIVITY_ENUMS: ActivityEnums = {
+const ACTIVITY_ENUMS: ActivityEnums = {
   // `weekday` has no model default, so nothing in its list is marked.
   weekday: activityChoices([
     [0, "Montag"],
@@ -241,7 +356,7 @@ export const ACTIVITY_ENUMS: ActivityEnums = {
  * `Member.gender_choices` (0/1/2) so `GenderSelect` renders without a mock in
  * every test that opens one of the public flows.
  */
-export const MEMBER_ENUMS: MemberEnums = {
+const MEMBER_ENUMS: MemberEnums = {
   // `gender` has no model default, so nothing in its list is marked.
   gender: activityChoices([
     [0, "Männlich"],
@@ -257,6 +372,10 @@ const baseHandlers = [
   http.get(api("/api/logindata/csrf"), () => HttpResponse.json({ token: "csrf-token" })),
   http.post(api("/api/logindata/logout"), () => new HttpResponse(null, { status: 204 })),
   http.get(api("/api/startpage/public/site"), () => HttpResponse.json(DEFAULT_SITE)),
+  // The deployment wrote no texts of its own unless a test says otherwise.
+  http.get(api("/api/startpage/public/content"), () =>
+    HttpResponse.json({ impressum: "", faq: "", group_introduction: "" }),
+  ),
   // Every Termin form builds its selects from these, so they belong here
   // rather than in each test that opens one.
   http.get(api("/api/ludwigsburgalpin/enums"), () => HttpResponse.json(TERMIN_ENUMS)),
@@ -268,6 +387,13 @@ const baseHandlers = [
   // Every public flow's `GenderSelect` builds its options from this, so it
   // belongs here rather than in each test that renders one.
   http.get(api("/api/members/public/enums"), () => HttpResponse.json(MEMBER_ENUMS)),
+  // The leader pickers of groups, excursions and Klettertreffs offer the youth
+  // leaders; the signed-in user is one, so a new activity starts with them.
+  http.get(api("/api/members/youth-leaders/options"), () =>
+    HttpResponse.json([{ id: DEFAULT_ME.member_id, name: DEFAULT_ME.name }]),
+  ),
+  // The message composer offers the user's templates; none unless a test says so.
+  http.get(api("/api/mailer/templates"), () => HttpResponse.json([])),
 ];
 
 export const server = setupServer(...baseHandlers);
@@ -283,19 +409,30 @@ export function useMe(overrides: Partial<typeof DEFAULT_ME>) {
   );
 }
 
+/**
+ * A `/api/members/refs` handler searching `members` as the API does: every
+ * word of `q` in the name. Each request's query lands in `requests`, if given.
+ */
+export function memberRefsFrom(
+  members: { id: number; name: string }[],
+  requests?: URLSearchParams[],
+) {
+  return http.get(api("/api/members/refs"), ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    requests?.push(params);
+    const words = (params.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    return HttpResponse.json(
+      members.filter((m) => words.every((w) => m.name.toLowerCase().includes(w))),
+    );
+  });
+}
+
 /** Replace `/api/startpage/public/site` for one test (e.g. another section). */
 export function useSite(overrides: Partial<Site>) {
   server.use(
     http.get(api("/api/startpage/public/site"), () =>
       HttpResponse.json({ ...DEFAULT_SITE, ...overrides }),
     ),
-  );
-}
-
-/** A 403 shaped exactly like the permission layer's: a bare codename. */
-export function forbidden(path: string, codename: string) {
-  server.use(
-    http.get(api(path), () => HttpResponse.json({ detail: codename }, { status: 403 })),
   );
 }
 

@@ -8,77 +8,42 @@ through the HTTP API.
 The finance router is mounted centrally at ``/api/finance``.
 """
 
-import datetime
-import uuid
 from decimal import Decimal
+from functools import partial
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from contrib.testing import html_upload
+from contrib.testing import make_member_user
 from contrib.testing import PDF_BYTES
 from contrib.testing import pdf_upload
-from django.conf import settings
 from django.contrib.auth.models import Group
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from finance.models import Bill
 from finance.models import Statement
 from finance.models import Transaction
 from finance.testing import also
 from finance.testing import answer
-from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
-from members.models import Member
 from members.models import MUSKELKRAFT_ANREISE
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
+grant = partial(grant_permissions, app_label="finance")
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="finance", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
-
-
-class FinanceApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # A short secret; the default 128-char one exceeds bcrypt's 72-byte
-            # limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.manager_user, self.manager = make_member_user("manager")
-        self.manager_user = grant(
-            self.manager_user,
+class FinanceApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.manager_user, cls.manager = make_member_user("manager")
+        cls.manager_user = grant(
+            cls.manager_user,
             "add_global_statement",
             "list_global_statement",
             "view_global_statement",
@@ -88,16 +53,6 @@ class FinanceApiTestCase(TestCase):
             "may_manage_confirmed_statements",
             "view_transaction",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def make_statement(self, created_by, short_description="A statement"):
         return Statement.objects.create(
@@ -115,15 +70,6 @@ class FinanceApiTestCase(TestCase):
         for leader in leaders:
             excursion.jugendleiter.add(leader)
         return excursion
-
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/finance/statements").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get("/api/finance/statements", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
 
     # --- statement list scoping -------------------------------------------
 
@@ -380,6 +326,20 @@ class FinanceApiTestCase(TestCase):
         r = self.client.get("/api/finance/bills", **self.auth(self.owner_user))
         self.assertEqual(r.status_code, 200)
         self.assertEqual({b["id"] for b in r.json()}, {my_bill.pk})
+
+    def test_list_bills_leaves_out_receipts_the_caller_may_not_open(self):
+        mine = self.make_statement(self.owner)
+        Bill.objects.create(
+            statement=mine, short_description="a", amount=1, proof="bill_images/a.pdf"
+        )
+        lister = grant(self.other_user, "list_global_statement")
+        r = self.client.get("/api/finance/bills", **self.auth(lister))
+        self.assertEqual(r.status_code, 200)
+        [bill] = r.json()
+        self.assertTrue(bill["has_proof"])
+        self.assertIsNone(bill["proof_url"])
+        r = self.client.get("/api/finance/bills", **self.auth(self.owner_user))
+        self.assertTrue(r.json()[0]["proof_url"].endswith("bill_images/a.pdf"))
 
     # --- transactions (read-only) -----------------------------------------
 

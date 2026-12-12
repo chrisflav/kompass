@@ -14,7 +14,7 @@ class Klettertreff(models.Model):
     as input.
     """
 
-    date = models.DateField(_("Date"), default=datetime.today)
+    date = models.DateField(_("Date"), default=datetime.today, db_index=True)
     location = models.CharField(_("Location"), default="", max_length=60)
     topic = models.CharField(_("Topic"), default="", max_length=60)
     jugendleiter = models.ManyToManyField(Member)
@@ -22,25 +22,6 @@ class Klettertreff(models.Model):
 
     def __str__(self):
         return self.location + " " + self.date.strftime("%d.%m.%Y")
-
-    def get_jugendleiter(self):
-        jl_string = ", ".join(j.name for j in self.jugendleiter.all())
-        return jl_string
-
-    def has_attendee(self, member):
-        queryset = KlettertreffAttendee.objects.filter(
-            member__id__contains=member.id, klettertreff__id__contains=self.id
-        )
-        if queryset:
-            return True
-        return False
-
-    def has_jugendleiter(self, jugendleiter):
-        if jugendleiter in self.jugendleiter.all():
-            return True
-        return False
-
-    get_jugendleiter.short_description = _("Jugendleiter")
 
     class Meta:
         verbose_name = _("Klettertreff")

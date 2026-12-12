@@ -9,13 +9,13 @@ gate the retired admin enforced:
 * **group overview / checklist** — the plain ``members.view_group`` permission.
 * **excursion / note-list documents** — the ``may_view_excursion`` /
   ``may_view_notelist`` gate, i.e. ``view_global_member`` *or* a linked member
-  that ``may_view`` every member on the list. That is captured exactly by the
+  that ``may_view`` every member on the list. That is the
   ``members.view_obj_member`` object permission (``may_view |
-  view_global_member``), so authorizing each member on the list reproduces the
-  gate without duplicating its logic (see :func:`_authorize_list_members`).
+  view_global_member``) of each member on the list, decided for the whole list
+  in one query (see :func:`_authorize_view_members`).
 
 The generators return ready-made :class:`~django.http.HttpResponse` objects
-(``serve_media`` / ``serve_pdf``) that already carry the correct ``Content-Type``
+(``serve_and_discard``) that already carry the correct ``Content-Type``
 and ``Content-Disposition``; django-ninja returns such a response verbatim, so
 the routes declare no ``response`` schema.
 """
@@ -23,11 +23,15 @@ the routes declare no ``response`` schema.
 from datetime import date
 
 from contrib.api.perms import authorize
+from contrib.api.perms import get_authorized
 from contrib.media import ensure_media_dir
-from contrib.media import serve_media
+from contrib.media import serve_and_discard
 from contrib.tex import TexSafe
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
+from django.db.models import prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -38,6 +42,7 @@ from members.models import Freizeit
 from members.models import Group
 from members.models import Member
 from members.models import MemberNoteList
+from members.models import NewMemberOnList
 from members.models import WEEKDAYS
 from members.pdf import fill_pdf_form
 from members.pdf import generate_crisis_intervention_list_pdf
@@ -70,6 +75,17 @@ class AdHocCrisisListIn(Schema):
     group_ids: list[int] = []
 
 
+class SjrInvoiceOut(Schema):
+    """A bill the SJR application can embed as its invoice.
+
+    ``label`` is the choice text of the admin's ``GenerateSjrForm``:
+    ``"<short description>: <explanation> (<amount>€)"``.
+    """
+
+    id: int
+    label: str
+
+
 class SjrApplicationIn(Schema):
     """The invoice selection the admin's ``GenerateSjrForm`` collects.
 
@@ -83,23 +99,65 @@ class SjrApplicationIn(Schema):
 # --- helpers --------------------------------------------------------------
 
 
-def _authorize_list_members(request, memberlist):
+def _authorize_view_members(request, member_ids):
+    """Raise :class:`PermissionDenied` unless the user may view every member in ``member_ids``.
+
+    ``view_global_member or all(may_view(...))``, which is
+    ``members.view_obj_member`` (``view_global_member | may_view``) for each
+    of them, decided in one query rather than in some twenty per member:
+    :meth:`~members.models.Member.member_acl_q` with ``unconfirmed`` accepts
+    exactly the members :meth:`~members.models.Member.may_view` does, the
+    unconfirmed ones on a list included.
+    """
+    member_ids = set(member_ids)
+    if not member_ids or request.user.has_perm("members.view_global_member"):
+        return
+    member = getattr(request.user, "member", None)
+    viewable = set()
+    if member is not None:
+        viewable = set(
+            Member._base_manager.filter(pk__in=member_ids)
+            .filter(member.member_acl_q("view", unconfirmed=True))
+            .values_list("pk", flat=True)
+        )
+    if member_ids - viewable:
+        raise PermissionDenied("members.view_obj_member")
+
+
+def authorize_list_members(request, memberlist):
     """Reproduce the admin's ``may_view_excursion`` / ``may_view_notelist`` gate.
 
-    Authorizing every member on the list with ``view_obj_member`` (which is
-    ``may_view | view_global_member``) is exactly equivalent to the admin's
-    ``view_global_member or all(may_view(...))`` check.
+    Loads the list with its members once, onto ``memberlist``: every
+    ``memberlist.membersonlist.all()`` after this (the documents' templates,
+    :meth:`~members.models.Freizeit.members_on_list`) reads those rows rather
+    than one query for the list and one more per member.
     """
-    for member_on_list in memberlist.membersonlist.all():
-        authorize(request, "members.view_obj_member", member_on_list.member)
+    prefetch_related_objects(
+        [memberlist],
+        Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member")),
+    )
+    _authorize_view_members(request, (mol.member_id for mol in memberlist.membersonlist.all()))
 
 
-def _require_ljp_proposal(excursion):
+def require_ljp_proposal(excursion):
     """Mirror ``decorate_download``: the LJP downloads need an LJP proposal."""
     if not hasattr(excursion, "ljpproposal"):
         raise ValidationError(
             _("This excursion does not have a LJP proposal. Please add one and try again.")
         )
+
+
+def guard_ljp_documents(request, excursion):
+    """The gate of the seminar documents: the participants, and an LJP proposal."""
+    authorize_list_members(request, excursion)
+    require_ljp_proposal(excursion)
+
+
+def guard_ljp_proofs(request, excursion):
+    """The gate of the LJP proofs, which also need the excursion's statement."""
+    guard_ljp_documents(request, excursion)
+    if not hasattr(excursion, "statement"):
+        raise ValidationError(_("This excursion does not have a statement."))
 
 
 # --- group documents ------------------------------------------------------
@@ -112,9 +170,8 @@ def group_overview(request):
     Gated on ``members.view_group``.
     """
     authorize(request, "members.view_group")
-    ensure_media_dir()
     filename = generate_group_overview(all_groups=Group.objects.all())
-    return serve_media(filename=filename, content_type="application/xlsx")
+    return serve_and_discard(filename, "application/xlsx")
 
 
 @router.post("/groups/checklist")
@@ -152,8 +209,7 @@ def group_checklist(request):
 @router.post("/excursions/{excursion_id}/crisis-intervention-list")
 def excursion_crisis_intervention_list(request, excursion_id: int):
     """Crisis intervention list PDF for an excursion (``crisis_intervention_list``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     members = [mol.member for mol in excursion.membersonlist.all()]
     return generate_crisis_intervention_list_pdf(
         name=excursion.name,
@@ -174,8 +230,7 @@ def excursion_crisis_intervention_list(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/notes-list")
 def excursion_notes_list(request, excursion_id: int):
     """Notes / skills overview PDF for an excursion (``notes_list``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     people, skills = excursion.skill_summary
     context = dict(memberlist=excursion, people=people, skills=skills, settings=settings)
     return render_tex(
@@ -189,20 +244,15 @@ def excursion_notes_list(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/seminar-vbk")
 def excursion_seminar_vbk(request, excursion_id: int):
     """Filled LJP V-BK Excel form for a seminar (``download_seminar_vbk``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
-    ensure_media_dir()
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     filename = generate_ljp_vbk(excursion)
-    return serve_media(filename, "application/xlsx")
+    return serve_and_discard(filename, "application/xlsx")
 
 
 @router.post("/excursions/{excursion_id}/seminar-report-docx")
 def excursion_seminar_report_docx(request, excursion_id: int):
     """Seminar report as a Word document (``download_seminar_report_docx``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_docx(
@@ -216,9 +266,7 @@ def excursion_seminar_report_docx(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/seminar-report-costs")
 def excursion_seminar_report_costs(request, excursion_id: int):
     """Seminar cost / participant report PDF (``download_seminar_report_costs_and_participants``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_documents)
     title = excursion.ljpproposal.title
     context = dict(memberlist=excursion, settings=settings)
     return render_tex(
@@ -232,12 +280,9 @@ def excursion_seminar_report_costs(request, excursion_id: int):
 @router.post("/excursions/{excursion_id}/ljp-proofs")
 def excursion_ljp_proofs(request, excursion_id: int):
     """LJP proof PDF with the bill scans attached (``download_ljp_proofs``)."""
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
-    _require_ljp_proposal(excursion)
-    if not hasattr(excursion, "statement"):
-        raise ValidationError(_("This excursion does not have a statement."))
-    statement = excursion.statement
+    excursion = get_authorized(request, Freizeit, excursion_id, guard_ljp_proofs)
+    # Five figures below read the rules' result; resolve the draft once.
+    statement = excursion.statement.pin_rule_result()
     all_bills = list(statement.bill_set.all())
     context = dict(
         statement=statement,
@@ -257,6 +302,27 @@ def excursion_ljp_proofs(request, excursion_id: int):
     )
 
 
+@router.get("/excursions/{excursion_id}/sjr-application/invoices", response=list[SjrInvoiceOut])
+def excursion_sjr_invoices(request, excursion_id: int):
+    """The invoices to choose from for the SJR application (``GenerateSjrForm``).
+
+    The bills of the excursion's statement that carry an uploaded proof, gated
+    like the application itself. Empty when the excursion has no statement.
+    """
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
+    statement = getattr(excursion, "statement", None)
+    if statement is None:
+        return []
+    return [
+        {
+            "id": bill.pk,
+            "label": f"{bill.short_description}: {bill.explanation} ({bill.amount:.2f}€)",
+        }
+        for bill in statement.bill_set.all()
+        if bill.proof
+    ]
+
+
 @router.post("/excursions/{excursion_id}/sjr-application")
 def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicationIn):
     """Filled SJR application PDF for an excursion (``sjr_application``).
@@ -264,8 +330,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
     ``payload.bill_id`` selects the bill whose proof is embedded as the invoice;
     the bill must belong to the excursion's statement and carry a proof.
     """
-    excursion = get_object_or_404(Freizeit, pk=excursion_id)
-    _authorize_list_members(request, excursion)
+    excursion = get_authorized(request, Freizeit, excursion_id, authorize_list_members)
     selected_attachments = []
     if payload.bill_id is not None:
         bill = get_object_or_404(Bill, pk=payload.bill_id)
@@ -292,8 +357,7 @@ def excursion_sjr_application(request, excursion_id: int, payload: SjrApplicatio
 @router.post("/note-lists/{notelist_id}/summary")
 def note_list_summary(request, notelist_id: int):
     """PDF summary of a member note list (``MemberNoteListAdmin.summary``)."""
-    notelist = get_object_or_404(MemberNoteList, pk=notelist_id)
-    _authorize_list_members(request, notelist)
+    notelist = get_authorized(request, MemberNoteList, notelist_id, authorize_list_members)
     context = dict(memberlist=notelist, settings=settings)
     return render_tex(
         f"{notelist.title}_Zusammenfassung",
@@ -312,14 +376,18 @@ def ad_hoc_crisis_intervention_list(request, payload: AdHocCrisisListIn):
 
     Mirrors ``MemberAdmin.create_crisis_intervention_list_view``: the members are
     selected explicitly (``member_ids``) and the remaining activity details come
-    from the request body. Every selected member is authorized with
-    ``view_obj_member`` because the list exposes their (emergency) data.
+    from the request body. The admin offered it, among the actions creating
+    something from a selection, to whoever may create an excursion
+    (``add_global_freizeit``, the guard of the ``create_excursion``
+    capability), so that is required first. Every selected member is then
+    authorized with ``view_obj_member`` because the list exposes their
+    (emergency) data.
     """
+    authorize(request, "members.add_global_freizeit")
     members = list(Member.objects.filter(pk__in=payload.member_ids))
     if not members:
         raise ValidationError(_("Invalid member selection."))
-    for member in members:
-        authorize(request, "members.view_obj_member", member)
+    _authorize_view_members(request, (member.pk for member in members))
     groups = Group.objects.filter(pk__in=payload.group_ids)
     youth_leaders = Member.objects.filter(pk__in=payload.youth_leader_ids)
     return generate_crisis_intervention_list_pdf(

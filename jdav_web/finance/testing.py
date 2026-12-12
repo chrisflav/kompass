@@ -39,3 +39,14 @@ def without(statement, key, *members):
     gone = {member.pk for member in members}
     kept = [pk for pk in statement.answer_member_ids(key) if pk not in gone]
     return answer(statement, **{key: kept})
+
+
+def org_fee_payant(statement):
+    """The member whose reimbursement the organisation fee is charged against, if any."""
+    from finance.rules_api import Member as RuleMember
+    from members.models import Member
+
+    for transfer in statement.rule_result.of_category("org_fee"):
+        if isinstance(transfer.source, RuleMember):
+            return Member.objects.filter(pk=transfer.source.id).first()
+    return None

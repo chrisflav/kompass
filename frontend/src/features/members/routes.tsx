@@ -2,20 +2,24 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import climberIcon from "../../assets/climber.png";
-import { usePermissions } from "../../api/me";
+import { allows, useHiddenFields, usePermissions } from "../../api/me";
+import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
 import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useGroups, useMembers, useTrainingCategories } from "../../api/queries";
 import { useRowHints, useSectionHelp } from "../../api/helpTexts";
+import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { InlineTable } from "../../components/inline";
+import { memberSelectionSearch } from "../../components/memberSelection";
 import { useFlushRegistry, useInlineDraft, type DraftRow } from "../../components/inlineDraft";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { MeineGruppen } from "./Meine";
 import { RegistrationDetailPage, RegistrationsList } from "./Registrations";
 import { TrainingDetailPage, TrainingsList } from "./Trainings";
 import { WaiterDetailPage, WaitersList } from "./Waiters";
+import { YouthLeaderSearch } from "./YouthLeaderSearch";
 import {
   Badge,
   Button,
@@ -29,11 +33,14 @@ import {
   QueryBoundary,
   Select,
   Tabs,
+  type Column,
   type Crumb,
   type DetailRow,
   useConfirmDialog,
   useRowSelection,
   useToast,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -53,6 +60,9 @@ type MemberPermissionIn = components["schemas"]["MemberPermissionIn"];
 type TrainingBrief = components["schemas"]["TrainingBrief"];
 type TrainingOut = components["schemas"]["TrainingOut"];
 type MemberTrainingUpdate = components["schemas"]["MemberTrainingUpdate"];
+type SelectionTargetOut = components["schemas"]["SelectionTargetOut"];
+type SelectionAddOut = components["schemas"]["SelectionAddOut"];
+type SelectionKind = SelectionTargetOut["kind"];
 
 /* Per-member reads, shared by the detail page (which starts them all from the
  * URL id) and the inlines that render them, so both hit the same cache entry. */
@@ -79,17 +89,6 @@ const fetchPermissionMembers = (memberId: number) =>
       params: { path: { member_id: memberId } },
     }),
   );
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
 
 /** Raw activity score → level 1–5, matching the admin's thresholds. */
 function activityLevel(score: number): number {
@@ -258,7 +257,12 @@ function MemberImageEdit({ member }: { member: MemberOut }) {
   );
 }
 
-function makeMemberDraft(m: MemberOut) {
+/**
+ * The draft of the edit form. A member without a DAV membership number gets
+ * the section's prefix (`[section] dav_number_prefix`) to complete; left as it
+ * is, it is saved as no number (see {@link davBadgeNoToSave}).
+ */
+function makeMemberDraft(m: MemberOut, davNumberPrefix = "") {
   return {
     prename: m.prename ?? "",
     lastname: m.lastname ?? "",
@@ -284,7 +288,7 @@ function makeMemberDraft(m: MemberOut) {
     swimming_badge: m.swimming_badge ?? false,
     climbing_badge: m.climbing_badge ?? "",
     alpine_experience: m.alpine_experience ?? "",
-    dav_badge_no: m.dav_badge_no ?? "",
+    dav_badge_no: m.dav_badge_no || davNumberPrefix,
     ticket_no: m.ticket_no ?? "",
     allergies: m.allergies ?? "",
     tetanus_vaccination: m.tetanus_vaccination ?? "",
@@ -298,10 +302,16 @@ function makeMemberDraft(m: MemberOut) {
     good_conduct_certificate_presented_date: m.good_conduct_certificate_presented_date ?? "",
     has_key: m.has_key ?? false,
     has_free_ticket_gym: m.has_free_ticket_gym ?? false,
+    dav_other_section: m.dav_other_section ?? false,
   };
 }
 
 type MemberDraft = ReturnType<typeof makeMemberDraft>;
+
+/** The number to save: the prefilled prefix alone, left untouched, is no number. */
+function davBadgeNoToSave(m: MemberOut, draft: string, davNumberPrefix: string) {
+  return !m.dav_badge_no && draft === davNumberPrefix ? "" : draft;
+}
 type MemberTextKey =
   | "prename"
   | "lastname"
@@ -325,7 +335,12 @@ type MemberTextKey =
   | "good_conduct_certificate_presented_date";
 type MemberAreaKey = "comments" | "alpine_experience" | "allergies" | "medication";
 type MemberBoolKey =
-  "active" | "swimming_badge" | "photos_may_be_taken" | "has_key" | "has_free_ticket_gym";
+  | "active"
+  | "swimming_badge"
+  | "photos_may_be_taken"
+  | "has_key"
+  | "has_free_ticket_gym"
+  | "dav_other_section";
 
 /* --- list ----------------------------------------------------------------
  * Full parity with the Django MemberAdmin changelist: all list_display columns
@@ -334,7 +349,8 @@ type MemberBoolKey =
  * default ordering by lastname. This is the reference list for the SPA. */
 
 function MembersList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
+  const { when } = useHiddenFields();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useMembers();
@@ -393,7 +409,7 @@ function MembersList() {
         breadcrumbs={[{ label: "Teilnehmende" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_global_member") && (
+          capable("create_member") && (
             <Button onClick={() => setCreating(true)}>Neues Mitglied</Button>
           )
         }
@@ -413,6 +429,8 @@ function MembersList() {
             rows={view.rows}
             rowKey={(m) => m.id}
             onRowClick={(m) => navigate(`/kompass/members/${m.id}`)}
+            // Listing a member does not imply opening them.
+            rowOpens={(m) => allows(m, "view")}
             sort={view.sort}
             onSort={view.toggleSort}
             selection={{
@@ -422,17 +440,29 @@ function MembersList() {
             }}
             columns={[
               { header: "Name", cell: (m) => m.name, sortKey: "lastname" },
-              { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
-              { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              // A hidden field's column is left out, and the age with the birth date.
+              ...when<Column<MemberBrief>>(
+                "member",
+                "birth_date",
+                { header: "Geburtsdatum", cell: (m) => m.birth_date ?? "—", sortKey: "birth_date" },
+                { header: "Alter", cell: (m) => m.age ?? "—", sortKey: "age" },
+              ),
               { header: "Gruppen", cell: (m) => m.groups.join(", ") || "—" },
               { header: "E-Mail", cell: (m) => m.email || "—", sortKey: "email" },
-              { header: "Telefon", cell: (m) => m.phone_number || "—", sortKey: "phone" },
-              {
+              ...when<Column<MemberBrief>>("member", "phone_number", {
+                header: "Telefon",
+                cell: (m) => m.phone_number || "—",
+                sortKey: "phone",
+              }),
+              ...when<Column<MemberBrief>>("member", "echoed", {
                 header: "Echo",
                 cell: (m) => (m.echoed ? <Badge tone="success">Ja</Badge> : "—"),
                 sortKey: "echoed",
-              },
-              { header: "Kommentar", cell: (m) => m.comments || "—" },
+              }),
+              ...when<Column<MemberBrief>>("member", "comments", {
+                header: "Kommentar",
+                cell: (m) => m.comments || "—",
+              }),
               {
                 header: "Aktivität",
                 cell: (m) => activityClimbers(m.activity_score),
@@ -450,14 +480,22 @@ function MembersList() {
  * The Django changelist's ``MemberAdmin.actions``: request an echo from, invite
  * as users, or unconfirm the selected members, plus ``create_object_from``,
  * which builds a note list / excursion / message / crisis-intervention list out
- * of the selection. */
+ * of the selection or adds it to an existing note list / excursion / message.
+ * A new excursion or message opens its create form pre-filled through
+ * ``?members=``, as the admin's add forms were. */
+
+/** "1 Teilnehmer*in" or "2 Teilnehmende". */
+const participants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmende`);
+/** The same after "von": "1 Teilnehmer*in" or "2 Teilnehmenden". */
+const ofParticipants = (n: number) => (n === 1 ? "1 Teilnehmer*in" : `${n} Teilnehmenden`);
 
 function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { can, capable } = usePermissions();
   const [crisisOpen, setCrisisOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const ids = members.map((m) => m.id);
   const names = members.map((m) => m.name).join(", ");
 
@@ -504,17 +542,14 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
     async () => {
       const list = await unwrap(
         client.POST("/api/members/note-lists", {
-          body: { title: `Liste (${members.length} Teilnehmende)`, date: null },
+          body: { title: `Liste (${participants(members.length)})`, date: null },
         }),
       );
-      for (const id of ids) {
-        await unwrap(
-          client.POST("/api/members/note-lists/{notelist_id}/participants", {
-            params: { path: { notelist_id: list.id } },
-            body: { member_id: id, comments: "" },
-          }),
-        );
-      }
+      await unwrap(
+        client.POST("/api/members/selection/add", {
+          body: { kind: "note_list", target_id: list.id, member_ids: ids },
+        }),
+      );
       return list;
     },
     {
@@ -540,8 +575,8 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Echo anfordern",
-                `${members.length} Teilnehmende per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
-                (n) => `Rückmeldung von ${n} Teilnehmenden angefordert.`,
+                `${participants(members.length)} per E-Mail auffordern, ihre Daten zu prüfen? (${names})`,
+                (n) => `Rückmeldung von ${ofParticipants(n)} angefordert.`,
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/request-echo", {
@@ -554,7 +589,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Echo anfordern
           </Button>
         )}
-        {can("members.change_global_member") && (
+        {can("members.may_invite_as_user") && (
           <Button
             type="button"
             variant="ghost"
@@ -562,8 +597,8 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Als Nutzer*in einladen",
-                `${members.length} Teilnehmende einladen, einen Kompass-Zugang anzulegen?`,
-                (n) => `${n} Einladungen verschickt.`,
+                `${participants(members.length)} einladen, einen Kompass-Zugang anzulegen?`,
+                (n) => (n === 1 ? "1 Einladung verschickt." : `${n} Einladungen verschickt.`),
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/invite-as-user", {
@@ -576,7 +611,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {can("members.add_membernotelist") && (
+        {capable("create_note_list") && can("members.change_membernotelist") && (
           <Button
             type="button"
             variant="ghost"
@@ -586,9 +621,36 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Notizliste aus Auswahl
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={() => setCrisisOpen(true)}>
-          Kriseninterventionsliste
-        </Button>
+        {capable("create_excursion") && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate(`/kompass/excursions${memberSelectionSearch(ids)}`)}
+          >
+            Ausfahrt aus Auswahl
+          </Button>
+        )}
+        {capable("create_message") && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => navigate(`/kompass/mailer/messages/new${memberSelectionSearch(ids)}`)}
+          >
+            Nachricht an Auswahl
+          </Button>
+        )}
+        {SELECTION_KINDS.some((k) => can(k.permission)) && (
+          <Button type="button" variant="ghost" onClick={() => setAddOpen(true)}>
+            Zu Bestehendem hinzufügen
+          </Button>
+        )}
+        {/* The admin offered it with add_global_freizeit, the guard of
+            create_excursion. */}
+        {capable("create_excursion") && (
+          <Button type="button" variant="ghost" onClick={() => setCrisisOpen(true)}>
+            Kriseninterventionsliste
+          </Button>
+        )}
         {can("members.change_global_member") && (
           <Button
             type="button"
@@ -597,8 +659,9 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             onClick={() =>
               run(
                 "Bestätigung aufheben",
-                `Die Bestätigung von ${members.length} Teilnehmenden aufheben? Sie werden wieder zu offenen Registrierungen.`,
-                (n) => `${n} Bestätigungen aufgehoben.`,
+                `Die Bestätigung von ${ofParticipants(members.length)} aufheben? Sie werden wieder zu offenen Registrierungen.`,
+                (n) =>
+                  n === 1 ? "1 Bestätigung aufgehoben." : `${n} Bestätigungen aufgehoben.`,
                 (id) =>
                   unwrap(
                     client.POST("/api/members/{member_id}/unconfirm", {
@@ -619,7 +682,155 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
       {crisisOpen && (
         <CrisisInterventionListModal members={members} onClose={() => setCrisisOpen(false)} />
       )}
+      {addOpen && (
+        <AddToExistingModal
+          members={members}
+          onClose={() => setAddOpen(false)}
+          onDone={() => {
+            setAddOpen(false);
+            onDone();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** The kinds a selection can be added to, with the permission offering each
+ *  (``create_object_from``'s choices), what the added members are called
+ *  there (one, many) and the page of an entry. */
+const SELECTION_KINDS: {
+  kind: SelectionKind;
+  label: string;
+  permission: string;
+  added: [string, string];
+  page: (id: number) => string;
+}[] = [
+  {
+    kind: "note_list",
+    label: "Notizliste",
+    permission: "members.add_membernotelist",
+    added: ["Teilnehmer*in", "Teilnehmende"],
+    page: (id) => `/kompass/notelists/${id}`,
+  },
+  {
+    kind: "excursion",
+    label: "Ausfahrt",
+    permission: "members.add_global_freizeit",
+    added: ["Teilnehmer*in", "Teilnehmende"],
+    page: (id) => `/kompass/excursions/${id}`,
+  },
+  {
+    kind: "message",
+    label: "Nachricht",
+    permission: "mailer.add_global_message",
+    added: ["Empfänger*in", "Empfänger*innen"],
+    page: (id) => `/kompass/mailer/messages/${id}`,
+  },
+];
+
+/** ``create_object_from``'s "add to existing": pick a kind, then one of the
+ *  entries the server says the user may change (messages: unsent ones). */
+function AddToExistingModal({
+  members,
+  onClose,
+  onDone,
+}: {
+  members: MemberBrief[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const targetsQuery = useApiQuery(["members", "selection-targets"], () =>
+    unwrap(client.GET("/api/members/selection/targets")),
+  );
+  const [kind, setKind] = useState("");
+  const [entry, setEntry] = useState("");
+
+  const add = useApiMutation(
+    () =>
+      unwrap(
+        client.POST("/api/members/selection/add", {
+          body: {
+            kind: kind as SelectionKind,
+            target_id: Number(entry),
+            member_ids: members.map((m) => m.id),
+          },
+        }),
+      ),
+    {
+      invalidate: [["note-lists"], queryKeys.excursions(), queryKeys.messages()],
+      markStale: [queryKeys.members()],
+      onSuccess: (r: SelectionAddOut) => {
+        const meta = SELECTION_KINDS.find((k) => k.kind === r.kind)!;
+        const [one, many] = meta.added;
+        toast.success(`${r.count} ${r.count === 1 ? one : many} zur ${meta.label} hinzugefügt.`);
+        onDone();
+        navigate(meta.page(r.target_id));
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+
+  return (
+    <Modal title="Zu Bestehendem hinzufügen" onClose={onClose}>
+      <QueryBoundary query={targetsQuery}>
+        {(targets: SelectionTargetOut[]) => {
+          const entries = targets.find((t) => t.kind === kind)?.entries ?? [];
+          return (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                add.mutate(undefined);
+              }}
+            >
+              <p className="fieldset-help">
+                Die {members.length} ausgewählten Teilnehmenden hinzufügen. Wer schon darauf steht,
+                bleibt unverändert.
+              </p>
+              <Field label="Art">
+                <Select
+                  value={kind}
+                  onChange={(v) => {
+                    setKind(v);
+                    setEntry("");
+                  }}
+                  options={targets.map((t) => ({
+                    value: t.kind,
+                    label: SELECTION_KINDS.find((k) => k.kind === t.kind)!.label,
+                  }))}
+                  placeholder="Art wählen …"
+                />
+              </Field>
+              {kind && (
+                <Field label="Eintrag">
+                  {entries.length ? (
+                    <Select
+                      value={entry}
+                      onChange={setEntry}
+                      options={entries.map((e) => ({ value: e.id, label: e.display }))}
+                      placeholder="Eintrag wählen …"
+                    />
+                  ) : (
+                    <p className="fieldset-help">Keine Einträge, die du ändern darfst.</p>
+                  )}
+                </Field>
+              )}
+              <div className="row-actions">
+                <Button type="submit" busy={add.isPending} disabled={!entry}>
+                  Hinzufügen
+                </Button>
+                <Button type="button" variant="ghost" onClick={onClose}>
+                  Abbrechen
+                </Button>
+              </div>
+            </form>
+          );
+        }}
+      </QueryBoundary>
+    </Modal>
   );
 }
 
@@ -640,6 +851,20 @@ function CrisisInterventionListModal({
     end_date: "",
     description: "",
   });
+  // The admin form's "Youth leaders" and "Groups" (CrisisInterventionListForm):
+  // they appear in the list's head as the staff and the groups.
+  const [youthLeaderIds, setYouthLeaderIds] = useState<number[]>([]);
+  const [groupIds, setGroupIds] = useState<number[]>([]);
+  const membersQuery = useMembers();
+  const groupsQuery = useGroups();
+  const memberOptions = useMemo(
+    () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+    [membersQuery.data],
+  );
+  const groupOptions = useMemo(
+    () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
+    [groupsQuery.data],
+  );
   const [busy, setBusy] = useState(false);
 
   const complete = form.activity.trim() && form.place.trim() && form.start_date && form.end_date;
@@ -654,7 +879,12 @@ function CrisisInterventionListModal({
           try {
             await downloadArtifact("/api/members/documents/crisis-intervention-list", {
               method: "POST",
-              body: { ...form, member_ids: members.map((m) => m.id) },
+              body: {
+                ...form,
+                member_ids: members.map((m) => m.id),
+                youth_leader_ids: youthLeaderIds,
+                group_ids: groupIds,
+              },
               filename: `Kriseninterventionsliste_${form.activity || "Aktivitaet"}.pdf`,
             });
             onClose();
@@ -705,6 +935,24 @@ function CrisisInterventionListModal({
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
         </Field>
+        <Field label="Jugendleiter*innen">
+          <MultiSelect
+            options={memberOptions}
+            selected={youthLeaderIds}
+            onChange={setYouthLeaderIds}
+            placeholder="Jugendleiter*in hinzufügen…"
+            searchable
+          />
+        </Field>
+        <Field label="Gruppen">
+          <MultiSelect
+            options={groupOptions}
+            selected={groupIds}
+            onChange={setGroupIds}
+            placeholder="Gruppe hinzufügen…"
+            searchable
+          />
+        </Field>
         <div className="row-actions">
           <Button type="submit" busy={busy} disabled={!complete}>
             PDF erzeugen
@@ -727,6 +975,7 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
   // Groups on create are gated server-side (may_change_member_group), as the
   // admin's add form shows them read-only without it.
   const mayChangeGroups = can("members.may_change_member_group");
+  const { shown } = useHiddenFields();
   const [prename, setPrename] = useState("");
   const [lastname, setLastname] = useState("");
   const [gender, setGender] = useState("");
@@ -802,18 +1051,22 @@ function MemberCreateForm({ onDone }: { onDone: () => void }) {
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         {fieldErrors.email && <div className="field-error">{fieldErrors.email.join(" ")}</div>}
       </Field>
-      <Field label="Geburtsdatum">
-        <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-        {fieldErrors.birth_date && (
-          <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
-        )}
-      </Field>
-      <Field label="Telefon">
-        <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
-        {fieldErrors.phone_number && (
-          <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
-        )}
-      </Field>
+      {shown("member", "birth_date") && (
+        <Field label="Geburtsdatum">
+          <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+          {fieldErrors.birth_date && (
+            <div className="field-error">{fieldErrors.birth_date.join(" ")}</div>
+          )}
+        </Field>
+      )}
+      {shown("member", "phone_number") && (
+        <Field label="Telefon">
+          <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+          {fieldErrors.phone_number && (
+            <div className="field-error">{fieldErrors.phone_number.join(" ")}</div>
+          )}
+        </Field>
+      )}
       {mayChangeGroups && (
         <Field group label="Gruppen">
           <MultiSelect
@@ -927,9 +1180,11 @@ function MembersOfGroup() {
             <Button variant="ghost" onClick={() => history.back()}>
               Zurück
             </Button>
-            <Button variant="ghost" onClick={() => navigate(`/kompass/groups/${gid}`)}>
-              Gruppe bearbeiten
-            </Button>
+            {allows(groupQuery.data, "view") && (
+              <Button variant="ghost" onClick={() => navigate(`/kompass/groups/${gid}`)}>
+                Gruppe bearbeiten
+              </Button>
+            )}
           </>
         }
       />
@@ -939,6 +1194,7 @@ function MembersOfGroup() {
             rows={rows}
             rowKey={(m) => m.id}
             onRowClick={(m) => navigate(`/kompass/members/${m.id}?group=${gid}`)}
+            rowOpens={(m) => allows(m, "view")}
             columns={[
               { header: "Name", cell: (m) => m.name },
               { header: "Vorname", cell: (m) => m.prename },
@@ -956,6 +1212,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
   const { can, canAny } = usePermissions();
+  const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -982,7 +1239,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
     return note ? <p className="fieldset-help">{note}</p> : null;
   };
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(() => makeMemberDraft(member));
+  const davNumberPrefix = useSite().dav_number_prefix;
+  const [form, setForm] = useState(() => makeMemberDraft(member, davNumberPrefix));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const enumsQuery = useApiQuery(
@@ -1030,7 +1288,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
 
   function startEditing() {
     // Re-sync the draft from the (possibly refetched) member before editing.
-    setForm(makeMemberDraft(member));
+    setForm(makeMemberDraft(member, davNumberPrefix));
     setFieldErrors({});
     setEditing(true);
   }
@@ -1127,7 +1385,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("birth_date", "date"),
       field: "birth_date",
     },
-    { label: "Alter", value: member.age ?? "—" },
+    // Derived from the birth date, so hidden with it.
+    ...hidden.when<DetailRow>("member", "birth_date", { label: "Alter", value: member.age ?? "—" }),
     {
       label: "Geschlecht",
       value: member.gender_display || member.gender_str,
@@ -1150,6 +1409,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <RegistrationFormEdit member={member} />,
+      field: "registration_form",
     },
     {
       label: "Bild",
@@ -1161,6 +1421,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
         "—"
       ),
       edit: <MemberImageEdit member={member} />,
+      field: "image",
     },
     {
       label: "Eintrittsdatum",
@@ -1187,13 +1448,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "legal_guardians",
     },
     { label: "Aktiv", value: boolBadge(member.active), edit: check("active"), field: "active" },
-    { label: "Echo erhalten", value: boolBadge(member.echoed) },
+    { label: "Echo erhalten", value: boolBadge(member.echoed), field: "echoed" },
     // Hidden without the field permission, as in the admin (the API sends null).
     ...(maySetAuthUser
       ? [{ label: "Nutzer*in", value: member.user_display || "—", edit: userEdit, field: "user" }]
       : []),
-    { label: "Newsletter", value: boolBadge(member.gets_newsletter) },
-    { label: "Bestätigt", value: boolBadge(member.confirmed) },
+    { label: "Newsletter", value: boolBadge(member.gets_newsletter), field: "gets_newsletter" },
+    { label: "Bestätigt", value: boolBadge(member.confirmed), field: "confirmed" },
   ];
 
   const contactRows: DetailRow[] = [
@@ -1266,6 +1527,18 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       field: "dav_badge_no",
     },
     {
+      // Set by the section's office through the link of its daily digest, or
+      // with the action "DAV-Mitgliedschaft bestätigen"; cleared when the
+      // number changes. Read-only here, and hidden with the number.
+      field: "dav_badge_no",
+      label: "DAV-Mitgliedschaft bestätigt",
+      value: member.dav_badge_confirmed_date ? (
+        <Badge tone="success">am {formatDate(member.dav_badge_confirmed_date)}</Badge>
+      ) : (
+        "—"
+      ),
+    },
+    {
       label: "Ticketnummer",
       value: member.ticket_no || "—",
       edit: text("ticket_no"),
@@ -1310,7 +1583,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       edit: text("good_conduct_certificate_presented_date", "date"),
       field: "good_conduct_certificate_presented_date",
     },
-    { label: "Führungszeugnis gültig", value: boolBadge(member.good_conduct_certificate_valid) },
+    ...hidden.when<DetailRow>("member", "good_conduct_certificate_presented_date", {
+      label: "Führungszeugnis gültig",
+      value: boolBadge(member.good_conduct_certificate_valid),
+    }),
     {
       label: "Schlüssel",
       value: boolBadge(member.has_key),
@@ -1322,6 +1598,13 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
       value: boolBadge(member.has_free_ticket_gym),
       edit: check("has_free_ticket_gym"),
       field: "has_free_ticket_gym",
+    },
+    {
+      // A guest: the number need not be the section's, and the office is not asked.
+      label: "DAV-Mitglied einer anderen Sektion",
+      value: boolBadge(member.dav_other_section),
+      edit: check("dav_other_section"),
+      field: "dav_other_section",
     },
   ];
 
@@ -1353,7 +1636,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           swimming_badge: form.swimming_badge,
           climbing_badge: form.climbing_badge,
           alpine_experience: form.alpine_experience,
-          dav_badge_no: form.dav_badge_no,
+          dav_badge_no: davBadgeNoToSave(member, form.dav_badge_no, davNumberPrefix),
           ticket_no: form.ticket_no,
           allergies: form.allergies,
           tetanus_vaccination: form.tetanus_vaccination,
@@ -1367,6 +1650,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             form.good_conduct_certificate_presented_date || null;
           body.has_key = form.has_key;
           body.has_free_ticket_gym = form.has_free_ticket_gym;
+          body.dav_other_section = form.dav_other_section;
         }
         // The login-account link is permission-gated server-side
         // (may_set_auth_user), so it only travels when it actually changed —
@@ -1381,7 +1665,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           body.user_id = form.user_id === "" ? null : Number(form.user_id);
         }
         try {
-          await mutation.mutateAsync(body);
+          // Hidden fields stay as they are.
+          await mutation.mutateAsync(hidden.omit(body, "member"));
           await runFlushes();
           toast.success("Gespeichert.");
           setEditing(false);
@@ -1411,7 +1696,7 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                 Zurück
               </Button>
               <MemberActions member={member} />
-              {can("members.delete_global_member") && (
+              {allows(member, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -1430,9 +1715,11 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(member, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }
@@ -1444,53 +1731,64 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
             label: "Stammdaten",
             content: (
               <EditableDetail
-                rows={withHints(mainRows, "member")}
+                rows={withHints(hidden.rows(mainRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "kontakt",
-            label: "Kontaktdaten",
-            content: (
-              <EditableDetail
-                rows={withHints(contactRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(contactRows, "member").length
+            ? [
+                {
+                  id: "kontakt",
+                  label: "Kontaktdaten",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(contactRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          // Never empty: the activities are no field of their own.
           {
             id: "skills",
             label: "Fähigkeiten",
             content: (
               <EditableDetail
-                rows={withHints(skillsRows, "member")}
+                rows={withHints(hidden.rows(skillsRows, "member"), "member")}
                 editing={editing}
                 errors={fieldErrors}
               />
             ),
           },
-          {
-            id: "sonstiges",
-            label: "Sonstiges",
-            content: (
-              <EditableDetail
-                rows={withHints(othersRows, "member")}
-                editing={editing}
-                errors={fieldErrors}
-              />
-            ),
-          },
-          ...(mayChangeOrganizationals
+          // A tab whose every field is hidden is left out.
+          ...(hidden.rows(othersRows, "member").length
+            ? [
+                {
+                  id: "sonstiges",
+                  label: "Sonstiges",
+                  content: (
+                    <EditableDetail
+                      rows={withHints(hidden.rows(othersRows, "member"), "member")}
+                      editing={editing}
+                      errors={fieldErrors}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(mayChangeOrganizationals && hidden.rows(orgRows, "member").length
             ? [
                 {
                   id: "org",
                   label: "Organisatorisch",
                   content: (
                     <EditableDetail
-                      rows={withHints(orgRows, "member")}
+                      rows={withHints(hidden.rows(orgRows, "member"), "member")}
                       editing={editing}
                       errors={fieldErrors}
                     />
@@ -1555,6 +1853,17 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
                       registerFlush={getRegistrar("berechtigungen")}
                     />
                   ),
+                },
+              ]
+            : []),
+          // The history endpoint's own rule (`view_history`): whoever may
+          // change the object, and auditors.
+          ...(allows(member, "view_history")
+            ? [
+                {
+                  id: "verlauf",
+                  label: "Verlauf",
+                  content: <AuditHistoryTab model="members.member" objectId={member.id} />,
                 },
               ]
             : []),
@@ -2335,16 +2644,18 @@ function MemberActions({ member }: { member: MemberOut }) {
   const recipient = member.email || member.name;
 
   const action = (
+    flag: keyof MemberOut["permissions"],
     label: string,
     question: string,
     success: string,
     run: () => Promise<unknown>,
-  ) => ({ label, question, success, run });
+  ) => ({ flag, label, question, success, run });
 
   // Each of these sends an e-mail immediately, so each asks first and then says
   // what was sent and to whom.
   const actions = [
     action(
+      "request_echo",
       "Echo anfordern",
       `${member.name} per E-Mail an ${recipient} auffordern, die eigenen Daten zu prüfen?`,
       `Rückmeldungs-Anfrage an ${recipient} verschickt.`,
@@ -2356,6 +2667,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "invite_as_user",
       "Als Nutzer*in einladen",
       `${member.name} per E-Mail an ${recipient} einladen, einen Kompass-Zugang anzulegen?`,
       `Einladung an ${recipient} verschickt.`,
@@ -2367,6 +2679,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "request_password_reset",
       "Passwort-Reset anfordern",
       `${member.name} per E-Mail an ${recipient} einen Link zum Zurücksetzen des Passworts schicken?`,
       `Passwort-Link an ${recipient} verschickt.`,
@@ -2378,6 +2691,7 @@ function MemberActions({ member }: { member: MemberOut }) {
         ),
     ),
     action(
+      "request_registration_form",
       "Anmeldebogen anfordern",
       `${member.name} per E-Mail an ${recipient} auffordern, den unterschriebenen Anmeldebogen hochzuladen?`,
       `Anfrage an ${recipient} verschickt.`,
@@ -2388,7 +2702,14 @@ function MemberActions({ member }: { member: MemberOut }) {
           }),
         ),
     ),
-  ];
+    // Offered as the member's `permissions` allow them.
+  ].filter((a) => allows(member, a.flag));
+  const mayUnconfirm = allows(member, "unconfirm");
+  // What the office's link does, for the holders of `confirm_dav_membership`
+  // and never on one's own membership (the flag says both); taking it back
+  // does not ask the office again.
+  const davConfirmed = Boolean(member.dav_badge_confirmed_date);
+  const mayConfirmDav = Boolean(member.dav_badge_no) && allows(member, "confirm_dav_membership");
 
   const mutation = useApiMutation((a: (typeof actions)[number]) => a.run(), {
     invalidate: [["members"], ["members", member.id]],
@@ -2416,8 +2737,30 @@ function MemberActions({ member }: { member: MemberOut }) {
     },
   );
 
-  const busy = mutation.isPending || unconfirmMutation.isPending;
+  const davMutation = useApiMutation<unknown, void>(
+    () => {
+      const params = { params: { path: { member_id: member.id } } };
+      return unwrap(
+        davConfirmed
+          ? client.DELETE("/api/members/{member_id}/dav-confirmation", params)
+          : client.POST("/api/members/{member_id}/dav-confirmation", params),
+      );
+    },
+    {
+      invalidate: [["members"], ["members", member.id]],
+      onSuccess: () =>
+        toast.success(
+          davConfirmed
+            ? "Bestätigung der DAV-Mitgliedschaft zurückgenommen."
+            : "DAV-Mitgliedschaft bestätigt.",
+        ),
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
 
+  const busy = mutation.isPending || unconfirmMutation.isPending || davMutation.isPending;
+
+  if (actions.length === 0 && !mayUnconfirm && !mayConfirmDav) return null;
   return (
     <Menu label="Aktionen">
       {actions.map((a) => (
@@ -2434,24 +2777,44 @@ function MemberActions({ member }: { member: MemberOut }) {
           {a.label}
         </Button>
       ))}
-      <Button
-        type="button"
-        variant="danger"
-        busy={busy}
-        onClick={async () => {
-          if (
-            await confirm({
-              title: "Bestätigung aufheben",
-              message: `Die Bestätigung von ${member.name} aufheben? Der Eintrag wird wieder zu einer offenen Registrierung.`,
-              confirmLabel: "Aufheben",
-              danger: true,
-            })
-          )
-            unconfirmMutation.mutate();
-        }}
-      >
-        Bestätigung aufheben
-      </Button>
+      {mayConfirmDav && (
+        <Button
+          type="button"
+          variant="ghost"
+          busy={busy}
+          onClick={async () => {
+            const label = davConfirmed
+              ? "DAV-Bestätigung zurücknehmen"
+              : "DAV-Mitgliedschaft bestätigen";
+            const message = davConfirmed
+              ? `Die Bestätigung der DAV-Mitgliedsnummer ${member.dav_badge_no} von ${member.name} zurücknehmen?`
+              : `Bestätigen, dass ${member.name} mit der Nummer ${member.dav_badge_no} Mitglied der Sektion ist?`;
+            if (await confirm({ title: label, message, confirmLabel: "Ja" })) davMutation.mutate();
+          }}
+        >
+          {davConfirmed ? "DAV-Bestätigung zurücknehmen" : "DAV-Mitgliedschaft bestätigen"}
+        </Button>
+      )}
+      {mayUnconfirm && (
+        <Button
+          type="button"
+          variant="danger"
+          busy={busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Bestätigung aufheben",
+                message: `Die Bestätigung von ${member.name} aufheben? Der Eintrag wird wieder zu einer offenen Registrierung.`,
+                confirmLabel: "Aufheben",
+                danger: true,
+              })
+            )
+              unconfirmMutation.mutate();
+          }}
+        >
+          Bestätigung aufheben
+        </Button>
+      )}
     </Menu>
   );
 }
@@ -2469,5 +2832,6 @@ export const membersRoutes = (
     <Route path="waiters/:id" element={<WaiterDetailPage />} />
     <Route path="trainings" element={<TrainingsList />} />
     <Route path="trainings/:id" element={<TrainingDetailPage />} />
+    <Route path="youth-leader-search" element={<YouthLeaderSearch />} />
   </>
 );

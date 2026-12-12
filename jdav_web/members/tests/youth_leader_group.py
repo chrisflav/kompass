@@ -7,16 +7,13 @@ setting rather than a hardcoded name.
 
 from importlib import import_module
 
+from contrib.testing import hybridmethod
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.forms import modelform_factory
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
-from members.admin import FreizeitAdminForm
-from members.admin import GroupAdminForm
-from members.admin import KlettertreffAdminForm
 from members.models import DIVERSE
 from members.models import Group
 from members.models import Member
@@ -29,8 +26,9 @@ create_youth_leader_group = import_module(
 
 
 class YouthLeaderGroupTestCase(TestCase):
-    def setUp(self):
-        self.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+    @classmethod
+    def setUpTestData(cls):
+        cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
 
     def test_created_by_migrations(self):
         self.assertTrue(self.jl.is_youth_leader_group)
@@ -129,12 +127,14 @@ class YouthLeaderGroupTestCase(TestCase):
 class ConfiguredYouthLeaderGroupTestCase(TestCase):
     """With a non-default name, the lookups use that group, not "Jugendleiter"."""
 
-    def setUp(self):
-        self.leitende = Group.objects.create(name="Leitende")
-        self.jugendleiter, _ = Group.objects.get_or_create(name="Jugendleiter")
-        self.leader = self.make_member("Lena", "Leiterin", self.leitende)
-        self.other = self.make_member("Otto", "Ohneamt", self.jugendleiter)
+    @classmethod
+    def setUpTestData(cls):
+        cls.leitende = Group.objects.create(name="Leitende")
+        cls.jugendleiter, _ = Group.objects.get_or_create(name="Jugendleiter")
+        cls.leader = cls.make_member("Lena", "Leiterin", cls.leitende)
+        cls.other = cls.make_member("Otto", "Ohneamt", cls.jugendleiter)
 
+    @hybridmethod
     def make_member(self, prename, lastname, group):
         member = Member.objects.create(
             prename=prename,
@@ -146,10 +146,6 @@ class ConfiguredYouthLeaderGroupTestCase(TestCase):
         member.group.add(group)
         return member
 
-    def test_admin_forms(self):
-        for form in (FreizeitAdminForm(), KlettertreffAdminForm()):
-            self.assertQuerySetEqual(form.fields["jugendleiter"].queryset, [self.leader])
-
     def test_protection_follows_setting(self):
         self.assertTrue(self.leitende.is_youth_leader_group)
         self.jugendleiter.delete()
@@ -160,28 +156,18 @@ class ConfiguredYouthLeaderGroupTestCase(TestCase):
 class DuplicateYouthLeaderGroupTestCase(TestCase):
     """Two groups with the youth leader name: lookups neither crash nor repeat."""
 
-    def setUp(self):
-        self.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
-        self.jl2 = Group.objects.create(name=settings.YOUTH_LEADER_GROUP)
-        self.leader = Member.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.jl = Group.objects.get(name=settings.YOUTH_LEADER_GROUP)
+        cls.jl2 = Group.objects.create(name=settings.YOUTH_LEADER_GROUP)
+        cls.leader = Member.objects.create(
             prename="Lena",
             lastname="Leiterin",
             birth_date=timezone.now().date(),
             email="lena@example.org",
             gender=DIVERSE,
         )
-        self.leader.group.add(self.jl, self.jl2)
-
-    def test_admin_forms_list_leader_once(self):
-        group_form = modelform_factory(Group, form=GroupAdminForm, fields=["leiters"])()
-        for field in (
-            group_form.fields["leiters"],
-            FreizeitAdminForm().fields["jugendleiter"],
-            KlettertreffAdminForm().fields["jugendleiter"],
-        ):
-            self.assertQuerySetEqual(field.queryset, [self.leader])
-            # The submitted pk resolves to one member.
-            self.assertQuerySetEqual(field.clean([self.leader.pk]), [self.leader])
+        cls.leader.group.add(cls.jl, cls.jl2)
 
     def test_both_groups_protected(self):
         for group in (self.jl, self.jl2):

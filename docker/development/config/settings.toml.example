@@ -2,6 +2,10 @@
 name = "Town"
 # Optional: the DAV section a local group belongs to, for the imprint.
 dav_section = "Schwaben"
+# Optional: the start of every DAV membership number of the section, checked on new numbers,
+# and the office asked to confirm them (see "DAV membership numbers" in the docs).
+# dav_number_prefix = "114/"
+# dav_confirmation_mail = "office@jdav-town.de"
 street = "Street 12"
 town = "12345 Town"
 telephone = "123456789"
@@ -17,11 +21,6 @@ longitude = 9.1916
 responsible_mail = "responsible@jdav-town.de"
 digital_mail = "digital@jdav-town.de"
 admins = [['Admin', 'admin@jdav-town.de']]
-
-[LJP]
-v32_head_organisation = """
-LJP application recipient header
-"""
 
 [misc]
 allowed_email_domains_for_invite_as_user = ['alpenverein-town.de']
@@ -44,13 +43,22 @@ recent_section = 'aktuelles'
 reports_section = 'berichte'
 
 [django]
-deployed = true
+# Not production: every page carries a banner saying so, in this colour.
+instance_label = 'DEV'
+instance_color = '#2e7d32'
+# Not a deployment: debug mode, a published secret key and plain HTTP on
+# localhost, all of which a deployment refuses or would break (secure cookies).
+deployed = false
 debug = true
 secret_key = '6_ew6l1r9_4(8=p8quv(e8b+z+k+*wm7&zxx%mcnnec99a!lpw'
 allowed_hosts = ['*']
 protocol = 'http'
 base_url = 'localhost:8000'
 host = ''
+# The frontend's dev server (`npm run dev` in frontend/), which the links in
+# outgoing mail point to. The default in debug mode; otherwise it would be
+# `<protocol>://<base_url>`, the main domain.
+frontend_base_url = 'http://localhost:5173'
 static_root = '/var/www/jdav_web/assets'
 broker_url = 'redis://redis:6379/0'
 memcached_url = 'cache:11211'

@@ -3,6 +3,8 @@ import uuid
 from datetime import datetime
 from datetime import timedelta
 
+import audit
+import notify
 import rules
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
@@ -12,16 +14,15 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Case
+from django.db.models import F
 from django.db.models import Q
 from django.db.models import Value
 from django.db.models import When
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
 from mailer.mailutils import get_invite_as_user_key
-from mailer.mailutils import prepend_base_url
 from mailer.mailutils import send as send_mail
 from members.rules import may_change
 from members.rules import may_delete
@@ -30,9 +31,10 @@ from schwifty import IBAN
 from utils import normalize_name
 from utils import RestrictedFileField
 
-from .activity import ActivityCategory
+from .base import is_blank_key
 from .base import Person
 from .excursion import Freizeit
+from .excursion import skills_of
 from .group import Group
 from .waiting_list import MemberWaitingList
 
@@ -40,6 +42,11 @@ from .waiting_list import MemberWaitingList
 class MemberManager(models.Manager):
     def get_queryset(self):
         return super().get_queryset().filter(confirmed=True)
+
+
+# How long an unsubscribe link works, and how often one is mailed at most.
+UNSUBSCRIBE_KEY_VALIDITY = timedelta(days=1)
+UNSUBSCRIBE_LINK_INTERVAL = timedelta(hours=1)
 
 
 class Member(Person):
@@ -52,7 +59,7 @@ class Member(Person):
     confirmed_alternative_mail = models.BooleanField(
         default=True, verbose_name=_("Alternative email confirmed")
     )
-    confirm_alternative_mail_key = models.CharField(max_length=32, default="")
+    confirm_alternative_mail_key = models.CharField(max_length=32, default="", db_index=True)
 
     phone_number = models.CharField(
         max_length=100, verbose_name=_("phone number"), default="", blank=True
@@ -78,6 +85,31 @@ class Member(Person):
     )
     dav_badge_no = models.CharField(
         max_length=20, verbose_name=_("DAV badge number"), default="", blank=True
+    )
+    # Set when the section's office confirms the number (``members.dav``), and
+    # cleared again whenever the number changes.
+    dav_badge_confirmed_date = models.DateField(
+        _("DAV membership confirmed on"), default=None, blank=True, null=True, editable=False
+    )
+    # The key of the confirmation link mailed to the office, valid until
+    # ``dav_confirmation_key_expire`` and only for the number it was sent for.
+    dav_confirmation_key = models.CharField(
+        max_length=32, default="", db_default="", db_index=True, editable=False
+    )
+    dav_confirmation_key_expire = models.DateTimeField(null=True, blank=True, editable=False)
+    # When the number was listed in the office's daily digest, so that it is
+    # listed once; cleared, and so listed again, when the number changes.
+    dav_confirmation_requested = models.DateTimeField(null=True, blank=True, editable=False)
+    # A guest from another section: the number need not start with the
+    # section's prefix, and the office is not asked to confirm it.
+    dav_other_section = models.BooleanField(
+        _("DAV member of another section"),
+        default=False,
+        db_default=False,
+        help_text=_(
+            "The number is not checked against the section's and the office is not asked to "
+            "confirm it."
+        ),
     )
 
     # use this to store a climbing gym customer or membership id, used to print on meeting checklists
@@ -112,7 +144,7 @@ class Member(Person):
     iban = models.CharField(max_length=30, blank=True, verbose_name="IBAN")
 
     gets_newsletter = models.BooleanField(_("receives newsletter"), default=True)
-    unsubscribe_key = models.CharField(max_length=32, default="")
+    unsubscribe_key = models.CharField(max_length=32, default="", db_index=True)
     unsubscribe_expire = models.DateTimeField(default=timezone.now)
     created = models.DateField(default=timezone.now, verbose_name=_("created"))
     active = models.BooleanField(default=True, verbose_name=_("Active"))
@@ -123,7 +155,7 @@ class Member(Person):
         max_upload_size=5,
         content_types=["application/pdf", "image/jpeg", "image/png", "image/gif"],
     )
-    upload_registration_form_key = models.CharField(max_length=32, default="")
+    upload_registration_form_key = models.CharField(max_length=32, default="", db_index=True)
     image = RestrictedFileField(
         verbose_name=_("image"),
         upload_to="people",
@@ -131,14 +163,16 @@ class Member(Person):
         max_upload_size=5,
         content_types=["image/jpeg", "image/png", "image/gif"],
     )
-    echo_key = models.CharField(max_length=32, default="")
+    echo_key = models.CharField(max_length=32, default="", db_index=True)
     echo_expire = models.DateTimeField(default=timezone.now)
     echoed = models.BooleanField(default=True, verbose_name=_("Echoed"))
+    # Wrong echo passwords entered with the current echo key.
+    echo_password_failures = models.PositiveSmallIntegerField(default=0, db_default=0)
     confirmed = models.BooleanField(default=True, verbose_name=_("Confirmed"))
     user = models.OneToOneField(
         User, blank=True, null=True, on_delete=models.SET_NULL, verbose_name=_("Login data")
     )
-    invite_as_user_key = models.CharField(max_length=32, default="")
+    invite_as_user_key = models.CharField(max_length=32, default="", db_index=True)
     # A login key sets the password of the account linked when it was issued
     # (or creates one, if there was none) until it expires; see ``for_login_key``.
     # Deleting that account keeps its id here, so a reset key does not turn
@@ -188,13 +222,14 @@ class Member(Person):
             ("may_change_member_group", "Can change the group field"),
             ("may_invite_as_user", "Is allowed to invite a member to set login data."),
             ("may_change_organizationals", "Is allowed to set organizational settings on members."),
+            ("confirm_dav_membership", "Darf DAV-Mitgliedschaften bestätigen"),
         )
         rules_permissions = {
             "members": rules.always_allow,
             "add_obj": has_global_perm("members.add_global_member"),
-            "view_obj": may_view | has_global_perm("members.view_global_member"),
-            "change_obj": may_change | has_global_perm("members.change_global_member"),
-            "delete_obj": may_delete | has_global_perm("members.delete_global_member"),
+            "view_obj": has_global_perm("members.view_global_member") | may_view,
+            "change_obj": has_global_perm("members.change_global_member") | may_change,
+            "delete_obj": has_global_perm("members.delete_global_member") | may_delete,
         }
 
     @property
@@ -249,13 +284,23 @@ class Member(Person):
 
     def generate_key(self):
         self.unsubscribe_key = uuid.uuid4().hex
-        self.unsubscribe_expire = timezone.now() + timezone.timedelta(days=1)
+        self.unsubscribe_expire = timezone.now() + UNSUBSCRIBE_KEY_VALIDITY
         self.save()
         return self.unsubscribe_key
+
+    def may_request_unsubscribe_link(self):
+        """Whether no unsubscribe link was mailed to this member in the last
+        ``UNSUBSCRIBE_LINK_INTERVAL``, so anybody asking for one cannot flood
+        the member's inbox."""
+        if not self.unsubscribe_key:
+            return True
+        issued = self.unsubscribe_expire - UNSUBSCRIBE_KEY_VALIDITY
+        return timezone.now() >= issued + UNSUBSCRIBE_LINK_INTERVAL
 
     def generate_echo_key(self):
         self.echo_key = uuid.uuid4().hex
         self.echo_expire = timezone.now() + timezone.timedelta(days=settings.ECHO_GRACE_PERIOD)
+        self.echo_password_failures = 0
         self.echoed = False
         self.save()
         return self.echo_key
@@ -265,23 +310,56 @@ class Member(Person):
             return False
         self.confirmed = True
         self.save()
+        audit.event("member.confirmed", obj=self)
+        return True
+
+    def force_confirm(self):
+        """Confirm the registration, overriding the requirement that the
+        alternative email be confirmed. The primary email must still be
+        confirmed."""
+        if not self.confirmed_mail:
+            return False
+        self.confirmed_alternative_mail = True
+        self.confirmed = True
+        self.save()
+        audit.event("member.confirmed", obj=self, forced=True)
         return True
 
     def unconfirm(self):
         self.confirmed = False
         self.save()
+        audit.event("member.unconfirmed", obj=self)
 
     def unsubscribe(self, key):
-        if self.unsubscribe_key == key and timezone.now() < self.unsubscribe_expire:
-            for member in Member.objects.filter(email=self.email):
-                member.gets_newsletter = False
-                member.save()
+        if (
+            not is_blank_key(key)
+            and self.unsubscribe_key == key
+            and timezone.now() < self.unsubscribe_expire
+        ):
+            Member.objects.filter(email=self.email).update(gets_newsletter=False)
+            # The key is used up: the link must not work a second time.
             self.unsubscribe_key, self.unsubscribe_expire = "", timezone.now()
+            self.save(update_fields=["unsubscribe_key", "unsubscribe_expire"])
+            audit.event("member.unsubscribed", obj=self)
             return True
         return False
 
     def may_echo(self, key):
-        return self.echo_key == key and timezone.now() < self.echo_expire
+        return not is_blank_key(key) and self.echo_key == key and timezone.now() < self.echo_expire
+
+    @property
+    def echo_locked(self):
+        """Whether too many wrong passwords were entered with the current echo key."""
+        return self.echo_password_failures >= settings.ECHO_MAX_PASSWORD_FAILURES
+
+    def record_echo_password_failure(self):
+        """Count a wrong echo password. The birth date is easy to guess, so the
+        echo key is locked after ``settings.ECHO_MAX_PASSWORD_FAILURES`` of them."""
+        Member.all_objects.filter(pk=self.pk).update(
+            echo_password_failures=F("echo_password_failures") + 1
+        )
+        self.refresh_from_db(fields=["echo_password_failures"])
+        audit.event("member.echo_failed", obj=self, transactional=False, reason="wrong_password")
 
     @property
     def echo_password(self):
@@ -322,25 +400,9 @@ class Member(Person):
     registration_complete.boolean = True
     registration_complete.short_description = _("Registration complete")
 
-    def get_group(self):
-        """Returns a string of groups in which the member is."""
-        groupstring = "".join(g.name + ",\n" for g in self.group.all())
-        groupstring = groupstring[:-2]
-        return groupstring
-
-    get_group.short_description = _("Group")
-
     def get_skills(self):
-        # get skills by summing up all the activities taken part in, fetching
-        # every (activity, difficulty) pair of past excursions in one query
-        points = {}
-        past = Freizeit.objects.filter(membersonlist__member=self, date__lt=timezone.now())
-        for kind_id, difficulty in past.values_list("activity", "difficulty"):
-            points[kind_id] = points.get(kind_id, 0) + difficulty * 3
-        skills = {}
-        for kind in ActivityCategory.objects.all():
-            skills[kind.name] = points.get(kind.pk, 0)
-        return skills
+        # get skills by summing up all the activities taken part in
+        return skills_of([self])[self.pk]
 
     def get_activities(self):
         # get activity overview
@@ -372,14 +434,10 @@ class Member(Person):
             self.notify_jugendleiters_about_confirmed_mail()
         if waiter:
             waiter.delete()
+        audit.event(
+            "member.registration_submitted", obj=self, group=group.pk, from_waiter=bool(waiter)
+        )
         return self.request_mail_confirmation(rerequest=False)
-
-    def registration_form_uploaded(self):
-        print(self.registration_form.name)
-        return self.registration_form.name is not None and self.registration_form.name != ""
-
-    registration_form_uploaded.boolean = True
-    registration_form_uploaded.short_description = _("Registration form")
 
     def registration_ready(self):
         """Returns if the member is currently unconfirmed and all email addresses
@@ -404,11 +462,7 @@ class Member(Person):
             self.notify_jugendleiters_about_confirmed_mail()
 
     def get_upload_registration_form_link(self):
-        # reverse() keeps the language prefix this view carries inside
-        # i18n_patterns; without it the legacy link 302s to the prefixed URL.
-        return flow_link(
-            reverse("members:upload_registration_form"), self.upload_registration_form_key
-        )
+        return flow_link("/anmeldebogen", self.upload_registration_form_key)
 
     def send_upload_registration_form_link(self):
         if not self.upload_registration_form_key:
@@ -425,21 +479,12 @@ class Member(Person):
         self.send_upload_registration_form_link()
 
     def notify_jugendleiters_about_confirmed_mail(self):
-        group = ", ".join([g.name for g in self.group.all()])
-        # notify jugendleiters of group of registration
-        jls = [jl for group in self.group.all() for jl in group.leiters.all()]
-        for jl in jls:
-            link = prepend_base_url(
-                reverse("admin:members_memberunconfirmedproxy_change", args=[str(self.id)])
-            )
-            send_mail(
-                _("New unconfirmed registration for group %(group)s") % {"group": group},
-                settings.NEW_UNCONFIRMED_REGISTRATION.format(
-                    name=jl.prename, group=group, link=link
-                ),
-                settings.DEFAULT_SENDING_MAIL,
-                jl.email,
-            )
+        """Tell the youth leaders of the member's groups that the registration is ready.
+
+        Each call notifies again: a registration that becomes ready a second
+        time, after a new registration form for example, is news again.
+        """
+        notify.emit("registration.ready", self)
 
     def filter_queryset_by_permissions(
         self, queryset=None, annotate=False, model=None
@@ -500,30 +545,40 @@ class Member(Person):
         else:
             raise ValueError(name)
 
-    def member_acl_q(self, action):
+    def member_acl_q(self, action, unconfirmed=False):
         """A ``Q`` on ``Member`` matching the members ``self`` may ``action``.
 
         ``action`` is ``"list"`` or ``"view"``. The same members
-        :meth:`may_list` / :meth:`may_view` accept: ``self``, the members and
+        :meth:`may_view` accepts (for ``"list"``, read the ``list_*``
+        permissions instead of the ``view_*`` ones): ``self``, the members and
         the members of groups named in ``self.permissions``, and those named in
         the permissions of a group ``self`` belongs to. Each source is a
         subquery, so filtering costs one query whatever the number of groups.
+
+        The sources read ``Member.objects``, i.e. confirmed members. That is
+        what :meth:`may_view` does for the members named directly (it reads
+        them through the default manager too), but not for the members of a
+        group: it asks for the given member's own groups, confirmed or not.
+        ``unconfirmed`` follows it there as well, so that filtering
+        ``Member._base_manager`` with it accepts exactly the members
+        :meth:`may_view` does.
         """
         able = "{}able_by".format(action)
         by_group = "group_members_{}able_by".format(action)
+        group_members = Member._base_manager if unconfirmed else Member.objects
         sources = [
             # self.permissions.<action>_members
-            {"{}__member".format(able): self},
+            (Member.objects, {"{}__member".format(able): self}),
             # members of self.permissions.<action>_groups
-            {"group__{}__member".format(able): self},
+            (group_members, {"group__{}__member".format(able): self}),
             # <own group>.permissions.<action>_members
-            {"{}__group__member".format(by_group): self},
+            (Member.objects, {"{}__group__member".format(by_group): self}),
             # members of <own group>.permissions.<action>_groups
-            {"group__{}__group__member".format(by_group): self},
+            (group_members, {"group__{}__group__member".format(by_group): self}),
         ]
         q = Q(pk=self.pk)
-        for lookup in sources:
-            q |= Q(pk__in=Member.objects.filter(**lookup).values("pk"))
+        for manager, lookup in sources:
+            q |= Q(pk__in=manager.filter(**lookup).values("pk"))
         return q
 
     def filter_members_by_permissions(self, queryset, annotate=False):
@@ -583,27 +638,6 @@ class Member(Person):
         # return waiters that have a pending, expired or rejected group invitation for a group
         # led by the member; once each, however many such invitations they have
         return queryset.filter(invitationtogroup__group__leiters=self).distinct()
-
-    def may_list(self, other):
-        if self.pk == other.pk:
-            return True
-
-        if hasattr(self, "permissions"):
-            if other in self.permissions.list_members.all():
-                return True
-
-            if any([gr in other.group.all() for gr in self.permissions.list_groups.all()]):
-                return True
-
-        for group in self.group.all():
-            if hasattr(group, "permissions"):
-                if other in group.permissions.list_members.all():
-                    return True
-
-                if any([gr in other.group.all() for gr in group.permissions.list_groups.all()]):
-                    return True
-
-        return False
 
     def may_view(self, other):
         if self.pk == other.pk:
@@ -704,7 +738,7 @@ class Member(Person):
         was issued: an invitation must not turn into a reset for an account that
         is linked later.
         """
-        if not key:
+        if is_blank_key(key):
             return None
         try:
             member = cls.objects.get(invite_as_user_key=key)
@@ -718,20 +752,44 @@ class Member(Person):
         return member
 
     def save(self, *args, **kwargs):
-        # A key mailed to the old address, or issued for the old account, must
-        # not outlive a change of either.
-        if self.pk and self.invite_as_user_key:
-            stored = type(self).all_objects.filter(pk=self.pk).values("user_id", "email").first()
-            if stored and (stored["user_id"], stored["email"]) != (self.user_id, self.email):
+        update_fields = kwargs.get("update_fields")
+        saves_number = update_fields is None or "dav_badge_no" in update_fields
+        cleared = set()
+        if self.pk and (self.invite_as_user_key or saves_number):
+            stored = (
+                type(self)
+                .all_objects.filter(pk=self.pk)
+                .values("user_id", "email", "dav_badge_no")
+                .first()
+            )
+            # A key mailed to the old address, or issued for the old account, must
+            # not outlive a change of either.
+            if (
+                stored
+                and self.invite_as_user_key
+                and (stored["user_id"], stored["email"]) != (self.user_id, self.email)
+            ):
                 self.clear_login_key()
-                update_fields = kwargs.get("update_fields")
-                if update_fields is not None:
-                    kwargs["update_fields"] = set(update_fields) | {
-                        "invite_as_user_key",
-                        "invite_as_user_key_expire",
-                        "invite_as_user_key_user",
-                        "invite_as_user_key_issuer",
-                    }
+                cleared |= {
+                    "invite_as_user_key",
+                    "invite_as_user_key_expire",
+                    "invite_as_user_key_user",
+                    "invite_as_user_key_issuer",
+                }
+            # The office confirmed the old number, and its link was sent for it.
+            if stored and saves_number and stored["dav_badge_no"] != self.dav_badge_no:
+                self.dav_badge_confirmed_date = None
+                self.dav_confirmation_key = ""
+                self.dav_confirmation_key_expire = None
+                self.dav_confirmation_requested = None
+                cleared |= {
+                    "dav_badge_confirmed_date",
+                    "dav_confirmation_key",
+                    "dav_confirmation_key_expire",
+                    "dav_confirmation_requested",
+                }
+        if update_fields is not None and cleared:
+            kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)
 
     def _send_login_link(self, subject, text):
@@ -758,6 +816,7 @@ class Member(Person):
             return False
         self._issue_login_key(self.INVITE_KEY_VALIDITY, issuer)
         self._send_login_link(_("Set login data for Kompass"), settings.INVITE_AS_USER_TEXT)
+        audit.event("member.account_invited", obj=self)
         return True
 
     def request_password_reset(self, issuer):
@@ -768,15 +827,43 @@ class Member(Person):
             return False
         self._issue_login_key(self.RESET_KEY_VALIDITY, issuer)
         self._send_login_link(_("Reset your Kompass password"), settings.PASSWORD_RESET_TEXT)
+        audit.event("member.password_reset_requested", obj=self)
         return True
 
-    def led_groups(self):
-        """Returns a queryset of groups that this member is a youth leader of."""
-        return Group.objects.filter(leiters__pk=self.pk)
+    @classmethod
+    def create_from_waiter(cls, waiter, group):
+        """Promote a waiting-list applicant directly to an unconfirmed registration
+        for ``group``, the counterpart of :meth:`demote_to_waiter`.
 
-    def led_freizeiten(self, limit=5):
-        """Returns a queryset of freizeiten that this member is a youth leader of."""
-        return Freizeit.objects.filter(jugendleiter__pk=self.pk)[:limit]
+        Unlike :meth:`create_from_registration`, nobody is asked to fill in the
+        registration form and no mail is sent. The waiter's contact data, birth date
+        and notes are carried over (the application text is appended to the
+        comments), as is the state of the email confirmation. What the waiting list
+        does not collect (address, phone number, the signed registration form) stays
+        empty, so the registration remains incomplete until it is filled in. The
+        waiter, and with it their group invitations, is removed."""
+        comments = waiter.comments
+        if waiter.application_text:
+            note = "{}\n{}".format(
+                _("Application text from the waiting list:"), waiter.application_text
+            )
+            comments = "{}\n\n{}".format(comments, note) if comments else note
+        member = cls(
+            prename=waiter.prename,
+            lastname=waiter.lastname,
+            email=waiter.email,
+            birth_date=waiter.birth_date,
+            gender=waiter.gender,
+            comments=comments,
+            confirmed_mail=waiter.confirmed_mail,
+            confirm_mail_key=waiter.confirm_mail_key,
+            waitinglist_application_date=waiter.application_date,
+            confirmed=False,
+        )
+        member.save()
+        member.group.add(group)
+        waiter.delete()
+        return member
 
     def demote_to_waiter(self):
         """Demote this member to a waiter by creating a waiter from the data and removing
@@ -795,6 +882,7 @@ class Member(Person):
         if self.waitinglist_application_date:
             waiter.application_date = self.waitinglist_application_date
         waiter.save()
+        audit.event("member.demoted_to_waiter", obj=self, waiter=waiter.pk)
         self.delete()
 
     def request_echo(self):
@@ -802,3 +890,4 @@ class Member(Person):
             _("Echo required"),
             settings.ECHO_TEXT.format(name=self.prename, link=get_echo_link(self)),
         )
+        audit.event("member.echo_requested", obj=self)

@@ -30,6 +30,20 @@ Viele Grüße
 Dein KOMPASS""",
 )
 
+EXCURSION_PARTICIPANT_REGISTERED = get_text(
+    "excursion_participant_registered",
+    default="""Hallo {prename},
+
+bei der Anmeldung zur Ausfahrt {excursion} gibt es Neues: {participant} – {status}.
+
+Zur Ausfahrt kommst du hier:
+
+{link}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
 GROUP_INVITATION_LEFT_WAITINGLIST = get_text(
     "group_invitation_left_waitinglist",
     default="""Hallo {name},
@@ -58,6 +72,32 @@ GROUP_INVITATION_CONFIRMED_TEXT = get_text(
     default="""Hallo {name},
 
 {waiter} hat die Einladung zu einer Schnupperstunde bei der Gruppe {group} angenommen.
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
+# Notifications of rules on the configurable triggers (notify, #28). Like every
+# notification they carry a label and a link, not data.
+STATEMENT_SUBMITTED_NOTIFICATION = get_text(
+    "statement_submitted_notification",
+    default="""Hallo {prename},
+
+die Abrechnung {statement} wurde eingereicht. Du findest sie hier:
+
+{link}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
+EXCURSION_CREATED_NOTIFICATION = get_text(
+    "excursion_created_notification",
+    default="""Hallo {prename},
+
+die Ausfahrt {excursion} wurde angelegt. Du findest sie hier:
+
+{link}
 
 Viele Grüße
 Dein KOMPASS""",
@@ -188,22 +228,6 @@ UNSUBSCRIBE_CONFIRMATION_TEXT = get_text(
 )
 
 
-NOTIFY_MOST_ACTIVE_TEXT = get_text(
-    "notify_most_active",
-    default="""Hallo {{name}}!
-
-Herzlichen Glückwunsch, du hast im letzten Jahr zu den {{congratulate_max}} aktivsten
-Mitgliedern der JDAV {SEKTION} gehört! Um genau zu sein beträgt dein Aktivitäts Wert
-des letzten Jahres {{score}} Punkte. Das entspricht {{level}} Kletterer:innen. Damit warst du
-im letzten Jahr das {{position}}aktivste Mitglied der JDAV {SEKTION}.
-
-
-Auf ein weiteres aktives Jahr in der JDAV {SEKTION}.
-
-Dein:e Jugendreferent:in""".format(SEKTION=SEKTION),
-)
-
-
 ECHO_TEXT = get_text(
     "echo",
     default="""Hallo {{name}},
@@ -245,21 +269,6 @@ kannst Du unter folgendem Link herunterladen:
 ****************
 
 """.format(REGISTRATION_FORM_DOWNLOAD_LINK=REGISTRATION_FORM_DOWNLOAD_LINK),
-)
-
-
-MAIL_FOOTER = get_text(
-    "mail_footer",
-    default="""
-
-
-****************
-
-Diese Email wurde über die Webseite der JDAV {SEKTION}
-verschickt. Wenn Du in Zukunft keine Emails mehr erhalten möchtest,
-kannst Du hier den Newsletter deabonnieren:
-
-{{link}}""".format(SEKTION=SEKTION),
 )
 
 
@@ -616,6 +625,39 @@ vielen Dank für dein Feedback! {responder} hat dir geantwortet:
 Du hattest geschrieben:
 
 {message}
+
+Viele Grüße
+Dein KOMPASS""",
+)
+
+DAV_CONFIRMATION_DIGEST_TEXT = get_text(
+    "dav_confirmation_digest",
+    default="""Hallo,
+
+im Kompass der JDAV {SEKTION} wurden DAV-Mitgliedsnummern angegeben ({{count}}).
+Bitte prüft bei jeder, ob das eine Mitgliedschaft in unserer Sektion ist, und bestätigt
+sie dann über ihren Link:
+
+{{members}}
+
+Die Links sind {{days}} Tage gültig.
+
+Viele Grüße
+Dein KOMPASS""".format(SEKTION=SEKTION),
+)
+
+STATEMENT_REMINDER_TEXT = get_text(
+    "statement_reminder",
+    default="""Hallo {name},
+
+deine Ausfahrt {excursion} ({time_period}) ist seit dem {end} vorbei. {status}
+
+Bitte lege die Abrechnung an bzw. vervollständige sie und reiche sie ein:
+
+{link}
+
+Ohne eingereichte Abrechnung kann die Sektion weder Auslagen erstatten noch Zuschüsse
+auszahlen. Falls ihr bereits anders abgerechnet habt, melde dich bitte bei {finance_mail}.
 
 Viele Grüße
 Dein KOMPASS""",

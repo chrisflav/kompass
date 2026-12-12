@@ -1,8 +1,7 @@
-import tempfile
-
 from contrib.testing import html_upload
 from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
+from contrib.testing import mpo_bytes
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from contrib.testing import svg_upload
@@ -18,7 +17,6 @@ from contrib.uploads import WEBP
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
-from django.test import override_settings
 from django.test import SimpleTestCase
 from members.models import MemberDocument
 from members.tests.utils import BasicMemberTestCase
@@ -45,6 +43,13 @@ class DetectExtensionTestCase(SimpleTestCase):
                 # Left at the start, ready to be stored.
                 self.assertEqual(f.tell(), 0)
 
+    def test_phone_photo_is_a_jpeg(self):
+        """Phones save photos as MPO, which Pillow reads with its JPEG reader."""
+        f = SimpleUploadedFile("IMG_0001.jpg", mpo_bytes(), content_type=JPEG)
+        self.assertEqual(detect_extension(f, IMAGE_TYPES), "jpg")
+        self.assertEqual(detect_extension(f, DOCUMENT_TYPES), "jpg")
+        self.assertIsNone(detect_extension(f, [PNG, GIF, PDF]))
+
     def test_pages_are_no_type_at_all(self):
         for f in (html_upload(), svg_upload(), html_upload("x.pdf", PDF)):
             with self.subTest(name=f.name):
@@ -70,7 +75,6 @@ class DetectExtensionTestCase(SimpleTestCase):
             accept_upload(svg_upload("x.png", PNG), IMAGE_TYPES)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class RestrictedFileFieldTestCase(BasicMemberTestCase):
     """``RestrictedFileField`` checks and renames however a file gets saved."""
 
@@ -96,6 +100,14 @@ class RestrictedFileFieldTestCase(BasicMemberTestCase):
 
     def test_full_clean_accepts_a_real_file(self):
         document = MemberDocument(member=self.fritz, f=jpeg_upload())
+        document.full_clean()
+        document.save()
+        self.assertRegex(document.f.name, r"^member_documents/[0-9a-f]{32}\.jpg$")
+
+    def test_full_clean_accepts_a_phone_photo(self):
+        document = MemberDocument(
+            member=self.fritz, f=SimpleUploadedFile("IMG_0001.jpg", mpo_bytes(), content_type=JPEG)
+        )
         document.full_clean()
         document.save()
         self.assertRegex(document.f.name, r"^member_documents/[0-9a-f]{32}\.jpg$")

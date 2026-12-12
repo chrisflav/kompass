@@ -1,18 +1,32 @@
 """Read/write schemas for the public logindata (registration) API.
 
-These back :func:`logindata.views.register`: a member sets their Kompass login
-credentials from an emailed invite link. The verify step returns only non-secret
-context (name, reset-mode flag, suggested username); the write step carries the
-shared invite secret and the chosen password.
+These back the former :func:`logindata.views.register`: a member sets their Kompass login
+credentials from an emailed invite link. The key alone returns only the
+member's first name and the reset-mode flag; with the shared registration
+password it also returns the suggested username; the write step carries that
+password and the chosen one.
 """
 
 from ninja import Schema
 
 
 class RegisterInfo(Schema):
-    """Non-secret context for rendering the registration/reset form."""
+    """What the key alone shows: the member's first name and the mode."""
 
     name: str
+    is_reset_mode: bool
+
+
+class LoginKeyVerifyIn(Schema):
+    """The invite key with the shared registration password."""
+
+    key: str
+    registration_password: str
+
+
+class LoginKeyVerifyOut(Schema):
+    """What the form is filled with once the registration password is checked."""
+
     is_reset_mode: bool
     suggested_username: str
 

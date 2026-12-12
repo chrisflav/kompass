@@ -2,6 +2,8 @@ import re
 from decimal import Decimal
 from itertools import groupby
 
+import audit
+import notify
 import rules
 from contrib.media import discard_render
 from contrib.media import media_path
@@ -12,7 +14,6 @@ from django.db import models
 from django.db.models import Q
 from django.db.models import Sum
 from django.utils import timezone
-from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import send as send_mail
 from members.models import Freizeit
@@ -83,11 +84,6 @@ class TransactionIssue:
         return self.target - self.current
 
 
-class StatementManager(models.Manager):
-    def get_queryset(self):
-        return super().get_queryset().filter(status=Statement.UNSUBMITTED)
-
-
 class Statement(CommonModel):
     (
         MISSING_LEDGER,
@@ -103,7 +99,6 @@ class Statement(CommonModel):
         (SUBMITTED, _("Submitted")),
         (CONFIRMED, _("Completed")),
     ]
-    STATUS_CSS_CLASS = {SUBMITTED: "submitted", CONFIRMED: "confirmed", UNSUBMITTED: "unsubmitted"}
 
     short_description = models.CharField(
         verbose_name=_("Short description"), max_length=30, blank=False
@@ -197,15 +192,15 @@ class Statement(CommonModel):
             # All users may add draft statements.
             "add_obj": rules.is_staff,
             # All users may view their own statements and statements of excursions they are responsible for.
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_statement"),
+            "view_obj": has_global_perm("finance.view_global_statement")
+            | is_creator
+            | leads_excursion,
             # All users may change relevant (see above) draft statements.
-            "change_obj": (not_submitted & (is_creator | leads_excursion))
-            | has_global_perm("finance.change_global_statement"),
+            "change_obj": has_global_perm("finance.change_global_statement")
+            | (not_submitted & (is_creator | leads_excursion)),
             # All users may delete relevant (see above) draft statements.
             "delete_obj": not_submitted
-            & (is_creator | leads_excursion | has_global_perm("finance.delete_global_statement")),
+            & (has_global_perm("finance.delete_global_statement") | is_creator | leads_excursion),
             # Signing a statement off is the capability plus the section's own
             # routing: whoever may act as an approver at all, and whom the
             # rules still leave something to sign.
@@ -346,16 +341,6 @@ class Statement(CommonModel):
     def confirmed(self):
         return self.status == Statement.CONFIRMED
 
-    def status_badge(self):
-        code = Statement.STATUS_CSS_CLASS[self.status]
-        return format_html(
-            f'<span class="statement-{code}">{Statement.STATUS_CHOICES[self.status][1]}</span>'
-        )
-
-    status_badge.short_description = _("Status")
-    status_badge.allow_tags = True
-    status_badge.admin_order_field = "status"
-
     def save(self, *args, **kwargs):
         """Bind a new statement to the active rules, then write its rows.
 
@@ -386,6 +371,8 @@ class Statement(CommonModel):
         self.submitted_date = timezone.now()
         self.submitted_by = submitter
         self.save()
+        audit.event("statement.submitted", obj=self)
+        notify.emit("statement.submitted", self)
         # The rows the statement is handed in with are the ones it is settled
         # from: frozen here, read everywhere afterwards, never recomputed.
         freeze_obligations(self)
@@ -501,9 +488,14 @@ class Statement(CommonModel):
                 )
         return lines
 
-    def transfer_payload(self):
-        """The transfers with their parties resolved to members, for the API."""
-        result = self.rule_result
+    def transfer_payload(self, result=None):
+        """The transfers with their parties resolved to members, for the API.
+
+        ``result`` is a dry run's: what another version made of this statement.
+        Left out, it is the statement's own.
+        """
+        if result is None:
+            result = self.rule_result
         members = self._transfer_members(result)
 
         def party(value):
@@ -790,6 +782,7 @@ class Statement(CommonModel):
             return False
         if not self._has_signed(member, user):
             Approval.objects.create(statement=self, member=member, user=user, note=note)
+            audit.event("statement.approved", obj=self, member=getattr(member, "pk", None))
         self.__dict__.pop("_live_states", None)
         states = self.live_approval_states
         # Only the rows that have not been answered yet, so that the write can
@@ -950,6 +943,7 @@ class Statement(CommonModel):
             trans.confirmed_by = confirmer
             trans.save()
         self.save()
+        audit.event("statement.confirmed", obj=self)
         return True
 
     def confirm(self, confirmer=None, user=None):
@@ -960,11 +954,45 @@ class Statement(CommonModel):
         Heidelberg, which asks for exactly one from the finance department,
         this is behaviourally what it always was.
         """
-        if not self.submitted:
-            return False
-        if not self.validity == Statement.VALID:
+        if self.confirm_refusal() is not None:
             return False
         return self.approve(confirmer, user=user)
+
+    def confirm_refusal(self):
+        """Why :meth:`confirm` would not go ahead, in words, or ``None``.
+
+        ``None`` does not promise a payout: under rules that ask for more than
+        one signature, a confirm records one and the statement waits for the
+        rest. What this rules out is a confirm that *cannot* get anywhere.
+
+        The last refusal is the one that is new since 2.0: a step that nobody
+        may sign. The signers the rules name are **members**, so a step for
+        "whoever may process submitted statements" is empty when every account
+        holding that permission is an administrator without a member record —
+        and an empty step is closed rather than open to anybody
+        (:attr:`~finance.engine.approval.ConstraintState.unsatisfiable`), which
+        is what keeps a forbid that excluded everyone from meaning "anyone will
+        do". Saying so beats the generic "not ready" the caller would otherwise
+        have to fall back on.
+        """
+        if not self.submitted or self.confirmed:
+            return _("Only submitted, unconfirmed statements can be confirmed.")
+        if not self.validity == Statement.VALID:
+            return self.validity_display
+        for state in self.live_approval_states:
+            if not state.open or not state.unsatisfiable:
+                continue
+            if state.error:
+                return _(
+                    "The section's rules could not say who may sign the approval step "
+                    "%(name)s, so the statement cannot be confirmed."
+                ) % {"name": state.name}
+            return _(
+                "Nobody may sign the approval step %(name)s: no member holds the permission "
+                "to sign it, or the section's rules exclude everybody who does. Signers have to "
+                "be members, so an administrator account needs a linked member record."
+            ) % {"name": state.name}
+        return None
 
     def generate_transactions(self):
         """Book one transaction per member a transfer touches.
@@ -1111,13 +1139,6 @@ class Statement(CommonModel):
         return self.transportation_per_yl + self.allowance_per_yl + self.nights_per_yl
 
     @property
-    def real_per_yl(self):
-        if self.excursion is None:
-            return 0
-
-        return cvt_to_decimal(self.total_staff / self.excursion.staff_count)
-
-    @property
     def total_org_fee_theoretical(self):
         """participants older than 26.99 years need to pay a specified organisation fee per person per day."""
         if self.excursion is None:
@@ -1132,14 +1153,6 @@ class Statement(CommonModel):
     def total_org_fee(self):
         """The organisation fee actually charged against this statement."""
         return self.rule_result.total_of("org_fee")
-
-    @property
-    def org_fee_payant(self):
-        """Whose reimbursement the organisation fee is charged against."""
-        for transfer in self.rule_result.of_category("org_fee"):
-            if isinstance(transfer.source, RuleMember):
-                return Member.objects.filter(pk=transfer.source.id).first()
-        return None
 
     @property
     def total_subsidies(self):
@@ -1315,7 +1328,7 @@ class StatementOnExcursionProxy(Statement):
         rules_permissions = {
             # This is used as an inline on excursions, so we check for excursion permissions.
             "add_obj": is_leader,
-            "view_obj": is_leader | has_global_perm("members.view_global_freizeit"),
+            "view_obj": has_global_perm("members.view_global_freizeit") | is_leader,
             "change_obj": is_leader & statement_not_submitted,
             "delete_obj": is_leader & statement_not_submitted,
         }
@@ -1335,9 +1348,9 @@ class StatementUnSubmitted(Statement):
         verbose_name_plural = _("Statements in preparation")
         rules_permissions = {
             "add_obj": rules.is_staff,
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_statementunsubmitted"),
+            "view_obj": has_global_perm("finance.view_global_statementunsubmitted")
+            | is_creator
+            | leads_excursion,
             "change_obj": is_creator | leads_excursion,
             "delete_obj": is_creator | leads_excursion,
         }
@@ -1432,12 +1445,6 @@ class Bill(CommonModel):
         else:
             materialise(statement)
 
-    def pretty_amount(self):
-        return f"{self.amount}€"
-
-    pretty_amount.admin_order_field = "amount"
-    pretty_amount.short_description = _("Amount")
-
     class Meta(CommonModel.Meta):
         verbose_name = _("Bill")
         verbose_name_plural = _("Bills")
@@ -1450,14 +1457,14 @@ class BillOnExcursionProxy(Bill):
         verbose_name_plural = _("Bills")
         rules_permissions = {
             "add_obj": leads_excursion & not_submitted,
-            "view_obj": leads_excursion
-            | has_global_perm("finance.view_global_billonexcursionproxy"),
+            "view_obj": has_global_perm("finance.view_global_billonexcursionproxy")
+            | leads_excursion,
             "change_obj": (
-                leads_excursion | has_global_perm("finance.change_global_billonexcursionproxy")
+                has_global_perm("finance.change_global_billonexcursionproxy") | leads_excursion
             )
             & not_submitted,
             "delete_obj": (
-                leads_excursion | has_global_perm("finance.delete_global_billonexcursionproxy")
+                has_global_perm("finance.delete_global_billonexcursionproxy") | leads_excursion
             )
             & not_submitted,
         }
@@ -1470,19 +1477,19 @@ class BillOnStatementProxy(Bill):
         verbose_name_plural = _("Bills")
         rules_permissions = {
             "add_obj": (is_creator | leads_excursion) & not_submitted,
-            "view_obj": is_creator
-            | leads_excursion
-            | has_global_perm("finance.view_global_billonstatementproxy"),
+            "view_obj": has_global_perm("finance.view_global_billonstatementproxy")
+            | is_creator
+            | leads_excursion,
             "change_obj": (
-                is_creator
+                has_global_perm("finance.change_global_billonstatementproxy")
+                | is_creator
                 | leads_excursion
-                | has_global_perm("finance.change_global_billonstatementproxy")
             )
-            & (not_submitted | has_global_perm("finance.process_statementsubmitted")),
+            & (has_global_perm("finance.process_statementsubmitted") | not_submitted),
             "delete_obj": (
-                is_creator
+                has_global_perm("finance.delete_global_billonstatementproxy")
+                | is_creator
                 | leads_excursion
-                | has_global_perm("finance.delete_global_billonstatementproxy")
             )
             & not_submitted,
         }
@@ -1556,10 +1563,25 @@ EUR{self.amount}
         verbose_name_plural = _("Transactions")
 
 
-class Receipt(models.Model):
-    short_description = models.CharField(verbose_name=_("Short description"), max_length=30)
-    ledger = models.ForeignKey(
-        Ledger, blank=False, null=False, verbose_name=_("Ledger"), on_delete=models.CASCADE
+class StatementReminder(models.Model):
+    """The reminders that went out for an excursion whose statement is missing.
+
+    Kept beside the excursion rather than on it, so the excursion's forms and
+    the API stay as they are. See :mod:`finance.reminders`.
+    """
+
+    excursion = models.OneToOneField(
+        Freizeit,
+        verbose_name=_("Excursion"),
+        on_delete=models.CASCADE,
+        related_name="statement_reminder",
     )
-    amount = models.DecimalField(max_digits=6, decimal_places=2)
-    comments = models.TextField()
+    count = models.PositiveSmallIntegerField(verbose_name=_("Reminders sent"), default=0)
+    last_sent = models.DateField(verbose_name=_("Last reminder"), null=True, default=None)
+
+    def __str__(self):
+        return f"{self.excursion}: {self.count}"
+
+    class Meta:
+        verbose_name = _("Statement reminder")
+        verbose_name_plural = _("Statement reminders")

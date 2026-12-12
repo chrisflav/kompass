@@ -7,7 +7,9 @@ that did change is the arithmetic's type — the properties went through binary
 ``float`` (``float(settings.ALLOWANCE_PER_DAY)``) although every amount column
 is a ``DecimalField``, which made cent-exact reproducibility a matter of luck.
 Here everything is :class:`~decimal.Decimal` and rounding happens once, where
-the old code called ``utils.cvt_to_decimal``, with the same rounding mode.
+the old code called ``utils.cvt_to_decimal``, with the same rounding mode. The
+one exception is the LJP's 90 % share, which keeps the old float arithmetic so
+that it pays what Kompass 2.0 paid to the cent (see :func:`ljp_share`).
 
 The policy, in the order the transfers come out:
 
@@ -79,6 +81,22 @@ def cents(amount: Decimal) -> Decimal:
     not once per factor.
     """
     return amount.quantize(CENT, rounding=ROUND_HALF_DOWN)
+
+
+def ljp_share(tax: Decimal, out_of_pocket: Decimal, staff: Decimal) -> Decimal:
+    """90 % of what the trip cost its organisers, net of tax, as Kompass 2.0 had it.
+
+    The one figure that is still computed in binary ``float`` on purpose. With
+    no tax, 90 % of an amount ending in five cents is an exact half cent, and
+    no rounding mode reproduces what 2.0 paid there: it multiplied floats and
+    rounded the binary result, so the half went up or down with the bit
+    pattern (``0.9 × 100.05`` came out ``90.05``, ``0.9 × 0.95`` came out
+    ``0.85``). Settled statements and the section's expectations are built on
+    those cents, so the share is computed the same way, operation for
+    operation, and converted to ``Decimal`` exactly; :func:`cents` then rounds
+    it as ``utils.cvt_to_decimal`` did.
+    """
+    return Decimal((1 - float(tax)) * float(LJP_SHARE) * (float(out_of_pocket) + float(staff)))
 
 
 class HeidelbergRules(Ruleset):
@@ -290,7 +308,7 @@ class HeidelbergRules(Ruleset):
             (bill.amount for bill in ctx.bills if not bill.covered), Decimal("0.00")
         )
         allowed = net * params.LJP_CONTRIBUTION_PER_DAY * ljp.participant_count * ljp.duration
-        share = net * LJP_SHARE * (out_of_pocket + staff)
+        share = ljp_share(params.LJP_TAX, out_of_pocket, staff)
         return cents(min(allowed, share, out_of_pocket))
 
     def checks(self, ctx: RuleContext) -> list[Check]:

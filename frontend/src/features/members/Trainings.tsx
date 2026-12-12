@@ -2,12 +2,11 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers, useTrainingCategories } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import {
-  Badge,
   Button,
   DataTable,
   EditableDetail,
@@ -21,6 +20,8 @@ import {
   type DetailRow,
   useConfirmDialog,
   useToast,
+  formatDate,
+  boolBadge,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -31,17 +32,6 @@ type TrainingUpdate = components["schemas"]["MemberTrainingUpdate"];
 type TrainingCategoryOut = components["schemas"]["TrainingCategoryOut"];
 type ActivityCategoryOut = components["schemas"]["ActivityCategoryOut"];
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("de-DE");
-}
-
-function boolBadge(value: boolean | null | undefined) {
-  if (value === null || value === undefined) return "—";
-  return value ? <Badge tone="success">Ja</Badge> : <Badge tone="warning">Nein</Badge>;
-}
-
 const fieldsetTitle = { marginTop: "1.5rem" } as const;
 
 /* --- list ----------------------------------------------------------------
@@ -51,7 +41,7 @@ const fieldsetTitle = { marginTop: "1.5rem" } as const;
  * headers, default ordering by -date. */
 
 export function TrainingsList() {
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["trainings"], () => unwrap(client.GET("/api/members/trainings")));
@@ -122,7 +112,7 @@ export function TrainingsList() {
         breadcrumbs={[{ label: "Ausbildungen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("members.add_global_membertraining") && (
+          capable("create_training") && (
             <Button onClick={() => setCreating(true)}>Neue Ausbildung</Button>
           )
         }
@@ -139,6 +129,8 @@ export function TrainingsList() {
             rows={view.rows}
             rowKey={(t) => t.id}
             onRowClick={(t) => navigate(`/kompass/trainings/${t.id}`)}
+            // Listing somebody's training does not imply opening it.
+            rowOpens={(t) => allows(t, "view")}
             sort={view.sort}
             onSort={view.toggleSort}
             columns={[
@@ -499,7 +491,7 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_global_membertraining") && (
+              {allows(training, "delete") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -518,9 +510,11 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
                   Löschen
                 </Button>
               )}
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
+              {allows(training, "change") && (
+                <Button type="button" onClick={startEditing}>
+                  Bearbeiten
+                </Button>
+              )}
             </Fragment>
           )
         }

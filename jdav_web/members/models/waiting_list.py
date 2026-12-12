@@ -1,5 +1,6 @@
 import uuid
 
+import audit
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.conf import settings
@@ -36,16 +37,13 @@ class MemberWaitingList(Person):
     last_wait_confirmation = models.DateField(
         default=timezone.now, verbose_name=_("Last wait confirmation")
     )
-    wait_confirmation_key = models.CharField(max_length=32, default="")
+    wait_confirmation_key = models.CharField(max_length=32, default="", db_index=True)
     wait_confirmation_key_expire = models.DateTimeField(default=timezone.now)
 
-    leave_key = models.CharField(max_length=32, default="")
+    leave_key = models.CharField(max_length=32, default="", db_index=True)
 
     last_reminder = models.DateTimeField(default=timezone.now, verbose_name=_("Last reminder"))
     sent_reminders = models.IntegerField(default=0, verbose_name=_("Missed reminders"))
-
-    registration_key = models.CharField(max_length=32, default="")
-    registration_expire = models.DateTimeField(default=timezone.now)
 
     class Meta(CommonModel.Meta):
         verbose_name = _("Waiter")
@@ -53,8 +51,8 @@ class MemberWaitingList(Person):
         permissions = (("may_manage_waiting_list", "Can view and manage the waiting list."),)
         rules_permissions = {
             "add_obj": has_global_perm("members.add_global_memberwaitinglist"),
-            "view_obj": is_leader_of_relevant_invitation
-            | has_global_perm("members.view_global_memberwaitinglist"),
+            "view_obj": has_global_perm("members.view_global_memberwaitinglist")
+            | is_leader_of_relevant_invitation,
             "change_obj": has_global_perm("members.change_global_memberwaitinglist"),
             "delete_obj": has_global_perm("members.delete_global_memberwaitinglist"),
         }
@@ -72,15 +70,6 @@ class MemberWaitingList(Person):
             return "-"
 
     latest_group_invitation.short_description = _("Latest group invitation")
-
-    @property
-    def waiting_confirmation_needed(self):
-        """Returns if person should be asked to confirm waiting status."""
-        return (
-            not self.wait_confirmation_key
-            and self.last_wait_confirmation
-            < timezone.now() - timezone.timedelta(days=settings.WAITING_CONFIRMATION_FREQUENCY)
-        )
 
     def waiting_confirmed(self):
         """Returns if the persons waiting status is considered to be confirmed."""
@@ -116,6 +105,7 @@ class MemberWaitingList(Person):
                 max_reminder_count=settings.MAX_REMINDER_COUNT,
             ),
         )
+        audit.event("waiter.wait_confirmation_requested", obj=self, reminder=self.sent_reminders)
 
     def confirm_waiting(self, key):
         # if a wrong key is supplied, we return invalid
@@ -129,6 +119,7 @@ class MemberWaitingList(Person):
             self.sent_reminders = 0
             self.leave_key = ""
             self.save()
+            audit.event("waiter.wait_confirmed", obj=self)
             return self.WAITING_CONFIRMATION_SUCCESS
 
         # if the waiting is already confirmed, return success
@@ -146,16 +137,6 @@ class MemberWaitingList(Person):
         )
         self.save()
         return self.wait_confirmation_key
-
-    def may_register(self, key):
-        try:
-            invitation = InvitationToGroup.objects.get(key=key)
-            return (
-                self.pk == invitation.waiter.pk
-                and timezone.now().date() < invitation.date + timezone.timedelta(days=30)
-            )
-        except InvitationToGroup.DoesNotExist:
-            return False
 
     def invite_to_group(self, group, text_template=None, creator=None):
         """
@@ -176,8 +157,10 @@ class MemberWaitingList(Person):
                 invitation_reject_link=get_invitation_reject_link(invitation.key),
                 invitation_confirm_link=get_invitation_confirm_link(invitation.key),
             ),
-            cc=group.contact_email.email,
+            # A group without a contact email is invited without CC.
+            cc=group.contact_email.email if group.contact_email else None,
         )
+        audit.event("invitation.sent", obj=invitation, waiter=self.pk, group=group.pk)
 
     def unregister(self):
         """Delete the waiter and inform them about the deletion via email."""
@@ -185,6 +168,7 @@ class MemberWaitingList(Person):
             _("Unregistered from waiting list"),
             settings.LEAVE_WAITINGLIST_TEXT.format(name=self.prename),
         )
+        audit.event("waiter.unregistered", obj=self)
         self.delete()
 
     def confirm_mail(self, key):

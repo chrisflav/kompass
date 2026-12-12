@@ -51,12 +51,6 @@ class MemberTraining(CommonModel):
             return self.title + " " + self.date.strftime("%d.%m.%Y")
         return self.title + " " + str(_("(no date)"))
 
-    def get_activities(self):
-        activity_string = ", ".join(a.name for a in self.activity.all())
-        return activity_string
-
-    get_activities.short_description = _("Activities")
-
     class Meta(CommonModel.Meta):
         verbose_name = _("Training")
         verbose_name_plural = _("Trainings")
@@ -64,8 +58,8 @@ class MemberTraining(CommonModel):
         permissions = (("manage_success_trainings", "Can edit the success status of trainings."),)
         rules_permissions = {
             # sine this is used in an inline, the member and not the training is passed
-            "add_obj": is_oneself | has_global_perm("members.add_global_membertraining"),
-            "view_obj": is_oneself | has_global_perm("members.view_global_membertraining"),
-            "change_obj": is_oneself | has_global_perm("members.change_global_membertraining"),
-            "delete_obj": is_oneself | has_global_perm("members.delete_global_membertraining"),
+            "add_obj": has_global_perm("members.add_global_membertraining") | is_oneself,
+            "view_obj": has_global_perm("members.view_global_membertraining") | is_oneself,
+            "change_obj": has_global_perm("members.change_global_membertraining") | is_oneself,
+            "delete_obj": has_global_perm("members.delete_global_membertraining") | is_oneself,
         }

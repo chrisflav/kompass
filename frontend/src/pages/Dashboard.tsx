@@ -8,7 +8,7 @@ import { useExcursions, useGroups } from "../api/queries";
 import { useMe, usePermissions } from "../api/me";
 import { useSite } from "../api/site";
 import { ContourField, KompassMark } from "../components/Contour";
-import { Badge, useDocumentTitle } from "../components/ui";
+import { Badge, useDocumentTitle, formatDate } from "../components/ui";
 import type { components } from "../api/schema";
 
 type GroupOut = components["schemas"]["GroupOut"];
@@ -16,17 +16,14 @@ type ExcursionBrief = components["schemas"]["ExcursionBrief"];
 type StatementBrief = components["schemas"]["StatementBrief"];
 type LinkBrief = components["schemas"]["LinkBrief"];
 
+/** The user manual's start page, built into the backend's static files. */
+const DOCUMENTATION_PATH = "/static/docs/user_manual/getstarted.html";
+
 const today = new Date().toLocaleDateString("de-DE", {
   day: "2-digit",
   month: "long",
   year: "numeric",
 });
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("de-DE");
-}
 
 /** Section header: an eyebrow plus an optional "see all" link on the right. */
 function SectionHead({ label, to, seeAll }: { label: string; to?: string; seeAll?: string }) {
@@ -116,7 +113,7 @@ function Row({
 export function Dashboard() {
   useDocumentTitle("Übersicht");
   const me = useMe();
-  const { can } = usePermissions();
+  const { capable } = usePermissions();
   const site = useSite();
   const memberId = me.data?.member_id ?? null;
   const firstName = me.data?.name?.split(" ")[0];
@@ -160,7 +157,7 @@ export function Dashboard() {
           <p className="dash-hero-sub">Kompass · Verwaltung der {site.display_name}</p>
         </div>
         <div className="dash-hero-side">
-          {can("mailer.add_global_message") && (
+          {capable("create_message") && (
             <Link to="/kompass/mailer/messages/new" className="btn dash-hero-cta">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -169,6 +166,15 @@ export function Dashboard() {
               Nachricht senden
             </Link>
           )}
+          {/* The admin index linked the user manual the backend serves (getstarted). */}
+          <a
+            href={mediaUrl(DOCUMENTATION_PATH)}
+            target="_blank"
+            rel="noreferrer"
+            className="dash-hero-docs"
+          >
+            Dokumentation ↗
+          </a>
           <span className="dash-hero-meta">Stand · {today}</span>
         </div>
       </header>

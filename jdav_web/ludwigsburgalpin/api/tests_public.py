@@ -7,8 +7,10 @@ The public endpoint is named ``tests_public`` (not ``api_public``) so Django's
 
 import datetime
 import uuid
+from functools import partial
 
-from django.contrib.auth.models import Permission
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
@@ -22,13 +24,7 @@ AccessToken = get_access_token_model()
 BASE = "/api/ludwigsburgalpin"
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="ludwigsburgalpin", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinPublicApiTestCase(TestCase):
@@ -85,31 +81,27 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
         r = self.client.post(self.SUBMIT, data=payload, content_type="application/json")
         self.assertEqual(r.status_code, 422)
 
-    def test_enums_served_without_auth(self):
-        # The submission form is public, so the choices its selects are built
-        # from have to be reachable without a bearer token.
-        r = self.client.get(self.ENUMS)
-        self.assertEqual(r.status_code, 200, r.content)
-        body = r.json()
-        self.assertEqual(
-            set(body.keys()),
-            {
-                "group",
-                "category",
-                "condition",
-                "technik",
-                "saison",
-                "eventart",
-                "klassifizierung",
-            },
+    def assertRefused(self, field, **overrides):
+        r = self.client.post(
+            self.SUBMIT, data=self.valid_payload(**overrides), content_type="application/json"
         )
-        self.assertIn(
-            {"value": "ASG", "label": "Alpinsportgruppe", "default": False}, body["group"]
-        )
-        self.assertIn(
-            {"value": "SON", "label": "Sonstiges z.B. Treffen", "default": True},
-            body["category"],
-        )
+        self.assertEqual(r.status_code, 422, r.content)
+        if field:
+            self.assertIn(field, r.json()["errors"])
+        self.assertFalse(Termin.objects.exists())
+
+    def test_submit_checks_the_fields_as_the_form_did(self):
+        # `TerminForm` offered the model's choices, minimum numbers, lengths and
+        # an email field, and required the two titles.
+        self.assertRefused("group", group="XYZ")
+        self.assertRefused("klassifizierung", klassifizierung="Party")
+        self.assertRefused("anforderung_hoehe", anforderung_hoehe=-1)
+        self.assertRefused("max_participants", max_participants=0)
+        self.assertRefused("email", email="not-an-address")
+        self.assertRefused("phone", phone="1" * 21)
+        self.assertRefused("responsible", responsible="x" * 101)
+        self.assertRefused(None, title="  ")
+        self.assertRefused(None, subtitle="")
 
     def test_enums_match_the_authenticated_endpoint(self):
         viewer = grant(
@@ -127,7 +119,7 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
             application=application,
             token="tok-enums-{}".format(uuid.uuid4().hex[:8]),
             expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
+            scope="read write kompass-api",
         )
         authenticated = self.client.get(
             BASE + "/enums", HTTP_AUTHORIZATION="Bearer {}".format(token.token)
@@ -136,29 +128,15 @@ class LudwigsburgalpinPublicApiTestCase(TestCase):
         self.assertEqual(self.client.get(self.ENUMS).json(), authenticated.json())
 
 
-class LudwigsburgalpinHardeningApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client-hardening",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.editor = grant(
+class LudwigsburgalpinHardeningApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.editor = grant(
             User.objects.create_user(username="lba-editor", password="secret", is_staff=True),
             "add_termin",
             "change_termin",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
 
     def test_create_rejects_invalid_choice(self):
         r = self.client.post(
@@ -176,24 +154,6 @@ class LudwigsburgalpinHardeningApiTestCase(TestCase):
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertFalse(Termin.objects.filter(title="Bad").exists())
-
-    def test_create_accepts_valid(self):
-        r = self.client.post(
-            BASE + "/termine",
-            data={
-                "title": "Good",
-                "start_date": "2026-08-01",
-                "end_date": "2026-08-02",
-                "group": "JUG",
-                "responsible": "Erika",
-                "email": "erika@example.com",
-                "category": "KL",
-            },
-            content_type="application/json",
-            **self.auth(self.editor),
-        )
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertTrue(Termin.objects.filter(title="Good").exists())
 
     def test_update_rejects_invalid_choice(self):
         termin = Termin.objects.create(

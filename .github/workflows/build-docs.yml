@@ -31,7 +31,7 @@ jobs:
       - name: Build documentation
         env:
           DJANGO_SETTINGS_MODULE: jdav_web.settings
-        run: uv run sphinx-build -b html docs/source docs-output
+        run: uv run --group docs sphinx-build -b html docs/source docs-output
 
       - name: Upload documentation
         uses: actions/upload-artifact@v4

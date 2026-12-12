@@ -31,6 +31,11 @@ IMAGE_FORMATS = {
     WEBP: ("WEBP", "webp"),
 }
 
+# Phones store photos as MPO: a JPEG with further images (a depth map, a
+# preview) appended. Pillow's JPEG reader opens such a file but reports it as
+# format "MPO"; it is a JPEG all the same, and stored and served as one.
+FORMAT_ALIASES = {"MPO": "JPEG"}
+
 IMAGE_TYPES = [JPEG, PNG, GIF]
 DOCUMENT_TYPES = [PDF, *IMAGE_TYPES]
 
@@ -50,7 +55,7 @@ def _image_extension(f, content_types):
     try:
         with Image.open(f, formats=list(formats)) as image:
             image.verify()
-            return formats[image.format]
+            return formats[FORMAT_ALIASES.get(image.format, image.format)]
     # Pillow raises all kinds of errors on content it cannot read; any of them
     # means the file is not an image of an accepted format.
     except Exception:
@@ -80,7 +85,23 @@ def safe_name(f, content_types):
     return f"{uuid.uuid4().hex}.{extension}"
 
 
-def accept_upload(upload, content_types):
-    """Check ``upload`` holds one of ``content_types`` and rename it to a safe name."""
+def accept_upload(upload, content_types, max_mb=None):
+    """Check ``upload`` holds one of ``content_types`` and rename it to a safe name.
+
+    ``max_mb`` is the size limit in MiB of the model field's ``RestrictedFileField``.
+    """
     upload.name = safe_name(upload, content_types)
+    if max_mb is not None and upload.size > max_mb * 1024 * 1024:
+        raise ValidationError(_("Please keep filesize under %(mb)s MiB.") % {"mb": max_mb})
     return upload
+
+
+def store_file(instance, field, upload):
+    """Save ``upload`` (or ``None``, to clear it) as ``instance``'s file ``field``.
+
+    Answers ``{field: url}``, the url ``None`` without a file.
+    """
+    setattr(instance, field, upload)
+    instance.save()
+    file = getattr(instance, field)
+    return {field: file.url if file else None}

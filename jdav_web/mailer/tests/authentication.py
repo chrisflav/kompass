@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.test import override_settings
 from django.test import SimpleTestCase
+from mailer.authentication import envelope_verified
 from mailer.authentication import header_from
 from mailer.authentication import parse
 from mailer.authentication import trusted_results
@@ -210,3 +211,30 @@ class VerifySenderTestCase(SimpleTestCase):
             self.assertRefused(
                 self.verify(["mx.club.example; spf=pass smtp.mailfrom=paul@foo.com"])
             )
+
+
+@override_settings(MAIL_AUTHSERV_ID=AUTHSERV_ID)
+class EnvelopeVerifiedTestCase(SimpleTestCase):
+    """Only a sender our MTA verified with SPF may be sent a bounce."""
+
+    def test_spf_pass_for_the_envelope_domain(self):
+        verified = message(
+            "Authentication-Results: mx.club.example; spf=pass smtp.mailfrom=foo.com\n"
+        )
+        self.assertTrue(envelope_verified(verified, "paul@foo.com"))
+        self.assertFalse(envelope_verified(verified, "paul@other.example"))
+
+    def test_other_methods_do_not_verify_the_envelope(self):
+        signed = message(
+            "Authentication-Results: mx.club.example; dkim=pass header.d=foo.com;"
+            " dmarc=pass header.from=foo.com\n"
+        )
+        self.assertFalse(envelope_verified(signed, "paul@foo.com"))
+
+    def test_null_sender_is_never_verified(self):
+        self.assertFalse(envelope_verified(message(""), ""))
+
+    @override_settings(MAIL_AUTHSERV_ID="")
+    def test_nothing_is_verified_without_an_authserv_id(self):
+        verified = message("Authentication-Results: ; spf=pass smtp.mailfrom=foo.com\n")
+        self.assertFalse(envelope_verified(verified, "paul@foo.com"))

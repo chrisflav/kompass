@@ -1,12 +1,15 @@
 import { useSiteQuery, type Site } from "../../../api/site";
 import { QueryBoundary } from "../../../components/ui";
-import { PublicPageHeader } from "./shared";
+import { PublicPageHeader, SiteContent } from "./shared";
 
 /**
  * The imprint. There is no imprint *content* model — the legally required
  * details are who runs the deployment, which is exactly what the section
  * configuration (`GET /api/startpage/public/site`) holds, so the page is
  * rendered from it rather than from fixed text naming one section.
+ *
+ * What the deployment wrote for its imprint itself (the template
+ * `startpage/impressum_content.html` in its configuration) follows.
  *
  * Unlike the chrome, this page renders the query rather than `useSite`'s
  * fallback: an imprint missing its Anschrift and contact details does not
@@ -19,6 +22,7 @@ export function PublicImpressum() {
     <div>
       <PublicPageHeader title="Impressum" />
       <QueryBoundary query={query}>{(site: Site) => <ImpressumBody site={site} />}</QueryBoundary>
+      <SiteContent name="impressum" />
     </div>
   );
 }

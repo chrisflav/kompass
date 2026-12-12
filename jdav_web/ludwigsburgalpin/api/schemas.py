@@ -8,10 +8,16 @@ human-readable display label.
 """
 
 from datetime import date
+from typing import Annotated
 
+from contrib.api.resolvers import display
 from ludwigsburgalpin.models import Termin
 from ninja import ModelSchema
 from ninja import Schema
+from pydantic import StringConstraints
+
+# A text the form required: ``forms.CharField`` strips it and refuses it empty.
+RequiredStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class TerminEnumChoice(Schema):
@@ -48,13 +54,8 @@ class TerminBrief(ModelSchema):
             "category",
         ]
 
-    @staticmethod
-    def resolve_group_display(obj) -> str:
-        return obj.get_group_display()
-
-    @staticmethod
-    def resolve_category_display(obj) -> str:
-        return obj.get_category_display()
+    resolve_group_display = display("group")
+    resolve_category_display = display("category")
 
 
 class TerminOut(ModelSchema):
@@ -93,33 +94,13 @@ class TerminOut(ModelSchema):
             "anforderung_dauer",
         ]
 
-    @staticmethod
-    def resolve_group_display(obj) -> str:
-        return obj.get_group_display()
-
-    @staticmethod
-    def resolve_category_display(obj) -> str:
-        return obj.get_category_display()
-
-    @staticmethod
-    def resolve_condition_display(obj) -> str:
-        return obj.get_condition_display()
-
-    @staticmethod
-    def resolve_technik_display(obj) -> str:
-        return obj.get_technik_display()
-
-    @staticmethod
-    def resolve_saison_display(obj) -> str:
-        return obj.get_saison_display()
-
-    @staticmethod
-    def resolve_eventart_display(obj) -> str:
-        return obj.get_eventart_display()
-
-    @staticmethod
-    def resolve_klassifizierung_display(obj) -> str:
-        return obj.get_klassifizierung_display()
+    resolve_group_display = display("group")
+    resolve_category_display = display("category")
+    resolve_condition_display = display("condition")
+    resolve_technik_display = display("technik")
+    resolve_saison_display = display("saison")
+    resolve_eventart_display = display("eventart")
+    resolve_klassifizierung_display = display("klassifizierung")
 
 
 class TerminIn(Schema):
@@ -153,17 +134,16 @@ class TerminIn(Schema):
 
 
 class TerminSubmit(Schema):
-    """Public submission payload mirroring ``ludwigsburgalpin.views.TerminForm``.
+    """Public submission payload mirroring the former ``ludwigsburgalpin.views.TerminForm``.
 
     Field requiredness follows the public form, which is looser than the model's
-    ``blank=False`` flags: the choice, date and numeric fields are required while
-    the organizer / contact and free-text fields are optional. Like the view, the
-    created ``Termin`` is *not* run through ``full_clean`` (that stricter check is
-    reserved for the authenticated management router).
+    ``blank=False`` flags: the titles, the choice, date and numeric fields are
+    required while the organizer / contact and free-text fields are optional.
+    The values themselves are checked against the model (see ``submit_termin``).
     """
 
-    title: str
-    subtitle: str
+    title: RequiredStr
+    subtitle: RequiredStr
     start_date: date
     end_date: date
     group: str

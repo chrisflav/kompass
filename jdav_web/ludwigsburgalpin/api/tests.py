@@ -6,29 +6,18 @@ centrally at ``/api/ludwigsburgalpin`` (mirroring ``/api/members``).
 """
 
 import datetime
-import uuid
+from functools import partial
 
-from django.contrib.auth.models import Permission
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
 from django.contrib.auth.models import User
 from django.test import TestCase
-from django.utils import timezone
 from ludwigsburgalpin.models import Termin
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
-
-Application = get_application_model()
-AccessToken = get_access_token_model()
 
 BASE = "/api/ludwigsburgalpin"
 
 
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="ludwigsburgalpin", codename=codename)
-        )
-    # Return a fresh instance so the permission cache is clear.
-    return User.objects.get(pk=user.pk)
+grant = partial(grant_permissions, app_label="ludwigsburgalpin")
 
 
 def make_termin(title="Zugspitze"):
@@ -44,49 +33,24 @@ def make_termin(title="Zugspitze"):
     )
 
 
-class LudwigsburgalpinApiTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            # Provide a short secret; the default 128-char one exceeds bcrypt's
-            # 72-byte limit configured via PASSWORD_HASHERS.
-            client_secret="test-secret",
-        )
-        self.plain_user = User.objects.create_user(
+class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.plain_user = User.objects.create_user(
             username="plain", password="secret", is_staff=True
         )
-        self.viewer_user = grant(
+        cls.viewer_user = grant(
             User.objects.create_user(username="viewer", password="secret", is_staff=True),
             "view_termin",
         )
-        self.editor_user = grant(
+        cls.editor_user = grant(
             User.objects.create_user(username="editor", password="secret", is_staff=True),
             "view_termin",
             "add_termin",
             "change_termin",
             "delete_termin",
         )
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
-
-    # --- authentication ---------------------------------------------------
-
-    def test_requires_authentication(self):
-        self.assertEqual(self.client.get(BASE + "/termine").status_code, 401)
-
-    def test_invalid_token_rejected(self):
-        r = self.client.get(BASE + "/termine", HTTP_AUTHORIZATION="Bearer nope")
-        self.assertEqual(r.status_code, 401)
 
     # --- list -------------------------------------------------------------
 
@@ -194,6 +158,20 @@ class LudwigsburgalpinApiTestCase(TestCase):
         self.assertEqual(termin.max_participants, 5)
         # Untouched fields are preserved.
         self.assertEqual(termin.group, "ASG")
+
+    def test_update_validates_untouched_fields(self):
+        """The whole Termin is validated, not just the fields the PATCH sends."""
+        termin = make_termin()
+        Termin.objects.filter(pk=termin.pk).update(group="XYZ")
+        r = self.client.patch(
+            "{}/termine/{}".format(BASE, termin.pk),
+            data={"title": "Geaendert"},
+            content_type="application/json",
+            **self.auth(self.editor_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        termin.refresh_from_db()
+        self.assertEqual(termin.title, "Zugspitze")
 
     # --- delete -----------------------------------------------------------
 

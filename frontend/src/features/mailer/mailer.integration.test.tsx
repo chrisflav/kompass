@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
+  denying,
   djangoValidation,
   http,
   HttpResponse,
   multipartFilenames,
+  NO_CAPABILITIES,
   server,
   useMe,
 } from "../../test/server";
@@ -32,6 +34,7 @@ const ADDRESS_BRIEF = {
   id: 2,
   name: "jugend",
   email: "jugend@example.org",
+  external_email: "",
   internal_only: true,
 };
 
@@ -72,6 +75,108 @@ describe("mailer — E-Mail-Adressen", () => {
     renderRoute("/kompass/mailer/addresses/2");
     await screen.findAllByText("jugend");
     expect(screen.getAllByText("Nein").length).toBeGreaterThan(0);
+  });
+
+  it("marks an external address in the list", async () => {
+    listReturns([
+      ADDRESS_BRIEF,
+      { ...ADDRESS_BRIEF, id: 3, name: "kontakt", email: "kontakt@verein.de", external_email: "kontakt@verein.de" },
+    ]);
+    renderRoute("/kompass/mailer/addresses");
+    expect(await screen.findByText("kontakt@verein.de")).toBeInTheDocument();
+    expect(screen.getAllByText("Extern")).toHaveLength(1);
+  });
+
+  it("creates an external address without forwarding targets", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    const created = {
+      ...ADDRESS,
+      id: 9,
+      name: "kontakt",
+      email: "kontakt@verein.de",
+      external_email: "kontakt@verein.de",
+      to_members: [],
+      to_groups: [],
+    };
+    server.use(
+      http.post(api("/api/mailer/email-addresses"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(created);
+      }),
+      http.get(api("/api/mailer/email-addresses/9"), () => HttpResponse.json(created)),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "kontakt");
+    await user.type(dialog.getByLabelText(/^Externe E-Mail-Adresse/), "kontakt@verein.de");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({
+      name: "kontakt",
+      external_email: "kontakt@verein.de",
+      to_groups: [],
+      to_members: [],
+    });
+    expect(await screen.findAllByText("kontakt@verein.de")).toHaveLength(2);
+  });
+
+  it("shows the backend's rejection of an external address with forwarding targets", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    server.use(
+      http.post(api("/api/mailer/email-addresses"), () =>
+        djangoValidation({
+          external_email: ["Für externe E-Mail-Adressen findet keine Weiterleitung statt."],
+        }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "kontakt");
+    await user.type(dialog.getByLabelText(/^Externe E-Mail-Adresse/), "kontakt@verein.de");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    expect(
+      await dialog.findByText("Für externe E-Mail-Adressen findet keine Weiterleitung statt."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows and edits the external address of an alias", async () => {
+    addressBase();
+    let put: Record<string, unknown> | null = null;
+    const external = {
+      ...ADDRESS,
+      email: "kontakt@verein.de",
+      external_email: "kontakt@verein.de",
+      to_members: [],
+      to_groups: [],
+    };
+    server.use(
+      http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(external)),
+      http.put(api("/api/mailer/email-addresses/2"), async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(external);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses/2");
+    expect(await screen.findAllByText("kontakt@verein.de")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByText(/Für externe E-Mail-Adressen findet keine Weiterleitung statt/)).toBeInTheDocument();
+    const input = screen.getByDisplayValue("kontakt@verein.de");
+    await user.clear(input);
+    await user.type(input, "info@verein.de");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(put).not.toBeNull());
+    expect(put).toMatchObject({ external_email: "info@verein.de", to_members: [], to_groups: [] });
   });
 
   it("says so when there are none", async () => {
@@ -212,6 +317,7 @@ describe("mailer — E-Mail-Adressen", () => {
 
     await waitFor(() => expect(put).not.toBeNull());
     expect(put).toMatchObject({
+      external_email: "",
       internal_only: false,
       to_members: [7, 9],
       allowed_senders: [5],
@@ -337,6 +443,7 @@ const MESSAGE_BRIEF: Record<string, unknown> = {
   id: 4,
   subject: "Sommerfahrt",
   sent: false,
+  send_state: "",
   recipients: "Klettergruppe",
   created_by: { id: 7, name: "Hannah Beckers" },
   created_at: "2026-05-01T10:00:00Z",
@@ -347,6 +454,7 @@ const MESSAGE = {
   subject: "Sommerfahrt",
   content: "Bitte anmelden.",
   sent: false,
+  send_state: "",
   recipients: "Klettergruppe",
   created_by: { id: 7, name: "Hannah Beckers" },
   created: "2026-05-01T10:00:00Z",
@@ -370,6 +478,16 @@ describe("mailer — Nachrichten", () => {
   function listReturns(rows = [MESSAGE_BRIEF]) {
     messageBase();
     server.use(http.get(api("/api/mailer/messages"), () => HttpResponse.json(rows)));
+  }
+
+  /** The message is queued when first loaded, and `then` once the task is done (D-T3). */
+  function sendingThen(then: Record<string, unknown>) {
+    let loads = 0;
+    return http.get(api("/api/mailer/messages/4"), () =>
+      HttpResponse.json(
+        loads++ === 0 ? { ...MESSAGE, send_state: "queued" } : { ...MESSAGE, ...then },
+      ),
+    );
   }
 
   function detailReturns(overrides: Record<string, unknown> = {}) {
@@ -522,7 +640,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("hides the compose button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/mailer/messages");
     await screen.findByText("Sommerfahrt");
@@ -542,6 +660,31 @@ describe("mailer — Nachrichten", () => {
     expect(screen.getByRole("tab", { name: "Anhänge" })).toBeInTheDocument();
     // The read-only rows wait for the message to exist.
     expect(screen.queryByText("Erstellt von")).not.toBeInTheDocument();
+  });
+
+  it("starts with the member list's selection as recipients", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    // "Nachricht an Auswahl" hands the selection over as ?members=, a
+    // malformed entry is dropped.
+    const { user } = renderRoute("/kompass/mailer/messages/new?members=9,x");
+
+    expect(await screen.findByRole("button", { name: "Tobias Werner entfernen" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Betreff"), "Treffpunkt");
+    await user.type(screen.getByLabelText("Inhalt"), "Um acht.");
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ subject: "Treffpunkt", to_members: [9] });
   });
 
   it("shows a rejected content on the compose form", async () => {
@@ -681,9 +824,9 @@ describe("mailer — Nachrichten", () => {
       http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
-      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
+      sendingThen({ sent: true, send_state: "sent" }),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
     );
     const { user } = renderRoute("/kompass/mailer/messages");
@@ -706,7 +849,40 @@ describe("mailer — Nachrichten", () => {
       }),
     );
     await waitFor(() => expect(submitted).toBe(true));
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    // The page looks again until the task is done, then tells how it went.
+    expect(await screen.findByText("Nachricht versendet.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText("Gesendet")).toBeInTheDocument();
+  });
+
+  it("reports a composed message that could not be sent, and opens the draft", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
+      http.post(api("/api/mailer/messages/4/submit"), () =>
+        HttpResponse.json({ ...MESSAGE, send_state: "queued" }),
+      ),
+      sendingThen({ send_state: "failed" }),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages");
+    await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
+    await user.type(await screen.findByLabelText("Betreff"), "Sommerfahrt");
+    await user.type(screen.getByLabelText("Inhalt"), "Bitte anmelden.");
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    const confirmText = await screen.findByText("Nachricht jetzt an alle Empfänger*innen versenden?");
+    await user.click(
+      within(confirmText.closest(".modal") as HTMLElement).getByRole("button", {
+        name: "Bestätigen",
+      }),
+    );
+    expect(
+      await screen.findByText("Die Nachricht konnte nicht versendet werden.", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Versand fehlgeschlagen")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
   });
 
   it("does not send when the confirmation is declined", async () => {
@@ -872,7 +1048,7 @@ describe("mailer — Nachrichten", () => {
       }),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         calls.push("submit");
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json({ ...MESSAGE, sent: true })),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -887,7 +1063,7 @@ describe("mailer — Nachrichten", () => {
         name: "Bestätigen",
       }),
     );
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
     expect(calls).toEqual(["create", "upload", "submit"]);
   });
 
@@ -906,7 +1082,7 @@ describe("mailer — Nachrichten", () => {
       ),
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, sent: true, result: "sent" });
       }),
       http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
       http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
@@ -1014,7 +1190,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("does not offer the compose page without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ capabilities: NO_CAPABILITIES });
     listReturns();
     renderRoute("/kompass/mailer/messages/new");
     expect(
@@ -1035,11 +1211,14 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("freezes a sent message", async () => {
-    detailReturns({ sent: true });
-    renderRoute("/kompass/mailer/messages/4");
+    // As the API answers for a sent message: no change, still deletable.
+    detailReturns({ sent: true, permissions: denying("change") });
+    const { user } = renderRoute("/kompass/mailer/messages/4");
     await screen.findByText("Bitte anmelden.");
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Versenden" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 
   it("sends an existing draft after confirmation", async () => {
@@ -1048,7 +1227,7 @@ describe("mailer — Nachrichten", () => {
     server.use(
       http.post(api("/api/mailer/messages/4/submit"), () => {
         submitted = true;
-        return HttpResponse.json({ ...MESSAGE, sent: true });
+        return HttpResponse.json({ ...MESSAGE, send_state: "queued" });
       }),
     );
     const { user } = renderRoute("/kompass/mailer/messages/4");
@@ -1062,7 +1241,65 @@ describe("mailer — Nachrichten", () => {
       }),
     );
     await waitFor(() => expect(submitted).toBe(true));
-    expect(await screen.findByText("Nachricht versendet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nachricht wird versendet.")).toBeInTheDocument();
+  });
+
+  it("offers a draft only the actions its permissions allow", async () => {
+    detailReturns({ permissions: denying("send") });
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    expect(screen.queryByRole("button", { name: "Versenden" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
+  });
+
+  it("offers no actions on a message the permissions refuse them for", async () => {
+    detailReturns({ permissions: denying("change", "delete", "send") });
+    renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    expect(screen.queryByRole("button", { name: /Aktionen/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ sent: true, send_state: "sent" }, "Nachricht versendet.", "Gesendet"],
+    [{ send_state: "failed" }, "Die Nachricht konnte nicht versendet werden.", "Versand fehlgeschlagen"],
+    [
+      { sent: true, send_state: "partly_sent" },
+      "Die Nachricht konnte nicht an alle Empfänger*innen versendet werden.",
+      "Teilweise gesendet",
+    ],
+  ])("shows a message being sent until it is done: %o", async (then, text, badge) => {
+    messageBase();
+    server.use(
+      sendingThen(then),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    expect(await screen.findByText(text, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+  });
+
+  it("shows a failed message as such, without reporting it again", async () => {
+    detailReturns({ send_state: "failed" });
+    renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Versand fehlgeschlagen")).toBeInTheDocument();
+    expect(screen.queryByText("Die Nachricht konnte nicht versendet werden.")).not.toBeInTheDocument();
+  });
+
+  it("looks at the list again until no message is being sent", async () => {
+    messageBase();
+    let loads = 0;
+    server.use(
+      http.get(api("/api/mailer/messages"), () =>
+        HttpResponse.json([
+          { ...MESSAGE_BRIEF, ...(loads++ === 0 ? { send_state: "queued" } : { sent: true, send_state: "sent" }) },
+        ]),
+      ),
+    );
+    renderRoute("/kompass/mailer/messages");
+    expect(await screen.findByText("Wird versendet")).toBeInTheDocument();
+    expect(await screen.findByText("Gesendet", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it("reports a refused send", async () => {
@@ -1240,6 +1477,67 @@ describe("mailer — Nachrichten", () => {
 
     await user.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("shows the message's history on the Verlauf tab", async () => {
+    detailReturns();
+    server.use(
+      http.get(api("/api/audit/actions"), () =>
+        HttpResponse.json([{ name: "mailer.message.submitted", label: "Versendet", kind: "event" }]),
+      ),
+      http.get(api("/api/audit/history/mailer.message/4"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("before_id")).toBeNull();
+        return HttpResponse.json({
+          items: [
+            {
+              id: 1,
+              timestamp: "2026-01-02T10:00:00Z",
+              kind: "event",
+              action: "mailer.message.submitted",
+              model: "mailer.message",
+              object_id: "4",
+              actor_id: 7,
+              actor_label: "Hannah Beckers",
+              client: "kompass",
+              ip: "10.0.0.1",
+              user_agent: "",
+              request_id: "req-1",
+              path: "/api/mailer/messages/4/submit",
+              data: { ids: [5, 9] },
+            },
+          ],
+          more: false,
+        });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Versendet")).toBeInTheDocument();
+    expect(screen.getByText("2 Einträge")).toBeInTheDocument();
+    expect(screen.queryByText("IP")).not.toBeInTheDocument();
+  });
+
+  it("hides the Verlauf tab without the view_history flag", async () => {
+    detailReturns({ permissions: denying("view_history") });
+    renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
+  });
+
+  it("shows the Verlauf tab via the view_history flag alone", async () => {
+    // Without the change permission and without the audit capability.
+    detailReturns({ permissions: denying("change") });
+    server.use(
+      http.get(api("/api/audit/actions"), () => HttpResponse.json([])),
+      http.get(api("/api/audit/history/mailer.message/4"), () =>
+        HttpResponse.json({ items: [], more: false }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await screen.findByText("Bitte anmelden.");
+    await user.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Keine Einträge.")).toBeInTheDocument();
   });
 });
 

@@ -9,12 +9,12 @@ authorized 200, an unauthorized 403 and (where applicable) a 422 validation
 failure, mirroring ``members/tests/api.py``.
 """
 
-import datetime
-import uuid
+from functools import partial
 
+from contrib.testing import ApiTestMixin
+from contrib.testing import grant_permissions
+from contrib.testing import make_member_user
 from django.conf import settings
-from django.contrib.auth.models import Permission
-from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from members.models import ActivityCategory
@@ -28,64 +28,25 @@ from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
-from oauth2_provider.models import get_access_token_model
-from oauth2_provider.models import get_application_model
 
-Application = get_application_model()
-AccessToken = get_access_token_model()
+grant = partial(grant_permissions, app_label="members")
 
 
-def make_member_user(username):
-    user = User.objects.create_user(username=username, password="secret", is_staff=True)
-    member = Member.objects.create(
-        prename=username.title(),
-        lastname="Test",
-        birth_date=timezone.now().date(),
-        email=settings.TEST_MAIL,
-        gender=DIVERSE,
-    )
-    member.user = user
-    member.save()
-    return user, member
-
-
-def grant(user, *codenames):
-    for codename in codenames:
-        user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename=codename)
-        )
-    return User.objects.get(pk=user.pk)
-
-
-class MembersApiParityTestCase(TestCase):
-    def setUp(self):
-        self.application = Application.objects.create(
-            name="test-client",
-            client_type=Application.CLIENT_CONFIDENTIAL,
-            authorization_grant_type=Application.GRANT_PASSWORD,
-            client_secret="test-secret",
-        )
-        self.owner_user, self.owner = make_member_user("owner")
-        self.other_user, self.other = make_member_user("other")
-        self.admin_user, self.admin = make_member_user("admin")
-        self.admin_user = grant(
-            self.admin_user,
+class MembersApiParityTestCase(ApiTestMixin, TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.owner_user, cls.owner = make_member_user("owner")
+        cls.other_user, cls.other = make_member_user("other")
+        cls.admin_user, cls.admin = make_member_user("admin")
+        cls.admin_user = grant(
+            cls.admin_user,
             "list_global_member",
             "view_global_member",
             "change_global_member",
             "view_group",
         )
-        self.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
-
-    def auth(self, user):
-        token = AccessToken.objects.create(
-            user=user,
-            application=self.application,
-            token="tok-{}-{}".format(user.username, uuid.uuid4().hex[:8]),
-            expires=timezone.now() + datetime.timedelta(days=1),
-            scope="read write",
-        )
-        return {"HTTP_AUTHORIZATION": "Bearer {}".format(token.token)}
+        cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     def patch(self, path, user, **data):
         return self.client.patch(
@@ -305,12 +266,12 @@ class MembersApiParityTestCase(TestCase):
         r = self.patch(
             "/api/members/{}".format(self.owner.pk),
             self.owner_user,
-            dav_badge_no="12345",
+            dav_badge_no="123/00/012345",
             climbing_badge="Toprope",
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.owner.refresh_from_db()
-        self.assertEqual(self.owner.dav_badge_no, "12345")
+        self.assertEqual(self.owner.dav_badge_no, "123/00/012345")
         self.assertEqual(self.owner.climbing_badge, "Toprope")
 
     # --- training PATCH: category / activity ------------------------------
@@ -387,9 +348,6 @@ class MembersApiParityTestCase(TestCase):
         )
         # ``gender`` has no model default, so nothing in its list is marked.
         self.assertTrue(all(opt["default"] is False for opt in body["gender"]))
-
-    def test_activity_enums_requires_authentication(self):
-        self.assertEqual(self.client.get("/api/members/activities/enums").status_code, 401)
 
     def test_activity_enums_lists_all_fields(self):
         # Any authenticated user may read this static metadata, like ``/enums``.
