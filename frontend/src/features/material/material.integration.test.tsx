@@ -1958,7 +1958,11 @@ describe("material — Bestand", () => {
         return HttpResponse.json({ ...TYPE, id: 11, name: "Pickel", is_psa: false });
       }),
       http.get(api("/api/material/types"), () =>
-        HttpResponse.json([CARD, { ...CARD, id: 11, name: "Pickel", is_psa: false }]),
+        HttpResponse.json([
+          CARD,
+          { ...CARD, id: 12, name: "Gurt", manufacturer: "Beal", product_group: "" },
+          { ...CARD, id: 11, name: "Pickel", is_psa: false },
+        ]),
       ),
       http.post(api("/api/material/types/11/manual"), async ({ request }) => {
         calls.manual = ((await request.formData()).get("manual") as File).name;
@@ -1976,7 +1980,7 @@ describe("material — Bestand", () => {
     await user.type(await d.findByLabelText("Produktname"), "Pickel");
     // The manufacturers and groups in use are offered, each once, and taken on a click.
     await user.click(d.getByLabelText("Hersteller"));
-    expect(dropdown().getAllByRole("option").map((o) => o.textContent)).toEqual(["Edelrid"]);
+    expect(dropdown().getAllByRole("option").map((o) => o.textContent)).toEqual(["Beal", "Edelrid"]);
     await user.click(dropdown().getByRole("option", { name: "Edelrid" }));
     expect(d.getByLabelText("Hersteller")).toHaveValue("Edelrid");
     expect(document.querySelector(".ms-dropdown")).toBeNull();
