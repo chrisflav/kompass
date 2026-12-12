@@ -231,7 +231,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
     />
   );
   const rows: DetailRow[] = [
-    { label: "Typ", value: part.product_type.name },
+    { label: "Produkt", value: part.product_type.name },
     {
       label: "Gehört",
       field: "group",
@@ -583,7 +583,7 @@ function AssembleModal({ part, onClose }: { part: PartOut; onClose: () => void }
           <input
             type="search"
             autoFocus
-            placeholder="Typ, PSA-ID, Seriennummer…"
+            placeholder="Produkt, PSA-ID, Seriennummer…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />

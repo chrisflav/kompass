@@ -160,7 +160,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
     {
       invalidate: [MATERIAL],
       onSuccess: () => {
-        toast.success("Materialtyp gelöscht.");
+        toast.success("Produkt gelöscht.");
         navigate(BASE);
       },
       onError: (e) => toast.error(errorText(e)),
@@ -181,7 +181,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
     ),
   });
   const rows: DetailRow[] = [
-    text("name", "Name", type.name),
+    text("name", "Produktname", type.name),
     text("manufacturer", "Hersteller", type.manufacturer),
     text("product_group", "Produktgruppe", type.product_group),
     {
@@ -296,22 +296,22 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
         <h3 className="fieldset-title">Satz</h3>
         {roles.inventory && (
           <Button variant="ghost" onClick={() => setEntryEditing("new")}>
-            Typ hinzufügen
+            Produkt hinzufügen
           </Button>
         )}
       </div>
       <p className="muted small">
-        Ein Satz besteht aus Teilen anderer Typen. Wer ihn in den Korb legt, bekommt sie alle; jedes
+        Ein Satz besteht aus Teilen anderer Produkte. Wer ihn in den Korb legt, bekommt sie alle; jedes
         Teil lässt sich weiter auch einzeln ausleihen.
       </p>
       <DataTable
         rows={type.set_entries}
         rowKey={(e) => e.id}
         onRowClick={roles.inventory ? (e) => setEntryEditing(e) : undefined}
-        empty="Noch kein Satz: füge die Typen hinzu, aus denen er besteht."
+        empty="Noch kein Satz: füge die Produkte hinzu, aus denen er besteht."
         columns={[
           {
-            header: "Typ",
+            header: "Produkt",
             cell: (e) => (
               <Link to={`${BASE}/types/${e.product_type.id}`} onClick={(ev) => ev.stopPropagation()}>
                 {e.product_type.name}
@@ -338,7 +338,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
         rows={type.sizes}
         rowKey={(s) => s.id}
         onRowClick={roles.inventory ? (s) => setSizeEditing(s) : undefined}
-        empty="Keine Größen: die Teile dieses Typs haben eigene IDs."
+        empty="Keine Größen: die Teile dieses Produkts haben eigene IDs."
         columns={[
           { header: "Größe", cell: (s) => s.name },
           { header: "Frei", cell: (s) => `${s.available} / ${s.quantity}` },
@@ -496,8 +496,8 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
                     onClick={async () => {
                       const message =
                         retired.length === 0
-                          ? "Materialtyp löschen?"
-                          : `Materialtyp löschen? ${
+                          ? "Produkt löschen?"
+                          : `Produkt löschen? ${
                               retired.length === 1
                                 ? "Das ausgesonderte Teil wird"
                                 : `Die ${retired.length} ausgesonderten Teile werden`
@@ -649,7 +649,7 @@ function SetEntryModal({
   );
   return (
     <Modal
-      title={entry ? `${entry.product_type.name} im Satz ${type.name}` : `${type.name}: Typ hinzufügen`}
+      title={entry ? `${entry.product_type.name} im Satz ${type.name}` : `${type.name}: Produkt hinzufügen`}
       onClose={onClose}
       size="sm"
     >
@@ -659,14 +659,14 @@ function SetEntryModal({
           e.preventDefault();
           setErrors({});
           if (!entry && !productType) {
-            toast.error("Wähle einen Typ.");
+            toast.error("Wähle ein Produkt.");
             return;
           }
           save.mutate(undefined);
         }}
       >
         {!entry && (
-          <Field label="Typ">
+          <Field label="Produkt">
             <Select value={productType} onChange={setProductType} options={options} />
             {errors.product_type && <div className="field-error">{errors.product_type.join(" ")}</div>}
           </Field>

@@ -139,7 +139,7 @@ msgid "hidden in the catalogue"
 msgstr "im Katalog ausgeblendet"
 
 msgid "Members do not see this type in the catalogue; the material team does."
-msgstr "Mitglieder sehen diesen Typ nicht im Katalog, das Material-Team schon."
+msgstr "Mitglieder sehen dieses Produkt nicht im Katalog, das Material-Team schon."
 
 msgid "photo"
 msgstr "Bild"
@@ -163,10 +163,10 @@ msgid "tags"
 msgstr "Tags"
 
 msgid "product type"
-msgstr "Materialtyp"
+msgstr "Produkt"
 
 msgid "product types"
-msgstr "Materialtypen"
+msgstr "Produkte"
 
 msgid "active"
 msgstr "aktiv"
@@ -270,10 +270,10 @@ msgstr "Ein Satz kann keinen anderen Satz enthalten."
 
 msgid "A type that belongs to a set cannot be a set itself."
 msgstr ""
-"Ein Materialtyp, der zu einem Satz gehört, kann nicht selbst ein Satz sein."
+"Ein Produkt, das zu einem Satz gehört, kann nicht selbst ein Satz sein."
 
 msgid "A type with pieces or sizes of its own cannot be a set."
-msgstr "Ein Materialtyp mit eigenen Teilen oder Größen kann kein Satz sein."
+msgstr "Ein Produkt mit eigenen Teilen oder Größen kann kein Satz sein."
 
 msgid "set entry"
 msgstr "Satzbestandteil"

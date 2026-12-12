@@ -47,7 +47,8 @@ function Availability({ card }: { card: ProductTypeCard }) {
           <span className="muted small">{sets - card.available_direct} mit Freigabe</span>
         ) : (
           <span className="muted small">
-            {card.total === 1 ? "1 Satz" : `${card.total} Sätze`} aus {card.set_entries.length} Typen
+            {card.total === 1 ? "1 Satz" : `${card.total} Sätze`} aus {card.set_entries.length}{" "}
+            {card.set_entries.length === 1 ? "Produkt" : "Produkten"}
           </span>
         )}
       </span>

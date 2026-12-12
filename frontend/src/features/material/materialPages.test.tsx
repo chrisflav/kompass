@@ -205,7 +205,7 @@ describe("material — Tags", () => {
     );
     expect(sent).toEqual([{ name: "Hochtour" }, { name: "Klettersteig" }]);
     expect(
-      await screen.findByText("Kein Materialtyp hat diesen Tag."),
+      await screen.findByText("Kein Produkt hat diesen Tag."),
     ).toBeInTheDocument();
   });
 
@@ -352,7 +352,7 @@ describe("material — Bestand filtern", () => {
         screen.getByRole("button", { name: "Filter zurücksetzen" }),
       );
     };
-    await pick(/^Typ:/, "Friends", "1 / 3");
+    await pick(/^Produkt:/, "Friends", "1 / 3");
     await pick(/^Gruppe:/, "Sektion", "2 / 3");
     await pick(/^Gruppe:/, "Hochtour", "1 / 3");
     await pick(/^Bei:/, "Peter Lustig", "1 / 3");
@@ -406,7 +406,7 @@ describe("material — Bestand filtern", () => {
       await screen.findByRole("button", { name: "Teile anlegen" }),
     );
     const d = await dialog();
-    await user.click(await d.findByText("Typ wählen…"));
+    await user.click(await d.findByText("Produkt wählen…"));
     await user.click(
       dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }),
     );
@@ -417,7 +417,7 @@ describe("material — Bestand filtern", () => {
     ).toBeInTheDocument();
   });
 
-  it("says when a new type cannot be created, and closes on cancel", async () => {
+  it("says when a new product cannot be created, and closes on cancel", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     let body: unknown = null;
     server.use(
@@ -425,7 +425,7 @@ describe("material — Bestand filtern", () => {
       http.post(api("/api/material/types"), async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(
-          { detail: "Den Typ gibt es schon." },
+          { detail: "Das Produkt gibt es schon." },
           { status: 400 },
         );
       }),
@@ -435,14 +435,16 @@ describe("material — Bestand filtern", () => {
       await screen.findByRole("button", { name: "Teile anlegen" }),
     );
     const d = await dialog();
-    await user.type(await d.findByLabelText("Name des Typs"), "Seil");
+    await user.click(await d.findByRole("button", { name: "Neues Produkt anlegen" }));
+    await user.type(await d.findByLabelText("Produktname"), "Seil");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
-    await user.click(d.getByRole("button", { name: "Typ anlegen" }));
+    await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
     expect(
-      await screen.findByText("Den Typ gibt es schon."),
+      await screen.findByText("Das Produkt gibt es schon."),
     ).toBeInTheDocument();
     expect(body).toMatchObject({ name: "Seil", is_psa: true });
-    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    await user.click(d.getByRole("button", { name: "Zurück" }));
+    await user.click(await d.findByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -993,13 +995,13 @@ describe("material — Materialbrowser im Einzelnen", () => {
       document.querySelector('img[src$="/media/material/seil.jpg"]'),
     ).not.toBeNull();
     expect(screen.getByText("2 mit Freigabe")).toBeInTheDocument();
-    expect(screen.getByText("2 Sätze aus 2 Typen")).toBeInTheDocument();
+    expect(screen.getByText("2 Sätze aus 2 Produkten")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Satz Satz leer in den Korb" }),
     ).toBeDisabled();
     expect(screen.getByText("1 mit Freigabe")).toBeInTheDocument();
-    expect(screen.getByText("1 Satz aus 1 Typen")).toBeInTheDocument();
-    expect(screen.getByText("3 Sätze aus 1 Typen")).toBeInTheDocument();
+    expect(screen.getByText("1 Satz aus 1 Produkt")).toBeInTheDocument();
+    expect(screen.getByText("3 Sätze aus 1 Produkt")).toBeInTheDocument();
     expect(screen.getByText("0 / 2 Teile")).toBeInTheDocument();
     expect(screen.getByText("2 / 4 Teile")).toBeInTheDocument();
     expect(screen.getByText("4 / 4 Teile")).toBeInTheDocument();

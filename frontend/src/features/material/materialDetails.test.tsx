@@ -508,9 +508,9 @@ describe("material — Materialtyp bearbeiten", () => {
       http.delete(api("/api/material/set-entries/2"), () => refused("Der Satz ist reserviert.")),
     );
     const { user } = renderRoute("/kompass/material/types/12?tab=set");
-    await user.click(await screen.findByRole("button", { name: "Typ hinzufügen" }));
+    await user.click(await screen.findByRole("button", { name: "Produkt hinzufügen" }));
     let d = await dialog();
-    await user.click(d.getByRole("button", { name: "Typ" }));
+    await user.click(d.getByRole("button", { name: "Produkt" }));
     await user.click(await waitFor(() => dropdown().getByRole("button", { name: "Bandschlinge 120 cm" })));
     await user.clear(d.getByLabelText("Im Satz"));
     await user.click(d.getByRole("button", { name: "Speichern" }));

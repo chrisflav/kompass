@@ -49,7 +49,7 @@ export function Stock() {
   const rows = query.data ?? [];
   const selection = useRowSelection<number>();
   const [transferring, setTransferring] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"" | "parts" | "product">("");
 
   const config: ListViewConfig<PartBrief> = useMemo(
     () => ({
@@ -57,7 +57,7 @@ export function Stock() {
       filters: [
         {
           key: "type",
-          label: "Typ",
+          label: "Produkt",
           options: options(rows, (p) => p.product_type),
           match: (p, v) => String(p.product_type.id) === v,
         },
@@ -113,7 +113,14 @@ export function Stock() {
                 {selection.count} übergeben
               </Button>
             )}
-            {roles.inventory && <Button onClick={() => setCreating(true)}>Teile anlegen</Button>}
+            {roles.inventory && (
+              <>
+                <Button variant="ghost" onClick={() => setCreating("parts")}>
+                  Teile anlegen
+                </Button>
+                <Button onClick={() => setCreating("product")}>Produkt anlegen</Button>
+              </>
+            )}
           </>
         }
       />
@@ -133,7 +140,7 @@ export function Stock() {
               onToggleAll: (ks) => selection.toggleAll(ks as number[]),
             }}
             columns={[
-              { header: "Typ", cell: (p) => p.product_type.name, sortKey: "type" },
+              { header: "Produkt", cell: (p) => p.product_type.name, sortKey: "type" },
               { header: "ID", cell: (p) => <span className="mono">{p.label}</span>, sortKey: "label" },
               { header: "Gehört", cell: (p) => p.group?.name ?? "Sektion" },
               { header: "Wo", cell: (p) => <Whereabouts part={p} />, sortKey: "where" },
@@ -152,17 +159,24 @@ export function Stock() {
           }}
         />
       )}
-      {creating && <NewPartsModal onClose={() => setCreating(false)} />}
+      {creating && (
+        <NewPartsModal fresh={creating === "product"} onClose={() => setCreating("")} />
+      )}
     </div>
   );
 }
 
-/** Pick a type (or create one), then add its pieces, built into ``parent`` if given. */
+/**
+ * Pick a product (or create one), then add its pieces, built into ``parent``
+ * if given. ``fresh`` opens straight on the form for a new product.
+ */
 export function NewPartsModal({
   parent,
+  fresh = false,
   onClose,
 }: {
   parent?: Pick<PartBrief, "id" | "label" | "product_type">;
+  fresh?: boolean;
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -170,16 +184,21 @@ export function NewPartsModal({
     unwrap(client.GET("/api/material/types")),
   );
   const [typeId, setTypeId] = useState("");
-  const [name, setName] = useState("");
-  const [isPsa, setIsPsa] = useState(false);
+  const [creatingNew, setCreatingNew] = useState(fresh);
+  const [form, setForm] = useState({
+    name: "",
+    manufacturer: "",
+    product_group: "",
+    description: "",
+    is_psa: false,
+  });
+  const set = (key: keyof typeof form) => (value: string | boolean) =>
+    setForm((f) => ({ ...f, [key]: value }));
   const create = useApiMutation(
     () => unwrap(client.POST("/api/material/types", {
           body: {
-            name,
-            is_psa: isPsa,
-            manufacturer: "",
-            product_group: "",
-            description: "",
+            ...form,
+            name: form.name.trim(),
             article_number: "",
             inspection_interval_days: 365,
             hidden: false,
@@ -194,43 +213,73 @@ export function NewPartsModal({
   );
   const chosen = (types.data ?? []).find((t) => String(t.id) === typeId);
   if (chosen) return <AddPartsModal type={chosen} parent={parent} onClose={onClose} />;
+  if (creatingNew)
+    return (
+      <Modal title="Produkt anlegen" onClose={onClose}>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (form.name.trim()) create.mutate(undefined);
+          }}
+        >
+          <Field label="Produktname">
+            <input value={form.name} onChange={(e) => set("name")(e.target.value)} />
+          </Field>
+          <Field label="Hersteller">
+            <input value={form.manufacturer} onChange={(e) => set("manufacturer")(e.target.value)} />
+          </Field>
+          <Field label="Produktgruppe">
+            <input value={form.product_group} onChange={(e) => set("product_group")(e.target.value)} />
+          </Field>
+          <Field label="Beschreibung">
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => set("description")(e.target.value)}
+            />
+          </Field>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={form.is_psa}
+              onChange={(e) => set("is_psa")(e.target.checked)}
+            />
+            persönliche Schutzausrüstung (PSA)
+          </label>
+          <p className="muted small">Danach legst du die Teile dieses Produkts an.</p>
+          <ModalActions>
+            <Button type="submit" busy={create.isPending} disabled={!form.name.trim()}>
+              Produkt anlegen
+            </Button>
+            <Button variant="ghost" onClick={fresh ? onClose : () => setCreatingNew(false)}>
+              {fresh ? "Abbrechen" : "Zurück"}
+            </Button>
+          </ModalActions>
+        </form>
+      </Modal>
+    );
   return (
     <Modal title="Teile anlegen" onClose={onClose}>
       <QueryBoundary query={types}>
         {(rows) => (
           <div className="stack">
-            <Field label="Materialtyp">
+            <Field label="Produkt">
               <Select
                 value={typeId}
                 onChange={setTypeId}
-                placeholder="Typ wählen…"
+                placeholder="Produkt wählen…"
                 options={rows.map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
-            <p className="muted small">Oder einen neuen Typ anlegen:</p>
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim()) create.mutate(undefined);
-              }}
-            >
-              <Field label="Name des Typs">
-                <input value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <label className="inline-check">
-                <input type="checkbox" checked={isPsa} onChange={(e) => setIsPsa(e.target.checked)} />
-                persönliche Schutzausrüstung (PSA)
-              </label>
-              <ModalActions>
-                <Button type="submit" variant="ghost" busy={create.isPending} disabled={!name.trim()}>
-                  Typ anlegen
-                </Button>
-                <Button variant="ghost" onClick={onClose}>
-                  Abbrechen
-                </Button>
-              </ModalActions>
-            </form>
+            <ModalActions>
+              <Button variant="ghost" onClick={() => setCreatingNew(true)}>
+                Neues Produkt anlegen
+              </Button>
+              <Button variant="ghost" onClick={onClose}>
+                Abbrechen
+              </Button>
+            </ModalActions>
           </div>
         )}
       </QueryBoundary>

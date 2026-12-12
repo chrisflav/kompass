@@ -600,7 +600,7 @@ describe("material — Materialbrowser", () => {
     );
     const { user } = renderRoute("/kompass/material");
     expect(await screen.findByText("1 Satz frei")).toBeInTheDocument();
-    expect(screen.getByText("2 Sätze aus 2 Typen")).toBeInTheDocument();
+    expect(screen.getByText("2 Sätze aus 2 Produkten")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Satz Totem Satz in den Korb" }));
     const cart = within(screen.getByRole("complementary", { name: "Korb" }));
     // The pieces are gathered under the set's name, each a line of its own type.
@@ -878,7 +878,7 @@ describe("material — Materialtyp", () => {
     ).toBeInTheDocument();
     await user.click(within(confirmation).getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(deleted).toBe(true));
-    expect(await screen.findByText("Materialtyp gelöscht.")).toBeInTheDocument();
+    expect(await screen.findByText("Produkt gelöscht.")).toBeInTheDocument();
   });
 
   it("names a single retired piece, and asks plainly when there is none", async () => {
@@ -903,7 +903,7 @@ describe("material — Materialtyp", () => {
     await second.user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await second.user.click(screen.getByRole("button", { name: "Löschen" }));
     expect(
-      within(await screen.findByRole("dialog")).getByText("Materialtyp löschen?"),
+      within(await screen.findByRole("dialog")).getByText("Produkt löschen?"),
     ).toBeInTheDocument();
   });
 
@@ -1055,7 +1055,7 @@ describe("material — Materialtyp", () => {
     expect(screen.queryByRole("tab", { name: /Größen/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Teile/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Belegung" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Typ hinzufügen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Produkt hinzufügen" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Satz in den Korb" }));
     expect(screen.getByLabelText("Anzahl CAM 1")).toHaveValue(2);
     await user.click(screen.getByRole("tab", { name: "Verfügbarkeit" }));
@@ -1100,10 +1100,10 @@ describe("material — Materialtyp", () => {
     );
     const { user } = renderRoute("/kompass/material/types/12");
     await user.click(await screen.findByRole("tab", { name: "Satz (2)" }));
-    await user.click(screen.getByRole("button", { name: "Typ hinzufügen" }));
+    await user.click(screen.getByRole("button", { name: "Produkt hinzufügen" }));
     let d = await dialog();
     await user.click(d.getByRole("button", { name: "Speichern" }));
-    expect(await screen.findByText("Wähle einen Typ.")).toBeInTheDocument();
+    expect(await screen.findByText("Wähle ein Produkt.")).toBeInTheDocument();
     await user.click(document.querySelector('[role="dialog"] .ss-trigger') as HTMLElement);
     // The set itself and the types already in it are not offered.
     await waitFor(() => expect(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" })).toBeInTheDocument());
@@ -1136,7 +1136,7 @@ describe("material — Materialtyp", () => {
     server.use(http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, parts: [] })));
     const { user } = renderRoute("/kompass/material/types/10");
     await user.click(await screen.findByRole("tab", { name: "Satz (0)" }));
-    expect(screen.getByText("Noch kein Satz: füge die Typen hinzu, aus denen er besteht.")).toBeInTheDocument();
+    expect(screen.getByText("Noch kein Satz: füge die Produkte hinzu, aus denen er besteht.")).toBeInTheDocument();
   });
 
   it("lets the inventory edit the type, replace its photo and add pieces", async () => {
@@ -1310,7 +1310,7 @@ describe("material — Teil", () => {
     await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Neues Teil einbauen" }));
     const d = await dialog();
-    await user.click(await d.findByRole("button", { name: "Materialtyp" }));
+    await user.click(await d.findByRole("button", { name: "Produkt" }));
     await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
     const add = await screen.findByRole("dialog", {
       name: "Bandschlinge 120 cm in Bandschlinge 120 cm E1351 einbauen",
@@ -1988,17 +1988,26 @@ describe("material — Bestand", () => {
       }),
     );
     const { user } = renderRoute("/kompass/material/stock");
-    await user.click(await screen.findByRole("button", { name: "Teile anlegen" }));
-    const d = await dialog();
-    await user.type(await d.findByLabelText("Name des Typs"), "Pickel");
-    await user.click(d.getByRole("button", { name: "Typ anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Produkt anlegen" }));
+    const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
+    await user.type(await d.findByLabelText("Produktname"), "Pickel");
+    await user.type(d.getByLabelText("Hersteller"), "Petzl");
+    await user.type(d.getByLabelText("Produktgruppe"), "Eisgerät");
+    await user.type(d.getByLabelText("Beschreibung"), "Leicht, 52 cm");
+    await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
     const add = await screen.findByRole("dialog", { name: "Pickel: Teile hinzufügen" });
     const count = within(add).getByLabelText("Anzahl (ohne IDs)");
     await user.clear(count);
     await user.type(count, "2");
     await user.click(within(add).getByRole("button", { name: "Anlegen" }));
     await waitFor(() => expect(calls.parts).toMatchObject({ product_type: 11, count: 2 }));
-    expect(calls.type).toMatchObject({ name: "Pickel", is_psa: false });
+    expect(calls.type).toMatchObject({
+      name: "Pickel",
+      manufacturer: "Petzl",
+      product_group: "Eisgerät",
+      description: "Leicht, 52 cm",
+      is_psa: false,
+    });
     expect(await screen.findByText("2 Teile angelegt.")).toBeInTheDocument();
   });
 });
