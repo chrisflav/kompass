@@ -138,11 +138,12 @@ jobs:
           load: true
           tags: kompass:test
           # The layer cache lives in GHCR, under the `buildcache` tag, not in
-          # the GitHub Actions cache: the TeX Live layer is 1.6 GB compressed,
-          # and writing it to the Actions cache took about eight minutes
-          # whenever it was rebuilt (a new base image), where pushing it to
-          # GHCR takes seconds. Actions cache entries also belong to the ref
-          # that wrote them, so a pull request's copy was of no use to main.
+          # the GitHub Actions cache: when the image still carried all of TeX
+          # Live, its layer was 1.6 GB compressed, and writing it to the
+          # Actions cache took about eight minutes whenever it was rebuilt (a
+          # new base image), where pushing it to GHCR takes seconds. Actions
+          # cache entries also belong to the ref that wrote them, so a pull
+          # request's copy was of no use to main.
           # Only main writes the cache; pull requests and tags read it.
           cache-from: |
             type=registry,ref=${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}:buildcache
@@ -157,6 +158,7 @@ jobs:
       # seconds. Built for every run, so a pull request learns whether the
       # published image builds.
       - name: Build application image
+        id: build-app
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -171,30 +173,6 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
             KOMPASS_VERSION=${{ steps.version.outputs.version }}
             KOMPASS_BUILD_SHA=${{ inputs.ref }}
-
-      # The published image's size, with its layers, in the run's summary; and
-      # a budget it must stay under. It was 7.7 GB before the multi-stage
-      # build (#267), most of it texlive-fonts-extra, a compiler toolchain and
-      # recommended packages nothing used. A change that pushes it past the
-      # budget should say why, and raise it here.
-      - name: Check application image size
-        env:
-          BUDGET_MB: 1500
-        run: |
-          size=$(docker image inspect kompass:production --format '{{.Size}}')
-          size_mb=$((size / 1000000))
-          {
-            echo "### Application image: ${size_mb} MB (budget ${BUDGET_MB} MB)"
-            echo '```'
-            docker history --format '{{.Size}}\t{{.CreatedBy}}' kompass:production \
-              | grep -v '^0B' | cut -c1-160
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "Application image: ${size_mb} MB"
-          if [ "$size_mb" -gt "$BUDGET_MB" ]; then
-            echo "::error::The application image is ${size_mb} MB, over its budget of ${BUDGET_MB} MB"
-            exit 1
-          fi
 
       # The suite never runs the image's own entrypoint, so this does: the
       # master container's first start, as a fresh deployment's, against a
@@ -268,6 +246,32 @@ jobs:
           echo "Coverage: ${COVERAGE}%"
           if (( $(echo "$COVERAGE < 100" | bc -l) )); then
             echo "Error: Coverage is ${COVERAGE}%, must be 100%"
+            exit 1
+          fi
+
+      # The published image's size, with its layers, in the run's summary; and
+      # a budget it must stay under. It was 7.7 GB before the multi-stage
+      # build (#267), most of it texlive-fonts-extra, a compiler toolchain and
+      # recommended packages nothing used. A change that pushes it past the
+      # budget should say why, and raise it here. After the tests, and run
+      # whether or not they passed, so that neither result hides the other.
+      - name: Check application image size
+        if: ${{ !cancelled() && steps.build-app.outcome == 'success' }}
+        env:
+          BUDGET_MB: 1500
+        run: |
+          size=$(docker image inspect kompass:production --format '{{.Size}}')
+          size_mb=$((size / 1000000))
+          {
+            echo "### Application image: ${size_mb} MB (budget ${BUDGET_MB} MB)"
+            echo '```'
+            docker history --format '{{.Size}}\t{{.CreatedBy}}' kompass:production \
+              | grep -v '^0B' | cut -c1-160
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Application image: ${size_mb} MB"
+          if [ "$size_mb" -gt "$BUDGET_MB" ]; then
+            echo "::error::The application image is ${size_mb} MB, over its budget of ${BUDGET_MB} MB"
             exit 1
           fi
 

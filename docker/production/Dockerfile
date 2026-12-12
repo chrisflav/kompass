@@ -36,15 +36,10 @@ RUN python -m venv /opt/venv \
 # against (libmariadb for `mysqlclient`, libxml2 and others for `uwsgi`), for
 # `base` to install. Read off the binaries, so that a new dependency, or a
 # `uwsgi` that links something new, cannot leave the image with a module that
-# fails to load. Libraries a wheel bundles itself lie under /opt/venv and are
-# skipped, as is Python's own under /usr/local.
-RUN find /opt/venv -type f \( -name '*.so' -o -name '*.so.*' -o -path /opt/venv/bin/uwsgi \) \
-        -exec ldd {} + 2>/dev/null \
-    | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' \
-    | xargs -r realpath | sort -u \
-    | grep -v -e '^/opt/venv/' -e '^/usr/local/' \
-    | xargs -r dpkg -S 2>/dev/null \
-    | cut -d: -f1 | sort -u > /runtime-packages.txt \
+# fails to load. The script fails the build when it cannot account for a
+# library; `base` checks the result again.
+COPY ./docker/production/runtime-packages.sh /tmp/
+RUN /tmp/runtime-packages.sh > /runtime-packages.txt \
     && test -s /runtime-packages.txt \
     && cat /runtime-packages.txt
 
@@ -52,9 +47,11 @@ RUN find /opt/venv -type f \( -name '*.so' -o -name '*.so.*' -o -path /opt/venv/
 # inside very large collections: `cmbright` and its Type 1 fonts `hfbright`
 # from texlive-fonts-extra (1.4 GB installed), and four LaTeX packages from
 # texlive-latex-extra (which would pull in texlive-pictures as well). Taken out
-# of the Debian packages, at the same version the rest of TeX comes in, into a
-# TEXMFLOCAL tree for `base` to copy. docker/production/tex-check.tex lists
-# what the templates use.
+# of the Debian packages into a TEXMFLOCAL tree for `base` to copy.
+# docker/production/tex-check.tex lists what the templates use. Both stages
+# install from trixie, but each is cached on its own, so the copies can come
+# from an older point release than the TeX Live in `base` until the cache is
+# rebuilt; the check in `base` compiles them against it.
 FROM debian:trixie-slim AS tex-extras
 RUN apt-get update \
     && mkdir -p /tmp/debs /tmp/root && cd /tmp/debs \
@@ -71,6 +68,9 @@ RUN apt-get update \
     && rm -rf /texmf/doc /texmf/source /tmp/debs /tmp/root /var/lib/apt/lists/*
 
 FROM python:3.13-slim-trixie AS base
+
+# Fail a `RUN` whose pipeline fails anywhere, not only in its last command.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # What the application runs besides Python:
 #
@@ -134,6 +134,15 @@ ENV VIRTUAL_ENV=/opt/venv \
 
 WORKDIR /app
 USER app
+
+# Every compiled module and `uwsgi` finds its shared libraries, and the
+# modules load, as the user the containers run as.
+RUN find /opt/venv -type f \( -name '*.so' -o -name '*.so.*' -o -path /opt/venv/bin/uwsgi \) -print0 \
+        | xargs -0 -n 1 ldd > /tmp/ldd.txt \
+    && if grep 'not found' /tmp/ldd.txt; then exit 1; fi \
+    && rm /tmp/ldd.txt \
+    && python -c 'import MySQLdb, PIL._imaging, psycopg; psycopg.pq.version()' \
+    && uwsgi --version
 
 # Compile a document with every package and font the templates use, as the
 # application user, and fail the build if one is missing or a font would only

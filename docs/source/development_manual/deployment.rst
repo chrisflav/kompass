@@ -920,6 +920,26 @@ or texts used in automatically generated emails. Here we will explain how to con
          && rm -rf /var/lib/apt/lists/*
      USER app
 
+  The image keeps its own copies of those packages in ``/usr/local/share/texmf`` (TEXMFLOCAL),
+  and TeX finds a package there before it looks in the distribution's tree. So with
+  ``texlive-latex-extra`` installed as above, ``ltablex``, ``makebarcode``, ``textpos`` and
+  ``titlesec`` still come from the image's copies, whatever version the Debian package brings.
+  For the distribution's versions instead, remove the copies and rebuild TeX's file index in the
+  same step:
+
+  .. code-block:: docker
+
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/* \
+         && rm -rf /usr/local/share/texmf/tex/latex/ltablex \
+                   /usr/local/share/texmf/tex/latex/makebarcode \
+                   /usr/local/share/texmf/tex/latex/textpos \
+                   /usr/local/share/texmf/tex/latex/titlesec \
+         && mktexlsr
+
+  ``cmbright`` and ``hfbright`` come from ``texlive-fonts-extra`` and are not affected.
+
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named
   from the ``settings.toml``:
