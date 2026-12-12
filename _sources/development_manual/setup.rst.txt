@@ -37,13 +37,13 @@ If you need to rebuild the container (e.g. after changing the ``requirements.txt
 
     make dev build
 
-4. Setup admin user: in a separate shell, while the docker container is running, execute
+4. Set up a superuser: in a separate shell, while the docker container is running, execute
 
 .. code-block:: bash
 
     make dev createsuperuser
 
-This creates an admin user. The development server serves Django on ``http://localhost:8000``;
+This creates a superuser with Kompass access. The development server serves Django on ``http://localhost:8000``;
 the frontend runs separately with ``npm run dev`` in ``frontend/`` (see ``frontend/README.md``)
 and is reached at ``http://localhost:5173``, where you sign in under ``/kompass`` with this user.
 
@@ -131,7 +131,7 @@ In the container shell, you can run Django management commands, such as:
 
     python3 manage.py makemigrations # run when you made changes to the data models
     python3 manage.py migrate # run to apply database migrations
-    python3 manage.py import_members members/test_data/members.csv # import example members data from CSV file
+    python3 manage.py import_members test_data/members.csv # import example members data from CSV file
     python3 manage.py <command>
 
 For more information on Django management commands, see the https://docs.djangoproject.com/en/4.0/ref/django-admin.

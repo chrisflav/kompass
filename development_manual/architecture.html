@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
@@ -138,7 +139,87 @@
 <div id="content" role="main">
 <section id="architecture">
 <span id="development-manual-architecture"></span><h1>Architecture<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#architecture">¶</a></h1>
-<p>tbd</p>
+<p>Since 3.0, Kompass is a single-page application (SPA) in front of a JSON API. The Django
+admin, django-jet, django-markdownx and every server-rendered public page are gone; Django
+renders no HTML pages for users any more, except the sign-in pages and the OAuth2/OIDC flows.</p>
+<section id="overview">
+<h2>Overview<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#overview" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#overview'">¶</a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">frontend/</span></code></dt><dd><p>The SPA: React and TypeScript, built with Vite. It serves both the public website
+(<code class="docutils literal notranslate"><span class="pre">/</span></code>, <code class="docutils literal notranslate"><span class="pre">/gruppen</span></code>, <code class="docutils literal notranslate"><span class="pre">/warteliste</span></code>, <code class="docutils literal notranslate"><span class="pre">/registrierung</span></code>, <code class="docutils literal notranslate"><span class="pre">/abmelden</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/freizeit/anmelden</span></code>, …) and the logged-in workspace under <code class="docutils literal notranslate"><span class="pre">/kompass</span></code>. It talks to the
+backend only through the API, as an OAuth2 client of Kompass itself. Its API client is
+generated from <code class="docutils literal notranslate"><span class="pre">frontend/openapi.json</span></code> (<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">gen:api</span></code>), which is exported from the
+backend with <code class="docutils literal notranslate"><span class="pre">jdav_web/export_openapi.py</span></code>. The SPA’s router also forwards the addresses
+of the old Django pages and of the old administration to their new pages (see
+<a class="reference internal" href="deployment.html#development-manual-deployment"><span class="std std-ref">Production Deployment</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">jdav_web/</span></code></dt><dd><p>The Django project. <code class="docutils literal notranslate"><span class="pre">jdav_web/jdav_web/api.py</span></code> creates the one <code class="docutils literal notranslate"><span class="pre">NinjaAPI</span></code> instance,
+served at <code class="docutils literal notranslate"><span class="pre">/api/</span></code>, and mounts a router per app (<code class="docutils literal notranslate"><span class="pre">/api/members</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/finance</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/api/mailer</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/notify</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/audit</span></code>, …). Every API request is authenticated with
+an OAuth2 bearer token (django-oauth-toolkit, see <code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py</span></code>): the SPA’s own
+token, which it obtains as the first-party OAuth application (scopes <code class="docutils literal notranslate"><span class="pre">profile</span> <span class="pre">email</span></code>); a
+personal access token, created in the frontend; or the token of a third-party OAuth
+application, which is accepted only with the <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code> scope its user granted it
+explicitly. The public routes (<code class="docutils literal notranslate"><span class="pre">…/public/…</span></code>) are anonymous and throttled. The OpenAPI schema and Swagger UI are
+available with <code class="docutils literal notranslate"><span class="pre">[api]</span> <span class="pre">docs</span></code> switched on.</p>
+</dd>
+<dt>Celery</dt><dd><p>A worker and a beat container run the background work: sending mail (messages, invitations,
+notifications), echo and waiting-list reminders, digests, reminders and the nightly pruning
+jobs. Beat reads its schedules from django-celery-beat; they are created by migrations or,
+for the configurable ones, kept up to date on <code class="docutils literal notranslate"><span class="pre">migrate</span></code> (see „Waiting list and crisis
+intervention lists“ in <a class="reference internal" href="deployment.html#development-manual-deployment"><span class="std std-ref">Production Deployment</span></a>).</p>
+</dd>
+<dt>LMTP router</dt><dd><p>Delivers incoming mail to the section’s aliases (see <a class="reference internal" href="mail_routing.html#development-manual-mail-routing"><span class="std std-ref">Mail routing</span></a>).</p>
+</dd>
+</dl>
+</section>
+<section id="django-apps">
+<h2>Django apps<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#django-apps" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#django-apps'">¶</a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">members</span></code></dt><dd><p>Members, groups, excursions, waiting list, registrations, echo, trainings, the DAV
+membership number confirmation and the excursion registration by link.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">finance</span></code></dt><dd><p>Statements, bills, ledgers and the section’s finance rules
+(see <a class="reference internal" href="finance_rules.html#development-manual-finance-rules"><span class="std std-ref">A section’s finance rules</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">mailer</span></code></dt><dd><p>Messages, mail templates, the outbox (<code class="docutils literal notranslate"><span class="pre">send_personalised</span></code>), recipients, delivery
+states and bounce handling.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">notify</span></code></dt><dd><p>Notification triggers, rules, opt-outs, dispatch and digests.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">audit</span></code></dt><dd><p>The audit trail of writes, reads and domain events (see <a class="reference internal" href="audit.html#development-manual-audit"><span class="std std-ref">Audit trail</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access</span></code></dt><dd><p>The new permission model (roles, grants, capabilities); not wired yet
+(see <a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app (phase 1)</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">logindata</span></code></dt><dd><p>Accounts, sign-in with password, second factors and passkeys, access tokens, permission
+groups and OIDC (see <a class="reference internal" href="authentication.html#development-manual-authentication"><span class="std std-ref">Authentication</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">startpage</span></code></dt><dd><p>The website’s sections, posts and texts, served to the SPA’s public pages.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">material</span></code>, <code class="docutils literal notranslate"><span class="pre">equipment</span></code></dt><dd><p>Material management.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ludwigsburgalpin</span></code>, <code class="docutils literal notranslate"><span class="pre">feedback</span></code>, <code class="docutils literal notranslate"><span class="pre">contrib</span></code>, <code class="docutils literal notranslate"><span class="pre">test_data</span></code></dt><dd><p>The Ludwigsburg event form, the feedback button, shared models and helpers, and the test
+data for development instances.</p>
+</dd>
+</dl>
+<p><code class="docutils literal notranslate"><span class="pre">jdav_web/jdav_web/legacy.py</span></code> answers the addresses of the removed Django pages on the old
+administration’s hostname with a redirect to <code class="docutils literal notranslate"><span class="pre">frontend_base_url</span></code>.</p>
+</section>
+<section id="permissions">
+<h2>Permissions<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#permissions" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#permissions'">¶</a></h2>
+<p>Access decisions are still made by the model Kompass had before 3.0: Django model permissions
+held through permission groups („Rechtegruppen“ in the Kompass) or per account, the member access lists,
+„leads this group or excursion“ relations and django-rules predicates, combined per model. The
+API reports what an account may do as capabilities in <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/me</span></code>, which the SPA
+uses to show or hide menus and buttons. Permissions added in 3.0 are
+<code class="docutils literal notranslate"><span class="pre">mailer.manage_mailtemplate</span></code>, <code class="docutils literal notranslate"><span class="pre">notify.manage_notificationrule</span></code>,
+<code class="docutils literal notranslate"><span class="pre">members.confirm_dav_membership</span></code> and <code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code>.</p>
+<p>The replacement is described in the <a class="reference internal" href="permissions-redesign.html#development-manual-permissions-redesign"><span class="std std-ref">permission redesign proposal</span></a>. Phase 0 (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_report</span></code>) and phase 1
+(the <a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">access app</span></a>, with its tables, capabilities and
+evaluator) are merged; nothing reads the new tables yet.</p>
+</section>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -157,7 +238,15 @@
 </svg>
 </a>
 </div>
-</div></div>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#overview'" class="reference internal" href="#overview">Overview</a></li>
+<li><a :data-current="activeSection === '#django-apps'" class="reference internal" href="#django-apps">Django apps</a></li>
+<li><a :data-current="activeSection === '#permissions'" class="reference internal" href="#permissions">Permissions</a></li>
+</ul>
+</div>
+</aside>
 </main>
 </div>
 </div><footer class="py-6 border-t border-border md:py-0">

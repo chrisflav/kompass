@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
@@ -141,7 +142,12 @@
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
 <p>This is a <strong>design proposal</strong>, not a description of how Kompass works today.
-Nothing in it is implemented. It is written for the maintainer to decide on
+<strong>Status (3.0):</strong> phase 0 (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_report</span></code>) and phase 1 (the
+<code class="docutils literal notranslate"><span class="pre">access</span></code> app, see <a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app (phase 1)</span></a>) are implemented; nothing
+reads the new tables yet, and every access decision is still made by the model
+section 1 describes. The Django admin it mentions was removed in 3.0. For what
+is current, see the permissions section of
+<a class="reference internal" href="architecture.html#development-manual-architecture"><span class="std std-ref">Architecture</span></a>. It was written for the maintainer to decide on
 before anyone implements it. The decisions it needs are collected in
 <a class="reference internal" href="#permissions-redesign-decisions"><span class="std std-ref">4. Decisions needed</span></a>.</p>
 <p>File and line references are to <code class="docutils literal notranslate"><span class="pre">main</span></code> at <code class="docutils literal notranslate"><span class="pre">20d9ae74</span></code> (2026-12-09).

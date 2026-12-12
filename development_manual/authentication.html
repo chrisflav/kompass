@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
@@ -138,8 +139,8 @@
 <div id="content" role="main">
 <section id="authentication">
 <span id="development-manual-authentication"></span><h1>Authentication<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#authentication">¶</a></h1>
-<p>By default, Kompass uses Django’s builtin authentication backend for logging into
-the admin pages. For integrating third-party services, Kompass can both authenticate
+<p>By default, Kompass uses Django’s builtin authentication backend to check the
+password at sign-in. For integrating third-party services, Kompass can both authenticate
 against a third-party service or provide authentication for third-party services.</p>
 <p>The new frontend signs in differently: it sends the browser to the OAuth2
 provider mounted at <code class="docutils literal notranslate"><span class="pre">/o/</span></code> using Authorization Code + PKCE, and then calls the
@@ -281,7 +282,7 @@ it. The defaults usually fit:</p>
 </span><span id="line-3"><span class="n">webauthn_rp_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'jdav-town.de'</span>
 </span><span id="line-4"><span class="c1"># Default: "&lt;protocol&gt;://&lt;host&gt;", [django] frontend_base_url and</span>
 </span><span id="line-5"><span class="c1"># [django] csrf_trusted_origins, i.e. every origin serving /accounts/login/.</span>
-</span><span id="line-6"><span class="n">webauthn_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">,</span><span class="w"> </span><span class="s1">'https://admin.jdav-town.de'</span><span class="p">]</span>
+</span><span id="line-6"><span class="n">webauthn_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s1">'https://jdav-town.de'</span><span class="p">]</span>
 </span><span id="line-7"><span class="c1"># The name a browser shows when creating a key, and the issuer in</span>
 </span><span id="line-8"><span class="c1"># authenticator apps. Default: "Kompass".</span>
 </span><span id="line-9"><span class="n">webauthn_rp_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Kompass JDAV Town'</span>

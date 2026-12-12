@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="protokoll.html">Protokoll und Verlauf</a></li>
@@ -166,6 +167,37 @@ die zur Ausfahrt kommen – oder später im Reiter <em>Teilnehmer*innen</em> der
 <p>Bevor die Ausfahrt stattfindet, lässt du dir eine Kriseninterventionsliste mit allen Notfallkontakten der
 Mitfahrer*innen erstellen und schickst sie an die Geschäftsstelle.</p>
 </section>
+<section id="anmeldung-per-link">
+<h2>Anmeldung per Link<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#anmeldung-per-link" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#anmeldung-per-link'">¶</a></h2>
+<p>Statt alle Teilnehmenden selbst einzutragen, kannst du Mitglieder zur Ausfahrt einladen; sie melden
+sich dann über einen persönlichen Link selbst an oder ab. Das geht im Reiter <em>Anmeldung</em> der
+Ausfahrt, den sieht, wer die Ausfahrt bearbeiten darf.</p>
+<ul class="simple">
+<li><p>Unter <em>Einstellungen</em> öffnest oder schließt du die Anmeldung und legst den <em>Anmeldeschluss</em>
+(leer: Beginn der Ausfahrt, höchstens ihr Ende), die <em>Höchstzahl Teilnehmende</em> (leer: keine
+Grenze) und eine optionale <em>Frage</em> fest. Mit einem Text unter <em>Einverständnis</em> (z.B. dass die
+Eltern einverstanden sind) muss bei der Anmeldung ein Haken gesetzt werden; gespeichert wird nur
+der Zeitpunkt. Der Haken ersetzt keine unterschriebene Einverständniserklärung.</p></li>
+<li><p>Unter <em>Einladen</em> wählst du <em>Gruppen</em>, einzelne <em>Mitglieder</em> oder eine <em>Notizliste</em> und eine
+<em>Vorlage</em> für die Einladungsmail (leer: die gemeinsame Standardvorlage „Einladung zur Ausfahrt“).
+Bevor etwas verschickt wird, zeigt der Kompass, wie viele eingeladen, schon früher eingeladen
+oder ausgelassen würden (z.B. ohne E-Mail-Adresse), und fragt nach.</p></li>
+<li><p>Unter <em>Einladungen</em> siehst du, wer eingeladen ist, mit Status (<em>Offen</em>, <em>Angemeldet</em>,
+<em>Abgesagt</em>) und Antwort. Einen Link kannst du mit <em>Erneut senden</em> noch einmal schicken oder mit <em>Widerrufen</em> ungültig machen.</p></li>
+</ul>
+<p>Der Link in der Mail führt auf <code class="docutils literal notranslate"><span class="pre">/freizeit/anmelden</span></code>. Dort sehen die Eingeladenen nur die Ausfahrt
+und ihren Vornamen, beantworten die Frage und melden sich bis zum Anmeldeschluss an, ab oder wieder
+ab. Wer sich anmeldet, steht danach in der Teilnehmendenliste; ein Eintrag, den eine Jugendleitung
+von Hand angelegt hat, bleibt auch bei einer Abmeldung stehen. Die Jugendleitung der Ausfahrt
+bekommt über An- und Abmeldungen einmal am Tag eine Zusammenfassung per Mail (siehe
+<a class="reference internal" href="mail.html#user-manual-mail"><span class="std std-ref">Nachrichten, Vorlagen und Benachrichtigungen</span></a>). In der Teilnehmendenliste sind Mitglieder, die am ersten Tag der
+Ausfahrt unter 18 sind, mit „U18“ markiert.</p>
+</section>
+<section id="mail-an-teilnehmende">
+<h2>Mail an Teilnehmende<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-an-teilnehmende" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mail-an-teilnehmende'">¶</a></h2>
+<p>Der Button <em>Mail an Teilnehmende</em> auf der Seite einer Ausfahrt öffnet eine neue Nachricht an alle
+Teilnehmenden und bietet die Vorlagen für Ausfahrten an. Mehr dazu unter <a class="reference internal" href="mail.html#user-manual-mail"><span class="std std-ref">Nachrichten, Vorlagen und Benachrichtigungen</span></a>.</p>
+</section>
 <section id="landesjugendplanantrag">
 <h2>Landesjugendplanantrag<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#landesjugendplanantrag" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#landesjugendplanantrag'">¶</a></h2>
 <p>Möchtest du einen Landesjugendplan- oder SJR Antrag stellen? Dann trage alle Informationen für den
@@ -224,6 +256,8 @@ dem Beginn, zählt der Beginn als Ende.</p>
 <ul>
 <li><a :data-current="activeSection === '#stammdaten'" class="reference internal" href="#stammdaten">Stammdaten</a></li>
 <li><a :data-current="activeSection === '#kriseninterventionsliste'" class="reference internal" href="#kriseninterventionsliste">Kriseninterventionsliste</a></li>
+<li><a :data-current="activeSection === '#anmeldung-per-link'" class="reference internal" href="#anmeldung-per-link">Anmeldung per Link</a></li>
+<li><a :data-current="activeSection === '#mail-an-teilnehmende'" class="reference internal" href="#mail-an-teilnehmende">Mail an Teilnehmende</a></li>
 <li><a :data-current="activeSection === '#landesjugendplanantrag'" class="reference internal" href="#landesjugendplanantrag">Landesjugendplanantrag</a></li>
 <li><a :data-current="activeSection === '#sjr-antrag'" class="reference internal" href="#sjr-antrag">SJR Antrag</a></li>
 <li><a :data-current="activeSection === '#abrechnung'" class="reference internal" href="#abrechnung">Abrechnung</a></li>

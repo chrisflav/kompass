@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
@@ -209,7 +210,7 @@ from the settings:</p>
 <p><code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">importruleset</span></code> runs when the <code class="docutils literal notranslate"><span class="pre">master</span></code> container starts — one of
 the five the image runs, and the only one whose entrypoint imports; the SPA,
 the Celery worker, the beat and the LMTP containers do not — on demand from
-the admin, and, with <code class="docutils literal notranslate"><span class="pre">[finance]</span> <span class="pre">ruleset_poll_minutes</span></code>, from a periodic task. It
+the Kompass (<em>Regelwerke</em>, <code class="docutils literal notranslate"><span class="pre">/kompass/finance/rulesets</span></code>), and, with <code class="docutils literal notranslate"><span class="pre">[finance]</span> <span class="pre">ruleset_poll_minutes</span></code>, from a periodic task. It
 reads every <code class="docutils literal notranslate"><span class="pre">*.py</span></code> under the package, hashes the sources together with the
 section’s finance parameters, and stores that as a <strong>version</strong>. An unchanged
 package hashes to the version that is already stored, so importing twice costs
@@ -616,8 +617,8 @@ not a toolchain — is <code class="docutils literal notranslate"><span class="p
 <a class="reference internal" href="#kompass.rules.RuleContext.excursion" title="kompass.rules.RuleContext.excursion"><code class="xref py py-attr docutils literal notranslate"><span class="pre">excursion</span></code></a> may be <code class="docutils literal notranslate"><span class="pre">None</span></code> — all of those are
 a file and a line rather than an error on somebody’s statement. <code class="docutils literal notranslate"><span class="pre">ruff</span></code>, with
 the banned-import rules the template ships, reports a forbidden import as a
-lint failure in your own CI instead of a rejected version in the admin.</p>
-<p>A section without CI has <code class="docutils literal notranslate"><span class="pre">checkruleset</span></code> by hand and the admin’s dry run.
+lint failure in your own CI instead of a rejected version in the Kompass.</p>
+<p>A section without CI has <code class="docutils literal notranslate"><span class="pre">checkruleset</span></code> by hand and the dry run on a ruleset’s page in the Kompass.
 That is less, and it is stated as less.</p>
 </section>
 <section id="api-reference">

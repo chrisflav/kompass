@@ -87,6 +87,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
@@ -163,12 +164,12 @@ database.</p>
 </span></code></pre></div>
 </div>
 <ol class="arabic simple" start="4">
-<li><p>Setup admin user: in a separate shell, while the docker container is running, execute</p></li>
+<li><p>Set up a superuser: in a separate shell, while the docker container is running, execute</p></li>
 </ol>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">make<span class="w"> </span>dev<span class="w"> </span>createsuperuser
 </span></code></pre></div>
 </div>
-<p>This creates an admin user. The development server serves Django on <code class="docutils literal notranslate"><span class="pre">http://localhost:8000</span></code>;
+<p>This creates a superuser with Kompass access. The development server serves Django on <code class="docutils literal notranslate"><span class="pre">http://localhost:8000</span></code>;
 the frontend runs separately with <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">dev</span></code> in <code class="docutils literal notranslate"><span class="pre">frontend/</span></code> (see <code class="docutils literal notranslate"><span class="pre">frontend/README.md</span></code>)
 and is reached at <code class="docutils literal notranslate"><span class="pre">http://localhost:5173</span></code>, where you sign in under <code class="docutils literal notranslate"><span class="pre">/kompass</span></code> with this user.</p>
 <section id="alternative-using-docker-compose-directly">
@@ -233,7 +234,7 @@ or run tests, you can use make commands. Common development commands include:</p
 <p>In the container shell, you can run Django management commands, such as:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">python3<span class="w"> </span>manage.py<span class="w"> </span>makemigrations<span class="w"> </span><span class="c1"># run when you made changes to the data models</span>
 </span><span id="line-2">python3<span class="w"> </span>manage.py<span class="w"> </span>migrate<span class="w"> </span><span class="c1"># run to apply database migrations</span>
-</span><span id="line-3">python3<span class="w"> </span>manage.py<span class="w"> </span>import_members<span class="w"> </span>members/test_data/members.csv<span class="w"> </span><span class="c1"># import example members data from CSV file</span>
+</span><span id="line-3">python3<span class="w"> </span>manage.py<span class="w"> </span>import_members<span class="w"> </span>test_data/members.csv<span class="w"> </span><span class="c1"># import example members data from CSV file</span>
 </span><span id="line-4">python3<span class="w"> </span>manage.py<span class="w"> </span>&lt;command&gt;
 </span></code></pre></div>
 </div>
