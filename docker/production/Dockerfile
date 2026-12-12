@@ -94,10 +94,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         mariadb-client \
     && rm -rf /var/lib/apt/lists/*
 
-# Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled (TeX
-# Live's updmap.cfg names it already, and skips it while it is missing).
+# Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled. The
+# updmap.cfg Debian generates comes first and names only the maps of installed
+# packages, so the map is enabled in /etc/texmf/web2c/updmap.cfg, which comes
+# before both.
 COPY --from=tex-extras /texmf /usr/local/share/texmf
-RUN mktexlsr && updmap-sys
+RUN mktexlsr && updmap-sys --enable Map=hfbright.map
 
 # The shared libraries the Python dependencies link against; see the `python`
 # stage.
