@@ -904,6 +904,22 @@ or texts used in automatically generated emails. Here we will explain how to con
   form on the upload page (``/anmeldebogen``) the registration leads to. A form that does not compile is reported in the
   log of the ``spa_master`` container; ``pdflatex`` stops at the first error.
 
+  The image carries the TeX Live packages Kompass's own documents need, not all of TeX Live:
+  Debian's ``texlive-latex-base``, ``texlive-latex-recommended`` and
+  ``texlive-fonts-recommended``, plus ``cmbright``, ``ltablex``, ``makebarcode``, ``textpos``
+  and ``titlesec`` (see ``docker/production/Dockerfile``). A form that loads a package from
+  elsewhere stops with ``File `<package>.sty' not found`` in that log. Either do without it, or
+  run an image built on Kompass's with the package added, e.g.
+
+  .. code-block:: docker
+
+     FROM ghcr.io/chrisflav/kompass:latest
+     USER root
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/*
+     USER app
+
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named
   from the ``settings.toml``:

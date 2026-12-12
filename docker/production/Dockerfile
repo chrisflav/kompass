@@ -1,27 +1,110 @@
+# The image is assembled from throwaway stages, so that what is only needed to
+# build it (a compiler, header files, Sphinx, the whole of texlive-fonts-extra)
+# never ends up in it. `base` starts from the slim Python image and copies in
+# what the stages before it produced.
+
 # The HTML documentation, served under /static/docs/ and linked from the
 # startpage. Built here, in a throwaway stage with the `docs` dependency group,
 # so that the image itself needs no Sphinx: none of its containers builds it.
 FROM python:3.13-trixie AS docs
 WORKDIR /src
 COPY ./pyproject.toml ./uv.lock /src/
-RUN pip install uv && uv export --only-group docs -o requirements-docs.txt \
-    && pip install -r requirements-docs.txt
+RUN pip install --no-cache-dir uv && uv export --only-group docs -o requirements-docs.txt \
+    && pip install --no-cache-dir -r requirements-docs.txt
 # All of it: autodoc imports `kompass.rules` from the Django project directory.
 COPY . /src
 # The docs name the version the image is stamped with; see the end of `base`.
 ARG KOMPASS_VERSION=""
 RUN KOMPASS_VERSION=$KOMPASS_VERSION sphinx-build -b html docs/source /docs-html
 
-FROM python:3.13-trixie AS base
+# The Python dependencies, in a virtual environment under /opt/venv that `base`
+# copies as it is. `mysqlclient` and `uwsgi` are source-only on PyPI, and the
+# full Python image has the compiler and the header files they build against.
+FROM python:3.13-trixie AS python
+COPY ./pyproject.toml ./uv.lock /src/
+# The application's own requirements, without the `dev` and `docs` dependency
+# groups (coverage, Sphinx), which it never imports. `uv` itself goes into the
+# environment as well: the configuration template's rules check runs `uvx`
+# inside the image (deploy/config-template/.github/workflows/check-rules.yml).
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir uv \
+    && cd /src \
+    && /opt/venv/bin/uv export --no-dev -o /requirements.txt \
+    && /opt/venv/bin/uv export --only-group dev -o /requirements-dev.txt \
+    && /opt/venv/bin/pip install --no-cache-dir -r /requirements.txt
+# The Debian packages of the shared libraries the compiled modules link
+# against (libmariadb for `mysqlclient`, libxml2 and others for `uwsgi`), for
+# `base` to install. Read off the binaries, so that a new dependency, or a
+# `uwsgi` that links something new, cannot leave the image with a module that
+# fails to load. Libraries a wheel bundles itself lie under /opt/venv and are
+# skipped, as is Python's own under /usr/local.
+RUN find /opt/venv -type f \( -name '*.so' -o -name '*.so.*' -o -path /opt/venv/bin/uwsgi \) \
+        -exec ldd {} + 2>/dev/null \
+    | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' \
+    | xargs -r realpath | sort -u \
+    | grep -v -e '^/opt/venv/' -e '^/usr/local/' \
+    | xargs -r dpkg -S 2>/dev/null \
+    | cut -d: -f1 | sort -u > /runtime-packages.txt \
+    && test -s /runtime-packages.txt \
+    && cat /runtime-packages.txt
 
-# install additional dependencies
-RUN apt-get update && apt-get install -y gettext texlive texlive-fonts-extra pandoc
+# The few TeX Live packages the document templates load that Debian only ships
+# inside very large collections: `cmbright` and its Type 1 fonts `hfbright`
+# from texlive-fonts-extra (1.4 GB installed), and four LaTeX packages from
+# texlive-latex-extra (which would pull in texlive-pictures as well). Taken out
+# of the Debian packages, at the same version the rest of TeX comes in, into a
+# TEXMFLOCAL tree for `base` to copy. docker/production/tex-check.tex lists
+# what the templates use.
+FROM debian:trixie-slim AS tex-extras
+RUN apt-get update \
+    && mkdir -p /tmp/debs /tmp/root && cd /tmp/debs \
+    && apt-get download texlive-fonts-extra texlive-latex-extra \
+    && dpkg-deb --fsys-tarfile texlive-fonts-extra_*.deb | tar -x -C /tmp/root --wildcards \
+        './usr/share/texlive/texmf-dist/*/cmbright/*' \
+        './usr/share/texlive/texmf-dist/*/hfbright/*' \
+    && dpkg-deb --fsys-tarfile texlive-latex-extra_*.deb | tar -x -C /tmp/root --wildcards \
+        './usr/share/texlive/texmf-dist/tex/latex/ltablex/*' \
+        './usr/share/texlive/texmf-dist/tex/latex/makebarcode/*' \
+        './usr/share/texlive/texmf-dist/tex/latex/textpos/*' \
+        './usr/share/texlive/texmf-dist/tex/latex/titlesec/*' \
+    && mv /tmp/root/usr/share/texlive/texmf-dist /texmf \
+    && rm -rf /texmf/doc /texmf/source /tmp/debs /tmp/root /var/lib/apt/lists/*
 
-# `mysql` and `mysqldump`, with which the parallel test run copies the test database
-# for each worker (and `manage.py dbshell` connects). A layer of its own, so the
-# one above, which is by far the largest, stays cached.
-RUN apt-get update && apt-get install -y --no-install-recommends mariadb-client \
+FROM python:3.13-slim-trixie AS base
+
+# What the application runs besides Python:
+#
+#   gettext                     `compilemessages` (msgfmt), here and in entrypoint-master.sh
+#   pandoc                      the .docx seminar report
+#   texlive-latex-base,         `pdflatex` and the packages of every PDF the
+#   texlive-latex-recommended,  members, finance and equipment apps produce;
+#   texlive-fonts-recommended   the rest comes from the `tex-extras` stage
+#   mariadb-client              `mysql` and `mysqldump`, with which the parallel
+#                               test run copies the test database for each
+#                               worker (and `manage.py dbshell` connects)
+#
+# `--no-install-recommends` matters most here: pandoc and texlive recommend
+# XeTeX, LuaTeX and their fonts, none of which a template uses.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gettext \
+        pandoc \
+        texlive-latex-base \
+        texlive-latex-recommended \
+        texlive-fonts-recommended \
+        mariadb-client \
     && rm -rf /var/lib/apt/lists/*
+
+# Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled (TeX
+# Live's updmap.cfg names it already, and skips it while it is missing).
+COPY --from=tex-extras /texmf /usr/local/share/texmf
+RUN mktexlsr && updmap-sys
+
+# The shared libraries the Python dependencies link against; see the `python`
+# stage.
+COPY --from=python /runtime-packages.txt /tmp/runtime-packages.txt
+RUN apt-get update \
+    && xargs -a /tmp/runtime-packages.txt apt-get install -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/runtime-packages.txt
 
 # create user
 RUN groupadd -g 501 app && useradd -g 501 -u 501 -m -d /app app
@@ -43,16 +126,25 @@ RUN mkdir -p /tmp/uwsgi && chown -R app:app /tmp/uwsgi
 # separate from the one serving the old administration.
 RUN mkdir -p /tmp/uwsgi-spa && chown -R app:app /tmp/uwsgi-spa
 
+# The Python dependencies, from the `python` stage. First on PATH, so that
+# `python`, `celery`, `uwsgi` and `uv` in the entrypoints are the environment's.
+COPY --from=python /opt/venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
+
 WORKDIR /app
 USER app
 
-# add .local/bin to PATH
-ENV PATH="/app/.local/bin:$PATH"
-
-# install requirements: the application's own, without the `dev` and `docs`
-# dependency groups (coverage, Sphinx), which it never imports.
-COPY --chown=app:app ./pyproject.toml ./uv.lock /app/
-RUN pip install uv && uv export --no-dev -o requirements.txt && pip install -r requirements.txt
+# Compile a document with every package and font the templates use, as the
+# application user, and fail the build if one is missing or a font would only
+# be a bitmap (a `.pk` file in place of the `.pfb` outline). The suite
+# compiles each template as well; this catches a broken TeX before it runs.
+COPY --chown=app:app ./docker/production/tex-check.tex /tmp/
+RUN mkdir /tmp/tex-check && cd /tmp/tex-check \
+    && max_print_line=10000 pdflatex -interaction=nonstopmode -halt-on-error /tmp/tex-check.tex \
+    && grep -q 'hfbr10\.pfb' tex-check.log \
+    && ! grep -qE '[0-9]+pk>' tex-check.log \
+    && rm -rf /tmp/tex-check /tmp/tex-check.tex
 
 COPY --chown=app:app . /app
 
@@ -68,9 +160,9 @@ COPY --from=docs --chown=app:app /docs-html /app/jdav_web/static/docs
 # compiles, so every translated string they produced fell back to its English
 # msgid.
 #
-# Scoped to the project tree: from `/app` the walk would also take in the
-# ~1600 third-party catalogues under `/app/.local`, and a single one of them
-# failing `msgfmt --check-format` would fail the build.
+# Scoped to the project tree: the third-party catalogues under /opt/venv are
+# compiled already, and a single one of them failing `msgfmt --check-format`
+# would fail the build.
 RUN cd jdav_web && python manage.py compilemessages --locale de
 
 # Which Kompass this image is, read by `settings.KOMPASS_VERSION` and
@@ -83,10 +175,14 @@ ARG KOMPASS_BUILD_SHA=""
 ENV KOMPASS_VERSION=$KOMPASS_VERSION \
     KOMPASS_BUILD_SHA=$KOMPASS_BUILD_SHA
 
-# The image CI runs the test suite in: the production image plus `coverage`
-# (the `dev` group). Built with `--target test`; nothing publishes it.
+# The image the test suite runs in: the production image plus `coverage` (the
+# `dev` group). Built with `--target test`, by CI and by docker/test; nothing
+# publishes it.
 FROM base AS test
-RUN uv export --only-group dev -o requirements-dev.txt && pip install -r requirements-dev.txt
+COPY --from=python /requirements-dev.txt /tmp/requirements-dev.txt
+USER root
+RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt && rm /tmp/requirements-dev.txt
+USER app
 
 # Last, so that a build without `--target` (docker compose, a deployment's own
 # build) gets the production image.

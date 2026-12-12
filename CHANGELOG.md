@@ -113,6 +113,22 @@ This will be 3.0: Kompass is a single-page application on a REST API, without th
 - **uwsgi** now runs with `die-on-term` (and `enable-threads` on the main site) and is started with
   `exec`, so `docker stop` stops it gracefully. Stop containers with `docker stop`, not `kill`: a
   `SIGKILL` loses the audit-trail reads a worker still buffers.
+- **The application image is about 1 GB instead of 7.7 GB** (#267). It is built in stages
+  and keeps only what it runs, so check this if your registration form or an image derived from
+  Kompass's relied on something else:
+  - **TeX Live is trimmed** to what Kompass's documents load: Debian's `texlive-latex-base`,
+    `texlive-latex-recommended` and `texlive-fonts-recommended`, plus `cmbright`, `ltablex`,
+    `makebarcode`, `textpos` and `titlesec`. All of `texlive-fonts-extra`, `texlive-latex-extra`,
+    XeTeX and LuaTeX are gone. A registration form (`templates/members/registration_form.tex`)
+    that loads another package stops compiling; the deployment docs show how to add it.
+  - **No compiler and no header files**: the image is `python:3.13-slim-trixie`, not
+    `python:3.13-trixie`. Installing a Python package with C code in a derived image needs a
+    build stage of its own.
+  - **The Python packages are in `/opt/venv`** (first on `PATH`), not in `/app/.local`; `uv`
+    is still there. The environment belongs to root, so a derived image installs into it with
+    `USER root` and `pip install`, not with `pip install --user`.
+  - `docker/test/Dockerfile` is gone; `make test` builds the `test` stage of
+    `docker/production/Dockerfile`, as CI does.
 - **Back up the database before migrating.** Besides dropping the admin's tables (see above),
   `migrate` imports the admin's history into the audit trail and creates the tables of the new
   `audit`, `notify` and `access` apps and of mail templates and excursion invitations.
