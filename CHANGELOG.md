@@ -5,6 +5,25 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Changes
+
+- **Material: the catalogue search also matches the description and the article number**
+  (taxis #685), so a piece is found by what people call it.
+- **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held
+  it, recorded in its custody history; a piece still out on loan stays with its borrower until it
+  is taken back. "My material" leaves out retired pieces, including those retired before.
+- **Material: taking material along at once sends no reservation mail** (taxis #688). The
+  reservation the cart makes to pick "any N of a type" up straight away no longer mails the
+  borrower that it is reserved (`take_now` on `POST /api/material/reservations`). A request to
+  another group still goes out.
+- **Material: only PSA is inspected** (taxis #689). Other material gets no inspection, unless it
+  was returned damaged, and is retired with the new action "Aussondern"
+  (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
+  inspection interval: it is no longer shown or stored for other types, and existing ones are
+  cleared by a migration.
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.

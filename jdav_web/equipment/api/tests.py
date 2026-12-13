@@ -11,6 +11,7 @@ from contrib.testing import html_upload
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from django.conf import settings
+from django.core import mail
 from django.contrib.auth.models import User
 from django.db import connection
 from django.http import HttpResponse
@@ -326,6 +327,15 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.harness.save()
         self.assertEqual(self.get("alice", "/types", q="g1").json(), [])
 
+    def test_catalogue_search_finds_types_by_description_and_article_number(self):
+        # taxis #685: what people call a piece may only be in its description.
+        self.sling_type.description = "Eisschraube mit Abalakov-Fädler"
+        self.sling_type.article_number = "PZ-0815"
+        self.sling_type.save()
+        for q in ("abalakov", "pz-08"):
+            r = self.get("alice", "/types", q=q)
+            self.assertEqual([c["name"] for c in r.json()], ["Bandschlinge 120 cm"])
+
     def test_catalogue_search_finds_the_type_of_a_piece_not_its_sets(self):
         self.setUpSet()
         r = self.get("alice", "/types", q="c05-1")
@@ -470,6 +480,31 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertEqual(self.patch("alice", path, {"note": "x"}).status_code, 403)
 
+    def test_only_psa_and_damaged_pieces_are_inspected(self):
+        # taxis #689: other material has no inspections, unless it came back damaged.
+        path = "/parts/{}/inspections".format(self.slings[0].pk)
+        self.assertEqual(self.upload("ida", path, {"result": "ok"}).status_code, 422)
+        self.assertFalse(self.get("ida", "/parts/{}".format(self.slings[0].pk)).json()["is_psa"])
+        self.assertTrue(self.get("ida", "/parts/{}".format(self.harness.pk)).json()["is_psa"])
+        services.return_parts([self.slings[0]], self.inventory, flagged=[self.slings[0]])
+        self.assertEqual(self.upload("ida", path, {"result": "ok"}).status_code, 200)
+        self.slings[0].refresh_from_db()
+        self.assertEqual(self.slings[0].status, Part.ACTIVE)
+
+    def test_only_psa_types_have_an_inspection_interval(self):
+        r = self.post("ida", "/types", {"name": "Helm", "inspection_interval_days": 100})
+        self.assertIsNone(r.json()["inspection_interval_days"])
+        path = "/types/{}".format(r.json()["id"])
+        r = self.patch("ida", path, {"is_psa": True})
+        # Turned PSA without an interval: it needs one.
+        self.assertEqual(r.status_code, 422)
+        r = self.patch("ida", path, {"is_psa": True, "inspection_interval_days": 180})
+        self.assertEqual(r.json()["inspection_interval_days"], 180)
+        r = self.post("ida", "/types", {"name": "Seil", "is_psa": True})
+        self.assertEqual(r.json()["inspection_interval_days"], 365)
+        r = self.get("ida", "/types/{}".format(self.sling_type.pk))
+        self.assertIsNone(r.json()["inspection_interval_days"])
+
     def test_inspections(self):
         path = "/parts/{}/inspections".format(self.harness.pk)
         r = self.upload("ida", path, {"result": "ok", "date": "2026-01-02", "photo": self.image()})
@@ -544,6 +579,18 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.post("alice", "/reservations", body)
         self.assertEqual(r.status_code, 422)
         self.assertIn("errors", r.json())
+
+    def test_taking_material_now_sends_no_reservation_mail(self):
+        # taxis #688: reserved only to be picked up at once, it is a loan, not a reservation.
+        body = {"start": days(0), "end": days(2), "lines": [{"part": self.slings[0].pk}]}
+        r = self.post("alice", "/reservations", {**body, "take_now": True})
+        self.assertEqual(r.json()["status"], "confirmed")
+        r = self.post("alice", "/loans", {"parts": [self.slings[0].pk], "reservation": r.json()["id"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(mail.outbox, [])
+        # Reserved for later, it is.
+        self.post("alice", "/reservations", {**body, "lines": [{"part": self.slings[1].pk}]})
+        self.assertEqual([m.subject for m in mail.outbox], [site_text("Material reserved")])
 
     def test_reserving_for_others_needs_the_desk(self):
         body = {
@@ -668,6 +715,30 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertTrue(r.getvalue().startswith(b"%PDF"))
 
     # --- overviews -------------------------------------------------------
+
+    def test_a_retired_piece_is_no_ones_material(self):
+        # taxis #687: retiring ends who holds a piece; the history keeps who had it.
+        path = "/parts/{}/retire".format(self.slings[2].pk)
+        self.assertEqual(self.post("alice", path).status_code, 403)
+        r = self.post("ida", path)
+        self.assertEqual((r.json()["status"], r.json()["holder"]), (Part.RETIRED, None))
+        event = self.slings[2].custody.first()
+        self.assertEqual((event.kind, event.from_member, event.to_member), ("retire", self.bob, None))
+        self.assertEqual(self.post("ida", path).status_code, 422)
+        self.assertEqual(self.get("bob", "/mine").json()["held"], [])
+        # PSA is retired by an inspection, which says why.
+        r = self.post("ida", "/parts/{}/retire".format(self.harness.pk))
+        self.assertEqual(r.status_code, 422)
+
+    def test_mine_leaves_out_retired_pieces_unless_they_are_out_on_loan(self):
+        lent = services.lend(self.alice, [self.slings[0]], self.alice, due=day(3))
+        services.retire(self.slings[0], self.inventory)
+        services.transfer([self.slings[1]], self.bob, member=self.alice)
+        # Retired before retiring ended the holding.
+        Part.objects.filter(pk=self.slings[1].pk).update(status=Part.RETIRED)
+        held = self.get("alice", "/mine").json()["held"]
+        self.assertEqual([p["id"] for p in held], [self.slings[0].pk])
+        self.assertTrue(is_open(lent))
 
     def test_mine(self):
         services.lend(self.alice, [self.slings[0]], self.alice, due=today())

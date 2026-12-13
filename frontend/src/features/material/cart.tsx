@@ -246,11 +246,12 @@ export function CartLayout() {
   );
 }
 
-function body(cart: Cart, note = "") {
+function body(cart: Cart, note = "", takeNow = false) {
   return {
     start: cart.start,
     end: cart.end,
     note,
+    take_now: takeNow,
     lines: cart.lines.map((l) =>
       l.part
         ? { part: l.part.id, quantity: 1 }
@@ -400,7 +401,8 @@ function CartPanel() {
   const sizes = cart.lines.filter((l) => l.size);
   const inHand = parts.length + sizes.length === cart.lines.length;
   const reserveToTake = useApiMutation(
-    () => unwrap(client.POST("/api/material/reservations", { body: body(cart, note) })),
+    // Taken along at once, so no mail says it is reserved.
+    () => unwrap(client.POST("/api/material/reservations", { body: body(cart, note, true) })),
     {
       invalidate: [MATERIAL],
       onSuccess: (r) => {

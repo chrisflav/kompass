@@ -178,7 +178,8 @@ class ProductTypeOut(ProductTypeCard):
     article_number: str
     manual: str | None
     usage_years: int | None
-    inspection_interval_days: int
+    #: Only personal protective equipment is inspected; other types have none.
+    inspection_interval_days: int | None
     daily_rate: Decimal | None
     calendar: list[CalendarEntry]
     #: Only for those who manage material; others see counts.
@@ -198,7 +199,8 @@ class ProductTypeIn(Schema):
     is_psa: bool = False
     article_number: str = ""
     usage_years: int | None = None
-    inspection_interval_days: int = 365
+    #: Ignored for types that are not personal protective equipment.
+    inspection_interval_days: int | None = 365
     daily_rate: Decimal | None = None
     tags: list[int] = []
 
@@ -246,6 +248,8 @@ class PartHistory(Schema):
 
 class PartOut(PartBrief):
     note: str
+    #: Whether the piece is personal protective equipment, which alone is inspected regularly.
+    is_psa: bool
     photo: str | None
     manufactured_on: date | None
     buy_date: date | None
@@ -337,6 +341,8 @@ class ReservationIn(Schema):
     note: str = ""
     #: Reserve for someone else. Needs the lending permission.
     borrower: int | None = None
+    #: Reserved only to be taken along at once: no mail says it is reserved.
+    take_now: bool = False
 
 
 class ReservationCheckOut(Schema):

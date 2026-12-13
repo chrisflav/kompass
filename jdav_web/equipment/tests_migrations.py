@@ -3,8 +3,10 @@ from importlib import import_module
 from django.apps import apps
 from django.test import TestCase
 from django_celery_beat.models import PeriodicTask
+from equipment.models import ProductType
 
 migration = import_module("equipment.migrations.0002_schedule_notices")
+interval = import_module("equipment.migrations.0007_inspection_interval_only_for_psa")
 
 
 class ScheduleNoticesMigrationTestCase(TestCase):
@@ -23,3 +25,16 @@ class ScheduleNoticesMigrationTestCase(TestCase):
         self.assertEqual(task.task, "equipment.tasks.send_material_notices")
         migration.remove_schedule(apps, None)
         self.assertFalse(PeriodicTask.objects.filter(name=migration.TASK_NAME).exists())
+
+
+class InspectionIntervalMigrationTestCase(TestCase):
+    """Only personal protective equipment keeps an inspection interval (taxis #689)."""
+
+    def test_clear_intervals(self):
+        psa = ProductType.objects.create(name="Gurt", is_psa=True, inspection_interval_days=180)
+        other = ProductType.objects.create(name="Schlinge", inspection_interval_days=365)
+        interval.clear_intervals(apps, None)
+        psa.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(psa.inspection_interval_days, 180)
+        self.assertIsNone(other.inspection_interval_days)
