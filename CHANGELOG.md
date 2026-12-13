@@ -156,9 +156,10 @@ work. Numbers in parentheses are pull requests on
   listed apart under "IDs der Bestandteile".
 - **Material: "Typ" is now "Produkt"** throughout the interface and the server's German messages.
   The code and the API keep `ProductType`.
-- **Material: the catalogue leaves out what is gone.** A product whose pieces are all retired is
-  no longer listed, and members do not see products with nothing to lend. Each card names the
-  product group first, then name, manufacturer and description.
+- **Material: the catalogue leaves out what is gone.** Members no longer see a product whose
+  pieces are all retired, nor any product with nothing to lend. The material team still sees such
+  a product, marked *ausgesondert*, so it can give it new pieces. Each card names the product
+  group first, then name, manufacturer and description.
 - **Material: a piece is built only into what exists.** The piece page offers "Teil einbauen" for
   an existing piece; "Neues Teil einbauen" is gone.
 - **User manual matches the frontend** (taxis #681). The pages the dashboard's

@@ -180,6 +180,23 @@ def set_entry(obj, available):
     }
 
 
+def all_retired(product_type):
+    """Whether every piece of ``product_type`` is retired, and it has nothing else to lend.
+
+    The catalogue annotates this as ``all_retired``; a single type is asked here.
+    """
+    known = getattr(product_type, "all_retired", None)
+    if known is not None:
+        return known
+    pieces = product_type.parts.all()
+    return (
+        pieces.exists()
+        and not pieces.exclude(status=Part.RETIRED).exists()
+        and not product_type.sizes.exists()
+        and not product_type.set_entries.exists()
+    )
+
+
 def type_card(product_type, counts, own):
     """``counts`` comes from :func:`services.availability`; ``own`` are the member's group ids.
 
@@ -205,6 +222,7 @@ def type_card(product_type, counts, own):
         "article_number": product_type.article_number,
         "is_psa": product_type.is_psa,
         "hidden": product_type.hidden,
+        "retired": all_retired(product_type),
         "photo": url(product_type.photo),
         "tags": [{"id": t.pk, "name": t.name} for t in product_type.tags.all()],
         "total": entry["total"],

@@ -142,6 +142,9 @@ class ProductTypeCard(Schema):
     is_psa: bool
     #: Left out of the members' catalogue; only the material team gets such cards.
     hidden: bool
+    #: Every piece is retired and there is nothing else to lend. Members never
+    #: get such a card; the material team does, to give the type new pieces.
+    retired: bool
     photo: str | None
     tags: list[TagBrief]
     total: int

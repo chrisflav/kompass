@@ -17,6 +17,7 @@ from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import TestCase
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils import translation
@@ -217,11 +218,17 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         names = {c["name"] for c in self.get("alice", "/types").json()}
         self.assertEqual(names & hidden, set())
         self.assertIn("Gurt", names)
-        # The material team still sees them, to look after them, but not retired material.
+        # The material team still sees them all, to look after them; a type
+        # whose pieces are all retired is marked so.
         for manager in ("ida", "dirk"):
-            names = {c["name"] for c in self.get(manager, "/types").json()}
-            self.assertLessEqual(hidden - {"Ausgesondert"}, names)
-            self.assertNotIn("Ausgesondert", names)
+            cards = {c["name"]: c for c in self.get(manager, "/types").json()}
+            self.assertLessEqual(hidden, set(cards))
+            self.assertTrue(cards["Ausgesondert"]["retired"])
+            self.assertFalse(cards["Leer"]["retired"])
+            self.assertFalse(cards["Gurt"]["retired"])
+        retired_detail = self.get("ida", "/types/{}".format(retired_type.pk)).json()
+        self.assertTrue(retired_detail["retired"])
+        self.assertFalse(self.get("ida", "/types/{}".format(due_type.pk)).json()["retired"])
         # A type whose last active piece is retired leaves the catalogue.
         self.harness.status = Part.RETIRED
         self.harness.save()
@@ -1352,6 +1359,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertIn(site_text("a deleted member"), tex)
 
 
+# Each read is written with its own request. Buffered, the reads of earlier
+# tests fill the buffer, and whichever request finds it full writes them all:
+# a count that depends on the tests that ran before.
+@override_settings(AUDIT_READ_BUFFER_SIZE=1)
 class QueryCountApiTestCase(ApiMixin, TestCase):
     """The lists ask the database a fixed number of times, however many rows they show."""
 

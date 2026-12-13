@@ -62,6 +62,7 @@ const CARD = {
   article_number: "",
   is_psa: true,
   hidden: false,
+  retired: false,
   photo: null,
   tags: [TAGS[0]],
   total: 4,
@@ -263,6 +264,19 @@ describe("material — Materialbrowser", () => {
     expect(within(hidden as HTMLElement).getByText("ausgeblendet")).toBeInTheDocument();
     const shown = screen.getByRole("link", { name: "Bandschlinge 120 cm" }).closest("article")!;
     expect(within(shown as HTMLElement).queryByText("ausgeblendet")).toBeNull();
+  });
+
+  it("marks the types whose pieces are all retired, which only the material team gets", async () => {
+    server.use(
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json([CARD, { ...CARD, id: 13, name: "Alter Gurt", retired: true }]),
+      ),
+    );
+    renderRoute("/kompass/material");
+    const retired = (await screen.findByRole("link", { name: "Alter Gurt" })).closest("article")!;
+    expect(within(retired as HTMLElement).getByText("ausgesondert")).toBeInTheDocument();
+    const shown = screen.getByRole("link", { name: "Bandschlinge 120 cm" }).closest("article")!;
+    expect(within(shown as HTMLElement).queryByText("ausgesondert")).toBeNull();
   });
 
   it("asks the server with the search and the period", async () => {

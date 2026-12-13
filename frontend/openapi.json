@@ -9221,7 +9221,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone. Nor does anyone\nbut the material team see a type it has hidden.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. That includes a type whose pieces are all\nretired, with no sizes and no set entries: the material team still sees it,\nmarked ``retired``, to give it new pieces. Nor does anyone but the material\nteam see a type it has hidden.",
         "tags": [
           "material"
         ],
@@ -26521,6 +26521,10 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "retired": {
+            "title": "Retired",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -26593,6 +26597,7 @@
           "article_number",
           "is_psa",
           "hidden",
+          "retired",
           "photo",
           "tags",
           "total",
@@ -26887,6 +26892,10 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "retired": {
+            "title": "Retired",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -27046,6 +27055,7 @@
           "article_number",
           "is_psa",
           "hidden",
+          "retired",
           "photo",
           "tags",
           "total",

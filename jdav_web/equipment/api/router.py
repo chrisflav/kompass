@@ -28,7 +28,9 @@ from contrib.uploads import PDF
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import BooleanField
 from django.db.models import Exists
+from django.db.models import ExpressionWrapper
 from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
@@ -279,9 +281,10 @@ def list_types(
 
     Only the material team sees types with nothing to lend: no active piece of
     their own, no size in stock, or no whole set. Everyone else would only find
-    material they cannot reserve. A type whose pieces are all retired, with no
-    sizes and no set entries, is shown to nobody: it is gone. Nor does anyone
-    but the material team see a type it has hidden.
+    material they cannot reserve. That includes a type whose pieces are all
+    retired, with no sizes and no set entries: the material team still sees it,
+    marked ``retired``, to give it new pieces. Nor does anyone but the material
+    team see a type it has hidden.
     """
     member = get_member(request)
     start, end = _period(start, end)
@@ -292,11 +295,14 @@ def list_types(
         "set_entries__product_type__sizes__group",
     )
     pieces = Part.objects.filter(product_type=OuterRef("pk"))
-    types = types.exclude(
-        Exists(pieces)
-        & ~Exists(pieces.exclude(status=Part.RETIRED))
-        & ~Exists(Size.objects.filter(product_type=OuterRef("pk")))
-        & ~Exists(SetEntry.objects.filter(set_type=OuterRef("pk")))
+    types = types.annotate(
+        all_retired=ExpressionWrapper(
+            Exists(pieces)
+            & ~Exists(pieces.exclude(status=Part.RETIRED))
+            & ~Exists(Size.objects.filter(product_type=OuterRef("pk")))
+            & ~Exists(SetEntry.objects.filter(set_type=OuterRef("pk"))),
+            output_field=BooleanField(),
+        )
     )
     if q:
         types = types.filter(
