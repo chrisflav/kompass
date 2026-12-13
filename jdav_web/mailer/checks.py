@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import checks
+from django.db import connections
 from django.db import DatabaseError
 from django.db.models import Q
 
@@ -63,5 +64,44 @@ def check_reserved_usernames(app_configs, databases=None, **kwargs):
             hint="Rename the logins if their owners should receive mail, or create a "
             "forwarding address of that name to route the mail somewhere on purpose.",
             id="mailer.W001",
+        )
+    ]
+
+
+@checks.register(checks.Tags.database)
+def check_utf8mb4(app_configs, databases=None, **kwargs):
+    """Warn about MySQL/MariaDB tables that cannot store every character.
+
+    Django talks ``utf8mb4`` to the server, but a table created with ``latin1``
+    or the three-byte ``utf8`` refuses an arrow or an emoji, and saving a
+    message or a piece of feedback with one fails with a server error. A
+    database created by an older server default may have such tables. Runs
+    with ``migrate`` and ``check --database default``.
+    """
+    if not databases:
+        return []
+    connection = connections["default"]
+    if connection.vendor != "mysql":
+        return []
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' "
+                "AND table_collation NOT LIKE %s ORDER BY table_name",
+                ["utf8mb4%"],
+            )
+            tables = [row[0] for row in cursor.fetchall()]
+    except DatabaseError:
+        return []
+    if not tables:
+        return []
+    return [
+        checks.Warning(
+            "The tables {} do not use the utf8mb4 character set; text with characters "
+            "such as arrows or emoji cannot be saved in them.".format(", ".join(tables)),
+            hint="Convert each table with ALTER TABLE <table> CONVERT TO CHARACTER SET "
+            "utf8mb4 COLLATE utf8mb4_unicode_ci, after a backup; see the deployment manual.",
+            id="mailer.W002",
         )
     ]

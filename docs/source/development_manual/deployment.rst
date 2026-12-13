@@ -285,6 +285,24 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       MySQL and MariaDB with the ``utf8mb4`` character set unless ``charset`` says otherwise.
 
    .. note::
+      The tables themselves must use ``utf8mb4`` as well. A database created under an older
+      server default (``latin1``, or the three-byte ``utf8``) has tables that refuse arrows,
+      emoji and other characters outside their set, and saving a message or a piece of
+      feedback with one fails with a server error. ``migrate`` and
+      ``manage.py check --database default`` warn about such tables (``mailer.W002``) and name
+      them. After a backup, convert each one, e.g. for the messages:
+
+      .. code-block:: sql
+
+         ALTER TABLE mailer_message CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+      and set the database's default for tables created later:
+
+      .. code-block:: sql
+
+         ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+   .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
       to the local configuration.
 

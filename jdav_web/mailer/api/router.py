@@ -224,6 +224,8 @@ def _apply_message(request, message, payload):
     message.content = payload.content
     message.to_freizeit_id = payload.to_freizeit
     message.template_id = payload.template
+    # A subject past its limit is a 422 on the field, not a database error.
+    message.full_clean()
     message.save()
     message.to_groups.set(payload.to_groups)
     message.to_members.set(payload.to_members)

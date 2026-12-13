@@ -5,6 +5,32 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes
+
+- **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
+  server default has tables that refuse arrows, emoji and other characters outside `latin1` or
+  the three-byte `utf8`, and saving a message or feedback containing one failed with a server
+  error. `migrate` and `manage.py check --database default` now warn about such tables
+  (`mailer.W002`) and name them. Convert them as the database notes under "Initial
+  installation" in the deployment docs describe. Migration `mailer/0021` widens two columns
+  and runs as usual.
+
+### Fixed
+
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.
