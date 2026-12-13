@@ -312,8 +312,6 @@ def kept_part_ids(member):
     A piece they have on loan is not among them. It is blocked until it is due,
     and after that it is back in the stock.
     """
-    if member is None:
-        return set()
     open_line = LoanLine.objects.filter(part=OuterRef("pk"), returned_at__isnull=True)
     return set(
         Part.objects.filter(holder=member).filter(~Exists(open_line)).values_list("pk", flat=True)
