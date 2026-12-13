@@ -60,7 +60,7 @@ export function Deficits() {
   return (
     <div>
       <PageHeader
-        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Bestand", to: `${BASE}/stock` }, { label: "Wunschliste" }]}
+        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Materialverwaltung", to: `${BASE}/stock` }, { label: "Wunschliste" }]}
         actions={<DeficitButton />}
       />
       <StockTabs />
@@ -110,7 +110,7 @@ export function Locations() {
   return (
     <div>
       <PageHeader
-        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Bestand", to: `${BASE}/stock` }, { label: "Orte" }]}
+        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Materialverwaltung", to: `${BASE}/stock` }, { label: "Orte" }]}
         actions={roles.inventory && <Button onClick={() => setEditing("new")}>Neuer Ort</Button>}
       />
       <StockTabs />

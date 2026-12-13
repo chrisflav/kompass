@@ -3561,7 +3561,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Categories */
+        /**
+         * List Categories
+         * @description Every tag, with the types that carry it.
+         */
         get: operations["equipment_api_router_list_categories"];
         put?: never;
         /** Create Category */
@@ -3586,6 +3589,26 @@ export interface paths {
         post?: never;
         /** Delete Category */
         delete: operations["equipment_api_router_delete_category"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/material/categories/{category_id}/types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Untag Type
+         * @description Take the tag off a type, as editing the type's tags would.
+         */
+        delete: operations["equipment_api_router_untag_type"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3662,7 +3685,9 @@ export interface paths {
          * @description The catalogue: every type with pieces, and how many are free in the period.
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
-         *     still in use.
+         *     still in use. With ``mine``, the counts are what the user can borrow
+         *     themselves: pieces they keep already are not free. Without it they count
+         *     the whole stock, as the inventory pages show it.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -3706,7 +3731,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Retrieve Type */
+        /**
+         * Retrieve Type
+         * @description A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.
+         */
         get: operations["equipment_api_router_retrieve_type"];
         put?: never;
         post?: never;
@@ -4084,6 +4112,28 @@ export interface paths {
         };
         /** Retrieve Reservation */
         get: operations["equipment_api_router_retrieve_reservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/material/reservations/{reservation_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pickup Candidates
+         * @description The pieces to choose from when picking ``reservation`` up, per reserved type.
+         *
+         *     For whoever may pick it up: the borrower, or the desk for them.
+         */
+        get: operations["equipment_api_router_pickup_candidates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10744,13 +10794,6 @@ export interface components {
             /** Opted Out */
             opted_out: boolean;
         };
-        /** TagBrief */
-        TagBrief: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
         /** Ref */
         Ref: {
             /** Id */
@@ -10881,6 +10924,13 @@ export interface components {
             position: number;
             /** Available */
             available: number;
+        };
+        /** TagBrief */
+        TagBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** CalendarEntry */
         CalendarEntry: {
@@ -11432,6 +11482,25 @@ export interface components {
         /** TypeCount */
         TypeCount: {
             product_type: components["schemas"]["Ref"];
+            /** Count */
+            count: number;
+        };
+        /**
+         * PickupChoice
+         * @description A type the reservation holds pieces of, and the pieces one may take for them.
+         */
+        PickupChoice: {
+            product_type: components["schemas"]["Ref"];
+            /** Reserved */
+            reserved: number[];
+            /** Parts */
+            parts: components["schemas"]["PartBrief"][];
+            /** Limits */
+            limits: components["schemas"]["PickupLimit"][];
+        };
+        /** PickupLimit */
+        PickupLimit: {
+            group: components["schemas"]["Ref"];
             /** Count */
             count: number;
         };
@@ -18958,7 +19027,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TagBrief"][];
+                    "application/json": components["schemas"]["TagOut"][];
                 };
             };
         };
@@ -19052,6 +19121,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    equipment_api_router_untag_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"];
+                };
             };
         };
     };
@@ -19173,6 +19265,7 @@ export interface operations {
                 group?: number | null;
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path?: never;
@@ -19240,6 +19333,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path: {
@@ -19929,6 +20023,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationOut"];
+                };
+            };
+        };
+    };
+    equipment_api_router_pickup_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupChoice"][];
                 };
             };
         };

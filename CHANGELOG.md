@@ -109,6 +109,32 @@ work. Numbers in parentheses are pull requests on
   (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
   inspection interval: it is no longer shown or stored for other types, and existing ones are
   cleared by a migration.
+- **Material: the borrower chooses the pieces at pickup** (taxis #692). Picking up a reservation
+  of "any N of a type" lists every piece of the type that is free, with its ID and where it is
+  (a cupboard, or the person who has it), and nothing is ticked: the borrower ticks the ones
+  they take, up to the number reserved (new `GET /api/material/reservations/{id}/candidates`,
+  for the borrower or the desk, like picking up). Pieces reserved by their ID stay ticked, and
+  others can still be added by their ID. Of another group's pieces, no more can be ticked than
+  the group approved (the endpoint returns these `limits`). Handing out fewer pieces of a type
+  than were reserved asks first, since the rest of the reservation is then released.
+- **Material: what a borrower keeps already is not reserved for them again** (taxis #692).
+  A reservation of "any N" no longer takes pieces the borrower holds without a loan (it
+  preferred them until now), and the catalogue does not count them as free for them
+  (`mine=true` on `GET /api/material/types` and `/types/{id}`). The Materialverwaltung and its
+  Sätze still count every free piece, whoever looks. A piece can still be reserved by its ID.
+- **Material: sets are put together in the Materialverwaltung** (taxis #693). A new tab
+  "Sätze" lists the sets with the types they are made of. The inventory creates a set there
+  with its first type, and adds, changes and removes its types, as on the type's page.
+- **Material: "Bestand" is now "Materialverwaltung"** (taxis #694), in the menu and the page
+  titles.
+- **Material: tags are managed on their overview** (taxis #694). Creating a tag keeps one on
+  the overview, which lists the types carrying each tag. It renames and deletes tags and takes
+  a tag off a type (`DELETE /api/material/categories/{id}/types/{type_id}`, inventory
+  permission). The separate page of a tag is gone; old links lead to the overview.
+  `GET /api/material/categories` returns each tag's types.
+- **Material: a set's own PSA-ID apart from its components'** (taxis #694). On a piece with
+  pieces built into it, the field reads "Eigene PSA-ID", and the IDs of its components are
+  listed apart under "IDs der Bestandteile".
 - **User manual matches the frontend** (taxis #681). The pages the dashboard's
   "Dokumentation" link opens no longer name screens of the old administration: menu paths
   (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),

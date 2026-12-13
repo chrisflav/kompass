@@ -8728,7 +8728,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TagBrief"
+                    "$ref": "#/components/schemas/TagOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -8737,6 +8737,7 @@
             }
           }
         },
+        "description": "Every tag, with the types that carry it.",
         "tags": [
           "material"
         ],
@@ -8882,6 +8883,53 @@
             "description": "OK"
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/categories/{category_id}/types/{type_id}": {
+      "delete": {
+        "operationId": "equipment_api_router_untag_type",
+        "summary": "Untag Type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "schema": {
+              "title": "Category Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "type_id",
+            "schema": {
+              "title": "Type Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take the tag off a type, as editing the type's tags would.",
         "tags": [
           "material"
         ],
@@ -9145,6 +9193,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9163,7 +9221,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.",
         "tags": [
           "material"
         ],
@@ -9288,6 +9346,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9302,6 +9370,7 @@
             }
           }
         },
+        "description": "A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.",
         "tags": [
           "material"
         ],
@@ -10573,6 +10642,48 @@
             }
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/reservations/{reservation_id}/candidates": {
+      "get": {
+        "operationId": "equipment_api_router_pickup_candidates",
+        "summary": "Pickup Candidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reservation_id",
+            "schema": {
+              "title": "Reservation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PickupChoice"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The pieces to choose from when picking ``reservation`` up, per reserved type.\n\nFor whoever may pick it up: the borrower, or the desk for them.",
         "tags": [
           "material"
         ],
@@ -26231,24 +26342,6 @@
         "title": "MyOptOutIn",
         "type": "object"
       },
-      "TagBrief": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TagBrief",
-        "type": "object"
-      },
       "Ref": {
         "properties": {
           "id": {
@@ -26594,6 +26687,24 @@
           "available"
         ],
         "title": "SizeOut",
+        "type": "object"
+      },
+      "TagBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TagBrief",
         "type": "object"
       },
       "CalendarEntry": {
@@ -28466,6 +28577,60 @@
           "count"
         ],
         "title": "TypeCount",
+        "type": "object"
+      },
+      "PickupChoice": {
+        "description": "A type the reservation holds pieces of, and the pieces one may take for them.",
+        "properties": {
+          "product_type": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reserved": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reserved",
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartBrief"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/PickupLimit"
+            },
+            "title": "Limits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_type",
+          "reserved",
+          "parts",
+          "limits"
+        ],
+        "title": "PickupChoice",
+        "type": "object"
+      },
+      "PickupLimit": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group",
+          "count"
+        ],
+        "title": "PickupLimit",
         "type": "object"
       },
       "DecisionIn": {

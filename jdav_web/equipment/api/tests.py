@@ -128,7 +128,16 @@ class MaterialApiTestCase(ApiMixin, TestCase):
 
     def test_tags(self):
         r = self.get("alice", "/categories")
-        self.assertEqual(r.json(), [{"id": self.tag.pk, "name": "Hochtour"}])
+        self.assertEqual(
+            r.json(),
+            [
+                {
+                    "id": self.tag.pk,
+                    "name": "Hochtour",
+                    "product_types": [{"id": self.crampon_type.pk, "name": "Steigeisen"}],
+                }
+            ],
+        )
         r = self.get("alice", "/categories/{}".format(self.tag.pk))
         self.assertEqual(
             r.json()["product_types"], [{"id": self.crampon_type.pk, "name": "Steigeisen"}]
@@ -141,6 +150,19 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.json()["name"], "Höhlen")
         self.assertEqual(self.delete("ida", "/categories/{}".format(tag_id)).status_code, 200)
         self.assertFalse(Tag.objects.filter(pk=tag_id).exists())
+
+    def test_untag_a_type(self):
+        """The tags overview takes a tag off a type (taxis #694)."""
+        path = "/categories/{}/types/{}".format(self.tag.pk, self.crampon_type.pk)
+        self.assertEqual(self.delete("alice", path).status_code, 403)
+        self.assertEqual(self.delete("dirk", path).status_code, 403)
+        r = self.delete("ida", path)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["product_types"], [])
+        self.assertFalse(self.crampon_type.tags.exists())
+        self.assertTrue(Tag.objects.filter(pk=self.tag.pk).exists())
+        r = self.delete("ida", "/categories/{}/types/0".format(self.tag.pk))
+        self.assertEqual(r.status_code, 404)
 
     def test_locations(self):
         r = self.get("alice", "/locations")
@@ -182,6 +204,19 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         )
         r = self.get("alice", "/types", group=self.jugend.pk)
         self.assertEqual([c["name"] for c in r.json()], ["Gurt"])
+
+    def test_catalogue_counts_what_one_keeps_only_for_oneself(self):
+        # Bob holds a sling (the fixture). His own catalogue does not offer it,
+        # the stock and set pages (no ``mine``) count it as free.
+        def free(**params):
+            cards = self.get("bob", "/types", **params).json()
+            return {c["name"]: c for c in cards}["Bandschlinge 120 cm"]["available"]
+
+        self.assertEqual(free(mine=True), 3)
+        self.assertEqual(free(), 4)
+        path = "/types/{}".format(self.sling_type.pk)
+        self.assertEqual(self.get("bob", path, mine=True).json()["available"], 3)
+        self.assertEqual(self.get("bob", path).json()["available"], 4)
 
     def test_groups_with_material(self):
         # Material the catalogue would not lend does not count.
@@ -694,6 +729,55 @@ class MaterialApiTestCase(ApiMixin, TestCase):
             {"parts": [self.slings[3].pk], "due": days(1), "borrower": self.bob.pk},
         )
         self.assertEqual(r.json()["borrower"]["name"], "Bob Test")
+
+    def test_pickup_candidates(self):
+        """The borrower chooses the pieces to take, seeing where each is (taxis #692)."""
+        reservation = services.reserve(self.bob, today(), day(1), [Line(self.sling_type, 1)])
+        path = "/reservations/{}/candidates".format(reservation.pk)
+        self.assertEqual(self.get("alice", path).status_code, 403)
+        self.assertEqual(self.get("ida", path).status_code, 403)
+        for name in ("bob", "dirk"):
+            r = self.get(name, path)
+            self.assertEqual(r.status_code, 200)
+            [choice] = r.json()
+            self.assertEqual(choice["product_type"]["id"], self.sling_type.pk)
+            self.assertEqual(choice["reserved"], [self.slings[0].pk])
+            # Not the sling Bob holds already.
+            self.assertEqual(
+                [(p["id"], p["location"], p["holder"]) for p in choice["parts"]],
+                [
+                    (self.slings[0].pk, {"id": self.cupboard.pk, "name": "Griffwerk"}, None),
+                    (self.slings[1].pk, {"id": self.cupboard.pk, "name": "Griffwerk"}, None),
+                    (self.slings[3].pk, None, {"id": self.carol.pk, "name": "Carol Test"}),
+                ],
+            )
+        r = self.post(
+            "bob", "/loans", {"parts": [self.slings[3].pk], "reservation": reservation.pk}
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([line["part"]["id"] for line in r.json()["lines"]], [self.slings[3].pk])
+
+    def test_pickup_limits_per_approved_group(self):
+        """Another group's pieces: no more than it approved, as lend() checks."""
+        reservation = services.reserve(self.bob, today(), day(1), [Line(self.crampon_type, 1)])
+        services.decide(reservation, self.hochtour, True, self.carol)
+        path = "/reservations/{}/candidates".format(reservation.pk)
+        [choice] = self.get("bob", path).json()
+        self.assertEqual(len(choice["parts"]), 2)
+        self.assertEqual(
+            choice["limits"], [{"group": {"id": self.hochtour.pk, "name": "Hochtour"}, "count": 1}]
+        )
+        # Taking both crampons is refused.
+        r = self.post(
+            "bob",
+            "/loans",
+            {"parts": [c.pk for c in self.crampons], "reservation": reservation.pk},
+        )
+        self.assertEqual(r.status_code, 422)
+        # The borrower's own pieces need no approval and are not limited.
+        sling = services.reserve(self.bob, today(), day(1), [Line(self.sling_type, 1)])
+        [choice] = self.get("bob", "/reservations/{}/candidates".format(sling.pk)).json()
+        self.assertEqual(choice["limits"], [])
 
     def test_receipt(self):
         self.sling_type.daily_rate = "1.50"

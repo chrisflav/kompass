@@ -646,6 +646,30 @@ describe("material — Teil im Detail", () => {
     expect(currentUrl()).toBe("/kompass/material/parts/1");
   });
 
+  it("tells a set's own PSA-ID from its components' (taxis #694)", async () => {
+    server.use(
+      http.get(api("/api/material/parts/1"), () =>
+        HttpResponse.json(partOut({ components: [part(3, { label: "K7" }), part(4, { label: "K8" })] })),
+      ),
+    );
+    renderRoute("/kompass/material/parts/1");
+    expect(await screen.findByText("Eigene PSA-ID")).toBeInTheDocument();
+    expect(screen.queryByText("PSA-ID")).not.toBeInTheDocument();
+    expect(screen.getByText("IDs der Bestandteile")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bandschlinge 120 cm K7" })).toHaveAttribute(
+      "href",
+      "/kompass/material/parts/3",
+    );
+    expect(screen.getByRole("link", { name: "Bandschlinge 120 cm K8" })).toBeInTheDocument();
+  });
+
+  it("names the PSA-ID plainly on a piece without components", async () => {
+    server.use(http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut())));
+    renderRoute("/kompass/material/parts/1");
+    expect(await screen.findByText("PSA-ID")).toBeInTheDocument();
+    expect(screen.queryByText("IDs der Bestandteile")).not.toBeInTheDocument();
+  });
+
   it("says when a piece cannot be taken out or built in", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     server.use(
@@ -910,6 +934,192 @@ describe("material — Übergabe und Abholung", () => {
     expect(screen.getByRole("dialog", { name: "3 Teile übergeben" })).toBeInTheDocument();
   });
 
+  it("lets the borrower choose the pieces to pick up, seeing where each is", async () => {
+    let loan: unknown = null;
+    const sling = (id: number, overrides: Record<string, unknown> = {}) =>
+      part(id, { product_type: ref(10, "Bandschlinge 120 cm"), ...overrides });
+    server.use(
+      http.get(api("/api/material/mine"), () =>
+        HttpResponse.json({
+          ...EMPTY_MINE,
+          reservations: [reservation({ parts: [sling(1), sling(2), sling(7)] })],
+        }),
+      ),
+      // S1 and S2 were allocated, S7 reserved by its ID (taxis #692).
+      http.get(api("/api/material/reservations/20/candidates"), () =>
+        HttpResponse.json([
+          {
+            product_type: ref(10, "Bandschlinge 120 cm"),
+            reserved: [1, 2],
+            parts: [
+              sling(1),
+              sling(2),
+              sling(3, { holder: ref(8, "Peter Lustig"), location: null }),
+              sling(5, { location: ref(4, "Keller") }),
+            ],
+            limits: [],
+          },
+        ]),
+      ),
+      http.get(api("/api/material/parts/lookup"), ({ request }) =>
+        HttpResponse.json(sling(Number(new URL(request.url).searchParams.get("code")!.slice(1)))),
+      ),
+      http.post(api("/api/material/loans"), async ({ request }) => {
+        loan = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/mine");
+    await user.click(await screen.findByRole("button", { name: "Abholen" }));
+    const d = await dialog();
+    const line = within(await d.findByRole("region", { name: "Bandschlinge 120 cm" }));
+    expect(line.getByText("Bandschlinge 120 cm: 0 von 2 gewählt")).toBeInTheDocument();
+    expect(line.getByText("dauerhaft bei Peter Lustig")).toBeInTheDocument();
+    expect(line.getByText("Keller")).toBeInTheDocument();
+    // Kompass chooses none of them; only the piece reserved by its ID is ticked.
+    expect(line.getByLabelText(/S1/)).not.toBeChecked();
+    expect(d.getByLabelText(/S7/)).toBeChecked();
+    expect(d.getByRole("button", { name: "1 Teil ausgeben" })).toBeInTheDocument();
+
+    await user.click(line.getByLabelText(/S3/));
+    await user.click(line.getByLabelText(/S5/));
+    expect(line.getByText("Bandschlinge 120 cm: 2 von 2 gewählt")).toBeInTheDocument();
+    // No more than were reserved.
+    expect(line.getByLabelText(/S1/)).toBeDisabled();
+    await user.click(line.getByLabelText(/S5/));
+    // One found by its ID is ticked in its line.
+    await user.type(d.getByLabelText("Anderes Teil per ID"), "S2");
+    await user.click(d.getByRole("button", { name: "Hinzufügen" }));
+    await waitFor(() => expect(line.getByLabelText(/S2/)).toBeChecked());
+    // One reserved by its ID is ticked again when found by its ID.
+    await user.click(d.getByLabelText(/S7/));
+    expect(d.getByLabelText(/S7/)).not.toBeChecked();
+    await user.type(d.getByLabelText("Anderes Teil per ID"), "S7");
+    await user.click(d.getByRole("button", { name: "Hinzufügen" }));
+    await waitFor(() => expect(d.getByLabelText(/S7/)).toBeChecked());
+    await user.click(d.getByLabelText(/S7/));
+    await user.click(d.getByRole("button", { name: "2 Teile ausgeben" }));
+    await waitFor(() =>
+      expect(loan).toEqual({ parts: [3, 2], sizes: [], reservation: 20, borrower: null, permanent: false }),
+    );
+  });
+
+  it("asks before handing out fewer pieces than were reserved", async () => {
+    let loan: unknown = null;
+    server.use(
+      http.get(api("/api/material/mine"), () =>
+        HttpResponse.json({ ...EMPTY_MINE, reservations: [reservation({ parts: [part(1), part(2)] })] }),
+      ),
+      http.get(api("/api/material/reservations/20/candidates"), () =>
+        HttpResponse.json([
+          {
+            product_type: ref(10, "Bandschlinge 120 cm"),
+            reserved: [1, 2],
+            parts: [part(1), part(2), part(3)],
+            limits: [],
+          },
+        ]),
+      ),
+      http.post(api("/api/material/loans"), async ({ request }) => {
+        loan = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/mine");
+    await user.click(await screen.findByRole("button", { name: "Abholen" }));
+    const d = await dialog();
+    await user.click(await d.findByLabelText(/S3/));
+    await user.click(d.getByRole("button", { name: "1 Teil ausgeben" }));
+    // lend() would release the other reserved sling without a word.
+    const ask = await screen.findByRole("dialog", { name: "Weniger als reserviert ausgeben?" });
+    expect(
+      within(ask).getByText(
+        "Bandschlinge 120 cm: 1 von 2 reservierten Teilen wird ausgegeben. Die übrigen werden freigegeben.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(ask).getByRole("button", { name: "Abbrechen" }));
+    expect(loan).toBeNull();
+    await user.click(d.getByRole("button", { name: "1 Teil ausgeben" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Weniger als reserviert ausgeben?" })).getByRole(
+        "button",
+        { name: "Trotzdem ausgeben" },
+      ),
+    );
+    await waitFor(() =>
+      expect(loan).toEqual({ parts: [3], sizes: [], reservation: 20, borrower: null, permanent: false }),
+    );
+  });
+
+  it("takes no more of another group's pieces than it approved", async () => {
+    let loan: unknown = null;
+    const hochtour = { id: 5, name: "Hochtour" };
+    server.use(
+      http.get(api("/api/material/mine"), () =>
+        HttpResponse.json({ ...EMPTY_MINE, reservations: [reservation({ parts: [part(1), part(2)] })] }),
+      ),
+      // One sling of Hochtour was approved, the other is the section's.
+      http.get(api("/api/material/reservations/20/candidates"), () =>
+        HttpResponse.json([
+          {
+            product_type: ref(10, "Bandschlinge 120 cm"),
+            reserved: [1, 2],
+            parts: [part(1, { group: hochtour }), part(2), part(3, { group: hochtour }), part(4)],
+            limits: [{ group: hochtour, count: 1 }],
+          },
+        ]),
+      ),
+      http.post(api("/api/material/loans"), async ({ request }) => {
+        loan = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/mine");
+    await user.click(await screen.findByRole("button", { name: "Abholen" }));
+    const d = await dialog();
+    const line = within(await d.findByRole("region", { name: "Bandschlinge 120 cm" }));
+    expect(line.getByText("Von Hochtour ist 1 Teil freigegeben.")).toBeInTheDocument();
+    await user.click(line.getByLabelText(/S3/));
+    // Hochtour approved one: its other sling cannot be added, the section's can.
+    expect(line.getByLabelText(/S1/)).toBeDisabled();
+    expect(line.getByLabelText(/S4/)).toBeEnabled();
+    await user.click(line.getByLabelText(/S4/));
+    await user.click(d.getByRole("button", { name: "2 Teile ausgeben" }));
+    await waitFor(() =>
+      expect(loan).toEqual({ parts: [3, 4], sizes: [], reservation: 20, borrower: null, permanent: false }),
+    );
+  });
+
+  it("says when the pieces to choose from cannot be loaded", async () => {
+    server.use(
+      http.get(api("/api/material/mine"), () =>
+        HttpResponse.json({ ...EMPTY_MINE, reservations: [reservation()] }),
+      ),
+      http.get(api("/api/material/reservations/20/candidates"), () =>
+        HttpResponse.json({ detail: "Das ist nicht deine Reservierung." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/mine");
+    await user.click(await screen.findByRole("button", { name: "Abholen" }));
+    const d = await dialog();
+    expect(await d.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+    expect(d.getByRole("button", { name: "0 Teile ausgeben" })).toBeDisabled();
+  });
+
+  it("says when no piece of a reserved type is free", async () => {
+    server.use(
+      http.get(api("/api/material/mine"), () =>
+        HttpResponse.json({ ...EMPTY_MINE, reservations: [reservation()] }),
+      ),
+      http.get(api("/api/material/reservations/20/candidates"), () =>
+        HttpResponse.json([{ product_type: ref(10, "Bandschlinge 120 cm"), reserved: [1], parts: [], limits: [] }]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/mine");
+    await user.click(await screen.findByRole("button", { name: "Abholen" }));
+    expect(await (await dialog()).findByText("Gerade ist keines frei.")).toBeInTheDocument();
+  });
+
   it("picks up part of a reservation, and says when a piece or the loan fails", async () => {
     let loan: unknown = null;
     server.use(
@@ -931,11 +1141,13 @@ describe("material — Übergabe und Abholung", () => {
         loan = await request.json();
         return refused("S1 ist noch verliehen.");
       }),
+      // S1 was reserved by its ID: there is nothing to choose.
+      http.get(api("/api/material/reservations/20/candidates"), () => HttpResponse.json([])),
     );
     const { user } = renderRoute("/kompass/material/mine");
     await user.click(await screen.findByRole("button", { name: "Abholen" }));
     const d = await dialog();
-    expect(d.getByRole("button", { name: "3 Teile ausgeben" })).toBeInTheDocument();
+    expect(await d.findByRole("button", { name: "3 Teile ausgeben" })).toBeInTheDocument();
     await user.tripleClick(d.getByLabelText("Anzahl Friends 2"));
     await user.keyboard("0");
     expect(d.getByRole("button", { name: "1 Teil ausgeben" })).toBeInTheDocument();

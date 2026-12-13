@@ -104,7 +104,7 @@ export function Stock() {
   return (
     <div>
       <PageHeader
-        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Bestand" }]}
+        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Materialverwaltung" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <>
