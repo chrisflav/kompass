@@ -16,7 +16,7 @@ Jugendgruppen. Klickst du auf eine der Gruppen, landest du in der `Teilnehmer\*i
 Gruppe.
 
 Fritz klickt dort auf die Gruppe *Kletterfüchse* und sieht nur die Teilnehmer\*innen dieser Gruppe.
-Du kannst auch über `Alle Teilnehmer\*innen`_ gehen und die Liste dort über das Filterfeld *Gruppe*
+Du kannst auch über *Teilnehmende* > `Alle Teilnehmende`_ gehen und die Liste dort über das Filterfeld *Gruppe*
 auf deine Gruppe einschränken. Falls dir keine Teilnehmer\*innen angezeigt werden, liegt das daran,
 dass deine *Zugriffsrechte* nicht ausreichen.
 
@@ -79,6 +79,6 @@ geh zurück zur :ref:`user_manual/index`.
 
 .. _Startseite: /kompass
 .. _Teilnehmer\*innenanzeige: /kompass/members
-.. _Alle Teilnehmer\*innen: /kompass/members
+.. _Alle Teilnehmende: /kompass/members
 .. _Nachricht senden: /kompass/mailer/messages/new
 .. _Ausfahrten: /kompass/excursions

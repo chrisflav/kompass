@@ -163,10 +163,12 @@ nicht, und auch nicht die Namen von Feldern, die man auf der Seite des Objekts n
 </section>
 <section id="protokoll">
 <h2>Protokoll<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#protokoll" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#protokoll'">¶</a></h2>
-<p>Die Seite „Protokoll“ zeigt das ganze Protokoll, mit Filtern nach Art, Aktion, Objekt, Person,
-Zeitraum und Anfrage (alle Einträge einer einzelnen Anfrage). Sie ist nur für Prüfende sichtbar:
-Superuser und Konten mit der Berechtigung „Can view Audit entry“ (<code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code>),
-die keine der vorgegebenen Gruppen hat. Niemand kann Einträge ändern oder löschen.</p>
+<p>Die Seite <em>Verwaltung</em> &gt; <a class="reference external" href="/kompass/protokoll">Protokoll</a> zeigt das ganze Protokoll, mit Filtern nach Art, Aktion,
+Objekt, Person, Zeitraum und Anfrage (alle Einträge einer einzelnen Anfrage). Sie ist nur für
+Prüfende sichtbar: Superuser und Konten mit der Berechtigung <code class="docutils literal notranslate"><span class="pre">audit.view_auditentry</span></code>. Keine der
+vorgegebenen Rechtegruppen enthält diese Berechtigung: man nimmt sie unter <em>Verwaltung</em> &gt;
+<em>Rechtegruppen</em> in eine eigene Rechtegruppe auf und ordnet dieser unter <em>Verwaltung</em> &gt;
+<em>Benutzer*innen</em> die Konten der Prüfenden zu. Niemand kann Einträge ändern oder löschen.</p>
 </section>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">

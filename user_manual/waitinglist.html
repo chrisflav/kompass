@@ -155,7 +155,7 @@ Gruppe neuen Mitgliedern das persönliche Gruppenpasswort mitteilen mit dem sie 
 auf der Webseite für deine Gruppe registrieren können.</p></li>
 </ul>
 <p>Nach Ausfüllen des Registrierungsformulars landen die Daten im Kompass unter
-<a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
+<em>Teilnehmende</em> &gt; <a class="reference external" href="/kompass/registrations">Registrierungen</a>. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
 die Registrierung, um die Person in deine Gruppe aufzunehmen.</p>
 <p>Im folgenden werden die verschiedenen Komponenten erläutert. Während du als Gruppenleiter*in in der
 <a class="reference internal" href="#registration"><span class="std std-ref">Registrierung</span></a> selbst die Daten deiner neuen Gruppenmitglieder kontrollierst und bestätigst,
@@ -167,15 +167,19 @@ den Status in eine Gruppe aufgenommen zu werden, trägt die Person ihre Daten se
 über die Webseite ein.</p>
 <p>Hier werden neben den Daten aus der Wartelistenanmeldung, auch eine Telefonnummer, Adresse und ein
 Scan oder Foto vom Anmeldeformular abgefragt. Ebenso ist mindestens ein Notfallkontakt zu hinterlegen.</p>
-<p>Liegt eine neue <em>Unbestätigte Registrierung</em> für eine Gruppe vor, so werden die Jugendleiter*innen der
-Gruppe darüber benachrichtigt.</p>
-<section id="unbestatigte-registrierungen">
-<h3>Unbestätigte Registrierungen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#unbestatigte-registrierungen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#unbestatigte-registrierungen'">¶</a></h3>
-<p>Nach ausgeführter Registrierung landet der*die Teilnehmer*in unter <a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>.
-Hier siehst du alle Teilnehmer*innen, die sich für deine Gruppe registrieren möchten. Möchte
-die Person deiner Gruppe beitreten und hast du alle
-Daten auf Vollständigkeit geprüft? Dann bestätige die Registrierung um den*die neue Teilnehmer*in in
-deine Gruppe aufzunehmen.</p>
+<p>Liegt eine neue, noch unbestätigte Registrierung für eine Gruppe vor, so werden die
+Jugendleiter*innen der Gruppe darüber benachrichtigt.</p>
+<section id="registrierungen-bestatigen">
+<h3>Registrierungen bestätigen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#registrierungen-bestatigen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#registrierungen-bestatigen'">¶</a></h3>
+<p>Nach ausgeführter Registrierung landet der*die Teilnehmer*in unter <em>Teilnehmende</em> &gt;
+<a class="reference external" href="/kompass/registrations">Registrierungen</a>. Hier siehst du alle noch unbestätigten Registrierungen für deine Gruppe; über die
+Filter oberhalb der Liste kannst du sie zum Beispiel nach <em>Gruppe</em> oder danach einschränken, ob das
+<em>Anmeldeformular</em> schon hochgeladen ist.</p>
+<p>Klicke auf einen Eintrag, um die Registrierung zu öffnen. Möchte die Person deiner Gruppe beitreten
+und hast du alle Daten auf Vollständigkeit geprüft? Dann wähle im Menü <em>Aktionen</em> den Eintrag
+<em>Bestätigen</em> und bestätige die Nachfrage, um den*die neue Teilnehmer*in in deine Gruppe
+aufzunehmen. Fehlt noch das unterschriebene Anmeldeformular, kannst du es über <em>Aktionen</em> &gt;
+<em>Anmeldebogen anfordern</em> per E-Mail nachfordern.</p>
 <p>Hat sich die Person dagegen entschieden sich deiner Gruppe anzuschließen, kannst du
 den*die Teilnehmer*in über das Menü <em>Aktionen</em> &gt; <em>Auf Warteliste zurückstufen</em> wieder auf
 die Warteliste zurücksetzen.</p>
@@ -183,8 +187,8 @@ die Warteliste zurücksetzen.</p>
 <section id="neues-mitglied-in-euerer-gruppe">
 <h3>Neues Mitglied in euerer Gruppe<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#neues-mitglied-in-euerer-gruppe" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#neues-mitglied-in-euerer-gruppe'">¶</a></h3>
 <p>Nach dem ihr ein neues Mitglied in eurer Gruppe habt seid ihr auch vorrangig für die Datenpflege
-zuständig. Bitte ruft die Detailansicht des*der Teilnehmer*in auf. Öffnet das Anmeldeformular und
-Übertragt die Infos in die zugehörigen Felder. Weiteres dazu findet ihr in der
+zuständig. Bitte ruft die Detailansicht des*der Teilnehmer*in auf. Öffnet im Reiter <em>Stammdaten</em>
+beim Feld <em>Anmeldeformular</em> über <em>Öffnen</em> das Formular und übertragt die Infos in die zugehörigen Felder. Weiteres dazu findet ihr in der
 <a class="reference internal" href="members.html#user-manual-members"><span class="std std-ref">Teilnehmer*innenverwaltung</span></a></p>
 </section>
 </section>
@@ -194,7 +198,8 @@ zuständig. Bitte ruft die Detailansicht des*der Teilnehmer*in auf. Öffnet das 
 die Daten nicht manuell eingegeben werden müssen, kann für die Gruppe ein Registrierungspasswort
 angelegt werden.</p>
 <p>Möchtest du für deine Gruppe ein solches Passwort anlegen, wende dich an die
-Kompass-Verantwortlichen deiner Sektion. Du kannst im Anschluss das Passwort deinen neuen
+Kompass-Verantwortlichen deiner Sektion. Sie legen die Passwörter unter <em>Verwaltung</em> &gt;
+<em>Registrierungspasswörter</em> an. Du kannst im Anschluss das Passwort deinen neuen
 Teilnehmenden mitteilen, sodass sich diese direkt <a class="reference external" href="/registrierung">registrieren</a> können.</p>
 </section>
 <section id="warteliste">
@@ -220,7 +225,7 @@ Zusätzlich gibt es ein Freitextfeld für eine Nachricht.</p>
 </section>
 <section id="verwaltung-im-kompass">
 <h3>Verwaltung im Kompass<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#verwaltung-im-kompass" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#verwaltung-im-kompass'">¶</a></h3>
-<p>Eingereichte Anmeldungen landen im Kompass im Bereich <a class="reference external" href="/kompass/waiters">Warteliste</a>. Neben der Übersicht
+<p>Eingereichte Anmeldungen landen im Kompass unter <em>Teilnehmende</em> &gt; <a class="reference external" href="/kompass/waiters">Warteliste</a>. Neben der Übersicht
 über alle Einträge auf der Warteliste, siehst du in der Detailansicht weitere Felder
 wie zum Beispiel der bei der Anmeldung eingegebene Text.</p>
 <p>Hast du eine Anmerkung zu einer Anmeldung, kannst du das im <em>Kommentare</em> Feld hinterlassen.</p>
@@ -259,7 +264,7 @@ zeigt die Spalte <em>Letzte Gruppeneinladung</em> den Status der jüngsten Einla
 <h3>Direkt als Anmeldung übernehmen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#direkt-als-anmeldung-ubernehmen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#direkt-als-anmeldung-ubernehmen'">¶</a></h3>
 <p>Kennt ihr die Person schon und soll sie ohne Einladung und ohne eigene Registrierung in eine Gruppe,
 kannst du sie in der Detailansicht über <em>Direkt als Anmeldung übernehmen</em> in eine Gruppe deiner Wahl
-übernehmen. Sie landet dann unter <a class="reference external" href="/kompass/registrations">Unbestätigte Registrierungen</a>, mit den Daten aus der Warteliste
+übernehmen. Sie landet dann unter <a class="reference external" href="/kompass/registrations">Registrierungen</a>, mit den Daten aus der Warteliste
 (Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
 wird entfernt. Es wird keine E-Mail verschickt.</p>
 <p>Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
@@ -301,7 +306,7 @@ drei Erinnerungen verstreichen lässt, wird sie automatisch von der Warteliste e
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#registrierung'" class="reference internal" href="#registrierung">Registrierung</a><ul>
-<li><a :data-current="activeSection === '#unbestatigte-registrierungen'" class="reference internal" href="#unbestatigte-registrierungen">Unbestätigte Registrierungen</a></li>
+<li><a :data-current="activeSection === '#registrierungen-bestatigen'" class="reference internal" href="#registrierungen-bestatigen">Registrierungen bestätigen</a></li>
 <li><a :data-current="activeSection === '#neues-mitglied-in-euerer-gruppe'" class="reference internal" href="#neues-mitglied-in-euerer-gruppe">Neues Mitglied in euerer Gruppe</a></li>
 </ul>
 </li>
