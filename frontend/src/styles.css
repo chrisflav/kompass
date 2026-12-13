@@ -383,8 +383,13 @@ a.btn {
   font-weight: 600;
 }
 
+/* A <button> among the links (Abmelden): takes the family from the page but
+   keeps the item's own size — `font: inherit` would reset that to the
+   dropdown's and set it apart from the links above it. */
 .nav-drop-item.as-button {
-  font: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
   text-align: left;
   border: none;
   background: none;

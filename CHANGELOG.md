@@ -7,6 +7,21 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### Fixes
+
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the
+  form is saved, not only by its own "Hochladen" button, which is easy to scroll past on a small
+  screen.
+- **Less jumping when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page, and the frame is not rebuilt when the
+  page arrives. A signed-out visitor goes straight to the sign-in. The top bar's name and
+  sections still settle once the account has loaded.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+
 ### Changes
 
 - **User manual matches the frontend** (taxis #681). The pages the dashboard's

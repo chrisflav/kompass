@@ -1,11 +1,12 @@
 import { Outlet, Navigate, useLocation } from "react-router-dom";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 
 import { NoAccessError, useMe } from "../api/me";
 import { formatKompassVersion, useSite } from "../api/site";
 import { useAuth } from "../auth";
 import { externalRedirect } from "./externalRedirect";
-import { Button } from "./ui";
+import { ChunkBoundary } from "./ChunkBoundary";
+import { Button, Spinner } from "./ui";
 import { SiteHeader } from "./SiteHeader";
 
 /** Route guard: redirects to /login when there is no token, carrying the page
@@ -53,7 +54,15 @@ export function AppLayout() {
       <InstanceBanner />
       <SiteHeader variant="app" />
       <main className="site-main">
-        <Outlet />
+        {/* Only the pages are loaded lazily: the guard and this frame are in
+            the main bundle, so a signed-out visitor goes straight to /login,
+            and the header (with any menu open in it) stays put while a page's
+            code arrives (taxis #682). */}
+        <ChunkBoundary>
+          <Suspense fallback={<Spinner />}>
+            <Outlet />
+          </Suspense>
+        </ChunkBoundary>
       </main>
       <SiteFooter />
     </div>
