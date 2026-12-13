@@ -587,6 +587,29 @@ export interface paths {
         patch: operations["members_api_router_update_waiter"];
         trace?: never;
     };
+    "/api/members/waiters/{waiter_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Waiter Invitation
+         * @description Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).
+         *
+         *     ``InvitationToGroup``'s ``change_obj`` resolves to the global
+         *     ``members.change_global_memberwaitinglist`` permission, like the waiter's.
+         */
+        patch: operations["members_api_router_update_waiter_invitation"];
+        trace?: never;
+    };
     "/api/members/waiters/{waiter_id}/invite": {
         parameters: {
             query?: never;
@@ -7679,6 +7702,11 @@ export interface components {
             latest_group_invitation: string;
             /** Latest Group Invitation Status */
             latest_group_invitation_status?: ("undecided" | "confirmed" | "rejected" | "expired") | null;
+            /**
+             * Latest Group Invitation Note
+             * @default
+             */
+            latest_group_invitation_note: string;
             /** Waiting Confirmed */
             waiting_confirmed?: boolean | null;
             permissions: components["schemas"]["WaiterPermissions"];
@@ -7753,6 +7781,7 @@ export interface components {
              * @enum {string}
              */
             status_code: "undecided" | "confirmed" | "rejected" | "expired";
+            permissions: components["schemas"]["InvitationPermissions"];
             /**
              * Invitation date
              * Format: date
@@ -7760,6 +7789,23 @@ export interface components {
             date?: string;
             /** Invitation confirmed at */
             confirmed_at?: string | null;
+            /**
+             * Note
+             * @description For example why the invitation was declined.
+             * @default
+             */
+            note: string | null;
+        };
+        /**
+         * InvitationPermissions
+         * @description ``change``: edit the invitation's note.
+         */
+        InvitationPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
         };
         /** WaiterOut */
         WaiterOut: {
@@ -7843,6 +7889,14 @@ export interface components {
             application_text?: string | null;
             /** Comments */
             comments?: string | null;
+        };
+        /**
+         * InvitationUpdate
+         * @description The editable field of a waiter's group invitation.
+         */
+        InvitationUpdate: {
+            /** Note */
+            note?: string | null;
         };
         /**
          * WaiterInviteIn
@@ -8307,6 +8361,12 @@ export interface components {
             date?: string;
             /** Invitation confirmed at */
             confirmed_at?: string | null;
+            /**
+             * Note
+             * @description For example why the invitation was declined.
+             * @default
+             */
+            note: string | null;
         };
         /**
          * ExcursionParticipantOut
@@ -14658,6 +14718,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaiterOut"];
+                };
+            };
+        };
+    };
+    members_api_router_update_waiter_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waiter_id: number;
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationBrief"];
                 };
             };
         };

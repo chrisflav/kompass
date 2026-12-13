@@ -21,6 +21,19 @@ work. Numbers in parentheses are pull requests on
   create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
   and runs as usual.
 
+### New features
+
+- **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
+  record on an invitation why it was declined (say, the group's weekday does not fit), so the
+  next person reading the list knows when it is worth asking again. The note is edited on the
+  entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
+  `members.change_global_memberwaitinglist`, like changing the entry), and the latest
+  invitation's note shows under its status in the list (`/kompass/waiters`), where the search
+  finds it too. It is visible to whoever sees the entry. When the entry is taken over directly as
+  a member, the non-empty notes are appended to the member's comments with group and date;
+  otherwise they are deleted with the entry and its invitations. A migration adds the field
+  (`members` 0068).
+
 ### Fixes
 
 - **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file

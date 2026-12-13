@@ -55,6 +55,12 @@ class WaiterPermissions(ObjectPermissions):
     promote: bool = False
 
 
+class InvitationPermissions(Schema):
+    """``change``: edit the invitation's note."""
+
+    change: bool = False
+
+
 class ExcursionPermissions(ObjectPermissions):
     """``documents``: the crisis intervention list, the notes list and the
     seminar documents, which need every participant in view. ``ljp_documents``:
@@ -193,6 +199,13 @@ def guard_promote_waiter(request, waiter):
     """Inviting, and deleting the entry, which promoting replaces by the registration."""
     guard_invite_waiter(request)
     guard_delete_waiter(request, waiter)
+
+
+guard_change_invitation = requires_on("members.change_obj_invitationtogroup")
+
+
+def invitation_permissions(request, invitation):
+    return {"change": allowed(guard_change_invitation, request, invitation)}
 
 
 def waiter_permissions(request, waiter):

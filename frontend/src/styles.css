@@ -3751,6 +3751,11 @@ button.etappe-body:hover {
   white-space: pre-wrap;
 }
 
+/* A waiting-list invitation's note (taxis #684): kept as typed, line breaks included. */
+.invitation-note {
+  white-space: pre-wrap;
+}
+
 .schedule-activity-edit {
   display: flex;
   gap: 0.4rem;

@@ -19,6 +19,7 @@ from django.db.models import Q
 from django.db.models import Value
 from django.db.models import When
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
@@ -841,11 +842,24 @@ class Member(Person):
         comments), as is the state of the email confirmation. What the waiting list
         does not collect (address, phone number, the signed registration form) stays
         empty, so the registration remains incomplete until it is filled in. The
-        waiter, and with it their group invitations, is removed."""
+        waiter, and with it their group invitations, is removed; the non-empty
+        invitation notes are appended to the comments with group and date."""
         comments = waiter.comments
         if waiter.application_text:
             note = "{}\n{}".format(
                 _("Application text from the waiting list:"), waiter.application_text
+            )
+            comments = "{}\n\n{}".format(comments, note) if comments else note
+        # The invitation notes are the history of the entry (taxis #684) and would
+        # go with the invitations, so they are kept in the comments as well.
+        invitation_notes = [
+            "{} ({}): {}".format(inv.group.name, date_format(inv.date), inv.note.strip())
+            for inv in waiter.invitationtogroup_set.select_related("group").order_by("date", "pk")
+            if inv.note.strip()
+        ]
+        if invitation_notes:
+            note = "{}\n{}".format(
+                _("Notes on the group invitations:"), "\n".join(invitation_notes)
             )
             comments = "{}\n\n{}".format(comments, note) if comments else note
         member = cls(

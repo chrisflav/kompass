@@ -25,6 +25,14 @@ class InvitationToGroup(CommonModel):
         verbose_name=_("Invitation confirmed at"), blank=True, null=True
     )
     key = models.CharField(max_length=32, default=gen_key, db_index=True)
+    # Kept by whoever manages the waiting list, e.g. why the place was declined,
+    # so the next person reading the list knows when to ask again (taxis #684).
+    note = models.TextField(
+        _("Note"),
+        default="",
+        blank=True,
+        help_text=_("For example why the invitation was declined."),
+    )
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
