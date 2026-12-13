@@ -31,7 +31,11 @@ nicht, und auch nicht die Namen von Feldern, die man auf der Seite des Objekts n
 Protokoll
 ---------
 
-Die Seite "Protokoll" zeigt das ganze Protokoll, mit Filtern nach Art, Aktion, Objekt, Person,
-Zeitraum und Anfrage (alle Einträge einer einzelnen Anfrage). Sie ist nur für Prüfende sichtbar:
-Superuser und Konten mit der Berechtigung "Can view Audit entry" (``audit.view_auditentry``),
-die keine der vorgegebenen Gruppen hat. Niemand kann Einträge ändern oder löschen.
+Die Seite *Verwaltung* > `Protokoll`_ zeigt das ganze Protokoll, mit Filtern nach Art, Aktion,
+Objekt, Person, Zeitraum und Anfrage (alle Einträge einer einzelnen Anfrage). Sie ist nur für
+Prüfende sichtbar: Superuser und Konten mit der Berechtigung ``audit.view_auditentry``. Keine der
+vorgegebenen Rechtegruppen enthält diese Berechtigung: man nimmt sie unter *Verwaltung* >
+*Rechtegruppen* in eine eigene Rechtegruppe auf und ordnet dieser unter *Verwaltung* >
+*Benutzer\*innen* die Konten der Prüfenden zu. Niemand kann Einträge ändern oder löschen.
+
+.. _Protokoll: /kompass/protokoll
