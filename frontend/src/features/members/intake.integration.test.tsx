@@ -1145,6 +1145,89 @@ describe("Warteliste", () => {
     ).toBeInTheDocument();
   });
 
+  const DECLINED = {
+    id: 3,
+    group: { id: 5, name: "Klettergruppe" },
+    status: "Abgelehnt",
+    status_code: "rejected",
+    date: "2026-03-01",
+    confirmed_at: null,
+    note: "Dienstags keine Zeit",
+  };
+
+  it("shows and searches the latest invitation's note in the list", async () => {
+    listReturns([
+      {
+        ...WAITER_BRIEF,
+        latest_group_invitation: "Klettergruppe: Abgelehnt",
+        latest_group_invitation_status: "rejected",
+        latest_group_invitation_note: "Dienstags keine Zeit",
+      },
+      { ...WAITER_BRIEF, id: 61, name: "Bea Berg", latest_group_invitation_note: "" },
+    ]);
+    const { user } = renderRoute("/kompass/waiters");
+    expect(await screen.findByText("Dienstags keine Zeit")).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText("Suchen…"), "dienstags");
+    await waitFor(() => expect(screen.queryByText("Bea Berg")).not.toBeInTheDocument());
+    expect(screen.getByText("Wanda Wartend")).toBeInTheDocument();
+  });
+
+  it("edits the note of an invitation", async () => {
+    detailReturns({ invitations: [DECLINED] });
+    let patched: unknown = null;
+    server.use(
+      http.patch(api("/api/members/waiters/60/invitations/3"), async ({ request }) => {
+        patched = await request.json();
+        return HttpResponse.json({ ...DECLINED, note: patched });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
+    expect(await screen.findByText("Dienstags keine Zeit")).toBeInTheDocument();
+    // The button names the invitation it edits: there is one per row.
+    await user.click(
+      screen.getByRole("button", { name: "Notiz bearbeiten: Klettergruppe, 1.3.2026" }),
+    );
+
+    const dialog = within(await screen.findByRole("dialog"));
+    const note = dialog.getByRole("textbox", { name: /Notiz/ });
+    expect(note).toHaveValue("Dienstags keine Zeit");
+    await user.clear(note);
+    await user.type(note, "Dienstags keine Zeit, ab Herbst wieder fragen");
+    await user.click(dialog.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() =>
+      expect(patched).toEqual({ note: "Dienstags keine Zeit, ab Herbst wieder fragen" }),
+    );
+    expect(await screen.findByText("Notiz gespeichert.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("reports a refused note and closes the dialog on Abbrechen", async () => {
+    detailReturns({ invitations: [{ ...DECLINED, note: "" }] });
+    server.use(
+      http.patch(api("/api/members/waiters/60/invitations/3"), () =>
+        HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
+    await user.click(await screen.findByRole("button", { name: /^Notiz bearbeiten/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows the note without the edit action to whoever may not change it", async () => {
+    detailReturns({ invitations: [{ ...DECLINED, permissions: { change: false } }] });
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
+    expect(await screen.findByText("Dienstags keine Zeit")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Notiz bearbeiten/ })).not.toBeInTheDocument();
+  });
+
   it("marks and filters the applicants by their latest invitation", async () => {
     listReturns([
       WAITER_BRIEF,

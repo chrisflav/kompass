@@ -30,6 +30,7 @@ type WaiterBrief = components["schemas"]["WaiterBrief"];
 type WaiterOut = components["schemas"]["WaiterOut"];
 type MemberOut = components["schemas"]["MemberOut"];
 type WaiterUpdate = components["schemas"]["WaiterUpdate"];
+type InvitationBrief = components["schemas"]["InvitationBrief"];
 type GroupOut = components["schemas"]["GroupOut"];
 type EnumChoice = components["schemas"]["EnumChoice"];
 
@@ -97,7 +98,7 @@ export function WaitersList() {
 
   const config: ListViewConfig<WaiterBrief> = useMemo(
     () => ({
-      search: (w) => [w.name, w.prename, w.lastname, w.email],
+      search: (w) => [w.name, w.prename, w.lastname, w.email, w.latest_group_invitation_note],
       filters: [
         {
           key: "confirmed_mail",
@@ -185,8 +186,16 @@ export function WaitersList() {
               },
               {
                 header: "Letzte Gruppeneinladung",
-                cell: (w) =>
-                  invitationBadge(w.latest_group_invitation_status, w.latest_group_invitation),
+                cell: (w) => (
+                  <>
+                    {invitationBadge(w.latest_group_invitation_status, w.latest_group_invitation)}
+                    {w.latest_group_invitation_note && (
+                      <div className="muted small invitation-note">
+                        {w.latest_group_invitation_note}
+                      </div>
+                    )}
+                  </>
+                ),
               },
               {
                 header: "E-Mail bestätigt",
@@ -482,8 +491,9 @@ function WaiterDetailBody({ waiter, crumbs }: { waiter: WaiterOut; crumbs: Crumb
   );
 }
 
-/** Read-only history of the waiter's group invitations. */
+/** History of the waiter's group invitations, each with a note (e.g. why it was declined). */
 function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
+  const [editing, setEditing] = useState<InvitationBrief | null>(null);
   return (
     <div>
       <h3 className="fieldset-title" style={{ marginTop: "1.5rem" }}>
@@ -498,9 +508,83 @@ function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
           { header: "Status", cell: (i) => invitationBadge(i.status_code, i.status) },
           { header: "Datum", cell: (i) => formatDate(i.date) },
           { header: "Bestätigt am", cell: (i) => formatDateTime(i.confirmed_at) },
+          {
+            header: "Notiz",
+            cell: (i) => <span className="invitation-note">{i.note || "—"}</span>,
+          },
+          {
+            header: "Aktionen",
+            headerHidden: true,
+            cell: (i) =>
+              allows(i, "change") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Notiz bearbeiten: ${i.group.name}, ${formatDate(i.date)}`}
+                  onClick={() => setEditing(i)}
+                >
+                  Notiz bearbeiten
+                </Button>
+              ),
+          },
         ]}
       />
+      {editing && (
+        <InvitationNote waiter={waiter} invitation={editing} onClose={() => setEditing(null)} />
+      )}
     </div>
+  );
+}
+
+/** Edits an invitation's note, so the next person reading the list knows when to ask again. */
+function InvitationNote({
+  waiter,
+  invitation,
+  onClose,
+}: {
+  waiter: WaiterOut;
+  invitation: InvitationBrief;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [note, setNote] = useState(invitation.note ?? "");
+  const mutation = useApiMutation<InvitationBrief, void>(
+    () =>
+      unwrap(
+        client.PATCH("/api/members/waiters/{waiter_id}/invitations/{invitation_id}", {
+          params: { path: { waiter_id: waiter.id, invitation_id: invitation.id } },
+          body: { note },
+        }),
+      ),
+    {
+      invalidate: [["waiters"], ["waiters", waiter.id]],
+      onSuccess: () => {
+        toast.success("Notiz gespeichert.");
+        onClose();
+      },
+      onError: (e: Error) => toast.error(e.message),
+    },
+  );
+
+  return (
+    <Modal title={`Notiz zur Einladung in ${invitation.group.name}`} onClose={onClose}>
+      <div className="stack">
+        <Field
+          label="Notiz"
+          hint="Zum Beispiel, warum die Einladung abgelehnt wurde und wann sich eine neue Anfrage lohnt."
+        >
+          <textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <div className="row-actions">
+          <Button type="button" busy={mutation.isPending} onClick={() => mutation.mutate()}>
+            Speichern
+          </Button>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

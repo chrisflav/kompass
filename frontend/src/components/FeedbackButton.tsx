@@ -69,8 +69,10 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
     },
   );
 
-  const tooLong = message.length > MAX_LENGTH;
-  const remaining = MAX_LENGTH - message.length;
+  // Counted as the API counts: an emoji is one character, not two UTF-16 units.
+  const length = [...message].length;
+  const tooLong = length > MAX_LENGTH;
+  const remaining = MAX_LENGTH - length;
 
   return (
     <Modal title="Feedback geben" onClose={onClose}>

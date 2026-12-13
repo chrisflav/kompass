@@ -480,6 +480,28 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         self.check(path, actions)
         self.check_rows("/api/members/waiters", lambda pk: actions)
 
+    def test_waiter_invitations(self):
+        path = "/api/members/waiters/{}".format(self.waiter.pk)
+        permitted = self.superuser_flags_of_invitations(path)
+        for role, user in self.roles.items():
+            response = self.call(user, "get", path)
+            if response.status_code != 200:
+                continue
+            for invitation in response.json()["invitations"]:
+                actions = {
+                    "change": ("patch", "{}/invitations/{}".format(path, invitation["id"]), {})
+                }
+                self.assertEqual(set(invitation["permissions"]), set(actions))
+                for flag, value in invitation["permissions"].items():
+                    self.assert_parity(
+                        role, path, flag, value, actions[flag], permitted[invitation["id"]][flag]
+                    )
+
+    def superuser_flags_of_invitations(self, path):
+        response = self.call(self.roles["superuser"], "get", path)
+        self.assertEqual(response.status_code, 200, path)
+        return {i["id"]: i["permissions"] for i in response.json()["invitations"]}
+
     # --- excursions -----------------------------------------------------------
 
     def excursion_actions(self, excursion):

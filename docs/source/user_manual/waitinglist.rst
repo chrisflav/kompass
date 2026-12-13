@@ -139,6 +139,7 @@ Klickst du dann auf *Einladen* wird das Kind / Eltern über die hinterlegte E-Ma
 informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und Wochentag der
 Gruppenstunde, wenn diese im Kompass hinterlegt sind. In der Mail ist außerdem ein Downloadlink zu
 unserem Anmeldeformular und ein Link zur :ref:`registration` enthalten.
+Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
 Möchte die eingeladene Person zur Schnupperstunde kommen, bestätigt sie die Teilnahme per Link aus
 der Mail. Die Gruppenleitung und die einladende Person erhalten darüber eine Benachrichtigung. Passt
@@ -152,7 +153,13 @@ unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der
 zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, und der Filter
 *Letzte Einladung* lässt dich die Liste danach einschränken.
 
-Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
+Zu jeder Einladung kannst du im Tab *Einladungen* mit *Notiz bearbeiten* eine Notiz hinterlegen,
+zum Beispiel warum die Person abgelehnt hat (etwa weil der Wochentag der Gruppe nicht passt). So
+weiß die nächste Person, die die Warteliste durchgeht, wann sich eine neue Anfrage lohnt. Die
+Notiz der jüngsten Einladung steht in der Liste unter ihrem Status, und die Suche findet sie
+ebenfalls. Bearbeiten darf sie, wer die Warteliste verwaltet; sehen kann sie, wer den Eintrag
+sieht. Wird der Eintrag gelöscht, ist auch die Notiz weg; zur Übernahme als Anmeldung siehe
+unten.
 
 Direkt als Anmeldung übernehmen
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -162,6 +169,9 @@ kannst du sie in der Detailansicht über *Direkt als Anmeldung übernehmen* in e
 übernehmen. Sie landet dann unter `Registrierungen`_, mit den Daten aus der Warteliste
 (Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
 wird entfernt. Es wird keine E-Mail verschickt.
+
+Die Notizen zu den Einladungen gehen dabei nicht verloren: Jede nicht leere Notiz wird mit Gruppe
+und Datum der Einladung an die Kommentare der Anmeldung angehängt, nach dem Bewerbungstext.
 
 Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
 unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie

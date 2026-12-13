@@ -7,6 +7,33 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
+### Upgrade notes
+
+- **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
+  server default has tables that refuse arrows, emoji and other characters outside `latin1` or
+  the three-byte `utf8`, and saving a message or feedback containing one failed with a server
+  error. After upgrading, run `manage.py check --database default`: it warns about tables with
+  text columns that are not `utf8mb4` (`mailer.W002`) and names them, typically including
+  `mailer_message` and `feedback_feedback`. After a backup, convert every named table with
+  `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4`, using the collation the other tables have
+  (MariaDB 10.11: `utf8mb4_general_ci`), as the database notes under "Initial installation" in
+  the deployment docs describe; they give a statement that converts them all. New installations
+  create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
+  and runs as usual.
+
+### New features
+
+- **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
+  record on an invitation why it was declined (say, the group's weekday does not fit), so the
+  next person reading the list knows when it is worth asking again. The note is edited on the
+  entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
+  `members.change_global_memberwaitinglist`, like changing the entry), and the latest
+  invitation's note shows under its status in the list (`/kompass/waiters`), where the search
+  finds it too. It is visible to whoever sees the entry. When the entry is taken over directly as
+  a member, the non-empty notes are appended to the member's comments with group and date;
+  otherwise they are deleted with the entry and its invitations. A migration adds the field
+  (`members` 0068).
+
 ### Fixes
 
 - **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
@@ -21,6 +48,17 @@ work. Numbers in parentheses are pull requests on
   sections still settle once the account has loaded.
 - **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
   entries above it.
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
 
 ### Changes
 

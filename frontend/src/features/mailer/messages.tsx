@@ -39,6 +39,7 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects";
+import { SUBJECT_MAX_LENGTH, SubjectCounter, subjectTooLong } from "./subject";
 import { TemplatePicker } from "./templates";
 
 type MessageBrief = components["schemas"]["MessageBrief"];
@@ -301,6 +302,10 @@ function MessageComposer() {
       toast.error("Betreff und Inhalt sind erforderlich.");
       return;
     }
+    if (subjectTooLong(form.subject)) {
+      toast.error(`Der Betreff darf höchstens ${SUBJECT_MAX_LENGTH} Zeichen lang sein.`);
+      return;
+    }
     if (send && !(await confirm(sendQuestion(form)))) return;
     setFieldErrors({});
     setBusy(true);
@@ -418,12 +423,15 @@ function useMessageRows(
       field: "subject",
       value: message?.subject,
       edit: (
-        <input
-          aria-label="Betreff"
-          value={form.subject}
-          onChange={(e) => setForm({ ...form, subject: e.target.value })}
-          required
-        />
+        <>
+          <input
+            aria-label="Betreff"
+            value={form.subject}
+            onChange={(e) => setForm({ ...form, subject: e.target.value })}
+            required
+          />
+          <SubjectCounter subject={form.subject} />
+        </>
       ),
     },
     {
