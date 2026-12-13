@@ -777,6 +777,41 @@ describe("mailer — Nachrichten", () => {
     expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
   });
 
+  it("asks before leaving once the start page's preset group is removed", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+    await user.click(await screen.findByRole("button", { name: "Klettergruppe entfernen" }));
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByText("Änderungen verwerfen?")).toBeInTheDocument();
+  });
+
+  it("ignores a preset group the user may not address", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=99");
+    await screen.findByLabelText("Betreff");
+    // No bare id as a recipient, and nothing entered, so leaving does not ask.
+    expect(screen.queryByText("99")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /entfernen$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByRole("button", { name: "Neue Nachricht" })).toBeInTheDocument();
+    expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
+  });
+
+  it("ignores the preset group when the groups cannot be loaded", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderRoute("/kompass/mailer/messages/new?group=5");
+    await screen.findByLabelText("Betreff");
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
+  });
+
   it("shows a rejected content on the compose form", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();

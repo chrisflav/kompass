@@ -188,6 +188,19 @@ describe("activities — Klettertreff list", () => {
     );
   });
 
+  it.each([
+    ["an unknown group", "99"],
+    ["no group id", "x"],
+  ])("ignores a preset of %s", async (_case, group) => {
+    listReturns();
+    const { user } = renderRoute(`/kompass/klettertreff?new=1&group=${group}`);
+    const dialog = within(await screen.findByRole("dialog", { name: "Neuer Klettertreff" }));
+    // Once the groups have loaded, none is chosen, so nothing can be sent.
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await dropdown().findByRole("button", { name: "Klettergruppe" });
+    expect(dialog.getByRole("button", { name: "Anlegen" })).toBeDisabled();
+  });
+
   it("drops the start page's preset once the form is closed", async () => {
     listReturns();
     const { user } = renderRoute("/kompass/klettertreff?new=1&group=5");

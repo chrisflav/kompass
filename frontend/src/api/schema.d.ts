@@ -420,7 +420,9 @@ export interface paths {
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
          *
-         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``. The
+         *     group must be one the caller may pick (:func:`guards.check_group_choices`,
+         *     422 otherwise): every group with ``members.view_group``, else a led one.
          */
         post: operations["members_api_router_create_klettertreff"];
         delete?: never;
@@ -482,7 +484,8 @@ export interface paths {
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
          *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
-         *     youth leaders.
+         *     youth leaders. Moving it to another group needs a group the caller may
+         *     pick, as on create; its current group stays valid.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;

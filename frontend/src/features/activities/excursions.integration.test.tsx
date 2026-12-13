@@ -418,6 +418,7 @@ describe("activities — Ausfahrten list", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Neue Ausfahrt" }));
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(currentUrl()).toBe("/kompass/excursions");
   });
 
   it("ignores ?new=1 without the create permission", async () => {

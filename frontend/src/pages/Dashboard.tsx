@@ -390,9 +390,12 @@ export function Dashboard() {
     </Section>
   );
 
-  const groupsSection = myGroups.length > 0 && (
+  // Shown to those who lead a group; when the groups fail to load, whether one
+  // does is unknown, so a member sees the error rather than no section at all.
+  const groupsFailed = groups.isError && memberId !== null;
+  const groupsSection = (myGroups.length > 0 || groupsFailed) && (
     <Section key="groups" label="Meine Gruppen" to="/kompass/groups" seeAll="Alle Gruppen →">
-      <div className="dash-list">
+      <ListPanel loading={false} error={groupsFailed} empty="">
         {myGroups.slice(0, MAX_ROWS).map((g) => (
           <Row
             key={g.id}
@@ -417,7 +420,7 @@ export function Dashboard() {
             }
           />
         ))}
-      </div>
+      </ListPanel>
     </Section>
   );
 

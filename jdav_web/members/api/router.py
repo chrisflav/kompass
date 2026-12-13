@@ -112,13 +112,7 @@ def list_groups(request):
     plain 403 here surfaced as "Du leitest aktuell keine Gruppe." rather than as
     an error. Callers without a linked member see nothing.
     """
-    queryset = _groups().order_by("name")
-    if request.user.has_perm("members.view_group"):
-        return queryset
-    member = getattr(request.user, "member", None)
-    if member is None:
-        return Group.objects.none()
-    return queryset.filter(pk__in=member.leited_groups.values("pk"))
+    return guards.visible_groups(request.user, _groups().order_by("name"))
 
 
 GROUP_RELATIONS = {"fks": ("contact_email",), "m2m": {"leiter_ids": "leiters"}}
@@ -633,10 +627,13 @@ def list_klettertreff(request):
 def create_klettertreff(request, payload: schemas.KlettertreffCreate):
     """Create a Klettertreff event (``members.add_klettertreff``).
 
-    The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+    The leaders must be youth leaders, as in ``KlettertreffAdminForm``. The
+    group must be one the caller may pick (:func:`guards.check_group_choices`,
+    422 otherwise): every group with ``members.view_group``, else a led one.
     """
     guards.guard_create_klettertreff(request)
     data = payload.dict(exclude_unset=True)
+    guards.check_group_choices(request, "group_id", [data["group_id"]])
     check_youth_leaders(data.get("jugendleiter_ids", []), "jugendleiter")
     return 201, save_payload(Klettertreff(), data, **KLETTERTREFF_RELATIONS)
 
@@ -703,11 +700,16 @@ def update_klettertreff(request, klettertreff_id: int, payload: schemas.Klettert
 
     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
-    youth leaders.
+    youth leaders. Moving it to another group needs a group the caller may
+    pick, as on create; its current group stays valid.
     """
     guards.guard_change_klettertreff(request)
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     data = payload.dict(exclude_unset=True)
+    if data.get("group_id") is not None:
+        guards.check_group_choices(
+            request, "group_id", [data["group_id"]], [klettertreff.group_id]
+        )
     if data.get("jugendleiter_ids") is not None:
         check_youth_leaders(
             data["jugendleiter_ids"],

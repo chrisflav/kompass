@@ -34,6 +34,19 @@ work. Numbers in parentheses are pull requests on
   otherwise they are deleted with the entry and its invitations. A migration adds the field
   (`members` 0068).
 
+### Security
+
+- **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
+  one to another group, and addressing a message to groups now refuse a group the caller may not
+  pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
+  `GET /api/members/groups` lists: every group with `members.view_group`, otherwise the groups one
+  leads. Before, the API checked only the permission to create the Klettertreff or message, so a
+  hand-made request could file a Klettertreff under, or write to, any group; the SPA never
+  offered those groups. A message's or Klettertreff's groups that are already set stay valid when
+  someone with a narrower scope edits it. The start page's group presets
+  (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
+  group the user cannot pick.
+
 ### Fixes
 
 - **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file

@@ -332,7 +332,8 @@ function KlettertreffCreateForm({
 }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const [groupId, setGroupId] = useState(initialGroup === null ? "" : String(initialGroup));
+  // `null` until the user picks a group: until then the preset applies.
+  const [picked, setPicked] = useState<string | null>(null);
   // A Klettertreff is mostly entered on the day it takes place.
   const [date, setDate] = useState(() => todayInputValue());
   const [location, setLocation] = useState("");
@@ -344,6 +345,11 @@ function KlettertreffCreateForm({
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
+  // The preset comes from the URL: it counts only once the groups have loaded
+  // and name it, so an unknown or foreign id is never submitted unseen.
+  const presetValid =
+    initialGroup !== null && (groupsQuery.data ?? []).some((g) => g.id === initialGroup);
+  const groupId = picked ?? (presetValid ? String(initialGroup) : "");
   const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
@@ -380,7 +386,7 @@ function KlettertreffCreateForm({
       <Field label="Gruppe">
         <Select
           value={groupId}
-          onChange={(v) => setGroupId(v)}
+          onChange={(v) => setPicked(v)}
           options={groupOptions}
           placeholder="Gruppe wählen …"
         />

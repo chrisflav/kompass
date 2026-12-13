@@ -1162,6 +1162,61 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(set(message.to_members.all()), {self.owner, self.other})
 
+    # --- group recipients are limited to the groups one may pick -------------
+    # (the scope of ``GET /api/members/groups``, which the composer offers)
+
+    def test_create_message_to_unled_group_refused(self):
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(self.group.pk), r.json()["errors"]["to_groups"][0])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_to_unknown_group_refused(self):
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk + 1000])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_groups", r.json()["errors"])
+
+    def test_create_message_to_led_group(self):
+        self.group.leiters.add(self.owner)
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(list(message.to_groups.all()), [self.group])
+
+    def test_create_message_to_any_group_with_view_group(self):
+        self.owner_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="members", codename="view_group")
+        )
+        owner_user = User.objects.get(pk=self.owner_user.pk)
+        r = self.post_message(owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_update_message_to_unled_group_refused(self):
+        message = self.make_message(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Hi", "content": "x", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_groups", r.json()["errors"])
+        self.assertFalse(message.to_groups.exists())
+
+    def test_update_message_keeps_groups_already_set(self):
+        # Someone with a wider scope addressed the group; the creator may still
+        # edit the message without dropping it.
+        message = self.make_message(self.owner)
+        message.to_groups.add(self.group)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Changed", "content": "x", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(message.to_groups.all()), [self.group])
+
     def test_email_address_to_unlistable_member_refused(self):
         self.other_user = grant(self.other_user, "add_emailaddress", "change_emailaddress")
         r = self.client.post(

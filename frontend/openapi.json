@@ -976,7 +976,7 @@
             }
           }
         },
-        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``.",
+        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``. The\ngroup must be one the caller may pick (:func:`guards.check_group_choices`,\n422 otherwise): every group with ``members.view_group``, else a led one.",
         "tags": [
           "members"
         ],
@@ -1117,7 +1117,7 @@
             }
           }
         },
-        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders.",
+        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders. Moving it to another group needs a group the caller may\npick, as on create; its current group stays valid.",
         "tags": [
           "members"
         ],

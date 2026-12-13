@@ -184,7 +184,7 @@ class ApiValidationTestCase(ApiTestMixin, TestCase):
     # --- Klettertreff leaders -------------------------------------------------
 
     def test_klettertreff_leaders_must_be_youth_leaders(self):
-        headers = self.as_user("add_klettertreff", "change_klettertreff")
+        headers = self.as_user("add_klettertreff", "change_klettertreff", "view_group")
         url = "/api/members/klettertreff"
         payload = {"location": "Halle", "group_id": self.group.pk}
         r = self.send("post", url, {**payload, "jugendleiter_ids": [self.plain.pk]}, headers)

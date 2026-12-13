@@ -654,6 +654,19 @@ describe("Dashboard", () => {
     expect(screen.queryByRole("region", { name: "Meine Gruppen" })).not.toBeInTheDocument();
   });
 
+  it("shows the groups section's error rather than dropping the section", async () => {
+    dashboardReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const groups = await section("Meine Gruppen");
+    await waitFor(() => expect(groups).toHaveTextContent("Konnte nicht geladen werden."));
+  });
+
   /* --- Abrechnungen --- */
 
   it("lists the open statements first, then the submitted ones greyed", async () => {

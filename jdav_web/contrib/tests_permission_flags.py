@@ -647,7 +647,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         "manage_notification_rules": ("get", "/api/notify/rules"),
     }
 
-    def capability_action(self, name):
+    def capability_action(self, name, member=None):
         if name == "create_training":
             return (
                 "post",
@@ -665,10 +665,16 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 {"name": "Neu", "subject": "Neu", "body": "x", "shared": True},
             )
         if name == "create_message":
+            # The flag says who may compose; which groups one may address is the
+            # endpoint's (``check_group_choices``), so a member writes to
+            # themselves, whom they may always address.
+            recipients = (
+                {"to_groups": [self.group.pk]} if member is None else {"to_members": [member.pk]}
+            )
             return (
                 "post",
                 "/api/mailer/messages",
-                {"subject": "Neu", "content": "x", "to_groups": [self.group.pk]},
+                {"subject": "Neu", "content": "x", **recipients},
             )
         return self.CAPABILITIES[name]
 
@@ -683,7 +689,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             send = capabilities.pop("send_messages")
             for name, value in capabilities.items():
                 self.assert_parity(
-                    role, "me", name, value, self.capability_action(name), permitted[name]
+                    role, "me", name, value, self.capability_action(name, member), permitted[name]
                 )
             # Sending needs a message the caller may change: their own.
             if member is None:

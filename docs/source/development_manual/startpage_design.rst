@@ -144,11 +144,13 @@ Empty states
 An empty state appears only under a primary action, so it is never a dead end:
 
 - Meine Aktivität: "Keine anstehenden Ausfahrten." under *Neue Ausfahrt*.
-- Meine Gruppen: hidden (no empty state).
+- Meine Gruppen: hidden (no empty state). When the groups fail to load, whether
+  the user leads one is unknown, so the section shows its error instead.
 - Abrechnungen: "Keine offenen Abrechnungen." under *Neue Abrechnung*.
 - Material: zero counts are left out; all zero reads "Du hast kein Material
   ausgeliehen." The search field is always there.
-- Loading uses the ``ListPanel`` skeleton; errors stay within their section.
+- While loading, a section's ``ListPanel`` reads "Lädt…"; errors ("Konnte nicht
+  geladen werden.") stay within their section.
 
 Wireframes
 ----------
