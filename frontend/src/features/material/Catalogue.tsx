@@ -244,7 +244,8 @@ export function Catalogue() {
   );
 
   // Only the direct hit is offered: the piece with the whole ID searched for.
-  const direct = hits.data?.find((part) => part.exact);
+  // An ID is unique, so the server finds one piece at most.
+  const direct = hits.data?.[0];
 
   // Enter on an ID printed on a piece opens that piece; anything else just filters.
   const lookup = useApiMutation(

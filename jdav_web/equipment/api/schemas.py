@@ -183,8 +183,6 @@ class PartBrief(Schema):
 class PartMatch(PartBrief):
     #: The PSA ID that matched, when it is that of a piece built into this one.
     matched: str | None
-    #: Whether the ID matched whole, not only as the start of a longer one.
-    exact: bool
 
 
 class ProductTypeOut(ProductTypeCard):

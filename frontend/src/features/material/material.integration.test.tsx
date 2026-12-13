@@ -536,7 +536,7 @@ describe("material — Materialbrowser", () => {
         const code = new URL(request.url).searchParams.get("code");
         codes.push(code);
         return HttpResponse.json(
-          code?.toLowerCase() === "e1351" ? [{ ...part(1, { psa_id: "E1351", label: "E1351" }), matched: null, exact: true }] : [],
+          code?.toLowerCase() === "e1351" ? [{ ...part(1, { psa_id: "E1351", label: "E1351" }), matched: null }] : [],
         );
       }),
     );
@@ -554,22 +554,16 @@ describe("material — Materialbrowser", () => {
     await waitFor(() => expect(currentUrl()).toBe("/kompass/material/parts/1"));
   });
 
-  it("offers only the direct hit for the cart, not the IDs the search may still become", async () => {
+  it("offers the direct hit for the cart", async () => {
     server.use(
       http.get(api("/api/material/parts/match"), () =>
-        HttpResponse.json([
-          { ...part(1, { psa_id: "K10", label: "K10" }), matched: null, exact: true },
-          { ...part(2, { psa_id: "S2", label: "S2" }), matched: "K100", exact: false },
-          { ...part(3, { psa_id: "K10x", label: "K10x" }), matched: null, exact: false },
-        ]),
+        HttpResponse.json([{ ...part(1, { psa_id: "K10", label: "K10" }), matched: null }]),
       ),
     );
     const { user } = renderRoute("/kompass/material");
     await user.type(await screen.findByLabelText("Material suchen"), "K10");
     const direct = within(await screen.findByRole("region", { name: "Direkter Treffer" }));
     expect(direct.getByRole("link").textContent).toBe("Teil K10 – Bandschlinge 120 cm");
-    expect(screen.queryByRole("link", { name: /Teil S2/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Teil K10x/ })).toBeNull();
     await user.click(direct.getByRole("button", { name: "Teil K10 in den Korb" }));
     const cart = within(screen.getByRole("complementary", { name: "Korb" }));
     expect(await cart.findByText(/K10/)).toBeInTheDocument();
@@ -580,7 +574,7 @@ describe("material — Materialbrowser", () => {
     server.use(
       http.get(api("/api/material/parts/match"), () =>
         HttpResponse.json([
-          { ...part(7, { psa_id: "E7", label: "E7" }), matched: "K100", exact: true },
+          { ...part(7, { psa_id: "E7", label: "E7" }), matched: "K100" },
         ]),
       ),
     );
@@ -601,7 +595,6 @@ describe("material — Materialbrowser", () => {
           {
             ...part(4, { psa_id: "G4", label: "G4", status: "inspection_due" }),
             matched: null,
-            exact: true,
           },
         ]),
       ),

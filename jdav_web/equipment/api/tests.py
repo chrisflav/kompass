@@ -412,10 +412,11 @@ class MaterialApiTestCase(ApiMixin, TestCase):
             [(p["id"], p["psa_id"], p["product_type"]["name"]) for p in r.json()],
             [(self.harness.pk, "G1", "Petzl Gurt")],
         )
-        self.assertEqual((r.json()[0]["exact"], r.json()[0]["matched"]), (True, None))
-        # A serial number, or the middle of an ID, does not match.
+        self.assertIsNone(r.json()[0]["matched"])
+        # Only a whole PSA ID matches: a part of one, or a serial number, does not.
         self.harness.serial_number = "B77"
         self.harness.save()
+        self.assertEqual(self.get("alice", "/parts/match", code="G").json(), [])
         self.assertEqual(self.get("alice", "/parts/match", code="b77").json(), [])
         self.assertEqual(self.get("alice", "/parts/match", code="1").json(), [])
         self.assertEqual(self.get("alice", "/parts/match", code=" ").json(), [])
@@ -435,63 +436,26 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         k1.save()
         self.assertEqual(self.get("alice", "/parts/match", code="K1").json(), [])
 
-    def test_match_parts_by_the_start_of_an_id(self):
-        # "K10" may be K10 or an ID still being typed: K10 first, then the longer ones.
-        k10x = self.make_part(self.harness_type, psa_id="K10x")
-        k10 = self.make_part(self.harness_type, psa_id="K10")
-        k100 = self.make_part(self.harness_type, psa_id="K100")
-        r = self.get("alice", "/parts/match", code="k10")
-        self.assertEqual(
-            [(p["id"], p["exact"]) for p in r.json()],
-            [(k10.pk, True), (k100.pk, False), (k10x.pk, False)],
-        )
-        # A piece built into another is offered as the assembly, which is what is lent.
-        k100.parent = self.harness
-        k100.save()
-        r = self.get("alice", "/parts/match", code="K100")
-        self.assertEqual(
-            [(p["id"], p["matched"], p["exact"]) for p in r.json()],
-            [(self.harness.pk, "K100", True)],
-        )
-        # The assembly comes once, by its best match.
-        k10x.parent = self.harness
-        k10x.save()
-        r = self.get("alice", "/parts/match", code="K10")
-        self.assertEqual(
-            [(p["id"], p["matched"]) for p in r.json()],
-            [(k10.pk, None), (self.harness.pk, "K100")],
-        )
-
-    def test_match_parts_ignores_padding_zeros(self):
-        # IDs are written B01 on the material and typed B1.
+    def test_match_parts_only_by_the_whole_id(self):
+        # IDs are found as written on the material: zeros and all.
         b01 = self.make_part(self.harness_type, psa_id="B01")
-        b10 = self.make_part(self.harness_type, psa_id="B10")
-        b2 = self.make_part(self.harness_type, psa_id="B2")
+        self.make_part(self.harness_type, psa_id="B010")
 
         def match(code):
-            r = self.get("alice", "/parts/match", code=code)
-            return [(p["id"], p["exact"]) for p in r.json()]
+            return [p["id"] for p in self.get("alice", "/parts/match", code=code).json()]
 
-        self.assertEqual(match("b1"), [(b01.pk, True), (b10.pk, False)])
-        # Typed as written, on the way to B01.
-        self.assertEqual(match("B0"), [(b01.pk, False)])
-        self.assertEqual(match("B01"), [(b01.pk, True)])
-        self.assertEqual(match("B02"), [(b2.pk, True)])
-        # A zero that is the number, or part of it, counts.
-        self.assertEqual(match("B10"), [(b10.pk, True)])
-        # Should B1 exist too, the ID as typed is the one direct hit.
-        b1 = self.make_part(self.harness_type, psa_id="B1")
-        self.assertEqual(match("B1")[:2], [(b1.pk, True), (b01.pk, False)])
-        self.assertEqual(match("B01")[:2], [(b01.pk, True), (b1.pk, False)])
-
-    def test_lookup_ignores_padding_zeros(self):
-        b01 = self.make_part(self.harness_type, psa_id="B01")
-        r = self.get("alice", "/parts/lookup", code="b1")
-        self.assertEqual(r.json()["id"], b01.pk)
-        # Two IDs that differ only by padding: "B1" is then not one piece.
-        self.make_part(self.harness_type, psa_id="B001")
-        self.assertEqual(self.get("alice", "/parts/lookup", code="b1").status_code, 422)
-        self.assertEqual(self.get("alice", "/parts/lookup", code="B01").json()["id"], b01.pk)
+        self.assertEqual(match("b01"), [b01.pk])
+        for code in ("B1", "B001", "B0"):
+            self.assertEqual(match(code), [])
+        self.assertEqual(self.get("alice", "/parts/lookup", code="B1").status_code, 422)
+        self.assertEqual(self.get("alice", "/parts/lookup", code="b01").json()["id"], b01.pk)
+        # A piece built into another is offered as the assembly, which is what is lent.
+        b01.parent = self.harness
+        b01.save()
+        r = self.get("alice", "/parts/match", code="B01")
+        self.assertEqual(
+            [(p["id"], p["matched"]) for p in r.json()], [(self.harness.pk, "B01")]
+        )
 
     # --- pieces ----------------------------------------------------------
 

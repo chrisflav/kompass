@@ -9774,7 +9774,7 @@
             }
           }
         },
-        "description": "The pieces whose PSA ID starts with ``code``, ignoring case, the whole ID first.\n\nRetired pieces, and pieces built into a retired one, are not offered.\n\nAn ID may still be being typed (\"K10\" for K10 or K10x), so every ID that\nstarts with ``code`` is offered. Zeros that pad a number do not count, so\n\"B1\" finds B01 (and B10 to B19), and \"B02\" finds B2. A piece built into another is offered as\nits outermost assembly, which is what is lent, naming the ID that matched.",
+        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.\n\nOnly the whole ID counts, as written on the material: \"E01\" finds E01, \"E1\"\ndoes not. A retired piece, or one built into a retired piece, is not\noffered. A piece built into another is offered as its outermost assembly,\nwhich is what is lent, naming the ID that matched.",
         "tags": [
           "material"
         ],
@@ -9812,7 +9812,7 @@
             }
           }
         },
-        "description": "Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.\n\n\"B1\" finds B01 when no other ID differs from it only by padding zeros.",
+        "description": "Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly.",
         "tags": [
           "material"
         ],
@@ -27480,10 +27480,6 @@
               }
             ],
             "title": "Matched"
-          },
-          "exact": {
-            "title": "Exact",
-            "type": "boolean"
           }
         },
         "required": [
@@ -27497,8 +27493,7 @@
           "location",
           "status",
           "lent_until",
-          "matched",
-          "exact"
+          "matched"
         ],
         "title": "PartMatch",
         "type": "object"
