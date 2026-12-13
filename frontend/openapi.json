@@ -8623,7 +8623,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TagBrief"
+                    "$ref": "#/components/schemas/TagOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -8632,6 +8632,7 @@
             }
           }
         },
+        "description": "Every tag, with the types that carry it.",
         "tags": [
           "material"
         ],
@@ -8777,6 +8778,53 @@
             "description": "OK"
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/categories/{category_id}/types/{type_id}": {
+      "delete": {
+        "operationId": "equipment_api_router_untag_type",
+        "summary": "Untag Type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "schema": {
+              "title": "Category Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "type_id",
+            "schema": {
+              "title": "Type Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take the tag off a type, as editing the type's tags would.",
         "tags": [
           "material"
         ],
@@ -10468,6 +10516,48 @@
             }
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/reservations/{reservation_id}/candidates": {
+      "get": {
+        "operationId": "equipment_api_router_pickup_candidates",
+        "summary": "Pickup Candidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reservation_id",
+            "schema": {
+              "title": "Reservation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PickupChoice"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The pieces to choose from when picking ``reservation`` up, per reserved type.\n\nFor whoever may pick it up: the borrower, or the desk for them.",
         "tags": [
           "material"
         ],
@@ -26056,24 +26146,6 @@
         "title": "MyOptOutIn",
         "type": "object"
       },
-      "TagBrief": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TagBrief",
-        "type": "object"
-      },
       "Ref": {
         "properties": {
           "id": {
@@ -26419,6 +26491,24 @@
           "available"
         ],
         "title": "SizeOut",
+        "type": "object"
+      },
+      "TagBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TagBrief",
         "type": "object"
       },
       "CalendarEntry": {
@@ -28291,6 +28381,35 @@
           "count"
         ],
         "title": "TypeCount",
+        "type": "object"
+      },
+      "PickupChoice": {
+        "description": "A type the reservation holds pieces of, and the pieces one may take for them.",
+        "properties": {
+          "product_type": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reserved": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reserved",
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartBrief"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_type",
+          "reserved",
+          "parts"
+        ],
+        "title": "PickupChoice",
         "type": "object"
       },
       "DecisionIn": {

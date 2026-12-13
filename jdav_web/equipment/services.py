@@ -5,13 +5,14 @@ the admin actions and the daily task enforce the same rules:
 
 - a piece is never in two blocking reservations whose periods overlap;
 - a piece out on a loan is blocked until its due date;
-- holding a piece blocks nothing;
+- holding a piece blocks nothing, but it is not offered to its holder again;
 - every change of custody writes a ``CustodyEvent``.
 
 Reservations are made for a product type and a quantity, or for one specific
 piece. A type line is allocated to concrete pieces at booking, so that the
-holders of exactly those pieces can be asked to bring them back. A piece picked
-from the cupboard at pickup may replace the allocated one; an allocation that was
+holders of exactly those pieces can be asked to bring them back. At pickup the
+borrower chooses the pieces they take (:func:`pickup_candidates`), which then
+replace the allocated ones; an allocation that was
 not pinned to a piece is moved to another free piece when its piece is lent to
 someone else.
 
@@ -237,7 +238,8 @@ def availability(product_types, start=None, end=None, member=None):
 
 def _counts(product_types, start, end, member):
     """:func:`availability` of pieces and sizes, without looking at sets."""
-    blocked = blocked_part_ids(start, end)
+    # What ``member`` keeps already is not free for them.
+    blocked = blocked_part_ids(start, end) | kept_part_ids(member)
     own = member_group_ids(member)
     counts = {
         pt.pk: {
@@ -289,19 +291,29 @@ def _counts(product_types, start, end, member):
 # --- allocation --------------------------------------------------------------
 
 
-def _rank(part, borrower, own, holder_counts):
-    """Order candidates: no approval first, then with the borrower, at a location, held by few people."""
-    if part.holder_id is None:
-        place = 1
-    elif borrower is not None and part.holder_id == borrower.pk:
-        place = 0
-    else:
-        place = 2
+def _rank(part, own, holder_counts):
+    """Order candidates: no approval first, then at a location, then held by few people."""
     return (
         needs_approval(part, own),
-        place,
+        part.holder_id is not None,
         -holder_counts.get(part.holder_id, 0),
         part.pk,
+    )
+
+
+def kept_part_ids(member):
+    """Ids of the pieces ``member`` holds and keeps: not offered to them again.
+
+    A piece they have on loan is not among them. It is blocked until it is due,
+    and after that it is back in the stock.
+    """
+    if member is None:
+        return set()
+    open_line = LoanLine.objects.filter(part=OuterRef("pk"), returned_at__isnull=True)
+    return set(
+        Part.objects.filter(holder=member)
+        .filter(~Exists(open_line))
+        .values_list("pk", flat=True)
     )
 
 
@@ -312,6 +324,7 @@ def allocate(lines, start, end, borrower):
     one user-facing message per line that cannot be served.
     """
     blocked = blocked_part_ids(start, end)
+    kept = kept_part_ids(borrower)
     own = member_group_ids(borrower)
     chosen, pinned, problems = [], set(), []
     taken = set()
@@ -351,12 +364,12 @@ def allocate(lines, start, end, borrower):
         candidates = [
             p
             for p in lendable().filter(product_type=line.product_type)
-            if p.pk not in blocked and p.pk not in taken
+            if p.pk not in blocked and p.pk not in taken and p.pk not in kept
         ]
         holder_counts = {}
         for p in candidates:
             holder_counts[p.holder_id] = holder_counts.get(p.holder_id, 0) + 1
-        candidates.sort(key=lambda p: _rank(p, borrower, own, holder_counts))
+        candidates.sort(key=lambda p: _rank(p, own, holder_counts))
         if len(candidates) < line.quantity:
             problems.append(
                 _("Only %(count)d of %(type)s are free in this period.")
@@ -482,6 +495,62 @@ def reserve(borrower, start, end, lines, by=None, note="", take_now=False):
     return reservation
 
 
+def pickup_candidates(reservation):
+    """The pieces the borrower may choose from when picking ``reservation`` up.
+
+    Returns ``(product_type, reserved, parts)`` for each type the reservation
+    holds unpinned pieces of: ``reserved`` are those allocated pieces, and
+    ``parts`` every piece that may be taken in their place, best first. That is
+    a piece of the type free from today to the end of the reservation, which
+    the borrower does not hold already and which needs no approval they have
+    not got (it belongs to a group of an allocated piece of the type). Pieces
+    the borrower pinned are theirs to take and not offered here.
+    """
+    today = timezone.localdate()
+    allocated = list(reservation.reservedpart_set.select_related("part__product_type"))
+    pinned = {rp.part_id for rp in allocated if rp.pinned}
+    reserved = {}
+    for rp in allocated:
+        if not rp.pinned:
+            reserved.setdefault(rp.part.product_type, []).append(rp.part)
+    if not reserved:
+        return []
+    others = blocking_reservations(today, reservation.end).exclude(
+        reservation=reservation
+    )
+    lent = LoanLine.objects.filter(_still_out(today), returned_at__isnull=True)
+    blocked = (
+        set(others.values_list("part_id", flat=True))
+        | set(lent.values_list("part_id", flat=True))
+        | pinned
+        | kept_part_ids(reservation.borrower)
+    )
+    own = member_group_ids(reservation.borrower)
+    pieces = lendable().filter(product_type__in=list(reserved))
+    by_type = {}
+    for piece in pieces.select_related("product_type", "group", "holder", "location"):
+        by_type.setdefault(piece.product_type_id, []).append(piece)
+    choices = []
+    for product_type, parts in sorted(reserved.items(), key=lambda item: item[0].name):
+        groups = {p.group_id for p in parts}
+        ids = {p.pk for p in parts}
+        candidates = [
+            p
+            for p in by_type.get(product_type.pk, [])
+            if p.pk in ids
+            or (
+                p.pk not in blocked
+                and (not needs_approval(p, own) or p.group_id in groups)
+            )
+        ]
+        holder_counts = {}
+        for p in candidates:
+            holder_counts[p.holder_id] = holder_counts.get(p.holder_id, 0) + 1
+        candidates.sort(key=lambda p: _rank(p, own, holder_counts))
+        choices.append((product_type, parts, candidates))
+    return choices
+
+
 @transaction.atomic
 def decide(reservation, group, approved, by, comment=""):
     """Record ``group``'s decision on ``reservation``.
@@ -524,7 +593,11 @@ def cancel(reservation):
 def _reallocate(reserved_part, start, end, avoid):
     """Move an unpinned allocation to another free piece of the same type. Returns success."""
     reservation = reserved_part.reservation
-    blocked = blocked_part_ids(reservation.start, reservation.end) | avoid
+    blocked = (
+        blocked_part_ids(reservation.start, reservation.end)
+        | avoid
+        | kept_part_ids(reservation.borrower)
+    )
     own = member_group_ids(reservation.borrower)
     candidates = [
         p
@@ -534,7 +607,7 @@ def _reallocate(reserved_part, start, end, avoid):
     ]
     if not candidates:
         return False
-    candidates.sort(key=lambda p: _rank(p, reservation.borrower, own, {}))
+    candidates.sort(key=lambda p: _rank(p, own, {}))
     reserved_part.part = candidates[0]
     reserved_part.save(update_fields=["part"])
     return True

@@ -381,6 +381,16 @@ class ReservationOut(Schema):
     decidable_groups: list[int]
 
 
+class PickupChoice(Schema):
+    """A type the reservation holds pieces of, and the pieces one may take for them."""
+
+    product_type: Ref
+    #: The pieces allocated to the reservation; this many may be taken.
+    reserved: list[int]
+    #: The pieces free to take in their place (the allocated ones among them), best first.
+    parts: list[PartBrief]
+
+
 class DecisionIn(Schema):
     group: int
     approved: bool

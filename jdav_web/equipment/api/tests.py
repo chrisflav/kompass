@@ -128,7 +128,16 @@ class MaterialApiTestCase(ApiMixin, TestCase):
 
     def test_tags(self):
         r = self.get("alice", "/categories")
-        self.assertEqual(r.json(), [{"id": self.tag.pk, "name": "Hochtour"}])
+        self.assertEqual(
+            r.json(),
+            [
+                {
+                    "id": self.tag.pk,
+                    "name": "Hochtour",
+                    "product_types": [{"id": self.crampon_type.pk, "name": "Steigeisen"}],
+                }
+            ],
+        )
         r = self.get("alice", "/categories/{}".format(self.tag.pk))
         self.assertEqual(
             r.json()["product_types"], [{"id": self.crampon_type.pk, "name": "Steigeisen"}]
@@ -141,6 +150,19 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.assertEqual(r.json()["name"], "Höhlen")
         self.assertEqual(self.delete("ida", "/categories/{}".format(tag_id)).status_code, 200)
         self.assertFalse(Tag.objects.filter(pk=tag_id).exists())
+
+    def test_untag_a_type(self):
+        """The tags overview takes a tag off a type (taxis #694)."""
+        path = "/categories/{}/types/{}".format(self.tag.pk, self.crampon_type.pk)
+        self.assertEqual(self.delete("alice", path).status_code, 403)
+        self.assertEqual(self.delete("dirk", path).status_code, 403)
+        r = self.delete("ida", path)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["product_types"], [])
+        self.assertFalse(self.crampon_type.tags.exists())
+        self.assertTrue(Tag.objects.filter(pk=self.tag.pk).exists())
+        r = self.delete("ida", "/categories/{}/types/0".format(self.tag.pk))
+        self.assertEqual(r.status_code, 404)
 
     def test_locations(self):
         r = self.get("alice", "/locations")
@@ -694,6 +716,31 @@ class MaterialApiTestCase(ApiMixin, TestCase):
             {"parts": [self.slings[3].pk], "due": days(1), "borrower": self.bob.pk},
         )
         self.assertEqual(r.json()["borrower"]["name"], "Bob Test")
+
+    def test_pickup_candidates(self):
+        """The borrower chooses the pieces to take, seeing where each is (taxis #692)."""
+        reservation = services.reserve(self.bob, today(), day(1), [Line(self.sling_type, 1)])
+        path = "/reservations/{}/candidates".format(reservation.pk)
+        self.assertEqual(self.get("alice", path).status_code, 403)
+        self.assertEqual(self.get("ida", path).status_code, 403)
+        for name in ("bob", "dirk"):
+            r = self.get(name, path)
+            self.assertEqual(r.status_code, 200)
+            [choice] = r.json()
+            self.assertEqual(choice["product_type"]["id"], self.sling_type.pk)
+            self.assertEqual(choice["reserved"], [self.slings[0].pk])
+            # Not the sling Bob holds already.
+            self.assertEqual(
+                [(p["id"], p["location"], p["holder"]) for p in choice["parts"]],
+                [
+                    (self.slings[0].pk, {"id": self.cupboard.pk, "name": "Griffwerk"}, None),
+                    (self.slings[1].pk, {"id": self.cupboard.pk, "name": "Griffwerk"}, None),
+                    (self.slings[3].pk, None, {"id": self.carol.pk, "name": "Carol Test"}),
+                ],
+            )
+        r = self.post("bob", "/loans", {"parts": [self.slings[3].pk], "reservation": reservation.pk})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([line["part"]["id"] for line in r.json()["lines"]], [self.slings[3].pk])
 
     def test_receipt(self):
         self.sling_type.daily_rate = "1.50"

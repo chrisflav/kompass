@@ -10,6 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
+from members.models import Group
 
 from . import services
 from .models import Approval
@@ -163,6 +164,15 @@ class AvailabilityTestCase(MaterialFixture, TestCase):
         counts = services.availability([self.sling_type], days(1), days(2), self.alice)
         self.assertEqual(counts[self.sling_type.pk]["available"], 4)
 
+    def test_what_one_keeps_is_not_free_for_oneself(self):
+        counts = services.availability([self.sling_type], days(1), days(2), self.bob)
+        self.assertEqual(counts[self.sling_type.pk]["total"], 4)
+        self.assertEqual(counts[self.sling_type.pk]["available"], 3)
+        # A piece one has on loan is free again for oneself once it is due.
+        services.lend(self.alice, [self.slings[0]], self.alice, due=days(2))
+        counts = services.availability([self.sling_type], days(3), days(4), self.alice)
+        self.assertEqual(counts[self.sling_type.pk]["available"], 4)
+
     def test_retired_and_assembled_pieces_are_not_lendable(self):
         self.slings[0].status = Part.RETIRED
         self.slings[0].save()
@@ -173,13 +183,37 @@ class AvailabilityTestCase(MaterialFixture, TestCase):
 
 
 class AllocationTestCase(MaterialFixture, TestCase):
-    def test_prefers_own_pieces_then_the_cupboard_then_few_holders(self):
+    def test_prefers_the_cupboard_then_few_holders(self):
         parts, pinned, _sizes, problems = services.allocate(
-            [Line(self.sling_type, 3)], days(1), days(2), self.bob
+            [Line(self.sling_type, 3)], days(1), days(2), self.alice
         )
         self.assertEqual(problems, [])
         self.assertEqual(pinned, set())
-        self.assertEqual(parts, [self.slings[2], self.slings[0], self.slings[1]])
+        self.assertEqual(parts, [self.slings[0], self.slings[1], self.slings[2]])
+
+    def test_skips_what_the_borrower_holds(self):
+        """Bob has ``slings[2]`` already: he is given others (taxis #692)."""
+        parts, _pinned, _sizes, problems = services.allocate(
+            [Line(self.sling_type, 3)], days(1), days(2), self.bob
+        )
+        self.assertEqual(problems, [])
+        self.assertEqual(parts, [self.slings[0], self.slings[1], self.slings[3]])
+        _parts, _pinned, _sizes, problems = services.allocate(
+            [Line(self.sling_type, 4)], days(1), days(2), self.bob
+        )
+        self.assertIn("Only 3", problems[0])
+        # Asked for by its ID, it is his to reserve.
+        parts, _pinned, _sizes, problems = services.allocate(
+            [Line(part=self.slings[2])], days(1), days(2), self.bob
+        )
+        self.assertEqual((parts, problems), ([self.slings[2]], []))
+
+    def test_a_reallocation_skips_what_the_borrower_holds(self):
+        reservation = services.reserve(self.bob, days(1), days(2), [Line(self.sling_type, 2)])
+        self.assertEqual(set(reservation.parts.all()), {self.slings[0], self.slings[1]})
+        # Lent to Alice, the first is replaced by Carol's, not by Bob's own.
+        services.lend(self.alice, [self.slings[0]], self.alice, due=days(2))
+        self.assertEqual(set(reservation.parts.all()), {self.slings[1], self.slings[3]})
 
     def test_too_few(self):
         _parts, _pinned, _sizes, problems = services.allocate(
@@ -211,6 +245,70 @@ class AllocationTestCase(MaterialFixture, TestCase):
             [Line(part=self.slings[1])], days(1), days(2), self.alice
         )
         self.assertEqual(parts, [self.slings[0]])
+
+
+class PickupCandidatesTestCase(MaterialFixture, TestCase):
+    """At pickup the borrower chooses the pieces they take (taxis #692)."""
+
+    def choices(self, reservation):
+        return [
+            (product_type, [p.pk for p in reserved], [p.pk for p in parts])
+            for product_type, reserved, parts in services.pickup_candidates(reservation)
+        ]
+
+    def test_every_free_piece_of_the_type_best_first(self):
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 2)])
+        ids = [p.pk for p in self.slings]
+        self.assertEqual(self.choices(reservation), [(self.sling_type, ids[:2], ids)])
+
+    def test_not_what_is_taken_or_what_the_borrower_holds(self):
+        services.reserve(self.carol, days(1), days(2), [Line(part=self.slings[0])])
+        services.lend(self.alice, [self.slings[1]], self.alice, due=days(5))
+        reservation = services.reserve(self.bob, today(), days(1), [Line(self.sling_type, 1)])
+        # Booked by Carol from tomorrow, lent to Alice, or with Bob already.
+        self.assertEqual(
+            self.choices(reservation), [(self.sling_type, [self.slings[3].pk], [self.slings[3].pk])]
+        )
+
+    def test_pinned_pieces_are_not_offered(self):
+        reservation = services.reserve(
+            self.alice,
+            today(),
+            days(1),
+            [Line(part=self.slings[0]), Line(self.sling_type, 1), Line(part=self.harness)],
+        )
+        [(product_type, reserved, parts)] = self.choices(reservation)
+        self.assertEqual(product_type, self.sling_type)
+        self.assertEqual(reserved, [self.slings[1].pk])
+        self.assertNotIn(self.slings[0].pk, parts)
+        self.assertEqual(len(parts), 3)
+
+    def test_another_groups_pieces_only_as_approved(self):
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.crampon_type, 1)])
+        services.decide(reservation, self.hochtour, True, self.carol)
+        [(_type, reserved, parts)] = self.choices(reservation)
+        self.assertEqual(parts, [p.pk for p in self.crampons])
+        self.make_part(self.crampon_type, group=self.jugend, location=self.cupboard)
+        self.assertEqual(len(self.choices(reservation)[0][2]), 3)
+        # A crampon of a third group would need its approval.
+        other = Group.objects.create(name="Familie")
+        self.make_part(self.crampon_type, group=other, location=self.cupboard)
+        self.assertEqual(len(self.choices(reservation)[0][2]), 3)
+
+    def test_a_chosen_piece_stands_in_for_the_allocated_one(self):
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 1)])
+        self.assertEqual(list(reservation.parts.all()), [self.slings[0]])
+        loan = services.lend(self.alice, [self.slings[3]], self.alice, reservation=reservation)
+        self.assertEqual([line.part for line in loan.lines.all()], [self.slings[3]])
+        self.assertEqual(list(reservation.parts.all()), [self.slings[3]])
+        self.assertEqual(self.choices(Reservation.objects.get(pk=reservation.pk))[0][1], [self.slings[3].pk])
+
+    def test_nothing_to_choose(self):
+        self.setUpSizes()
+        reservation = services.reserve(
+            self.alice, today(), days(1), [Line(part=self.slings[0]), Line(size=self.size1)]
+        )
+        self.assertEqual(self.choices(reservation), [])
 
 
 class ReservationTestCase(MaterialFixture, TestCase):
@@ -395,7 +493,8 @@ class LendingTestCase(MaterialFixture, TestCase):
         self.assertIn("reserved by Bob Test", context.exception.messages[0])
 
     def test_lending_the_last_reserved_piece_is_refused(self):
-        services.reserve(self.bob, days(1), days(2), [Line(self.sling_type, 4)])
+        # Every sling but the one Bob keeps already.
+        services.reserve(self.bob, days(1), days(2), [Line(self.sling_type, 3)])
         with self.assertRaises(Conflict):
             services.lend(self.alice, [self.slings[0]], self.alice, due=days(3))
 
@@ -1079,9 +1178,9 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
 
 class ClaimTestCase(MaterialFixture, TestCase):
     def test_taking_for_good_respects_reservations(self):
-        services.reserve(self.bob, days(1), days(2), [Line(part=self.slings[0])])
+        services.reserve(self.bob, days(1), days(2), [Line(part=self.slings[1])])
         with self.assertRaisesMessage(Conflict, "reserved by Bob Test"):
-            services.lend(self.alice, [self.slings[0]], self.alice, permanent=True)
+            services.lend(self.alice, [self.slings[1]], self.alice, permanent=True)
         reservation = services.reserve(self.bob, days(5), days(6), [Line(self.sling_type, 1)])
         piece = reservation.parts.get()
         services.lend(self.alice, [piece], self.alice, permanent=True)
@@ -1089,11 +1188,11 @@ class ClaimTestCase(MaterialFixture, TestCase):
 
     def test_a_moved_reservation_avoids_the_pieces_lent_with_it(self):
         reservation = services.reserve(self.carol, days(1), days(2), [Line(self.sling_type, 1)])
-        # Carol's own sling is allocated; the cupboard's first sling would be next.
-        self.assertEqual(reservation.parts.get(), self.slings[3])
-        loan = services.lend(self.alice, [self.slings[3], self.slings[0]], self.alice, due=days(3))
+        # The cupboard's first sling is allocated; its second would be next.
+        self.assertEqual(reservation.parts.get(), self.slings[0])
+        loan = services.lend(self.alice, [self.slings[0], self.slings[1]], self.alice, due=days(3))
         lent = set(loan.lines.values_list("part", flat=True))
-        self.assertEqual(lent, {self.slings[3].pk, self.slings[0].pk})
+        self.assertEqual(lent, {self.slings[0].pk, self.slings[1].pk})
         self.assertNotIn(reservation.parts.get().pk, lent)
 
 

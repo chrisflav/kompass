@@ -139,16 +139,14 @@ def _period(start, end):
 # --- tags ----------------------------------------------------------------
 
 
-@router.get("/categories", response=list[schemas.TagBrief])
-def list_categories(request):
-    get_member(request)
-    return [{"id": c.pk, "name": c.name} for c in Tag.objects.order_by("name")]
+def _tags():
+    """The tags, each with the types that carry it, by name."""
+    return Tag.objects.order_by("name").prefetch_related(
+        Prefetch("producttype_set", queryset=ProductType.objects.order_by("name"))
+    )
 
 
-@router.get("/categories/{category_id}", response=schemas.TagOut)
-def retrieve_category(request, category_id: int):
-    get_member(request)
-    category = get_object_or_404(Tag, pk=category_id)
+def _tag_out(category):
     return {
         "id": category.pk,
         "name": category.name,
@@ -156,11 +154,28 @@ def retrieve_category(request, category_id: int):
     }
 
 
+def _category(category_id):
+    return _tag_out(get_object_or_404(_tags(), pk=category_id))
+
+
+@router.get("/categories", response=list[schemas.TagOut])
+def list_categories(request):
+    """Every tag, with the types that carry it."""
+    get_member(request)
+    return [_tag_out(c) for c in _tags()]
+
+
+@router.get("/categories/{category_id}", response=schemas.TagOut)
+def retrieve_category(request, category_id: int):
+    get_member(request)
+    return _category(category_id)
+
+
 @router.post("/categories", response=schemas.TagOut)
 def create_category(request, payload: schemas.TagIn):
     authorize(request, INVENTORY)
     category = Tag.objects.create(name=payload.name)
-    return {"id": category.pk, "name": category.name, "product_types": []}
+    return _category(category.pk)
 
 
 @router.put("/categories/{category_id}", response=schemas.TagOut)
@@ -177,6 +192,15 @@ def delete_category(request, category_id: int):
     authorize(request, INVENTORY)
     get_object_or_404(Tag, pk=category_id).delete()
     return {"success": True}
+
+
+@router.delete("/categories/{category_id}/types/{type_id}", response=schemas.TagOut)
+def untag_type(request, category_id: int, type_id: int):
+    """Take the tag off a type, as editing the type's tags would."""
+    authorize(request, INVENTORY)
+    category = get_object_or_404(Tag, pk=category_id)
+    category.producttype_set.remove(get_object_or_404(ProductType, pk=type_id))
+    return _category(category.pk)
 
 
 # --- locations -----------------------------------------------------------
@@ -847,6 +871,28 @@ def retrieve_reservation(request, reservation_id: int):
     member = get_member(request)
     reservation, led = _visible_reservation(request, member, reservation_id)
     return serialize.reservation(reservation, led)
+
+
+@router.get(
+    "/reservations/{reservation_id}/candidates", response=list[schemas.PickupChoice]
+)
+def pickup_candidates(request, reservation_id: int):
+    """The pieces to choose from when picking ``reservation`` up, per reserved type.
+
+    For whoever may pick it up: the borrower, or the desk for them.
+    """
+    member = get_member(request)
+    reservation = get_object_or_404(Reservation, pk=reservation_id)
+    if reservation.borrower_id != member.pk:
+        authorize(request, LENDING)
+    return [
+        {
+            "product_type": serialize.type_ref(product_type),
+            "reserved": [p.pk for p in reserved],
+            "parts": [serialize.part_brief(p, lent_until=None) for p in parts],
+        }
+        for product_type, reserved, parts in services.pickup_candidates(reservation)
+    ]
 
 
 @router.post("/reservations/{reservation_id}/cancel", response=schemas.ReservationOut)
