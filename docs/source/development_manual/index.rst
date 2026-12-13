@@ -17,6 +17,7 @@ This part of the documentation describes the development and maintenance of the 
    finance_rules
    permissions-redesign
    design-mail-notifications-registration
+   startpage_design
    testing
    performance
    audit
