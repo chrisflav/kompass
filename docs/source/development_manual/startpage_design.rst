@@ -6,14 +6,12 @@ Start page redesign (proposal)
 
 .. note::
 
-   This is a **design proposal** (taxis #695, from user feedback #16), not a
-   description of how Kompass works today. Nothing here is implemented. File
-   references are to ``main`` at ``a6763a63`` (3.0.0). The decisions it needs
-   are collected in :ref:`startpage_design/questions`.
+   A **design proposal** (taxis #695, user feedback #16); nothing here is
+   implemented. File references are to ``main`` at ``a6763a63`` (3.0.0).
+   Decisions needed: :ref:`startpage_design/questions`.
 
 Goal: a typical youth leader reaches their everyday tasks from ``/kompass/``
 directly, instead of through lists and the navigation menu.
-
 
 1. Current state
 ================
@@ -27,9 +25,8 @@ The start page is ``frontend/src/pages/Dashboard.tsx`` (the ``index`` route in
   /api/members/groups``, filtered client-side by ``leiters``), each with its
   time and the year-of-birth range (``age_info``). Link to all groups.
 - **Neueste Ausfahrten**: the first three of ``GET /api/members/excursions``,
-  which is ordered by ``-date`` over *every* excursion the user may list. For an
-  office account that is the whole section, and for everyone it is the
-  furthest-future trips, not the user's own next ones.
+  ordered by ``-date`` over *every* excursion the user may list (for office
+  accounts the whole section): the furthest-future trips, not the user's own.
 - **Neueste Abrechnungen**: the first three of ``GET /api/finance/statements``
   (ordered by ``-submitted_date``, all visible statements), with status and total.
 - **Nützliche Links**: the ``GET /api/startpage/links`` grid.
@@ -49,8 +46,8 @@ everyday task, for a leader with the usual permissions:
      - *Alle Ausfahrten →*, *Neue Ausfahrt* (modal). No direct URL.
    * - New message to an excursion
      - 2–4
-     - Excursion row (only if among the three shown) or the list, then
-       *Mail an Teilnehmende* (``/mailer/messages/new?excursion=``).
+     - Excursion row (if among the three) or the list, then *Mail an
+       Teilnehmende* (``/kompass/mailer/messages/new?excursion=``).
    * - New message to a group
      - 1 + picker
      - *Nachricht senden*, then choose the group by hand; there is no
@@ -83,15 +80,15 @@ action** in its header and a short list of the user's own items below it.
      - Shown when
    * - Meine Aktivität
      - *Neue Ausfahrt* → ``/kompass/excursions?new=1``
-     - Upcoming excursions the user leads (``end >= today``, ascending), each
+     - Upcoming excursions of the user (``mine``, see below; ascending), each
        with date, place, participant count and a *Nachricht* row action
-       (``/mailer/messages/new?excursion=<id>``).
+       (``/kompass/mailer/messages/new?excursion=<id>``).
      - ``create_excursion`` **or** at least one own upcoming excursion.
    * - Meine Gruppen
      - none (actions are per group)
      - Each led group with weekday/time and two row actions: *Klettertreff*
        (``/kompass/klettertreff?new=1&group=<id>``) and *Nachricht*
-       (``/mailer/messages/new?group=<id>``). Year-of-birth info is dropped.
+       (``/kompass/mailer/messages/new?group=<id>``). Year-of-birth info is dropped.
      - The user leads at least one group.
    * - Abrechnungen
      - *Neue Abrechnung* → ``/kompass/finance/statements/new``
@@ -117,35 +114,45 @@ icon + label, never icon-only.
 Permissions: never a disabled button
 ------------------------------------
 
-Every action is rendered only when the matching capability from ``GET
-/api/members/me`` is true (``create_excursion``, ``create_message``,
-``create_klettertreff``, ``create_statement``, ``view_klettertreff``) or, for
-per-object actions, when the object's ``permissions`` allow it. A section
-without any action and without items is not rendered at all. There are no
-disabled buttons and no buttons that end in a 403. Office and finance staff
-who lead nothing see only what applies to them (typically Abrechnungen,
-Material and the links), and the old "latest of everything" lists do not
-come back for them.
+An action is rendered only when **all** its capabilities from ``GET
+/api/members/me`` are true, so no button is disabled or ends in a 403:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Action
+     - Required capability (or permission)
+   * - *Neue Ausfahrt*
+     - ``create_excursion``
+   * - *Klettertreff* (group row)
+     - ``view_klettertreff`` (the list it opens) **and** ``create_klettertreff``
+   * - *Nachricht* (excursion / group row), *Nachricht senden*
+     - ``create_message``; ``send_messages`` decides whether sending is possible
+   * - *Neue Abrechnung*
+     - ``create_statement``
+   * - *Ausgabe* (Material)
+     - ``equipment.manage_lending``
+
+A section without any action and without items is not rendered, so office and
+finance staff who lead nothing typically see Abrechnungen, Material and links.
 
 Empty states
 ------------
 
-An empty state appears only when the section has a primary action, so it is
-never a dead end:
+An empty state appears only under a primary action, so it is never a dead end:
 
 - Meine Aktivität: "Keine anstehenden Ausfahrten." under *Neue Ausfahrt*.
-- Meine Gruppen: hidden (no empty state; a leader without groups has nothing to act on).
+- Meine Gruppen: hidden (no empty state).
 - Abrechnungen: "Keine offenen Abrechnungen." under *Neue Abrechnung*.
-- Material: the search field is always there; counts that are 0 are left out,
-  and with all three at 0 it reads "Du hast kein Material ausgeliehen."
-- Loading uses the existing ``ListPanel`` skeleton text; an error in one
-  section does not hide the others.
+- Material: zero counts are left out; all zero reads "Du hast kein Material
+  ausgeliehen." The search field is always there.
+- Loading uses the ``ListPanel`` skeleton; errors stay within their section.
 
 Wireframes
 ----------
 
-Desktop (≥ 820 px): two columns. The left column is for activities, the right
-one for money and material.
+Desktop (≥ 820 px): activities left, money and material right.
 
 .. code-block:: text
 
@@ -161,15 +168,13 @@ one for money and material.
    | MEINE GRUPPEN                     | MATERIAL                          |
    | Gämsen   Di 17–19   [Klettertreff]| [ Material suchen…          ][→]  |
    |                     [Nachricht]   | 3 ausgeliehen · 1 Reservierung    |
-   | Murmels  Do 16–18   [Klettertreff]| Mein Material →                   |
-   |                     [Nachricht]   |                                   |
+   |                                   | Mein Material →                   |
    +-----------------------------------+-----------------------------------+
    | LINKS  [◉ DAV] [◉ Hütten] [◉ Wetter] …                               |
    +-----------------------------------------------------------------------+
 
-Mobile (< 820 px): one column in the order of the table above; the hero
-shrinks to the greeting, the primary action spans the full width under each
-section title, and row actions wrap under the row text.
+Mobile (< 820 px): one column in table order; the hero shrinks to the
+greeting, primary actions span the full width, row actions wrap.
 
 .. code-block:: text
 
@@ -186,15 +191,7 @@ section title, and row actions wrap under the row text.
    | Gämsen · Di 17–19           |
    | [Klettertreff] [Nachricht]  |
    +-----------------------------+
-   | ABRECHNUNGEN                |
-   | [     + Neue Abrechnung    ]|
-   | Frankenjura März   84 €     |
-   +-----------------------------+
-   | MATERIAL                    |
-   | [Material suchen…      ][→] |
-   | 3 ausgeliehen               |
-   +-----------------------------+
-   | LINKS (aufklappen ▾)        |
+   | ABRECHNUNGEN, MATERIAL, …   |
    +-----------------------------+
 
 Data: existing and needed endpoints
@@ -209,29 +206,29 @@ Usable as they are:
 
 Needed on the API:
 
-- ``GET /api/members/excursions``: add ``mine`` (the user is among the
-  ``jugendleiter``) and ``upcoming`` (``end >= today``, ordered ascending)
-  query parameters. ``ExcursionBrief`` carries no leaders, so this cannot be
-  filtered on the client, and listing every excursion for office accounts
-  only to keep five of them is wasteful.
+- ``GET /api/members/excursions``: add ``mine`` and ``upcoming`` (``end >=
+  today``, ordered ascending) query parameters. ``mine`` follows the answer to
+  question 1; with its default, the user is among the ``jugendleiter`` or
+  leads one of the excursion's ``groups``. ``ExcursionBrief`` carries no
+  leaders, so the client cannot filter, and listing every excursion to keep
+  five is wasteful.
 - ``GET /api/finance/statements``: add ``mine`` (created by the user or for an
   excursion they lead) and ``status`` query parameters. ``StatementBrief``
-  already has ``created_by`` and ``status``, so a client-side filter would
-  work as an interim, but the list computes every total and is the heaviest
-  call on the page for finance staff.
+  has ``created_by`` and ``status``, but the list computes every total and
+  is the heaviest call on the page for finance staff.
 
 Needed in the SPA only (no API change):
 
-- ``/kompass/excursions?new=1`` opens the create modal (as ``?members=``
-  already does).
-- ``/kompass/klettertreff?new=1&group=<id>`` opens the create modal with the
-  group preset.
-- ``/mailer/messages/new?group=<id>`` presets ``to_groups``.
+- ``/kompass/excursions?new=1`` opens the create modal (like ``?members=``).
+- ``/kompass/klettertreff?new=1&group=<id>``: create modal, group preset.
+- ``/kompass/mailer/messages/new?group=<id>`` presets ``to_groups``.
 - ``/kompass/material?q=<text>`` seeds the catalogue search.
 
-A combined ``GET /api/startpage/dashboard`` endpoint is not proposed: the
-sections load independently and each fails on its own.
-
+The ``mine``, ``upcoming`` and ``status`` filters only **narrow** the existing
+``scope_queryset(...)`` result and never widen what a user may see; "for an
+excursion they lead" adds no statement outside that scope. A combined
+``GET /api/startpage/dashboard`` endpoint is not proposed: the sections load
+and fail independently.
 
 .. _startpage_design/questions:
 
@@ -241,16 +238,12 @@ sections load independently and each fails on its own.
 1. **Which excursions count as "mine"?** Only those where the user is a
    *Jugendleiter*, or also those of groups they lead? *Default:* both,
    with a group's excursions only if the user is a leader of that group.
-2. **Where does the generic "Nachricht senden" live?** *Default:* keep it in
-   the hero for messages that are not about one excursion or group. The
-   per-row actions cover the common cases.
-3. **Should the Klettertreff action create the entry for today directly**
-   (one click, then edit attendees) instead of opening the modal? *Default:*
-   open the modal with group and today's date preset, because location and
-   topic are usually entered right away.
+2. **Where does the generic "Nachricht senden" live?** *Default:* in the hero,
+   for messages not about one excursion or group.
+3. **Should the Klettertreff action create today's entry directly** instead
+   of opening the modal? *Default:* the modal with group and today's date
+   preset, since location and topic are usually entered right away.
 4. **Do office and finance staff get a "Zu prüfen" section** (submitted
-   statements, pending registrations)? *Default:* not in this iteration.
-   Keep the page leader-centred and propose it separately.
+   statements, pending registrations)? *Default:* not now; propose separately.
 5. **Should the links stay on the start page?** *Default:* yes, as a
-   collapsed single row below the work sections. Sections can fill the grid
-   without them.
+   collapsed single row below the work sections.
