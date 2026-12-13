@@ -873,9 +873,7 @@ def retrieve_reservation(request, reservation_id: int):
     return serialize.reservation(reservation, led)
 
 
-@router.get(
-    "/reservations/{reservation_id}/candidates", response=list[schemas.PickupChoice]
-)
+@router.get("/reservations/{reservation_id}/candidates", response=list[schemas.PickupChoice])
 def pickup_candidates(request, reservation_id: int):
     """The pieces to choose from when picking ``reservation`` up, per reserved type.
 

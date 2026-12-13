@@ -301,7 +301,9 @@ class PickupCandidatesTestCase(MaterialFixture, TestCase):
         loan = services.lend(self.alice, [self.slings[3]], self.alice, reservation=reservation)
         self.assertEqual([line.part for line in loan.lines.all()], [self.slings[3]])
         self.assertEqual(list(reservation.parts.all()), [self.slings[3]])
-        self.assertEqual(self.choices(Reservation.objects.get(pk=reservation.pk))[0][1], [self.slings[3].pk])
+        self.assertEqual(
+            self.choices(Reservation.objects.get(pk=reservation.pk))[0][1], [self.slings[3].pk]
+        )
 
     def test_nothing_to_choose(self):
         self.setUpSizes()

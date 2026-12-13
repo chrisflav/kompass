@@ -311,9 +311,7 @@ def kept_part_ids(member):
         return set()
     open_line = LoanLine.objects.filter(part=OuterRef("pk"), returned_at__isnull=True)
     return set(
-        Part.objects.filter(holder=member)
-        .filter(~Exists(open_line))
-        .values_list("pk", flat=True)
+        Part.objects.filter(holder=member).filter(~Exists(open_line)).values_list("pk", flat=True)
     )
 
 
@@ -515,9 +513,7 @@ def pickup_candidates(reservation):
             reserved.setdefault(rp.part.product_type, []).append(rp.part)
     if not reserved:
         return []
-    others = blocking_reservations(today, reservation.end).exclude(
-        reservation=reservation
-    )
+    others = blocking_reservations(today, reservation.end).exclude(reservation=reservation)
     lent = LoanLine.objects.filter(_still_out(today), returned_at__isnull=True)
     blocked = (
         set(others.values_list("part_id", flat=True))
@@ -538,10 +534,7 @@ def pickup_candidates(reservation):
             p
             for p in by_type.get(product_type.pk, [])
             if p.pk in ids
-            or (
-                p.pk not in blocked
-                and (not needs_approval(p, own) or p.group_id in groups)
-            )
+            or (p.pk not in blocked and (not needs_approval(p, own) or p.group_id in groups))
         ]
         holder_counts = {}
         for p in candidates:

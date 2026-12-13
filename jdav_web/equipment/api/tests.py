@@ -738,7 +738,9 @@ class MaterialApiTestCase(ApiMixin, TestCase):
                     (self.slings[3].pk, None, {"id": self.carol.pk, "name": "Carol Test"}),
                 ],
             )
-        r = self.post("bob", "/loans", {"parts": [self.slings[3].pk], "reservation": reservation.pk})
+        r = self.post(
+            "bob", "/loans", {"parts": [self.slings[3].pk], "reservation": reservation.pk}
+        )
         self.assertEqual(r.status_code, 200)
         self.assertEqual([line["part"]["id"] for line in r.json()["lines"]], [self.slings[3].pk])
 
