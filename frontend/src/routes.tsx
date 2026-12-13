@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 
 import { ChunkBoundary } from "./components/ChunkBoundary";
-import { PublicLayout } from "./components/Layout";
+import { AppFrame, PublicLayout } from "./components/Layout";
 import { NotFound } from "./components/Placeholder";
 import { Spinner } from "./components/ui";
 import { AuthCallback, Login } from "./pages/Login";
@@ -28,7 +28,16 @@ export function AppRoutes() {
         path="/kompass/*"
         element={
           <ChunkBoundary>
-            <Suspense fallback={<Spinner />}>
+            {/* The fallback wears the workspace's own frame: a bare spinner
+                sat in the top-left corner of an empty page, and the chrome
+                then jumped in around it (taxis #682). */}
+            <Suspense
+              fallback={
+                <AppFrame>
+                  <Spinner />
+                </AppFrame>
+              }
+            >
               <KompassRoutes />
             </Suspense>
           </ChunkBoundary>

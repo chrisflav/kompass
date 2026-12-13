@@ -343,7 +343,9 @@ describe("cms — Links", () => {
     server.use(
       http.get(api("/api/startpage/links/3"), () => HttpResponse.json(LINK)),
       http.post(api("/api/startpage/links/3/icon"), async ({ request }) => {
-        [uploaded] = await multipartFilenames(request);
+        // Under the field the endpoint declares (`icon`): any other name is a 422.
+        const file = (await request.formData()).get("icon");
+        uploaded = file instanceof File ? file.name : undefined;
         return HttpResponse.json({ ...LINK, icon: "/media/icon.png" });
       }),
     );
@@ -356,6 +358,36 @@ describe("cms — Links", () => {
     await user.click(screen.getByRole("button", { name: "Hochladen" }));
 
     await waitFor(() => expect(uploaded).toBe("icon.png"));
+    expect(await screen.findByText("Icon hochgeladen.")).toBeInTheDocument();
+  });
+
+  it("uploads a picked icon on Speichern too", async () => {
+    // taxis #686: on a phone, a file was picked and "Speichern" pressed, and
+    // the icon stayed as it was.
+    let uploaded: string | undefined;
+    let put = false;
+    server.use(
+      http.get(api("/api/startpage/links/3"), () => HttpResponse.json(LINK)),
+      http.put(api("/api/startpage/links/3"), () => {
+        put = true;
+        return HttpResponse.json(LINK);
+      }),
+      http.post(api("/api/startpage/links/3/icon"), async ({ request }) => {
+        const file = (await request.formData()).get("icon");
+        uploaded = file instanceof File ? file.name : undefined;
+        return HttpResponse.json({ ...LINK, icon: "/media/neu.png" });
+      }),
+    );
+    const { user } = renderRoute("/kompass/cms/links/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.upload(
+      document.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(["x"], "neu.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(uploaded).toBe("neu.png"));
+    expect(put).toBe(true);
     expect(await screen.findByText("Icon hochgeladen.")).toBeInTheDocument();
   });
 

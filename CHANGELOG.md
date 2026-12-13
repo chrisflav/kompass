@@ -5,6 +5,20 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Fixes
+
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", not only by its own
+  "Hochladen" button, which is easy to scroll past on a small screen.
+- **No loading flicker when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.

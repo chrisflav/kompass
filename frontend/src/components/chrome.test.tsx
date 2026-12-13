@@ -12,7 +12,9 @@ import {
   useMe,
   useSite,
 } from "../test/server";
+import { cascadedValue } from "../test/css";
 import { captureNavigations, renderWithApp, restoreNavigations } from "../test/utils";
+import { AppRoutes } from "../routes";
 import { ContourField, contourSeed, KompassMark } from "./Contour";
 import { AppLayout, ProtectedRoute, PublicLayout } from "./Layout";
 import { NotFound, Placeholder } from "./Placeholder";
@@ -280,6 +282,23 @@ describe("SiteHeader — admin variant", () => {
     await user.click(screen.getByRole("button", { name: "Abmelden" }));
     await waitFor(() => expect(assigned).toEqual(["/"]));
     expect(localStorage.getItem("kompass_token")).toBeNull();
+  });
+
+  it("sets every entry of the user menu in the same size", async () => {
+    // taxis #683: "Abmelden" is a <button>, and `font: inherit` gave it the
+    // dropdown's size instead of the item's, larger than the links above it.
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await user.click(await screen.findByRole("button", { name: /Hannah Beckers/ }));
+    const entries = [
+      screen.getByRole("link", { name: "Mein Profil" }),
+      screen.getByRole("link", { name: "Zwei-Faktor-Authentifizierung" }),
+      screen.getByRole("button", { name: "Abmelden" }),
+    ];
+    const sizes = entries.map((e) => cascadedValue(e, "font-size"));
+    expect(sizes).toEqual(["0.9rem", "0.9rem", "0.9rem"]);
+    // …and no `font` shorthand reaches any of them to reset it (jsdom does not
+    // expand the shorthand into `font-size`, so ask for it directly).
+    expect(entries.map((e) => cascadedValue(e, "font"))).toEqual([null, null, null]);
   });
 
   it("asks before signing out over unsaved input, and only then revokes", async () => {
@@ -713,5 +732,21 @@ describe("SiteHeader — entries the API would refuse", () => {
     expect(dropdown.queryByRole("link", { name: "E-Mail-Adressen" })).not.toBeInTheDocument();
     // Termine and Feedback are gone, the account entries too: no Verwaltung.
     expect(screen.queryByRole("button", { name: /Verwaltung/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("loading the workspace", () => {
+  it("shows the loading state inside the workspace frame", async () => {
+    // taxis #682: while the workspace's code loaded, "Lädt…" sat alone in the
+    // top-left corner of a blank page and the chrome jumped in after it.
+    renderWithApp(<AppRoutes />, { route: "/kompass" });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Lädt…");
+    expect(status.closest("main.site-main")).not.toBeNull();
+    expect(document.querySelectorAll("header.topbar")).toHaveLength(1);
+
+    // The workspace then takes over the same frame.
+    expect(await screen.findByRole("heading", { name: /Willkommen/ })).toBeInTheDocument();
+    expect(document.querySelectorAll("header.topbar")).toHaveLength(1);
   });
 });

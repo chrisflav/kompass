@@ -49,12 +49,24 @@ function NoAccess({ message }: { message: string }) {
  */
 export function AppLayout() {
   return (
+    <AppFrame>
+      <Outlet />
+    </AppFrame>
+  );
+}
+
+/**
+ * The workspace chrome around some content. Also what shows while the
+ * workspace's code is still being fetched, so the loading state sits inside
+ * the page rather than in the corner of a blank one, and the chrome does not
+ * jump in once the code arrives.
+ */
+export function AppFrame({ children }: { children: ReactNode }) {
+  return (
     <div className="site">
       <InstanceBanner />
       <SiteHeader variant="app" />
-      <main className="site-main">
-        <Outlet />
-      </main>
+      <main className="site-main">{children}</main>
       <SiteFooter />
     </div>
   );
