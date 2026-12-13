@@ -21,6 +21,32 @@ work. Numbers in parentheses are pull requests on
   create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
   and runs as usual.
 
+### Fixes
+
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the
+  form is saved, not only by its own "Hochladen" button, which is easy to scroll past on a small
+  screen.
+- **Less jumping when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page, and the frame is not rebuilt when the
+  page arrives. A signed-out visitor goes straight to the sign-in. The top bar's name and
+  sections still settle once the account has loaded.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
+
 ### Changes
 
 - **User manual matches the frontend** (taxis #681). The pages the dashboard's
@@ -33,20 +59,6 @@ work. Numbers in parentheses are pull requests on
   app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
   Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
   into the image, so it is updated by upgrading to 3.0.
-
-### Fixed
-
-- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
-  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
-  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
-  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
-  message editor and the template editor count the subject against the limit. A subject filled in
-  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
-  one. Brackets and other punctuation were always accepted.
-- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
-  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
-  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
-  counts an emoji as one character, as the API does.
 
 ## 3.0.0 (2026-12-13)
 

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { API_BASE } from "../../api/client";
@@ -211,14 +211,14 @@ function draftFromLink(link: LinkOut): LinkIn {
 }
 
 /** Upload / replace a link's icon (multipart, so it bypasses openapi-fetch). */
-function LinkIconEdit({ link }: { link: LinkOut }) {
+function useIconUpload(link: LinkOut, onDone: () => void) {
   const toast = useToast();
-  const [file, setFile] = useState<File | null>(null);
-
-  const upload = useApiMutation(
+  return useApiMutation(
     async (f: File) => {
       const fd = new FormData();
-      fd.append("f", f);
+      // The endpoint's parameter is `icon`; under any other name the API
+      // answers 422 and the icon stays as it was.
+      fd.append("icon", f);
       const res = await fetch(`${API_BASE}/api/startpage/links/${link.id}/icon`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}` },
@@ -239,21 +239,42 @@ function LinkIconEdit({ link }: { link: LinkOut }) {
       invalidate: [["links"], ["links", link.id]],
       onSuccess: () => {
         toast.success("Icon hochgeladen.");
-        setFile(null);
+        onDone();
       },
       onError: (e: Error) => toast.error(e.message),
     },
   );
+}
 
+/** The icon's edit control: the current icon, a file picker and its own upload button. */
+function LinkIconEdit({
+  link,
+  file,
+  onFile,
+  upload,
+}: {
+  link: LinkOut;
+  file: File | null;
+  onFile: (file: File | null) => void;
+  upload: ReturnType<typeof useIconUpload>;
+}) {
+  // Once the picked file is gone (uploaded), the picker lets go of it too, so
+  // it does not still name a file that is now the current icon.
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!file && input.current) input.current.value = "";
+  }, [file]);
   return (
     <div className="stack">
       {link.icon && (
         <img src={link.icon} alt="Icon" className="link-icon-preview" />
       )}
       <input
+        ref={input}
         type="file"
+        aria-label="Neues Icon"
         accept="image/jpeg,image/png,image/gif"
-        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        onChange={(e) => onFile(e.target.files?.[0] ?? null)}
       />
       <div className="row-actions">
         <Button
@@ -277,6 +298,8 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
   const [form, setForm] = useState<LinkIn>(() => draftFromLink(link));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const set = (patch: Partial<LinkIn>) => setForm((prev) => ({ ...prev, ...patch }));
+  const [iconFile, setIconFile] = useState<File | null>(null);
+  const upload = useIconUpload(link, () => setIconFile(null));
 
   const update = useApiMutation(
     (body: LinkIn) =>
@@ -291,6 +314,11 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
       onSuccess: () => {
         toast.success("Gespeichert.");
         setEditing(false);
+        // A picked icon goes up with the rest of the form: on a phone the
+        // separate "Hochladen" button is easily scrolled past, and "Speichern"
+        // dropped the chosen file without a word. Only once the form is saved,
+        // so a refused form does not replace the icon anyway.
+        if (iconFile) upload.mutate(iconFile);
       },
       onError: (e: Error) => {
         if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
@@ -319,6 +347,7 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
   function startEditing() {
     setForm(draftFromLink(link));
     setFieldErrors({});
+    setIconFile(null);
     setEditing(true);
   }
 
@@ -366,7 +395,7 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
       ) : (
         "—"
       ),
-      edit: <LinkIconEdit link={link} />,
+      edit: <LinkIconEdit link={link} file={iconFile} onFile={setIconFile} upload={upload} />,
     },
   ];
 
@@ -386,7 +415,7 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
               <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
                 Abbrechen
               </Button>
-              <Button type="submit" busy={update.isPending}>
+              <Button type="submit" busy={update.isPending || upload.isPending}>
                 Speichern
               </Button>
             </Fragment>

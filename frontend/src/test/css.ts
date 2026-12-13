@@ -47,24 +47,30 @@ function outranks(a: Rank, b: Rank) {
 export function hoveredValue(element: Element, property: string): string | null {
   element.setAttribute(HOVER, "");
   try {
-    let best: { rank: Rank; value: string } | null = null;
-    for (const rule of rules()) {
-      const value = rule.style.getPropertyValue(property);
-      if (!value) continue;
-      for (const selector of rule.selectorText.split(",").map((s) => s.trim())) {
-        let matches = false;
-        try {
-          matches = element.matches(selector.replace(/:hover/g, `[${HOVER}]`));
-        } catch {
-          continue; // a pseudo-class jsdom cannot evaluate
-        }
-        if (!matches) continue;
-        const rank = specificity(selector);
-        if (!best || outranks(rank, best.rank)) best = { rank, value };
-      }
-    }
-    return best?.value ?? null;
+    return cascadedValue(element, property);
   } finally {
     element.removeAttribute(HOVER);
   }
+}
+
+/** The value `property` cascades to on `element` from the app's stylesheet
+ *  (`:hover` rules apply only within {@link hoveredValue}). */
+export function cascadedValue(element: Element, property: string): string | null {
+  let best: { rank: Rank; value: string } | null = null;
+  for (const rule of rules()) {
+    const value = rule.style.getPropertyValue(property);
+    if (!value) continue;
+    for (const selector of rule.selectorText.split(",").map((s) => s.trim())) {
+      let matches = false;
+      try {
+        matches = element.matches(selector.replace(/:hover/g, `[${HOVER}]`));
+      } catch {
+        continue; // a pseudo-class jsdom cannot evaluate
+      }
+      if (!matches) continue;
+      const rank = specificity(selector);
+      if (!best || outranks(rank, best.rank)) best = { rank, value };
+    }
+  }
+  return best?.value ?? null;
 }
