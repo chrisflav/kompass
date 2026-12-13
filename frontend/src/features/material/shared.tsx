@@ -307,6 +307,7 @@ export function PhotoFrame({
 
 const STOCK_TABS = [
   { to: `${BASE}/stock`, label: "Teile" },
+  { to: `${BASE}/sets`, label: "Sätze" },
   { to: `${BASE}/psa`, label: "PSA-Prüfungen", inventory: true },
   { to: `${BASE}/deficits`, label: "Wunschliste", inventory: true },
   { to: `${BASE}/locations`, label: "Orte" },
@@ -314,13 +315,14 @@ const STOCK_TABS = [
 ];
 
 /**
- * The material team's Bestand: its pages, one tab each. The PSA register and
- * the wishlist are the inventory's; those who only lend do not see them.
+ * The material team's Materialverwaltung: its pages, one tab each. The PSA
+ * register and the wishlist are the inventory's; those who only lend do not
+ * see them.
  */
 export function StockTabs() {
   const roles = useMaterialRoles();
   return (
-    <nav className="tab-bar" aria-label="Bestand">
+    <nav className="tab-bar" aria-label="Materialverwaltung">
       {STOCK_TABS.filter((t) => !t.inventory || roles.inventory).map((t) => (
         <NavLink key={t.to} to={t.to} end className={({ isActive }) => `tab${isActive ? " active" : ""}`}>
           {t.label}
@@ -805,10 +807,43 @@ export function ReturnModal({
 
 /* --- picking up ------------------------------------------------------------ */
 
+type PickupChoice = components["schemas"]["PickupChoice"];
+
+/** A piece to tick in the pick-up: its type, ID and where it is now. */
+function PieceCheck({
+  part,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  part: PartBrief;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <li>
+      <label className="inline-check">
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
+        {part.product_type.name} <span className="mono">{part.label}</span>
+      </label>
+      <span className="muted small">{whereabouts(part)}</span>
+    </li>
+  );
+}
+
+function toggled(set: Set<number>, id: number): Set<number> {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 /**
- * Hand out a reservation: its allocated pieces are pre-ticked, and any other
- * piece found in the cupboard can be added by its ID — it then stands in for an
- * allocated piece of the same type.
+ * Hand out a reservation. For each type reserved as "any N", the borrower
+ * chooses the pieces they take from those free, seeing each one's ID and where
+ * it is now (taxis #692): Kompass does not choose for them. Pieces reserved by
+ * their ID are pre-ticked, and any other piece can be added by its ID.
  */
 export function PickupModal({
   reservation,
@@ -823,14 +858,27 @@ export function PickupModal({
   onDone: () => void;
 }) {
   const toast = useToast();
-  const [pieces, setPieces] = useState<PartBrief[]>(reservation.parts);
-  const [picked, setPicked] = useState<Set<number>>(
-    () => new Set(reservation.parts.map((p) => p.id)),
+  const choices = useApiQuery(["material", "reservations", reservation.id, "candidates"], () =>
+    unwrap(
+      client.GET("/api/material/reservations/{reservation_id}/candidates", {
+        params: { path: { reservation_id: reservation.id } },
+      }),
+    ),
   );
+  const lines: PickupChoice[] = choices.data ?? [];
+  // The pieces not chosen from a line were reserved by their ID.
+  const reserved = new Set(lines.flatMap((c) => c.reserved));
+  const fixed = choices.data ? reservation.parts.filter((p) => !reserved.has(p.id)) : [];
+  const offered = new Set(lines.flatMap((c) => c.parts.map((p) => p.id)));
+  // Ticked in a line or added by ID; the pieces reserved by ID unless unticked.
+  const [chosen, setChosen] = useState<Set<number>>(() => new Set());
+  const [dropped, setDropped] = useState<Set<number>>(() => new Set());
+  const [extra, setExtra] = useState<PartBrief[]>([]);
+  const picked = [...fixed.filter((p) => !dropped.has(p.id)).map((p) => p.id), ...chosen];
   const [counts, setCounts] = useState<Record<number, number>>(() =>
     Object.fromEntries(reservation.sizes.map((s) => [s.size.id, s.quantity])),
   );
-  const total = picked.size + Object.values(counts).reduce((n, c) => n + c, 0);
+  const total = picked.length + Object.values(counts).reduce((n, c) => n + c, 0);
   const sized = Object.values(counts).some((c) => c > 0);
   const [forGood, setForGood] = useState(false);
   const [code, setCode] = useState("");
@@ -839,8 +887,14 @@ export function PickupModal({
       unwrap(client.GET("/api/material/parts/lookup", { params: { query: { code: value } } })),
     {
       onSuccess: (part) => {
-        if (!pieces.some((p) => p.id === part.id)) setPieces([...pieces, part]);
-        setPicked(new Set([...picked, part.id]));
+        if (fixed.some((p) => p.id === part.id)) {
+          const next = new Set(dropped);
+          next.delete(part.id);
+          setDropped(next);
+        } else {
+          if (!offered.has(part.id) && !extra.some((p) => p.id === part.id)) setExtra([...extra, part]);
+          setChosen(new Set([...chosen, part.id]));
+        }
         setCode("");
       },
       onError: (e) => toast.error(errorText(e)),
@@ -851,7 +905,7 @@ export function PickupModal({
       unwrap(
         client.POST("/api/material/loans", {
           body: {
-            parts: [...picked],
+            parts: picked,
             sizes: reservation.sizes.map((s) => ({ size: s.size.id, quantity: counts[s.size.id] ?? 0 })),
             reservation: reservation.id,
             borrower: forBorrower ? reservation.borrower.id : null,
@@ -872,24 +926,52 @@ export function PickupModal({
     <Modal title={`Abholen: ${period(reservation.start, reservation.end)}`} onClose={onClose}>
       <div className="stack">
         <p className="muted">{linesText(reservation)}</p>
+        {choices.isPending ? (
+          <p className="muted">Lade die freien Teile…</p>
+        ) : choices.isError ? (
+          <p className="error small">{errorText(choices.error)}</p>
+        ) : (
+          lines.map((line) => {
+            const count = line.parts.filter((p) => chosen.has(p.id)).length;
+            const wanted = line.reserved.length;
+            return (
+              <section key={line.product_type.id} className="stack" aria-label={line.product_type.name}>
+                <h3 className="fieldset-title">
+                  {line.product_type.name}: {count} von {wanted} gewählt
+                </h3>
+                <ul className="check-list">
+                  {line.parts.map((p) => (
+                    <PieceCheck
+                      key={p.id}
+                      part={p}
+                      checked={chosen.has(p.id)}
+                      // No more than were reserved; another can still be added by its ID.
+                      disabled={!chosen.has(p.id) && count >= wanted}
+                      onChange={() => setChosen(toggled(chosen, p.id))}
+                    />
+                  ))}
+                </ul>
+                {line.parts.length === 0 && <p className="muted small">Gerade ist keines frei.</p>}
+              </section>
+            );
+          })
+        )}
         <ul className="check-list">
-          {pieces.map((p) => (
-            <li key={p.id}>
-              <label className="inline-check">
-                <input
-                  type="checkbox"
-                  checked={picked.has(p.id)}
-                  onChange={() => {
-                    const next = new Set(picked);
-                    if (next.has(p.id)) next.delete(p.id);
-                    else next.add(p.id);
-                    setPicked(next);
-                  }}
-                />
-                {p.product_type.name} <span className="mono">{p.label}</span>
-              </label>
-              <span className="muted small">{whereabouts(p)}</span>
-            </li>
+          {fixed.map((p) => (
+            <PieceCheck
+              key={p.id}
+              part={p}
+              checked={!dropped.has(p.id)}
+              onChange={() => setDropped(toggled(dropped, p.id))}
+            />
+          ))}
+          {extra.map((p) => (
+            <PieceCheck
+              key={p.id}
+              part={p}
+              checked={chosen.has(p.id)}
+              onChange={() => setChosen(toggled(chosen, p.id))}
+            />
           ))}
           {reservation.sizes.map((s) => (
             <li key={`s${s.size.id}`}>

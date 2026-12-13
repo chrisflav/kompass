@@ -103,7 +103,7 @@ export function Psa() {
   const [tab, setTab] = useState("current");
   return (
     <div>
-      <PageHeader breadcrumbs={[{ label: "Material", to: BASE }, { label: "Bestand", to: `${BASE}/stock` }, { label: "PSA-Prüfungen" }]} />
+      <PageHeader breadcrumbs={[{ label: "Material", to: BASE }, { label: "Materialverwaltung", to: `${BASE}/stock` }, { label: "PSA-Prüfungen" }]} />
       <StockTabs />
       <Tabs
         active={tab}

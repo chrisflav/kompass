@@ -272,7 +272,30 @@ function PartDetailBody({ part }: { part: PartOut }) {
     },
     { label: "Wo", value: <Whereabouts part={part} /> },
     { label: "Status", value: <PartStatus status={part.status} /> },
-    { label: "PSA-ID", field: "psa_id", value: part.psa_id ?? "—", edit: input("psa_id") },
+    // A piece built of others has an ID of its own, apart from theirs (taxis #694).
+    {
+      label: part.components.length > 0 ? "Eigene PSA-ID" : "PSA-ID",
+      field: "psa_id",
+      value: part.psa_id ?? "—",
+      edit: input("psa_id"),
+    },
+    ...(part.components.length > 0
+      ? [
+          {
+            label: "IDs der Bestandteile",
+            value: (
+              <span>
+                {part.components.map((c, i) => (
+                  <Fragment key={c.id}>
+                    {i > 0 && ", "}
+                    <PartLink part={c} />
+                  </Fragment>
+                ))}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       label: "Seriennummer",
       field: "serial_number",

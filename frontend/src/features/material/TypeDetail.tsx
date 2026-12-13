@@ -570,7 +570,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
 }
 
 /** Add a type to a set, or change how many of it go into one set. */
-function SetEntryModal({
+export function SetEntryModal({
   type,
   entry,
   onClose,

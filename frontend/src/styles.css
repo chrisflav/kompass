@@ -4286,6 +4286,16 @@ a.tab {
   cursor: pointer;
 }
 
+/* A type carrying a tag on the tags overview, with its button to take the tag off. */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
