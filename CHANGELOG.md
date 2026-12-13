@@ -15,8 +15,23 @@ work. Numbers in parentheses are pull requests on
   entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
   `members.change_global_memberwaitinglist`, like changing the entry), and the latest
   invitation's note shows under its status in the list (`/kompass/waiters`), where the search
-  finds it too. It is visible to whoever sees the entry, and is deleted with the entry and its
-  invitations. A migration adds the field (`members` 0068).
+  finds it too. It is visible to whoever sees the entry. When the entry is taken over directly as
+  a member, the non-empty notes are appended to the member's comments with group and date;
+  otherwise they are deleted with the entry and its invitations. A migration adds the field
+  (`members` 0068).
+
+### Changes
+
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
 
 ## 3.0.0 (2026-12-13)
 
