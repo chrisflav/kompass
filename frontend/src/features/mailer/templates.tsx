@@ -21,6 +21,7 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { type Option, SingleSelect } from "./selects";
+import { SUBJECT_MAX_LENGTH, SubjectCounter, subjectTooLong } from "./subject";
 
 type MailTemplateOut = components["schemas"]["MailTemplateOut"];
 type MailTemplateIn = components["schemas"]["MailTemplateIn"];
@@ -37,9 +38,6 @@ const KIND_LABELS: Record<ContextKind, string> = {
   group: "Gruppe",
   excursion_invitation: "Einladung zur Ausfahrt",
 };
-
-/** `Message.subject`'s length; a rendered subject can be longer (design 2.2). */
-const SUBJECT_MAX = 50;
 
 /** Which object a template of `kind` is filled in from, if any. */
 function objectOf(kind: ContextKind): "excursion" | "group" | null {
@@ -411,11 +409,12 @@ function TemplateEditor({ template }: { template: MailTemplateOut | null }) {
           </Field>
           <Field label="Betreff">
             <input
+              aria-label="Betreff"
               value={form.subject}
-              maxLength={SUBJECT_MAX}
               required
               onChange={(e) => setForm({ ...form, subject: e.target.value })}
             />
+            <SubjectCounter subject={form.subject} />
             {errorOf("subject")}
           </Field>
           <Field label="Text">
@@ -569,13 +568,15 @@ export function TemplatePicker({
     (t: MailTemplateOut) => renderTemplate(t, object),
     {
       onSuccess: (rendered, t) => {
-        if (rendered.subject.length > SUBJECT_MAX)
+        // A rendered subject can be longer than its template's (design 2.2):
+        // it is kept whole, and the counter under it asks for a shorter one.
+        if (subjectTooLong(rendered.subject))
           toast.error(
-            `Der Betreff ist länger als ${SUBJECT_MAX} Zeichen und wurde gekürzt.`,
+            `Der Betreff ist länger als ${SUBJECT_MAX_LENGTH} Zeichen. Bitte kürze ihn vor dem Senden.`,
           );
         setForm((current) => ({
           ...current,
-          subject: rendered.subject.slice(0, SUBJECT_MAX),
+          subject: rendered.subject,
           content: rendered.body,
           template: t.id,
         }));

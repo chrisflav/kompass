@@ -187,6 +187,28 @@ function PartDetailBody({ part }: { part: PartOut }) {
   // other, while it is not out on loan. A lent set keeps its pieces.
   const assemblable = part.status !== "retired" && part.lent_until === null && !part.parent;
 
+  // Only PSA is inspected regularly, and retired by an inspection that says why.
+  // Other material is checked only when it came back damaged.
+  const inspectable = part.status !== "retired" && (part.is_psa || part.status === "inspection_due");
+  const retire = useApiMutation(
+    () => unwrap(client.POST("/api/material/parts/{part_id}/retire", { params: { path: { part_id: part.id } } })),
+    {
+      invalidate: [MATERIAL],
+      onSuccess: () => toast.success("Teil ausgesondert."),
+      onError: (e) => toast.error(errorText(e)),
+    },
+  );
+  const confirmRetire = async () => {
+    const ok = await confirm({
+      title: "Teil aussondern?",
+      message:
+        "Ein ausgesondertes Teil kann nicht mehr verliehen werden und gehört niemandem mehr. Der Verlauf bleibt erhalten.",
+      danger: true,
+      confirmLabel: "Aussondern",
+    });
+    if (ok) retire.mutate(undefined);
+  };
+
   const remove = useApiMutation(
     () => unwrap(client.DELETE("/api/material/parts/{part_id}", { params: { path: { part_id: part.id } } })),
     {
@@ -212,7 +234,9 @@ function PartDetailBody({ part }: { part: PartOut }) {
           message: [
             `Mit dem Teil wird sein Verlauf gelöscht: ${history}. Kommende Reservierungen bekommen, wenn möglich, ein anderes Teil.`,
             part.status !== "retired" &&
-              "Wird das Teil nicht mehr benutzt, sondere es besser über eine Prüfung aus. Dann bleibt der Verlauf erhalten.",
+              (part.is_psa
+                ? "Wird das Teil nicht mehr benutzt, sondere es besser über eine Prüfung aus. Dann bleibt der Verlauf erhalten."
+                : "Wird das Teil nicht mehr benutzt, sondere es besser aus. Dann bleibt der Verlauf erhalten."),
           ]
             .filter(Boolean)
             .join(" "),
@@ -366,7 +390,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
       ),
     });
   }
-  if (part.inspections) {
+  if (part.inspections && (part.is_psa || part.inspections.length > 0)) {
     tabs.push({
       id: "inspections",
       label: "Prüfungen",
@@ -449,9 +473,14 @@ function PartDetailBody({ part }: { part: PartOut }) {
                 <Button variant="ghost" onClick={() => setDialog("deficit")}>
                   Defizit melden
                 </Button>
-                {roles.inventory && part.status !== "retired" && (
+                {roles.inventory && inspectable && (
                   <Button variant="ghost" onClick={() => setDialog("inspect")}>
                     Prüfung eintragen
+                  </Button>
+                )}
+                {roles.inventory && !part.is_psa && part.status !== "retired" && (
+                  <Button variant="ghost" busy={retire.isPending} onClick={confirmRetire}>
+                    Aussondern
                   </Button>
                 )}
                 {roles.inventory && assemblable && (

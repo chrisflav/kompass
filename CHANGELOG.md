@@ -5,6 +5,76 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes
+
+- **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
+  server default has tables that refuse arrows, emoji and other characters outside `latin1` or
+  the three-byte `utf8`, and saving a message or feedback containing one failed with a server
+  error. After upgrading, run `manage.py check --database default`: it warns about tables with
+  text columns that are not `utf8mb4` (`mailer.W002`) and names them, typically including
+  `mailer_message` and `feedback_feedback`. After a backup, convert every named table with
+  `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4`, using the collation the other tables have
+  (MariaDB 10.11: `utf8mb4_general_ci`), as the database notes under "Initial installation" in
+  the deployment docs describe; they give a statement that converts them all. New installations
+  create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
+  and runs as usual.
+
+### Fixes
+
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the
+  form is saved, not only by its own "Hochladen" button, which is easy to scroll past on a small
+  screen.
+- **Less jumping when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page, and the frame is not rebuilt when the
+  page arrives. A signed-out visitor goes straight to the sign-in. The top bar's name and
+  sections still settle once the account has loaded.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
+
+### Changes
+
+- **Material: the catalogue search also matches the description and the article number**
+  (taxis #685), so a piece is found by what people call it.
+- **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held
+  it, recorded in its custody history; a piece still out on loan stays with its borrower until it
+  is taken back. Retiring a set retires the pieces built into it. "My material" leaves out
+  retired pieces, including those retired before.
+- **Material: taking material along at once sends no reservation mail** (taxis #688). The
+  reservation the cart makes to pick "any N of a type" up straight away no longer mails the
+  borrower that it is reserved (`take_now` on `POST /api/material/reservations`, honoured only
+  for a period starting today). A request to another group still goes out.
+- **Material: only PSA is inspected** (taxis #689). Other material gets no inspection, unless it
+  was returned damaged, and is retired with the new action "Aussondern"
+  (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
+  inspection interval: it is no longer shown or stored for other types, and existing ones are
+  cleared by a migration.
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.

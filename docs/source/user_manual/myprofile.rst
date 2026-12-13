@@ -27,7 +27,8 @@ Kein Zugang zu Kompass
 ----------------------
 Anmelden dürfen sich im Kompass nur Konten mit *Kompass-Zugang*. Hat dein Konto keinen, zeigt
 Kompass nach der Anmeldung „Kein Zugang zu Kompass“ und meldet dich wieder ab. Wende dich dann an
-die Administration deiner Sektion: sie kann den Kompass-Zugang in der Benutzerverwaltung vergeben.
+die Administration deiner Sektion: sie kann den Kompass-Zugang unter *Verwaltung* >
+*Benutzer\*innen* vergeben.
 
 .. _user_manual/two_factor:
 
@@ -75,7 +76,7 @@ Passwort mit einem dieser Codes an; jeder Code gilt nur einmal. Unter "Neue Code
 bekommst du jederzeit zehn neue, die alten verlieren dann ihre Gültigkeit.
 
 Hast du alle Faktoren und alle Codes verloren, kann eine Person mit dem Recht, Benutzerkonten zu
-bearbeiten, deine Zwei-Faktor-Authentifizierung in der Benutzerverwaltung zurücksetzen. Danach
+bearbeiten, deine Zwei-Faktor-Authentifizierung unter *Verwaltung* > *Benutzer\*innen* zurücksetzen. Danach
 genügt wieder dein Passwort, und du kannst neue Faktoren einrichten; ist ein zweiter Faktor für
 dich vorgeschrieben, richtest du bei der nächsten Anmeldung gleich einen neuen ein.
 
@@ -91,7 +92,7 @@ Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben“: Melde dich ab und
 Faktor einzurichten. Deinen letzten zweiten Faktor kannst du nicht entfernen, solange die Pflicht
 besteht; richte vorher einen neuen ein.
 
-In der Benutzerverwaltung und bei den Rechtegruppen stellt man unter "Zwei-Faktor-Pflicht" ein,
+Unter *Verwaltung* > *Benutzer\*innen* und *Verwaltung* > *Rechtegruppen* stellt man unter "Zwei-Faktor-Pflicht" ein,
 ob ein zweiter Faktor "Vorgeschrieben", "Nicht vorgeschrieben" ist oder die Einstellung
 übernommen wird. Die Einstellung eines Kontos geht vor; sonst genügt eine Rechtegruppe, die ihn
 vorschreibt, auch wenn eine andere ihn nicht vorschreibt; sonst gilt die Voreinstellung der

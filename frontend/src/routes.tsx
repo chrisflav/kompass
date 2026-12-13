@@ -1,10 +1,8 @@
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 
-import { ChunkBoundary } from "./components/ChunkBoundary";
-import { PublicLayout } from "./components/Layout";
+import { AppLayout, ProtectedRoute, PublicLayout } from "./components/Layout";
 import { NotFound } from "./components/Placeholder";
-import { Spinner } from "./components/ui";
 import { AuthCallback, Login } from "./pages/Login";
 import {
   legacyRedirectRoutes,
@@ -23,17 +21,21 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/callback" element={<AuthCallback />} />
 
-      {/* Authenticated administration app. */}
+      {/* Authenticated administration app. The guard and the frame come with
+          the main bundle; only the workspace's pages are fetched lazily,
+          inside the frame's <main>. */}
       <Route
-        path="/kompass/*"
+        path="/kompass"
         element={
-          <ChunkBoundary>
-            <Suspense fallback={<Spinner />}>
-              <KompassRoutes />
-            </Suspense>
-          </ChunkBoundary>
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
         }
-      />
+      >
+        {/* The bare "/kompass" is the index, not a match of "*". */}
+        <Route index element={<KompassRoutes />} />
+        <Route path="*" element={<KompassRoutes />} />
+      </Route>
 
       {/* Redirects from the old Django URLs to the new SPA flows. */}
       {legacyRedirectRoutes}

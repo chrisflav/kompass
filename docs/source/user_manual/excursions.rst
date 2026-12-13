@@ -36,6 +36,14 @@ Kriseninterventionsliste
 Bevor die Ausfahrt stattfindet, lässt du dir eine Kriseninterventionsliste mit allen Notfallkontakten der
 Mitfahrer\*innen erstellen und schickst sie an die Geschäftsstelle.
 
+Dazu öffnest du die Ausfahrt unter *Aktivitäten* > `Ausfahrten`_ und wählst oben im Menü *Dokumente*
+den Eintrag *Kriseninterventionsliste*. Der Kompass erzeugt dann eine PDF-Datei, die dein Browser
+herunterlädt. Im selben Menü findest du auch die *Notizenliste*. Das Menü *Dokumente* siehst du
+nur, wenn du alle Teilnehmenden der Ausfahrt einsehen darfst.
+
+.. TODO: Screenshot der Ausfahrt-Seite mit aufgeklapptem Menü "Dokumente" einfügen, sobald es
+   aktuelle Bilder der Oberfläche gibt.
+
 Anmeldung per Link
 ------------------
 
@@ -80,6 +88,9 @@ Zielverfolgung und -erreichung gibt es dort je ein Feld für *Methoden*, *Pädag
 *Alpinsportliche Ziele*. Jedes ausgefüllte Feld erscheint als eigener Abschnitt im Seminarbericht,
 der als Word-Dokument heruntergeladen werden kann. Leere Felder lässt der Bericht weg.
 
+Die Unterlagen für den Antrag findest du im Menü *Dokumente* der Ausfahrt: *Seminarbericht (docx)*,
+*Seminar V-BK*, *Seminar TN/Kosten* und, wenn du dafür berechtigt bist, den *LJP-Nachweis*.
+
 .. note::
    Die JDAV Baden-Württemberg passt die Anforderungen an den Seminarbericht fast jedes Jahr an.
    Prüfe deshalb vor dem Einreichen, was im aktuellen Jahr verlangt wird, und ergänze den
@@ -88,7 +99,10 @@ der als Word-Dokument heruntergeladen werden kann. Leere Felder lässt der Beric
 SJR Antrag
 ----------
 
-tbd
+Für einen Antrag beim Stadtjugendring wählst du im Menü *Dokumente* der Ausfahrt den Eintrag
+*SJR-Antrag*. Im folgenden Dialog wählst du unter *Rechnung* den Beleg aus der Abrechnung der
+Ausfahrt, der an den Antrag angehängt werden soll, und klickst auf *PDF erzeugen*. Hat die
+Abrechnung keine Rechnung mit Beleg, wird der Antrag ohne Rechnung erstellt.
 
 Abrechnung
 ----------

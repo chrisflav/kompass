@@ -434,8 +434,15 @@ def _period_problems(start, end):
 
 
 @transaction.atomic
-def reserve(borrower, start, end, lines, by=None, note=""):
-    """Reserve ``lines`` for ``borrower``. Raises :class:`Conflict` if they cannot all be served."""
+def reserve(borrower, start, end, lines, by=None, note="", take_now=False):
+    """Reserve ``lines`` for ``borrower``. Raises :class:`Conflict` if they cannot all be served.
+
+    ``take_now`` reserves only so the pieces can be picked up at once: the
+    borrower is not told by mail that they are reserved. A request still goes to
+    the groups that have to approve it. It counts only for a period starting
+    today: a reservation ahead is told by mail like any other.
+    """
+    take_now = take_now and start == timezone.localdate()
     problems = _period_problems(start, end)
     if problems:
         raise Conflict(problems)
@@ -470,7 +477,7 @@ def reserve(borrower, start, end, lines, by=None, note=""):
         Approval.objects.create(reservation=reservation, group=group)
     if groups:
         notify_request(reservation, groups)
-    else:
+    elif not take_now:
         notify_reservation_confirmed(reservation)
     return reservation
 
@@ -946,23 +953,48 @@ def inspect(part, result, by, date=None, comment="", photo=None):
     part.inspection_reminder_sent = None
     part.save(update_fields=["inspection_reminder_sent"])
     if result == Inspection.RETIRED:
-        part.status = Part.RETIRED
-        part.retired_on = inspection.date
-        part.save(update_fields=["status", "retired_on"])
-        CustodyEvent.objects.create(
-            part=part,
-            kind=CustodyEvent.RETIRE,
-            from_member=part.holder,
-            from_location=part.location,
-            to_member=part.holder,
-            to_location=part.location,
-            by=by,
-        )
-        _release(part)
+        retire(part, by, inspection.date)
     elif part.status == Part.INSPECTION_DUE:
         part.status = Part.ACTIVE
         part.save(update_fields=["status"])
     return inspection
+
+
+@transaction.atomic
+def retire(part, by, date=None):
+    """Take ``part`` out of the stock for good, keeping everything recorded about it.
+
+    A retired piece is no one's any longer: whoever held it does not keep it as
+    their material, and the custody history says who had it. A piece still out
+    on loan stays with its borrower until it is taken back, so it can be.
+
+    The pieces built into ``part`` leave the stock with it: nothing can be built
+    into a retired piece, so they would otherwise sit unreachable inside it.
+    """
+    if part.status == Part.RETIRED:
+        raise ValidationError(_("This piece is retired."))
+    lent = open_loan_line(part.top_level) is not None
+    date = date or timezone.localdate()
+    for piece in _with_components(part):
+        if piece.status == Part.RETIRED:
+            continue
+        CustodyEvent.objects.create(
+            part=piece,
+            kind=CustodyEvent.RETIRE,
+            from_member=piece.holder,
+            from_location=piece.location,
+            to_member=piece.holder if lent else None,
+            to_location=piece.location,
+            by=by,
+        )
+        piece.status = Part.RETIRED
+        piece.retired_on = date
+        piece.inspection_reminder_sent = None
+        if not lent:
+            piece.holder = None
+        piece.save(update_fields=["status", "retired_on", "inspection_reminder_sent", "holder"])
+        _release(piece)
+    return part
 
 
 @transaction.atomic

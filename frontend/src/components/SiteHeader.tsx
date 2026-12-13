@@ -90,7 +90,7 @@ function usePublicNav(enabled: boolean): NavEntry[] {
  * entry on the nav rail — the rail has the full container width, so the list
  * does not need a catch-all "Mehr" to stay inside the bar.
  */
-const ADMIN_NAV: NavArea[] = [
+export const ADMIN_NAV: NavArea[] = [
   { label: "Teilnehmende", items: [
     { to: "/kompass/members", label: "Alle Teilnehmende" },
     { to: "/kompass/trainings", label: "Ausbildungen" },
