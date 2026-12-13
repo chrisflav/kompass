@@ -707,9 +707,7 @@ def update_klettertreff(request, klettertreff_id: int, payload: schemas.Klettert
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     data = payload.dict(exclude_unset=True)
     if data.get("group_id") is not None:
-        guards.check_group_choices(
-            request, "group_id", [data["group_id"]], [klettertreff.group_id]
-        )
+        guards.check_group_choices(request, "group_id", [data["group_id"]], [klettertreff.group_id])
     if data.get("jugendleiter_ids") is not None:
         check_youth_leaders(
             data["jugendleiter_ids"],
