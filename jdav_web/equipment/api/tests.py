@@ -11,8 +11,8 @@ from contrib.testing import html_upload
 from contrib.testing import pdf_upload
 from contrib.testing import png_upload
 from django.conf import settings
-from django.core import mail
 from django.contrib.auth.models import User
+from django.core import mail
 from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -585,7 +585,9 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         body = {"start": days(0), "end": days(2), "lines": [{"part": self.slings[0].pk}]}
         r = self.post("alice", "/reservations", {**body, "take_now": True})
         self.assertEqual(r.json()["status"], "confirmed")
-        r = self.post("alice", "/loans", {"parts": [self.slings[0].pk], "reservation": r.json()["id"]})
+        r = self.post(
+            "alice", "/loans", {"parts": [self.slings[0].pk], "reservation": r.json()["id"]}
+        )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(mail.outbox, [])
         # Reserved for later, it is.
@@ -723,7 +725,9 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.post("ida", path)
         self.assertEqual((r.json()["status"], r.json()["holder"]), (Part.RETIRED, None))
         event = self.slings[2].custody.first()
-        self.assertEqual((event.kind, event.from_member, event.to_member), ("retire", self.bob, None))
+        self.assertEqual(
+            (event.kind, event.from_member, event.to_member), ("retire", self.bob, None)
+        )
         self.assertEqual(self.post("ida", path).status_code, 422)
         self.assertEqual(self.get("bob", "/mine").json()["held"], [])
         # PSA is retired by an inspection, which says why.
