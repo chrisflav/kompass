@@ -137,7 +137,7 @@ class WaiterInvitationOut(ModelSchema):
 
     class Meta:
         model = InvitationToGroup
-        fields = ["date", "confirmed_at"]
+        fields = ["date", "confirmed_at", "note"]
 
     resolve_status = text("status")
 

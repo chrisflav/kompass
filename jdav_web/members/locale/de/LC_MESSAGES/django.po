@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 23:46+0100\n"
+"POT-Creation-Date: 2026-12-13 14:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -652,6 +652,12 @@ msgstr "Einladung abgelehnt"
 msgid "Invitation confirmed at"
 msgstr "Einladung bestätigt am"
 
+msgid "Note"
+msgstr "Notiz"
+
+msgid "For example why the invitation was declined."
+msgstr "Zum Beispiel, warum die Einladung abgelehnt wurde."
+
 msgid "Invitation to group"
 msgstr "Gruppeneinladung"
 
@@ -951,6 +957,9 @@ msgstr "Setze dein Kompass-Passwort zurück"
 
 msgid "Application text from the waiting list:"
 msgstr "Bewerbungstext von der Warteliste:"
+
+msgid "Notes on the group invitations:"
+msgstr "Notizen zu den Gruppeneinladungen:"
 
 msgid "Echo required"
 msgstr "Rückmeldung erforderlich"

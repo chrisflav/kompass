@@ -22,6 +22,7 @@ from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import Member
 from members.models import MemberNoteList
@@ -115,6 +116,75 @@ class MembersApiParityTestCase(ApiTestMixin, TestCase):
         waiter = self.make_waiter()
         r = self.patch("/api/members/waiters/{}".format(waiter.pk), editor, gender=99)
         self.assertEqual(r.status_code, 422)
+
+    # --- invitation note (taxis #684) -------------------------------------
+
+    def invitation_path(self, invitation):
+        return "/api/members/waiters/{}/invitations/{}".format(invitation.waiter_id, invitation.pk)
+
+    def test_invitation_note_update_authorized(self):
+        editor = grant(
+            self.admin_user,
+            "list_global_memberwaitinglist",
+            "view_global_memberwaitinglist",
+            "change_global_memberwaitinglist",
+        )
+        waiter = self.make_waiter()
+        invitation = InvitationToGroup.objects.create(waiter=waiter, group=self.group)
+        invitation.reject()
+        note = "Dienstags keine Zeit, ab Herbst wieder fragen."
+        r = self.patch(self.invitation_path(invitation), editor, note=note)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["note"], note)
+        self.assertEqual(r.json()["status_code"], "rejected")
+        self.assertTrue(r.json()["permissions"]["change"])
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.note, note)
+        self.assertTrue(invitation.rejected)
+
+        # The detail lists it with the invitation, the list as the latest invitation's.
+        detail = self.client.get("/api/members/waiters/{}".format(waiter.pk), **self.auth(editor))
+        self.assertEqual(detail.json()["invitations"][0]["note"], note)
+        rows = self.client.get("/api/members/waiters", **self.auth(editor)).json()
+        self.assertEqual(
+            {w["id"]: w["latest_group_invitation_note"] for w in rows}, {waiter.pk: note}
+        )
+
+    def test_invitation_note_update_forbidden_for_the_group_s_leader(self):
+        """The leader of the invited group sees the entry and its note, but changing
+        it is for whoever manages the waiting list, like the entry itself."""
+        self.group.leiters.add(self.owner)
+        waiter = self.make_waiter()
+        invitation = InvitationToGroup.objects.create(
+            waiter=waiter, group=self.group, note="Wochentag passt nicht"
+        )
+        detail = self.client.get(
+            "/api/members/waiters/{}".format(waiter.pk), **self.auth(self.owner_user)
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["invitations"][0]["note"], "Wochentag passt nicht")
+        self.assertFalse(detail.json()["invitations"][0]["permissions"]["change"])
+        r = self.patch(self.invitation_path(invitation), self.owner_user, note="Nope")
+        self.assertEqual(r.status_code, 403)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.note, "Wochentag passt nicht")
+
+    def test_invitation_note_needs_the_matching_waiter(self):
+        editor = grant(self.admin_user, "change_global_memberwaitinglist")
+        invitation = InvitationToGroup.objects.create(waiter=self.make_waiter(), group=self.group)
+        other = self.make_waiter("Other")
+        r = self.patch(
+            "/api/members/waiters/{}/invitations/{}".format(other.pk, invitation.pk),
+            editor,
+            note="Falsch",
+        )
+        self.assertEqual(r.status_code, 404)
+
+    def test_invitation_note_goes_with_the_waiter(self):
+        waiter = self.make_waiter()
+        InvitationToGroup.objects.create(waiter=waiter, group=self.group, note="Notiz")
+        waiter.delete()
+        self.assertFalse(InvitationToGroup.objects.filter(note="Notiz").exists())
 
     # --- excursion PATCH + approval gating --------------------------------
 

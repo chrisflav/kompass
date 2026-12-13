@@ -628,6 +628,37 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertTrue(comments.endswith("\nIch klettere gern"))
         self.assertNotIn("\n\n", comments)
 
+    def test_promote_waiter_keeps_invitation_notes(self):
+        """The invitation notes survive the waiter and its invitations (taxis #684)."""
+        waiter = self._waiter()
+        waiter.application_text = "Ich klettere gern"
+        waiter.save()
+        other = Group.objects.create(name="Dienstagsgruppe")
+        InvitationToGroup.objects.create(
+            waiter=waiter,
+            group=other,
+            date=datetime.date(2026, 3, 2),
+            rejected=True,
+            note="Dienstag passt nicht",
+        )
+        InvitationToGroup.objects.create(
+            waiter=waiter, group=self.group, date=datetime.date(2026, 5, 4), note="  "
+        )
+        r = self.promote(
+            waiter, self.group, "change_global_memberwaitinglist", "delete_global_memberwaitinglist"
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        comments = MemberUnconfirmedProxy.objects.get(pk=r.json()["id"]).comments
+        application, notes = comments.split("\n\n")
+        self.assertTrue(application.endswith("\nIch klettere gern"))
+        # A heading, then one line per non-empty note with group and date; the
+        # blank note of the second invitation is left out.
+        self.assertEqual(len(notes.splitlines()), 2, notes)
+        self.assertRegex(
+            notes.splitlines()[1], r"^Dienstagsgruppe \(.*2026\): Dienstag passt nicht$"
+        )
+        self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter.pk).exists())
+
     def test_promote_waiter_refused(self):
         """Inviting alone is not enough: promoting removes the entry."""
         waiter = self._waiter()

@@ -27,6 +27,7 @@ from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
 from members.models import Member
@@ -807,6 +808,24 @@ def update_waiter(request, waiter_id: int, payload: schemas.WaiterUpdate):
     """
     waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_change_waiter)
     return save_payload(waiter, payload.dict(exclude_unset=True))
+
+
+@router.patch("/waiters/{waiter_id}/invitations/{invitation_id}", response=schemas.InvitationBrief)
+def update_waiter_invitation(
+    request, waiter_id: int, invitation_id: int, payload: schemas.InvitationUpdate
+):
+    """Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).
+
+    ``InvitationToGroup``'s ``change_obj`` resolves to the global
+    ``members.change_global_memberwaitinglist`` permission, like the waiter's.
+    """
+    invitation = get_authorized(
+        request,
+        InvitationToGroup.objects.select_related("group").filter(waiter_id=waiter_id),
+        invitation_id,
+        guards.guard_change_invitation,
+    )
+    return save_payload(invitation, payload.dict(exclude_unset=True))
 
 
 @router.post("/waiters/{waiter_id}/invite", response=schemas.WaiterOut)
