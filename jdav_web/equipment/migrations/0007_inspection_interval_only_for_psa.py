@@ -8,6 +8,14 @@ def clear_intervals(apps, schema_editor):
     ProductType.objects.filter(is_psa=False).update(inspection_interval_days=None)
 
 
+def restore_intervals(apps, schema_editor):
+    """The interval is required again: types without one get the old default back."""
+    ProductType = apps.get_model("equipment", "ProductType")
+    ProductType.objects.filter(inspection_interval_days__isnull=True).update(
+        inspection_interval_days=365
+    )
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("equipment", "0006_legacy_material_ids"),
@@ -25,5 +33,5 @@ class Migration(migrations.Migration):
                 verbose_name="inspection interval (days)",
             ),
         ),
-        migrations.RunPython(clear_intervals, migrations.RunPython.noop),
+        migrations.RunPython(clear_intervals, restore_intervals),
     ]

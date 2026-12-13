@@ -593,6 +593,12 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         # Reserved for later, it is.
         self.post("alice", "/reservations", {**body, "lines": [{"part": self.slings[1].pk}]})
         self.assertEqual([m.subject for m in mail.outbox], [site_text("Material reserved")])
+        # Taken now or not, a reservation starting later is told by mail.
+        mail.outbox = []
+        later = {"start": days(1), "end": days(2), "lines": [{"part": self.slings[2].pk}]}
+        r = self.post("alice", "/reservations", {**later, "take_now": True})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([m.subject for m in mail.outbox], [site_text("Material reserved")])
 
     def test_reserving_for_others_needs_the_desk(self):
         body = {
@@ -733,6 +739,35 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         # PSA is retired by an inspection, which says why.
         r = self.post("ida", "/parts/{}/retire".format(self.harness.pk))
         self.assertEqual(r.status_code, 422)
+
+    def test_retiring_a_set_retires_what_is_built_into_it(self):
+        # Nothing can be built into a retired piece: its components leave the stock with it.
+        services.assemble(self.slings[3], self.slings[2], self.inventory)
+        services.assemble(self.slings[1], self.slings[3], self.inventory)
+        services.retire(self.slings[1], self.inventory)
+        r = self.post("ida", "/parts/{}/retire".format(self.slings[2].pk))
+        self.assertEqual(r.status_code, 200)
+        for piece in self.slings[2:]:
+            piece.refresh_from_db()
+            self.assertEqual((piece.status, piece.holder), (Part.RETIRED, None))
+            event = piece.custody.get(kind=CustodyEvent.RETIRE)
+            self.assertEqual(
+                (event.kind, event.from_member, event.to_member), ("retire", self.bob, None)
+            )
+        self.assertEqual(self.get("bob", "/mine").json()["held"], [])
+
+    def test_a_retired_piece_out_on_loan_stays_with_its_borrower(self):
+        services.assemble(self.slings[1], self.slings[0], self.inventory)
+        lent = services.lend(self.alice, [self.slings[0]], self.alice, due=day(3))
+        services.retire(self.slings[0], self.inventory)
+        for piece in self.slings[:2]:
+            piece.refresh_from_db()
+            self.assertEqual((piece.status, piece.holder), (Part.RETIRED, self.alice))
+            event = piece.custody.get(kind=CustodyEvent.RETIRE)
+            self.assertEqual(
+                (event.kind, event.from_member, event.to_member), ("retire", self.alice, self.alice)
+            )
+        self.assertTrue(is_open(lent))
 
     def test_mine_leaves_out_retired_pieces_unless_they_are_out_on_loan(self):
         lent = services.lend(self.alice, [self.slings[0]], self.alice, due=day(3))

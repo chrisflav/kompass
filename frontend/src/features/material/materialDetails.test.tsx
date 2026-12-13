@@ -750,14 +750,27 @@ describe("material — Teil im Detail", () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     server.use(
       http.get(api("/api/material/parts/1"), () =>
-        HttpResponse.json(partOut({ is_psa: false, status: "inspection_due" })),
+        HttpResponse.json(
+          partOut({
+            is_psa: false,
+            psa_id: null,
+            label: "S1",
+            status: "inspection_due",
+            next_inspection: null,
+            inspections: [
+              { id: 5, date: "2025-06-01", result: "ok", inspector: ref(7, "Hannah Beckers"), comment: "Nach Sturz", photo: null },
+            ],
+            history: { loans: 1, reservations: 0, inspections: 1, handovers: 0 },
+          }),
+        ),
       ),
     );
     const { user } = renderRoute("/kompass/material/parts/1");
     await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
     expect(screen.getByRole("button", { name: "Prüfung eintragen" })).toBeInTheDocument();
     // Its past inspections are still shown.
-    expect(screen.getByRole("tab", { name: "Prüfungen" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Prüfungen" }));
+    expect(await screen.findByText("Nach Sturz")).toBeInTheDocument();
   });
 
   it("goes back, and reports a deficit of the piece's type after a failed try", async () => {
