@@ -217,7 +217,28 @@
       "get": {
         "operationId": "members_api_router_list_excursions",
         "summary": "List Excursions",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "schema": {
+              "default": false,
+              "title": "Upcoming",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -234,7 +255,7 @@
             }
           }
         },
-        "description": "Excursions the user may list (led groups / own leadership).",
+        "description": "Excursions the user may list (led groups / own leadership).\n\nBoth filters only narrow that list (the start page uses them):\n\n* ``mine``: excursions the user is a youth leader (``jugendleiter``) of.\n  Excursions of groups they lead don't count unless they lead the\n  excursion too.\n* ``upcoming``: excursions that haven't ended before today, soonest first.",
         "tags": [
           "members"
         ],
@@ -5451,7 +5472,34 @@
       "get": {
         "operationId": "finance_api_router_list_statements",
         "summary": "List Statements",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5468,7 +5516,7 @@
             }
           }
         },
-        "description": "Statements the user may list, scoped by the shared permission filter.",
+        "description": "Statements the user may list, scoped by the shared permission filter.\n\nBoth filters only narrow that list (the start page uses them):\n\n* ``mine``: statements the user created, or of an excursion they are a\n  youth leader of.\n* ``status``: statements with this status (``Statement.status``).",
         "tags": [
           "finance"
         ],
@@ -16237,6 +16285,11 @@
             },
             "title": "Participant Ids",
             "type": "array"
+          },
+          "participant_count": {
+            "default": 0,
+            "title": "Participant Count",
+            "type": "integer"
           },
           "name": {
             "default": "",

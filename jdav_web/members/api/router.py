@@ -1,5 +1,7 @@
 """Members API routes."""
 
+import datetime
+
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
@@ -15,6 +17,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
 from members import dav
@@ -192,8 +195,16 @@ def delete_group(request, group_id: int):
 
 
 @router.get("/excursions", response=list[schemas.ExcursionBrief])
-def list_excursions(request):
-    """Excursions the user may list (led groups / own leadership)."""
+def list_excursions(request, mine: bool = False, upcoming: bool = False):
+    """Excursions the user may list (led groups / own leadership).
+
+    Both filters only narrow that list (the start page uses them):
+
+    * ``mine``: excursions the user is a youth leader (``jugendleiter``) of.
+      Excursions of groups they lead don't count unless they lead the
+      excursion too.
+    * ``upcoming``: excursions that haven't ended before today, soonest first.
+    """
     # Prefetch the relations the Brief resolves (groups + participants) so the
     # list doesn't fan out into per-row queries for the filter data.
     qs = (
@@ -201,7 +212,19 @@ def list_excursions(request):
         .order_by("-date")
         .prefetch_related("groups", schemas.prefetch_excursion_leaders(), "membersonlist")
     )
-    return scope_queryset(request.user, qs, model=Freizeit)
+    qs = scope_queryset(request.user, qs, model=Freizeit)
+    if mine:
+        member = getattr(request.user, "member", None)
+        led = Freizeit.objects.filter(jugendleiter=member) if member else Freizeit.objects.none()
+        qs = qs.filter(pk__in=led.values("pk"))
+    if upcoming:
+        # An excursion whose end was never set keeps the default (its creation
+        # time), so its start counts as well.
+        today = timezone.make_aware(
+            datetime.datetime.combine(timezone.localdate(), datetime.time.min)
+        )
+        qs = qs.filter(Q(end__gte=today) | Q(date__gte=today)).order_by("date")
+    return qs
 
 
 EXCURSION_M2M = {

@@ -239,6 +239,19 @@ describe("material — Materialbrowser", () => {
     expect(seen[seen.length - 1]?.get("start")).toBe(TODAY);
   });
 
+  it("starts with the start page's search", async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get(api("/api/material/types"), ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json([]);
+      }),
+    );
+    renderRoute("/kompass/material?q=Seil");
+    expect(await screen.findByLabelText("Material suchen")).toHaveValue("Seil");
+    await waitFor(() => expect(seen[0]?.get("q")).toBe("Seil"));
+  });
+
   it("filters by the groups that own material, and only by those", async () => {
     const seen: URLSearchParams[] = [];
     server.use(

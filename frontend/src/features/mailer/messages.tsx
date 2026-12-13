@@ -230,10 +230,13 @@ function MessageComposer() {
   // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
   // admin's add form did: those members start as recipients. An excursion's
   // "Mail an Teilnehmende" arrives with `?excursion=` and offers its templates.
+  // A group's "Nachricht" on the start page arrives with `?group=`.
   const [searchParams] = useSearchParams();
   const excursion = Number(searchParams.get("excursion")) || null;
+  const presetGroup = Number(searchParams.get("group")) || null;
   const [form, setForm] = useState<MessageFormState>(() => ({
     ...emptyMessage(),
+    to_groups: presetGroup === null ? [] : [presetGroup],
     to_members: parseMemberSelection(searchParams.get("members")),
     to_freizeit: excursion,
   }));
@@ -280,7 +283,7 @@ function MessageComposer() {
   const dirty =
     form.subject.trim() !== "" ||
     form.content.trim() !== "" ||
-    form.to_groups.length > 0 ||
+    form.to_groups.join(",") !== (presetGroup === null ? "" : String(presetGroup)) ||
     form.to_members.length > 0 ||
     form.to_freizeit !== excursion ||
     form.reply_to.length > 0 ||

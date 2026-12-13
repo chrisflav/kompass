@@ -1,14 +1,15 @@
 .. _development_manual/startpage_design:
 
 ########################################
-Start page redesign (proposal)
+Start page redesign
 ########################################
 
 .. note::
 
-   A **design proposal** (taxis #695, user feedback #16); nothing here is
-   implemented. File references are to ``main`` at ``a6763a63`` (3.0.0).
-   Decisions needed: :ref:`startpage_design/questions`.
+   Designed for taxis #695 (user feedback #16) and implemented as described
+   here; the answers to its open questions are under
+   :ref:`startpage_design/decisions`. "Current state" describes the start page
+   before the change, on ``main`` at ``a6763a63`` (3.0.0).
 
 Goal: a typical youth leader reaches their everyday tasks from ``/kompass/``
 directly, instead of through lists and the navigation menu.
@@ -80,8 +81,8 @@ action** in its header and a short list of the user's own items below it.
      - Shown when
    * - Meine Aktivität
      - *Neue Ausfahrt* → ``/kompass/excursions?new=1``
-     - Upcoming excursions of the user (``mine``, see below; ascending), each
-       with date, place, participant count and a *Nachricht* row action
+     - Upcoming excursions the user leads (``mine``, see below; ascending),
+       each with date, place, participant count and a *Nachricht* row action
        (``/kompass/mailer/messages/new?excursion=<id>``).
      - ``create_excursion`` **or** at least one own upcoming excursion.
    * - Meine Gruppen
@@ -93,7 +94,7 @@ action** in its header and a short list of the user's own items below it.
    * - Abrechnungen
      - *Neue Abrechnung* → ``/kompass/finance/statements/new``
      - The user's open statements (status *In Vorbereitung*, created by them
-       or for an excursion they lead), with title, excursion and total; then
+       or for an excursion they are a youth leader of), with title and total; then
        submitted ones awaiting completion, greyed.
      - ``create_statement`` **or** at least one own open statement.
    * - Material
@@ -206,14 +207,16 @@ Usable as they are:
 
 Needed on the API:
 
-- ``GET /api/members/excursions``: add ``mine`` and ``upcoming`` (``end >=
-  today``, ordered ascending) query parameters. ``mine`` follows the answer to
-  question 1; with its default, the user is among the ``jugendleiter`` or
-  leads one of the excursion's ``groups``. ``ExcursionBrief`` carries no
-  leaders, so the client cannot filter, and listing every excursion to keep
-  five is wasteful.
+- ``GET /api/members/excursions``: add ``mine`` and ``upcoming`` query
+  parameters. ``mine`` keeps the excursions where the user is among the
+  ``jugendleiter`` (decision 1); excursions of groups they lead count only if
+  they lead the excursion too. ``upcoming`` keeps those that end today or later
+  (or start then), ordered ascending. ``ExcursionBrief`` gains
+  ``participant_count`` (without the leaders). The brief carries no leaders,
+  so the client cannot filter, and listing every excursion to keep five is wasteful.
 - ``GET /api/finance/statements``: add ``mine`` (created by the user or for an
-  excursion they lead) and ``status`` query parameters. ``StatementBrief``
+  excursion they are a youth leader of) and ``status`` query parameters. The
+  start page asks for status 0 (*In Vorbereitung*) and 1 (*Eingereicht*). ``StatementBrief``
   has ``created_by`` and ``status``, but the list computes every total and
   is the heaviest call on the page for finance staff.
 
@@ -230,20 +233,19 @@ excursion they lead" adds no statement outside that scope. A combined
 ``GET /api/startpage/dashboard`` endpoint is not proposed: the sections load
 and fail independently.
 
-.. _startpage_design/questions:
+.. _startpage_design/decisions:
 
-3. Open questions
-=================
+3. Decisions
+============
 
-1. **Which excursions count as "mine"?** Only those where the user is a
-   *Jugendleiter*, or also those of groups they lead? *Default:* both,
-   with a group's excursions only if the user is a leader of that group.
-2. **Where does the generic "Nachricht senden" live?** *Default:* in the hero,
-   for messages not about one excursion or group.
-3. **Should the Klettertreff action create today's entry directly** instead
-   of opening the modal? *Default:* the modal with group and today's date
-   preset, since location and topic are usually entered right away.
-4. **Do office and finance staff get a "Zu prüfen" section** (submitted
-   statements, pending registrations)? *Default:* not now; propose separately.
-5. **Should the links stay on the start page?** *Default:* yes, as a
-   collapsed single row below the work sections.
+Christian's answers to the proposal's open questions:
+
+1. **"Mine" are only the excursions the user leads** as a *Jugendleiter*, not
+   also those of groups they lead (the proposal's default was both).
+2. **The generic "Nachricht senden" stays in the hero**, for messages not about
+   one excursion or group.
+3. **The Klettertreff action opens the modal** with the group and today's date
+   preset; it does not create the entry in one click.
+4. **No "Zu prüfen" section** for office or finance staff in this iteration.
+5. **The links stay**, as a collapsed single row below the work sections;
+   *Alle Links* opens the full tiles with their descriptions.

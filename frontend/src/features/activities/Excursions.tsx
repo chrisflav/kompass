@@ -108,13 +108,16 @@ export function ExcursionsList() {
     () => parseMemberSelection(searchParams.get("members")),
     [searchParams],
   );
+  // The start page's "Neue Ausfahrt" arrives with `?new=1`.
+  const requested = searchParams.get("new") === "1";
   const mayCreate = capable("create_excursion");
-  const createOpen = mayCreate && (creating || preselected.length > 0);
+  const createOpen = mayCreate && (creating || requested || preselected.length > 0);
   const closeCreate = () => {
     setCreating(false);
-    if (searchParams.has("members")) {
+    if (searchParams.has("members") || searchParams.has("new")) {
       const next = new URLSearchParams(searchParams);
       next.delete("members");
+      next.delete("new");
       setSearchParams(next, { replace: true });
     }
   };
