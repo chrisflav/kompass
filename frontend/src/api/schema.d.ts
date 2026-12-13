@@ -105,6 +105,13 @@ export interface paths {
         /**
          * List Excursions
          * @description Excursions the user may list (led groups / own leadership).
+         *
+         *     Both filters only narrow that list (the start page uses them):
+         *
+         *     * ``mine``: excursions the user is a youth leader (``jugendleiter``) of.
+         *       Excursions of groups they lead don't count unless they lead the
+         *       excursion too.
+         *     * ``upcoming``: excursions that haven't ended before today, soonest first.
          */
         get: operations["members_api_router_list_excursions"];
         put?: never;
@@ -413,7 +420,9 @@ export interface paths {
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
          *
-         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``. The
+         *     group must be one the caller may pick (:func:`guards.check_group_choices`,
+         *     422 otherwise): every group with ``members.view_group``, else a led one.
          */
         post: operations["members_api_router_create_klettertreff"];
         delete?: never;
@@ -475,7 +484,8 @@ export interface paths {
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
          *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
-         *     youth leaders.
+         *     youth leaders. Moving it to another group needs a group the caller may
+         *     pick, as on create; its current group stays valid.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;
@@ -2315,6 +2325,12 @@ export interface paths {
         /**
          * List Statements
          * @description Statements the user may list, scoped by the shared permission filter.
+         *
+         *     Both filters only narrow that list (the start page uses them):
+         *
+         *     * ``mine``: statements the user created, or of an excursion they are a
+         *       youth leader of.
+         *     * ``status``: statements with this status (``Statement.status``).
          */
         get: operations["finance_api_router_list_statements"];
         put?: never;
@@ -6372,6 +6388,11 @@ export interface components {
              * @default []
              */
             participant_ids: number[];
+            /**
+             * Participant Count
+             * @default 0
+             */
+            participant_count: number;
             /**
              * Activity
              * @default
@@ -13987,7 +14008,10 @@ export interface operations {
     };
     members_api_router_list_excursions: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+                upcoming?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17063,7 +17087,10 @@ export interface operations {
     };
     finance_api_router_list_statements: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+                status?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -743,6 +743,75 @@ describe("mailer — Nachrichten", () => {
     expect(body).toMatchObject({ subject: "Treffpunkt", to_members: [9] });
   });
 
+  it("starts with the start page's group as recipient", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+
+    expect(await screen.findByRole("button", { name: "Klettergruppe entfernen" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Betreff"), "Treffpunkt");
+    await user.type(screen.getByLabelText("Inhalt"), "Um acht.");
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ to_groups: [5] });
+  });
+
+  it("leaves the start page's preset group without asking, as nothing was entered", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+    await screen.findByRole("button", { name: "Klettergruppe entfernen" });
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByRole("button", { name: "Neue Nachricht" })).toBeInTheDocument();
+    expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
+  });
+
+  it("asks before leaving once the start page's preset group is removed", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+    await user.click(await screen.findByRole("button", { name: "Klettergruppe entfernen" }));
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByText("Änderungen verwerfen?")).toBeInTheDocument();
+  });
+
+  it("ignores a preset group the user may not address", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=99");
+    await screen.findByLabelText("Betreff");
+    // No bare id as a recipient, and nothing entered, so leaving does not ask.
+    expect(screen.queryByText("99")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /entfernen$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByRole("button", { name: "Neue Nachricht" })).toBeInTheDocument();
+    expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
+  });
+
+  it("ignores the preset group when the groups cannot be loaded", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderRoute("/kompass/mailer/messages/new?group=5");
+    await screen.findByLabelText("Betreff");
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
+  });
+
   it("shows a rejected content on the compose form", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();

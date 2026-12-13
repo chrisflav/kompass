@@ -55,6 +55,7 @@ from mailer.models import forwarding_error
 from mailer.models import MailDeliveryState
 from mailer.models import MailTemplate
 from mailer.models import Message
+from members.api.guards import check_group_choices
 from members.api.guards import guard_view_group
 from members.models import Freizeit
 from members.models import Group
@@ -212,6 +213,12 @@ def retrieve_message(request, message_id: int):
 
 def _apply_message(request, message, payload):
     _check_member_choices(request, payload, message, ["to_members", "reply_to"])
+    check_group_choices(
+        request,
+        "to_groups",
+        payload.to_groups,
+        message.to_groups.values_list("pk", flat=True) if message.pk is not None else (),
+    )
     if not payload.to_groups and not payload.to_members and payload.to_freizeit is None:
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")

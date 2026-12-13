@@ -412,6 +412,23 @@ describe("activities — Ausfahrten list", () => {
     expect(participants.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
   });
 
+  it("opens the create form from the start page's ?new=1, and drops it once closed", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/excursions?new=1");
+    const dialog = within(await screen.findByRole("dialog", { name: "Neue Ausfahrt" }));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(currentUrl()).toBe("/kompass/excursions");
+  });
+
+  it("ignores ?new=1 without the create permission", async () => {
+    useMe({ capabilities: NO_CAPABILITIES });
+    listReturns();
+    renderRoute("/kompass/excursions?new=1");
+    await screen.findByText("F26-01");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("ignores a selection without the create permission", async () => {
     useMe({ capabilities: NO_CAPABILITIES });
     listReturns();

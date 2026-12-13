@@ -34,6 +34,19 @@ work. Numbers in parentheses are pull requests on
   otherwise they are deleted with the entry and its invitations. A migration adds the field
   (`members` 0068).
 
+### Security
+
+- **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
+  one to another group, and addressing a message to groups now refuse a group the caller may not
+  pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
+  `GET /api/members/groups` lists: every group with `members.view_group`, otherwise the groups one
+  leads. Before, the API checked only the permission to create the Klettertreff or message, so a
+  hand-made request could file a Klettertreff under, or write to, any group; the SPA never
+  offered those groups. A message's or Klettertreff's groups that are already set stay valid when
+  someone with a narrower scope edits it. The start page's group presets
+  (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
+  group the user cannot pick.
+
 ### Fixes
 
 - **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
@@ -62,6 +75,25 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- **Start page: everyday actions first** (taxis #695). The start page now opens with the user's
+  own work, each section with one primary action and at most five items:
+  - *Meine Aktivität*: the user's upcoming excursions (where they are a youth leader), with
+    participant count and a message button, under *Neue Ausfahrt*.
+  - *Meine Gruppen*: the groups they lead, each with *Klettertreff* (opens the form with the group
+    and today's date filled in) and *Nachricht* (opens a message to the group).
+  - *Abrechnungen*: their statements in preparation, then the submitted ones greyed, under
+    *Neue Abrechnung*.
+  - *Material*: a catalogue search, and counts of borrowed material, reservations and requests to
+    decide; *Ausgabe* for the material team.
+  - The links, collapsed to one row below.
+
+  An action appears only when the user may do it; a section with neither an action nor items is
+  left out. On phones the sections stack in that order. `GET /api/members/excursions` takes
+  `mine` and `upcoming`, `GET /api/finance/statements` takes `mine` and `status`; both only narrow
+  what the user may list. `ExcursionBrief` gains `participant_count`. The excursion and Klettertreff
+  lists open their create form for `?new=1` (the latter with `&group=`), the message form presets
+  `?group=`, and the material browser `?q=`. The design and its decisions are in
+  `docs/source/development_manual/startpage_design.rst`.
 - **Material: the catalogue search also matches the description and the article number**
   (taxis #685), so a piece is found by what people call it.
 - **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held

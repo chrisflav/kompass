@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE } from "../api/client";
@@ -376,18 +376,31 @@ const GROUPS = [
 ];
 
 const EXCURSIONS = [
-  { id: 3, code: "F26-01", name: "Skifreizeit", place: "Südtirol", date: "2026-02-14" },
-  { id: 4, code: "F26-02", name: "", place: "", date: null },
+  {
+    id: 3,
+    code: "F26-01",
+    name: "Skifreizeit",
+    place: "Südtirol",
+    date: "2026-02-14",
+    participant_count: 12,
+  },
+  { id: 4, code: "F26-02", name: "", place: "", date: null, participant_count: 0 },
 ];
 
-const STATEMENTS = [
-  {
-    id: 1,
-    title: "F26-01 Skifreizeit",
-    status_display: "Entwurf",
-    total_pretty: "240,50 €",
-  },
+const OPEN_STATEMENTS = [
+  { id: 1, title: "F26-01 Skifreizeit", status_display: "In Vorbereitung", total_pretty: "240,50 €" },
 ];
+
+const SUBMITTED_STATEMENTS = [
+  { id: 2, title: "Hallenmiete Februar", status_display: "Eingereicht", total_pretty: "84,00 €" },
+];
+
+const MINE = {
+  held: [{ id: 1 }, { id: 2 }],
+  held_sizes: [{ id: 3, quantity: 1 }],
+  reservations: [{ id: 4 }],
+  to_decide: 0,
+};
 
 const LINKS = [
   {
@@ -416,19 +429,50 @@ const LINKS = [
   },
 ];
 
+/** The requests' query strings, by path, so a test can check what was asked for. */
+let requested: Record<string, string[]> = {};
+
 function dashboardReturns({
-  groups = GROUPS,
-  excursions = EXCURSIONS,
-  statements = STATEMENTS,
-  links = LINKS,
+  groups = GROUPS as unknown[],
+  excursions = EXCURSIONS as unknown[],
+  open = OPEN_STATEMENTS as unknown[],
+  submitted = SUBMITTED_STATEMENTS as unknown[],
+  mine = MINE as Record<string, unknown>,
+  links = LINKS as unknown[],
 } = {}) {
+  requested = {};
+  const record = (request: Request) => {
+    const url = new URL(request.url);
+    (requested[url.pathname] ??= []).push(url.search);
+  };
   server.use(
     http.get(api("/api/members/groups"), () => HttpResponse.json(groups)),
-    http.get(api("/api/members/excursions"), () => HttpResponse.json(excursions)),
-    http.get(api("/api/finance/statements"), () => HttpResponse.json(statements)),
+    http.get(api("/api/members/excursions"), ({ request }) => {
+      record(request);
+      return HttpResponse.json(excursions);
+    }),
+    http.get(api("/api/finance/statements"), ({ request }) => {
+      record(request);
+      const status = new URL(request.url).searchParams.get("status");
+      return HttpResponse.json(status === "1" ? submitted : open);
+    }),
+    http.get(api("/api/material/mine"), () => HttpResponse.json(mine)),
     http.get(api("/api/startpage/links"), () => HttpResponse.json(links)),
   );
 }
+
+/** `/me` with only these capabilities (and a member). */
+function capableOf(...names: string[]) {
+  useMe({
+    capabilities: {
+      ...NO_CAPABILITIES,
+      has_member: true,
+      ...Object.fromEntries(names.map((n) => [n, true])),
+    },
+  });
+}
+
+const section = (name: string) => screen.findByRole("region", { name });
 
 describe("Dashboard", () => {
   it("greets the user by first name, linked to their own profile", async () => {
@@ -440,7 +484,7 @@ describe("Dashboard", () => {
     expect(document.title).toBe("Übersicht · Kompass");
   });
 
-  it("greets an account without a member profile without a dead link", async () => {
+  it("greets an account without a member profile without a dead link or a material section", async () => {
     server.use(
       http.get(api("/api/members/me"), () =>
         HttpResponse.json({
@@ -451,14 +495,17 @@ describe("Dashboard", () => {
           is_staff: true,
           is_superuser: true,
           permissions: [],
+          capabilities: { ...NO_CAPABILITIES, has_member: false, create_statement: true },
         }),
       ),
     );
-    dashboardReturns();
+    dashboardReturns({ open: [], submitted: [] });
     renderWithApp(<Dashboard />, { route: "/kompass" });
 
     expect(await screen.findByText("Willkommen, Admin")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
+    expect(await section("Abrechnungen")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Material" })).not.toBeInTheDocument();
   });
 
   it("falls back to a neutral greeting before /me answers", () => {
@@ -467,165 +514,410 @@ describe("Dashboard", () => {
     expect(screen.getByText("Willkommen zurück")).toBeInTheDocument();
   });
 
-  it("lists only the groups the user actually leads", async () => {
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    expect(await screen.findByRole("link", { name: /Klettergruppe/ })).toHaveAttribute(
-      "href",
-      "/kompass/groups/5/members",
-    );
-    expect(screen.getByText("montags 18:00")).toBeInTheDocument();
-    expect(screen.queryByText("Fremde Gruppe")).not.toBeInTheDocument();
-  });
-
-  it("lists the newest excursions, coping with missing names and dates", async () => {
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    expect(await screen.findByRole("link", { name: /Südtirol/ })).toHaveAttribute(
-      "href",
-      "/kompass/excursions/3",
-    );
-    expect(screen.getByText("14.2.2026")).toBeInTheDocument();
-    // Falls back to the code, and shows an em dash rather than "Invalid Date".
-    expect(screen.getByText("F26-02")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
-  it("passes an unparseable date through unchanged", async () => {
-    dashboardReturns({
-      excursions: [{ id: 4, code: "F26-02", name: "Kaputt", place: "", date: "irgendwann" }],
-    });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-    expect(await screen.findByText("irgendwann")).toBeInTheDocument();
-  });
-
-  it("lists the newest statements with their status", async () => {
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-    expect(await screen.findByText("Entwurf")).toBeInTheDocument();
-    expect(screen.getByText("240,50 €")).toBeInTheDocument();
-  });
-
-  it("shows every link as icon, title and description, never its URL", async () => {
-    // The backend already filters to visible links (see /api/startpage/links),
-    // so the dashboard renders exactly what it is given.
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    const wiki = await screen.findByRole("link", { name: /JL-Wiki/ });
-    expect(wiki).toHaveAttribute("href", "https://wiki.example.org");
-    // The uploaded icon is served by the backend, so it needs the API origin.
-    const icon = wiki.querySelector("img");
-    expect(icon).toHaveAttribute("src", `${API_BASE}/media/icons/wiki.png`);
-    expect(
-      screen.getByText("Protokolle, Vorlagen und Ausrüstungslisten"),
-    ).toBeInTheDocument();
-    // The address itself is never on the dashboard, only behind the link.
-    expect(screen.queryByText("https://wiki.example.org")).not.toBeInTheDocument();
-    // One tile per link, and nothing padding the grid out: the columns are
-    // chosen by the tiles themselves, so an "incomplete" row cannot occur.
-    expect(document.querySelectorAll(".dash-link")).toHaveLength(3);
-  });
-
-  it("still labels a link whose URL carries no host", async () => {
-    // URLField validation keeps this out of new rows, but a link stored before
-    // the API enforced it must not render as a blank tile with a blank plate.
-    dashboardReturns({
-      links: [{ id: 9, title: "", description: "", url: "https://", icon: null, visible: true }],
-    });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    const bare = await screen.findByRole("link", { name: /Link/ });
-    expect(bare.querySelector(".dash-link-title")).toHaveTextContent("Link");
-    expect(bare.querySelector(".dash-link-mark")).toHaveTextContent("L");
-  });
-
-  it("labels a link without icon, title or description by host and initial", async () => {
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    const bare = await screen.findByRole("link", { name: /intern\.example\.org/ });
-    expect(bare).toHaveAttribute("href", "https://intern.example.org");
-    // No uploaded icon: the plate carries the initial instead of an image.
-    expect(bare.querySelector("img")).toBeNull();
-    expect(bare.querySelector(".dash-link-mark")).toHaveTextContent("I");
-    // …and an empty description leaves no blank second line behind.
-    expect(bare.querySelector(".dash-link-desc")).toBeNull();
-  });
-
-  it("links the user manual the backend serves, like the admin index", async () => {
+  it("keeps the generic compose button in the hero, and the user manual", async () => {
     dashboardReturns({ links: [] });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-    const docs = await screen.findByRole("link", { name: "Dokumentation ↗" });
-    expect(docs).toHaveAttribute(
-      "href",
-      `${API_BASE}/static/docs/user_manual/getstarted.html`,
-    );
-    expect(docs).toHaveAttribute("target", "_blank");
-  });
-
-  it("drops the links panel entirely when none are visible", async () => {
-    dashboardReturns({ links: [] });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-    await screen.findByText("Willkommen zurück");
-    expect(screen.queryByText("Nützliche Links")).not.toBeInTheDocument();
-  });
-
-  it("omits the optional row details the API left empty", async () => {
-    dashboardReturns({
-      groups: [{ ...GROUPS[0], time_info: "", age_info: "" }],
-      excursions: [{ id: 4, code: "", name: "", place: "", date: null }],
-      statements: [{ id: 1, title: "", status_display: "", total_pretty: "" }],
-    });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    // Every row falls back to a neutral label rather than rendering blanks.
-    expect(await screen.findByText("Ausfahrt")).toBeInTheDocument();
-    expect(screen.getByText("Abrechnung")).toBeInTheDocument();
-  });
-
-  it("says so for each empty panel rather than showing a blank card", async () => {
-    dashboardReturns({ groups: [], excursions: [], statements: [] });
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-
-    expect(await screen.findByText("Du leitest aktuell keine Gruppe.")).toBeInTheDocument();
-    expect(screen.getByText("Keine Ausfahrten.")).toBeInTheDocument();
-    expect(screen.getByText("Keine Abrechnungen.")).toBeInTheDocument();
-  });
-
-  it("shows a loading state per panel while the queries are in flight", async () => {
-    dashboardReturns();
-    renderWithApp(<Dashboard />, { route: "/kompass" });
-    expect(screen.getAllByText("Lädt…").length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
-  });
-
-  it("offers the compose shortcut and a see-all link per section", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
-    dashboardReturns();
     renderWithApp(<Dashboard />, { route: "/kompass" });
 
     expect(await screen.findByRole("link", { name: /Nachricht senden/ })).toHaveAttribute(
       "href",
       "/kompass/mailer/messages/new",
     );
-    expect(await screen.findByRole("link", { name: "Alle Gruppen →" })).toHaveAttribute(
-      "href",
-      "/kompass/groups",
-    );
-    expect(screen.getByRole("link", { name: "Alle Ausfahrten →" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Alle Abrechnungen →" })).toBeInTheDocument();
+    const docs = screen.getByRole("link", { name: "Dokumentation ↗" });
+    expect(docs).toHaveAttribute("href", `${API_BASE}/static/docs/user_manual/getstarted.html`);
+    expect(docs).toHaveAttribute("target", "_blank");
   });
 
-  it("hides the compose shortcut from someone who may not send messages", async () => {
-    useMe({ capabilities: NO_CAPABILITIES });
+  /* --- Meine Aktivität --- */
+
+  it("lists the user's own upcoming excursions with a message action each", async () => {
     dashboardReturns();
     renderWithApp(<Dashboard />, { route: "/kompass" });
 
-    // The greeting names the user, so /me (and with it the rights) is in.
-    await screen.findByRole("link", { name: "Hannah" });
+    const activity = await section("Meine Aktivität");
+    const row = await screen.findByRole("link", { name: /^Skifreizeit/ });
+    expect(row).toHaveAttribute("href", "/kompass/excursions/3");
+    expect(row).toHaveTextContent("14.2.2026 · Südtirol");
+    expect(row).toHaveTextContent("12 TN");
+    // Falls back to the code when the excursion has no name.
+    expect(activity).toHaveTextContent("F26-02");
+    const messages = activity.querySelectorAll<HTMLAnchorElement>(".dash-row-action");
+    expect([...messages].map((a) => a.getAttribute("href"))).toEqual([
+      "/kompass/mailer/messages/new?excursion=3",
+      "/kompass/mailer/messages/new?excursion=4",
+    ]);
+    // Only the user's own, from today on: the API narrows, the page doesn't fetch everything.
+    expect(requested["/api/members/excursions"]).toEqual(["?mine=true&upcoming=true"]);
+    expect(screen.getByRole("link", { name: "Alle Ausfahrten →" })).toHaveAttribute(
+      "href",
+      "/kompass/excursions",
+    );
+  });
+
+  it("lists at most five excursions", async () => {
+    dashboardReturns({
+      excursions: Array.from({ length: 7 }, (_, i) => ({
+        ...EXCURSIONS[0],
+        id: 10 + i,
+        name: `Tour ${i}`,
+      })),
+    });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await screen.findByText("Tour 0");
+    expect(screen.getByText("Tour 4")).toBeInTheDocument();
+    expect(screen.queryByText("Tour 5")).not.toBeInTheDocument();
+  });
+
+  it("opens the excursion form from its primary action, with an empty state below it", async () => {
+    dashboardReturns({ excursions: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const activity = await section("Meine Aktivität");
+    expect(await screen.findByText("Keine anstehenden Ausfahrten.")).toBeInTheDocument();
+    expect(activity.querySelector(".dash-action")).toHaveAttribute(
+      "href",
+      "/kompass/excursions?new=1",
+    );
+    expect(screen.getByRole("link", { name: "+ Neue Ausfahrt" })).toBeInTheDocument();
+  });
+
+  it("drops the activity section with neither the right to create nor an excursion", async () => {
+    capableOf("create_statement");
+    dashboardReturns({ excursions: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    await section("Abrechnungen");
+    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
+    expect(screen.queryByRole("region", { name: "Meine Aktivität" })).not.toBeInTheDocument();
+  });
+
+  it("shows one's own excursions without the create action or message buttons one may not use", async () => {
+    capableOf();
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const activity = await section("Meine Aktivität");
+    expect(await screen.findByText("Skifreizeit")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "+ Neue Ausfahrt" })).not.toBeInTheDocument();
+    expect(activity.querySelector(".dash-row-action")).toBeNull();
     expect(screen.queryByRole("link", { name: /Nachricht senden/ })).not.toBeInTheDocument();
   });
+
+  /* --- Meine Gruppen --- */
+
+  it("lists only the groups the user leads, each with a Klettertreff and a message action", async () => {
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const groups = await section("Meine Gruppen");
+    expect(await screen.findByRole("link", { name: /Klettergruppe/ })).toHaveAttribute(
+      "href",
+      "/kompass/groups/5/members",
+    );
+    expect(groups).toHaveTextContent("montags 18:00");
+    // The year-of-birth range is no longer on the start page.
+    expect(groups).not.toHaveTextContent("Jahrgang");
+    expect(screen.queryByText("Fremde Gruppe")).not.toBeInTheDocument();
+    const actions = [...groups.querySelectorAll(".dash-row-action")];
+    expect(actions.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Klettertreff", "/kompass/klettertreff?new=1&group=5"],
+      ["Nachricht", "/kompass/mailer/messages/new?group=5"],
+    ]);
+  });
+
+  it.each([
+    ["view_klettertreff", ["create_klettertreff", "create_message"]],
+    ["create_klettertreff", ["view_klettertreff", "create_message"]],
+  ])("offers no Klettertreff action without %s", async (_missing, granted) => {
+    capableOf(...granted);
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const groups = await section("Meine Gruppen");
+    await screen.findByRole("link", { name: /Klettergruppe/ });
+    expect(groups).not.toHaveTextContent("Klettertreff");
+    expect(groups).toHaveTextContent("Nachricht");
+  });
+
+  it("shows a led group without row actions when the user may do neither", async () => {
+    capableOf();
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    const groups = await section("Meine Gruppen");
+    expect(groups.querySelector(".dash-row-actions")).toBeNull();
+  });
+
+  it("leaves out the groups section for someone who leads none", async () => {
+    dashboardReturns({ groups: [GROUPS[1]] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Meine Aktivität");
+    await waitFor(() => expect(screen.queryByText("Fremde Gruppe")).not.toBeInTheDocument());
+    expect(screen.queryByRole("region", { name: "Meine Gruppen" })).not.toBeInTheDocument();
+  });
+
+  it("shows the groups section's error rather than dropping the section", async () => {
+    dashboardReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const groups = await section("Meine Gruppen");
+    await waitFor(() => expect(groups).toHaveTextContent("Konnte nicht geladen werden."));
+  });
+
+  /* --- Abrechnungen --- */
+
+  it("lists the open statements first, then the submitted ones greyed", async () => {
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const statements = await section("Abrechnungen");
+    await screen.findByText("Hallenmiete Februar");
+    const rows = [...statements.querySelectorAll(".dash-row")];
+    expect(rows.map((r) => r.querySelector(".dash-row-main")?.textContent)).toEqual([
+      "F26-01 Skifreizeit",
+      "Hallenmiete Februar",
+    ]);
+    expect(rows[0]).not.toHaveClass("is-muted");
+    expect(rows[1]).toHaveClass("is-muted");
+    expect(statements).toHaveTextContent("240,50 €");
+    expect(requested["/api/finance/statements"]?.sort()).toEqual([
+      "?mine=true&status=0",
+      "?mine=true&status=1",
+    ]);
+    expect(screen.getByRole("link", { name: "+ Neue Abrechnung" })).toHaveAttribute(
+      "href",
+      "/kompass/finance/statements/new",
+    );
+  });
+
+  it("says there are no open statements under the create action", async () => {
+    dashboardReturns({ open: [], submitted: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect(await screen.findByText("Keine offenen Abrechnungen.")).toBeInTheDocument();
+  });
+
+  it("falls back to neutral labels for rows the API left bare", async () => {
+    dashboardReturns({
+      groups: [{ ...GROUPS[0], time_info: "" }],
+      excursions: [{ id: 4, code: "", name: "", place: "", date: null }],
+      open: [{ id: 1, title: "", status_display: "", total_pretty: "" }],
+      submitted: [],
+    });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect(await screen.findByText("Ausfahrt")).toBeInTheDocument();
+    expect(await screen.findByText("Abrechnung")).toBeInTheDocument();
+    expect(screen.getByText("0 TN")).toBeInTheDocument();
+    const group = screen.getByRole("link", { name: "Klettergruppe" });
+    expect(group.querySelector(".dash-row-sub")).toBeNull();
+  });
+
+  it("leaves out the statements section with neither the right to create nor a statement", async () => {
+    capableOf("create_excursion");
+    dashboardReturns({ open: [], submitted: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Meine Aktivität");
+    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
+    expect(screen.queryByRole("region", { name: "Abrechnungen" })).not.toBeInTheDocument();
+  });
+
+  it("still shows one's own statements without the right to create one", async () => {
+    capableOf();
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Abrechnungen");
+    expect(await screen.findByText("F26-01 Skifreizeit")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "+ Neue Abrechnung" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a failed list within its own section", async () => {
+    dashboardReturns();
+    server.use(
+      http.get(api("/api/members/excursions"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const activity = await section("Meine Aktivität");
+    await waitFor(() => expect(activity).toHaveTextContent("Konnte nicht geladen werden."));
+    expect(await screen.findByText("F26-01 Skifreizeit")).toBeInTheDocument();
+  });
+
+  it("shows a loading state per section while the queries are in flight", async () => {
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect((await screen.findAllByText("Lädt…")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
+  });
+
+  /* --- Material --- */
+
+  it("counts the user's material, each count leading to Mein Material", async () => {
+    dashboardReturns({ mine: { ...MINE, to_decide: 2 } });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const material = await section("Material");
+    const counts = await screen.findByRole("link", { name: "3 ausgeliehen" });
+    expect(counts).toHaveAttribute("href", "/kompass/material/mine");
+    expect(screen.getByRole("link", { name: "1 Reservierung" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "2 Anfragen zu entscheiden" })).toBeInTheDocument();
+    // The lending desk is for the material team only.
+    expect(material).not.toHaveTextContent("Ausgabe");
+  });
+
+  it("leaves out zero counts, and says so when everything is zero", async () => {
+    dashboardReturns({ mine: { held: [], held_sizes: [], reservations: [{ id: 1 }, { id: 2 }], to_decide: 0 } });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect(await screen.findByRole("link", { name: "2 Reservierungen" })).toBeInTheDocument();
+    expect(screen.queryByText(/ausgeliehen/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/zu entscheiden/)).not.toBeInTheDocument();
+  });
+
+  it("says when the user has no material", async () => {
+    dashboardReturns({ mine: { held: [], held_sizes: [], reservations: [], to_decide: 0 } });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect(await screen.findByText("Du hast kein Material ausgeliehen.")).toBeInTheDocument();
+    // The search is there regardless.
+    expect(screen.getByRole("searchbox", { name: "Material suchen" })).toBeInTheDocument();
+  });
+
+  it("links the lending desk for the material team", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    expect(await screen.findByRole("link", { name: "Ausgabe →" })).toHaveAttribute(
+      "href",
+      "/kompass/material/desk",
+    );
+  });
+
+  it("searches the catalogue from the start page", async () => {
+    dashboardReturns();
+    const { user } = renderWithApp(
+      <Routes>
+        <Route path="/kompass" element={<Dashboard />} />
+        <Route path="/kompass/material" element={<LocationProbe />} />
+      </Routes>,
+      { route: "/kompass" },
+    );
+    await user.type(await screen.findByRole("searchbox", { name: "Material suchen" }), "Seil 60m");
+    await user.click(screen.getByRole("button", { name: "Suchen" }));
+    expect(await screen.findByTestId("location")).toHaveTextContent("?q=Seil%2060m");
+  });
+
+  it("opens the catalogue unfiltered for an empty search", async () => {
+    dashboardReturns();
+    const { user } = renderWithApp(
+      <Routes>
+        <Route path="/kompass" element={<Dashboard />} />
+        <Route path="/kompass/material" element={<LocationProbe />} />
+      </Routes>,
+      { route: "/kompass" },
+    );
+    await screen.findByRole("searchbox", { name: "Material suchen" });
+    await user.click(screen.getByRole("button", { name: "Suchen" }));
+    expect(await screen.findByTestId("location")).toHaveTextContent(/^\/kompass\/material$/);
+  });
+
+  it("says so when the material counts fail to load", async () => {
+    dashboardReturns();
+    server.use(
+      http.get(api("/api/material/mine"), () => HttpResponse.json({ detail: "x" }, { status: 500 })),
+    );
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    const material = await section("Material");
+    await waitFor(() => expect(material).toHaveTextContent("Konnte nicht geladen werden."));
+  });
+
+  /* --- layout --- */
+
+  it("puts activities left and money and material right for a leader", async () => {
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Meine Gruppen");
+    const stacks = [...document.querySelectorAll(".dash-stack")];
+    expect(
+      stacks.map((stack) => [...stack.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"))),
+    ).toEqual([
+      ["Meine Aktivität", "Meine Gruppen"],
+      ["Abrechnungen", "Material"],
+    ]);
+  });
+
+  it("lets office staff who lead nothing use both columns for what is left", async () => {
+    capableOf("create_statement");
+    dashboardReturns({ groups: [GROUPS[1]], excursions: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Abrechnungen");
+    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
+    const stacks = [...document.querySelectorAll(".dash-stack")];
+    expect(stacks.map((stack) => stack.querySelectorAll("section").length)).toEqual([1, 1]);
+  });
+
+  /* --- links --- */
+
+  it("shows the links as one collapsed row of icons and titles, never their URLs", async () => {
+    dashboardReturns();
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const links = await section("Links");
+    const wiki = await screen.findByRole("link", { name: /JL-Wiki/ });
+    expect(wiki).toHaveAttribute("href", "https://wiki.example.org");
+    expect(wiki).toHaveAttribute("title", "Protokolle, Vorlagen und Ausrüstungslisten");
+    // The uploaded icon is served by the backend, so it needs the API origin.
+    expect(wiki.querySelector("img")).toHaveAttribute("src", `${API_BASE}/media/icons/wiki.png`);
+    expect(links.querySelectorAll(".dash-chip")).toHaveLength(3);
+    expect(screen.queryByText("https://wiki.example.org")).not.toBeInTheDocument();
+    // Collapsed: the descriptions only as tooltips.
+    expect(screen.queryByText("Vorhersage für die Alpen")).not.toBeInTheDocument();
+    // Below the work sections.
+    const sections = [...document.querySelectorAll("section")];
+    expect(sections[sections.length - 1]).toBe(links);
+  });
+
+  it("opens the full tiles with their descriptions on demand", async () => {
+    dashboardReturns();
+    const { user } = renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    await user.click(await screen.findByRole("button", { name: "Alle Links" }));
+    expect(screen.getByText("Protokolle, Vorlagen und Ausrüstungslisten")).toBeInTheDocument();
+    expect(document.querySelectorAll(".dash-link")).toHaveLength(3);
+    const bare = screen.getByRole("link", { name: /intern\.example\.org/ });
+    // No uploaded icon: the plate carries the initial, and no blank description line.
+    expect(bare.querySelector("img")).toBeNull();
+    expect(bare.querySelector(".dash-link-mark")).toHaveTextContent("I");
+    expect(bare.querySelector(".dash-link-desc")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Weniger" }));
+    expect(document.querySelectorAll(".dash-chip")).toHaveLength(3);
+  });
+
+  it("still labels a link whose URL carries no host", async () => {
+    // URLField validation keeps this out of new rows, but a link stored before
+    // the API enforced it must not render as a blank chip with a blank plate.
+    dashboardReturns({
+      links: [{ id: 9, title: "", description: "", url: "https://", icon: null, visible: true }],
+    });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+
+    const bare = await screen.findByRole("link", { name: /Link/ });
+    expect(bare.querySelector(".dash-chip-title")).toHaveTextContent("Link");
+    expect(bare.querySelector(".dash-link-mark")).toHaveTextContent("L");
+    expect(bare).not.toHaveAttribute("title");
+  });
+
+  it("drops the links entirely when none are visible", async () => {
+    dashboardReturns({ links: [] });
+    renderWithApp(<Dashboard />, { route: "/kompass" });
+    await section("Meine Aktivität");
+    expect(screen.queryByRole("region", { name: "Links" })).not.toBeInTheDocument();
+  });
 });
+
+function LocationProbe() {
+  const location = useLocation();
+  return <p data-testid="location">{location.pathname + location.search}</p>;
+}
