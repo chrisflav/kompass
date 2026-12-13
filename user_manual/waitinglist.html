@@ -247,7 +247,8 @@ bevor du trotzdem einlädst.</p>
 <p>Klickst du dann auf <em>Einladen</em> wird das Kind / Eltern über die hinterlegte E-Mail Adresse darüber
 informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und Wochentag der
 Gruppenstunde, wenn diese im Kompass hinterlegt sind. In der Mail ist außerdem ein Downloadlink zu
-unserem Anmeldeformular und ein Link zur <a class="reference internal" href="#registration"><span class="std std-ref">Registrierung</span></a> enthalten.</p>
+unserem Anmeldeformular und ein Link zur <a class="reference internal" href="#registration"><span class="std std-ref">Registrierung</span></a> enthalten.
+Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken…</p>
 <p>Möchte die eingeladene Person zur Schnupperstunde kommen, bestätigt sie die Teilnahme per Link aus
 der Mail. Die Gruppenleitung und die einladende Person erhalten darüber eine Benachrichtigung. Passt
 die Zeit nicht, so kann die eingeladene Person den Platz direkt per Link aus der Mail heraus
@@ -258,7 +259,13 @@ noch aussteht, bestätigt (mit Zeitpunkt der Bestätigung), abgelehnt oder abgel
 unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der Liste der Warteliste
 zeigt die Spalte <em>Letzte Gruppeneinladung</em> den Status der jüngsten Einladung, und der Filter
 <em>Letzte Einladung</em> lässt dich die Liste danach einschränken.</p>
-<p>Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken…</p>
+<p>Zu jeder Einladung kannst du im Tab <em>Einladungen</em> mit <em>Notiz bearbeiten</em> eine Notiz hinterlegen,
+zum Beispiel warum die Person abgelehnt hat (etwa weil der Wochentag der Gruppe nicht passt). So
+weiß die nächste Person, die die Warteliste durchgeht, wann sich eine neue Anfrage lohnt. Die
+Notiz der jüngsten Einladung steht in der Liste unter ihrem Status, und die Suche findet sie
+ebenfalls. Bearbeiten darf sie, wer die Warteliste verwaltet; sehen kann sie, wer den Eintrag
+sieht. Wird der Eintrag gelöscht, ist auch die Notiz weg; zur Übernahme als Anmeldung siehe
+unten.</p>
 </section>
 <section id="direkt-als-anmeldung-ubernehmen">
 <h3>Direkt als Anmeldung übernehmen<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#direkt-als-anmeldung-ubernehmen" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#direkt-als-anmeldung-ubernehmen'">¶</a></h3>
@@ -267,6 +274,8 @@ kannst du sie in der Detailansicht über <em>Direkt als Anmeldung übernehmen</e
 übernehmen. Sie landet dann unter <a class="reference external" href="/kompass/registrations">Registrierungen</a>, mit den Daten aus der Warteliste
 (Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
 wird entfernt. Es wird keine E-Mail verschickt.</p>
+<p>Die Notizen zu den Einladungen gehen dabei nicht verloren: Jede nicht leere Notiz wird mit Gruppe
+und Datum der Einladung an die Kommentare der Anmeldung angehängt, nach dem Bewerbungstext.</p>
 <p>Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
 unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie
 bestätigst. Dazu brauchst du die Rechte, Wartende einzuladen und zu löschen.</p>
