@@ -197,8 +197,12 @@ def open_loans():
     return Loan.objects.filter(Exists(lines) | Exists(sizes))
 
 
-def availability(product_types, start=None, end=None, member=None):
+def availability(product_types, start=None, end=None, member=None, kept=False):
     """Per type id: what exists and what is free in ``start``–``end``.
+
+    ``member`` decides which pieces need no approval. With ``kept``, what
+    ``member`` keeps already is not free either: that is what they can borrow
+    themselves. Inventory overviews leave it out and count every free piece.
 
     Each entry holds ``total``, ``available`` and ``available_direct`` (free and
     needing no approval), ``groups`` (free per owner group id, with its name),
@@ -222,7 +226,7 @@ def availability(product_types, start=None, end=None, member=None):
         for e in rows
         if e.product_type_id not in known
     }
-    counts = _counts(product_types + list(members.values()), start, end, member)
+    counts = _counts(product_types + list(members.values()), start, end, member, kept)
     for product_type in product_types:
         rows = entries[product_type.pk]
         if rows:
@@ -236,10 +240,11 @@ def availability(product_types, start=None, end=None, member=None):
     return counts
 
 
-def _counts(product_types, start, end, member):
+def _counts(product_types, start, end, member, kept):
     """:func:`availability` of pieces and sizes, without looking at sets."""
-    # What ``member`` keeps already is not free for them.
-    blocked = blocked_part_ids(start, end) | kept_part_ids(member)
+    blocked = blocked_part_ids(start, end)
+    if kept:
+        blocked |= kept_part_ids(member)
     own = member_group_ids(member)
     counts = {
         pt.pk: {
@@ -505,7 +510,9 @@ def pickup_candidates(reservation):
     the borrower pinned are theirs to take and not offered here.
     """
     today = timezone.localdate()
-    allocated = list(reservation.reservedpart_set.select_related("part__product_type"))
+    allocated = list(
+        reservation.reservedpart_set.select_related("part__product_type", "part__group")
+    )
     pinned = {rp.part_id for rp in allocated if rp.pinned}
     reserved = {}
     for rp in allocated:

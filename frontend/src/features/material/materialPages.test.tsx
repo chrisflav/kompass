@@ -511,6 +511,29 @@ describe("material — Sätze", () => {
     expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
     expect(deleted).toBe(true);
   });
+
+  it("says when the new type cannot be removed again", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
+      http.post(api("/api/material/types/31/set-entries"), () =>
+        djangoValidation({ per_set: ["Mindestens eins."] }),
+      ),
+      http.delete(api("/api/material/types/31"), () =>
+        HttpResponse.json({ detail: "Kaputt." }, { status: 500 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Typ wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    // The leftover type is not hidden behind the refused entry.
+    expect(await screen.findByText(/Der Typ „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
+    expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
+  });
 });
 
 /* --- stock ------------------------------------------------------------------ */

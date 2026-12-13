@@ -205,6 +205,19 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.get("alice", "/types", group=self.jugend.pk)
         self.assertEqual([c["name"] for c in r.json()], ["Gurt"])
 
+    def test_catalogue_counts_what_one_keeps_only_for_oneself(self):
+        # Bob holds a sling (the fixture). His own catalogue does not offer it,
+        # the stock and set pages (no ``mine``) count it as free.
+        def free(**params):
+            cards = self.get("bob", "/types", **params).json()
+            return {c["name"]: c for c in cards}["Bandschlinge 120 cm"]["available"]
+
+        self.assertEqual(free(mine=True), 3)
+        self.assertEqual(free(), 4)
+        path = "/types/{}".format(self.sling_type.pk)
+        self.assertEqual(self.get("bob", path, mine=True).json()["available"], 3)
+        self.assertEqual(self.get("bob", path).json()["available"], 4)
+
     def test_groups_with_material(self):
         # Material the catalogue would not lend does not count.
         Group.objects.create(name="Ohne Material")
@@ -743,6 +756,28 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual([line["part"]["id"] for line in r.json()["lines"]], [self.slings[3].pk])
+
+    def test_pickup_limits_per_approved_group(self):
+        """Another group's pieces: no more than it approved, as lend() checks."""
+        reservation = services.reserve(self.bob, today(), day(1), [Line(self.crampon_type, 1)])
+        services.decide(reservation, self.hochtour, True, self.carol)
+        path = "/reservations/{}/candidates".format(reservation.pk)
+        [choice] = self.get("bob", path).json()
+        self.assertEqual(len(choice["parts"]), 2)
+        self.assertEqual(
+            choice["limits"], [{"group": {"id": self.hochtour.pk, "name": "Hochtour"}, "count": 1}]
+        )
+        # Taking both crampons is refused.
+        r = self.post(
+            "bob",
+            "/loans",
+            {"parts": [c.pk for c in self.crampons], "reservation": reservation.pk},
+        )
+        self.assertEqual(r.status_code, 422)
+        # The borrower's own pieces need no approval and are not limited.
+        sling = services.reserve(self.bob, today(), day(1), [Line(self.sling_type, 1)])
+        [choice] = self.get("bob", "/reservations/{}/candidates".format(sling.pk)).json()
+        self.assertEqual(choice["limits"], [])
 
     def test_receipt(self):
         self.sling_type.daily_rate = "1.50"

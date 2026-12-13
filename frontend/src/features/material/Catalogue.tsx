@@ -161,6 +161,8 @@ export function Catalogue() {
               group: group ? Number(group) : undefined,
               start: cart.start,
               end: cart.end,
+              // What one can borrow oneself: pieces one keeps already are not free.
+              mine: true,
             },
           },
         }),

@@ -6,7 +6,7 @@ import { API_BASE } from "../../api/client";
 import { ApiError, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { usePermissions } from "../../api/me";
-import { Badge, Button, Field, Modal, Select, useToast } from "../../components/ui";
+import { Badge, Button, Field, Modal, Select, useConfirmDialog, useToast } from "../../components/ui";
 import type { components } from "../../api/schema";
 
 export type ProductTypeCard = components["schemas"]["ProductTypeCard"];
@@ -839,11 +839,20 @@ function toggled(set: Set<number>, id: number): Set<number> {
   return next;
 }
 
+/** "1 von 2 reservierten Teilen wird ausgegeben", for the pickup's shortfall. */
+function shortfallText(name: string, count: number, wanted: number): string {
+  return `${name}: ${count} von ${wanted} reservierten Teilen ${count === 1 ? "wird" : "werden"} ausgegeben.`;
+}
+
 /**
  * Hand out a reservation. For each type reserved as "any N", the borrower
  * chooses the pieces they take from those free, seeing each one's ID and where
  * it is now (taxis #692): Kompass does not choose for them. Pieces reserved by
  * their ID are pre-ticked, and any other piece can be added by its ID.
+ *
+ * As ``lend()`` allows, no more than were reserved of a type, and of another
+ * group's pieces no more than it approved. Taking fewer releases the rest of the
+ * reservation, so that is confirmed first.
  */
 export function PickupModal({
   reservation,
@@ -858,6 +867,7 @@ export function PickupModal({
   onDone: () => void;
 }) {
   const toast = useToast();
+  const confirm = useConfirmDialog();
   const choices = useApiQuery(["material", "reservations", reservation.id, "candidates"], () =>
     unwrap(
       client.GET("/api/material/reservations/{reservation_id}/candidates", {
@@ -875,6 +885,13 @@ export function PickupModal({
   const [dropped, setDropped] = useState<Set<number>>(() => new Set());
   const [extra, setExtra] = useState<PartBrief[]>([]);
   const picked = [...fixed.filter((p) => !dropped.has(p.id)).map((p) => p.id), ...chosen];
+  // The chosen pieces of a line's type, whether ticked there or added by ID:
+  // each stands in for one allocated piece.
+  const chosenOf = (line: PickupChoice) =>
+    [...line.parts, ...extra].filter(
+      (p) => chosen.has(p.id) && p.product_type.id === line.product_type.id,
+    );
+  const short = lines.filter((line) => chosenOf(line).length < line.reserved.length);
   const [counts, setCounts] = useState<Record<number, number>>(() =>
     Object.fromEntries(reservation.sizes.map((s) => [s.size.id, s.quantity])),
   );
@@ -932,13 +949,27 @@ export function PickupModal({
           <p className="error small">{errorText(choices.error)}</p>
         ) : (
           lines.map((line) => {
-            const count = line.parts.filter((p) => chosen.has(p.id)).length;
+            const taken = chosenOf(line);
+            const count = taken.length;
             const wanted = line.reserved.length;
+            // Of a group whose approval covers only the allocated pieces, no more than those.
+            const full = (p: PartBrief) => {
+              const limit = line.limits.find((l) => l.group.id === p.group?.id);
+              return (
+                limit !== undefined &&
+                taken.filter((t) => t.group?.id === limit.group.id).length >= limit.count
+              );
+            };
             return (
               <section key={line.product_type.id} className="stack" aria-label={line.product_type.name}>
                 <h3 className="fieldset-title">
                   {line.product_type.name}: {count} von {wanted} gewählt
                 </h3>
+                {line.limits.map((l) => (
+                  <p key={l.group.id} className="muted small">
+                    Von {l.group.name} {l.count === 1 ? "ist 1 Teil" : `sind ${l.count} Teile`} freigegeben.
+                  </p>
+                ))}
                 <ul className="check-list">
                   {line.parts.map((p) => (
                     <PieceCheck
@@ -946,7 +977,7 @@ export function PickupModal({
                       part={p}
                       checked={chosen.has(p.id)}
                       // No more than were reserved; another can still be added by its ID.
-                      disabled={!chosen.has(p.id) && count >= wanted}
+                      disabled={!chosen.has(p.id) && (count >= wanted || full(p))}
                       onChange={() => setChosen(toggled(chosen, p.id))}
                     />
                   ))}
@@ -1015,7 +1046,28 @@ export function PickupModal({
           dauerhaft behalten (sonst zurück bis {shortDate(reservation.end)})
         </label>
         <ModalActions>
-          <Button busy={lend.isPending} disabled={total === 0} onClick={() => lend.mutate(undefined)}>
+          <Button
+            busy={lend.isPending}
+            disabled={total === 0}
+            onClick={async () => {
+              // Taking fewer than were reserved releases the rest: say so first.
+              if (
+                short.length > 0 &&
+                !(await confirm({
+                  title: "Weniger als reserviert ausgeben?",
+                  message: [
+                    ...short.map((line) =>
+                      shortfallText(line.product_type.name, chosenOf(line).length, line.reserved.length),
+                    ),
+                    "Die übrigen werden freigegeben.",
+                  ].join(" "),
+                  confirmLabel: "Trotzdem ausgeben",
+                }))
+              )
+                return;
+              lend.mutate(undefined);
+            }}
+          >
             {total === 1 ? "1 Teil ausgeben" : `${total} Teile ausgeben`}
           </Button>
           <Button variant="ghost" onClick={onClose}>

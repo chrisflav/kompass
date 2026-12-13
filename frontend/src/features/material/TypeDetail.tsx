@@ -56,7 +56,7 @@ export function TypeDetailPage() {
     () =>
       unwrap(
         client.GET("/api/material/types/{type_id}", {
-          params: { path: { type_id: typeId }, query: { start: cart.start, end: cart.end } },
+          params: { path: { type_id: typeId }, query: { start: cart.start, end: cart.end, mine: true } },
         }),
       ),
     // A new period keeps the page in place while its availability loads.

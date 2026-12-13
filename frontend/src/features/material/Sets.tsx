@@ -181,7 +181,15 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         );
       } catch (e) {
         // Without its first type it is no set: do not leave an empty type behind.
-        await client.DELETE("/api/material/types/{type_id}", { params: { path: { type_id: type.id } } });
+        try {
+          await unwrap(
+            client.DELETE("/api/material/types/{type_id}", { params: { path: { type_id: type.id } } }),
+          );
+        } catch (removal) {
+          toast.error(
+            `Der Typ „${type.name}“ ist angelegt, aber ließ sich nicht wieder löschen: ${errorText(removal)} Lösche ihn im Materialbrowser.`,
+          );
+        }
         throw e;
       }
       return type;

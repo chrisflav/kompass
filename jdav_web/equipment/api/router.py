@@ -14,6 +14,7 @@ The rules of lending live in ``equipment.services``; the routes check who is
 asking and hand over.
 """
 
+from collections import Counter
 from datetime import date
 from datetime import timedelta
 
@@ -266,11 +267,14 @@ def list_types(
     group: int | None = None,
     start: date | None = None,
     end: date | None = None,
+    mine: bool = False,
 ):
     """The catalogue: every type with pieces, and how many are free in the period.
 
     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
-    still in use.
+    still in use. With ``mine``, the counts are what the user can borrow
+    themselves: pieces they keep already are not free. Without it they count
+    the whole stock, as the inventory pages show it.
     """
     member = get_member(request)
     start, end = _period(start, end)
@@ -304,7 +308,7 @@ def list_types(
             | Q(set_entries__product_type__sizes__group=group)
         ).distinct()
     types = list(types)
-    counts = services.availability(types, start, end, member)
+    counts = services.availability(types, start, end, member, kept=mine)
     own = services.member_group_ids(member)
     return [serialize.type_card(t, counts, own) for t in types]
 
@@ -326,13 +330,20 @@ def list_groups(request):
 
 
 @router.get("/types/{type_id}", response=schemas.ProductTypeOut)
-def retrieve_type(request, type_id: int, start: date | None = None, end: date | None = None):
+def retrieve_type(
+    request,
+    type_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    mine: bool = False,
+):
+    """A type with its pieces and calendar; ``mine`` counts as in ``GET /types``."""
     member = get_member(request)
     product_type = get_object_or_404(
         ProductType.objects.prefetch_related("set_entries__product_type"), pk=type_id
     )
     start, end = _period(start, end)
-    return serialize.type_detail(product_type, start, end, member, _manager(request))
+    return serialize.type_detail(product_type, start, end, member, _manager(request), mine)
 
 
 def _save_type(product_type, data):
@@ -883,14 +894,24 @@ def pickup_candidates(request, reservation_id: int):
     reservation = get_object_or_404(Reservation, pk=reservation_id)
     if reservation.borrower_id != member.pk:
         authorize(request, LENDING)
-    return [
-        {
-            "product_type": serialize.type_ref(product_type),
-            "reserved": [p.pk for p in reserved],
-            "parts": [serialize.part_brief(p, lent_until=None) for p in parts],
-        }
-        for product_type, reserved, parts in services.pickup_candidates(reservation)
-    ]
+    own = services.member_group_ids(reservation.borrower)
+    choices = []
+    for product_type, reserved, parts in services.pickup_candidates(reservation):
+        # As in services.lend(): a piece needing approval stands in only for an
+        # allocated piece of its group.
+        limits = Counter(p.group for p in reserved if services.needs_approval(p, own))
+        choices.append(
+            {
+                "product_type": serialize.type_ref(product_type),
+                "reserved": [p.pk for p in reserved],
+                "parts": [serialize.part_brief(p, lent_until=None) for p in parts],
+                "limits": [
+                    {"group": serialize.ref(group), "count": count}
+                    for group, count in limits.items()
+                ],
+            }
+        )
+    return choices
 
 
 @router.post("/reservations/{reservation_id}/cancel", response=schemas.ReservationOut)

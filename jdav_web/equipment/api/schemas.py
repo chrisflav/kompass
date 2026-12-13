@@ -381,6 +381,11 @@ class ReservationOut(Schema):
     decidable_groups: list[int]
 
 
+class PickupLimit(Schema):
+    group: Ref
+    count: int
+
+
 class PickupChoice(Schema):
     """A type the reservation holds pieces of, and the pieces one may take for them."""
 
@@ -389,6 +394,9 @@ class PickupChoice(Schema):
     reserved: list[int]
     #: The pieces free to take in their place (the allocated ones among them), best first.
     parts: list[PartBrief]
+    #: The groups whose pieces need an approval the borrower has only for the
+    #: allocated ones: no more than ``count`` pieces of each may be taken.
+    limits: list[PickupLimit]
 
 
 class DecisionIn(Schema):

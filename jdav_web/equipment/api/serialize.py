@@ -216,8 +216,8 @@ def type_card(product_type, counts, own):
     }
 
 
-def type_detail(product_type, start, end, member, manager):
-    counts = services.availability([product_type], start, end, member)
+def type_detail(product_type, start, end, member, manager, mine=False):
+    counts = services.availability([product_type], start, end, member, kept=mine)
     data = type_card(product_type, counts, services.member_group_ids(member))
     today = timezone.localdate()
     calendar = []

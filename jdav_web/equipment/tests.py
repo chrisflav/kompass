@@ -165,12 +165,17 @@ class AvailabilityTestCase(MaterialFixture, TestCase):
         self.assertEqual(counts[self.sling_type.pk]["available"], 4)
 
     def test_what_one_keeps_is_not_free_for_oneself(self):
-        counts = services.availability([self.sling_type], days(1), days(2), self.bob)
+        counts = services.availability([self.sling_type], days(1), days(2), self.bob, kept=True)
         self.assertEqual(counts[self.sling_type.pk]["total"], 4)
         self.assertEqual(counts[self.sling_type.pk]["available"], 3)
         # A piece one has on loan is free again for oneself once it is due.
         services.lend(self.alice, [self.slings[0]], self.alice, due=days(2))
-        counts = services.availability([self.sling_type], days(3), days(4), self.alice)
+        counts = services.availability([self.sling_type], days(3), days(4), self.alice, kept=True)
+        self.assertEqual(counts[self.sling_type.pk]["available"], 4)
+
+    def test_an_overview_counts_what_its_viewer_keeps(self):
+        # Without ``kept`` the counts are the stock's, whoever looks at them.
+        counts = services.availability([self.sling_type], days(1), days(2), self.bob)
         self.assertEqual(counts[self.sling_type.pk]["available"], 4)
 
     def test_retired_and_assembled_pieces_are_not_lendable(self):

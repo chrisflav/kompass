@@ -9145,6 +9145,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9163,7 +9173,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.",
         "tags": [
           "material"
         ],
@@ -9288,6 +9298,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9302,6 +9322,7 @@
             }
           }
         },
+        "description": "A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.",
         "tags": [
           "material"
         ],
@@ -28524,14 +28545,39 @@
             },
             "title": "Parts",
             "type": "array"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/PickupLimit"
+            },
+            "title": "Limits",
+            "type": "array"
           }
         },
         "required": [
           "product_type",
           "reserved",
-          "parts"
+          "parts",
+          "limits"
         ],
         "title": "PickupChoice",
+        "type": "object"
+      },
+      "PickupLimit": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group",
+          "count"
+        ],
+        "title": "PickupLimit",
         "type": "object"
       },
       "DecisionIn": {

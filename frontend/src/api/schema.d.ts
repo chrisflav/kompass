@@ -3669,7 +3669,9 @@ export interface paths {
          * @description The catalogue: every type with pieces, and how many are free in the period.
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
-         *     still in use.
+         *     still in use. With ``mine``, the counts are what the user can borrow
+         *     themselves: pieces they keep already are not free. Without it they count
+         *     the whole stock, as the inventory pages show it.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -3713,7 +3715,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Retrieve Type */
+        /**
+         * Retrieve Type
+         * @description A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.
+         */
         get: operations["equipment_api_router_retrieve_type"];
         put?: never;
         post?: never;
@@ -11469,6 +11474,14 @@ export interface components {
             reserved: number[];
             /** Parts */
             parts: components["schemas"]["PartBrief"][];
+            /** Limits */
+            limits: components["schemas"]["PickupLimit"][];
+        };
+        /** PickupLimit */
+        PickupLimit: {
+            group: components["schemas"]["Ref"];
+            /** Count */
+            count: number;
         };
         /** DecisionIn */
         DecisionIn: {
@@ -19225,6 +19238,7 @@ export interface operations {
                 group?: number | null;
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path?: never;
@@ -19292,6 +19306,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path: {

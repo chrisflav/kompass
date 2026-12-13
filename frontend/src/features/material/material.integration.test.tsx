@@ -213,7 +213,7 @@ beforeEach(() => {
     // At pickup the borrower chooses among the free slings.
     http.get(api("/api/material/reservations/20/candidates"), () =>
       HttpResponse.json([
-        { product_type: ref(10, "Bandschlinge 120 cm"), reserved: [1, 2], parts: [part(1), part(2)] },
+        { product_type: ref(10, "Bandschlinge 120 cm"), reserved: [1, 2], parts: [part(1), part(2)], limits: [] },
       ]),
     ),
   );
@@ -243,6 +243,8 @@ describe("material — Materialbrowser", () => {
     await user.type(screen.getByLabelText("Material suchen"), "seil");
     await waitFor(() => expect(seen[seen.length - 1]?.get("q")).toBe("seil"));
     expect(seen[seen.length - 1]?.get("start")).toBe(TODAY);
+    // The catalogue counts what one can borrow oneself; the stock pages count everything.
+    expect(seen[seen.length - 1]?.get("mine")).toBe("true");
   });
 
   it("filters by the groups that own material, and only by those", async () => {
