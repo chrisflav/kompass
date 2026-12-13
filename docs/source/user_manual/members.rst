@@ -28,7 +28,7 @@ Teilnehmer\*innen Übersicht
 ---------------------------
 
 Um eine Übersicht über alle Teilnehmer\*innen zu bekommen, klicke in der Navigation unter
-*Teilnehmende* auf `Alle Teilnehmer\*innen`_. Hier siehst du
+*Teilnehmende* auf `Alle Teilnehmende`_. Hier siehst du
 nun alle Mitglieder, für die du die einfachen Anzeigeberechtigungen hast, das heißt deren Namen du sehen darfst.
 Typischerweise sind das die Gruppenkinder deiner Jugendgruppe, aber vielleicht noch zusätzlich alle Mitglieder
 des Jugendausschuss.
@@ -74,18 +74,25 @@ nachzuschauen oder eine Änderung an den Daten machen, klicke auf den entspreche
 Die nun folgende Seite kann auf den ersten Blick ein wenig erschlagen, daher dröseln wir hier die wichtigsten
 Punkte auf. Zunächst ist die Seite in mehrere Reiter unterteilt. Diese sind
 
-- Stammdaten: wichtigste Informationen wie Name und E-Mail-Adresse
+- Stammdaten: wichtigste Informationen wie Name und E-Mail-Adresse, außerdem das Anmeldeformular
+  und das Bild
 - Kontaktdaten: Anschrift, Kontodaten (für Jugendleiter\*innen beim Abwickeln von Ausfahrten)
 - Fähigkeiten: z.B. alpine Erfahrungen
 - Sonstiges: z.B. medizinische Daten
 - Notfallkontakte: Liste mit Namen und mindestens Telefonnummern. Mehr Informationen
   unter :ref:`emergency-contacts`.
-- Dokumente: hochgeladene Dateien wie Anmeldeformular und Bild.
+- Dokumente: weitere hochgeladene Dateien.
 - Ausbildungen: eine Liste von besuchten Aus- und Fortbildungen.
 
 .. note::
-   Je nach deinen Berechtigungen siehst du zusätzlich die Reiter *Organisatorisch* oder
-   *Berechtigungen*.
+   Je nach deinen Berechtigungen siehst du zusätzlich die Reiter *Organisatorisch*,
+   *Berechtigungen* oder *Verlauf* (siehe :ref:`user_manual/protokoll`).
+
+Um Daten zu ändern, klickst du oben rechts auf *Bearbeiten*, änderst die Felder in den Reitern
+und klickst auf *Speichern*.
+
+.. TODO: Screenshot der Detailansicht eines Mitglieds (Reiterleiste, Button "Bearbeiten")
+   einfügen, sobald es aktuelle Bilder der Oberfläche gibt.
 
 Wieso kann ich nicht alle Felder ändern?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -95,7 +102,7 @@ Manche Felder werden dir nur angezeigt, sind aber nicht änderbar. Das sind entw
 - geschützte Felder, für die du besondere Berechtigungen benötigst um sie zu ändern
   (z.B. das *Gruppe* Feld). Um diese Felder zu ändern, wende dich an deine\*n Jugendreferent\*in
   für Jugendkoordination. Oder,
-- automatisch berechnete Felder wie zum Beispiel das *Rückgemeldet* Feld.
+- automatisch berechnete Felder wie zum Beispiel das Feld *Echo erhalten*.
 
 Wieso haben manche Einträge in der Teilnehmer\*innenübersicht keinen Link?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -190,4 +197,4 @@ auch alle Notfallkontakte auflistet.
 
 
 .. _Startseite: /kompass
-.. _Alle Teilnehmer\*innen: /kompass/members
+.. _Alle Teilnehmende: /kompass/members

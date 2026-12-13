@@ -13,16 +13,27 @@ work. Numbers in parentheses are pull requests on
   (taxis #685), so a piece is found by what people call it.
 - **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held
   it, recorded in its custody history; a piece still out on loan stays with its borrower until it
-  is taken back. "My material" leaves out retired pieces, including those retired before.
+  is taken back. Retiring a set retires the pieces built into it. "My material" leaves out
+  retired pieces, including those retired before.
 - **Material: taking material along at once sends no reservation mail** (taxis #688). The
   reservation the cart makes to pick "any N of a type" up straight away no longer mails the
-  borrower that it is reserved (`take_now` on `POST /api/material/reservations`). A request to
-  another group still goes out.
+  borrower that it is reserved (`take_now` on `POST /api/material/reservations`, honoured only
+  for a period starting today). A request to another group still goes out.
 - **Material: only PSA is inspected** (taxis #689). Other material gets no inspection, unless it
   was returned damaged, and is retired with the new action "Aussondern"
   (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
   inspection interval: it is no longer shown or stored for other types, and existing ones are
   cleared by a migration.
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
 
 ## 3.0.0 (2026-12-13)
 
