@@ -31,6 +31,7 @@ from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
 from mailer.models import MailTemplate
 from mailer.models import Message
+from mailer.models import SUBJECT_MAX_LENGTH
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -729,7 +730,58 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422)
 
+    def create_message(self, subject, content="there"):
+        return self.client.post(
+            "/api/mailer/messages",
+            data={"subject": subject, "content": content, "to_members": [self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+
+    def test_create_message_with_a_long_subject_and_punctuation(self):
+        # taxis #679: brackets were suspected; mail subjects are often past 50 characters.
+        subject = (
+            "[Jugend] Ausfahrt (Allgäu): Treffpunkt, Ausrüstung & Fragen? – bitte bis Freitag!"
+        )
+        self.assertGreater(len(subject), 50)
+        r = self.create_message(subject)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Message.objects.get(pk=r.json()["id"]).subject, subject)
+
+    def test_create_message_subject_over_the_limit_refused_on_the_field(self):
+        r = self.create_message("x" * (SUBJECT_MAX_LENGTH + 1))
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_non_ascii(self):
+        # taxis #680: an arrow and an emoji in subject and body.
+        subject, content = "Tour → Gipfel 👍", "Treffpunkt → Bahnhof 👍"
+        r = self.create_message(subject, content)
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(r.json()["id"]), **self.auth(self.owner_user)
+        )
+        self.assertEqual((r.json()["subject"], r.json()["content"]), (subject, content))
+
     # --- message update ----------------------------------------------------
+
+    def test_update_message_subject_over_the_limit_refused(self):
+        message = self.make_message(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={
+                "subject": "x" * (SUBJECT_MAX_LENGTH + 1),
+                "content": "x",
+                "to_members": [self.owner.pk],
+            },
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Hello")
 
     def test_update_own_message_allowed(self):
         message = self.make_message(self.owner)
@@ -1475,6 +1527,12 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(template.created_by, self.writer)
         self.assertFalse(template.shared)
         self.assertEqual(template.context_kind, MailTemplate.GROUP)
+
+    def test_create_subject_over_the_limit_refused(self):
+        data = {"name": "Lang", "subject": "x" * (SUBJECT_MAX_LENGTH + 1), "body": "B"}
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
 
     def test_create_needs_message_writers(self):
         r = self.send(self.other_user, "post", "", {"name": "N", "subject": "S", "body": "B"})

@@ -261,6 +261,8 @@ def list_types(
             Q(name__icontains=q)
             | Q(manufacturer__icontains=q)
             | Q(product_group__icontains=q)
+            | Q(description__icontains=q)
+            | Q(article_number__icontains=q)
             | Q(tags__name__icontains=q)
             | Exists(
                 Part.objects.filter(product_type=OuterRef("pk"))
@@ -603,10 +605,30 @@ def create_inspection(
     part = get_object_or_404(Part, pk=part_id)
     if part.status == Part.RETIRED:
         raise ValidationError(_("This piece is retired."))
+    # Other material is checked only when it came back damaged.
+    if not part.product_type.is_psa and part.status != Part.INSPECTION_DUE:
+        raise ValidationError(
+            _("Only personal protective equipment, or a piece returned damaged, is inspected.")
+        )
     if photo is not None:
         _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     inspection = services.inspect(part, result, member, date, comment, photo)
     return serialize.inspection(inspection)
+
+
+@router.post("/parts/{part_id}/retire", response=schemas.PartOut)
+def retire_part(request, part_id: int):
+    """Take a piece out of the stock for good, without an inspection.
+
+    Personal protective equipment is retired by an inspection, which records why.
+    """
+    authorize(request, INVENTORY)
+    member = get_member(request)
+    part = get_object_or_404(Part, pk=part_id)
+    if part.product_type.is_psa:
+        raise ValidationError(_("Personal protective equipment is retired by an inspection."))
+    services.retire(part, member)
+    return serialize.part_detail(part, True)
 
 
 @router.get("/psa", response=list[schemas.PsaRow])
@@ -769,7 +791,13 @@ def create_reservation(request, payload: schemas.ReservationIn):
     member = get_member(request)
     borrower = _borrower(request, member, payload.borrower)
     reservation = services.reserve(
-        borrower, payload.start, payload.end, _lines(payload.lines), by=member, note=payload.note
+        borrower,
+        payload.start,
+        payload.end,
+        _lines(payload.lines),
+        by=member,
+        note=payload.note,
+        take_now=payload.take_now,
     )
     return serialize.reservation(reservation)
 
@@ -962,9 +990,11 @@ def mine(request):
             returned_at__isnull=True, loan__borrower=member
         ).select_related("loan")
     }
-    for part in member.held_material.filter(parent__isnull=True).select_related(
-        "product_type", "group", "holder", "location"
-    ):
+    # A retired piece is no one's material, unless it is still out on loan and has to come back.
+    held_parts = member.held_material.filter(parent__isnull=True).exclude(
+        Q(status=Part.RETIRED) & ~Q(pk__in=list(lines))
+    )
+    for part in held_parts.select_related("product_type", "group", "holder", "location"):
         loan = lines.get(part.pk)
         data = serialize.part_brief(part, lent_until=loan.due if loan else None)
         data["due"] = loan.due if loan else None

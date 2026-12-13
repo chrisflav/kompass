@@ -3880,6 +3880,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/material/parts/{part_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Part
+         * @description Take a piece out of the stock for good, without an inspection.
+         *
+         *     Personal protective equipment is retired by an inspection, which records why.
+         */
+        post: operations["equipment_api_router_retire_part"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/material/psa": {
         parameters: {
             query?: never;
@@ -10915,7 +10937,7 @@ export interface components {
             /** Usage Years */
             usage_years: number | null;
             /** Inspection Interval Days */
-            inspection_interval_days: number;
+            inspection_interval_days: number | null;
             /** Daily Rate */
             daily_rate: string | null;
             /** Calendar */
@@ -10962,7 +10984,7 @@ export interface components {
              * Inspection Interval Days
              * @default 365
              */
-            inspection_interval_days: number;
+            inspection_interval_days: number | null;
             /** Daily Rate */
             daily_rate?: number | string | null;
             /**
@@ -11094,6 +11116,8 @@ export interface components {
             lent_until: string | null;
             /** Note */
             note: string;
+            /** Is Psa */
+            is_psa: boolean;
             /** Photo */
             photo: string | null;
             /** Manufactured On */
@@ -11334,6 +11358,11 @@ export interface components {
             note: string;
             /** Borrower */
             borrower?: number | null;
+            /**
+             * Take Now
+             * @default false
+             */
+            take_now: boolean;
         };
         /** ApprovalOut */
         ApprovalOut: {
@@ -19571,6 +19600,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionOut"];
+                };
+            };
+        };
+    };
+    equipment_api_router_retire_part: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
                 };
             };
         };

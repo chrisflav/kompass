@@ -139,6 +139,7 @@ function partOut(overrides: Record<string, unknown> = {}) {
     ...part(1),
     psa_id: "E1351",
     label: "E1351",
+    is_psa: true,
     note: "",
     photo: null,
     manufactured_on: "2024-01-01",
@@ -289,9 +290,11 @@ describe("material — Materialtyp bearbeiten", () => {
     const description = cell("Beschreibung").getByRole("textbox");
     await user.clear(description);
     await user.type(description, "Lang");
-    await user.click(cell("PSA").getByRole("checkbox"));
-    await user.click(screen.getByRole("button", { name: "Hochtour entfernen" }));
     await user.clear(screen.getByDisplayValue("365"));
+    await user.click(cell("PSA").getByRole("checkbox"));
+    // Only PSA is inspected: the interval goes with it (taxis #689).
+    expect(screen.queryByText("Prüfintervall (Tage)")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hochtour entfernen" }));
     await user.upload(
       screen.getByLabelText("Gebrauchsanleitung (PDF)"),
       new File(["%PDF"], "anleitung.pdf", { type: "application/pdf" }),
@@ -306,9 +309,9 @@ describe("material — Materialtyp bearbeiten", () => {
       description: "Lang",
       is_psa: false,
       article_number: "A-1",
-      // Left empty: no usage period, the default interval and no rate.
+      // Left empty: no usage period and no rate; not PSA, so no interval.
       usage_years: null,
-      inspection_interval_days: 365,
+      inspection_interval_days: null,
       daily_rate: null,
       tags: [],
     });
@@ -702,6 +705,72 @@ describe("material — Teil im Detail", () => {
     await user.click(d.getByRole("button", { name: "Eintragen" }));
     expect(await screen.findByText("Teil ausgesondert.")).toBeInTheDocument();
     expect(fields).toEqual({ result: "retired", date: "2026-01-02", photo: true });
+  });
+
+  it("retires a piece that is not PSA without an inspection, after a failed try", async () => {
+    // taxis #689: only PSA is inspected; other material is retired directly.
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let tries = 0;
+    server.use(
+      http.get(api("/api/material/parts/1"), () =>
+        HttpResponse.json(
+          partOut({ is_psa: false, psa_id: null, label: "S1", inspections: [], history: { loans: 1, reservations: 0, inspections: 0, handovers: 0 } }),
+        ),
+      ),
+      http.post(api("/api/material/parts/1/retire"), () => {
+        tries += 1;
+        return tries === 1 ? refused("Gerade nicht.") : HttpResponse.json(partOut({ status: "retired" }));
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/parts/1");
+    await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
+    expect(screen.queryByRole("button", { name: "Prüfung eintragen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Prüfungen" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    let d = await dialog();
+    expect(d.getByText(/sondere es besser aus\./)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Aussondern" }));
+    d = await dialog();
+    expect(d.getByText(/gehört niemandem mehr/)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Aussondern" }));
+    expect(await screen.findByText("Gerade nicht.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Aussondern" }));
+    d = await dialog();
+    await user.click(d.getByRole("button", { name: "Aussondern" }));
+    expect(await screen.findByText("Teil ausgesondert.")).toBeInTheDocument();
+    expect(tries).toBe(2);
+  });
+
+  it("offers checking a piece that is not PSA only when it came back damaged", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.get(api("/api/material/parts/1"), () =>
+        HttpResponse.json(
+          partOut({
+            is_psa: false,
+            psa_id: null,
+            label: "S1",
+            status: "inspection_due",
+            next_inspection: null,
+            inspections: [
+              { id: 5, date: "2025-06-01", result: "ok", inspector: ref(7, "Hannah Beckers"), comment: "Nach Sturz", photo: null },
+            ],
+            history: { loans: 1, reservations: 0, inspections: 1, handovers: 0 },
+          }),
+        ),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/parts/1");
+    await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
+    expect(screen.getByRole("button", { name: "Prüfung eintragen" })).toBeInTheDocument();
+    // Its past inspections are still shown.
+    await user.click(screen.getByRole("tab", { name: "Prüfungen" }));
+    expect(await screen.findByText("Nach Sturz")).toBeInTheDocument();
   });
 
   it("goes back, and reports a deficit of the piece's type after a failed try", async () => {

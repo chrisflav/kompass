@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import checks
+from django.db import connections
 from django.db import DatabaseError
 from django.db.models import Q
 
@@ -63,5 +64,57 @@ def check_reserved_usernames(app_configs, databases=None, **kwargs):
             hint="Rename the logins if their owners should receive mail, or create a "
             "forwarding address of that name to route the mail somewhere on purpose.",
             id="mailer.W001",
+        )
+    ]
+
+
+@checks.register(checks.Tags.database)
+def check_utf8mb4(app_configs, databases=None, **kwargs):
+    """Warn about MySQL/MariaDB tables that cannot store every character.
+
+    Django talks ``utf8mb4`` to the server, but a text column in ``latin1`` or
+    the three-byte ``utf8`` refuses an arrow or an emoji, and saving a message
+    or a piece of feedback with one fails with a server error. What counts is
+    the character set of each column, not the table's default: changing the
+    default without ``CONVERT TO`` leaves the columns as they were. A table
+    whose default is not ``utf8mb4`` is named too, as columns added to it later
+    get that default. A database created by an older server default may have
+    such tables. Runs with ``migrate`` and ``check --database default``.
+    """
+    if not databases:
+        return []
+    connection = connections["default"]
+    if connection.vendor != "mysql":
+        return []
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT c.table_name FROM information_schema.columns c "
+                "JOIN information_schema.tables t "
+                "ON t.table_schema = c.table_schema AND t.table_name = c.table_name "
+                "WHERE c.table_schema = DATABASE() AND t.table_type = 'BASE TABLE' "
+                "AND c.character_set_name IS NOT NULL AND c.character_set_name <> %s "
+                "UNION "
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' "
+                "AND table_collation NOT LIKE %s "
+                "ORDER BY 1",
+                ["utf8mb4", "utf8mb4%"],
+            )
+            tables = [row[0] for row in cursor.fetchall()]
+    except DatabaseError:
+        return []
+    if not tables:
+        return []
+    return [
+        checks.Warning(
+            "The tables {} have text columns that do not use the utf8mb4 character set; "
+            "text with characters such as arrows or emoji cannot be saved in them.".format(
+                ", ".join(tables)
+            ),
+            hint="After a backup, convert each table with ALTER TABLE <table> CONVERT TO "
+            "CHARACTER SET utf8mb4 COLLATE <collation>, using the utf8mb4 collation the "
+            "other tables have (e.g. utf8mb4_general_ci); see the deployment manual.",
+            id="mailer.W002",
         )
     ]
