@@ -186,12 +186,13 @@ a strong password, run</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">PASSWORD=$(tr -dc 'A-Za-z0-9' &lt; /dev/urandom | head -c 24)</span>
 </span></code></pre></div>
 </div>
-<p>Now create a MySQL user with the generated password, by executing:</p>
+<p>Now create the database and a MySQL user with the generated password, by executing:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">mysql &lt;&lt;EOF</span>
-</span><span id="line-2"><span class="go">CREATE USER 'kompass'@'10.26.42.0/255.255.255.0' IDENTIFIED BY '$PASSWORD';</span>
-</span><span id="line-3"><span class="go">GRANT ALL PRIVILEGES ON kompass.* to 'kompass'@'10.26.42.0/255.255.255.0';</span>
-</span><span id="line-4"><span class="go">FLUSH PRIVILEGES;</span>
-</span><span id="line-5"><span class="go">EOF</span>
+</span><span id="line-2"><span class="go">CREATE DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;</span>
+</span><span id="line-3"><span class="go">CREATE USER 'kompass'@'10.26.42.0/255.255.255.0' IDENTIFIED BY '$PASSWORD';</span>
+</span><span id="line-4"><span class="go">GRANT ALL PRIVILEGES ON kompass.* to 'kompass'@'10.26.42.0/255.255.255.0';</span>
+</span><span id="line-5"><span class="go">FLUSH PRIVILEGES;</span>
+</span><span id="line-6"><span class="go">EOF</span>
 </span></code></pre></div>
 </div>
 <p>To make the MySQL server available from the docker container, edit <code class="docutils literal notranslate"><span class="pre">/etc/mysql/mariadb.cnf</span></code> and
@@ -368,6 +369,47 @@ depends on the engine, e.g. <code class="docutils literal notranslate"><span cla
 <p>Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
 later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
 MySQL and MariaDB with the <code class="docutils literal notranslate"><span class="pre">utf8mb4</span></code> character set unless <code class="docutils literal notranslate"><span class="pre">charset</span></code> says otherwise.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>The tables themselves must use <code class="docutils literal notranslate"><span class="pre">utf8mb4</span></code> as well. A database created under an older
+server default (<code class="docutils literal notranslate"><span class="pre">latin1</span></code>, or the three-byte <code class="docutils literal notranslate"><span class="pre">utf8</span></code>) has tables that refuse arrows,
+emoji and other characters outside their set, and saving a message or a piece of
+feedback with one fails with a server error. <code class="docutils literal notranslate"><span class="pre">migrate</span></code> and
+<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span> <span class="pre">--database</span> <span class="pre">default</span></code> warn about such tables (<code class="docutils literal notranslate"><span class="pre">mailer.W002</span></code>) and name
+them, also when only some of a table’s columns are in another character set. A
+database created as in step 2 has none.</p>
+<p>Convert every table the warning names, after a backup. Use the <code class="docutils literal notranslate"><span class="pre">utf8mb4</span></code> collation the
+other tables already have, so that comparisons between tables do not fail with „Illegal
+mix of collations“; MariaDB 10.11 defaults to <code class="docutils literal notranslate"><span class="pre">utf8mb4_general_ci</span></code>. This lists the
+collations in use:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">mysql kompass -e "SELECT table_collation, COUNT(*) FROM information_schema.tables</span>
+</span><span id="line-2"><span class="go">  WHERE table_schema = DATABASE() GROUP BY table_collation"</span>
+</span></code></pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">COLLATION</span></code> set to that collation, this generates one <code class="docutils literal notranslate"><span class="pre">ALTER</span> <span class="pre">TABLE</span></code> per affected
+table (the same ones <code class="docutils literal notranslate"><span class="pre">mailer.W002</span></code> names) and runs them:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">COLLATION=utf8mb4_general_ci</span>
+</span><span id="line-2"><span class="go">mysql -N kompass -e "</span>
+</span><span id="line-3"><span class="go">  SELECT DISTINCT CONCAT('ALTER TABLE \`', t.table_name, '\` CONVERT TO CHARACTER SET utf8mb4 COLLATE $COLLATION;')</span>
+</span><span id="line-4"><span class="go">  FROM information_schema.tables t</span>
+</span><span id="line-5"><span class="go">  LEFT JOIN information_schema.columns c</span>
+</span><span id="line-6"><span class="go">    ON c.table_schema = t.table_schema AND c.table_name = t.table_name</span>
+</span><span id="line-7"><span class="go">  WHERE t.table_schema = DATABASE() AND t.table_type = 'BASE TABLE'</span>
+</span><span id="line-8"><span class="go">    AND (t.table_collation NOT LIKE 'utf8mb4%'</span>
+</span><span id="line-9"><span class="go">         OR (c.character_set_name IS NOT NULL AND c.character_set_name &lt;&gt; 'utf8mb4'))" \</span>
+</span><span id="line-10"><span class="go">  &gt; convert.sql</span>
+</span><span id="line-11"><span class="gp gp-VirtualEnv">(echo 'SET foreign_key_checks = 0;'; cat convert.sql)</span> <span class="go">| mysql kompass</span>
+</span></code></pre></div>
+</div>
+<p>Check <code class="docutils literal notranslate"><span class="pre">convert.sql</span></code> before running it; it typically contains <code class="docutils literal notranslate"><span class="pre">mailer_message</span></code>,
+<code class="docutils literal notranslate"><span class="pre">feedback_feedback</span></code> and further tables. <code class="docutils literal notranslate"><span class="pre">foreign_key_checks</span></code> is turned off for the
+session only, so that text columns referenced by a foreign key can be converted along
+with the others. Then set the database’s default for tables created later:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="go">mysql -e "ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE $COLLATION"</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">check</span> <span class="pre">--database</span> <span class="pre">default</span></code> no longer shows <code class="docutils literal notranslate"><span class="pre">mailer.W002</span></code> afterwards.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
