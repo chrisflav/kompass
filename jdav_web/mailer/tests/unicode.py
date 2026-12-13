@@ -64,8 +64,18 @@ class Utf8mb4CheckTestCase(BasicMailerTestCase):
             self.assertEqual(check_utf8mb4(None), [])
 
     def test_other_databases_are_left_alone(self):
-        # The test database is SQLite, which stores any text.
-        self.assertEqual(check_utf8mb4(None, databases=["default"]), [])
+        # SQLite and PostgreSQL store any text.
+        connection = mock.MagicMock(vendor="postgresql")
+        with mock.patch("mailer.checks.connections", {"default": connection}):
+            self.assertEqual(check_utf8mb4(None, databases=["default"]), [])
+        connection.cursor.assert_not_called()
+
+    def test_the_query_runs_on_the_test_database(self):
+        # On MariaDB (CI) the query really runs; an error in it must not pass as "no tables".
+        never_raised = type("NeverRaised", (Exception,), {})
+        with mock.patch("mailer.checks.DatabaseError", never_raised):
+            warnings = check_utf8mb4(None, databases=["default"])
+        self.assertIsInstance(warnings, list)
 
     def test_utf8mb4_tables_pass(self):
         with mock.patch("mailer.checks.connections", mysql_with_tables()):
