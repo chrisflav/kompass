@@ -25,14 +25,13 @@ msgid "Unknown material."
 msgstr "Unbekanntes Material."
 
 msgid "A type that still has pieces cannot be deleted."
-msgstr ""
-"Ein Materialtyp, zu dem es noch Teile gibt, kann nicht gelöscht werden."
+msgstr "Ein Produkt, zu dem es noch Teile gibt, kann nicht gelöscht werden."
 
 #, python-format
 msgid "This type belongs to a set. Remove it from the set first: %(sets)s."
 msgstr ""
-"Dieser Materialtyp gehört zu einem Satz. Nimm ihn zuerst aus dem Satz "
-"heraus: %(sets)s."
+"Dieses Produkt gehört zu einem Satz. Nimm es zuerst aus dem Satz heraus: "
+"%(sets)s."
 
 #, python-format
 msgid ""
@@ -44,8 +43,8 @@ msgstr ""
 msgid ""
 "A size of this type has been reserved or lent. Set its stock to 0 instead."
 msgstr ""
-"Eine Größe dieses Typs wurde schon reserviert oder verliehen. Setze ihren "
-"Bestand stattdessen auf 0."
+"Eine Größe dieses Produkts wurde schon reserviert oder verliehen. Setze "
+"ihren Bestand stattdessen auf 0."
 
 msgid "Only the material team sees every single piece."
 msgstr "Nur das Materialteam sieht jedes einzelne Teil."
@@ -267,7 +266,7 @@ msgstr "Ein Satz hat keine eigenen Größen."
 
 msgid "A type in a set is kept as pieces, not by size."
 msgstr ""
-"Ein Materialtyp in einem Satz besteht aus einzelnen Teilen, nicht aus Größen."
+"Ein Produkt in einem Satz besteht aus einzelnen Teilen, nicht aus Größen."
 
 msgid "size"
 msgstr "Größe"
