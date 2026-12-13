@@ -82,11 +82,14 @@ work. Numbers in parentheses are pull requests on
   (a cupboard, or the person who has it), and nothing is ticked: the borrower ticks the ones
   they take, up to the number reserved (new `GET /api/material/reservations/{id}/candidates`,
   for the borrower or the desk, like picking up). Pieces reserved by their ID stay ticked, and
-  others can still be added by their ID.
+  others can still be added by their ID. Of another group's pieces, no more can be ticked than
+  the group approved (the endpoint returns these `limits`). Handing out fewer pieces of a type
+  than were reserved asks first, since the rest of the reservation is then released.
 - **Material: what a borrower keeps already is not reserved for them again** (taxis #692).
   A reservation of "any N" no longer takes pieces the borrower holds without a loan (it
-  preferred them until now), and the catalogue does not count them as free for them. A piece
-  can still be reserved by its ID.
+  preferred them until now), and the catalogue does not count them as free for them
+  (`mine=true` on `GET /api/material/types` and `/types/{id}`). The Materialverwaltung and its
+  Sätze still count every free piece, whoever looks. A piece can still be reserved by its ID.
 - **Material: sets are put together in the Materialverwaltung** (taxis #693). A new tab
   "Sätze" lists the sets with the types they are made of. The inventory creates a set there
   with its first type, and adds, changes and removes its types, as on the type's page.
