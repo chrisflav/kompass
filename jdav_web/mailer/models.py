@@ -32,6 +32,9 @@ from .rules import is_creator
 
 logger = logging.getLogger(__name__)
 
+#: the longest subject of a message or template, as long as the delivery log
+#: keeps; a long subject header is folded over several lines when it is sent
+SUBJECT_MAX_LENGTH = 255
 
 alphanumeric = RegexValidator(
     r"^[0-9a-zA-Z._-]*$", _("Only alphanumeric characters, ., - and _ are allowed")
@@ -235,7 +238,7 @@ class MailTemplate(models.Model):
     ]
 
     name = models.CharField(_("name"), max_length=80)
-    subject = models.CharField(_("subject"), max_length=50)
+    subject = models.CharField(_("subject"), max_length=SUBJECT_MAX_LENGTH)
     body = models.TextField(_("body"))
     context_kind = models.CharField(
         _("context"), max_length=32, choices=CONTEXT_KINDS, default=NONE
@@ -329,7 +332,7 @@ class Message(CommonModel):
     #: how long a message may stay queued or being sent before it counts as failed
     STALE_AFTER = datetime.timedelta(minutes=30)
 
-    subject = models.CharField(_("subject"), max_length=50)
+    subject = models.CharField(_("subject"), max_length=SUBJECT_MAX_LENGTH)
     content = models.TextField(_("content"))
     to_groups = models.ManyToManyField("members.Group", verbose_name=_("to group"), blank=True)
     to_freizeit = models.ForeignKey(

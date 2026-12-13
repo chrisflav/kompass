@@ -155,6 +155,31 @@ describe("feedback button", () => {
     expect(dialog.getByRole("button", { name: "Absenden" })).toBeDisabled();
   });
 
+  it("sends arrows and emoji as typed, counting an emoji as one character", async () => {
+    // taxis #680: such characters had to be written out as `U+2192`.
+    navReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/feedback"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 1, message: "x", created: "2026-09-14T10:00:00Z" });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByLabelText("Dein Feedback"));
+    const note = "Pfeil → und Daumen 👍" + "👍".repeat(4580);
+    await user.paste(note);
+    // 4600 characters, though twice as many UTF-16 units.
+    expect(await dialog.findByText("Noch 400 Zeichen.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect((body as unknown as { message: string }).message).toBe(note);
+  });
+
   it("shows the server's objection to the note on the field", async () => {
     navReturns();
     server.use(

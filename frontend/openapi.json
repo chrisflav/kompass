@@ -25012,7 +25012,7 @@
             "type": "string"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
@@ -25188,7 +25188,7 @@
             "$ref": "#/components/schemas/MessagePermissions"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
@@ -25359,7 +25359,7 @@
             "type": "string"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
