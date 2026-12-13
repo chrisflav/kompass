@@ -91,6 +91,22 @@ export function KlettertreffList() {
   const { capable } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  // A group's "Klettertreff" on the start page arrives with `?new=1&group=<id>`:
+  // the create form opens with that group (and today's date) filled in.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("new") === "1";
+  const presetGroup = Number(searchParams.get("group")) || null;
+  const mayCreate = capable("create_klettertreff");
+  const createOpen = mayCreate && (creating || requested);
+  const closeCreate = () => {
+    setCreating(false);
+    if (requested) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("new");
+      next.delete("group");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const query = useApiQuery(["klettertreff"], () =>
     unwrap(client.GET("/api/members/klettertreff")),
   );
@@ -162,15 +178,16 @@ export function KlettertreffList() {
                 Übersicht ({selection.count})
               </Button>
             )}
-            {capable("create_klettertreff") && (
-              <Button onClick={() => setCreating(true)}>Neuer Klettertreff</Button>
-            )}
+            {mayCreate && <Button onClick={() => setCreating(true)}>Neuer Klettertreff</Button>}
           </>
         }
       />
-      {creating && (
-        <Modal title="Neuer Klettertreff" onClose={() => setCreating(false)}>
-          <KlettertreffCreateForm onDone={() => setCreating(false)} />
+      {createOpen && (
+        <Modal title="Neuer Klettertreff" onClose={closeCreate}>
+          <KlettertreffCreateForm
+            initialGroup={requested ? presetGroup : null}
+            onDone={closeCreate}
+          />
         </Modal>
       )}
       <ListToolbar view={view} />
@@ -306,10 +323,17 @@ export function KlettertreffOverviewPage() {
 
 /* --- create -------------------------------------------------------------- */
 
-function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
+function KlettertreffCreateForm({
+  initialGroup = null,
+  onDone,
+}: {
+  initialGroup?: number | null;
+  onDone: () => void;
+}) {
   const navigate = useNavigate();
   const toast = useToast();
-  const [groupId, setGroupId] = useState("");
+  // `null` until the user picks a group: until then the preset applies.
+  const [picked, setPicked] = useState<string | null>(null);
   // A Klettertreff is mostly entered on the day it takes place.
   const [date, setDate] = useState(() => todayInputValue());
   const [location, setLocation] = useState("");
@@ -321,6 +345,11 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
     () => (groupsQuery.data ?? []).map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
   );
+  // The preset comes from the URL: it counts only once the groups have loaded
+  // and name it, so an unknown or foreign id is never submitted unseen.
+  const presetValid =
+    initialGroup !== null && (groupsQuery.data ?? []).some((g) => g.id === initialGroup);
+  const groupId = picked ?? (presetValid ? String(initialGroup) : "");
   const leaders = useNewLeaders();
 
   const mutation = useApiMutation(
@@ -357,7 +386,7 @@ function KlettertreffCreateForm({ onDone }: { onDone: () => void }) {
       <Field label="Gruppe">
         <Select
           value={groupId}
-          onChange={(v) => setGroupId(v)}
+          onChange={(v) => setPicked(v)}
           options={groupOptions}
           placeholder="Gruppe wählen …"
         />

@@ -106,7 +106,7 @@ export function Stock() {
   return (
     <div>
       <PageHeader
-        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Bestand" }]}
+        breadcrumbs={[{ label: "Material", to: BASE }, { label: "Materialverwaltung" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <>
@@ -201,7 +201,8 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
             manufacturer: form.manufacturer.trim(),
             product_group: form.product_group.trim(),
             article_number: form.article_number.trim(),
-            inspection_interval_days: 365,
+            // Only PSA is inspected; the server clears the interval of anything else.
+            inspection_interval_days: form.is_psa ? 365 : null,
             hidden: false,
             tags: [],
           },

@@ -105,6 +105,13 @@ export interface paths {
         /**
          * List Excursions
          * @description Excursions the user may list (led groups / own leadership).
+         *
+         *     Both filters only narrow that list (the start page uses them):
+         *
+         *     * ``mine``: excursions the user is a youth leader (``jugendleiter``) of.
+         *       Excursions of groups they lead don't count unless they lead the
+         *       excursion too.
+         *     * ``upcoming``: excursions that haven't ended before today, soonest first.
          */
         get: operations["members_api_router_list_excursions"];
         put?: never;
@@ -413,7 +420,9 @@ export interface paths {
          * Create Klettertreff
          * @description Create a Klettertreff event (``members.add_klettertreff``).
          *
-         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+         *     The leaders must be youth leaders, as in ``KlettertreffAdminForm``. The
+         *     group must be one the caller may pick (:func:`guards.check_group_choices`,
+         *     422 otherwise): every group with ``members.view_group``, else a led one.
          */
         post: operations["members_api_router_create_klettertreff"];
         delete?: never;
@@ -475,7 +484,8 @@ export interface paths {
          *
          *     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
          *     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
-         *     youth leaders.
+         *     youth leaders. Moving it to another group needs a group the caller may
+         *     pick, as on create; its current group stays valid.
          */
         patch: operations["members_api_router_update_klettertreff"];
         trace?: never;
@@ -585,6 +595,29 @@ export interface paths {
          *     with ``full_clean`` (→ 422 on error).
          */
         patch: operations["members_api_router_update_waiter"];
+        trace?: never;
+    };
+    "/api/members/waiters/{waiter_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Waiter Invitation
+         * @description Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).
+         *
+         *     ``InvitationToGroup``'s ``change_obj`` resolves to the global
+         *     ``members.change_global_memberwaitinglist`` permission, like the waiter's.
+         */
+        patch: operations["members_api_router_update_waiter_invitation"];
         trace?: never;
     };
     "/api/members/waiters/{waiter_id}/invite": {
@@ -2292,6 +2325,12 @@ export interface paths {
         /**
          * List Statements
          * @description Statements the user may list, scoped by the shared permission filter.
+         *
+         *     Both filters only narrow that list (the start page uses them):
+         *
+         *     * ``mine``: statements the user created, or of an excursion they are a
+         *       youth leader of.
+         *     * ``status``: statements with this status (``Statement.status``).
          */
         get: operations["finance_api_router_list_statements"];
         put?: never;
@@ -3522,7 +3561,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Categories */
+        /**
+         * List Categories
+         * @description Every tag, with the types that carry it.
+         */
         get: operations["equipment_api_router_list_categories"];
         put?: never;
         /** Create Category */
@@ -3547,6 +3589,26 @@ export interface paths {
         post?: never;
         /** Delete Category */
         delete: operations["equipment_api_router_delete_category"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/material/categories/{category_id}/types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Untag Type
+         * @description Take the tag off a type, as editing the type's tags would.
+         */
+        delete: operations["equipment_api_router_untag_type"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3623,7 +3685,9 @@ export interface paths {
          * @description The catalogue: every type with pieces, and how many are free in the period.
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
-         *     still in use.
+         *     still in use. With ``mine``, the counts are what the user can borrow
+         *     themselves: pieces they keep already are not free. Without it they count
+         *     the whole stock, as the inventory pages show it.
          *
          *     Only the material team sees types with nothing to lend: no active piece of
          *     their own, no size in stock, or no whole set. Everyone else would only find
@@ -3673,7 +3737,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Retrieve Type */
+        /**
+         * Retrieve Type
+         * @description A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.
+         */
         get: operations["equipment_api_router_retrieve_type"];
         put?: never;
         post?: never;
@@ -3872,6 +3939,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/material/parts/{part_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Part
+         * @description Take a piece out of the stock for good, without an inspection.
+         *
+         *     Personal protective equipment is retired by an inspection, which records why.
+         */
+        post: operations["equipment_api_router_retire_part"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/material/psa": {
         parameters: {
             query?: never;
@@ -4038,6 +4127,28 @@ export interface paths {
         };
         /** Retrieve Reservation */
         get: operations["equipment_api_router_retrieve_reservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/material/reservations/{reservation_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pickup Candidates
+         * @description The pieces to choose from when picking ``reservation`` up, per reserved type.
+         *
+         *     For whoever may pick it up: the borrower, or the desk for them.
+         */
+        get: operations["equipment_api_router_pickup_candidates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6343,6 +6454,11 @@ export interface components {
              */
             participant_ids: number[];
             /**
+             * Participant Count
+             * @default 0
+             */
+            participant_count: number;
+            /**
              * Activity
              * @default
              */
@@ -7672,6 +7788,11 @@ export interface components {
             latest_group_invitation: string;
             /** Latest Group Invitation Status */
             latest_group_invitation_status?: ("undecided" | "confirmed" | "rejected" | "expired") | null;
+            /**
+             * Latest Group Invitation Note
+             * @default
+             */
+            latest_group_invitation_note: string;
             /** Waiting Confirmed */
             waiting_confirmed?: boolean | null;
             permissions: components["schemas"]["WaiterPermissions"];
@@ -7746,6 +7867,7 @@ export interface components {
              * @enum {string}
              */
             status_code: "undecided" | "confirmed" | "rejected" | "expired";
+            permissions: components["schemas"]["InvitationPermissions"];
             /**
              * Invitation date
              * Format: date
@@ -7753,6 +7875,23 @@ export interface components {
             date?: string;
             /** Invitation confirmed at */
             confirmed_at?: string | null;
+            /**
+             * Note
+             * @description For example why the invitation was declined.
+             * @default
+             */
+            note: string | null;
+        };
+        /**
+         * InvitationPermissions
+         * @description ``change``: edit the invitation's note.
+         */
+        InvitationPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
         };
         /** WaiterOut */
         WaiterOut: {
@@ -7836,6 +7975,14 @@ export interface components {
             application_text?: string | null;
             /** Comments */
             comments?: string | null;
+        };
+        /**
+         * InvitationUpdate
+         * @description The editable field of a waiter's group invitation.
+         */
+        InvitationUpdate: {
+            /** Note */
+            note?: string | null;
         };
         /**
          * WaiterInviteIn
@@ -8300,6 +8447,12 @@ export interface components {
             date?: string;
             /** Invitation confirmed at */
             confirmed_at?: string | null;
+            /**
+             * Note
+             * @description For example why the invitation was declined.
+             * @default
+             */
+            note: string | null;
         };
         /**
          * ExcursionParticipantOut
@@ -10100,6 +10253,8 @@ export interface components {
             to_members: components["schemas"]["MemberRef"][];
             /** To Groups */
             to_groups: components["schemas"]["GroupBrief"][];
+            /** To External */
+            to_external: string[];
             /** Allowed Senders */
             allowed_senders: components["schemas"]["GroupBrief"][];
             /** Name */
@@ -10138,6 +10293,11 @@ export interface components {
              * @default []
              */
             to_groups: number[];
+            /**
+             * To External
+             * @default []
+             */
+            to_external: string[];
             /**
              * Allowed Senders
              * @default []
@@ -10649,13 +10809,6 @@ export interface components {
             /** Opted Out */
             opted_out: boolean;
         };
-        /** TagBrief */
-        TagBrief: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
         /** Ref */
         Ref: {
             /** Id */
@@ -10793,6 +10946,13 @@ export interface components {
             /** Available */
             available: number;
         };
+        /** TagBrief */
+        TagBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** CalendarEntry */
         CalendarEntry: {
             /**
@@ -10871,7 +11031,7 @@ export interface components {
             /** Usage Years */
             usage_years: number | null;
             /** Inspection Interval Days */
-            inspection_interval_days: number;
+            inspection_interval_days: number | null;
             /** Daily Rate */
             daily_rate: string | null;
             /** Calendar */
@@ -10918,7 +11078,7 @@ export interface components {
              * Inspection Interval Days
              * @default 365
              */
-            inspection_interval_days: number;
+            inspection_interval_days: number | null;
             /** Daily Rate */
             daily_rate?: number | string | null;
             /**
@@ -11080,6 +11240,8 @@ export interface components {
             lent_until: string | null;
             /** Note */
             note: string;
+            /** Is Psa */
+            is_psa: boolean;
             /** Photo */
             photo: string | null;
             /** Manufactured On */
@@ -11320,6 +11482,11 @@ export interface components {
             note: string;
             /** Borrower */
             borrower?: number | null;
+            /**
+             * Take Now
+             * @default false
+             */
+            take_now: boolean;
         };
         /** ApprovalOut */
         ApprovalOut: {
@@ -11368,6 +11535,25 @@ export interface components {
         /** TypeCount */
         TypeCount: {
             product_type: components["schemas"]["Ref"];
+            /** Count */
+            count: number;
+        };
+        /**
+         * PickupChoice
+         * @description A type the reservation holds pieces of, and the pieces one may take for them.
+         */
+        PickupChoice: {
+            product_type: components["schemas"]["Ref"];
+            /** Reserved */
+            reserved: number[];
+            /** Parts */
+            parts: components["schemas"]["PartBrief"][];
+            /** Limits */
+            limits: components["schemas"]["PickupLimit"][];
+        };
+        /** PickupLimit */
+        PickupLimit: {
+            group: components["schemas"]["Ref"];
             /** Count */
             count: number;
         };
@@ -13944,7 +14130,10 @@ export interface operations {
     };
     members_api_router_list_excursions: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+                upcoming?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14675,6 +14864,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaiterOut"];
+                };
+            };
+        };
+    };
+    members_api_router_update_waiter_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waiter_id: number;
+                invitation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationBrief"];
                 };
             };
         };
@@ -16993,7 +17209,10 @@ export interface operations {
     };
     finance_api_router_list_statements: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+                status?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -18861,7 +19080,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TagBrief"][];
+                    "application/json": components["schemas"]["TagOut"][];
                 };
             };
         };
@@ -18955,6 +19174,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    equipment_api_router_untag_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"];
+                };
             };
         };
     };
@@ -19076,6 +19318,7 @@ export interface operations {
                 group?: number | null;
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path?: never;
@@ -19143,6 +19386,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path: {
@@ -19534,6 +19778,28 @@ export interface operations {
             };
         };
     };
+    equipment_api_router_retire_part: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartOut"];
+                };
+            };
+        };
+    };
     equipment_api_router_psa_register: {
         parameters: {
             query?: {
@@ -19810,6 +20076,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationOut"];
+                };
+            };
+        };
+    };
+    equipment_api_router_pickup_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupChoice"][];
                 };
             };
         };

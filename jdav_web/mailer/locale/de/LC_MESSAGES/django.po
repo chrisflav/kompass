@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 23:43+0100\n"
+"POT-Creation-Date: 2026-12-12 20:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -111,6 +111,16 @@ msgstr "Weiterleitung an Teilnehmer*innen"
 msgid "Forward to group"
 msgstr "Weiterleitung an Gruppe"
 
+msgid "Forward to external addresses"
+msgstr "Weiterleitung an externe Adressen"
+
+msgid ""
+"Plain e-mail addresses outside of Kompass to forward to, for example a "
+"mailbox of the section."
+msgstr ""
+"Beliebige E-Mail-Adressen außerhalb des Kompass, an die weitergeleitet wird, "
+"zum Beispiel ein Postfach der Sektion."
+
 msgid "Restrict to internal email addresses"
 msgstr "Weiterleitung nur von internen E-Mail Adressen erlaubt"
 
@@ -137,17 +147,39 @@ msgstr "Email-Adresse"
 msgid "email addresses"
 msgstr "Email-Adressen"
 
+msgid "Enter a list of e-mail addresses."
+msgstr "Bitte eine Liste von E-Mail-Adressen angeben."
+
+#, python-format
+msgid "%(address)s is not a valid e-mail address."
+msgstr "%(address)s ist keine gültige E-Mail-Adresse."
+
+#, python-format
+msgid ""
+"%(address)s is an address of Kompass itself. Forward to its members or "
+"groups instead."
+msgstr ""
+"%(address)s ist eine Adresse des Kompass selbst. Bitte stattdessen an deren "
+"Teilnehmer*innen oder Gruppen weiterleiten."
+
+#, python-format
+msgid "At most %(limit)d external addresses are allowed."
+msgstr "Es sind höchstens %(limit)d externe Adressen erlaubt."
+
 msgid ""
 "No forwarding happens for external email addresses. Please leave the "
-"forwarding fields (participants, groups) empty."
+"forwarding fields (participants, groups, external addresses) empty."
 msgstr ""
 "Für externe E-Mail-Adressen findet keine Weiterleitung statt. Bitte die "
-"Weiterleitungsfelder (Teilnehmer*innen, Gruppen) leer lassen."
+"Weiterleitungsfelder (Teilnehmer*innen, Gruppen, externe Adressen) leer "
+"lassen."
 
-msgid "Either a group or at least one member is required as forward recipient."
+msgid ""
+"Either a group, at least one member or an external address is required as "
+"forward recipient."
 msgstr ""
-"Es muss entweder eine Gruppe oder mindestens ein*e Teilnehmer*in als "
-"Empfänger*in ausgewählt werden."
+"Es muss entweder eine Gruppe, mindestens ein*e Teilnehmer*in oder eine "
+"externe Adresse als Empfänger*in angegeben werden."
 
 #, python-format
 msgid ""

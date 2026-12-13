@@ -10,6 +10,7 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.core.validators import validate_email
 from django.db import models
 from django.db import transaction
 from django.utils import timezone
@@ -31,6 +32,9 @@ from .rules import is_creator
 
 logger = logging.getLogger(__name__)
 
+#: the longest subject of a message or template, as long as the delivery log
+#: keeps; a long subject header is folded over several lines when it is sent
+SUBJECT_MAX_LENGTH = 255
 
 alphanumeric = RegexValidator(
     r"^[0-9a-zA-Z._-]*$", _("Only alphanumeric characters, ., - and _ are allowed")
@@ -55,6 +59,15 @@ class EmailAddress(models.Model):
     )
     to_groups = models.ManyToManyField(
         "members.Group", verbose_name=_("Forward to group"), blank=True
+    )
+    to_external = models.JSONField(
+        _("Forward to external addresses"),
+        default=list,
+        blank=True,
+        help_text=_(
+            "Plain e-mail addresses outside of Kompass to forward to, "
+            "for example a mailbox of the section."
+        ),
     )
     internal_only = models.BooleanField(
         verbose_name=_("Restrict to internal email addresses"),
@@ -89,6 +102,8 @@ class EmailAddress(models.Model):
         mails.update(
             [member.email for group in self.to_groups.all() for member in group.member_set.all()]
         )
+        known = {mail.lower() for mail in mails if mail}
+        mails.update(target for target in self.to_external if target.lower() not in known)
         return mails
 
     def __str__(self):
@@ -96,6 +111,7 @@ class EmailAddress(models.Model):
 
     def clean(self):
         super().clean()
+        self.to_external = clean_external_targets(self.to_external)
         if name_unchanged(self, "name"):
             return
         conflict = username_conflict(self.name)
@@ -107,21 +123,74 @@ class EmailAddress(models.Model):
         verbose_name_plural = _("email addresses")
 
 
-def forwarding_error(external_email, groups, members):
+def clean_external_targets(targets):
+    """Validate and normalise the external forwarding targets of an alias.
+
+    Returns the addresses stripped and without duplicates (compared case
+    insensitively), in their given order. Raises a ``ValidationError`` on
+    ``to_external`` for an invalid address, for an address in
+    ``settings.DOMAIN`` and for more than ``settings.MAIL_MAX_EXTERNAL_FORWARDS``
+    addresses.
+
+    Mail to ``settings.DOMAIN`` is routed by kompass itself, so a target there
+    would send every copy straight back to the router: forwarding to one of
+    our own addresses is what ``to_members`` and ``to_groups`` are for.
+    """
+    if targets is None:
+        return []
+    if not isinstance(targets, list | tuple) or not all(isinstance(t, str) for t in targets):
+        raise ValidationError({"to_external": _("Enter a list of e-mail addresses.")})
+    cleaned = []
+    seen = set()
+    errors = []
+    domain = settings.DOMAIN.lower()
+    for target in targets:
+        target = target.strip()
+        if not target or target.lower() in seen:
+            continue
+        try:
+            validate_email(target)
+        except ValidationError:
+            errors.append(_("%(address)s is not a valid e-mail address.") % {"address": target})
+            continue
+        if target.rpartition("@")[2].lower() == domain:
+            errors.append(
+                _(
+                    "%(address)s is an address of Kompass itself. Forward to its members "
+                    "or groups instead."
+                )
+                % {"address": target}
+            )
+            continue
+        seen.add(target.lower())
+        cleaned.append(target)
+    limit = settings.MAIL_MAX_EXTERNAL_FORWARDS
+    if len(cleaned) > limit:
+        errors.append(_("At most %(limit)d external addresses are allowed.") % {"limit": limit})
+    if errors:
+        raise ValidationError({"to_external": errors})
+    return cleaned
+
+
+def forwarding_error(external_email, groups, members, external=()):
     """The error for an alias' forwarding targets, or ``None`` if they are fine.
 
-    An internal alias needs a group or at least one member to forward to, an
-    external one is delivered elsewhere and must not have any.
+    An internal alias needs a group, a member or an external address to forward
+    to, an external one is delivered elsewhere and must not have any.
     """
     if external_email:
-        if groups or members:
+        if groups or members or external:
             return _(
                 "No forwarding happens for external email addresses. "
-                "Please leave the forwarding fields (participants, groups) empty."
+                "Please leave the forwarding fields (participants, groups, "
+                "external addresses) empty."
             )
         return None
-    if not groups and not members:
-        return _("Either a group or at least one member is required as forward recipient.")
+    if not groups and not members and not external:
+        return _(
+            "Either a group, at least one member or an external address is required "
+            "as forward recipient."
+        )
     return None
 
 
@@ -142,6 +211,7 @@ class EmailAddressForm(forms.ModelForm):
             self.cleaned_data.get("external_email"),
             self.cleaned_data.get("to_groups"),
             self.cleaned_data.get("to_members"),
+            self.cleaned_data.get("to_external"),
         )
         if error:
             raise ValidationError(error)
@@ -168,7 +238,7 @@ class MailTemplate(models.Model):
     ]
 
     name = models.CharField(_("name"), max_length=80)
-    subject = models.CharField(_("subject"), max_length=50)
+    subject = models.CharField(_("subject"), max_length=SUBJECT_MAX_LENGTH)
     body = models.TextField(_("body"))
     context_kind = models.CharField(
         _("context"), max_length=32, choices=CONTEXT_KINDS, default=NONE
@@ -262,7 +332,7 @@ class Message(CommonModel):
     #: how long a message may stay queued or being sent before it counts as failed
     STALE_AFTER = datetime.timedelta(minutes=30)
 
-    subject = models.CharField(_("subject"), max_length=50)
+    subject = models.CharField(_("subject"), max_length=SUBJECT_MAX_LENGTH)
     content = models.TextField(_("content"))
     to_groups = models.ManyToManyField("members.Group", verbose_name=_("to group"), blank=True)
     to_freizeit = models.ForeignKey(

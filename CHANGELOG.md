@@ -7,7 +7,148 @@ work. Numbers in parentheses are pull requests on
 
 ## Unreleased
 
-This will be 3.0: Kompass is a single-page application on a REST API, without the Django admin.
+### Upgrade notes
+
+- **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
+  server default has tables that refuse arrows, emoji and other characters outside `latin1` or
+  the three-byte `utf8`, and saving a message or feedback containing one failed with a server
+  error. After upgrading, run `manage.py check --database default`: it warns about tables with
+  text columns that are not `utf8mb4` (`mailer.W002`) and names them, typically including
+  `mailer_message` and `feedback_feedback`. After a backup, convert every named table with
+  `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4`, using the collation the other tables have
+  (MariaDB 10.11: `utf8mb4_general_ci`), as the database notes under "Initial installation" in
+  the deployment docs describe; they give a statement that converts them all. New installations
+  create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
+  and runs as usual.
+
+### New features
+
+- **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
+  record on an invitation why it was declined (say, the group's weekday does not fit), so the
+  next person reading the list knows when it is worth asking again. The note is edited on the
+  entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
+  `members.change_global_memberwaitinglist`, like changing the entry), and the latest
+  invitation's note shows under its status in the list (`/kompass/waiters`), where the search
+  finds it too. It is visible to whoever sees the entry. When the entry is taken over directly as
+  a member, the non-empty notes are appended to the member's comments with group and date;
+  otherwise they are deleted with the entry and its invitations. A migration adds the field
+  (`members` 0068).
+
+### Security
+
+- **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
+  one to another group, and addressing a message to groups now refuse a group the caller may not
+  pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
+  `GET /api/members/groups` lists: every group with `members.view_group`, otherwise the groups one
+  leads. Before, the API checked only the permission to create the Klettertreff or message, so a
+  hand-made request could file a Klettertreff under, or write to, any group; the SPA never
+  offered those groups. A message's or Klettertreff's groups that are already set stay valid when
+  someone with a narrower scope edits it. The start page's group presets
+  (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
+  group the user cannot pick.
+
+### Fixes
+
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the
+  form is saved, not only by its own "Hochladen" button, which is easy to scroll past on a small
+  screen.
+- **Less jumping when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page, and the frame is not rebuilt when the
+  page arrives. A signed-out visitor goes straight to the sign-in. The top bar's name and
+  sections still settle once the account has loaded.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
+
+### Changes
+
+- **Start page: everyday actions first** (taxis #695). The start page now opens with the user's
+  own work, each section with one primary action and at most five items:
+  - *Meine Aktivität*: the user's upcoming excursions (where they are a youth leader), with
+    participant count and a message button, under *Neue Ausfahrt*.
+  - *Meine Gruppen*: the groups they lead, each with *Klettertreff* (opens the form with the group
+    and today's date filled in) and *Nachricht* (opens a message to the group).
+  - *Abrechnungen*: their statements in preparation, then the submitted ones greyed, under
+    *Neue Abrechnung*.
+  - *Material*: a catalogue search, and counts of borrowed material, reservations and requests to
+    decide; *Ausgabe* for the material team.
+  - The links, collapsed to one row below.
+
+  An action appears only when the user may do it; a section with neither an action nor items is
+  left out. On phones the sections stack in that order. `GET /api/members/excursions` takes
+  `mine` and `upcoming`, `GET /api/finance/statements` takes `mine` and `status`; both only narrow
+  what the user may list. `ExcursionBrief` gains `participant_count`. The excursion and Klettertreff
+  lists open their create form for `?new=1` (the latter with `&group=`), the message form presets
+  `?group=`, and the material browser `?q=`. The design and its decisions are in
+  `docs/source/development_manual/startpage_design.rst`.
+- **Material: the catalogue search also matches the description and the article number**
+  (taxis #685), so a piece is found by what people call it.
+- **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held
+  it, recorded in its custody history; a piece still out on loan stays with its borrower until it
+  is taken back. Retiring a set retires the pieces built into it. "My material" leaves out
+  retired pieces, including those retired before.
+- **Material: taking material along at once sends no reservation mail** (taxis #688). The
+  reservation the cart makes to pick "any N of a type" up straight away no longer mails the
+  borrower that it is reserved (`take_now` on `POST /api/material/reservations`, honoured only
+  for a period starting today). A request to another group still goes out.
+- **Material: only PSA is inspected** (taxis #689). Other material gets no inspection, unless it
+  was returned damaged, and is retired with the new action "Aussondern"
+  (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
+  inspection interval: it is no longer shown or stored for other types, and existing ones are
+  cleared by a migration.
+- **Material: the borrower chooses the pieces at pickup** (taxis #692). Picking up a reservation
+  of "any N of a type" lists every piece of the type that is free, with its ID and where it is
+  (a cupboard, or the person who has it), and nothing is ticked: the borrower ticks the ones
+  they take, up to the number reserved (new `GET /api/material/reservations/{id}/candidates`,
+  for the borrower or the desk, like picking up). Pieces reserved by their ID stay ticked, and
+  others can still be added by their ID. Of another group's pieces, no more can be ticked than
+  the group approved (the endpoint returns these `limits`). Handing out fewer pieces of a type
+  than were reserved asks first, since the rest of the reservation is then released.
+- **Material: what a borrower keeps already is not reserved for them again** (taxis #692).
+  A reservation of "any N" no longer takes pieces the borrower holds without a loan (it
+  preferred them until now), and the catalogue does not count them as free for them
+  (`mine=true` on `GET /api/material/types` and `/types/{id}`). The Materialverwaltung and its
+  Sätze still count every free piece, whoever looks. A piece can still be reserved by its ID.
+- **Material: sets are put together in the Materialverwaltung** (taxis #693). A new tab
+  "Sätze" lists the sets with the types they are made of. The inventory creates a set there
+  with its first type, and adds, changes and removes its types, as on the type's page.
+- **Material: "Bestand" is now "Materialverwaltung"** (taxis #694), in the menu and the page
+  titles.
+- **Material: tags are managed on their overview** (taxis #694). Creating a tag keeps one on
+  the overview, which lists the types carrying each tag. It renames and deletes tags and takes
+  a tag off a type (`DELETE /api/material/categories/{id}/types/{type_id}`, inventory
+  permission). The separate page of a tag is gone; old links lead to the overview.
+  `GET /api/material/categories` returns each tag's types.
+- **Material: a set's own PSA-ID apart from its components'** (taxis #694). On a piece with
+  pieces built into it, the field reads "Eigene PSA-ID", and the IDs of its components are
+  listed apart under "IDs der Bestandteile".
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
+
+## 3.0.0 (2026-12-13)
+
+Kompass 3.0 is a single-page application on a REST API, without the Django admin.
 
 ### Upgrade notes (read first)
 
@@ -113,12 +254,35 @@ This will be 3.0: Kompass is a single-page application on a REST API, without th
 - **uwsgi** now runs with `die-on-term` (and `enable-threads` on the main site) and is started with
   `exec`, so `docker stop` stops it gracefully. Stop containers with `docker stop`, not `kill`: a
   `SIGKILL` loses the audit-trail reads a worker still buffers.
+- **The application image is about 1 GB instead of 7.7 GB** (#267). It is built in stages
+  and keeps only what it runs, so check this if your registration form or an image derived from
+  Kompass's relied on something else:
+  - **TeX Live is trimmed** to what Kompass's documents load: Debian's `texlive-latex-base`,
+    `texlive-latex-recommended` and `texlive-fonts-recommended`, plus `cmbright`, `ltablex`,
+    `makebarcode`, `textpos` and `titlesec`. All of `texlive-fonts-extra`, `texlive-latex-extra`,
+    XeTeX and LuaTeX are gone. A registration form (`templates/members/registration_form.tex`)
+    that loads another package stops compiling; the deployment docs show how to add it.
+  - **No compiler and no header files**: the image is `python:3.13-slim-trixie`, not
+    `python:3.13-trixie`. Installing a Python package with C code in a derived image needs a
+    build stage of its own.
+  - **The Python packages are in `/opt/venv`** (first on `PATH`), not in `/app/.local`; `uv`
+    is still there. The environment belongs to root, so a derived image installs into it with
+    `USER root` and `pip install`, not with `pip install --user`.
+  - `docker/test/Dockerfile` is gone; `make test` builds the `test` stage of
+    `docker/production/Dockerfile`, as CI does.
 - **Back up the database before migrating.** Besides dropping the admin's tables (see above),
   `migrate` imports the admin's history into the audit trail and creates the tables of the new
   `audit`, `notify` and `access` apps and of mail templates and excursion invitations.
 
 ### New features
 
+- **Addresses can forward to external addresses** (#140). Besides members and groups, an address
+  under *E-Mail-Adressen* takes a list of plain external e-mail addresses (`to_external` in the
+  API, one per line in the form), so forwarding `anmeldung@` to a mailbox elsewhere no longer
+  needs a dummy member and group. Duplicates of a member's address get one copy. Addresses in the
+  Kompass domain are refused (they would come straight back), and at most
+  `[mail] max_external_forwards` (10) are allowed per address. Editing them needs the same
+  permission as the other targets, `mailer.change_emailaddress`.
 - **Kompass now keeps an audit trail of the whole application** (the new `audit` app). Every
   create, update and delete of every model is recorded with who made it, when, from which address
   and through which client, which object, and the *names* of the fields that changed, whether it

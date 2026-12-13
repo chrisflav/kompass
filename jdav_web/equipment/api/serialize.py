@@ -101,6 +101,7 @@ def part_detail(part, manager):
     data.update(
         {
             "note": part.note,
+            "is_psa": part.product_type.is_psa,
             "photo": url(part.photo) or url(part.product_type.photo),
             "manufactured_on": part.manufactured_on,
             "buy_date": part.buy_date,
@@ -218,8 +219,8 @@ def type_card(product_type, counts, own):
     }
 
 
-def type_detail(product_type, start, end, member, manager):
-    counts = services.availability([product_type], start, end, member)
+def type_detail(product_type, start, end, member, manager, mine=False):
+    counts = services.availability([product_type], start, end, member, kept=mine)
     data = type_card(product_type, counts, services.member_group_ids(member))
     today = timezone.localdate()
     calendar = []
@@ -270,7 +271,9 @@ def type_detail(product_type, start, end, member, manager):
         {
             "manual": url(product_type.manual),
             "usage_years": product_type.usage_years,
-            "inspection_interval_days": product_type.inspection_interval_days,
+            "inspection_interval_days": (
+                product_type.inspection_interval_days if product_type.is_psa else None
+            ),
             "daily_rate": product_type.daily_rate,
             "calendar": calendar,
             "parts": parts,

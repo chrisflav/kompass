@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
@@ -198,7 +198,9 @@ function PartHit({ part }: { part: PartMatch }) {
 export function Catalogue() {
   const cart = useCart();
   const navigate = useNavigate();
-  const [q, setQ] = useState("");
+  // The start page's material search arrives with `?q=`.
+  const [searchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
   const [tag, setTag] = useState("");
   const [group, setGroup] = useState("");
   const tags = useTags();
@@ -221,6 +223,8 @@ export function Catalogue() {
               group: group ? Number(group) : undefined,
               start: cart.start,
               end: cart.end,
+              // What one can borrow oneself: pieces one keeps already are not free.
+              mine: true,
             },
           },
         }),

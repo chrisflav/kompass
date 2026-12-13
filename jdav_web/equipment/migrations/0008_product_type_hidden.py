@@ -6,7 +6,7 @@ from django.db import models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("equipment", "0006_legacy_material_ids"),
+        ("equipment", "0007_inspection_interval_only_for_psa"),
     ]
 
     operations = [

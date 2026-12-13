@@ -217,7 +217,28 @@
       "get": {
         "operationId": "members_api_router_list_excursions",
         "summary": "List Excursions",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "upcoming",
+            "schema": {
+              "default": false,
+              "title": "Upcoming",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -234,7 +255,7 @@
             }
           }
         },
-        "description": "Excursions the user may list (led groups / own leadership).",
+        "description": "Excursions the user may list (led groups / own leadership).\n\nBoth filters only narrow that list (the start page uses them):\n\n* ``mine``: excursions the user is a youth leader (``jugendleiter``) of.\n  Excursions of groups they lead don't count unless they lead the\n  excursion too.\n* ``upcoming``: excursions that haven't ended before today, soonest first.",
         "tags": [
           "members"
         ],
@@ -955,7 +976,7 @@
             }
           }
         },
-        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``.",
+        "description": "Create a Klettertreff event (``members.add_klettertreff``).\n\nThe leaders must be youth leaders, as in ``KlettertreffAdminForm``. The\ngroup must be one the caller may pick (:func:`guards.check_group_choices`,\n422 otherwise): every group with ``members.view_group``, else a led one.",
         "tags": [
           "members"
         ],
@@ -1096,7 +1117,7 @@
             }
           }
         },
-        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders.",
+        "description": "Update the editable Klettertreff fields (plain ``members.change_klettertreff``).\n\n``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are\nvalidated with ``full_clean`` (→ 422 on error); newly added leaders must be\nyouth leaders. Moving it to another group needs a group the caller may\npick, as on create; its current group stays valid.",
         "tags": [
           "members"
         ],
@@ -1465,6 +1486,63 @@
         "tags": [
           "members"
         ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/members/waiters/{waiter_id}/invitations/{invitation_id}": {
+      "patch": {
+        "operationId": "members_api_router_update_waiter_invitation",
+        "summary": "Update Waiter Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "waiter_id",
+            "schema": {
+              "title": "Waiter Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationBrief"
+                }
+              }
+            }
+          }
+        },
+        "description": "Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).\n\n``InvitationToGroup``'s ``change_obj`` resolves to the global\n``members.change_global_memberwaitinglist`` permission, like the waiter's.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "OAuth2Bearer": []
@@ -5451,7 +5529,34 @@
       "get": {
         "operationId": "finance_api_router_list_statements",
         "summary": "List Statements",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5468,7 +5573,7 @@
             }
           }
         },
-        "description": "Statements the user may list, scoped by the shared permission filter.",
+        "description": "Statements the user may list, scoped by the shared permission filter.\n\nBoth filters only narrow that list (the start page uses them):\n\n* ``mine``: statements the user created, or of an excursion they are a\n  youth leader of.\n* ``status``: statements with this status (``Statement.status``).",
         "tags": [
           "finance"
         ],
@@ -8623,7 +8728,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TagBrief"
+                    "$ref": "#/components/schemas/TagOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -8632,6 +8737,7 @@
             }
           }
         },
+        "description": "Every tag, with the types that carry it.",
         "tags": [
           "material"
         ],
@@ -8777,6 +8883,53 @@
             "description": "OK"
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/categories/{category_id}/types/{type_id}": {
+      "delete": {
+        "operationId": "equipment_api_router_untag_type",
+        "summary": "Untag Type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "schema": {
+              "title": "Category Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "type_id",
+            "schema": {
+              "title": "Type Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take the tag off a type, as editing the type's tags would.",
         "tags": [
           "material"
         ],
@@ -9040,6 +9193,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9058,7 +9221,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone. Nor does anyone\nbut the material team see a type it has hidden.",
+        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. A type whose pieces are all retired, with no\nsizes and no set entries, is shown to nobody: it is gone. Nor does anyone\nbut the material team see a type it has hidden.",
         "tags": [
           "material"
         ],
@@ -9183,6 +9346,16 @@
               "title": "End"
             },
             "required": false
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -9197,6 +9370,7 @@
             }
           }
         },
+        "description": "A type with its pieces and calendar; ``mine`` counts as in ``GET /types``.",
         "tags": [
           "material"
         ],
@@ -9934,6 +10108,44 @@
         ]
       }
     },
+    "/api/material/parts/{part_id}/retire": {
+      "post": {
+        "operationId": "equipment_api_router_retire_part",
+        "summary": "Retire Part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "schema": {
+              "title": "Part Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take a piece out of the stock for good, without an inspection.\n\nPersonal protective equipment is retired by an inspection, which records why.",
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/material/psa": {
       "get": {
         "operationId": "equipment_api_router_psa_register",
@@ -10430,6 +10642,48 @@
             }
           }
         },
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/material/reservations/{reservation_id}/candidates": {
+      "get": {
+        "operationId": "equipment_api_router_pickup_candidates",
+        "summary": "Pickup Candidates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reservation_id",
+            "schema": {
+              "title": "Reservation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PickupChoice"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The pieces to choose from when picking ``reservation`` up, per reserved type.\n\nFor whoever may pick it up: the borrower, or the desk for them.",
         "tags": [
           "material"
         ],
@@ -16200,6 +16454,11 @@
             "title": "Participant Ids",
             "type": "array"
           },
+          "participant_count": {
+            "default": 0,
+            "title": "Participant Count",
+            "type": "integer"
+          },
           "name": {
             "default": "",
             "maxLength": 50,
@@ -19327,6 +19586,11 @@
             ],
             "title": "Latest Group Invitation Status"
           },
+          "latest_group_invitation_note": {
+            "default": "",
+            "title": "Latest Group Invitation Note",
+            "type": "string"
+          },
           "waiting_confirmed": {
             "anyOf": [
               {
@@ -19452,6 +19716,9 @@
             "title": "Status Code",
             "type": "string"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/InvitationPermissions"
+          },
           "date": {
             "format": "date",
             "title": "Invitation date",
@@ -19468,15 +19735,41 @@
               }
             ],
             "title": "Invitation confirmed at"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "For example why the invitation was declined.",
+            "title": "Note"
           }
         },
         "required": [
           "id",
           "group",
           "status",
-          "status_code"
+          "status_code",
+          "permissions"
         ],
         "title": "InvitationBrief",
+        "type": "object"
+      },
+      "InvitationPermissions": {
+        "description": "``change``: edit the invitation's note.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          }
+        },
+        "title": "InvitationPermissions",
         "type": "object"
       },
       "WaiterOut": {
@@ -19715,6 +20008,24 @@
           }
         },
         "title": "WaiterUpdate",
+        "type": "object"
+      },
+      "InvitationUpdate": {
+        "description": "The editable field of a waiter's group invitation.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "InvitationUpdate",
         "type": "object"
       },
       "WaiterInviteIn": {
@@ -20783,6 +21094,19 @@
               }
             ],
             "title": "Invitation confirmed at"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "For example why the invitation was declined.",
+            "title": "Note"
           }
         },
         "required": [
@@ -24856,6 +25180,13 @@
             "title": "To Groups",
             "type": "array"
           },
+          "to_external": {
+            "items": {
+              "type": "string"
+            },
+            "title": "To External",
+            "type": "array"
+          },
           "allowed_senders": {
             "items": {
               "$ref": "#/components/schemas/GroupBrief"
@@ -24881,6 +25212,7 @@
           "external_email",
           "to_members",
           "to_groups",
+          "to_external",
           "allowed_senders",
           "name"
         ],
@@ -24918,6 +25250,14 @@
               "type": "integer"
             },
             "title": "To Groups",
+            "type": "array"
+          },
+          "to_external": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "To External",
             "type": "array"
           },
           "allowed_senders": {
@@ -24958,7 +25298,7 @@
             "type": "string"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
@@ -25134,7 +25474,7 @@
             "$ref": "#/components/schemas/MessagePermissions"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
@@ -25305,7 +25645,7 @@
             "type": "string"
           },
           "subject": {
-            "maxLength": 50,
+            "maxLength": 255,
             "title": "Subject",
             "type": "string"
           },
@@ -26002,24 +26342,6 @@
         "title": "MyOptOutIn",
         "type": "object"
       },
-      "TagBrief": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TagBrief",
-        "type": "object"
-      },
       "Ref": {
         "properties": {
           "id": {
@@ -26382,6 +26704,24 @@
         "title": "SizeOut",
         "type": "object"
       },
+      "TagBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TagBrief",
+        "type": "object"
+      },
       "CalendarEntry": {
         "properties": {
           "start": {
@@ -26632,8 +26972,15 @@
             "title": "Usage Years"
           },
           "inspection_interval_days": {
-            "title": "Inspection Interval Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspection Interval Days"
           },
           "daily_rate": {
             "anyOf": [
@@ -26763,9 +27110,16 @@
             "title": "Usage Years"
           },
           "inspection_interval_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": 365,
-            "title": "Inspection Interval Days",
-            "type": "integer"
+            "title": "Inspection Interval Days"
           },
           "daily_rate": {
             "anyOf": [
@@ -27357,6 +27711,10 @@
             "title": "Note",
             "type": "string"
           },
+          "is_psa": {
+            "title": "Is Psa",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -27505,6 +27863,7 @@
           "status",
           "lent_until",
           "note",
+          "is_psa",
           "photo",
           "manufactured_on",
           "buy_date",
@@ -28206,6 +28565,11 @@
               }
             ],
             "title": "Borrower"
+          },
+          "take_now": {
+            "default": false,
+            "title": "Take Now",
+            "type": "boolean"
           }
         },
         "required": [
@@ -28356,6 +28720,60 @@
           "count"
         ],
         "title": "TypeCount",
+        "type": "object"
+      },
+      "PickupChoice": {
+        "description": "A type the reservation holds pieces of, and the pieces one may take for them.",
+        "properties": {
+          "product_type": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "reserved": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reserved",
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartBrief"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/PickupLimit"
+            },
+            "title": "Limits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_type",
+          "reserved",
+          "parts",
+          "limits"
+        ],
+        "title": "PickupChoice",
+        "type": "object"
+      },
+      "PickupLimit": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group",
+          "count"
+        ],
+        "title": "PickupLimit",
         "type": "object"
       },
       "DecisionIn": {

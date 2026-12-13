@@ -21,3 +21,4 @@ from .store import *
 from .reminders import *
 from .upgrade import *
 from .ruleset_memo import *
+from .api_startpage import *

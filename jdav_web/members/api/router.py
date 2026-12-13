@@ -1,5 +1,7 @@
 """Members API routes."""
 
+import datetime
+
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
@@ -15,6 +17,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import member_change_refusal
 from members import dav
@@ -24,6 +27,7 @@ from members.models import ActivityCategory
 from members.models import annotate_activity_score
 from members.models import Freizeit
 from members.models import Group
+from members.models import InvitationToGroup
 from members.models import Klettertreff
 from members.models import KlettertreffAttendee
 from members.models import Member
@@ -108,13 +112,7 @@ def list_groups(request):
     plain 403 here surfaced as "Du leitest aktuell keine Gruppe." rather than as
     an error. Callers without a linked member see nothing.
     """
-    queryset = _groups().order_by("name")
-    if request.user.has_perm("members.view_group"):
-        return queryset
-    member = getattr(request.user, "member", None)
-    if member is None:
-        return Group.objects.none()
-    return queryset.filter(pk__in=member.leited_groups.values("pk"))
+    return guards.visible_groups(request.user, _groups().order_by("name"))
 
 
 GROUP_RELATIONS = {"fks": ("contact_email",), "m2m": {"leiter_ids": "leiters"}}
@@ -192,8 +190,16 @@ def delete_group(request, group_id: int):
 
 
 @router.get("/excursions", response=list[schemas.ExcursionBrief])
-def list_excursions(request):
-    """Excursions the user may list (led groups / own leadership)."""
+def list_excursions(request, mine: bool = False, upcoming: bool = False):
+    """Excursions the user may list (led groups / own leadership).
+
+    Both filters only narrow that list (the start page uses them):
+
+    * ``mine``: excursions the user is a youth leader (``jugendleiter``) of.
+      Excursions of groups they lead don't count unless they lead the
+      excursion too.
+    * ``upcoming``: excursions that haven't ended before today, soonest first.
+    """
     # Prefetch the relations the Brief resolves (groups + participants) so the
     # list doesn't fan out into per-row queries for the filter data.
     qs = (
@@ -201,7 +207,19 @@ def list_excursions(request):
         .order_by("-date")
         .prefetch_related("groups", schemas.prefetch_excursion_leaders(), "membersonlist")
     )
-    return scope_queryset(request.user, qs, model=Freizeit)
+    qs = scope_queryset(request.user, qs, model=Freizeit)
+    if mine:
+        member = getattr(request.user, "member", None)
+        led = Freizeit.objects.filter(jugendleiter=member) if member else Freizeit.objects.none()
+        qs = qs.filter(pk__in=led.values("pk"))
+    if upcoming:
+        # An excursion whose end was never set keeps the default (its creation
+        # time), so its start counts as well.
+        today = timezone.make_aware(
+            datetime.datetime.combine(timezone.localdate(), datetime.time.min)
+        )
+        qs = qs.filter(Q(end__gte=today) | Q(date__gte=today)).order_by("date")
+    return qs
 
 
 EXCURSION_M2M = {
@@ -609,10 +627,13 @@ def list_klettertreff(request):
 def create_klettertreff(request, payload: schemas.KlettertreffCreate):
     """Create a Klettertreff event (``members.add_klettertreff``).
 
-    The leaders must be youth leaders, as in ``KlettertreffAdminForm``.
+    The leaders must be youth leaders, as in ``KlettertreffAdminForm``. The
+    group must be one the caller may pick (:func:`guards.check_group_choices`,
+    422 otherwise): every group with ``members.view_group``, else a led one.
     """
     guards.guard_create_klettertreff(request)
     data = payload.dict(exclude_unset=True)
+    guards.check_group_choices(request, "group_id", [data["group_id"]])
     check_youth_leaders(data.get("jugendleiter_ids", []), "jugendleiter")
     return 201, save_payload(Klettertreff(), data, **KLETTERTREFF_RELATIONS)
 
@@ -679,11 +700,14 @@ def update_klettertreff(request, klettertreff_id: int, payload: schemas.Klettert
 
     ``group`` (FK) and ``jugendleiter`` (M2M) are applied by id; scalars are
     validated with ``full_clean`` (→ 422 on error); newly added leaders must be
-    youth leaders.
+    youth leaders. Moving it to another group needs a group the caller may
+    pick, as on create; its current group stays valid.
     """
     guards.guard_change_klettertreff(request)
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     data = payload.dict(exclude_unset=True)
+    if data.get("group_id") is not None:
+        guards.check_group_choices(request, "group_id", [data["group_id"]], [klettertreff.group_id])
     if data.get("jugendleiter_ids") is not None:
         check_youth_leaders(
             data["jugendleiter_ids"],
@@ -784,6 +808,24 @@ def update_waiter(request, waiter_id: int, payload: schemas.WaiterUpdate):
     """
     waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_change_waiter)
     return save_payload(waiter, payload.dict(exclude_unset=True))
+
+
+@router.patch("/waiters/{waiter_id}/invitations/{invitation_id}", response=schemas.InvitationBrief)
+def update_waiter_invitation(
+    request, waiter_id: int, invitation_id: int, payload: schemas.InvitationUpdate
+):
+    """Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).
+
+    ``InvitationToGroup``'s ``change_obj`` resolves to the global
+    ``members.change_global_memberwaitinglist`` permission, like the waiter's.
+    """
+    invitation = get_authorized(
+        request,
+        InvitationToGroup.objects.select_related("group").filter(waiter_id=waiter_id),
+        invitation_id,
+        guards.guard_change_invitation,
+    )
+    return save_payload(invitation, payload.dict(exclude_unset=True))
 
 
 @router.post("/waiters/{waiter_id}/invite", response=schemas.WaiterOut)

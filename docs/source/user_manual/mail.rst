@@ -39,6 +39,16 @@ Empfänger*in eine eigene Mail mit dem eigenen Vor- bzw. vollen Namen.
 Auf der Seite einer Ausfahrt öffnet *Mail an Teilnehmende* eine neue Nachricht an alle
 Teilnehmenden der Ausfahrt (siehe :ref:`user_manual/excursions`).
 
+E-Mail-Adressen
+---------------
+
+Unter *Kommunikation* > `E-Mail-Adressen`_ stehen die Adressen des Vereins, etwa ``anmeldung@``,
+und wohin sie weiterleiten: an einzelne Teilnehmende, an ganze Gruppen und unter *Externe Adressen*
+an beliebige andere E-Mail-Adressen, eine pro Zeile (zum Beispiel ein Postfach der Sektion bei einem
+anderen Anbieter). Adressen des Kompass selbst sind dort nicht erlaubt; wer im Verein eine Mail
+bekommen soll, wird als Teilnehmende*r oder Gruppe eingetragen. Ändern darf die Weiterleitungen,
+wer E-Mail-Adressen bearbeiten darf.
+
 Benachrichtigungen
 ------------------
 
@@ -61,4 +71,5 @@ Die Pflicht-Regeln, die der Kompass selbst mitbringt, lassen sich nicht ändern.
 
 .. _Nachrichten: /kompass/mailer/messages
 .. _Vorlagen: /kompass/mailer/templates
+.. _E-Mail-Adressen: /kompass/mailer/addresses
 .. _Benachrichtigungen: /kompass/notifications/rules

@@ -31,6 +31,7 @@ from mailer.models import EmailAddress
 from mailer.models import MailDeliveryState
 from mailer.models import MailTemplate
 from mailer.models import Message
+from mailer.models import SUBJECT_MAX_LENGTH
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -314,6 +315,93 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 403)
         self.assertFalse(EmailAddress.objects.exists())
+
+    def test_email_address_external_targets(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={
+                "name": "anmeldung",
+                "to_external": [" Jugend@Example.com ", "jugend@example.com", "", "b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["to_external"], ["Jugend@Example.com", "b@example.net"])
+        address = EmailAddress.objects.get(name="anmeldung")
+        self.assertEqual(address.to_external, ["Jugend@Example.com", "b@example.net"])
+        self.assertEqual(address.forwards, {"Jugend@Example.com", "b@example.net"})
+
+    def test_email_address_external_targets_rejected(self):
+        for targets in (
+            ["no-address"],
+            ["info@{}".format(settings.DOMAIN)],
+            ["INFO@{}".format(settings.DOMAIN.upper())],
+            ["a{}@example.com".format(i) for i in range(settings.MAIL_MAX_EXTERNAL_FORWARDS + 1)],
+        ):
+            r = self.client.post(
+                "/api/mailer/email-addresses",
+                data={"name": "anmeldung", "to_external": targets},
+                content_type="application/json",
+                **self.auth(self.admin_user),
+            )
+            self.assertEqual(r.status_code, 422, r.content)
+            self.assertIn("to_external", r.json()["errors"])
+        self.assertFalse(EmailAddress.objects.filter(name="anmeldung").exists())
+
+    def test_email_address_external_targets_not_on_external_address(self):
+        r = self.client.post(
+            "/api/mailer/email-addresses",
+            data={
+                "name": "kontakt",
+                "external_email": "kontakt@example.com",
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(self.admin_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("external_email", r.json()["errors"])
+
+    def test_email_address_external_targets_shown_to_viewers(self):
+        address = EmailAddress.objects.create(name="anmeldung", to_external=["b@example.net"])
+        viewer = grant(self.other_user, "view_emailaddress")
+        body = self.client.get(
+            "/api/mailer/email-addresses/{}".format(address.pk), **self.auth(viewer)
+        ).json()
+        self.assertEqual(body["to_external"], ["b@example.net"])
+
+    def test_email_address_external_targets_need_change_permission(self):
+        address = EmailAddress.objects.create(name="anmeldung")
+        address.to_members.add(self.owner)
+        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={
+                "name": "anmeldung",
+                "to_members": [self.owner.pk],
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(viewer),
+        )
+        self.assertEqual(r.status_code, 403)
+        address.refresh_from_db()
+        self.assertEqual(address.to_external, [])
+        editor = grant(self.other_user, "change_emailaddress")
+        r = self.client.put(
+            "/api/mailer/email-addresses/{}".format(address.pk),
+            data={
+                "name": "anmeldung",
+                "to_members": [self.owner.pk],
+                "to_external": ["b@example.net"],
+            },
+            content_type="application/json",
+            **self.auth(editor),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        address.refresh_from_db()
+        self.assertEqual(address.to_external, ["b@example.net"])
 
     def test_email_address_delete(self):
         address = EmailAddress.objects.create(name="gone")
@@ -642,7 +730,58 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422)
 
+    def create_message(self, subject, content="there"):
+        return self.client.post(
+            "/api/mailer/messages",
+            data={"subject": subject, "content": content, "to_members": [self.owner.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+
+    def test_create_message_with_a_long_subject_and_punctuation(self):
+        # taxis #679: brackets were suspected; mail subjects are often past 50 characters.
+        subject = (
+            "[Jugend] Ausfahrt (Allgäu): Treffpunkt, Ausrüstung & Fragen? – bitte bis Freitag!"
+        )
+        self.assertGreater(len(subject), 50)
+        r = self.create_message(subject)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Message.objects.get(pk=r.json()["id"]).subject, subject)
+
+    def test_create_message_subject_over_the_limit_refused_on_the_field(self):
+        r = self.create_message("x" * (SUBJECT_MAX_LENGTH + 1))
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_non_ascii(self):
+        # taxis #680: an arrow and an emoji in subject and body.
+        subject, content = "Tour → Gipfel 👍", "Treffpunkt → Bahnhof 👍"
+        r = self.create_message(subject, content)
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.get(
+            "/api/mailer/messages/{}".format(r.json()["id"]), **self.auth(self.owner_user)
+        )
+        self.assertEqual((r.json()["subject"], r.json()["content"]), (subject, content))
+
     # --- message update ----------------------------------------------------
+
+    def test_update_message_subject_over_the_limit_refused(self):
+        message = self.make_message(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={
+                "subject": "x" * (SUBJECT_MAX_LENGTH + 1),
+                "content": "x",
+                "to_members": [self.owner.pk],
+            },
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
+        message.refresh_from_db()
+        self.assertEqual(message.subject, "Hello")
 
     def test_update_own_message_allowed(self):
         message = self.make_message(self.owner)
@@ -1023,6 +1162,61 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(set(message.to_members.all()), {self.owner, self.other})
 
+    # --- group recipients are limited to the groups one may pick -------------
+    # (the scope of ``GET /api/members/groups``, which the composer offers)
+
+    def test_create_message_to_unled_group_refused(self):
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(self.group.pk), r.json()["errors"]["to_groups"][0])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_to_unknown_group_refused(self):
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk + 1000])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_groups", r.json()["errors"])
+
+    def test_create_message_to_led_group(self):
+        self.group.leiters.add(self.owner)
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(list(message.to_groups.all()), [self.group])
+
+    def test_create_message_to_any_group_with_view_group(self):
+        self.owner_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="members", codename="view_group")
+        )
+        owner_user = User.objects.get(pk=self.owner_user.pk)
+        r = self.post_message(owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_update_message_to_unled_group_refused(self):
+        message = self.make_message(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Hi", "content": "x", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_groups", r.json()["errors"])
+        self.assertFalse(message.to_groups.exists())
+
+    def test_update_message_keeps_groups_already_set(self):
+        # Someone with a wider scope addressed the group; the creator may still
+        # edit the message without dropping it.
+        message = self.make_message(self.owner)
+        message.to_groups.add(self.group)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Changed", "content": "x", "to_groups": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(message.to_groups.all()), [self.group])
+
     def test_email_address_to_unlistable_member_refused(self):
         self.other_user = grant(self.other_user, "add_emailaddress", "change_emailaddress")
         r = self.client.post(
@@ -1388,6 +1582,12 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(template.created_by, self.writer)
         self.assertFalse(template.shared)
         self.assertEqual(template.context_kind, MailTemplate.GROUP)
+
+    def test_create_subject_over_the_limit_refused(self):
+        data = {"name": "Lang", "subject": "x" * (SUBJECT_MAX_LENGTH + 1), "body": "B"}
+        r = self.send(self.writer_user, "post", "", data)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("subject", r.json()["errors"])
 
     def test_create_needs_message_writers(self):
         r = self.send(self.other_user, "post", "", {"name": "N", "subject": "S", "body": "B"})

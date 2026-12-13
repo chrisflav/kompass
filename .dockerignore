@@ -133,3 +133,8 @@ frontend/coverage/
 # local build must not end up in the build context next to it.
 docs/build/
 jdav_web/static/docs/
+
+# Test output of docker/test, and the agents' configuration; neither belongs in
+# an image.
+docker/test/htmlcov/
+.agent/

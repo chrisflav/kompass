@@ -52,6 +52,8 @@ const FIELD_HELP: Record<string, Record<string, string>> = {
   emailaddress: {
     external_email:
       "Hier kann eine beliebige externe E-Mail-Adresse eingetragen werden. Für externe E-Mail-Adressen findet keine Weiterleitung statt; die Weiterleitungsfelder (Teilnehmer*innen, Gruppen) müssen leer bleiben.",
+    to_external:
+      "Beliebige E-Mail-Adressen außerhalb des Kompass, an die weitergeleitet wird, zum Beispiel ein Postfach der Sektion.",
     internal_only:
       "Leite nur E-Mails weiter, die von einer der internen Domains verschickt wurden.",
     allowed_senders:

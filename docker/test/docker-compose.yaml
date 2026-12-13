@@ -5,7 +5,9 @@ services:
         image: kompass:test
         build:
             context: ./../../
-            dockerfile: docker/test/Dockerfile
+            # The image CI runs the suite in: the production image plus coverage.
+            dockerfile: docker/production/Dockerfile
+            target: test
         env_file: docker.env
         environment:
           - KOMPASS_CONFIG_DIR_PATH=/app/config/

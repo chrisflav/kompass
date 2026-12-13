@@ -20,6 +20,19 @@ invalidate, and no second system holding a stale copy of the membership.
 Personal addresses and configured addresses use the same code path. A personal
 address is simply a :class:`~mailer.routing.Route` with a single target.
 
+Besides members and groups, a configured address can forward to plain external
+addresses (``to_external``), for example a mailbox the section keeps with
+another provider. They are targets like any other: a member's address and an
+external one that name the same mailbox (compared case insensitively) get one
+copy. An external address may not be in ``settings.DOMAIN``: mail there comes
+back to the router, so forwarding to one of our own addresses is what members
+and groups are for, and a pair of addresses naming each other would loop. A
+loop through a third party (an external mailbox forwarding back to us) is
+caught by ``X-Loop`` like any other, see `Lists and automatic replies`_.
+At most ``[mail] max_external_forwards`` (10) external addresses are allowed
+per address, since each of them gets a copy of every message. Editing them
+needs ``mailer.change_emailaddress``, the same as the address's other targets.
+
 Some local parts belong to the operators rather than to a member: certificate
 authorities validate a domain through ``admin@``, ``hostmaster@`` or
 ``postmaster@``, and abuse and DMARC reports go to ``abuse@`` and ``dmarc@``.
@@ -226,6 +239,7 @@ Configuration
    sender_copies_per_hour = 1000
    address_copies_per_hour = 2000
    delivery_attempt_retention_days = 90
+   max_external_forwards = 10
    reserved_local_parts = ["abuse", "admin", "administrator", "dmarc", "hostmaster",
                            "mailer-daemon", "noc", "no-reply", "noreply", "postmaster",
                            "root", "security", "ssladmin", "webmaster"]

@@ -284,6 +284,17 @@ function EmailAddressDetailBody({
       ),
     },
     {
+      label: "Externe Adressen",
+      field: "to_external",
+      value: address.to_external.join(", ") || "—",
+      edit: (
+        <ExternalTargetsInput
+          value={form.to_external}
+          onChange={(v) => setForm({ ...form, to_external: v })}
+        />
+      ),
+    },
+    {
       label: "Erlaubte Absender*innen",
       field: "allowed_senders",
       value: address.allowed_senders.map((g) => g.name).join(", ") || "—",
@@ -354,6 +365,24 @@ function EmailAddressDetailBody({
 
 /* --- shared form --------------------------------------------------------- */
 
+/** External forwarding targets, one address per line; the server trims and drops blank lines. */
+function ExternalTargetsInput({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  return (
+    <textarea
+      aria-label="Externe Adressen"
+      rows={3}
+      value={value.join("\n")}
+      onChange={(e) => onChange(e.target.value === "" ? [] : e.target.value.split("\n"))}
+    />
+  );
+}
+
 type AddressFormState = EmailAddressIn;
 
 function emptyAddress(): AddressFormState {
@@ -363,6 +392,7 @@ function emptyAddress(): AddressFormState {
     internal_only: false,
     to_members: [],
     to_groups: [],
+    to_external: [],
     allowed_senders: [],
   };
 }
@@ -374,6 +404,7 @@ function addressToForm(a: EmailAddressOut): AddressFormState {
     internal_only: a.internal_only,
     to_members: a.to_members.map((m) => m.id),
     to_groups: a.to_groups.map((g) => g.id),
+    to_external: a.to_external,
     allowed_senders: a.allowed_senders.map((g) => g.id),
   };
 }
@@ -458,7 +489,7 @@ function EmailAddressForm({
       <Field
         group
         label="Weiterleiten an Gruppen"
-        hint="Ohne externe Adresse ist eine Gruppe oder mindestens eine teilnehmende Person erforderlich."
+        hint="Ohne externe Adresse ist eine Gruppe, mindestens eine teilnehmende Person oder eine externe Weiterleitung erforderlich."
       >
         <MultiSelect
           options={groupOptions}
@@ -479,6 +510,15 @@ function EmailAddressForm({
         />
         {fieldErrors.to_members && (
           <div className="field-error">{fieldErrors.to_members.join(" ")}</div>
+        )}
+      </Field>
+      <Field label="Weiterleiten an externe Adressen" hint="Eine E-Mail-Adresse pro Zeile.">
+        <ExternalTargetsInput
+          value={form.to_external}
+          onChange={(v) => setForm({ ...form, to_external: v })}
+        />
+        {fieldErrors.to_external && (
+          <div className="field-error">{fieldErrors.to_external.join(" ")}</div>
         )}
       </Field>
       <Field group label="Erlaubte Absender-Gruppen">

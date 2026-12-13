@@ -90,7 +90,7 @@ function usePublicNav(enabled: boolean): NavEntry[] {
  * entry on the nav rail — the rail has the full container width, so the list
  * does not need a catch-all "Mehr" to stay inside the bar.
  */
-const ADMIN_NAV: NavArea[] = [
+export const ADMIN_NAV: NavArea[] = [
   { label: "Teilnehmende", items: [
     { to: "/kompass/members", label: "Alle Teilnehmende" },
     { to: "/kompass/trainings", label: "Ausbildungen" },
@@ -157,12 +157,13 @@ const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/material", label: "Materialbrowser" },
     { to: "/kompass/material/mine", label: "Mein Material" },
     { to: "/kompass/material/desk", label: "Ausgabe", perms: ["equipment.manage_lending"] },
-    // PSA, wishlist, locations and tags are tabs of the Bestand.
+    // Sets, PSA, wishlist, locations and tags are tabs of the Materialverwaltung.
     {
       to: "/kompass/material/stock",
-      label: "Bestand",
+      label: "Materialverwaltung",
       perms: ["equipment.manage_inventory", "equipment.manage_lending"],
       match: [
+        "/kompass/material/sets",
         "/kompass/material/psa",
         "/kompass/material/deficits",
         "/kompass/material/locations",

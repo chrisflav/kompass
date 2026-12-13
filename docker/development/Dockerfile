@@ -1,7 +1,11 @@
 FROM python:3.13-trixie
 
-# install additional dependencies
-RUN apt-get update && apt-get install -y gettext texlive texlive-fonts-extra pandoc
+# install additional dependencies: the full TeX collections rather than the
+# production image's selection (docker/production/Dockerfile), so a template
+# under development can try out any package
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gettext pandoc texlive texlive-fonts-extra texlive-latex-extra \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -9,7 +13,8 @@ WORKDIR /app
 COPY ./pyproject.toml ./uv.lock /app/
 # with the `dev` group (coverage, for `make dev test`) and the `docs` group (Sphinx, for
 # `make dev docs`)
-RUN pip install uv && uv export --group docs -o requirements.txt && pip install -r requirements.txt
+RUN pip install --no-cache-dir uv && uv export --group docs -o requirements.txt \
+    && pip install --no-cache-dir -r requirements.txt
 
 ARG GID
 ARG UID

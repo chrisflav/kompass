@@ -64,11 +64,12 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
 
-   Now create a MySQL user with the generated password, by executing:
+   Now create the database and a MySQL user with the generated password, by executing:
 
    .. code-block:: console
 
       mysql <<EOF
+      CREATE DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
       CREATE USER 'kompass'@'10.26.42.0/255.255.255.0' IDENTIFIED BY '$PASSWORD';
       GRANT ALL PRIVILEGES ON kompass.* to 'kompass'@'10.26.42.0/255.255.255.0';
       FLUSH PRIVILEGES;
@@ -283,6 +284,53 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
       later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
       MySQL and MariaDB with the ``utf8mb4`` character set unless ``charset`` says otherwise.
+
+   .. note::
+      The tables themselves must use ``utf8mb4`` as well. A database created under an older
+      server default (``latin1``, or the three-byte ``utf8``) has tables that refuse arrows,
+      emoji and other characters outside their set, and saving a message or a piece of
+      feedback with one fails with a server error. ``migrate`` and
+      ``manage.py check --database default`` warn about such tables (``mailer.W002``) and name
+      them, also when only some of a table's columns are in another character set. A
+      database created as in step 2 has none.
+
+      Convert every table the warning names, after a backup. Use the ``utf8mb4`` collation the
+      other tables already have, so that comparisons between tables do not fail with "Illegal
+      mix of collations"; MariaDB 10.11 defaults to ``utf8mb4_general_ci``. This lists the
+      collations in use:
+
+      .. code-block:: console
+
+         mysql kompass -e "SELECT table_collation, COUNT(*) FROM information_schema.tables
+           WHERE table_schema = DATABASE() GROUP BY table_collation"
+
+      With ``COLLATION`` set to that collation, this generates one ``ALTER TABLE`` per affected
+      table (the same ones ``mailer.W002`` names) and runs them:
+
+      .. code-block:: console
+
+         COLLATION=utf8mb4_general_ci
+         mysql -N kompass -e "
+           SELECT DISTINCT CONCAT('ALTER TABLE \`', t.table_name, '\` CONVERT TO CHARACTER SET utf8mb4 COLLATE $COLLATION;')
+           FROM information_schema.tables t
+           LEFT JOIN information_schema.columns c
+             ON c.table_schema = t.table_schema AND c.table_name = t.table_name
+           WHERE t.table_schema = DATABASE() AND t.table_type = 'BASE TABLE'
+             AND (t.table_collation NOT LIKE 'utf8mb4%'
+                  OR (c.character_set_name IS NOT NULL AND c.character_set_name <> 'utf8mb4'))" \
+           > convert.sql
+         (echo 'SET foreign_key_checks = 0;'; cat convert.sql) | mysql kompass
+
+      Check ``convert.sql`` before running it; it typically contains ``mailer_message``,
+      ``feedback_feedback`` and further tables. ``foreign_key_checks`` is turned off for the
+      session only, so that text columns referenced by a foreign key can be converted along
+      with the others. Then set the database's default for tables created later:
+
+      .. code-block:: console
+
+         mysql -e "ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE $COLLATION"
+
+      ``manage.py check --database default`` no longer shows ``mailer.W002`` afterwards.
 
    .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
@@ -903,6 +951,42 @@ or texts used in automatically generated emails. Here we will explain how to con
   a test member through the waiting list or with a group's registration password, and download the
   form on the upload page (``/anmeldebogen``) the registration leads to. A form that does not compile is reported in the
   log of the ``spa_master`` container; ``pdflatex`` stops at the first error.
+
+  The image carries the TeX Live packages Kompass's own documents need, not all of TeX Live:
+  Debian's ``texlive-latex-base``, ``texlive-latex-recommended`` and
+  ``texlive-fonts-recommended``, plus ``cmbright``, ``ltablex``, ``makebarcode``, ``textpos``
+  and ``titlesec`` (see ``docker/production/Dockerfile``). A form that loads a package from
+  elsewhere stops with ``File `<package>.sty' not found`` in that log. Either do without it, or
+  run an image built on Kompass's with the package added, e.g.
+
+  .. code-block:: docker
+
+     FROM ghcr.io/chrisflav/kompass:latest
+     USER root
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/*
+     USER app
+
+  The image keeps its own copies of those packages in ``/usr/local/share/texmf`` (TEXMFLOCAL),
+  and TeX finds a package there before it looks in the distribution's tree. So with
+  ``texlive-latex-extra`` installed as above, ``ltablex``, ``makebarcode``, ``textpos`` and
+  ``titlesec`` still come from the image's copies, whatever version the Debian package brings.
+  For the distribution's versions instead, remove the copies and rebuild TeX's file index in the
+  same step:
+
+  .. code-block:: docker
+
+     RUN apt-get update \
+         && apt-get install -y --no-install-recommends texlive-latex-extra \
+         && rm -rf /var/lib/apt/lists/* \
+         && rm -rf /usr/local/share/texmf/tex/latex/ltablex \
+                   /usr/local/share/texmf/tex/latex/makebarcode \
+                   /usr/local/share/texmf/tex/latex/textpos \
+                   /usr/local/share/texmf/tex/latex/titlesec \
+         && mktexlsr
+
+  ``cmbright`` and ``hfbright`` come from ``texlive-fonts-extra`` and are not affected.
 
 - Finance rules: How the section settles a statement — what an allowance is, who gets it, what the
   participants contribute, who has to sign — is a Python package in the config directory, named

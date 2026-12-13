@@ -21,7 +21,7 @@ zur Registrierung und damit zur Aufnahme als Teilnehmer\*in im Kompass:
   auf der Webseite für deine Gruppe registrieren können.
 
 Nach Ausfüllen des Registrierungsformulars landen die Daten im Kompass unter
-`Unbestätigte Registrierungen`_. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
+*Teilnehmende* > `Registrierungen`_. Du überprüfst diese dann auf Vollständigkeit und bestätigst gegebenenfalls
 die Registrierung, um die Person in deine Gruppe aufzunehmen.
 
 Im folgenden werden die verschiedenen Komponenten erläutert. Während du als Gruppenleiter\*in in der
@@ -40,28 +40,36 @@ den Status in eine Gruppe aufgenommen zu werden, trägt die Person ihre Daten se
 Hier werden neben den Daten aus der Wartelistenanmeldung, auch eine Telefonnummer, Adresse und ein
 Scan oder Foto vom Anmeldeformular abgefragt. Ebenso ist mindestens ein Notfallkontakt zu hinterlegen.
 
-Liegt eine neue *Unbestätigte Registrierung* für eine Gruppe vor, so werden die Jugendleiter\*innen der
-Gruppe darüber benachrichtigt.
+Liegt eine neue, noch unbestätigte Registrierung für eine Gruppe vor, so werden die
+Jugendleiter\*innen der Gruppe darüber benachrichtigt.
 
-Unbestätigte Registrierungen
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Registrierungen bestätigen
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Nach ausgeführter Registrierung landet der\*die Teilnehmer\*in unter `Unbestätigte Registrierungen`_.
-Hier siehst du alle Teilnehmer\*innen, die sich für deine Gruppe registrieren möchten. Möchte
-die Person deiner Gruppe beitreten und hast du alle
-Daten auf Vollständigkeit geprüft? Dann bestätige die Registrierung um den\*die neue Teilnehmer\*in in
-deine Gruppe aufzunehmen.
+Nach ausgeführter Registrierung landet der\*die Teilnehmer\*in unter *Teilnehmende* >
+`Registrierungen`_. Hier siehst du alle noch unbestätigten Registrierungen für deine Gruppe; über die
+Filter oberhalb der Liste kannst du sie zum Beispiel nach *Gruppe* oder danach einschränken, ob das
+*Anmeldeformular* schon hochgeladen ist.
+
+Klicke auf einen Eintrag, um die Registrierung zu öffnen. Möchte die Person deiner Gruppe beitreten
+und hast du alle Daten auf Vollständigkeit geprüft? Dann wähle im Menü *Aktionen* den Eintrag
+*Bestätigen* und bestätige die Nachfrage, um den\*die neue Teilnehmer\*in in deine Gruppe
+aufzunehmen. Fehlt noch das unterschriebene Anmeldeformular, kannst du es über *Aktionen* >
+*Anmeldebogen anfordern* per E-Mail nachfordern.
 
 Hat sich die Person dagegen entschieden sich deiner Gruppe anzuschließen, kannst du
 den\*die Teilnehmer\*in über das Menü *Aktionen* > *Auf Warteliste zurückstufen* wieder auf
 die Warteliste zurücksetzen.
 
+.. TODO: Screenshot einer geöffneten Registrierung mit aufgeklapptem Menü "Aktionen"
+   einfügen, sobald es aktuelle Bilder der Oberfläche gibt.
+
 Neues Mitglied in euerer Gruppe
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Nach dem ihr ein neues Mitglied in eurer Gruppe habt seid ihr auch vorrangig für die Datenpflege
-zuständig. Bitte ruft die Detailansicht des\*der Teilnehmer\*in auf. Öffnet das Anmeldeformular und
-Übertragt die Infos in die zugehörigen Felder. Weiteres dazu findet ihr in der
+zuständig. Bitte ruft die Detailansicht des\*der Teilnehmer\*in auf. Öffnet im Reiter *Stammdaten*
+beim Feld *Anmeldeformular* über *Öffnen* das Formular und übertragt die Infos in die zugehörigen Felder. Weiteres dazu findet ihr in der
 :ref:`Teilnehmer\*innenverwaltung <user_manual/members>`
 
 .. _group-registration-password:
@@ -74,7 +82,8 @@ die Daten nicht manuell eingegeben werden müssen, kann für die Gruppe ein Regi
 angelegt werden.
 
 Möchtest du für deine Gruppe ein solches Passwort anlegen, wende dich an die
-Kompass-Verantwortlichen deiner Sektion. Du kannst im Anschluss das Passwort deinen neuen
+Kompass-Verantwortlichen deiner Sektion. Sie legen die Passwörter unter *Verwaltung* >
+*Registrierungspasswörter* an. Du kannst im Anschluss das Passwort deinen neuen
 Teilnehmenden mitteilen, sodass sich diese direkt `registrieren`_ können.
 
 Warteliste
@@ -105,7 +114,7 @@ Um sicherzustellen, dass die E-Mail Adresse stimmt, wird zusätzlich eine Bestä
 Verwaltung im Kompass
 ^^^^^^^^^^^^^^^^^^^^^
 
-Eingereichte Anmeldungen landen im Kompass im Bereich `Warteliste`_. Neben der Übersicht
+Eingereichte Anmeldungen landen im Kompass unter *Teilnehmende* > `Warteliste`_. Neben der Übersicht
 über alle Einträge auf der Warteliste, siehst du in der Detailansicht weitere Felder
 wie zum Beispiel der bei der Anmeldung eingegebene Text.
 
@@ -130,6 +139,7 @@ Klickst du dann auf *Einladen* wird das Kind / Eltern über die hinterlegte E-Ma
 informiert, dass es einen freien Gruppenplatz gibt. Die Mail enthält Zeit und Wochentag der
 Gruppenstunde, wenn diese im Kompass hinterlegt sind. In der Mail ist außerdem ein Downloadlink zu
 unserem Anmeldeformular und ein Link zur :ref:`registration` enthalten.
+Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
 Möchte die eingeladene Person zur Schnupperstunde kommen, bestätigt sie die Teilnahme per Link aus
 der Mail. Die Gruppenleitung und die einladende Person erhalten darüber eine Benachrichtigung. Passt
@@ -143,16 +153,25 @@ unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der
 zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, und der Filter
 *Letzte Einladung* lässt dich die Liste danach einschränken.
 
-Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
+Zu jeder Einladung kannst du im Tab *Einladungen* mit *Notiz bearbeiten* eine Notiz hinterlegen,
+zum Beispiel warum die Person abgelehnt hat (etwa weil der Wochentag der Gruppe nicht passt). So
+weiß die nächste Person, die die Warteliste durchgeht, wann sich eine neue Anfrage lohnt. Die
+Notiz der jüngsten Einladung steht in der Liste unter ihrem Status, und die Suche findet sie
+ebenfalls. Bearbeiten darf sie, wer die Warteliste verwaltet; sehen kann sie, wer den Eintrag
+sieht. Wird der Eintrag gelöscht, ist auch die Notiz weg; zur Übernahme als Anmeldung siehe
+unten.
 
 Direkt als Anmeldung übernehmen
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Kennt ihr die Person schon und soll sie ohne Einladung und ohne eigene Registrierung in eine Gruppe,
 kannst du sie in der Detailansicht über *Direkt als Anmeldung übernehmen* in eine Gruppe deiner Wahl
-übernehmen. Sie landet dann unter `Unbestätigte Registrierungen`_, mit den Daten aus der Warteliste
+übernehmen. Sie landet dann unter `Registrierungen`_, mit den Daten aus der Warteliste
 (Name, E-Mail Adresse, Geburtsdatum, Kommentare und Bewerbungstext); der Eintrag auf der Warteliste
 wird entfernt. Es wird keine E-Mail verschickt.
+
+Die Notizen zu den Einladungen gehen dabei nicht verloren: Jede nicht leere Notiz wird mit Gruppe
+und Datum der Einladung an die Kommentare der Anmeldung angehängt, nach dem Bewerbungstext.
 
 Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
 unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie
@@ -179,4 +198,4 @@ drei Erinnerungen verstreichen lässt, wird sie automatisch von der Warteliste e
 .. _`Warteliste`: /kompass/waiters
 .. _`Direkte Registrierung`: /registrierung
 .. _`registrieren`: /registrierung
-.. _`Unbestätigte Registrierungen`: /kompass/registrations
+.. _`Registrierungen`: /kompass/registrations

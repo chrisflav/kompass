@@ -15,6 +15,7 @@ asking and hand over.
 """
 
 import re
+from collections import Counter
 from datetime import date
 from datetime import timedelta
 
@@ -140,16 +141,14 @@ def _period(start, end):
 # --- tags ----------------------------------------------------------------
 
 
-@router.get("/categories", response=list[schemas.TagBrief])
-def list_categories(request):
-    get_member(request)
-    return [{"id": c.pk, "name": c.name} for c in Tag.objects.order_by("name")]
+def _tags():
+    """The tags, each with the types that carry it, by name."""
+    return Tag.objects.order_by("name").prefetch_related(
+        Prefetch("producttype_set", queryset=ProductType.objects.order_by("name"))
+    )
 
 
-@router.get("/categories/{category_id}", response=schemas.TagOut)
-def retrieve_category(request, category_id: int):
-    get_member(request)
-    category = get_object_or_404(Tag, pk=category_id)
+def _tag_out(category):
     return {
         "id": category.pk,
         "name": category.name,
@@ -157,11 +156,28 @@ def retrieve_category(request, category_id: int):
     }
 
 
+def _category(category_id):
+    return _tag_out(get_object_or_404(_tags(), pk=category_id))
+
+
+@router.get("/categories", response=list[schemas.TagOut])
+def list_categories(request):
+    """Every tag, with the types that carry it."""
+    get_member(request)
+    return [_tag_out(c) for c in _tags()]
+
+
+@router.get("/categories/{category_id}", response=schemas.TagOut)
+def retrieve_category(request, category_id: int):
+    get_member(request)
+    return _category(category_id)
+
+
 @router.post("/categories", response=schemas.TagOut)
 def create_category(request, payload: schemas.TagIn):
     authorize(request, INVENTORY)
     category = Tag.objects.create(name=payload.name)
-    return {"id": category.pk, "name": category.name, "product_types": []}
+    return _category(category.pk)
 
 
 @router.put("/categories/{category_id}", response=schemas.TagOut)
@@ -178,6 +194,15 @@ def delete_category(request, category_id: int):
     authorize(request, INVENTORY)
     get_object_or_404(Tag, pk=category_id).delete()
     return {"success": True}
+
+
+@router.delete("/categories/{category_id}/types/{type_id}", response=schemas.TagOut)
+def untag_type(request, category_id: int, type_id: int):
+    """Take the tag off a type, as editing the type's tags would."""
+    authorize(request, INVENTORY)
+    category = get_object_or_404(Tag, pk=category_id)
+    category.producttype_set.remove(get_object_or_404(ProductType, pk=type_id))
+    return _category(category.pk)
 
 
 # --- locations -----------------------------------------------------------
@@ -243,11 +268,14 @@ def list_types(
     group: int | None = None,
     start: date | None = None,
     end: date | None = None,
+    mine: bool = False,
 ):
     """The catalogue: every type with pieces, and how many are free in the period.
 
     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
-    still in use.
+    still in use. With ``mine``, the counts are what the user can borrow
+    themselves: pieces they keep already are not free. Without it they count
+    the whole stock, as the inventory pages show it.
 
     Only the material team sees types with nothing to lend: no active piece of
     their own, no size in stock, or no whole set. Everyone else would only find
@@ -275,6 +303,8 @@ def list_types(
             Q(name__icontains=q)
             | Q(manufacturer__icontains=q)
             | Q(product_group__icontains=q)
+            | Q(description__icontains=q)
+            | Q(article_number__icontains=q)
             | Q(tags__name__icontains=q)
             | Exists(
                 Part.objects.filter(product_type=OuterRef("pk"))
@@ -292,7 +322,7 @@ def list_types(
             | Q(set_entries__product_type__sizes__group=group)
         ).distinct()
     types = list(types)
-    counts = services.availability(types, start, end, member)
+    counts = services.availability(types, start, end, member, kept=mine)
     own = services.member_group_ids(member)
     if not _manager(request):
         types = [t for t in types if counts[t.pk]["total"] > 0 and not t.hidden]
@@ -316,13 +346,20 @@ def list_groups(request):
 
 
 @router.get("/types/{type_id}", response=schemas.ProductTypeOut)
-def retrieve_type(request, type_id: int, start: date | None = None, end: date | None = None):
+def retrieve_type(
+    request,
+    type_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    mine: bool = False,
+):
+    """A type with its pieces and calendar; ``mine`` counts as in ``GET /types``."""
     member = get_member(request)
     product_type = get_object_or_404(
         ProductType.objects.prefetch_related("set_entries__product_type"), pk=type_id
     )
     start, end = _period(start, end)
-    return serialize.type_detail(product_type, start, end, member, _manager(request))
+    return serialize.type_detail(product_type, start, end, member, _manager(request), mine)
 
 
 def _save_type(product_type, data):
@@ -685,10 +722,30 @@ def create_inspection(
     part = get_object_or_404(Part, pk=part_id)
     if part.status == Part.RETIRED:
         raise ValidationError(_("This piece is retired."))
+    # Other material is checked only when it came back damaged.
+    if not part.product_type.is_psa and part.status != Part.INSPECTION_DUE:
+        raise ValidationError(
+            _("Only personal protective equipment, or a piece returned damaged, is inspected.")
+        )
     if photo is not None:
         _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     inspection = services.inspect(part, result, member, date, comment, photo)
     return serialize.inspection(inspection)
+
+
+@router.post("/parts/{part_id}/retire", response=schemas.PartOut)
+def retire_part(request, part_id: int):
+    """Take a piece out of the stock for good, without an inspection.
+
+    Personal protective equipment is retired by an inspection, which records why.
+    """
+    authorize(request, INVENTORY)
+    member = get_member(request)
+    part = get_object_or_404(Part, pk=part_id)
+    if part.product_type.is_psa:
+        raise ValidationError(_("Personal protective equipment is retired by an inspection."))
+    services.retire(part, member)
+    return serialize.part_detail(part, True)
 
 
 @router.get("/psa", response=list[schemas.PsaRow])
@@ -851,7 +908,13 @@ def create_reservation(request, payload: schemas.ReservationIn):
     member = get_member(request)
     borrower = _borrower(request, member, payload.borrower)
     reservation = services.reserve(
-        borrower, payload.start, payload.end, _lines(payload.lines), by=member, note=payload.note
+        borrower,
+        payload.start,
+        payload.end,
+        _lines(payload.lines),
+        by=member,
+        note=payload.note,
+        take_now=payload.take_now,
     )
     return serialize.reservation(reservation)
 
@@ -901,6 +964,36 @@ def retrieve_reservation(request, reservation_id: int):
     member = get_member(request)
     reservation, led = _visible_reservation(request, member, reservation_id)
     return serialize.reservation(reservation, led)
+
+
+@router.get("/reservations/{reservation_id}/candidates", response=list[schemas.PickupChoice])
+def pickup_candidates(request, reservation_id: int):
+    """The pieces to choose from when picking ``reservation`` up, per reserved type.
+
+    For whoever may pick it up: the borrower, or the desk for them.
+    """
+    member = get_member(request)
+    reservation = get_object_or_404(Reservation, pk=reservation_id)
+    if reservation.borrower_id != member.pk:
+        authorize(request, LENDING)
+    own = services.member_group_ids(reservation.borrower)
+    choices = []
+    for product_type, reserved, parts in services.pickup_candidates(reservation):
+        # As in services.lend(): a piece needing approval stands in only for an
+        # allocated piece of its group.
+        limits = Counter(p.group for p in reserved if services.needs_approval(p, own))
+        choices.append(
+            {
+                "product_type": serialize.type_ref(product_type),
+                "reserved": [p.pk for p in reserved],
+                "parts": [serialize.part_brief(p, lent_until=None) for p in parts],
+                "limits": [
+                    {"group": serialize.ref(group), "count": count}
+                    for group, count in limits.items()
+                ],
+            }
+        )
+    return choices
 
 
 @router.post("/reservations/{reservation_id}/cancel", response=schemas.ReservationOut)
@@ -1044,9 +1137,11 @@ def mine(request):
             returned_at__isnull=True, loan__borrower=member
         ).select_related("loan")
     }
-    for part in member.held_material.filter(parent__isnull=True).select_related(
-        "product_type", "group", "holder", "location"
-    ):
+    # A retired piece is no one's material, unless it is still out on loan and has to come back.
+    held_parts = member.held_material.filter(parent__isnull=True).exclude(
+        Q(status=Part.RETIRED) & ~Q(pk__in=list(lines))
+    )
+    for part in held_parts.select_related("product_type", "group", "holder", "location"):
         loan = lines.get(part.pk)
         data = serialize.part_brief(part, lent_until=loan.due if loan else None)
         data["due"] = loan.due if loan else None

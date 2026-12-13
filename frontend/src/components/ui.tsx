@@ -276,6 +276,8 @@ export function Badge({
 
 export interface Column<T> {
   header: string;
+  /** Leaves the header to screen readers, e.g. for a column of row actions. */
+  headerHidden?: boolean;
   cell: (row: T) => ReactNode;
   width?: string;
   /** Column key for sorting (mirrors the admin's sortable list columns). */
@@ -351,6 +353,8 @@ export function DataTable<T>({
                         {active ? (sort!.dir === "asc" ? "▲" : "▼") : "↕"}
                       </span>
                     </button>
+                  ) : c.headerHidden ? (
+                    <span className="sr-only">{c.header}</span>
                   ) : (
                     c.header
                   )}

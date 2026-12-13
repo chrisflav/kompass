@@ -72,8 +72,13 @@ class ProductType(models.Model):
     article_number = models.CharField(_("article number"), max_length=60, blank=True, default="")
     manual = models.FileField(_("manual"), upload_to="equipment/manuals", blank=True)
     usage_years = models.PositiveIntegerField(_("usage period (years)"), null=True, blank=True)
+    #: Only personal protective equipment is inspected: other types have no interval.
     inspection_interval_days = models.PositiveIntegerField(
-        _("inspection interval (days)"), default=365
+        _("inspection interval (days)"),
+        null=True,
+        blank=True,
+        default=365,
+        help_text=_("Only for personal protective equipment."),
     )
     daily_rate = models.DecimalField(
         _("daily rental rate"), max_digits=8, decimal_places=2, null=True, blank=True
@@ -96,6 +101,18 @@ class ProductType(models.Model):
         if self.manufacturer:
             return "{} {}".format(self.manufacturer, self.name)
         return self.name
+
+    def clean(self):
+        if not self.is_psa:
+            self.inspection_interval_days = None
+        elif self.inspection_interval_days is None:
+            raise ValidationError(
+                {
+                    "inspection_interval_days": _(
+                        "An inspection interval is required for personal protective equipment."
+                    )
+                }
+            )
 
     @property
     def is_set(self):
@@ -226,7 +243,8 @@ class Part(models.Model):
         ``inspections``, if given, are the piece's inspections, so a list need not
         ask for them once per piece.
         """
-        if not self.product_type.is_psa:
+        interval = self.product_type.inspection_interval_days
+        if not self.product_type.is_psa or interval is None:
             return None
         if inspections is None:
             last = self.inspections.filter(result=Inspection.OK).order_by("-date").first()
@@ -236,7 +254,7 @@ class Part(models.Model):
         start = last.date if last else self.manufactured_on or self.buy_date
         if start is None:
             return None
-        return start + timedelta(days=self.product_type.inspection_interval_days)
+        return start + timedelta(days=interval)
 
     def past_usage_period(self, today=None):
         """Whether the piece has outlived its type's usage period."""

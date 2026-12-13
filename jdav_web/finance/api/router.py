@@ -29,6 +29,7 @@ from contrib.uploads import accept_upload
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -220,8 +221,15 @@ def finance_enums(request):
 
 
 @router.get("/statements", response=list[StatementBrief])
-def list_statements(request):
-    """Statements the user may list, scoped by the shared permission filter."""
+def list_statements(request, mine: bool = False, status: int | None = None):
+    """Statements the user may list, scoped by the shared permission filter.
+
+    Both filters only narrow that list (the start page uses them):
+
+    * ``mine``: statements the user created, or of an excursion they are a
+      youth leader of.
+    * ``status``: statements with this status (``Statement.status``).
+    """
     # Every row computes its total from its bills, allowances and excursion, so
     # those relations are loaded in bulk rather than once per statement.
     queryset = (
@@ -238,11 +246,19 @@ def list_statements(request):
         )
         .order_by("-submitted_date")
     )
+    queryset = scope_queryset(request.user, queryset, model=Statement)
+    if mine:
+        member = getattr(request.user, "member", None)
+        own = (
+            Statement.objects.filter(Q(created_by=member) | Q(excursion__jugendleiter=member))
+            if member
+            else Statement.objects.none()
+        )
+        queryset = queryset.filter(pk__in=own.values("pk"))
+    if status is not None:
+        queryset = queryset.filter(status=status)
     # Each row reads its total twice; resolve it once.
-    return [
-        statement.pin_rule_result()
-        for statement in scope_queryset(request.user, queryset, model=Statement)
-    ]
+    return [statement.pin_rule_result() for statement in queryset]
 
 
 def _statement_detail():

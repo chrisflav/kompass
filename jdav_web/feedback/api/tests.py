@@ -85,6 +85,15 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(bare.page_url, "")
         self.assertFalse(bare.has_context)
 
+    def test_non_ascii_text_is_stored(self):
+        """taxis #680: arrows and emoji were refused; the limit counts characters."""
+        message = "Pfeil → und Daumen 👍" + "👍" * 4970
+        r = self.post({"message": message, "page_url": "http://x/ä→", "user_agent": "Agent 👍"})
+        self.assertEqual(r.status_code, 200, r.content)
+        feedback = Feedback.objects.get(pk=r.json()["id"])
+        self.assertEqual(feedback.message, message)
+        self.assertEqual((feedback.page_url, feedback.user_agent), ("http://x/ä→", "Agent 👍"))
+
     def test_an_empty_message_is_refused(self):
         r = self.post({"message": "   "})
         self.assertEqual(r.status_code, 422, r.content)

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { delay } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   api,
@@ -27,8 +27,8 @@ const lastDialog = () => {
 };
 
 const TAGS = [
-  { id: 1, name: "Hochtour" },
-  { id: 2, name: "Höhle" },
+  { id: 1, name: "Hochtour", product_types: [{ id: 10, name: "Bandschlinge 120 cm" }] },
+  { id: 2, name: "Höhle", product_types: [] as { id: number; name: string }[] },
 ];
 const OWNER_GROUPS = [{ id: 6, name: "Hochtour" }];
 const MEMBERS = [
@@ -131,21 +131,27 @@ beforeEach(() => {
 /* --- tags ------------------------------------------------------------------- */
 
 describe("material — Tags", () => {
-  it("lists the tags, sorts them and opens one", async () => {
+  it("lists the tags with their types, and sorts them", async () => {
     const { user } = renderRoute("/kompass/material/categories");
     // The first page of the file loads its route chunk cold, which is slow under load.
     expect(
       await screen.findByText("Höhle", undefined, { timeout: 15000 }),
     ).toBeInTheDocument();
     expect(screen.getByText("2 / 2")).toBeInTheDocument();
-    // Only the inventory adds tags.
+    // Only the inventory adds, renames and deletes tags.
     expect(
       screen.queryByRole("button", { name: "Neuer Tag" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Hochtour umbenennen" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /entfernen/ }),
+    ).not.toBeInTheDocument();
     await sortByEveryColumn(user);
-    await user.click(screen.getByText("Höhle"));
-    await waitFor(() =>
-      expect(currentUrl()).toBe("/kompass/material/categories/2"),
+    expect(screen.getByRole("link", { name: "Bandschlinge 120 cm" })).toHaveAttribute(
+      "href",
+      "/kompass/material/types/10",
     );
   });
 
@@ -159,20 +165,28 @@ describe("material — Tags", () => {
     ).toBeInTheDocument();
   });
 
-  it("creates a tag, showing what the server rejects, and opens it", async () => {
+  it("leads an old link to a tag to the overview", async () => {
+    renderRoute("/kompass/material/categories/1");
+    await waitFor(() =>
+      expect(currentUrl()).toBe("/kompass/material/categories"),
+    );
+  });
+
+  it("creates a tag, showing what the server rejects, and stays on the overview", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     const sent: unknown[] = [];
+    let tags = TAGS;
     server.use(
+      http.get(api("/api/material/categories"), () => HttpResponse.json(tags)),
       http.post(api("/api/material/categories"), async ({ request }) => {
         const body = (await request.json()) as { name: string };
         sent.push(body);
         if (body.name === "Hochtour")
           return djangoValidation({ name: ["Den Tag gibt es schon."] });
-        return HttpResponse.json({ id: 3, name: body.name, product_types: [] });
+        const tag = { id: 3, name: body.name, product_types: [] };
+        tags = [...TAGS, tag];
+        return HttpResponse.json(tag);
       }),
-      http.get(api("/api/material/categories/3"), () =>
-        HttpResponse.json({ id: 3, name: "Klettersteig", product_types: [] }),
-      ),
     );
     const { user } = renderRoute("/kompass/material/categories");
     await user.click(await screen.findByRole("button", { name: "Neuer Tag" }));
@@ -201,25 +215,22 @@ describe("material — Tags", () => {
     await user.clear(name);
     await user.type(name, "Klettersteig");
     await user.click(d.getByRole("button", { name: "Anlegen" }));
+    // The new tag shows in the list; the user stays where they were (taxis #694).
+    expect(await screen.findByText("Klettersteig")).toBeInTheDocument();
     await waitFor(() =>
-      expect(currentUrl()).toBe("/kompass/material/categories/3"),
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(currentUrl()).toBe("/kompass/material/categories");
     expect(sent).toEqual([{ name: "Hochtour" }, { name: "Klettersteig" }]);
-    expect(
-      await screen.findByText("Kein Produkt hat diesen Tag."),
-    ).toBeInTheDocument();
   });
 
-  it("renames a tag, showing what the server rejects", async () => {
+  it("renames a tag on the overview, showing what the server rejects", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
     let name = "Hochtour";
     const sent: unknown[] = [];
     server.use(
-      http.get(api("/api/material/categories/1"), () =>
-        HttpResponse.json({
-          id: 1,
-          name,
-          product_types: [ref(10, "Bandschlinge 120 cm")],
-        }),
+      http.get(api("/api/material/categories"), () =>
+        HttpResponse.json([{ ...TAGS[0], name }, TAGS[1]]),
       ),
       http.put(api("/api/material/categories/1"), async ({ request }) => {
         const body = (await request.json()) as { name: string };
@@ -227,59 +238,80 @@ describe("material — Tags", () => {
         if (body.name === "Höhle")
           return djangoValidation({ name: ["Den Tag gibt es schon."] });
         name = body.name;
-        return HttpResponse.json({ id: 1, name, product_types: [] });
+        return HttpResponse.json({ ...TAGS[0], name });
       }),
     );
-    const { user } = renderRoute("/kompass/material/categories/1");
-    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
-    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
-    expect(
-      screen.queryByRole("button", { name: "Speichern" }),
-    ).not.toBeInTheDocument();
+    const { user } = renderRoute("/kompass/material/categories");
+    await user.click(await screen.findByRole("button", { name: "Hochtour umbenennen" }));
+    await user.click((await dialog()).getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    const input = screen.getByDisplayValue("Hochtour");
+    await user.click(screen.getByRole("button", { name: "Hochtour umbenennen" }));
+    const d = await dialog();
+    const input = d.getByDisplayValue("Hochtour");
     await user.clear(input);
     await user.type(input, "Höhle");
-    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await user.click(d.getByRole("button", { name: "Speichern" }));
     expect(
-      (await screen.findAllByText("Den Tag gibt es schon.")).length,
+      (await d.findAllByText("Den Tag gibt es schon.")).length,
     ).toBeGreaterThan(0);
 
     await user.clear(input);
     await user.type(input, "Hochtouren");
-    await user.click(screen.getByRole("button", { name: "Speichern" }));
-    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Hochtouren")).toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Speichern" }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(sent).toEqual([{ name: "Höhle" }, { name: "Hochtouren" }]);
   });
 
-  it("goes back from a tag", async () => {
-    const back = vi
-      .spyOn(window.history, "back")
-      .mockImplementation(() => undefined);
+  it("takes a tag off a type", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let tags = TAGS;
+    let removed = false;
     server.use(
-      http.get(api("/api/material/categories/1"), () =>
-        HttpResponse.json({ id: 1, name: "Hochtour", product_types: [] }),
+      http.get(api("/api/material/categories"), () => HttpResponse.json(tags)),
+      http.delete(api("/api/material/categories/1/types/10"), () => {
+        removed = true;
+        tags = [{ ...TAGS[0], product_types: [] }, TAGS[1]];
+        return HttpResponse.json(tags[0]);
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/categories");
+    await user.click(
+      await screen.findByRole("button", { name: "Tag Hochtour von Bandschlinge 120 cm entfernen" }),
+    );
+    expect(
+      await screen.findByText("Bandschlinge 120 cm hat den Tag Hochtour nicht mehr."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Bandschlinge 120 cm" })).not.toBeInTheDocument(),
+    );
+    expect(removed).toBe(true);
+  });
+
+  it("says when a tag cannot be taken off", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.delete(api("/api/material/categories/1/types/10"), () =>
+        HttpResponse.json({ detail: "Nicht gefunden." }, { status: 404 }),
       ),
     );
-    const { user } = renderRoute("/kompass/material/categories/1");
-    await user.click(await screen.findByRole("button", { name: "Zurück" }));
-    expect(back).toHaveBeenCalled();
-    back.mockRestore();
+    const { user } = renderRoute("/kompass/material/categories");
+    await user.click(
+      await screen.findByRole("button", { name: "Tag Hochtour von Bandschlinge 120 cm entfernen" }),
+    );
+    expect(await screen.findByText("Nicht gefunden.")).toBeInTheDocument();
   });
 
   it("deletes a tag after asking, and says when it cannot", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
     let refuse = true;
     let deleted = false;
     server.use(
-      http.get(api("/api/material/categories/1"), () =>
-        HttpResponse.json({ id: 1, name: "Hochtour", product_types: [] }),
-      ),
       http.delete(api("/api/material/categories/1"), () => {
         if (refuse)
           return HttpResponse.json(
@@ -289,32 +321,220 @@ describe("material — Tags", () => {
         deleted = true;
         return HttpResponse.json({ success: true });
       }),
+      http.delete(api("/api/material/categories/2"), () => HttpResponse.json({ success: true })),
+      http.get(api("/api/material/categories"), () =>
+        HttpResponse.json([
+          TAGS[0],
+          { ...TAGS[1], product_types: [{ id: 10, name: "Bandschlinge 120 cm" }, { id: 11, name: "Friends" }] },
+          { id: 3, name: "Leer", product_types: [] },
+        ]),
+      ),
     );
-    const { user } = renderRoute("/kompass/material/categories/1");
-    await user.click(await screen.findByRole("button", { name: "Löschen" }));
-    // Declining the confirmation keeps the tag.
-    await user.click(
-      (await dialog()).getByRole("button", { name: "Abbrechen" }),
-    );
+    const { user } = renderRoute("/kompass/material/categories");
+    await user.click(await screen.findByRole("button", { name: "Hochtour löschen" }));
+    // Declining the confirmation keeps the tag; it says what carries it.
+    let d = await dialog();
+    expect(d.getByText("Tag Hochtour löschen? Er wird von einem Produkt entfernt.")).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
 
-    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    await user.click(screen.getByRole("button", { name: "Hochtour löschen" }));
     await user.click((await dialog()).getByRole("button", { name: "Löschen" }));
     expect(
       await screen.findByText("Der Tag wird noch gebraucht."),
     ).toBeInTheDocument();
-    expect(currentUrl()).toBe("/kompass/material/categories/1");
 
     refuse = false;
-    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    await user.click(screen.getByRole("button", { name: "Hochtour löschen" }));
     await user.click((await dialog()).getByRole("button", { name: "Löschen" }));
     expect(await screen.findByText("Tag gelöscht.")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(currentUrl()).toBe("/kompass/material/categories"),
-    );
     expect(deleted).toBe(true);
+    expect(currentUrl()).toBe("/kompass/material/categories");
+
+    await user.click(screen.getByRole("button", { name: "Höhle löschen" }));
+    d = await dialog();
+    expect(d.getByText("Tag Höhle löschen? Er wird von 2 Produkten entfernt.")).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Leer löschen" }));
+    expect((await dialog()).getByText("Tag Leer löschen?")).toBeInTheDocument();
+  });
+});
+
+/* --- sets ------------------------------------------------------------------- */
+
+const SET_CARD = {
+  ...CARD,
+  id: 30,
+  name: "Totem Satz",
+  is_psa: false,
+  tags: [],
+  sets: 1,
+  set_entries: [
+    { id: 1, product_type: ref(10, "Bandschlinge 120 cm"), per_set: 2, position: 1, available: 3 },
+  ],
+};
+
+describe("material — Sätze", () => {
+  it("lists the sets in the Materialverwaltung, for the desk to look at", async () => {
+    useMe({ permissions: ["equipment.manage_lending"] });
+    server.use(
+      http.get(api("/api/material/types"), () => HttpResponse.json([CARD, SET_CARD])),
+      http.get(api("/api/material/types/30"), () => HttpResponse.json({ ...TYPE, ...SET_CARD })),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    expect(await screen.findByText("Totem Satz")).toBeInTheDocument();
+    expect(screen.getByText("2 × Bandschlinge 120 cm")).toBeInTheDocument();
+    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sätze" })).toHaveClass("active");
+    expect(screen.getByRole("link", { name: "Materialverwaltung" })).toBeInTheDocument();
+    // Only the inventory puts sets together.
+    expect(screen.queryByRole("button", { name: "Neuer Satz" })).not.toBeInTheDocument();
+    await user.click(screen.getByText("Totem Satz"));
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/material/types/30"));
+  });
+
+  it("says when there is no set", async () => {
+    renderRoute("/kompass/material/sets");
+    expect(await screen.findByText("Noch kein Satz.")).toBeInTheDocument();
+  });
+
+  it("edits a set on the stock pages (taxis #693)", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    const sent: unknown[] = [];
+    let card = SET_CARD;
+    server.use(
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json([CARD, card, { ...CARD, id: 11, name: "Expressset", set_entries: [] }]),
+      ),
+      http.patch(api("/api/material/set-entries/1"), async ({ request }) => {
+        const body = (await request.json()) as { per_set: number };
+        sent.push(body);
+        card = { ...card, set_entries: [{ ...card.set_entries[0], per_set: body.per_set }] };
+        return HttpResponse.json(card.set_entries[0]);
+      }),
+      http.post(api("/api/material/types/30/set-entries"), async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ id: 2, product_type: ref(11, "Expressset"), per_set: 1, position: 2, available: 4 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByText("Totem Satz"));
+    let d = await dialog();
+    expect(d.getByText("Satz Totem Satz")).toBeInTheDocument();
+    expect(d.getByRole("link", { name: "Zum Produkt" })).toHaveAttribute("href", "/kompass/material/types/30");
+    await user.click(d.getByText("Bandschlinge 120 cm"));
+    d = await dialog();
+    expect(d.getByText("Bandschlinge 120 cm im Satz Totem Satz")).toBeInTheDocument();
+    const count = d.getByLabelText("Im Satz");
+    await user.clear(count);
+    await user.type(count, "3");
+    await user.click(d.getByRole("button", { name: "Speichern" }));
+    // Back in the set, with the new count.
+    expect(await screen.findByText("3 × Bandschlinge 120 cm")).toBeInTheDocument();
+    d = await dialog();
+    await waitFor(() => expect(d.getByText("Satz Totem Satz")).toBeInTheDocument());
+
+    await user.click(d.getByRole("button", { name: "Produkt hinzufügen" }));
+    d = await dialog();
+    await user.click(d.getByText("Auswählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Expressset" }));
+    await user.click(d.getByRole("button", { name: "Speichern" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ per_set: 3 }, { product_type: 11, per_set: 1, position: 2 }]),
+    );
+    d = await dialog();
+    const buttons = d.getAllByRole("button", { name: "Schließen" });
+    await user.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("creates a set with its first type, and opens it", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    const sent: Record<string, unknown> = {};
+    let created = false;
+    server.use(
+      http.get(api("/api/material/types"), () =>
+        HttpResponse.json(created ? [CARD, { ...SET_CARD, id: 31, name: "Klemmkeile" }] : [CARD]),
+      ),
+      http.post(api("/api/material/types"), async ({ request }) => {
+        sent.type = await request.json();
+        return HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" });
+      }),
+      http.post(api("/api/material/types/31/set-entries"), async ({ request }) => {
+        sent.entry = await request.json();
+        created = true;
+        return HttpResponse.json(SET_CARD.set_entries[0]);
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    let d = await dialog();
+    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Neuer Satz" }));
+    d = await dialog();
+    expect(d.getByRole("button", { name: "Anlegen" })).toBeDisabled();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.clear(d.getByLabelText("Im Satz"));
+    await user.type(d.getByLabelText("Im Satz"), "2");
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Satz Klemmkeile angelegt.")).toBeInTheDocument();
+    expect(sent.type).toMatchObject({ name: "Klemmkeile", is_psa: false, inspection_interval_days: null });
+    expect(sent.entry).toEqual({ product_type: 10, per_set: 2, position: 1 });
+    expect(await screen.findByText("Satz Klemmkeile")).toBeInTheDocument();
+  });
+
+  it("removes the new type again when its first entry is refused", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let deleted = false;
+    server.use(
+      http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
+      http.post(api("/api/material/types/31/set-entries"), () =>
+        djangoValidation({ per_set: ["Mindestens eins."] }),
+      ),
+      http.delete(api("/api/material/types/31"), () => {
+        deleted = true;
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
+    expect(deleted).toBe(true);
+  });
+
+  it("says when the new type cannot be removed again", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
+      http.post(api("/api/material/types/31/set-entries"), () =>
+        djangoValidation({ per_set: ["Mindestens eins."] }),
+      ),
+      http.delete(api("/api/material/types/31"), () =>
+        HttpResponse.json({ detail: "Kaputt." }, { status: 500 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    // The leftover type is not hidden behind the refused entry.
+    expect(await screen.findByText(/Das Produkt „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
+    expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
   });
 });
 
@@ -453,7 +673,7 @@ describe("material — Bestand filtern", () => {
     expect(
       await screen.findByText("Das Produkt gibt es schon."),
     ).toBeInTheDocument();
-    expect(body).toMatchObject({ name: "Seil", is_psa: true, usage_years: 10 });
+    expect(body).toMatchObject({ name: "Seil", is_psa: true, usage_years: 10, inspection_interval_days: 365 });
     await user.click(d.getByRole("button", { name: "Zurück" }));
     await user.click(await d.findByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>
@@ -561,6 +781,7 @@ describe("material — Ausgabe im Einzelnen", () => {
           inspection_due: [],
         }),
       ),
+      http.get(api("/api/material/reservations/20/candidates"), () => HttpResponse.json([])),
     );
     const { user } = renderRoute("/kompass/material/desk");
     expect(await screen.findByText("Gletscherkurs")).toBeInTheDocument();
