@@ -22,6 +22,19 @@ work. Numbers in parentheses are pull requests on
 - **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
   entries above it.
 
+### Changes
+
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.
