@@ -740,7 +740,9 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
 
     def test_create_message_with_a_long_subject_and_punctuation(self):
         # taxis #679: brackets were suspected; mail subjects are often past 50 characters.
-        subject = "[Jugend] Ausfahrt (Allgäu): Treffpunkt, Ausrüstung & Fragen? – bitte bis Freitag!"
+        subject = (
+            "[Jugend] Ausfahrt (Allgäu): Treffpunkt, Ausrüstung & Fragen? – bitte bis Freitag!"
+        )
         self.assertGreater(len(subject), 50)
         r = self.create_message(subject)
         self.assertEqual(r.status_code, 200, r.content)
