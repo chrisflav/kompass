@@ -513,10 +513,16 @@ function WaiterInvitations({ waiter }: { waiter: WaiterOut }) {
             cell: (i) => <span className="invitation-note">{i.note || "—"}</span>,
           },
           {
-            header: "",
+            header: "Aktionen",
+            headerHidden: true,
             cell: (i) =>
               allows(i, "change") && (
-                <Button type="button" variant="ghost" onClick={() => setEditing(i)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Notiz bearbeiten: ${i.group.name}, ${formatDate(i.date)}`}
+                  onClick={() => setEditing(i)}
+                >
                   Notiz bearbeiten
                 </Button>
               ),

@@ -958,6 +958,9 @@ msgstr "Setze dein Kompass-Passwort zurück"
 msgid "Application text from the waiting list:"
 msgstr "Bewerbungstext von der Warteliste:"
 
+msgid "Notes on the group invitations:"
+msgstr "Notizen zu den Gruppeneinladungen:"
+
 msgid "Echo required"
 msgstr "Rückmeldung erforderlich"
 

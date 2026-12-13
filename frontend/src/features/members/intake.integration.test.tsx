@@ -1184,7 +1184,10 @@ describe("Warteliste", () => {
     const { user } = renderRoute("/kompass/waiters/60");
     await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
     expect(await screen.findByText("Dienstags keine Zeit")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Notiz bearbeiten" }));
+    // The button names the invitation it edits: there is one per row.
+    await user.click(
+      screen.getByRole("button", { name: "Notiz bearbeiten: Klettergruppe, 1.3.2026" }),
+    );
 
     const dialog = within(await screen.findByRole("dialog"));
     const note = dialog.getByRole("textbox", { name: /Notiz/ });
@@ -1209,7 +1212,7 @@ describe("Warteliste", () => {
     );
     const { user } = renderRoute("/kompass/waiters/60");
     await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
-    await user.click(await screen.findByRole("button", { name: "Notiz bearbeiten" }));
+    await user.click(await screen.findByRole("button", { name: /^Notiz bearbeiten/ }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
@@ -1222,7 +1225,7 @@ describe("Warteliste", () => {
     const { user } = renderRoute("/kompass/waiters/60");
     await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
     expect(await screen.findByText("Dienstags keine Zeit")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Notiz bearbeiten" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Notiz bearbeiten/ })).not.toBeInTheDocument();
   });
 
   it("marks and filters the applicants by their latest invitation", async () => {
