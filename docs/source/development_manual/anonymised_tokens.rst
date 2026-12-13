@@ -19,8 +19,9 @@ group X aged 14–17 into group Y", without ever receiving personal data. The
 bar is the GDPR: what the agent receives must be anonymous data, and what the
 server does on its behalf must be lawful processing by the section. Nothing
 beyond that is attempted. The one exception, the
-:ref:`feedback read path <development_manual/anonymised_tokens/feedback>`,
-returns minimised personal data and is kept apart.
+:ref:`feedback routes <development_manual/anonymised_tokens/feedback>`,
+read minimised personal data, resolve notes and answer their senders, and are
+kept apart.
 
 
 Summary
@@ -30,7 +31,7 @@ Summary
   route and accepted only by ``/api/anonymised/``: a catalogue, a few **fixed
   aggregate tables** and one **bulk membership write**. No response contains
   a record about a person, an ID or free text, except the separate
-  feedback read path.
+  feedback routes.
 * Cells counting fewer than *k* persons are **suppressed** (*k* = 5, never
   below 3), plus cells a total would give away. No noise, rounding or history.
 * Only users with the global listing right may read a table, so every reader
@@ -92,7 +93,7 @@ tables and *k* are accepted as anonymous under Recital 26; (2) the lawful
 basis for the statistics (6(1)(f), or 6(1)(b) if the statutes cover
 reporting); (3) whether the privacy notice (Art. 13) needs a sentence on
 internal statistics; (4) the Art. 30 entry and the DPIA screening; (5) the
-feedback read path (its own points are listed there).
+feedback routes, reads and replies (their own points are listed there).
 
 
 .. _development_manual/anonymised_tokens/tokens:
@@ -304,20 +305,19 @@ event with the request, under the same request ID. Only auditors see them.
 
 .. _development_manual/anonymised_tokens/feedback:
 
-Feedback read path
-==================
+Feedback
+========
 
-``GET /api/anonymised/feedback``, a separate, read-only route on the same
-router, lets the agent read feedback, e.g. to group it by topic. It is **not
-anonymous** (see GDPR below). Only token owners with ``feedback.view_feedback``
-may use it, checked by ``authorize(request, "feedback.view_feedback")`` as in
-``list_feedback``.
+Separate routes let the agent read feedback (e.g. to group it by topic),
+resolve or reopen it and answer its sender. They are **not anonymous**.
 
-**What.** A list, newest first, paged by ``limit``/``offset``; per note only
+**Reading.** ``GET /api/anonymised/feedback``, for owners with
+``feedback.view_feedback``, checked by ``authorize`` as in ``list_feedback``.
+Newest first, paged by ``limit``/``offset``; per note only ``id``,
 ``message``, ``date`` (``created`` as a date), ``status`` (``"open"`` or
 ``"resolved"``) and ``responses`` (``message`` and ``date`` each). Never
 ``submitted_by``, ``resolved_by``, ``author``, ``page_url``, ``user_agent``,
-``resolved_at`` or any ID; the agent needs none, as responses are nested.
+``resolved_at`` or a person's ID; the note's ID only addresses the writes.
 Resolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` (default 12) are
 left out; open ones are always included.
 
@@ -328,29 +328,61 @@ so dates with dots stay) become ``[Telefon]``. Names, addresses or
 descriptions in free text **cannot be removed reliably** and are not
 attempted.
 
+**Writing**, with a token that is not read-only, on notes the list returns
+(others 404). Each route runs the code of its counterpart in
+``feedback/api/router.py``, so guard, checks, locking and mail are shared:
+
+``POST /api/anonymised/feedback/{id}/resolve`` and ``…/reopen``
+   As ``resolve_feedback`` / ``reopen_feedback``: ``guard_change``
+   (``view_feedback`` and ``change_feedback``); ``resolved_by`` is the
+   owner's member.
+``POST /api/anonymised/feedback/{id}/respond``, ``{"message": "…", "resolve": false}``
+   As ``respond_to_feedback``, same guard as answering in Kompass. The agent
+   supplies only the text (plain text, at most ``MAX_MESSAGE_LENGTH`` = 5000
+   characters). Kompass looks up the sender's address, sends the existing
+   ``FEEDBACK_RESPONSE_TEXT`` mail, signed with the owner's name and with
+   ``Reply-To`` the owner (an answer reaches a person, not the agent), and
+   stores a ``FeedbackResponse`` authored by the owner.
+
+All three answer only ``{"status": "open"|"resolved"}``; no address is ever
+returned. A note failing ``can_respond`` gets the existing 422, which does not
+say whether the sender had no account or no address: one bit about a note the
+agent already reads, naming nobody, and the agent must learn nothing was sent.
+The agent answers masked text; the server never fills a placeholder back in,
+and the route description tells it not to guess masked contacts. The audit
+trail records each change with actor ``token:<pk>``; the reply's text stays
+on the note, as in Kompass.
+
 **GDPR.** This is personal data, minimised and pseudonymised (Art. 4(5)): a
 note may name or describe its sender or others, and the server keeps the
-link. The Recital 26 argument of the tables does not apply.
+link. The Recital 26 argument of the tables does not apply. Reading,
+resolving and answering are processing by the section as controller; the
+provider sees only the masked notes and the replies it wrote.
 
-* *Lawful basis*: Art. 6(1)(f), improving the software, the purpose the note
-  was sent for. Balancing: senders expect their note to be read and acted on;
-  sender, staff and context are withheld, contacts masked and old notes left
-  out; the residual risk is a name in free text, and the dialog asks
-  senders to leave out sensitive personal data. Senders may object (Art. 21).
-* *LLM provider*: a processor for this path. An Art. 28 agreement (no
-  training on the data) is required, and, outside the EEA, a Chapter V basis
-  (adequacy, e.g. the EU-US Data Privacy Framework, or SCCs). The section
-  names the providers that qualify; the token dialog says only those may be
-  used for feedback.
-* *Transparency (Art. 13)*: the feedback dialog already says, before
-  submission, that feedback is also read by commercial AI models; it must stay.
+* *Lawful basis*: Art. 6(1)(f), improving the software and answering the
+  sender, what the note was sent for. Senders expect it to be read, acted on
+  and answered; sender, staff and context are withheld, contacts masked, old
+  notes left out, replies go only to the sender under a named person. The
+  residual risk is a name in free text; the dialog asks for no sensitive
+  data. Senders may object (Art. 21).
+* *LLM provider*: a processor here. It needs an Art. 28 agreement (no
+  training on the data) and, outside the EEA, a Chapter V basis (adequacy,
+  e.g. the EU-US Data Privacy Framework, or SCCs). The token dialog names the
+  providers the section approved for feedback.
+* *Transparency (Art. 13)*: the feedback dialog (``FeedbackButton.tsx``)
+  already tells senders before they submit that commercial AI models read and
+  process feedback; no new notice is needed. Optional: link it to the
+  privacy policy.
+* *AI Act*: Art. 50 covers systems talking to people directly and text
+  published on matters of public interest; a reply sent by a named staff
+  member to one sender is neither, so the mail carries no AI note. Art. 22
+  GDPR does not apply: a reply decides nothing.
 * *Storage limitation*: the cut-off limits this path only; deleting old
-  feedback altogether is a separate question for the section.
-* The data-protection sign-off (Decision 5) covers this path too.
+  feedback is a separate question.
 
-**Interaction.** Feedback is not a table, so no suppression rule applies to
-it. It is read-only, no write path touches it, and it changes no table's
-guarantees.
+**Interaction.** Feedback is not a table, so no suppression rule applies. Its
+writes touch only ``Feedback`` and ``FeedbackResponse``, never members or
+groups, so no table's guarantees change.
 
 
 Implementation outline
@@ -361,8 +393,9 @@ setting; ``allow_anonymised`` and ``AnonymisedBearer`` in
 ``contrib/api/auth.py``; ``members/api/anonymised.py`` with the router (errors
 name parameters, never values), the catalogue, one ``Count(..., distinct=True)``
 query per table behind the global guards, one ``suppress(table, k)``, the
-write and the feedback list with ``mask_contacts(text)``; the option in
-``logindata/api/tokens_router.py`` and the token dialog.
+write, the feedback list with ``mask_contacts(text)`` and its writes (the
+bodies of the three feedback routes become functions both routers call);
+the option in ``logindata/api/tokens_router.py`` and the token dialog.
 
 Tests: every existing route refuses an anonymised token (``/api/logindata/logout``
 included); no person field or canary name in any response; a property test
@@ -370,7 +403,10 @@ that every line passes the suppression rule; the global guards; writes answer
 alike for zero and many members, fire the audit entries, refuse
 never-writable targets and leave every table unchanged but for the target;
 feedback needs ``view_feedback``, returns only the listed fields, masks
-e-mails and phone numbers (not dates) and honours the cut-off.
+e-mails and phone numbers (not dates) and honours the cut-off; its writes
+need ``change_feedback``, set the owner as ``resolved_by`` and author, mail
+only if ``can_respond``, never return the address and are audited with
+``token:<pk>``.
 
 
 .. _development_manual/anonymised_tokens/decisions:
@@ -395,10 +431,11 @@ Decisions for Christian
 5. **Legal sign-off.** Recommended: the data-protection contact confirms the
    :ref:`open points <development_manual/anonymised_tokens/gdpr>`, and the
    section adds the Art. 30 entry and a DPIA screening before the feature is
-   switched on; this includes the feedback path and its provider agreement.
-6. **Feedback read path: fields, masking, cut-off.** Recommended: the fields
-   above, e-mail and phone masking, resolved notes older than 12 months
-   left out.
+   switched on, feedback routes and provider agreement included.
+6. **Feedback: fields, masking, cut-off.** Recommended: the fields above
+   (with the note's ID, which the writes need), e-mail and phone masking,
+   resolved notes older than 12 months left out. The writes are as
+   requested (Kompass's code, guard and mail; no rate limit, no AI note).
 
 
 Appendix: outlook
