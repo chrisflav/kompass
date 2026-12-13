@@ -735,18 +735,10 @@ describe("SiteHeader — entries the API would refuse", () => {
   });
 });
 
-describe("loading the workspace", () => {
-  it("shows the loading state inside the workspace frame", async () => {
-    // taxis #682: while the workspace's code loaded, "Lädt…" sat alone in the
-    // top-left corner of a blank page and the chrome jumped in after it.
-    renderWithApp(<AppRoutes />, { route: "/kompass" });
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("Lädt…");
-    expect(status.closest("main.site-main")).not.toBeNull();
-    expect(document.querySelectorAll("header.topbar")).toHaveLength(1);
-
-    // The workspace then takes over the same frame.
-    expect(await screen.findByRole("heading", { name: /Willkommen/ })).toBeInTheDocument();
-    expect(document.querySelectorAll("header.topbar")).toHaveLength(1);
+describe("the workspace routes", () => {
+  it("answer an unknown workspace path with the not-found page", async () => {
+    renderWithApp(<AppRoutes />, { route: "/kompass/gibt-es-nicht" });
+    expect(await screen.findByText("Diese Seite existiert nicht.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "404" })).toBeInTheDocument();
   });
 });

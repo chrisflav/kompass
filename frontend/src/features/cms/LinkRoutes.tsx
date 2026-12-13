@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { API_BASE } from "../../api/client";
@@ -258,13 +258,21 @@ function LinkIconEdit({
   onFile: (file: File | null) => void;
   upload: ReturnType<typeof useIconUpload>;
 }) {
+  // Once the picked file is gone (uploaded), the picker lets go of it too, so
+  // it does not still name a file that is now the current icon.
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!file && input.current) input.current.value = "";
+  }, [file]);
   return (
     <div className="stack">
       {link.icon && (
         <img src={link.icon} alt="Icon" className="link-icon-preview" />
       )}
       <input
+        ref={input}
         type="file"
+        aria-label="Neues Icon"
         accept="image/jpeg,image/png,image/gif"
         onChange={(e) => onFile(e.target.files?.[0] ?? null)}
       />
@@ -306,6 +314,11 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
       onSuccess: () => {
         toast.success("Gespeichert.");
         setEditing(false);
+        // A picked icon goes up with the rest of the form: on a phone the
+        // separate "Hochladen" button is easily scrolled past, and "Speichern"
+        // dropped the chosen file without a word. Only once the form is saved,
+        // so a refused form does not replace the icon anyway.
+        if (iconFile) upload.mutate(iconFile);
       },
       onError: (e: Error) => {
         if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
@@ -392,10 +405,6 @@ function LinkDetailBody({ link, crumbs }: { link: LinkOut; crumbs: Crumb[] }) {
         e.preventDefault();
         setFieldErrors({});
         update.mutate(form);
-        // A picked icon goes up with the rest of the form: on a phone the
-        // separate "Hochladen" button is easily scrolled past, and "Speichern"
-        // dropped the chosen file without a word.
-        if (iconFile) upload.mutate(iconFile);
       }}
     >
       <PageHeader

@@ -1,6 +1,5 @@
 import { Route, Routes } from "react-router-dom";
 
-import { AppLayout, ProtectedRoute } from "./components/Layout";
 import { NotFound } from "./components/Placeholder";
 import { Dashboard } from "./pages/Dashboard";
 import { activitiesRoutes } from "./features/activities/routes";
@@ -19,32 +18,26 @@ import { notifyRoutes } from "./features/notify/routes";
  *
  * Its own module so that routes.tsx can load it lazily: a visitor of the public
  * site never downloads the workspace, which is most of the application code.
- * The paths here are relative to the `/kompass/*` route that mounts it.
+ * The paths here are relative to `/kompass`; the guard and the frame around
+ * them (`ProtectedRoute`, `AppLayout`) are mounted there, eagerly.
  */
 export default function KompassRoutes() {
   return (
     <Routes>
-      <Route
-        element={
-          <ProtectedRoute>
-            <AppLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<Dashboard />} />
-        {membersRoutes}
-        {activitiesRoutes}
-        {financeRoutes}
-        {mailerRoutes}
-        {materialRoutes}
-        {eventsRoutes}
-        {cmsRoutes}
-        {adminRoutes}
-        {auditRoutes}
-        {notifyRoutes}
-      </Route>
-      {/* An unknown workspace path answers as it did before the split: the bare
-          not-found page, without the guard or the chrome. */}
+      <Route index element={<Dashboard />} />
+      {membersRoutes}
+      {activitiesRoutes}
+      {financeRoutes}
+      {mailerRoutes}
+      {materialRoutes}
+      {eventsRoutes}
+      {cmsRoutes}
+      {adminRoutes}
+      {auditRoutes}
+      {notifyRoutes}
+      {/* An unknown workspace path: the not-found page, inside the workspace
+          frame (the frame and its sign-in check are already in place by the
+          time this module knows the path is unknown). */}
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

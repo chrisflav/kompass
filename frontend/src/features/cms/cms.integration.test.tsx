@@ -352,27 +352,31 @@ describe("cms — Links", () => {
     const { user } = renderRoute("/kompass/cms/links/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const input = screen.getByLabelText<HTMLInputElement>("Neues Icon");
     expect(screen.getByRole("button", { name: "Hochladen" })).toBeDisabled();
     await user.upload(input, new File(["x"], "icon.png", { type: "image/png" }));
     await user.click(screen.getByRole("button", { name: "Hochladen" }));
 
     await waitFor(() => expect(uploaded).toBe("icon.png"));
     expect(await screen.findByText("Icon hochgeladen.")).toBeInTheDocument();
+    // The picker lets go of the uploaded file, so it cannot go up twice.
+    expect(input.value).toBe("");
+    expect(screen.getByRole("button", { name: "Hochladen" })).toBeDisabled();
   });
 
   it("uploads a picked icon on Speichern too", async () => {
     // taxis #686: on a phone, a file was picked and "Speichern" pressed, and
     // the icon stayed as it was.
+    const requests: string[] = [];
     let uploaded: string | undefined;
-    let put = false;
     server.use(
       http.get(api("/api/startpage/links/3"), () => HttpResponse.json(LINK)),
       http.put(api("/api/startpage/links/3"), () => {
-        put = true;
+        requests.push("PUT");
         return HttpResponse.json(LINK);
       }),
       http.post(api("/api/startpage/links/3/icon"), async ({ request }) => {
+        requests.push("icon");
         const file = (await request.formData()).get("icon");
         uploaded = file instanceof File ? file.name : undefined;
         return HttpResponse.json({ ...LINK, icon: "/media/neu.png" });
@@ -381,14 +385,45 @@ describe("cms — Links", () => {
     const { user } = renderRoute("/kompass/cms/links/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.upload(
-      document.querySelector('input[type="file"]') as HTMLInputElement,
+      screen.getByLabelText("Neues Icon"),
       new File(["x"], "neu.png", { type: "image/png" }),
     );
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(uploaded).toBe("neu.png"));
-    expect(put).toBe(true);
+    // The icon only once the form is saved.
+    expect(requests).toEqual(["PUT", "icon"]);
     expect(await screen.findByText("Icon hochgeladen.")).toBeInTheDocument();
+  });
+
+  it("keeps the icon as it was when Speichern is refused", async () => {
+    let uploads = 0;
+    server.use(
+      http.get(api("/api/startpage/links/3"), () => HttpResponse.json(LINK)),
+      http.put(api("/api/startpage/links/3"), () =>
+        HttpResponse.json(
+          { detail: ["Ungültige Eingabe."], errors: { url: ["Keine gültige Adresse."] } },
+          { status: 422 },
+        ),
+      ),
+      http.post(api("/api/startpage/links/3/icon"), () => {
+        uploads += 1;
+        return HttpResponse.json({ ...LINK, icon: "/media/neu.png" });
+      }),
+    );
+    const { user } = renderRoute("/kompass/cms/links/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.upload(
+      screen.getByLabelText("Neues Icon"),
+      new File(["x"], "neu.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText("Keine gültige Adresse.")).toBeInTheDocument();
+    // Still editing, the file still picked for the next try, and nothing sent.
+    expect(screen.getByRole("button", { name: "Hochladen" })).toBeEnabled();
+    expect(screen.queryByText("Icon hochgeladen.")).not.toBeInTheDocument();
+    expect(uploads).toBe(0);
   });
 
   it("reports a refused icon upload", async () => {
@@ -401,7 +436,7 @@ describe("cms — Links", () => {
     const { user } = renderRoute("/kompass/cms/links/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.upload(
-      document.querySelector('input[type="file"]') as HTMLInputElement,
+      screen.getByLabelText("Neues Icon"),
       new File(["x"], "gross.png", { type: "image/png" }),
     );
     await user.click(screen.getByRole("button", { name: "Hochladen" }));
@@ -418,7 +453,7 @@ describe("cms — Links", () => {
     const { user } = renderRoute("/kompass/cms/links/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.upload(
-      document.querySelector('input[type="file"]') as HTMLInputElement,
+      screen.getByLabelText("Neues Icon"),
       new File(["x"], "icon.png", { type: "image/png" }),
     );
     await user.click(screen.getByRole("button", { name: "Hochladen" }));
@@ -561,7 +596,7 @@ describe("cms — Links", () => {
     const { user } = renderRoute("/kompass/cms/links/3");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const input = screen.getByLabelText("Neues Icon");
     await user.upload(input, new File(["x"], "icon.png", { type: "image/png" }));
     expect(screen.getByRole("button", { name: "Hochladen" })).toBeEnabled();
     // Clearing a file input yields an empty FileList, which must reset to null.

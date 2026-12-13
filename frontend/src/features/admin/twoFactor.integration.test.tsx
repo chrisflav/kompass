@@ -102,9 +102,6 @@ describe("two-factor authentication", () => {
     statusReturns();
     server.use(http.get(api("/api/logindata/tokens"), () => HttpResponse.json([])));
     const { user } = renderRoute("/kompass/tokens");
-    // Wait for the page itself: while the workspace loads, its frame (user
-    // menu included) is only the loading state's.
-    await screen.findByText(/Zugang zur Kompass-API/);
     await user.click(await screen.findByRole("button", { name: /Hannah/ }));
     await user.click(await screen.findByRole("link", { name: "Zwei-Faktor-Authentifizierung" }));
     expect(await screen.findByText("Du hast noch keinen zweiten Faktor eingerichtet.")).toBeInTheDocument();
