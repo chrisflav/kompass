@@ -79,6 +79,15 @@ msgstr "Teile mit einer ID werden einzeln angelegt."
 msgid "This piece is retired."
 msgstr "Dieses Teil ist ausgesondert."
 
+msgid ""
+"Only personal protective equipment, or a piece returned damaged, is "
+"inspected."
+msgstr ""
+"Geprüft wird nur PSA, oder ein Teil, das beschädigt zurückgegeben wurde."
+
+msgid "Personal protective equipment is retired by an inspection."
+msgstr "PSA wird über eine Prüfung ausgesondert."
+
 msgid "This size has been reserved or lent. Set its stock to 0 instead."
 msgstr ""
 "Diese Größe wurde schon reserviert oder verliehen. Setze ihren Bestand "
@@ -150,11 +159,17 @@ msgstr "Nutzungsdauer (Jahre)"
 msgid "inspection interval (days)"
 msgstr "Prüfintervall (Tage)"
 
+msgid "Only for personal protective equipment."
+msgstr "Nur für PSA."
+
 msgid "daily rental rate"
 msgstr "Tagessatz"
 
 msgid "tags"
 msgstr "Tags"
+
+msgid "An inspection interval is required for personal protective equipment."
+msgstr "PSA braucht ein Prüfintervall."
 
 msgid "product type"
 msgstr "Materialtyp"

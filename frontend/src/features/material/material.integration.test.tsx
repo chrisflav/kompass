@@ -148,6 +148,7 @@ function partOut(overrides: Record<string, unknown> = {}) {
     ...part(1),
     psa_id: "E1351",
     label: "E1351",
+    is_psa: true,
     note: "",
     photo: null,
     manufactured_on: "2024-01-01",
@@ -331,6 +332,7 @@ describe("material — Materialbrowser", () => {
         start: TODAY,
         end: TOMORROW,
         note: "Hochtour",
+        take_now: false,
         lines: [{ product_type: 10, quantity: 5 }],
       }),
     );
@@ -534,6 +536,7 @@ describe("material — Materialbrowser", () => {
         start: TODAY,
         end: TOMORROW,
         note: "",
+        take_now: false,
         lines: [
           { product_type: 13, quantity: 1 },
           { product_type: 14, quantity: 2 },
@@ -659,7 +662,8 @@ describe("material — Materialbrowser", () => {
     const { user } = renderRoute("/kompass/material");
     await user.click(await screen.findByRole("button", { name: "Bandschlinge 120 cm in den Korb" }));
     await user.click(screen.getByRole("button", { name: "Jetzt mitnehmen" }));
-    await waitFor(() => expect(calls.reservation).toMatchObject({ start: TODAY }));
+    // Taken along at once: no mail says it is reserved (taxis #688).
+    await waitFor(() => expect(calls.reservation).toMatchObject({ start: TODAY, take_now: true }));
     const d = await dialog();
     await user.click(d.getByLabelText(/dauerhaft behalten/));
     await user.click(d.getByRole("button", { name: "2 Teile ausgeben" }));

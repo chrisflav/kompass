@@ -9934,6 +9934,44 @@
         ]
       }
     },
+    "/api/material/parts/{part_id}/retire": {
+      "post": {
+        "operationId": "equipment_api_router_retire_part",
+        "summary": "Retire Part",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "schema": {
+              "title": "Part Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take a piece out of the stock for good, without an inspection.\n\nPersonal protective equipment is retired by an inspection, which records why.",
+        "tags": [
+          "material"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/material/psa": {
       "get": {
         "operationId": "equipment_api_router_psa_register",
@@ -26629,8 +26667,15 @@
             "title": "Usage Years"
           },
           "inspection_interval_days": {
-            "title": "Inspection Interval Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspection Interval Days"
           },
           "daily_rate": {
             "anyOf": [
@@ -26759,9 +26804,16 @@
             "title": "Usage Years"
           },
           "inspection_interval_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": 365,
-            "title": "Inspection Interval Days",
-            "type": "integer"
+            "title": "Inspection Interval Days"
           },
           "daily_rate": {
             "anyOf": [
@@ -27230,6 +27282,10 @@
             "title": "Note",
             "type": "string"
           },
+          "is_psa": {
+            "title": "Is Psa",
+            "type": "boolean"
+          },
           "photo": {
             "anyOf": [
               {
@@ -27378,6 +27434,7 @@
           "status",
           "lent_until",
           "note",
+          "is_psa",
           "photo",
           "manufactured_on",
           "buy_date",
@@ -28079,6 +28136,11 @@
               }
             ],
             "title": "Borrower"
+          },
+          "take_now": {
+            "default": false,
+            "title": "Take Now",
+            "type": "boolean"
           }
         },
         "required": [
