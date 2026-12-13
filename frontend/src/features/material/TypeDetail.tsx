@@ -714,7 +714,6 @@ export function SetEntryModal({
 
 type PartRow = {
   key: number;
-  count: string;
   psa_id: string;
   serial_number: string;
   manufactured_on: string;
@@ -724,7 +723,6 @@ type PartRow = {
 };
 
 const BLANK_ROW: Omit<PartRow, "key"> = {
-  count: "1",
   psa_id: "",
   serial_number: "",
   manufactured_on: "",
@@ -747,8 +745,7 @@ class RowFailed extends Error {
 
 /**
  * Add pieces of a type, one table row each. A new row takes over everything of
- * the row before it but the PSA ID and the serial number. Without a PSA ID or
- * serial number a row may stand for several identical pieces.
+ * the row before it but the ID and the serial number.
  */
 export function AddPartsModal({
   type,
@@ -762,17 +759,43 @@ export function AddPartsModal({
   const groups = useGroups();
   const locations = useLocations();
   const [rows, setRows] = useState<PartRow[]>([{ key: 1, ...BLANK_ROW }]);
-  const [errors, setErrors] = useState<{ key: number; fields: Record<string, string[]> } | null>(
-    null,
-  );
-  const change = (key: number, field: keyof PartRow, value: string) =>
+  // Per row key, the messages per field; a field's own go when it is changed.
+  const [errors, setErrors] = useState<Record<number, Record<string, string[]>>>({});
+  const change = (key: number, field: keyof PartRow, value: string) => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+    setErrors((all) => {
+      if (!all[key]?.[field]) return all;
+      const { [field]: _gone, ...rest } = all[key];
+      return { ...all, [key]: rest };
+    });
+  };
   const addRow = () =>
     setRows((rs) => {
       const last = rs[rs.length - 1];
-      return [...rs, { ...last, key: last.key + 1, psa_id: "", serial_number: "", count: "1" }];
+      return [...rs, { ...last, key: last.key + 1, psa_id: "", serial_number: "" }];
     });
   const removeRow = (key: number) => setRows((rs) => rs.filter((r) => r.key !== key));
+  const idLabel = type.is_psa ? "PSA-ID" : "ID";
+
+  // What the server would refuse, found before anything is sent: PSA needs an
+  // ID and a manufacturing date, and no two rows may share an ID.
+  const check = () => {
+    const found: Record<number, Record<string, string[]>> = {};
+    const add = (key: number, field: string, text: string) => {
+      found[key] = { ...found[key], [field]: [...(found[key]?.[field] ?? []), text] };
+    };
+    const seen = new Map<string, number>();
+    rows.forEach((row, i) => {
+      if (type.is_psa && !row.psa_id.trim()) add(row.key, "psa_id", "Pflichtfeld.");
+      if (type.is_psa && !row.manufactured_on) add(row.key, "manufactured_on", "Pflichtfeld.");
+      const id = row.psa_id.trim().toLowerCase();
+      if (!id) return;
+      const first = seen.get(id);
+      if (first === undefined) seen.set(id, i + 1);
+      else add(row.key, "psa_id", `steht schon in Zeile ${first}.`);
+    });
+    return found;
+  };
 
   // One request per row, in order. A refused row stops the rest; the rows
   // before it are made and leave the table, so a second try does not repeat them.
@@ -786,10 +809,10 @@ export function AddPartsModal({
             client.POST("/api/material/parts", {
               body: {
                 product_type: type.id,
-                count: type.is_psa || row.serial_number.trim() ? 1 : Number(row.count) || 1,
+                count: 1,
                 group: row.group ? Number(row.group) : null,
                 home_location: row.home_location ? Number(row.home_location) : null,
-                psa_id: type.is_psa ? row.psa_id || null : null,
+                psa_id: row.psa_id.trim() || null,
                 serial_number: row.serial_number,
                 manufactured_on: row.manufactured_on || null,
                 buy_date: row.buy_date || null,
@@ -818,7 +841,7 @@ export function AddPartsModal({
           qc.invalidateQueries({ queryKey: MATERIAL });
           setRows((rs) => rs.filter((r) => !e.done.includes(r.key)));
         }
-        setErrors({ key: e.key, fields: e.cause instanceof ApiError ? e.cause.fieldErrors : {} });
+        setErrors({ [e.key]: e.cause instanceof ApiError ? e.cause.fieldErrors : {} });
         toast.error(
           e.made > 0
             ? `${e.made === 1 ? "1 Teil" : `${e.made} Teile`} angelegt, dann abgelehnt: ${e.message}`
@@ -828,13 +851,15 @@ export function AddPartsModal({
     },
   );
 
-  const columns = [
-    ...(type.is_psa ? [["psa_id", "PSA-ID"] as const] : [["count", "Anzahl"] as const]),
-    ["serial_number", "Seriennummer"] as const,
-    ["manufactured_on", "Herstellungsdatum"] as const,
-    ["buy_date", "Kaufdatum"] as const,
+  // Pieces of any product may carry an ID; PSA needs one, and its manufacturing date.
+  const columns: { field: "psa_id" | "serial_number" | "manufactured_on" | "buy_date"; label: string; required: boolean }[] = [
+    { field: "psa_id", label: idLabel, required: type.is_psa },
+    { field: "serial_number", label: "Seriennummer", required: false },
+    { field: "manufactured_on", label: "Herstellungsdatum", required: type.is_psa },
+    { field: "buy_date", label: "Kaufdatum", required: false },
   ];
-  const kind = { count: "number", manufactured_on: "date", buy_date: "date" } as Record<string, string>;
+  const labelOf = (field: string) => columns.find((c) => c.field === field)?.label;
+  const kind = { manufactured_on: "date", buy_date: "date" } as Record<string, string>;
   return (
     <Modal
       size="lg"
@@ -845,16 +870,29 @@ export function AddPartsModal({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          setErrors(null);
+          const found = check();
+          setErrors(found);
+          if (Object.keys(found).length > 0) {
+            toast.error("Bitte die markierten Felder prüfen. Es wurde nichts angelegt.");
+            return;
+          }
           mutation.mutate(undefined);
         }}
       >
+        <p className="muted small">
+          {type.is_psa
+            ? "Felder mit * sind Pflicht, alle anderen freiwillig."
+            : "Alle Felder sind freiwillig."}
+        </p>
         <div className="table-wrap">
           <table className="data-table parts-entry">
             <thead>
               <tr>
-                {columns.map(([, label]) => (
-                  <th key={label}>{label}</th>
+                {columns.map((c) => (
+                  <th key={c.field}>
+                    {c.label}
+                    {c.required && <span className="required-mark"> *</span>}
+                  </th>
                 ))}
                 <th>Gehört</th>
                 <th>Stammort</th>
@@ -864,20 +902,21 @@ export function AddPartsModal({
             <tbody>
               {rows.map((row, i) => {
                 const n = i + 1;
-                const rowErrors = errors?.key === row.key ? errors.fields : {};
-                const messages = Object.values(rowErrors).flat();
+                const rowErrors = errors[row.key] ?? {};
+                const messages = Object.entries(rowErrors).flatMap(([field, texts]) =>
+                  texts.map((t) => (labelOf(field) ? `${labelOf(field)}: ${t}` : t)),
+                );
                 return (
                   <Fragment key={row.key}>
-                    <tr className={errors?.key === row.key ? "has-error" : undefined}>
-                      {columns.map(([field, label]) => (
+                    <tr className={messages.length > 0 ? "has-error" : undefined}>
+                      {columns.map(({ field, label, required }) => (
                         <td key={field}>
                           <input
                             aria-label={`${label} ${n}`}
+                            aria-required={required || undefined}
                             aria-invalid={rowErrors[field] ? true : undefined}
                             type={kind[field] ?? "text"}
-                            min={field === "count" ? 1 : undefined}
-                            disabled={field === "count" && !!row.serial_number.trim()}
-                            value={field === "count" && row.serial_number.trim() ? "1" : row[field]}
+                            value={row[field]}
                             onChange={(e) => change(row.key, field, e.target.value)}
                           />
                         </td>
@@ -922,7 +961,11 @@ export function AddPartsModal({
                     {messages.length > 0 && (
                       <tr>
                         <td colSpan={columns.length + 3}>
-                          <div className="field-error">{messages.join(" ")}</div>
+                          {messages.map((m) => (
+                            <div key={m} className="field-error">
+                              {m}
+                            </div>
+                          ))}
                         </td>
                       </tr>
                     )}
@@ -937,7 +980,7 @@ export function AddPartsModal({
             + Zeile
           </Button>
           <p className="muted small">
-            Eine neue Zeile übernimmt alles bis auf {type.is_psa ? "PSA-ID und " : ""}Seriennummer.
+            Eine neue Zeile übernimmt alles bis auf {idLabel} und Seriennummer.
           </p>
         </div>
         <ModalActions>

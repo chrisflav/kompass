@@ -273,7 +273,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
     { label: "Status", value: <PartStatus status={part.status} /> },
     // A piece built of others has an ID of its own, apart from theirs (taxis #694).
     {
-      label: part.components.length > 0 ? "Eigene PSA-ID" : "PSA-ID",
+      label: `${part.components.length > 0 ? "Eigene " : ""}${part.is_psa ? "PSA-ID" : "ID"}`,
       field: "psa_id",
       value: part.psa_id ?? "—",
       edit: input("psa_id"),

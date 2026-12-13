@@ -1,5 +1,5 @@
 import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { delay } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -1215,8 +1215,11 @@ describe("material — Materialtyp", () => {
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
     await user.type(d.getByLabelText("PSA-ID 1"), "E2");
+    fireEvent.change(d.getByLabelText("Herstellungsdatum 1"), { target: { value: "2025-06-01" } });
     await user.click(d.getByRole("button", { name: "Anlegen" }));
-    await waitFor(() => expect(created).toMatchObject({ product_type: 10, psa_id: "E2", count: 1 }));
+    await waitFor(() =>
+      expect(created).toMatchObject({ product_type: 10, psa_id: "E2", manufactured_on: "2025-06-01", count: 1 }),
+    );
     expect(await screen.findByText("Teil angelegt.")).toBeInTheDocument();
   });
 });
@@ -1999,15 +2002,15 @@ describe("material — Bestand", () => {
         return HttpResponse.json({ ...TYPE, id: 11 });
       }),
       http.post(api("/api/material/parts"), async ({ request }) => {
-        calls.parts = await request.json();
-        return HttpResponse.json([part(5), part(6)]);
+        calls.parts = [...((calls.parts as unknown[]) ?? []), await request.json()];
+        return HttpResponse.json([part(5)]);
       }),
     );
     const { user } = renderRoute("/kompass/material/stock");
     await user.click(await screen.findByRole("button", { name: "Teile anlegen" }));
     await user.click(await screen.findByRole("button", { name: "Neues Produkt anlegen" }));
     const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
-    await user.type(await d.findByLabelText("Produktname"), "Pickel");
+    await user.type(await d.findByLabelText("Produktname *"), "Pickel");
     // The manufacturers and groups in use are offered, each once, and taken on a click.
     await user.click(d.getByLabelText("Hersteller"));
     expect(dropdown().getAllByRole("option").map((o) => o.textContent)).toEqual(["Beal", "Edelrid"]);
@@ -2025,11 +2028,15 @@ describe("material — Bestand", () => {
     );
     await user.click(d.getByRole("button", { name: "Produkt anlegen" }));
     const add = await screen.findByRole("dialog", { name: "Pickel: Teile hinzufügen" });
-    const count = within(add).getByLabelText("Anzahl 1");
-    await user.clear(count);
-    await user.type(count, "2");
+    // Two identical pieces without IDs: one row each.
+    await user.click(within(add).getByRole("button", { name: "+ Zeile" }));
     await user.click(within(add).getByRole("button", { name: "Anlegen" }));
-    await waitFor(() => expect(calls.parts).toMatchObject({ product_type: 11, count: 2 }));
+    await waitFor(() =>
+      expect(calls.parts).toMatchObject([
+        { product_type: 11, count: 1, psa_id: null },
+        { product_type: 11, count: 1, psa_id: null },
+      ]),
+    );
     expect(calls.type).toMatchObject({
       name: "Pickel",
       manufacturer: "Edelrid",
@@ -2063,7 +2070,7 @@ describe("material — Produkt anlegen", () => {
     await user.click(await screen.findByRole("button", { name: "Teile anlegen" }));
     await user.click(await screen.findByRole("button", { name: "Neues Produkt anlegen" }));
     const d = within(await screen.findByRole("dialog", { name: "Produkt anlegen" }));
-    await user.type(d.getByLabelText("Produktname"), "Pickel");
+    await user.type(d.getByLabelText("Produktname *"), "Pickel");
     await user.upload(
       d.getByLabelText("Gebrauchsanleitung (PDF)"),
       new File(["x"], "pickel.pdf", { type: "application/pdf" }),

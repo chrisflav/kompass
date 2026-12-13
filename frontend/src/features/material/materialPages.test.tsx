@@ -657,7 +657,7 @@ describe("material — Bestand filtern", () => {
     );
     const d = await dialog();
     await user.click(await d.findByRole("button", { name: "Neues Produkt anlegen" }));
-    await user.type(await d.findByLabelText("Produktname"), "Seil");
+    await user.type(await d.findByLabelText("Produktname *"), "Seil");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
     // PSA needs its manual and its usage period before it can be created.
     const submit = d.getByRole("button", { name: "Produkt anlegen" });

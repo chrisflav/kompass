@@ -233,7 +233,8 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
             if (missing.length === 0) create.mutate(undefined);
           }}
         >
-          <Field label="Produktname">
+          <p className="muted small">Felder mit * sind Pflicht, alle anderen freiwillig.</p>
+          <Field label="Produktname *">
             <input value={form.name} onChange={(e) => set("name")(e.target.value)} />
           </Field>
           <Field label="Hersteller">

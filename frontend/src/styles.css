@@ -4637,3 +4637,11 @@ a.tab {
 .data-table.parts-entry tr.has-error td {
   border-bottom: none;
 }
+
+.data-table.parts-entry input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.required-mark {
+  color: var(--danger);
+}

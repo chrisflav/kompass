@@ -403,17 +403,16 @@ describe("material — Materialtyp bearbeiten", () => {
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
-    await user.clear(d.getByLabelText("Anzahl 1"));
     await user.type(d.getByLabelText("Seriennummer 1"), "SN-1");
     await user.click(d.getByRole("button", { name: "Gehört 1" }));
     await user.click(dropdown().getByRole("button", { name: "Jugend" }));
     await user.click(d.getByRole("button", { name: "Stammort 1" }));
     await user.click(dropdown().getByRole("button", { name: "Griffwerk" }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
-    expect(await d.findByText("Die Seriennummer gibt es schon.")).toBeInTheDocument();
+    expect(await d.findByText("Seriennummer: Die Seriennummer gibt es schon.")).toBeInTheDocument();
     expect(bodies[0]).toEqual({
       product_type: 10,
-      // An empty count adds one.
+      // Each row is one piece.
       count: 1,
       group: 5,
       home_location: 3,
@@ -445,10 +444,15 @@ describe("material — Materialtyp bearbeiten", () => {
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
-    // A PSA type asks for the PSA ID and not for a count.
-    expect(d.queryByLabelText("Anzahl 1")).not.toBeInTheDocument();
+    // A PSA type asks for the PSA ID and the manufacturing date, and says so.
     expect(d.getByText("Eine neue Zeile übernimmt alles bis auf PSA-ID und Seriennummer.")).toBeInTheDocument();
+    expect(d.getByText("Felder mit * sind Pflicht, alle anderen freiwillig.")).toBeInTheDocument();
+    expect(d.getByRole("columnheader", { name: "PSA-ID *" })).toBeInTheDocument();
+    expect(d.getByRole("columnheader", { name: "Herstellungsdatum *" })).toBeInTheDocument();
+    expect(d.getByRole("columnheader", { name: "Seriennummer" })).toBeInTheDocument();
+    expect(d.getByLabelText("PSA-ID 1")).toHaveAttribute("aria-required", "true");
     await user.type(d.getByLabelText("PSA-ID 1"), "E2");
+    fireEvent.change(d.getByLabelText("Herstellungsdatum 1"), { target: { value: "2025-06-01" } });
     await user.type(d.getByLabelText("Seriennummer 1"), "SN-2");
     fireEvent.change(d.getByLabelText("Kaufdatum 1"), { target: { value: "2026-03-01" } });
     await user.click(d.getByRole("button", { name: "Gehört 1" }));
@@ -465,7 +469,7 @@ describe("material — Materialtyp bearbeiten", () => {
 
     // The first row is made, the second refused: only the second stays.
     await user.click(d.getByRole("button", { name: "Anlegen" }));
-    expect(await d.findByText("Die PSA-ID gibt es schon.")).toBeInTheDocument();
+    expect(await d.findByText("PSA-ID: Die PSA-ID gibt es schon.")).toBeInTheDocument();
     expect(screen.getByText(/1 Teil angelegt, dann abgelehnt/)).toBeInTheDocument();
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toMatchObject({ psa_id: "E2", serial_number: "SN-2", buy_date: "2026-03-01", group: 5, count: 1 });
@@ -481,23 +485,70 @@ describe("material — Materialtyp bearbeiten", () => {
     expect(bodies[2]).toMatchObject({ psa_id: "E4" });
   });
 
-  it("counts identical pieces only without a serial number", async () => {
+  it("sends nothing while a PSA row lacks what it needs or repeats an ID", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
+    const bodies: unknown[] = [];
     server.use(
-      http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, is_psa: false })),
+      http.post(api("/api/material/parts"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json([part(bodies.length)]);
+      }),
     );
     const { user } = renderRoute("/kompass/material/types/10");
     await screen.findByText("Genähte Schlinge");
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
     await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
     const d = await dialog();
+    await user.type(d.getByLabelText("PSA-ID 1"), "E7");
+    await user.click(d.getByRole("button", { name: "+ Zeile" }));
+    await user.type(d.getByLabelText("PSA-ID 2"), "e7");
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Bitte die markierten Felder prüfen. Es wurde nichts angelegt.")).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    expect(d.getAllByText("Herstellungsdatum: Pflichtfeld.")).toHaveLength(2);
+    expect(d.getByText("PSA-ID: steht schon in Zeile 1.")).toBeInTheDocument();
+    expect(d.getByLabelText("PSA-ID 2")).toHaveAttribute("aria-invalid", "true");
+    expect(d.getByLabelText("PSA-ID 1")).not.toHaveAttribute("aria-invalid");
+    // Fixing a field takes its message away.
+    await user.clear(d.getByLabelText("PSA-ID 2"));
+    expect(d.getByLabelText("PSA-ID 2")).not.toHaveAttribute("aria-invalid");
+    await user.type(d.getByLabelText("PSA-ID 2"), "E8");
+    fireEvent.change(d.getByLabelText("Herstellungsdatum 1"), { target: { value: "2025-06-01" } });
+    fireEvent.change(d.getByLabelText("Herstellungsdatum 2"), { target: { value: "2025-06-01" } });
+    expect(d.queryByText(/Pflichtfeld/)).not.toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("2 Teile angelegt.")).toBeInTheDocument();
+    expect(bodies).toMatchObject([{ psa_id: "E7" }, { psa_id: "E8" }]);
+  });
+
+  it("offers non-PSA pieces an optional ID, one piece per row", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, is_psa: false })),
+      http.post(api("/api/material/parts"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json([part(bodies.length)]);
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/types/10");
+    await screen.findByText("Genähte Schlinge");
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Teile hinzufügen" }));
+    const d = await dialog();
+    // Not PSA: an optional ID, and no count. Nothing is required.
+    expect(d.getByText("Alle Felder sind freiwillig.")).toBeInTheDocument();
+    expect(d.getByLabelText("ID 1")).not.toHaveAttribute("aria-required");
     expect(d.queryByLabelText("PSA-ID 1")).not.toBeInTheDocument();
-    expect(d.getByText("Eine neue Zeile übernimmt alles bis auf Seriennummer.")).toBeInTheDocument();
-    await user.clear(d.getByLabelText("Anzahl 1"));
-    await user.type(d.getByLabelText("Anzahl 1"), "4");
-    await user.type(d.getByLabelText("Seriennummer 1"), "SN");
-    expect(d.getByLabelText("Anzahl 1")).toBeDisabled();
-    expect(d.getByLabelText("Anzahl 1")).toHaveValue(1);
+    expect(d.queryByLabelText("Anzahl 1")).not.toBeInTheDocument();
+    expect(d.getByText("Eine neue Zeile übernimmt alles bis auf ID und Seriennummer.")).toBeInTheDocument();
+    await user.type(d.getByLabelText("ID 1"), "C08-1");
+    await user.click(d.getByRole("button", { name: "+ Zeile" }));
+    expect(d.getByLabelText("ID 2")).toHaveValue("");
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).toMatchObject({ psa_id: "C08-1", count: 1 });
+    expect(bodies[1]).toMatchObject({ psa_id: null, count: 1 });
   });
 
   it("puts a set of sizes in the cart without those that go into no set", async () => {
