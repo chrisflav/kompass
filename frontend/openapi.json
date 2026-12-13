@@ -1472,6 +1472,63 @@
         ]
       }
     },
+    "/api/members/waiters/{waiter_id}/invitations/{invitation_id}": {
+      "patch": {
+        "operationId": "members_api_router_update_waiter_invitation",
+        "summary": "Update Waiter Invitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "waiter_id",
+            "schema": {
+              "title": "Waiter Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "schema": {
+              "title": "Invitation Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationBrief"
+                }
+              }
+            }
+          }
+        },
+        "description": "Update the note of a waiter's group invitation, e.g. why it was declined (taxis #684).\n\n``InvitationToGroup``'s ``change_obj`` resolves to the global\n``members.change_global_memberwaitinglist`` permission, like the waiter's.",
+        "tags": [
+          "members"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/members/waiters/{waiter_id}/invite": {
       "post": {
         "operationId": "members_api_router_invite_waiter_to_group",
@@ -19327,6 +19384,11 @@
             ],
             "title": "Latest Group Invitation Status"
           },
+          "latest_group_invitation_note": {
+            "default": "",
+            "title": "Latest Group Invitation Note",
+            "type": "string"
+          },
           "waiting_confirmed": {
             "anyOf": [
               {
@@ -19452,6 +19514,9 @@
             "title": "Status Code",
             "type": "string"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/InvitationPermissions"
+          },
           "date": {
             "format": "date",
             "title": "Invitation date",
@@ -19468,15 +19533,41 @@
               }
             ],
             "title": "Invitation confirmed at"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "For example why the invitation was declined.",
+            "title": "Note"
           }
         },
         "required": [
           "id",
           "group",
           "status",
-          "status_code"
+          "status_code",
+          "permissions"
         ],
         "title": "InvitationBrief",
+        "type": "object"
+      },
+      "InvitationPermissions": {
+        "description": "``change``: edit the invitation's note.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          }
+        },
+        "title": "InvitationPermissions",
         "type": "object"
       },
       "WaiterOut": {
@@ -19715,6 +19806,24 @@
           }
         },
         "title": "WaiterUpdate",
+        "type": "object"
+      },
+      "InvitationUpdate": {
+        "description": "The editable field of a waiter's group invitation.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "InvitationUpdate",
         "type": "object"
       },
       "WaiterInviteIn": {
@@ -20783,6 +20892,19 @@
               }
             ],
             "title": "Invitation confirmed at"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "description": "For example why the invitation was declined.",
+            "title": "Note"
           }
         },
         "required": [

@@ -143,6 +143,13 @@ unbeantwortete Einladung läuft nach 30 Tagen ab, eine bestätigte nicht. In der
 zeigt die Spalte *Letzte Gruppeneinladung* den Status der jüngsten Einladung, und der Filter
 *Letzte Einladung* lässt dich die Liste danach einschränken.
 
+Zu jeder Einladung kannst du im Tab *Einladungen* mit *Notiz bearbeiten* eine Notiz hinterlegen,
+zum Beispiel warum die Person abgelehnt hat (etwa weil der Wochentag der Gruppe nicht passt). So
+weiß die nächste Person, die die Warteliste durchgeht, wann sich eine neue Anfrage lohnt. Die
+Notiz der jüngsten Einladung steht in der Liste unter ihrem Status, und die Suche findet sie
+ebenfalls. Bearbeiten darf sie, wer die Warteliste verwaltet; sehen kann sie, wer den Eintrag
+sieht. Wird der Eintrag gelöscht, ist auch die Notiz weg.
+
 Die Leitung der Gruppe erhält die Mail per CC. Bitte nur lesen und keine Links klicken...
 
 Direkt als Anmeldung übernehmen

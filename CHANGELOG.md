@@ -5,6 +5,19 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### New features
+
+- **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
+  record on an invitation why it was declined (say, the group's weekday does not fit), so the
+  next person reading the list knows when it is worth asking again. The note is edited on the
+  entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
+  `members.change_global_memberwaitinglist`, like changing the entry), and the latest
+  invitation's note shows under its status in the list (`/kompass/waiters`), where the search
+  finds it too. It is visible to whoever sees the entry, and is deleted with the entry and its
+  invitations. A migration adds the field (`members` 0068).
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.
