@@ -46,7 +46,10 @@ class NonAsciiMessageTestCase(BasicMailerTestCase):
 
 
 def mysql_with_tables(*tables, error=None):
-    """A stand-in for a MySQL connection whose non-utf8mb4 tables are ``tables``."""
+    """A stand-in for a MySQL connection whose tables with non-utf8mb4 columns are ``tables``.
+
+    The cursor answers the query on ``information_schema.columns`` with one row per table.
+    """
     connection = mock.MagicMock(vendor="mysql")
     cursor = connection.cursor.return_value.__enter__.return_value
     cursor.fetchall.return_value = [(table,) for table in tables]
@@ -76,6 +79,18 @@ class Utf8mb4CheckTestCase(BasicMailerTestCase):
         self.assertEqual(warnings[0].id, "mailer.W002")
         self.assertIn("feedback_feedback, mailer_message", warnings[0].msg)
         self.assertIn("CONVERT TO CHARACTER SET utf8mb4", warnings[0].hint)
+        self.assertNotIn("utf8mb4_unicode_ci", warnings[0].hint)
+
+    def test_columns_are_checked_not_only_the_table_default(self):
+        # A table whose default was changed without CONVERT TO keeps its latin1 columns.
+        connections = mysql_with_tables("mailer_message")
+        with mock.patch("mailer.checks.connections", connections):
+            check_utf8mb4(None, databases=["default"])
+        cursor = connections["default"].cursor.return_value.__enter__.return_value
+        sql, params = cursor.execute.call_args.args
+        self.assertIn("information_schema.columns", sql)
+        self.assertIn("character_set_name", sql)
+        self.assertIn("utf8mb4", params)
 
     def test_no_warning_when_the_server_cannot_say(self):
         connections = mysql_with_tables("mailer_message", error=DatabaseError)

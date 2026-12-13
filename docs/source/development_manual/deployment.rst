@@ -64,11 +64,12 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
 
-   Now create a MySQL user with the generated password, by executing:
+   Now create the database and a MySQL user with the generated password, by executing:
 
    .. code-block:: console
 
       mysql <<EOF
+      CREATE DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
       CREATE USER 'kompass'@'10.26.42.0/255.255.255.0' IDENTIFIED BY '$PASSWORD';
       GRANT ALL PRIVILEGES ON kompass.* to 'kompass'@'10.26.42.0/255.255.255.0';
       FLUSH PRIVILEGES;
@@ -290,17 +291,46 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       emoji and other characters outside their set, and saving a message or a piece of
       feedback with one fails with a server error. ``migrate`` and
       ``manage.py check --database default`` warn about such tables (``mailer.W002``) and name
-      them. After a backup, convert each one, e.g. for the messages:
+      them, also when only some of a table's columns are in another character set. A
+      database created as in step 2 has none.
 
-      .. code-block:: sql
+      Convert every table the warning names, after a backup. Use the ``utf8mb4`` collation the
+      other tables already have, so that comparisons between tables do not fail with "Illegal
+      mix of collations"; MariaDB 10.11 defaults to ``utf8mb4_general_ci``. This lists the
+      collations in use:
 
-         ALTER TABLE mailer_message CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      .. code-block:: console
 
-      and set the database's default for tables created later:
+         mysql kompass -e "SELECT table_collation, COUNT(*) FROM information_schema.tables
+           WHERE table_schema = DATABASE() GROUP BY table_collation"
 
-      .. code-block:: sql
+      With ``COLLATION`` set to that collation, this generates one ``ALTER TABLE`` per affected
+      table (the same ones ``mailer.W002`` names) and runs them:
 
-         ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      .. code-block:: console
+
+         COLLATION=utf8mb4_general_ci
+         mysql -N kompass -e "
+           SELECT DISTINCT CONCAT('ALTER TABLE \`', t.table_name, '\` CONVERT TO CHARACTER SET utf8mb4 COLLATE $COLLATION;')
+           FROM information_schema.tables t
+           LEFT JOIN information_schema.columns c
+             ON c.table_schema = t.table_schema AND c.table_name = t.table_name
+           WHERE t.table_schema = DATABASE() AND t.table_type = 'BASE TABLE'
+             AND (t.table_collation NOT LIKE 'utf8mb4%'
+                  OR (c.character_set_name IS NOT NULL AND c.character_set_name <> 'utf8mb4'))" \
+           > convert.sql
+         (echo 'SET foreign_key_checks = 0;'; cat convert.sql) | mysql kompass
+
+      Check ``convert.sql`` before running it; it typically contains ``mailer_message``,
+      ``feedback_feedback`` and further tables. ``foreign_key_checks`` is turned off for the
+      session only, so that text columns referenced by a foreign key can be converted along
+      with the others. Then set the database's default for tables created later:
+
+      .. code-block:: console
+
+         mysql -e "ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE $COLLATION"
+
+      ``manage.py check --database default`` no longer shows ``mailer.W002`` afterwards.
 
    .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes

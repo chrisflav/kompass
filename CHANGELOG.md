@@ -12,9 +12,13 @@ work. Numbers in parentheses are pull requests on
 - **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
   server default has tables that refuse arrows, emoji and other characters outside `latin1` or
   the three-byte `utf8`, and saving a message or feedback containing one failed with a server
-  error. `migrate` and `manage.py check --database default` now warn about such tables
-  (`mailer.W002`) and name them. Convert them as the database notes under "Initial
-  installation" in the deployment docs describe. Migration `mailer/0021` widens two columns
+  error. After upgrading, run `manage.py check --database default`: it warns about tables with
+  text columns that are not `utf8mb4` (`mailer.W002`) and names them, typically including
+  `mailer_message` and `feedback_feedback`. After a backup, convert every named table with
+  `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4`, using the collation the other tables have
+  (MariaDB 10.11: `utf8mb4_general_ci`), as the database notes under "Initial installation" in
+  the deployment docs describe; they give a statement that converts them all. New installations
+  create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
   and runs as usual.
 
 ### Fixed
