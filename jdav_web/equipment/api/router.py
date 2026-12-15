@@ -271,7 +271,7 @@ def list_types(
     end: date | None = None,
     mine: bool = False,
 ):
-    """The catalogue: every type with pieces, and how many are free in the period.
+    """The catalogue: the types, and how many of each are free in the period.
 
     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
     still in use. With ``mine``, the counts are what the user can borrow
@@ -498,23 +498,37 @@ def list_parts(
     return [serialize.part_brief(p, lent_until=lent.get(p.pk)) for p in parts]
 
 
+#: What a piece in a search result shows, loaded with it.
+_BRIEF = ("product_type", "group", "holder", "location")
+
+
 @router.get("/parts/match", response=list[schemas.PartMatch])
 def match_parts(request, code: str):
     """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.
 
     Only the whole ID counts, as written on the material: "E01" finds E01, "E1"
-    does not. A retired piece, or one built into a retired piece, is not
-    offered. A piece built into another is offered as its outermost assembly,
-    which is what is lent, naming the ID that matched.
+    does not. A retired piece, or one built into a retired piece at any level,
+    is not offered. A piece built into another is offered as its outermost
+    assembly, which is what is lent, naming the ID that matched.
+
+    PSA IDs are unique ignoring case, as the database compares them, so one
+    piece matches at most. Should a database tell case apart, the ID written as
+    typed comes first. A hit asks one query per level it is built in.
     """
     get_member(request)
     code = code.strip()
     if not code:
         return []
-    found = []
     pieces = Part.objects.filter(psa_id__iexact=code).exclude(status=Part.RETIRED)
-    for piece in pieces.select_related("parent"):
-        top = piece.top_level
+    pieces = sorted(pieces.select_related(*_BRIEF), key=lambda p: (p.psa_id != code, p.pk))
+    found = []
+    for piece in pieces:
+        top, seen = piece, {piece.pk}
+        while (
+            top.status != Part.RETIRED and top.parent_id is not None and top.parent_id not in seen
+        ):
+            seen.add(top.parent_id)
+            top = Part.objects.select_related(*_BRIEF).get(pk=top.parent_id)
         if top.status == Part.RETIRED:
             continue
         matched = None if top.pk == piece.pk else piece.psa_id

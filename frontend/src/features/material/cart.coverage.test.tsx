@@ -20,6 +20,7 @@ const CARD = {
   description: "",
   article_number: "",
   is_psa: true,
+  retired: false,
   photo: null,
   tags: [],
   total: 4,

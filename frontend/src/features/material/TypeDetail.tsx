@@ -31,20 +31,21 @@ import {
   MATERIAL,
   mediaUrl,
   ModalActions,
+  type PartBrief,
   PartStatus,
+  period,
   PhotoFrame,
   postMultipart,
-  period,
+  productLabel,
+  type ProductTypeOut,
   ReservationStatus,
+  type SetEntryOut,
   setTypes,
+  type SizeOut,
   useLocations,
   useMaterialRoles,
   useTags,
   Whereabouts,
-  type PartBrief,
-  type ProductTypeOut,
-  type SetEntryOut,
-  type SizeOut,
 } from "./shared";
 
 export function TypeDetailPage() {
@@ -592,7 +593,7 @@ export function SetEntryModal({
   const taken = new Set([type.id, ...type.set_entries.map((e) => e.product_type.id)]);
   const options = (types.data ?? [])
     .filter((t) => !taken.has(t.id) && t.set_entries.length === 0 && t.sizes.length === 0)
-    .map((t) => ({ value: t.id, label: t.name }));
+    .map((t) => ({ value: t.id, label: productLabel(t) }));
   const save = useApiMutation(
     () =>
       entry
@@ -748,6 +749,9 @@ export function AddPartsModal({
   const [rows, setRows] = useState<PartRow[]>([{ key: 1, ...BLANK_ROW }]);
   // Per row key, the messages per field; a field's own go when it is changed.
   const [errors, setErrors] = useState<Record<number, Record<string, string[]>>>({});
+  // A message's id, so its field can point at it.
+  const errorsId = useId();
+  const errorId = (key: number, field: string) => `${errorsId}-${key}-${field}`;
   const change = (key: number, field: keyof PartRow, value: string) => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
     setErrors((all) => {
@@ -890,9 +894,10 @@ export function AddPartsModal({
               {rows.map((row, i) => {
                 const n = i + 1;
                 const rowErrors = errors[row.key] ?? {};
-                const messages = Object.entries(rowErrors).flatMap(([field, texts]) =>
-                  texts.map((t) => (labelOf(field) ? `${labelOf(field)}: ${t}` : t)),
-                );
+                const messages = Object.entries(rowErrors).map(([field, texts]) => ({
+                  field,
+                  texts: texts.map((t) => (labelOf(field) ? `${labelOf(field)}: ${t}` : t)),
+                }));
                 return (
                   <Fragment key={row.key}>
                     <tr className={messages.length > 0 ? "has-error" : undefined}>
@@ -902,6 +907,7 @@ export function AddPartsModal({
                             aria-label={`${label} ${n}`}
                             aria-required={required || undefined}
                             aria-invalid={rowErrors[field] ? true : undefined}
+                            aria-describedby={rowErrors[field] ? errorId(row.key, field) : undefined}
                             type={kind[field] ?? "text"}
                             value={row[field]}
                             onChange={(e) => change(row.key, field, e.target.value)}
@@ -947,10 +953,15 @@ export function AddPartsModal({
                     </tr>
                     {messages.length > 0 && (
                       <tr>
-                        <td colSpan={columns.length + 3}>
-                          {messages.map((m) => (
-                            <div key={m} className="field-error">
-                              {m}
+                        {/* Read out when it appears, and again with the field it is about. */}
+                        <td colSpan={columns.length + 3} role="alert">
+                          {messages.map(({ field, texts }) => (
+                            <div key={field} id={errorId(row.key, field)}>
+                              {texts.map((t) => (
+                                <div key={t} className="field-error">
+                                  {t}
+                                </div>
+                              ))}
                             </div>
                           ))}
                         </td>

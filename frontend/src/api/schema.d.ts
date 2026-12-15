@@ -3682,7 +3682,7 @@ export interface paths {
         };
         /**
          * List Types
-         * @description The catalogue: every type with pieces, and how many are free in the period.
+         * @description The catalogue: the types, and how many of each are free in the period.
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
          *     still in use. With ``mine``, the counts are what the user can borrow
@@ -3826,9 +3826,13 @@ export interface paths {
          * @description The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.
          *
          *     Only the whole ID counts, as written on the material: "E01" finds E01, "E1"
-         *     does not. A retired piece, or one built into a retired piece, is not
-         *     offered. A piece built into another is offered as its outermost assembly,
-         *     which is what is lent, naming the ID that matched.
+         *     does not. A retired piece, or one built into a retired piece at any level,
+         *     is not offered. A piece built into another is offered as its outermost
+         *     assembly, which is what is lent, naming the ID that matched.
+         *
+         *     PSA IDs are unique ignoring case, as the database compares them, so one
+         *     piece matches at most. Should a database tell case apart, the ID written as
+         *     typed comes first. A hit asks one query per level it is built in.
          */
         get: operations["equipment_api_router_match_parts"];
         put?: never;

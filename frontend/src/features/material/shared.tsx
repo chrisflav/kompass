@@ -37,6 +37,20 @@ export function useMaterialRoles() {
 }
 
 /** One set of a set type, as the cart takes it: its member types, each ``per_set`` times. */
+/**
+ * A product as the pickers offer it. Two products may share a name;
+ * manufacturer and article number tell them apart. Retired ones say so.
+ */
+export function productLabel(
+  t: Pick<ProductTypeCard, "manufacturer" | "name" | "article_number" | "retired">,
+): string {
+  const label = [t.manufacturer, t.name, t.article_number]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" · ");
+  return t.retired ? `${label} (ausgesondert)` : label;
+}
+
 export function setTypes(type: Pick<ProductTypeCard, "set_entries">) {
   return type.set_entries.map((e) => ({ id: e.product_type.id, name: e.product_type.name, quantity: e.per_set }));
 }

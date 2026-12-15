@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { api, DEFAULT_ME, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
 import { currentUrl, renderHookWithApp, renderRoute } from "../../test/utils";
 import { cartStorageKey, useCart } from "./cart";
-import { addDays, errorText, isoToday, mediaUrl, partStatusLabel, shortDate } from "./shared";
+import { addDays, errorText, isoToday, mediaUrl, partStatusLabel, productLabel, shortDate } from "./shared";
 
 const TODAY = isoToday();
 const TOMORROW = addDays(TODAY, 1);
@@ -508,6 +508,8 @@ describe("material — Materialtyp bearbeiten", () => {
     expect(d.getAllByText("Herstellungsdatum: Pflichtfeld.")).toHaveLength(2);
     expect(d.getByText("PSA-ID: steht schon in Zeile 1.")).toBeInTheDocument();
     expect(d.getByLabelText("PSA-ID 2")).toHaveAttribute("aria-invalid", "true");
+    // The field points at its message.
+    expect(d.getByLabelText("PSA-ID 2")).toHaveAccessibleDescription("PSA-ID: steht schon in Zeile 1.");
     expect(d.getByLabelText("PSA-ID 1")).not.toHaveAttribute("aria-invalid");
     // Fixing a field takes its message away.
     await user.clear(d.getByLabelText("PSA-ID 2"));
@@ -638,7 +640,7 @@ describe("material — Materialtyp bearbeiten", () => {
     await user.click(await screen.findByRole("button", { name: "Produkt hinzufügen" }));
     let d = await dialog();
     await user.click(d.getByRole("button", { name: "Produkt" }));
-    await user.click(await waitFor(() => dropdown().getByRole("button", { name: "Bandschlinge 120 cm" })));
+    await user.click(await waitFor(() => dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ })));
     await user.clear(d.getByLabelText("Im Satz"));
     await user.click(d.getByRole("button", { name: "Speichern" }));
     expect(await d.findByText("Schon im Satz.")).toBeInTheDocument();
@@ -1484,5 +1486,15 @@ describe("material — Korb", () => {
     expect(await screen.findByText("Mitgenommen. Viel Spaß!")).toBeInTheDocument();
     expect(bodies[1]).toEqual({ parts: [1], sizes: [], due: addDays(TODAY, 4), borrower: null, permanent: false });
     await waitFor(() => expect(currentUrl()).toBe("/kompass/material/mine"));
+  });
+});
+
+describe("productLabel", () => {
+  const product = { manufacturer: "Edelrid ", name: "Schlinge", article_number: "", retired: false };
+  it("names manufacturer, name and article number, and says when a product is retired", () => {
+    expect(productLabel(product)).toBe("Edelrid · Schlinge");
+    expect(productLabel({ ...product, article_number: "88", retired: true })).toBe(
+      "Edelrid · Schlinge · 88 (ausgesondert)",
+    );
   });
 });

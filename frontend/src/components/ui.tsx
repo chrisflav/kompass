@@ -1268,6 +1268,9 @@ export function SuggestInput({
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null!);
   useOutsideClose(ref, () => setOpen(false), panelRef);
+  // The input points at the list and the marked entry, so a screen reader
+  // reads out what the arrow keys mark while the focus stays in the input.
+  const listId = useId();
 
   const needle = value.trim().toLowerCase();
   const matches = suggestions.filter(
@@ -1297,6 +1300,8 @@ export function SuggestInput({
         role="combobox"
         aria-expanded={show}
         aria-autocomplete="list"
+        aria-controls={show ? listId : undefined}
+        aria-activedescendant={show && marked >= 0 ? `${listId}-${marked}` : undefined}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
           onChange(e.target.value);
@@ -1323,11 +1328,12 @@ export function SuggestInput({
       />
       {show && (
         <AnchoredDropdown anchorRef={ref} panelRef={panelRef}>
-          <div className="ms-options" role="listbox">
+          <div className="ms-options" role="listbox" id={listId}>
             {matches.map((s, i) => (
               <button
                 type="button"
                 key={s}
+                id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === marked}
                 tabIndex={-1}

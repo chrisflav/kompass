@@ -440,7 +440,7 @@ describe("material — Sätze", () => {
     await user.click(d.getByRole("button", { name: "Produkt hinzufügen" }));
     d = await dialog();
     await user.click(d.getByText("Auswählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Expressset" }));
+    await user.click(dropdown().getByRole("button", { name: /Expressset/ }));
     await user.click(d.getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
       expect(sent).toEqual([{ per_set: 3 }, { product_type: 11, per_set: 1, position: 2 }]),
@@ -480,7 +480,7 @@ describe("material — Sätze", () => {
     expect(d.getByRole("button", { name: "Anlegen" })).toBeDisabled();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
     await user.click(d.getByText("Produkt wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.clear(d.getByLabelText("Im Satz"));
     await user.type(d.getByLabelText("Im Satz"), "2");
     await user.click(d.getByRole("button", { name: "Anlegen" }));
@@ -508,7 +508,7 @@ describe("material — Sätze", () => {
     const d = await dialog();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
     await user.click(d.getByText("Produkt wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
     expect(deleted).toBe(true);
@@ -530,7 +530,7 @@ describe("material — Sätze", () => {
     const d = await dialog();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
     await user.click(d.getByText("Produkt wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     // The leftover type is not hidden behind the refused entry.
     expect(await screen.findByText(/Das Produkt „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
@@ -658,7 +658,10 @@ describe("material — Bestand filtern", () => {
     const d = await dialog();
     await user.click(await d.findByRole("button", { name: "Neues Produkt anlegen" }));
     await user.type(await d.findByLabelText("Produktname *"), "Seil");
+    expect(d.getByLabelText("Produktname *")).toHaveAttribute("aria-required", "true");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
+    expect(d.getByLabelText("Nutzungsdauer (Jahre) *")).toHaveAttribute("aria-required", "true");
+    expect(d.getByLabelText("Gebrauchsanleitung (PDF) *")).toHaveAttribute("aria-required", "true");
     // PSA needs its manual and its usage period before it can be created.
     const submit = d.getByRole("button", { name: "Produkt anlegen" });
     expect(submit).toBeDisabled();

@@ -553,7 +553,22 @@ describe("material — Materialbrowser", () => {
     await user.click(direct.getByRole("button", { name: "Teil K10 in den Korb" }));
     const cart = within(screen.getByRole("complementary", { name: "Korb" }));
     expect(await cart.findByText(/K10/)).toBeInTheDocument();
-    expect(direct.getByRole("button", { name: "Teil K10 in den Korb" })).toBeDisabled();
+    expect(direct.getByRole("button", { name: "Teil K10 im Korb" })).toBeDisabled();
+  });
+
+  it("offers no cart button for a direct hit one holds already", async () => {
+    server.use(
+      http.get(api("/api/material/parts/match"), () =>
+        HttpResponse.json([
+          { ...part(1, { psa_id: "K10", label: "K10", holder: { id: 7, name: "Ich" } }), matched: null },
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material");
+    await user.type(await screen.findByLabelText("Material suchen"), "K10");
+    const direct = within(await screen.findByRole("region", { name: "Direkter Treffer" }));
+    expect(direct.getByText("bei dir")).toBeInTheDocument();
+    expect(direct.queryByRole("button")).toBeNull();
   });
 
   it("puts the assembly holding the ID searched for in the cart as the direct hit", async () => {
@@ -1127,12 +1142,12 @@ describe("material — Materialtyp", () => {
     expect(await screen.findByText("Wähle ein Produkt.")).toBeInTheDocument();
     await user.click(document.querySelector('[role="dialog"] .ss-trigger') as HTMLElement);
     // The set itself and the types already in it are not offered.
-    await waitFor(() => expect(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" })).toBeInTheDocument());
+    await waitFor(() => expect(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ })).toBeInTheDocument());
     expect(dropdown().queryByRole("button", { name: "Totem Satz" })).not.toBeInTheDocument();
     expect(dropdown().queryByRole("button", { name: "CAM 0.5" })).not.toBeInTheDocument();
     // Nor a type kept by size: a set is reserved as pieces.
     expect(dropdown().queryByRole("button", { name: "Friends" })).not.toBeInTheDocument();
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.click(d.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(calls.post).toEqual({ product_type: 10, per_set: 1, position: 3 }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

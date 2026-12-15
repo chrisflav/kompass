@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { hoveredValue } from "../test/css";
 import {
-  SuggestInput,
   Button,
   ConfirmProvider,
   DataTable,
   formatDate,
   Modal,
   Select,
+  SuggestInput,
   useConfirmDialog,
   useRowSelection,
 } from "./ui";
@@ -306,6 +306,10 @@ describe("SuggestInput", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Beal", "Edelrid", "Petzl"]);
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}{ArrowUp}");
     expect(screen.getByRole("option", { name: "Petzl" })).toHaveAttribute("aria-selected", "true");
+    // The input names the list and the marked entry, which a screen reader reads out.
+    const list = document.getElementById(input.getAttribute("aria-controls")!);
+    expect(list).toHaveAttribute("role", "listbox");
+    expect(input).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Petzl" }).id);
     await user.keyboard("{Enter}");
     expect(input).toHaveValue("Petzl");
     expect(panel()).toBeNull();

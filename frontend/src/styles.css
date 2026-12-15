@@ -4626,10 +4626,6 @@ a.tab {
   min-width: 7rem;
 }
 
-.data-table.parts-entry input[type="number"] {
-  min-width: 4.5rem;
-}
-
 .data-table.parts-entry .searchselect {
   min-width: 9rem;
 }

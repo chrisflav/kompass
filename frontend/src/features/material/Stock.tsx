@@ -20,16 +20,17 @@ import { AddPartsModal } from "./TypeDetail";
 import {
   BASE,
   errorText,
+  HandOverModal,
   MATERIAL,
   ModalActions,
-  postMultipart,
+  type PartBrief,
   PartStatus,
-  HandOverModal,
+  postMultipart,
+  productLabel,
   StockTabs,
   useMaterialRoles,
   whereabouts,
   Whereabouts,
-  type PartBrief,
 } from "./shared";
 
 function options(rows: PartBrief[], pick: (p: PartBrief) => { id: number; name: string } | null) {
@@ -234,7 +235,7 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
         >
           <p className="muted small">Felder mit * sind Pflicht, alle anderen freiwillig.</p>
           <Field label="Produktname *">
-            <input value={form.name} onChange={(e) => set("name")(e.target.value)} />
+            <input value={form.name} aria-required onChange={(e) => set("name")(e.target.value)} />
           </Field>
           <Field label="Hersteller">
             <SuggestInput
@@ -272,6 +273,7 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
             <input
               type="file"
               accept="application/pdf"
+              aria-required={form.is_psa}
               onChange={(e) => setManual(e.target.files?.[0])}
             />
           </Field>
@@ -281,6 +283,7 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
                 type="number"
                 min={1}
                 step={1}
+                aria-required
                 value={form.usage_years}
                 onChange={(e) => set("usage_years")(e.target.value)}
               />
@@ -314,11 +317,7 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
                 options={rows
                   .map((t) => ({
                     value: t.id,
-                    // Two products may share a name; manufacturer and article number tell them apart.
-                    label: [t.manufacturer, t.name, t.article_number]
-                      .map((part) => part.trim())
-                      .filter(Boolean)
-                      .join(" · "),
+                    label: productLabel(t),
                   }))
                   .sort((a, b) => a.label.localeCompare(b.label, "de"))}
               />

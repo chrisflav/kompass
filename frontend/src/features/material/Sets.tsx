@@ -20,10 +20,11 @@ import {
   errorText,
   MATERIAL,
   ModalActions,
-  StockTabs,
-  useMaterialRoles,
+  productLabel,
   type ProductTypeCard,
   type SetEntryOut,
+  StockTabs,
+  useMaterialRoles,
 } from "./shared";
 
 function composition(type: ProductTypeCard): string {
@@ -155,7 +156,7 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   // As on a type's page: sets are not nested, and their types' pieces have IDs.
   const options = (types.data ?? [])
     .filter((t) => t.set_entries.length === 0 && t.sizes.length === 0)
-    .map((t) => ({ value: t.id, label: t.name }));
+    .map((t) => ({ value: t.id, label: productLabel(t) }));
   const create = useApiMutation(
     async () => {
       const type = await unwrap(

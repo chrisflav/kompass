@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
+import { useMe } from "../../api/me";
 import {
   Badge,
   Button,
@@ -98,8 +99,8 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
               <Link to={`${BASE}/types/${card.id}`}>{card.name}</Link>
               {[card.manufacturer, card.description.trim()]
                 .filter(Boolean)
-                .map((part) => (
-                  <span key={part} className="muted">
+                .map((part, i) => (
+                  <span key={i} className="muted">
                     {" · "}
                     {part}
                   </span>
@@ -165,7 +166,10 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
  */
 function PartHit({ part }: { part: PartMatch }) {
   const cart = useCart();
+  const me = useMe();
   const inCart = cart.lines.some((l) => l.key === `p${part.id}`);
+  // As on the piece's page: what one holds already is not borrowed again.
+  const mine = part.holder !== null && part.holder.id === (me.data?.member_id ?? null);
   const name = part.psa_id ?? part.label;
   return (
     <div className="material-hit" role="region" aria-label="Direkter Treffer">
@@ -180,16 +184,18 @@ function PartHit({ part }: { part: PartMatch }) {
         </span>
       )}
       {/* Only an active piece can be lent; the status above says why not. */}
-      {part.status === "active" && (
+      {part.status === "active" && !mine && (
         <Button
           variant="primary"
           disabled={inCart}
           onClick={() => cart.addPart(part)}
-          aria-label={`Teil ${name} in den Korb`}
+          // The name read out holds the text shown, and says when it is in the cart.
+          aria-label={inCart ? `Teil ${name} im Korb` : `Teil ${name} in den Korb`}
         >
           {inCart ? "im Korb" : "In den Korb"}
         </Button>
       )}
+      {mine && <span className="muted small">bei dir</span>}
     </div>
   );
 }
@@ -242,7 +248,8 @@ export function Catalogue() {
   );
 
   // Only the direct hit is offered: the piece with the whole ID searched for.
-  // An ID is unique, so the server finds one piece at most.
+  // PSA IDs are unique ignoring case, so the server finds one piece at most;
+  // were there more, it puts the one written as typed first.
   const direct = hits.data?.[0];
 
   // Enter on an ID printed on a piece opens that piece; anything else just filters.

@@ -14,6 +14,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import connection
+from django.db import IntegrityError
+from django.db import transaction
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import override_settings
@@ -214,15 +216,15 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.make_part(due_type, status=Part.INSPECTION_DUE)
         built_in_type = ProductType.objects.create(name="Karabiner")
         self.make_part(built_in_type, parent=self.slings[0])
-        hidden = {"Leer", "Ausgesondert", "Prüfung fällig", "Karabiner"}
+        not_lendable = {"Leer", "Ausgesondert", "Prüfung fällig", "Karabiner"}
         names = {c["name"] for c in self.get("alice", "/types").json()}
-        self.assertEqual(names & hidden, set())
+        self.assertEqual(names & not_lendable, set())
         self.assertIn("Gurt", names)
         # The material team still sees them all, to look after them; a type
         # whose pieces are all retired is marked so.
         for manager in ("ida", "dirk"):
             cards = {c["name"]: c for c in self.get(manager, "/types").json()}
-            self.assertLessEqual(hidden, set(cards))
+            self.assertLessEqual(not_lendable, set(cards))
             self.assertTrue(cards["Ausgesondert"]["retired"])
             self.assertFalse(cards["Leer"]["retired"])
             self.assertFalse(cards["Gurt"]["retired"])
@@ -454,8 +456,20 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         b01.save()
         r = self.get("alice", "/parts/match", code="B01")
         self.assertEqual([(p["id"], p["matched"]) for p in r.json()], [(self.harness.pk, "B01")])
+        # Built into a retired assembly that is itself built in: not offered.
+        b01.parent = self.slings[0]
+        b01.save()
+        self.slings[0].parent = self.harness
+        self.slings[0].status = Part.RETIRED
+        self.slings[0].save()
+        self.assertEqual(match("B01"), [])
 
-    # --- pieces ----------------------------------------------------------
+    def test_psa_ids_are_unique_ignoring_case(self):
+        # The database compares them so, which is what lets the search take
+        # its one hit for the piece.
+        self.make_part(self.harness_type, psa_id="E01")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.make_part(self.harness_type, psa_id="e01")
 
     def test_part_list_is_for_the_material_team(self):
         self.assertEqual(self.get("alice", "/parts").status_code, 403)
@@ -1334,6 +1348,15 @@ class QueryCountApiTestCase(ApiMixin, TestCase):
             "loans": self.count("dirk", "/loans", scope="all"),
             "type": self.count("alice", "/types/{}".format(self.sling_type.pk)),
         }
+
+    def test_match_asks_one_query_per_level_a_piece_is_built_in(self):
+        self.make_part(self.sling_type, psa_id="Q1")
+        inner = self.make_part(self.sling_type, psa_id="Q2", parent=self.slings[0])
+        self.make_part(self.sling_type, psa_id="Q3", parent=inner)
+        self.count("alice", "/parts/match", code="Q1")  # warm up
+        alone = self.count("alice", "/parts/match", code="Q1")
+        self.assertEqual(self.count("alice", "/parts/match", code="Q2"), alone + 1)
+        self.assertEqual(self.count("alice", "/parts/match", code="Q3"), alone + 2)
 
     def test_queries_do_not_grow_with_rows(self):
         self.add_row()

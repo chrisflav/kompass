@@ -180,23 +180,6 @@ def set_entry(obj, available):
     }
 
 
-def all_retired(product_type):
-    """Whether every piece of ``product_type`` is retired, and it has nothing else to lend.
-
-    The catalogue annotates this as ``all_retired``; a single type is asked here.
-    """
-    known = getattr(product_type, "all_retired", None)
-    if known is not None:
-        return known
-    pieces = product_type.parts.all()
-    return (
-        pieces.exists()
-        and not pieces.exclude(status=Part.RETIRED).exists()
-        and not product_type.sizes.exists()
-        and not product_type.set_entries.exists()
-    )
-
-
 def type_card(product_type, counts, own):
     """``counts`` comes from :func:`services.availability`; ``own`` are the member's group ids.
 
@@ -221,7 +204,8 @@ def type_card(product_type, counts, own):
         "description": product_type.description,
         "article_number": product_type.article_number,
         "is_psa": product_type.is_psa,
-        "retired": all_retired(product_type),
+        # Annotated by the catalogue; :func:`type_detail` works it out itself.
+        "retired": getattr(product_type, "all_retired", False),
         "photo": url(product_type.photo),
         "tags": [{"id": t.pk, "name": t.name} for t in product_type.tags.all()],
         "total": entry["total"],
@@ -284,6 +268,8 @@ def type_detail(product_type, start, end, member, manager, mine=False):
         dues = services.open_loan_dues([p.pk for p in rows])
         parts = [part_brief(p, dues.get(p.pk)) for p in rows if p.status != Part.RETIRED]
         retired_parts = [part_brief(p, dues.get(p.pk)) for p in rows if p.status == Part.RETIRED]
+        # As the catalogue's ``all_retired``, from what is loaded already.
+        data["retired"] = bool(rows) and not parts and not data["sizes"] and not data["set_entries"]
     data.update(
         {
             "manual": url(product_type.manual),

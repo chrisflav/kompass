@@ -9221,7 +9221,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. That includes a type whose pieces are all\nretired, with no sizes and no set entries: the material team still sees it,\nmarked ``retired``, to give it new pieces.",
+        "description": "The catalogue: the types, and how many of each are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. That includes a type whose pieces are all\nretired, with no sizes and no set entries: the material team still sees it,\nmarked ``retired``, to give it new pieces.",
         "tags": [
           "material"
         ],
@@ -9774,7 +9774,7 @@
             }
           }
         },
-        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.\n\nOnly the whole ID counts, as written on the material: \"E01\" finds E01, \"E1\"\ndoes not. A retired piece, or one built into a retired piece, is not\noffered. A piece built into another is offered as its outermost assembly,\nwhich is what is lent, naming the ID that matched.",
+        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.\n\nOnly the whole ID counts, as written on the material: \"E01\" finds E01, \"E1\"\ndoes not. A retired piece, or one built into a retired piece at any level,\nis not offered. A piece built into another is offered as its outermost\nassembly, which is what is lent, naming the ID that matched.\n\nPSA IDs are unique ignoring case, as the database compares them, so one\npiece matches at most. Should a database tell case apart, the ID written as\ntyped comes first. A hit asks one query per level it is built in.",
         "tags": [
           "material"
         ],
