@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 17:45+0100\n"
+"POT-Creation-Date: 2026-12-15 13:09+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -166,13 +166,6 @@ msgstr "Tagessatz"
 
 msgid "tags"
 msgstr "Tags"
-
-msgid "hidden in the catalogue"
-msgstr "im Katalog ausgeblendet"
-
-msgid "Members do not see this type in the catalogue; the material team does."
-msgstr ""
-"Mitglieder sehen dieses Produkt nicht im Katalog, das Material-Team schon."
 
 msgid "An inspection interval is required for personal protective equipment."
 msgstr "PSA braucht ein Prüfintervall."

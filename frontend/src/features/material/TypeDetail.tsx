@@ -78,7 +78,6 @@ type TypeForm = {
   product_group: string;
   description: string;
   is_psa: boolean;
-  hidden: boolean;
   article_number: string;
   usage_years: string;
   inspection_interval_days: string;
@@ -93,7 +92,6 @@ function toForm(t: ProductTypeOut): TypeForm {
     product_group: t.product_group,
     description: t.description,
     is_psa: t.is_psa,
-    hidden: t.hidden,
     article_number: t.article_number,
     usage_years: t.usage_years?.toString() ?? "",
     // Offered when the type is made PSA.
@@ -202,17 +200,6 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
         <label className="inline-check">
           <input type="checkbox" checked={form.is_psa} onChange={(e) => set({ is_psa: e.target.checked })} />
           persönliche Schutzausrüstung
-        </label>
-      ),
-    },
-    {
-      label: "Im Katalog",
-      field: "hidden",
-      value: type.hidden ? "ausgeblendet" : "sichtbar",
-      edit: (
-        <label className="inline-check">
-          <input type="checkbox" checked={form.hidden} onChange={(e) => set({ hidden: e.target.checked })} />
-          für Mitglieder ausblenden (z. B. Bauteile oder Teile eines Satzes)
         </label>
       ),
     },

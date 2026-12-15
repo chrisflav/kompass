@@ -282,8 +282,7 @@ def list_types(
     their own, no size in stock, or no whole set. Everyone else would only find
     material they cannot reserve. That includes a type whose pieces are all
     retired, with no sizes and no set entries: the material team still sees it,
-    marked ``retired``, to give it new pieces. Nor does anyone but the material
-    team see a type it has hidden.
+    marked ``retired``, to give it new pieces.
     """
     member = get_member(request)
     start, end = _period(start, end)
@@ -330,7 +329,7 @@ def list_types(
     counts = services.availability(types, start, end, member, kept=mine)
     own = services.member_group_ids(member)
     if not _manager(request):
-        types = [t for t in types if counts[t.pk]["total"] > 0 and not t.hidden]
+        types = [t for t in types if counts[t.pk]["total"] > 0]
     return [serialize.type_card(t, counts, own) for t in types]
 
 

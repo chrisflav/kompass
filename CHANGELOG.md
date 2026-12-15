@@ -34,10 +34,6 @@ work. Numbers in parentheses are pull requests on
   otherwise they are deleted with the entry and its invitations. A migration adds the field
   (`members` 0068).
 
-- **Material: hide a product from members** (taxis #690). A product has a new flag, *für
-  Mitglieder ausblenden*, for components and the parts of a set that should not be lent on their
-  own. Members no longer find such a product in the catalogue; the material team still does,
-  marked *ausgeblendet*. A migration adds the field (`equipment` 0008).
 - **Material: put exactly the piece searched for into the cart** (taxis #691). Typing a piece's
   whole ID in the catalogue search, as written on the material ("E01"), shows that piece as the
   direct hit, with a button to put exactly it into the cart when it can be lent. A piece built

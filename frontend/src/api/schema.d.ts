@@ -3693,8 +3693,7 @@ export interface paths {
          *     their own, no size in stock, or no whole set. Everyone else would only find
          *     material they cannot reserve. That includes a type whose pieces are all
          *     retired, with no sizes and no set entries: the material team still sees it,
-         *     marked ``retired``, to give it new pieces. Nor does anyone but the material
-         *     team see a type it has hidden.
+         *     marked ``retired``, to give it new pieces.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -10886,8 +10885,6 @@ export interface components {
             article_number: string;
             /** Is Psa */
             is_psa: boolean;
-            /** Hidden */
-            hidden: boolean;
             /** Retired */
             retired: boolean;
             /** Photo */
@@ -11005,8 +11002,6 @@ export interface components {
             article_number: string;
             /** Is Psa */
             is_psa: boolean;
-            /** Hidden */
-            hidden: boolean;
             /** Retired */
             retired: boolean;
             /** Photo */
@@ -11083,11 +11078,6 @@ export interface components {
             /** Daily Rate */
             daily_rate?: number | string | null;
             /**
-             * Hidden
-             * @default false
-             */
-            hidden: boolean;
-            /**
              * Tags
              * @default []
              */
@@ -11113,8 +11103,6 @@ export interface components {
             inspection_interval_days?: number | null;
             /** Daily Rate */
             daily_rate?: number | string | null;
-            /** Hidden */
-            hidden?: boolean | null;
             /** Tags */
             tags?: number[] | null;
         };

@@ -203,7 +203,6 @@ function NewPartsModal({ onClose }: { onClose: () => void }) {
             article_number: form.article_number.trim(),
             // Only PSA is inspected; the server clears the interval of anything else.
             inspection_interval_days: form.is_psa ? 365 : null,
-            hidden: false,
             tags: [],
           },
         }),

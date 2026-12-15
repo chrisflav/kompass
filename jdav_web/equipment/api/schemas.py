@@ -140,8 +140,6 @@ class ProductTypeCard(Schema):
     description: str
     article_number: str
     is_psa: bool
-    #: Left out of the members' catalogue; only the material team gets such cards.
-    hidden: bool
     #: Every piece is retired and there is nothing else to lend. Members never
     #: get such a card; the material team does, to give the type new pieces.
     retired: bool
@@ -212,7 +210,6 @@ class ProductTypeIn(Schema):
     #: Ignored for types that are not personal protective equipment.
     inspection_interval_days: int | None = 365
     daily_rate: Decimal | None = None
-    hidden: bool = False
     tags: list[int] = []
 
 

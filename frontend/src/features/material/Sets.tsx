@@ -168,7 +168,6 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             description: "",
             article_number: "",
             inspection_interval_days: null,
-            hidden: false,
             tags: [],
           },
         }),

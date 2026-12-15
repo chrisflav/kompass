@@ -221,7 +221,6 @@ def type_card(product_type, counts, own):
         "description": product_type.description,
         "article_number": product_type.article_number,
         "is_psa": product_type.is_psa,
-        "hidden": product_type.hidden,
         "retired": all_retired(product_type),
         "photo": url(product_type.photo),
         "tags": [{"id": t.pk, "name": t.name} for t in product_type.tags.all()],

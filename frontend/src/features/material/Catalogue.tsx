@@ -118,8 +118,6 @@ function TypeCard({ card }: { card: ProductTypeCard }) {
         )}
         <div className="material-card-tags">
           {card.is_psa && <Badge tone="info">PSA</Badge>}
-          {/* Only the material team gets hidden types: members do not see them. */}
-          {card.hidden && <Badge>ausgeblendet</Badge>}
           {/* Every piece retired: only the material team gets it, to add new ones. */}
           {card.retired && <Badge tone="danger">ausgesondert</Badge>}
           {card.tags.map((t) => (
