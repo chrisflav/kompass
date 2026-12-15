@@ -1099,6 +1099,23 @@ dropped without replacement (2.4).
      - ``{view,change,add,delete}_maildeliverystate``,
        ``{view,change}_deliveryattempt``
 
+**Message recipients.** ``messages.create`` has no scope; the recipients are
+checked on their own. A member may be addressed by whoever holds
+``members.list`` on that member, and **a group may be addressed by whoever
+holds ``members.list`` at a scope covering it** (``all``; ``led_groups`` if
+they lead it; ``groups`` naming it). Groups already set on a saved message stay
+valid when it is edited, as do its members. The composer offers exactly these
+groups (``GET /api/mailer/recipient-groups``). Today this is
+``members.api.guards.listable_groups``: ``list_global_member`` or
+``members.view_group`` (every group), the groups one leads, and the groups
+``Member.group_acl_q("list")`` names (``PermissionMember.list_groups``, and the
+``PermissionGroup.list_groups`` of one's own groups), the groups whose members
+``scope_queryset`` lists. Two of today's sources have no ``members.list``
+of their own: leading a group does not list its members today, and
+``members.view_group`` lists none. Phase 2 has to carry them over (the leaders'
+role holds ``members.list@led_groups``; the role with ``groups.view`` holds
+``members.list@all``) or name them among the intended differences (3.2).
+
 **Other areas**
 
 .. list-table::

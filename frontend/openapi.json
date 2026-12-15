@@ -7647,6 +7647,38 @@
         ]
       }
     },
+    "/api/mailer/recipient-groups": {
+      "get": {
+        "operationId": "mailer_api_router_list_recipient_groups",
+        "summary": "List Recipient Groups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupBrief"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "The groups a message may be addressed to, for the composer's picker.\n\nThose whose members the caller may list (:func:`listable_groups`), the\nsame scope ``to_groups`` is checked against when a message is saved.",
+        "tags": [
+          "mailer"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/mailer/messages/{message_id}": {
       "get": {
         "operationId": "mailer_api_router_retrieve_message",

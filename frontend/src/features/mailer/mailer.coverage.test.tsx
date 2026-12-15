@@ -47,7 +47,7 @@ const MESSAGE = {
 function messageBase() {
   server.use(
     http.get(api("/api/members/"), () => HttpResponse.json([{ id: 7, name: "Hannah Beckers" }])),
-    http.get(api("/api/members/groups"), () =>
+    http.get(api("/api/mailer/recipient-groups"), () =>
       HttpResponse.json([{ id: 5, name: "Klettergruppe" }]),
     ),
     http.get(api("/api/members/excursions"), () =>

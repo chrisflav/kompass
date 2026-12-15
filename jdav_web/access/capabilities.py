@@ -169,6 +169,9 @@ CAPABILITIES = [
     # their assignments; creating and editing roles is ``roles.manage``.
     Capability("finance_roles.manage", _("Manage the finance role assignments")),
     # Mail
+    # Unscoped: the recipients are checked on their own. A group may be
+    # addressed by whoever holds ``members.list`` at a scope covering it
+    # (``members.api.guards.listable_groups`` today).
     Capability("messages.create", _("Write messages")),
     _listed("messages", _("List messages"), OWN, "mailer.message"),
     _scoped("messages.view", _("View messages"), OWN, "mailer.message"),

@@ -23,6 +23,8 @@ export const queryKeys = {
   memberDocuments: (id: number) => ["members", id, "documents"],
   memberPermissions: (id: number) => ["members", id, "permission-members"],
   groups: () => ["groups"],
+  /** Under `groups()`, so that a change to the groups refreshes it too. */
+  recipientGroups: () => ["groups", "recipients"],
   excursions: () => ["excursions"],
   trainings: () => ["trainings"],
   memberTrainings: (memberId: number) => ["trainings", { member: memberId }],
@@ -51,6 +53,7 @@ function useReferenceList<T>(key: unknown[], fn: () => Promise<T>, options?: Lis
 const fetchMembers = () => unwrap(client.GET("/api/members/"));
 const fetchYouthLeaders = () => unwrap(client.GET("/api/members/youth-leaders/options"));
 const fetchGroups = () => unwrap(client.GET("/api/members/groups"));
+const fetchRecipientGroups = () => unwrap(client.GET("/api/mailer/recipient-groups"));
 const fetchExcursions = () => unwrap(client.GET("/api/members/excursions"));
 const fetchTrainingCategories = () => unwrap(client.GET("/api/members/training-categories"));
 const fetchEmailAddresses = () => unwrap(client.GET("/api/mailer/email-addresses"));
@@ -58,6 +61,7 @@ const fetchEmailAddresses = () => unwrap(client.GET("/api/mailer/email-addresses
 type Members = Awaited<ReturnType<typeof fetchMembers>>;
 type YouthLeaders = Awaited<ReturnType<typeof fetchYouthLeaders>>;
 type Groups = Awaited<ReturnType<typeof fetchGroups>>;
+type RecipientGroups = Awaited<ReturnType<typeof fetchRecipientGroups>>;
 type Excursions = Awaited<ReturnType<typeof fetchExcursions>>;
 type TrainingCategories = Awaited<ReturnType<typeof fetchTrainingCategories>>;
 type EmailAddresses = Awaited<ReturnType<typeof fetchEmailAddresses>>;
@@ -78,6 +82,14 @@ export function useYouthLeaders(options?: ListOptions<YouthLeaders>) {
 /** Every group (`GET /api/members/groups`). */
 export function useGroups(options?: ListOptions<Groups>) {
   return useReferenceList(queryKeys.groups(), fetchGroups, options);
+}
+
+/**
+ * The groups a message may be addressed to (`GET /api/mailer/recipient-groups`):
+ * those whose members the user may list, the same groups the server accepts.
+ */
+export function useRecipientGroups(options?: ListOptions<RecipientGroups>) {
+  return useReferenceList(queryKeys.recipientGroups(), fetchRecipientGroups, options);
 }
 
 /** Every excursion the user may list (`GET /api/members/excursions`). */

@@ -10,8 +10,8 @@ import {
   queryKeys,
   useEmailAddresses,
   useExcursions,
-  useGroups,
   useMembers,
+  useRecipientGroups,
 } from "../../api/queries";
 import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -213,7 +213,7 @@ export function MessageComposePage() {
   const [searchParams] = useSearchParams();
   const requestedGroup = Number(searchParams.get("group")) || null;
   const mayCompose = loaded && capable("create_message");
-  const groups = useGroups({ enabled: mayCompose && requestedGroup !== null });
+  const groups = useRecipientGroups({ enabled: mayCompose && requestedGroup !== null });
   // Decided once: the composer's own pickers load the groups again, and a
   // failed list refetching then must not swap the form back for the spinner.
   const [preset, setPreset] = useState<{ group: number | null } | null>(null);
@@ -415,7 +415,7 @@ function useMessageRows(
   editing: boolean,
 ): DetailRow[] {
   const members = useMembers({ enabled: editing });
-  const groups = useGroups({ enabled: editing });
+  const groups = useRecipientGroups({ enabled: editing });
   const excursions = useExcursions({ enabled: editing });
   const addresses = useEmailAddresses({ enabled: editing });
 

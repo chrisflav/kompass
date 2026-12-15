@@ -39,6 +39,7 @@ from members.models import Group
 from members.models import Member
 from members.models import MemberNoteList
 from members.models import MUSKELKRAFT_ANREISE
+from members.models import PermissionGroup
 from members.models import PermissionMember
 
 
@@ -1162,14 +1163,83 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(set(message.to_members.all()), {self.owner, self.other})
 
-    # --- group recipients are limited to the groups one may pick -------------
-    # (the scope of ``GET /api/members/groups``, which the composer offers)
+    # --- group recipients are limited to the groups whose members one may list
+    # (``listable_groups``; ``GET /api/mailer/recipient-groups`` offers them)
+
+    def grant_members(self, user, *codenames):
+        user.user_permissions.add(
+            *Permission.objects.filter(content_type__app_label="members", codename__in=codenames)
+        )
+        return User.objects.get(pk=user.pk)
+
+    def recipient_group_ids(self, user):
+        r = self.client.get("/api/mailer/recipient-groups", **self.auth(user))
+        self.assertEqual(r.status_code, 200, r.content)
+        return [row["id"] for row in r.json()]
+
+    def test_create_message_to_any_group_with_global_list_permission(self):
+        owner_user = self.grant_members(self.owner_user, "list_global_member")
+        r = self.post_message(owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            self.recipient_group_ids(owner_user),
+            list(Group.objects.order_by("name").values_list("pk", flat=True)),
+        )
+
+    def test_create_message_to_group_named_in_list_groups(self):
+        permissions, _created = PermissionMember.objects.get_or_create(member=self.owner)
+        permissions.list_groups.add(self.group)
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.recipient_group_ids(self.owner_user), [self.group.pk])
+
+    def test_create_message_to_group_named_by_own_group_permissions(self):
+        # A "Jugendleiter" group whose members may list the group, granted on
+        # a group the caller belongs to.
+        leaders = Group.objects.create(name="Leiterrunde")
+        self.owner.group.add(leaders)
+        PermissionGroup.objects.create(group=leaders).list_groups.add(self.group)
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.recipient_group_ids(self.owner_user), [self.group.pk])
+
+    def test_create_message_to_group_named_in_other_member_rights_refused(self):
+        # Viewing or changing the members of a group does not list them
+        # (``member_acl_q`` reads ``list_*`` only), and neither do the list
+        # rights of a group the caller is not in.
+        permissions, _created = PermissionMember.objects.get_or_create(member=self.owner)
+        permissions.view_groups.add(self.group)
+        permissions.change_groups.add(self.group)
+        permissions.list_members.add(self.other)
+        foreign = Group.objects.create(name="Fremde")
+        PermissionGroup.objects.create(group=foreign).list_groups.add(self.group)
+        r = self.post_message(self.owner_user, to_groups=[self.group.pk])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(self.recipient_group_ids(self.owner_user), [])
+
+    def test_recipient_groups_without_member(self):
+        user = User.objects.create_user("nomember", is_staff=True)
+        self.assertEqual(self.recipient_group_ids(user), [])
+        user = self.grant_members(user, "list_global_member")
+        self.assertIn(self.group.pk, self.recipient_group_ids(user))
+
+    def test_recipient_groups_match_what_a_message_accepts(self):
+        led = Group.objects.create(name="Gefuehrte")
+        led.leiters.add(self.owner)
+        listed = Group.objects.create(name="Gelistete")
+        PermissionMember.objects.create(member=self.owner).list_groups.add(listed)
+        offered = set(self.recipient_group_ids(self.owner_user))
+        self.assertEqual(offered, {led.pk, listed.pk})
+        for group in Group.objects.all():
+            r = self.post_message(self.owner_user, to_groups=[group.pk])
+            self.assertEqual(r.status_code, 200 if group.pk in offered else 422, group.name)
 
     def test_create_message_to_unled_group_refused(self):
         r = self.post_message(self.owner_user, to_groups=[self.group.pk])
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn(str(self.group.pk), r.json()["errors"]["to_groups"][0])
         self.assertFalse(Message.objects.exists())
+        self.assertEqual(self.recipient_group_ids(self.owner_user), [])
 
     def test_create_message_to_unknown_group_refused(self):
         r = self.post_message(self.owner_user, to_groups=[self.group.pk + 1000])
@@ -1182,14 +1252,16 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         message = Message.objects.get(pk=r.json()["id"])
         self.assertEqual(list(message.to_groups.all()), [self.group])
+        self.assertEqual(self.recipient_group_ids(self.owner_user), [self.group.pk])
 
     def test_create_message_to_any_group_with_view_group(self):
-        self.owner_user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="members", codename="view_group")
-        )
-        owner_user = User.objects.get(pk=self.owner_user.pk)
+        owner_user = self.grant_members(self.owner_user, "view_group")
         r = self.post_message(owner_user, to_groups=[self.group.pk])
         self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            self.recipient_group_ids(owner_user),
+            list(Group.objects.order_by("name").values_list("pk", flat=True)),
+        )
 
     def test_update_message_to_unled_group_refused(self):
         message = self.make_message(self.owner)
