@@ -1336,6 +1336,22 @@ notifications, <a class="reference internal" href="design-mail-notifications-reg
 </tr>
 </tbody>
 </table>
+<p><strong>Message recipients.</strong> <code class="docutils literal notranslate"><span class="pre">messages.create</span></code> has no scope; the recipients are
+checked on their own. A member may be addressed by whoever holds
+<code class="docutils literal notranslate"><span class="pre">members.list</span></code> on that member, and <strong>a group may be addressed by whoever
+holds ``members.list`` at a scope covering it</strong> (<code class="docutils literal notranslate"><span class="pre">all</span></code>; <code class="docutils literal notranslate"><span class="pre">led_groups</span></code> if
+they lead it; <code class="docutils literal notranslate"><span class="pre">groups</span></code> naming it). Groups already set on a saved message stay
+valid when it is edited, as do its members. The composer offers exactly these
+groups (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/mailer/recipient-groups</span></code>). Today this is
+<code class="docutils literal notranslate"><span class="pre">members.api.guards.listable_groups</span></code>: <code class="docutils literal notranslate"><span class="pre">list_global_member</span></code> or
+<code class="docutils literal notranslate"><span class="pre">members.view_group</span></code> (every group), the groups one leads, and the groups
+<code class="docutils literal notranslate"><span class="pre">Member.group_acl_q("list")</span></code> names (<code class="docutils literal notranslate"><span class="pre">PermissionMember.list_groups</span></code>, and the
+<code class="docutils literal notranslate"><span class="pre">PermissionGroup.list_groups</span></code> of one’s own groups), the groups whose members
+<code class="docutils literal notranslate"><span class="pre">scope_queryset</span></code> lists. Two of today’s sources have no <code class="docutils literal notranslate"><span class="pre">members.list</span></code>
+of their own: leading a group does not list its members today, and
+<code class="docutils literal notranslate"><span class="pre">members.view_group</span></code> lists none. Phase 2 has to carry them over (the leaders‘
+role holds <code class="docutils literal notranslate"><span class="pre">members.list@led_groups</span></code>; the role with <code class="docutils literal notranslate"><span class="pre">groups.view</span></code> holds
+<code class="docutils literal notranslate"><span class="pre">members.list@all</span></code>) or name them among the intended differences (3.2).</p>
 <p><strong>Other areas</strong></p>
 <table class="docutils align-default">
 <colgroup>
