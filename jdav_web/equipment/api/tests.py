@@ -16,8 +16,8 @@ from django.core import mail
 from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
-from django.test import TestCase
 from django.test import override_settings
+from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils import translation
@@ -453,9 +453,7 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         b01.parent = self.harness
         b01.save()
         r = self.get("alice", "/parts/match", code="B01")
-        self.assertEqual(
-            [(p["id"], p["matched"]) for p in r.json()], [(self.harness.pk, "B01")]
-        )
+        self.assertEqual([(p["id"], p["matched"]) for p in r.json()], [(self.harness.pk, "B01")])
 
     # --- pieces ----------------------------------------------------------
 
