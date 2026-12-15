@@ -42,10 +42,9 @@ work. Numbers in parentheses are pull requests on
   built-in piece that matched, and no longer returns retired pieces, nor pieces built into a
   retired one at any level; `GET /api/material/parts/lookup` still finds them.
 - **Material: a new product in one form.** "Teile anlegen" in the Materialverwaltung picks a
-  product or creates one with its name,
-  manufacturer, product group, article number, description, PSA flag and manual. Manufacturers
-  and product groups already in use are suggested. A PSA product needs its manual and its usage
-  period here; the server does not require them.
+  product or creates one with its name, manufacturer, product group, article number, description,
+  PSA flag and manual. Manufacturers and product groups already in use are suggested. A PSA
+  product needs its manual and its usage period here; the server does not require them.
 - **Material: pieces are added as a table**, one row per piece. A new row copies the one before it
   but its ID and serial number. Every piece may get an ID; for PSA the PSA ID and the
   manufacturing date are required and marked. Missing required fields and an ID used twice in

@@ -242,7 +242,7 @@ describe("material — Hilfsfunktionen", () => {
 
 /* --- type detail ------------------------------------------------------------ */
 
-describe("material — Materialtyp bearbeiten", () => {
+describe("material — Produkt bearbeiten", () => {
   it("shows what is not recorded as a dash and names every set the type is in", async () => {
     server.use(
       http.get(api("/api/material/types/10"), () =>

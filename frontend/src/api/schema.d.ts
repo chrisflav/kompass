@@ -3830,9 +3830,8 @@ export interface paths {
          *     is not offered. A piece built into another is offered as its outermost
          *     assembly, which is what is lent, naming the ID that matched.
          *
-         *     PSA IDs are unique ignoring case, as the database compares them, so one
-         *     piece matches at most. Should a database tell case apart, the ID written as
-         *     typed comes first. A hit asks one query per level it is built in.
+         *     Should two IDs differ only in case, both match, the one written as typed
+         *     first. A hit asks one query per level it is built in.
          */
         get: operations["equipment_api_router_match_parts"];
         put?: never;

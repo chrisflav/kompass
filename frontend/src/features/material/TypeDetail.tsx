@@ -953,17 +953,20 @@ export function AddPartsModal({
                     </tr>
                     {messages.length > 0 && (
                       <tr>
-                        {/* Read out when it appears, and again with the field it is about. */}
-                        <td colSpan={columns.length + 3} role="alert">
-                          {messages.map(({ field, texts }) => (
-                            <div key={field} id={errorId(row.key, field)}>
-                              {texts.map((t) => (
-                                <div key={t} className="field-error">
-                                  {t}
-                                </div>
-                              ))}
-                            </div>
-                          ))}
+                        <td colSpan={columns.length + 3}>
+                          {/* Read out when it appears, and again with the field it is about.
+                              The role sits inside the cell, which keeps its own. */}
+                          <div role="alert">
+                            {messages.map(({ field, texts }) => (
+                              <div key={field} id={errorId(row.key, field)}>
+                                {texts.map((t) => (
+                                  <div key={t} className="field-error">
+                                    {t}
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
                         </td>
                       </tr>
                     )}

@@ -248,8 +248,8 @@ export function Catalogue() {
   );
 
   // Only the direct hit is offered: the piece with the whole ID searched for.
-  // PSA IDs are unique ignoring case, so the server finds one piece at most;
-  // were there more, it puts the one written as typed first.
+  // Should two IDs differ only in case, the server puts the one written as
+  // typed first.
   const direct = hits.data?.[0];
 
   // Enter on an ID printed on a piece opens that piece; anything else just filters.

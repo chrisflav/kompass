@@ -14,8 +14,6 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import connection
-from django.db import IntegrityError
-from django.db import transaction
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import override_settings
@@ -463,13 +461,6 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         self.slings[0].status = Part.RETIRED
         self.slings[0].save()
         self.assertEqual(match("B01"), [])
-
-    def test_psa_ids_are_unique_ignoring_case(self):
-        # The database compares them so, which is what lets the search take
-        # its one hit for the piece.
-        self.make_part(self.harness_type, psa_id="E01")
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            self.make_part(self.harness_type, psa_id="e01")
 
     def test_part_list_is_for_the_material_team(self):
         self.assertEqual(self.get("alice", "/parts").status_code, 403)

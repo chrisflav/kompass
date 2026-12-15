@@ -872,7 +872,7 @@ describe("material — Materialbrowser", () => {
 
 /* --- type detail ------------------------------------------------------------ */
 
-describe("material — Materialtyp", () => {
+describe("material — Produkt", () => {
   it("shows the type, its availability and its calendar", async () => {
     const { user } = renderRoute("/kompass/material/types/10");
     expect(await screen.findByText("Genähte Schlinge")).toBeInTheDocument();
