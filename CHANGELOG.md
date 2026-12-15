@@ -34,14 +34,28 @@ work. Numbers in parentheses are pull requests on
   otherwise they are deleted with the entry and its invitations. A migration adds the field
   (`members` 0068).
 
+- **Messages to every group whose members one may list.** A message may now be addressed to
+  a group if the writer may list its members: with `members.list_global_member` or
+  `members.view_group` every group, otherwise the groups they lead and the groups named in
+  their member rights' *May list members of groups* (`PermissionMember.list_groups`), directly
+  or through the rights of a group they belong to (`PermissionGroup.list_groups`). Before, only
+  `members.view_group` and the groups one leads counted, unlike the individual recipients, who
+  were already checked by the list rights. To let youth leaders write to, say, the
+  "Jugendleiter" group, grant the group's members list rights on it, for example through the
+  *Jugendleiter* group's own group permissions. The composer's group picker and the start
+  page's `?group=` preset offer exactly these groups, from the new
+  `GET /api/mailer/recipient-groups`; other group pickers and `GET /api/members/groups` are
+  unchanged, as is the Klettertreff group check.
+
 ### Security
 
 - **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
   one to another group, and addressing a message to groups now refuse a group the caller may not
   pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
   `GET /api/members/groups` lists: every group with `members.view_group`, otherwise the groups one
-  leads. Before, the API checked only the permission to create the Klettertreff or message, so a
-  hand-made request could file a Klettertreff under, or write to, any group; the SPA never
+  leads (for messages, also the groups whose members one may list, see above). Before, the API
+  checked only the permission to create the Klettertreff or message, so a hand-made request
+  could file a Klettertreff under, or write to, any group; the SPA never
   offered those groups. A message's or Klettertreff's groups that are already set stay valid when
   someone with a narrower scope edits it. The start page's group presets
   (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a

@@ -3146,6 +3146,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mailer/recipient-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recipient Groups
+         * @description The groups a message may be addressed to, for the composer's picker.
+         *
+         *     Those whose members the caller may list (:func:`listable_groups`), the
+         *     same scope ``to_groups`` is checked against when a message is saved.
+         */
+        get: operations["mailer_api_router_list_recipient_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailer/messages/{message_id}": {
         parameters: {
             query?: never;
@@ -18391,6 +18414,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+        };
+    };
+    mailer_api_router_list_recipient_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBrief"][];
                 };
             };
         };

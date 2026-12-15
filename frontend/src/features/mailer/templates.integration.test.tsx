@@ -79,6 +79,7 @@ function base() {
   server.use(
     http.get(api("/api/mailer/templates/placeholders"), () => HttpResponse.json(PLACEHOLDERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+    http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/excursions"), () => HttpResponse.json(EXCURSIONS)),
     http.get(api("/api/members/"), () => HttpResponse.json([])),
     http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
@@ -383,8 +384,8 @@ describe("mailer — Vorlage im Composer", () => {
     await user.click(
       dropdown().getByRole("button", { name: "Gruppenstunde fällt aus (Gruppe)" }),
     );
-    // The group comes from the recipients.
-    expect(screen.getAllByText("Klettergruppe").length).toBeGreaterThan(1);
+    // The group comes from the recipients (named once the dialog's list loads).
+    await waitFor(() => expect(screen.getAllByText("Klettergruppe").length).toBeGreaterThan(1));
     await user.click(screen.getByRole("button", { name: "Einsetzen" }));
 
     await waitFor(() => expect(rendered).toEqual({ group_id: 5 }));
@@ -561,7 +562,7 @@ describe("mailer — Vorlage im Composer", () => {
     );
     expect(screen.getByRole("button", { name: "Einsetzen" })).toBeEnabled();
     // The group picker shows the group of the recipients: clear it.
-    await user.click(screen.getByRole("button", { name: /^Klettergruppe\s*▾/ }));
+    await user.click(await screen.findByRole("button", { name: /^Klettergruppe\s*▾/ }));
     await user.click(dropdown().getByRole("button", { name: "Gruppe wählen…" }));
     expect(screen.getByRole("button", { name: "Einsetzen" })).toBeDisabled();
   });

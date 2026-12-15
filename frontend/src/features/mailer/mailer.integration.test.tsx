@@ -524,7 +524,7 @@ const MESSAGE = {
 function messageBase() {
   server.use(
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
-    http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+    http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/excursions"), () => HttpResponse.json(EXCURSIONS)),
     http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([ADDRESS_BRIEF])),
   );
@@ -786,6 +786,24 @@ describe("mailer — Nachrichten", () => {
     expect(await screen.findByText("Änderungen verwerfen?")).toBeInTheDocument();
   });
 
+  it("offers the groups one may address, not those one may open", async () => {
+    // A leader with list rights on the youth leader group: not among the
+    // groups of `GET /api/members/groups`, but a recipient the server accepts.
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/recipient-groups"), () =>
+        HttpResponse.json([{ id: 8, name: "Jugendleiter" }]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=8");
+    expect(await screen.findByRole("button", { name: "Jugendleiter entfernen" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Jugendleiter entfernen" }));
+    await user.click(screen.getByRole("button", { name: "+ Gruppe hinzufügen" }));
+    expect(dropdown().getByRole("button", { name: "Jugendleiter" })).toBeInTheDocument();
+  });
+
   it("ignores a preset group the user may not address", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();
@@ -803,7 +821,7 @@ describe("mailer — Nachrichten", () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();
     server.use(
-      http.get(api("/api/members/groups"), () =>
+      http.get(api("/api/mailer/recipient-groups"), () =>
         HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
       ),
     );
@@ -840,7 +858,7 @@ describe("mailer — Nachrichten", () => {
     detailReturns();
     const pickerLists = [
       "/api/members/",
-      "/api/members/groups",
+      "/api/mailer/recipient-groups",
       "/api/members/excursions",
       "/api/mailer/email-addresses",
     ];
@@ -872,7 +890,7 @@ describe("mailer — Nachrichten", () => {
         await held;
         return HttpResponse.json(MEMBERS);
       }),
-      http.get(api("/api/members/groups"), async () => {
+      http.get(api("/api/mailer/recipient-groups"), async () => {
         await held;
         return HttpResponse.json(GROUPS);
       }),

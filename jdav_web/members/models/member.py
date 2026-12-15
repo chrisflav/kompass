@@ -567,19 +567,34 @@ class Member(Person):
         able = "{}able_by".format(action)
         by_group = "group_members_{}able_by".format(action)
         group_members = Member._base_manager if unconfirmed else Member.objects
+        groups = Group.objects.filter(self.group_acl_q(action)).values("pk")
         sources = [
             # self.permissions.<action>_members
             (Member.objects, {"{}__member".format(able): self}),
-            # members of self.permissions.<action>_groups
-            (group_members, {"group__{}__member".format(able): self}),
             # <own group>.permissions.<action>_members
             (Member.objects, {"{}__group__member".format(by_group): self}),
-            # members of <own group>.permissions.<action>_groups
-            (group_members, {"group__{}__group__member".format(by_group): self}),
+            # members of the groups of group_acl_q
+            (group_members, {"group__in": groups}),
         ]
         q = Q(pk=self.pk)
         for manager, lookup in sources:
             q |= Q(pk__in=manager.filter(**lookup).values("pk"))
+        return q
+
+    def group_acl_q(self, action):
+        """A ``Q`` on ``Group`` matching the groups whose members ``self`` may ``action``.
+
+        ``action`` is ``"list"`` or ``"view"``, as in :meth:`member_acl_q`,
+        which grants the members of these groups: the groups named in
+        ``self.permissions.<action>_groups``, and those named in the
+        ``<action>_groups`` of the permissions of a group ``self`` belongs to.
+        Leading a group is not part of it.
+        """
+        able = "{}able_by".format(action)
+        by_group = "group_members_{}able_by".format(action)
+        q = Q()
+        for lookup in ("{}__member".format(able), "{}__group__member".format(by_group)):
+            q |= Q(pk__in=Group.objects.filter(**{lookup: self}).values("pk"))
         return q
 
     def filter_members_by_permissions(self, queryset, annotate=False):
