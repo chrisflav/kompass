@@ -9221,7 +9221,7 @@
             }
           }
         },
-        "description": "The catalogue: every type with pieces, and how many are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.",
+        "description": "The catalogue: the types, and how many of each are free in the period.\n\n``q`` also finds a type by the PSA ID or serial number of one of its pieces\nstill in use. With ``mine``, the counts are what the user can borrow\nthemselves: pieces they keep already are not free. Without it they count\nthe whole stock, as the inventory pages show it.\n\nOnly the material team sees types with nothing to lend: no active piece of\ntheir own, no size in stock, or no whole set. Everyone else would only find\nmaterial they cannot reserve. That includes a type whose pieces are all\nretired, with no sizes and no set entries: the material team still sees it,\nmarked ``retired``, to give it new pieces.",
         "tags": [
           "material"
         ],
@@ -9765,7 +9765,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PartBrief"
+                    "$ref": "#/components/schemas/PartMatch"
                   },
                   "title": "Response",
                   "type": "array"
@@ -9774,7 +9774,7 @@
             }
           }
         },
-        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.",
+        "description": "The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.\n\nOnly the whole ID counts, as written on the material: \"E01\" finds E01, \"E1\"\ndoes not. A retired piece, or one built into a retired piece at any level,\nis not offered. A piece built into another is offered as its outermost\nassembly, which is what is lent, naming the ID that matched.\n\nShould two IDs differ only in case, both match, the one written as typed\nfirst. A hit asks one query per level it is built in.",
         "tags": [
           "material"
         ],
@@ -26505,8 +26505,20 @@
             "title": "Product Group",
             "type": "string"
           },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "article_number": {
+            "title": "Article Number",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
+            "type": "boolean"
+          },
+          "retired": {
+            "title": "Retired",
             "type": "boolean"
           },
           "photo": {
@@ -26577,7 +26589,10 @@
           "name",
           "manufacturer",
           "product_group",
+          "description",
+          "article_number",
           "is_psa",
+          "retired",
           "photo",
           "tags",
           "total",
@@ -26856,8 +26871,20 @@
             "title": "Product Group",
             "type": "string"
           },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "article_number": {
+            "title": "Article Number",
+            "type": "string"
+          },
           "is_psa": {
             "title": "Is Psa",
+            "type": "boolean"
+          },
+          "retired": {
+            "title": "Retired",
             "type": "boolean"
           },
           "photo": {
@@ -26921,14 +26948,6 @@
             },
             "title": "Set Entries",
             "type": "array"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "article_number": {
-            "title": "Article Number",
-            "type": "string"
           },
           "manual": {
             "anyOf": [
@@ -27023,7 +27042,10 @@
           "name",
           "manufacturer",
           "product_group",
+          "description",
+          "article_number",
           "is_psa",
+          "retired",
           "photo",
           "tags",
           "total",
@@ -27033,8 +27055,6 @@
           "sizes",
           "sets",
           "set_entries",
-          "description",
-          "article_number",
           "manual",
           "usage_years",
           "inspection_interval_days",
@@ -27348,6 +27368,108 @@
           "product_type"
         ],
         "title": "PartIn",
+        "type": "object"
+      },
+      "PartMatch": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "product_type": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "psa_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psa Id"
+          },
+          "serial_number": {
+            "title": "Serial Number",
+            "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "lent_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent Until"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "product_type",
+          "psa_id",
+          "serial_number",
+          "group",
+          "holder",
+          "location",
+          "status",
+          "lent_until",
+          "matched"
+        ],
+        "title": "PartMatch",
         "type": "object"
       },
       "CustodyEventOut": {

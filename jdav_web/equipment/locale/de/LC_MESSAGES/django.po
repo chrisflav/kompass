@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 14:45+0100\n"
+"POT-Creation-Date: 2026-12-15 13:09+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -25,14 +25,13 @@ msgid "Unknown material."
 msgstr "Unbekanntes Material."
 
 msgid "A type that still has pieces cannot be deleted."
-msgstr ""
-"Ein Materialtyp, zu dem es noch Teile gibt, kann nicht gelöscht werden."
+msgstr "Ein Produkt, zu dem es noch Teile gibt, kann nicht gelöscht werden."
 
 #, python-format
 msgid "This type belongs to a set. Remove it from the set first: %(sets)s."
 msgstr ""
-"Dieser Materialtyp gehört zu einem Satz. Nimm ihn zuerst aus dem Satz "
-"heraus: %(sets)s."
+"Dieses Produkt gehört zu einem Satz. Nimm es zuerst aus dem Satz heraus: "
+"%(sets)s."
 
 #, python-format
 msgid ""
@@ -44,8 +43,8 @@ msgstr ""
 msgid ""
 "A size of this type has been reserved or lent. Set its stock to 0 instead."
 msgstr ""
-"Eine Größe dieses Typs wurde schon reserviert oder verliehen. Setze ihren "
-"Bestand stattdessen auf 0."
+"Eine Größe dieses Produkts wurde schon reserviert oder verliehen. Setze "
+"ihren Bestand stattdessen auf 0."
 
 msgid "Only the material team sees every single piece."
 msgstr "Nur das Materialteam sieht jedes einzelne Teil."
@@ -172,10 +171,10 @@ msgid "An inspection interval is required for personal protective equipment."
 msgstr "PSA braucht ein Prüfintervall."
 
 msgid "product type"
-msgstr "Materialtyp"
+msgstr "Produkt"
 
 msgid "product types"
-msgstr "Materialtypen"
+msgstr "Produkte"
 
 msgid "active"
 msgstr "aktiv"
@@ -260,7 +259,7 @@ msgstr "Ein Satz hat keine eigenen Größen."
 
 msgid "A type in a set is kept as pieces, not by size."
 msgstr ""
-"Ein Materialtyp in einem Satz besteht aus einzelnen Teilen, nicht aus Größen."
+"Ein Produkt in einem Satz besteht aus einzelnen Teilen, nicht aus Größen."
 
 msgid "size"
 msgstr "Größe"
@@ -279,10 +278,10 @@ msgstr "Ein Satz kann keinen anderen Satz enthalten."
 
 msgid "A type that belongs to a set cannot be a set itself."
 msgstr ""
-"Ein Materialtyp, der zu einem Satz gehört, kann nicht selbst ein Satz sein."
+"Ein Produkt, das zu einem Satz gehört, kann nicht selbst ein Satz sein."
 
 msgid "A type with pieces or sizes of its own cannot be a set."
-msgstr "Ein Materialtyp mit eigenen Teilen oder Größen kann kein Satz sein."
+msgstr "Ein Produkt mit eigenen Teilen oder Größen kann kein Satz sein."
 
 msgid "set entry"
 msgstr "Satzbestandteil"

@@ -16,6 +16,7 @@ from django.core import mail
 from django.db import connection
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from django.test import override_settings
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -205,6 +206,34 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.get("alice", "/types", group=self.jugend.pk)
         self.assertEqual([c["name"] for c in r.json()], ["Gurt"])
 
+    def test_catalogue_hides_types_without_active_pieces_from_members(self):
+        ProductType.objects.create(name="Leer")
+        retired_type = ProductType.objects.create(name="Ausgesondert")
+        self.make_part(retired_type, status=Part.RETIRED)
+        due_type = ProductType.objects.create(name="Prüfung fällig")
+        self.make_part(due_type, status=Part.INSPECTION_DUE)
+        built_in_type = ProductType.objects.create(name="Karabiner")
+        self.make_part(built_in_type, parent=self.slings[0])
+        not_lendable = {"Leer", "Ausgesondert", "Prüfung fällig", "Karabiner"}
+        names = {c["name"] for c in self.get("alice", "/types").json()}
+        self.assertEqual(names & not_lendable, set())
+        self.assertIn("Gurt", names)
+        # The material team still sees them all, to look after them; a type
+        # whose pieces are all retired is marked so.
+        for manager in ("ida", "dirk"):
+            cards = {c["name"]: c for c in self.get(manager, "/types").json()}
+            self.assertLessEqual(not_lendable, set(cards))
+            self.assertTrue(cards["Ausgesondert"]["retired"])
+            self.assertFalse(cards["Leer"]["retired"])
+            self.assertFalse(cards["Gurt"]["retired"])
+        retired_detail = self.get("ida", "/types/{}".format(retired_type.pk)).json()
+        self.assertTrue(retired_detail["retired"])
+        self.assertFalse(self.get("ida", "/types/{}".format(due_type.pk)).json()["retired"])
+        # A type whose last active piece is retired leaves the catalogue.
+        self.harness.status = Part.RETIRED
+        self.harness.save()
+        self.assertNotIn("Gurt", {c["name"] for c in self.get("alice", "/types").json()})
+
     def test_catalogue_counts_what_one_keeps_only_for_oneself(self):
         # Bob holds a sling (the fixture). His own catalogue does not offer it,
         # the stock and set pages (no ``mine``) count it as free.
@@ -383,19 +412,55 @@ class MaterialApiTestCase(ApiMixin, TestCase):
             [(p["id"], p["psa_id"], p["product_type"]["name"]) for p in r.json()],
             [(self.harness.pk, "G1", "Petzl Gurt")],
         )
+        self.assertIsNone(r.json()[0]["matched"])
         # Only a whole PSA ID matches: a part of one, or a serial number, does not.
         self.harness.serial_number = "B77"
         self.harness.save()
         self.assertEqual(self.get("alice", "/parts/match", code="G").json(), [])
         self.assertEqual(self.get("alice", "/parts/match", code="b77").json(), [])
+        self.assertEqual(self.get("alice", "/parts/match", code="1").json(), [])
+        self.assertEqual(self.get("alice", "/parts/match", code=" ").json(), [])
         self.assertEqual(self.get("nomember", "/parts/match", code="G1").status_code, 403)
-        # A retired piece is still found by its ID, and says it is retired.
+        # A retired piece is not offered, nor one built into a retired piece, for anyone.
+        k1 = self.make_part(self.harness_type, psa_id="K1", parent=self.slings[0])
+        self.slings[0].status = Part.RETIRED
+        self.slings[0].save()
         self.harness.status = Part.RETIRED
         self.harness.save()
-        r = self.get("alice", "/parts/match", code="G1")
-        self.assertEqual([p["status"] for p in r.json()], [Part.RETIRED])
+        for name in ("alice", "ida"):
+            self.assertEqual(self.get(name, "/parts/match", code="G1").json(), [])
+            self.assertEqual(self.get(name, "/parts/match", code="K1").json(), [])
+        # A retired piece built into an assembly in use does not bring up the assembly.
+        k1.parent = self.slings[1]
+        k1.status = Part.RETIRED
+        k1.save()
+        self.assertEqual(self.get("alice", "/parts/match", code="K1").json(), [])
 
-    # --- pieces ----------------------------------------------------------
+    def test_match_parts_only_by_the_whole_id(self):
+        # IDs are found as written on the material: zeros and all.
+        b01 = self.make_part(self.harness_type, psa_id="B01")
+        self.make_part(self.harness_type, psa_id="B010")
+
+        def match(code):
+            return [p["id"] for p in self.get("alice", "/parts/match", code=code).json()]
+
+        self.assertEqual(match("b01"), [b01.pk])
+        for code in ("B1", "B001", "B0"):
+            self.assertEqual(match(code), [])
+        self.assertEqual(self.get("alice", "/parts/lookup", code="B1").status_code, 422)
+        self.assertEqual(self.get("alice", "/parts/lookup", code="b01").json()["id"], b01.pk)
+        # A piece built into another is offered as the assembly, which is what is lent.
+        b01.parent = self.harness
+        b01.save()
+        r = self.get("alice", "/parts/match", code="B01")
+        self.assertEqual([(p["id"], p["matched"]) for p in r.json()], [(self.harness.pk, "B01")])
+        # Built into a retired assembly that is itself built in: not offered.
+        b01.parent = self.slings[0]
+        b01.save()
+        self.slings[0].parent = self.harness
+        self.slings[0].status = Part.RETIRED
+        self.slings[0].save()
+        self.assertEqual(match("B01"), [])
 
     def test_part_list_is_for_the_material_team(self):
         self.assertEqual(self.get("alice", "/parts").status_code, 403)
@@ -1235,6 +1300,10 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         self.assertIn(site_text("a deleted member"), tex)
 
 
+# Each read is written with its own request. Buffered, the reads of earlier
+# tests fill the buffer, and whichever request finds it full writes them all:
+# a count that depends on the tests that ran before.
+@override_settings(AUDIT_READ_BUFFER_SIZE=1)
 class QueryCountApiTestCase(ApiMixin, TestCase):
     """The lists ask the database a fixed number of times, however many rows they show."""
 
@@ -1270,6 +1339,15 @@ class QueryCountApiTestCase(ApiMixin, TestCase):
             "loans": self.count("dirk", "/loans", scope="all"),
             "type": self.count("alice", "/types/{}".format(self.sling_type.pk)),
         }
+
+    def test_match_asks_one_query_per_level_a_piece_is_built_in(self):
+        self.make_part(self.sling_type, psa_id="Q1")
+        inner = self.make_part(self.sling_type, psa_id="Q2", parent=self.slings[0])
+        self.make_part(self.sling_type, psa_id="Q3", parent=inner)
+        self.count("alice", "/parts/match", code="Q1")  # warm up
+        alone = self.count("alice", "/parts/match", code="Q1")
+        self.assertEqual(self.count("alice", "/parts/match", code="Q2"), alone + 1)
+        self.assertEqual(self.count("alice", "/parts/match", code="Q3"), alone + 2)
 
     def test_queries_do_not_grow_with_rows(self):
         self.add_row()

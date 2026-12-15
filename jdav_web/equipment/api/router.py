@@ -27,7 +27,9 @@ from contrib.uploads import PDF
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import BooleanField
 from django.db.models import Exists
+from django.db.models import ExpressionWrapper
 from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
@@ -269,12 +271,18 @@ def list_types(
     end: date | None = None,
     mine: bool = False,
 ):
-    """The catalogue: every type with pieces, and how many are free in the period.
+    """The catalogue: the types, and how many of each are free in the period.
 
     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
     still in use. With ``mine``, the counts are what the user can borrow
     themselves: pieces they keep already are not free. Without it they count
     the whole stock, as the inventory pages show it.
+
+    Only the material team sees types with nothing to lend: no active piece of
+    their own, no size in stock, or no whole set. Everyone else would only find
+    material they cannot reserve. That includes a type whose pieces are all
+    retired, with no sizes and no set entries: the material team still sees it,
+    marked ``retired``, to give it new pieces.
     """
     member = get_member(request)
     start, end = _period(start, end)
@@ -283,6 +291,16 @@ def list_types(
         "sizes__group",
         "sizes__location",
         "set_entries__product_type__sizes__group",
+    )
+    pieces = Part.objects.filter(product_type=OuterRef("pk"))
+    types = types.annotate(
+        all_retired=ExpressionWrapper(
+            Exists(pieces)
+            & ~Exists(pieces.exclude(status=Part.RETIRED))
+            & ~Exists(Size.objects.filter(product_type=OuterRef("pk")))
+            & ~Exists(SetEntry.objects.filter(set_type=OuterRef("pk"))),
+            output_field=BooleanField(),
+        )
     )
     if q:
         types = types.filter(
@@ -310,6 +328,8 @@ def list_types(
     types = list(types)
     counts = services.availability(types, start, end, member, kept=mine)
     own = services.member_group_ids(member)
+    if not _manager(request):
+        types = [t for t in types if counts[t.pk]["total"] > 0]
     return [serialize.type_card(t, counts, own) for t in types]
 
 
@@ -478,12 +498,41 @@ def list_parts(
     return [serialize.part_brief(p, lent_until=lent.get(p.pk)) for p in parts]
 
 
-@router.get("/parts/match", response=list[schemas.PartBrief])
+#: What a piece in a search result shows, loaded with it.
+_BRIEF = ("product_type", "group", "holder", "location")
+
+
+@router.get("/parts/match", response=list[schemas.PartMatch])
 def match_parts(request, code: str):
-    """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it."""
+    """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.
+
+    Only the whole ID counts, as written on the material: "E01" finds E01, "E1"
+    does not. A retired piece, or one built into a retired piece at any level,
+    is not offered. A piece built into another is offered as its outermost
+    assembly, which is what is lent, naming the ID that matched.
+
+    Should two IDs differ only in case, both match, the one written as typed
+    first. A hit asks one query per level it is built in.
+    """
     get_member(request)
-    parts = Part.objects.select_related("product_type", "group", "holder", "location")
-    return [serialize.part_brief(p) for p in parts.filter(psa_id__iexact=code.strip())]
+    code = code.strip()
+    if not code:
+        return []
+    pieces = Part.objects.filter(psa_id__iexact=code).exclude(status=Part.RETIRED)
+    pieces = sorted(pieces.select_related(*_BRIEF), key=lambda p: (p.psa_id != code, p.pk))
+    found = []
+    for piece in pieces:
+        top, seen = piece, {piece.pk}
+        while (
+            top.status != Part.RETIRED and top.parent_id is not None and top.parent_id not in seen
+        ):
+            seen.add(top.parent_id)
+            top = Part.objects.select_related(*_BRIEF).get(pk=top.parent_id)
+        if top.status == Part.RETIRED:
+            continue
+        matched = None if top.pk == piece.pk else piece.psa_id
+        found.append({**serialize.part_brief(top), "matched": matched})
+    return found
 
 
 @router.get("/parts/lookup", response=schemas.PartOut)

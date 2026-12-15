@@ -128,7 +128,7 @@ export function CategoriesList() {
             columns={[
               { header: "Name", cell: (c) => c.name, sortKey: "name" },
               {
-                header: "Materialtypen",
+                header: "Produkte",
                 sortKey: "count",
                 cell: (c) =>
                   c.product_types.length === 0 ? (
@@ -175,8 +175,8 @@ export function CategoriesList() {
                                   ? `Tag ${c.name} löschen?`
                                   : `Tag ${c.name} löschen? Er wird von ${
                                       c.product_types.length === 1
-                                        ? "einem Materialtyp"
-                                        : `${c.product_types.length} Materialtypen`
+                                        ? "einem Produkt"
+                                        : `${c.product_types.length} Produkten`
                                     } entfernt.`;
                               if (await confirm({ message, danger: true, confirmLabel: "Löschen" }))
                                 remove.mutate(c);

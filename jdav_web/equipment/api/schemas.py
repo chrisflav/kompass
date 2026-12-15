@@ -137,7 +137,13 @@ class ProductTypeCard(Schema):
     name: str
     manufacturer: str
     product_group: str
+    description: str
+    article_number: str
     is_psa: bool
+    #: Every piece is retired and there is nothing else to lend. Only the
+    #: material team is told: members never get such a card, and their
+    #: detail page always says false.
+    retired: bool
     photo: str | None
     tags: list[TagBrief]
     total: int
@@ -173,9 +179,12 @@ class PartBrief(Schema):
     lent_until: date | None
 
 
+class PartMatch(PartBrief):
+    #: The PSA ID that matched, when it is that of a piece built into this one.
+    matched: str | None
+
+
 class ProductTypeOut(ProductTypeCard):
-    description: str
-    article_number: str
     manual: str | None
     usage_years: int | None
     #: Only personal protective equipment is inspected; other types have none.

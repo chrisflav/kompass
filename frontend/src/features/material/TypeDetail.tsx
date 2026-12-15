@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from "react";
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
@@ -31,20 +31,21 @@ import {
   MATERIAL,
   mediaUrl,
   ModalActions,
+  type PartBrief,
   PartStatus,
+  period,
   PhotoFrame,
   postMultipart,
-  period,
+  productLabel,
+  type ProductTypeOut,
   ReservationStatus,
+  type SetEntryOut,
   setTypes,
+  type SizeOut,
   useLocations,
   useMaterialRoles,
   useTags,
   Whereabouts,
-  type PartBrief,
-  type ProductTypeOut,
-  type SetEntryOut,
-  type SizeOut,
 } from "./shared";
 
 export function TypeDetailPage() {
@@ -160,7 +161,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
     {
       invalidate: [MATERIAL],
       onSuccess: () => {
-        toast.success("Materialtyp gelöscht.");
+        toast.success("Produkt gelöscht.");
         navigate(BASE);
       },
       onError: (e) => toast.error(errorText(e)),
@@ -181,7 +182,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
     ),
   });
   const rows: DetailRow[] = [
-    text("name", "Name", type.name),
+    text("name", "Produktname", type.name),
     text("manufacturer", "Hersteller", type.manufacturer),
     text("product_group", "Produktgruppe", type.product_group),
     {
@@ -289,22 +290,22 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
         <h3 className="fieldset-title">Satz</h3>
         {roles.inventory && (
           <Button variant="ghost" onClick={() => setEntryEditing("new")}>
-            Typ hinzufügen
+            Produkt hinzufügen
           </Button>
         )}
       </div>
       <p className="muted small">
-        Ein Satz besteht aus Teilen anderer Typen. Wer ihn in den Korb legt, bekommt sie alle; jedes
+        Ein Satz besteht aus Teilen anderer Produkte. Wer ihn in den Korb legt, bekommt sie alle; jedes
         Teil lässt sich weiter auch einzeln ausleihen.
       </p>
       <DataTable
         rows={type.set_entries}
         rowKey={(e) => e.id}
         onRowClick={roles.inventory ? (e) => setEntryEditing(e) : undefined}
-        empty="Noch kein Satz: füge die Typen hinzu, aus denen er besteht."
+        empty="Noch kein Satz: füge die Produkte hinzu, aus denen er besteht."
         columns={[
           {
-            header: "Typ",
+            header: "Produkt",
             cell: (e) => (
               <Link to={`${BASE}/types/${e.product_type.id}`} onClick={(ev) => ev.stopPropagation()}>
                 {e.product_type.name}
@@ -331,7 +332,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
         rows={type.sizes}
         rowKey={(s) => s.id}
         onRowClick={roles.inventory ? (s) => setSizeEditing(s) : undefined}
-        empty="Keine Größen: die Teile dieses Typs haben eigene IDs."
+        empty="Keine Größen: die Teile dieses Produkts haben eigene IDs."
         columns={[
           { header: "Größe", cell: (s) => s.name },
           { header: "Frei", cell: (s) => `${s.available} / ${s.quantity}` },
@@ -489,8 +490,8 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
                     onClick={async () => {
                       const message =
                         retired.length === 0
-                          ? "Materialtyp löschen?"
-                          : `Materialtyp löschen? ${
+                          ? "Produkt löschen?"
+                          : `Produkt löschen? ${
                               retired.length === 1
                                 ? "Das ausgesonderte Teil wird"
                                 : `Die ${retired.length} ausgesonderten Teile werden`
@@ -592,7 +593,7 @@ export function SetEntryModal({
   const taken = new Set([type.id, ...type.set_entries.map((e) => e.product_type.id)]);
   const options = (types.data ?? [])
     .filter((t) => !taken.has(t.id) && t.set_entries.length === 0 && t.sizes.length === 0)
-    .map((t) => ({ value: t.id, label: t.name }));
+    .map((t) => ({ value: t.id, label: productLabel(t) }));
   const save = useApiMutation(
     () =>
       entry
@@ -642,7 +643,7 @@ export function SetEntryModal({
   );
   return (
     <Modal
-      title={entry ? `${entry.product_type.name} im Satz ${type.name}` : `${type.name}: Typ hinzufügen`}
+      title={entry ? `${entry.product_type.name} im Satz ${type.name}` : `${type.name}: Produkt hinzufügen`}
       onClose={onClose}
       size="sm"
     >
@@ -652,14 +653,14 @@ export function SetEntryModal({
           e.preventDefault();
           setErrors({});
           if (!entry && !productType) {
-            toast.error("Wähle einen Typ.");
+            toast.error("Wähle ein Produkt.");
             return;
           }
           save.mutate(undefined);
         }}
       >
         {!entry && (
-          <Field label="Typ">
+          <Field label="Produkt">
             <Select value={productType} onChange={setProductType} options={options} />
             {errors.product_type && <div className="field-error">{errors.product_type.join(" ")}</div>}
           </Field>
@@ -699,114 +700,290 @@ export function SetEntryModal({
   );
 }
 
+type PartRow = {
+  key: number;
+  psa_id: string;
+  serial_number: string;
+  manufactured_on: string;
+  buy_date: string;
+  group: string;
+  home_location: string;
+};
+
+const BLANK_ROW: Omit<PartRow, "key"> = {
+  psa_id: "",
+  serial_number: "",
+  manufactured_on: "",
+  buy_date: "",
+  group: "",
+  home_location: "",
+};
+
+/** Why one row could not be created, and how many pieces the rows before it made. */
+class RowFailed extends Error {
+  constructor(
+    readonly key: number,
+    readonly made: number,
+    readonly done: number[],
+    readonly cause: unknown,
+  ) {
+    super(errorText(cause));
+  }
+}
+
 /**
- * Add pieces of a type: one with its IDs, or several identical ones. With
- * ``parent``, the new pieces are built into it.
+ * Add pieces of a type, one table row each. A new row takes over everything of
+ * the row before it but the ID and the serial number.
  */
 export function AddPartsModal({
   type,
-  parent,
   onClose,
 }: {
   type: Pick<ProductTypeOut, "id" | "name" | "is_psa">;
-  parent?: Pick<PartBrief, "id" | "label" | "product_type">;
   onClose: () => void;
 }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const groups = useGroups();
   const locations = useLocations();
-  const [form, setForm] = useState({
-    count: "1",
-    group: "",
-    home_location: "",
-    psa_id: "",
-    serial_number: "",
-    manufactured_on: "",
-    buy_date: "",
-  });
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [rows, setRows] = useState<PartRow[]>([{ key: 1, ...BLANK_ROW }]);
+  // Per row key, the messages per field; a field's own go when it is changed.
+  const [errors, setErrors] = useState<Record<number, Record<string, string[]>>>({});
+  // A message's id, so its field can point at it.
+  const errorsId = useId();
+  const errorId = (key: number, field: string) => `${errorsId}-${key}-${field}`;
+  const change = (key: number, field: keyof PartRow, value: string) => {
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+    setErrors((all) => {
+      if (!all[key]?.[field]) return all;
+      const { [field]: _gone, ...rest } = all[key];
+      return { ...all, [key]: rest };
+    });
+  };
+  const addRow = () =>
+    setRows((rs) => {
+      const last = rs[rs.length - 1];
+      return [...rs, { ...last, key: last.key + 1, psa_id: "", serial_number: "" }];
+    });
+  const removeRow = (key: number) => setRows((rs) => rs.filter((r) => r.key !== key));
+  const idLabel = type.is_psa ? "PSA-ID" : "ID";
+
+  // What the server would refuse, found before anything is sent: PSA needs an
+  // ID and a manufacturing date, and no two rows may share an ID.
+  const check = () => {
+    const found: Record<number, Record<string, string[]>> = {};
+    const add = (key: number, field: string, text: string) => {
+      found[key] = { ...found[key], [field]: [...(found[key]?.[field] ?? []), text] };
+    };
+    const seen = new Map<string, number>();
+    rows.forEach((row, i) => {
+      if (type.is_psa && !row.psa_id.trim()) add(row.key, "psa_id", "Pflichtfeld.");
+      if (type.is_psa && !row.manufactured_on) add(row.key, "manufactured_on", "Pflichtfeld.");
+      const id = row.psa_id.trim().toLowerCase();
+      if (!id) return;
+      const first = seen.get(id);
+      if (first === undefined) seen.set(id, i + 1);
+      else add(row.key, "psa_id", `steht schon in Zeile ${first}.`);
+    });
+    return found;
+  };
+
+  // One request per row, in order. A refused row stops the rest; the rows
+  // before it are made and leave the table, so a second try does not repeat them.
   const mutation = useApiMutation(
-    () =>
-      unwrap(
-        client.POST("/api/material/parts", {
-          body: {
-            product_type: type.id,
-            count: Number(form.count) || 1,
-            group: form.group ? Number(form.group) : null,
-            home_location: form.home_location ? Number(form.home_location) : null,
-            psa_id: form.psa_id || null,
-            serial_number: form.serial_number,
-            manufactured_on: form.manufactured_on || null,
-            buy_date: form.buy_date || null,
-            note: "",
-            parent: parent?.id ?? null,
-          },
-        }),
-      ),
+    async () => {
+      let made = 0;
+      const done: number[] = [];
+      for (const row of rows) {
+        try {
+          const parts = await unwrap(
+            client.POST("/api/material/parts", {
+              body: {
+                product_type: type.id,
+                count: 1,
+                group: row.group ? Number(row.group) : null,
+                home_location: row.home_location ? Number(row.home_location) : null,
+                psa_id: row.psa_id.trim() || null,
+                serial_number: row.serial_number,
+                manufactured_on: row.manufactured_on || null,
+                buy_date: row.buy_date || null,
+                note: "",
+                parent: null,
+              },
+            }),
+          );
+          made += parts.length;
+          done.push(row.key);
+        } catch (e) {
+          throw new RowFailed(row.key, made, done, e);
+        }
+      }
+      return made;
+    },
     {
       invalidate: [MATERIAL],
-      onSuccess: (parts) => {
-        toast.success(parts.length === 1 ? "Teil angelegt." : `${parts.length} Teile angelegt.`);
+      onSuccess: (made) => {
+        toast.success(made === 1 ? "Teil angelegt." : `${made} Teile angelegt.`);
         onClose();
       },
       onError: (e) => {
-        if (e instanceof ApiError) setErrors(e.fieldErrors);
-        toast.error(errorText(e));
+        if (!(e instanceof RowFailed)) return toast.error(errorText(e));
+        if (e.made > 0) {
+          qc.invalidateQueries({ queryKey: MATERIAL });
+          setRows((rs) => rs.filter((r) => !e.done.includes(r.key)));
+        }
+        setErrors({ [e.key]: e.cause instanceof ApiError ? e.cause.fieldErrors : {} });
+        toast.error(
+          e.made > 0
+            ? `${e.made === 1 ? "1 Teil" : `${e.made} Teile`} angelegt, dann abgelehnt: ${e.message}`
+            : e.message,
+        );
       },
     },
   );
-  const input = (key: keyof typeof form, label: string, inputType = "text") => (
-    <Field label={label}>
-      <input
-        type={inputType}
-        value={form[key]}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-      />
-      {errors[key] && <div className="field-error">{errors[key].join(" ")}</div>}
-    </Field>
-  );
+
+  // Pieces of any product may carry an ID; PSA needs one, and its manufacturing date.
+  const columns: { field: "psa_id" | "serial_number" | "manufactured_on" | "buy_date"; label: string; required: boolean }[] = [
+    { field: "psa_id", label: idLabel, required: type.is_psa },
+    { field: "serial_number", label: "Seriennummer", required: false },
+    { field: "manufactured_on", label: "Herstellungsdatum", required: type.is_psa },
+    { field: "buy_date", label: "Kaufdatum", required: false },
+  ];
+  const labelOf = (field: string) => columns.find((c) => c.field === field)?.label;
+  const kind = { manufactured_on: "date", buy_date: "date" } as Record<string, string>;
   return (
     <Modal
-      title={
-        parent
-          ? `${type.name} in ${parent.product_type.name} ${parent.label} einbauen`
-          : `${type.name}: Teile hinzufügen`
-      }
+      size="lg"
+      title={`${type.name}: Teile hinzufügen`}
       onClose={onClose}
     >
       <form
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          setErrors({});
+          const found = check();
+          setErrors(found);
+          if (Object.keys(found).length > 0) {
+            toast.error("Bitte die markierten Felder prüfen. Es wurde nichts angelegt.");
+            return;
+          }
           mutation.mutate(undefined);
         }}
       >
-        {!type.is_psa && input("count", "Anzahl (ohne IDs)", "number")}
-        {input("psa_id", type.is_psa ? "PSA-ID" : "PSA-ID (optional)")}
-        {input("serial_number", "Seriennummer")}
-        <div className="field-pair">
-          {input("manufactured_on", "Herstellungsdatum", "date")}
-          {input("buy_date", "Kaufdatum", "date")}
+        <p className="muted small">
+          {type.is_psa
+            ? "Felder mit * sind Pflicht, alle anderen freiwillig."
+            : "Alle Felder sind freiwillig."}
+        </p>
+        <div className="table-wrap">
+          <table className="data-table parts-entry">
+            <thead>
+              <tr>
+                {columns.map((c) => (
+                  <th key={c.field}>
+                    {c.label}
+                    {c.required && <span className="required-mark"> *</span>}
+                  </th>
+                ))}
+                <th>Gehört</th>
+                <th>Stammort</th>
+                <th aria-label="Zeile entfernen" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => {
+                const n = i + 1;
+                const rowErrors = errors[row.key] ?? {};
+                const messages = Object.entries(rowErrors).map(([field, texts]) => ({
+                  field,
+                  texts: texts.map((t) => (labelOf(field) ? `${labelOf(field)}: ${t}` : t)),
+                }));
+                return (
+                  <Fragment key={row.key}>
+                    <tr className={messages.length > 0 ? "has-error" : undefined}>
+                      {columns.map(({ field, label, required }) => (
+                        <td key={field}>
+                          <input
+                            aria-label={`${label} ${n}`}
+                            aria-required={required || undefined}
+                            aria-invalid={rowErrors[field] ? true : undefined}
+                            aria-describedby={rowErrors[field] ? errorId(row.key, field) : undefined}
+                            type={kind[field] ?? "text"}
+                            value={row[field]}
+                            onChange={(e) => change(row.key, field, e.target.value)}
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <label>
+                          <span className="sr-only">Gehört {n}</span>
+                          <Select
+                            value={row.group}
+                            onChange={(v) => change(row.key, "group", v)}
+                            allowEmpty
+                            emptyLabel="der Sektion"
+                            placeholder="der Sektion"
+                            options={(groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
+                          />
+                        </label>
+                      </td>
+                      <td>
+                        <label>
+                          <span className="sr-only">Stammort {n}</span>
+                          <Select
+                            value={row.home_location}
+                            onChange={(v) => change(row.key, "home_location", v)}
+                            allowEmpty
+                            options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
+                          />
+                        </label>
+                      </td>
+                      <td>
+                        {rows.length > 1 && (
+                          <button
+                            type="button"
+                            className="btn ghost icon"
+                            aria-label={`Zeile ${n} entfernen`}
+                            onClick={() => removeRow(row.key)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                    {messages.length > 0 && (
+                      <tr>
+                        <td colSpan={columns.length + 3}>
+                          {/* Read out when it appears, and again with the field it is about.
+                              The role sits inside the cell, which keeps its own. */}
+                          <div role="alert">
+                            {messages.map(({ field, texts }) => (
+                              <div key={field} id={errorId(row.key, field)}>
+                                {texts.map((t) => (
+                                  <div key={t} className="field-error">
+                                    {t}
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-        <Field label="Gehört">
-          <Select
-            value={form.group}
-            onChange={(v) => setForm({ ...form, group: v })}
-            allowEmpty
-            emptyLabel="der Sektion"
-            placeholder="der Sektion"
-            options={(groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
-          />
-        </Field>
-        <Field label="Stammort">
-          <Select
-            value={form.home_location}
-            onChange={(v) => setForm({ ...form, home_location: v })}
-            allowEmpty
-            options={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
-          />
-        </Field>
+        <div>
+          <Button variant="ghost" onClick={addRow}>
+            + Zeile
+          </Button>
+          <p className="muted small">
+            Eine neue Zeile übernimmt alles bis auf {idLabel} und Seriennummer.
+          </p>
+        </div>
         <ModalActions>
           <Button type="submit" busy={mutation.isPending}>
             Anlegen

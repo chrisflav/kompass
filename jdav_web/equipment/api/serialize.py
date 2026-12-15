@@ -201,7 +201,11 @@ def type_card(product_type, counts, own):
         "name": product_type.name,
         "manufacturer": product_type.manufacturer,
         "product_group": product_type.product_group,
+        "description": product_type.description,
+        "article_number": product_type.article_number,
         "is_psa": product_type.is_psa,
+        # Annotated by the catalogue; :func:`type_detail` works it out itself.
+        "retired": getattr(product_type, "all_retired", False),
         "photo": url(product_type.photo),
         "tags": [{"id": t.pk, "name": t.name} for t in product_type.tags.all()],
         "total": entry["total"],
@@ -264,10 +268,10 @@ def type_detail(product_type, start, end, member, manager, mine=False):
         dues = services.open_loan_dues([p.pk for p in rows])
         parts = [part_brief(p, dues.get(p.pk)) for p in rows if p.status != Part.RETIRED]
         retired_parts = [part_brief(p, dues.get(p.pk)) for p in rows if p.status == Part.RETIRED]
+        # As the catalogue's ``all_retired``, from what is loaded already.
+        data["retired"] = bool(rows) and not parts and not data["sizes"] and not data["set_entries"]
     data.update(
         {
-            "description": product_type.description,
-            "article_number": product_type.article_number,
             "manual": url(product_type.manual),
             "usage_years": product_type.usage_years,
             "inspection_interval_days": (

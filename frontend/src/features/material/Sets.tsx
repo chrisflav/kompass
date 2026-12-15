@@ -20,10 +20,11 @@ import {
   errorText,
   MATERIAL,
   ModalActions,
-  StockTabs,
-  useMaterialRoles,
+  productLabel,
   type ProductTypeCard,
   type SetEntryOut,
+  StockTabs,
+  useMaterialRoles,
 } from "./shared";
 
 function composition(type: ProductTypeCard): string {
@@ -69,7 +70,7 @@ export function Sets() {
       />
       <StockTabs />
       <p className="muted small">
-        Ein Satz besteht aus Teilen anderer Typen. Wer ihn in den Korb legt, bekommt sie alle; jedes
+        Ein Satz besteht aus Teilen anderer Produkte. Wer ihn in den Korb legt, bekommt sie alle; jedes
         Teil lässt sich weiter auch einzeln ausleihen.
       </p>
       <ListToolbar view={view} />
@@ -119,19 +120,19 @@ function SetEditor({ type, onClose }: { type: ProductTypeCard; onClose: () => vo
           rows={type.set_entries}
           rowKey={(e) => e.id}
           onRowClick={(e) => setEntry(e)}
-          empty="Der Satz ist leer: füge die Typen hinzu, aus denen er besteht."
+          empty="Der Satz ist leer: füge die Produkte hinzu, aus denen er besteht."
           columns={[
-            { header: "Typ", cell: (e) => e.product_type.name },
+            { header: "Produkt", cell: (e) => e.product_type.name },
             { header: "Im Satz", cell: (e) => e.per_set },
             { header: "Heute frei", cell: (e) => e.available },
           ]}
         />
         <ModalActions>
           <Button variant="ghost" onClick={() => setEntry("new")}>
-            Typ hinzufügen
+            Produkt hinzufügen
           </Button>
           <Link className="btn ghost" to={`${BASE}/types/${type.id}`}>
-            Zum Typ
+            Zum Produkt
           </Link>
           <Button variant="ghost" onClick={onClose}>
             Schließen
@@ -155,7 +156,7 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   // As on a type's page: sets are not nested, and their types' pieces have IDs.
   const options = (types.data ?? [])
     .filter((t) => t.set_entries.length === 0 && t.sizes.length === 0)
-    .map((t) => ({ value: t.id, label: t.name }));
+    .map((t) => ({ value: t.id, label: productLabel(t) }));
   const create = useApiMutation(
     async () => {
       const type = await unwrap(
@@ -187,7 +188,7 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           );
         } catch (removal) {
           toast.error(
-            `Der Typ „${type.name}“ ist angelegt, aber ließ sich nicht wieder löschen: ${errorText(removal)} Lösche ihn im Materialbrowser.`,
+            `Das Produkt „${type.name}“ ist angelegt, aber ließ sich nicht wieder löschen: ${errorText(removal)} Lösche es im Materialbrowser.`,
           );
         }
         throw e;
@@ -221,14 +222,14 @@ function NewSetModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           {errors.name && <div className="field-error">{errors.name.join(" ")}</div>}
         </Field>
         <Field label="Besteht aus">
-          <Select value={member} onChange={setMember} placeholder="Typ wählen…" options={options} />
+          <Select value={member} onChange={setMember} placeholder="Produkt wählen…" options={options} />
           {errors.product_type && <div className="field-error">{errors.product_type.join(" ")}</div>}
         </Field>
         <Field label="Im Satz">
           <input type="number" min={1} value={perSet} onChange={(e) => setPerSet(e.target.value)} />
           {errors.per_set && <div className="field-error">{errors.per_set.join(" ")}</div>}
         </Field>
-        <p className="muted small">Weitere Typen fügst du danach hinzu.</p>
+        <p className="muted small">Weitere Produkte fügst du danach hinzu.</p>
         <ModalActions>
           <Button type="submit" busy={create.isPending} disabled={!name.trim() || !member}>
             Anlegen

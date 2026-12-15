@@ -62,6 +62,8 @@ const CARD = {
   name: "Bandschlinge 120 cm",
   manufacturer: "Edelrid",
   product_group: "Schlingen",
+  description: "",
+  article_number: "S-120",
   is_psa: true,
   photo: null as string | null,
   tags: [TAGS[0]],
@@ -332,7 +334,7 @@ describe("material — Tags", () => {
     await user.click(await screen.findByRole("button", { name: "Hochtour löschen" }));
     // Declining the confirmation keeps the tag; it says what carries it.
     let d = await dialog();
-    expect(d.getByText("Tag Hochtour löschen? Er wird von einem Materialtyp entfernt.")).toBeInTheDocument();
+    expect(d.getByText("Tag Hochtour löschen? Er wird von einem Produkt entfernt.")).toBeInTheDocument();
     await user.click(d.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -353,7 +355,7 @@ describe("material — Tags", () => {
 
     await user.click(screen.getByRole("button", { name: "Höhle löschen" }));
     d = await dialog();
-    expect(d.getByText("Tag Höhle löschen? Er wird von 2 Materialtypen entfernt.")).toBeInTheDocument();
+    expect(d.getByText("Tag Höhle löschen? Er wird von 2 Produkten entfernt.")).toBeInTheDocument();
     await user.click(d.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Leer löschen" }));
@@ -422,7 +424,7 @@ describe("material — Sätze", () => {
     await user.click(await screen.findByText("Totem Satz"));
     let d = await dialog();
     expect(d.getByText("Satz Totem Satz")).toBeInTheDocument();
-    expect(d.getByRole("link", { name: "Zum Typ" })).toHaveAttribute("href", "/kompass/material/types/30");
+    expect(d.getByRole("link", { name: "Zum Produkt" })).toHaveAttribute("href", "/kompass/material/types/30");
     await user.click(d.getByText("Bandschlinge 120 cm"));
     d = await dialog();
     expect(d.getByText("Bandschlinge 120 cm im Satz Totem Satz")).toBeInTheDocument();
@@ -435,10 +437,10 @@ describe("material — Sätze", () => {
     d = await dialog();
     await waitFor(() => expect(d.getByText("Satz Totem Satz")).toBeInTheDocument());
 
-    await user.click(d.getByRole("button", { name: "Typ hinzufügen" }));
+    await user.click(d.getByRole("button", { name: "Produkt hinzufügen" }));
     d = await dialog();
     await user.click(d.getByText("Auswählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Expressset" }));
+    await user.click(dropdown().getByRole("button", { name: /Expressset/ }));
     await user.click(d.getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
       expect(sent).toEqual([{ per_set: 3 }, { product_type: 11, per_set: 1, position: 2 }]),
@@ -477,8 +479,8 @@ describe("material — Sätze", () => {
     d = await dialog();
     expect(d.getByRole("button", { name: "Anlegen" })).toBeDisabled();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
-    await user.click(d.getByText("Typ wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.clear(d.getByLabelText("Im Satz"));
     await user.type(d.getByLabelText("Im Satz"), "2");
     await user.click(d.getByRole("button", { name: "Anlegen" }));
@@ -505,8 +507,8 @@ describe("material — Sätze", () => {
     await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
     const d = await dialog();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
-    await user.click(d.getByText("Typ wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
     expect(deleted).toBe(true);
@@ -527,11 +529,11 @@ describe("material — Sätze", () => {
     await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
     const d = await dialog();
     await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
-    await user.click(d.getByText("Typ wählen…"));
-    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByText("Produkt wählen…"));
+    await user.click(dropdown().getByRole("button", { name: /Bandschlinge 120 cm/ }));
     await user.click(d.getByRole("button", { name: "Anlegen" }));
     // The leftover type is not hidden behind the refused entry.
-    expect(await screen.findByText(/Der Typ „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
+    expect(await screen.findByText(/Das Produkt „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
     expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
   });
 });
@@ -571,7 +573,7 @@ describe("material — Bestand filtern", () => {
         screen.getByRole("button", { name: "Filter zurücksetzen" }),
       );
     };
-    await pick(/^Typ:/, "Friends", "1 / 3");
+    await pick(/^Produkt:/, "Friends", "1 / 3");
     await pick(/^Gruppe:/, "Sektion", "2 / 3");
     await pick(/^Gruppe:/, "Hochtour", "1 / 3");
     await pick(/^Bei:/, "Peter Lustig", "1 / 3");
@@ -625,9 +627,9 @@ describe("material — Bestand filtern", () => {
       await screen.findByRole("button", { name: "Teile anlegen" }),
     );
     const d = await dialog();
-    await user.click(await d.findByText("Typ wählen…"));
+    await user.click(await d.findByText("Produkt wählen…"));
     await user.click(
-      dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }),
+      dropdown().getByRole("button", { name: "Edelrid · Bandschlinge 120 cm · S-120" }),
     );
     expect(
       await screen.findByRole("dialog", {
@@ -636,7 +638,7 @@ describe("material — Bestand filtern", () => {
     ).toBeInTheDocument();
   });
 
-  it("says when a new type cannot be created, and closes on cancel", async () => {
+  it("says when a new product cannot be created, and closes on cancel", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     let body: unknown = null;
     server.use(
@@ -644,7 +646,7 @@ describe("material — Bestand filtern", () => {
       http.post(api("/api/material/types"), async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(
-          { detail: "Den Typ gibt es schon." },
+          { detail: "Das Produkt gibt es schon." },
           { status: 400 },
         );
       }),
@@ -654,14 +656,29 @@ describe("material — Bestand filtern", () => {
       await screen.findByRole("button", { name: "Teile anlegen" }),
     );
     const d = await dialog();
-    await user.type(await d.findByLabelText("Name des Typs"), "Seil");
+    await user.click(await d.findByRole("button", { name: "Neues Produkt anlegen" }));
+    await user.type(await d.findByLabelText("Produktname *"), "Seil");
+    expect(d.getByLabelText("Produktname *")).toHaveAttribute("aria-required", "true");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
-    await user.click(d.getByRole("button", { name: "Typ anlegen" }));
+    expect(d.getByLabelText("Nutzungsdauer (Jahre) *")).toHaveAttribute("aria-required", "true");
+    expect(d.getByLabelText("Gebrauchsanleitung (PDF) *")).toHaveAttribute("aria-required", "true");
+    // PSA needs its manual and its usage period before it can be created.
+    const submit = d.getByRole("button", { name: "Produkt anlegen" });
+    expect(submit).toBeDisabled();
+    expect(d.getByText("Für PSA fehlt noch die Gebrauchsanleitung und die Nutzungsdauer.")).toBeInTheDocument();
+    await user.upload(
+      d.getByLabelText("Gebrauchsanleitung (PDF) *"),
+      new File(["%PDF"], "seil.pdf", { type: "application/pdf" }),
+    );
+    await user.type(d.getByLabelText("Nutzungsdauer (Jahre) *"), "10");
+    expect(submit).toBeEnabled();
+    await user.click(submit);
     expect(
-      await screen.findByText("Den Typ gibt es schon."),
+      await screen.findByText("Das Produkt gibt es schon."),
     ).toBeInTheDocument();
-    expect(body).toMatchObject({ name: "Seil", is_psa: true });
-    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    expect(body).toMatchObject({ name: "Seil", is_psa: true, usage_years: 10, inspection_interval_days: 365 });
+    await user.click(d.getByRole("button", { name: "Zurück" }));
+    await user.click(await d.findByRole("button", { name: "Abbrechen" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -1118,6 +1135,7 @@ describe("material — Materialbrowser im Einzelnen", () => {
             name: "Leer",
             manufacturer: "",
             product_group: "",
+            description: "",
             is_psa: false,
             tags: [],
             total: 0,
@@ -1212,13 +1230,13 @@ describe("material — Materialbrowser im Einzelnen", () => {
       document.querySelector('img[src$="/media/material/seil.jpg"]'),
     ).not.toBeNull();
     expect(screen.getByText("2 mit Freigabe")).toBeInTheDocument();
-    expect(screen.getByText("2 Sätze aus 2 Typen")).toBeInTheDocument();
+    expect(screen.getByText("2 Sätze aus 2 Produkten")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Satz Satz leer in den Korb" }),
     ).toBeDisabled();
     expect(screen.getByText("1 mit Freigabe")).toBeInTheDocument();
-    expect(screen.getByText("1 Satz aus 1 Typen")).toBeInTheDocument();
-    expect(screen.getByText("3 Sätze aus 1 Typen")).toBeInTheDocument();
+    expect(screen.getByText("1 Satz aus 1 Produkt")).toBeInTheDocument();
+    expect(screen.getByText("3 Sätze aus 1 Produkt")).toBeInTheDocument();
     expect(screen.getByText("0 / 2 Teile")).toBeInTheDocument();
     expect(screen.getByText("2 / 4 Teile")).toBeInTheDocument();
     expect(screen.getByText("4 / 4 Teile")).toBeInTheDocument();
@@ -1234,7 +1252,7 @@ describe("material — Materialbrowser im Einzelnen", () => {
       }),
       http.get(api("/api/material/parts/match"), () =>
         HttpResponse.json([
-          { ...part(5, { psa_id: "E5", status: "inspection_due" }) },
+          { ...part(5, { psa_id: "E5", status: "inspection_due" }), matched: null },
         ]),
       ),
       http.get(api("/api/material/types/10"), () => HttpResponse.json(TYPE)),

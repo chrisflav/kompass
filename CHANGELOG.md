@@ -34,6 +34,24 @@ work. Numbers in parentheses are pull requests on
   otherwise they are deleted with the entry and its invitations. A migration adds the field
   (`members` 0068).
 
+- **Material: put exactly the piece searched for into the cart** (taxis #691). Typing a piece's
+  whole ID in the catalogue search, as written on the material ("E01"), ignoring case, shows that
+  piece as the direct hit, with a button to put exactly it into the cart when it can be lent and
+  one does not hold it already. A piece built into another comes as that assembly.
+  `GET /api/material/parts/match` now returns `PartMatch`, whose `matched` names the ID of the
+  built-in piece that matched, and no longer returns retired pieces, nor pieces built into a
+  retired one at any level; `GET /api/material/parts/lookup` still finds them.
+- **Material: a new product in one form.** "Teile anlegen" in the Materialverwaltung picks a
+  product or creates one with its name, manufacturer, product group, article number, description,
+  PSA flag and manual. Manufacturers and product groups already in use are suggested. A PSA
+  product needs its manual and its usage period here; the server does not require them.
+- **Material: pieces are added as a table**, one row per piece. A new row copies the one before it
+  but its ID and serial number. Every piece may get an ID; for PSA the PSA ID and the
+  manufacturing date are required and marked. Missing required fields and an ID used twice in
+  the table are shown before anything is saved. The rows are saved one by one: if the server
+  refuses one, the rows saved before it leave the table, so trying again does not add them twice.
+  The count that created several pieces without IDs at once is gone: each piece is a row.
+
 ### Security
 
 - **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
@@ -135,6 +153,20 @@ work. Numbers in parentheses are pull requests on
 - **Material: a set's own PSA-ID apart from its components'** (taxis #694). On a piece with
   pieces built into it, the field reads "Eigene PSA-ID", and the IDs of its components are
   listed apart under "IDs der Bestandteile".
+- **Material: "Typ" is now "Produkt"** throughout the interface and the server's German messages.
+  The code and the API keep `ProductType`.
+- **Material: members see only what they can borrow.** The catalogue no longer lists for members a
+  product with nothing to lend: no active piece of its own (none at all, or all retired, due for
+  inspection or built into others), no size in stock and no whole set. The material team still
+  sees every product; one whose pieces are all retired is marked *ausgesondert*, in the catalogue
+  and in the product pickers. Cards gain `retired`.
+- **Material: catalogue cards** name the product group first, then name, manufacturer and
+  description; without a product group the name leads. Cards gain `description` and
+  `article_number`.
+- **Material: product pickers** name manufacturer, name and article number, in "Teile anlegen"
+  and when adding products to a set, as two products may share a name.
+- **Material: a piece is built only into what exists.** The piece page offers "Teil einbauen" for
+  an existing piece; "Neues Teil einbauen" is gone.
 - **User manual matches the frontend** (taxis #681). The pages the dashboard's
   "Dokumentation" link opens no longer name screens of the old administration: menu paths
   (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),

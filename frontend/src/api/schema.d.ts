@@ -3682,12 +3682,18 @@ export interface paths {
         };
         /**
          * List Types
-         * @description The catalogue: every type with pieces, and how many are free in the period.
+         * @description The catalogue: the types, and how many of each are free in the period.
          *
          *     ``q`` also finds a type by the PSA ID or serial number of one of its pieces
          *     still in use. With ``mine``, the counts are what the user can borrow
          *     themselves: pieces they keep already are not free. Without it they count
          *     the whole stock, as the inventory pages show it.
+         *
+         *     Only the material team sees types with nothing to lend: no active piece of
+         *     their own, no size in stock, or no whole set. Everyone else would only find
+         *     material they cannot reserve. That includes a type whose pieces are all
+         *     retired, with no sizes and no set entries: the material team still sees it,
+         *     marked ``retired``, to give it new pieces.
          */
         get: operations["equipment_api_router_list_types"];
         put?: never;
@@ -3818,6 +3824,14 @@ export interface paths {
         /**
          * Match Parts
          * @description The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it.
+         *
+         *     Only the whole ID counts, as written on the material: "E01" finds E01, "E1"
+         *     does not. A retired piece, or one built into a retired piece at any level,
+         *     is not offered. A piece built into another is offered as its outermost
+         *     assembly, which is what is lent, naming the ID that matched.
+         *
+         *     Should two IDs differ only in case, both match, the one written as typed
+         *     first. A hit asks one query per level it is built in.
          */
         get: operations["equipment_api_router_match_parts"];
         put?: never;
@@ -10868,8 +10882,14 @@ export interface components {
             manufacturer: string;
             /** Product Group */
             product_group: string;
+            /** Description */
+            description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Retired */
+            retired: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10979,8 +10999,14 @@ export interface components {
             manufacturer: string;
             /** Product Group */
             product_group: string;
+            /** Description */
+            description: string;
+            /** Article Number */
+            article_number: string;
             /** Is Psa */
             is_psa: boolean;
+            /** Retired */
+            retired: boolean;
             /** Photo */
             photo: string | null;
             /** Tags */
@@ -10999,10 +11025,6 @@ export interface components {
             sets: number | null;
             /** Set Entries */
             set_entries: components["schemas"]["SetEntryOut"][];
-            /** Description */
-            description: string;
-            /** Article Number */
-            article_number: string;
             /** Manual */
             manual: string | null;
             /** Usage Years */
@@ -11118,6 +11140,27 @@ export interface components {
              * @default 1
              */
             count: number;
+        };
+        /** PartMatch */
+        PartMatch: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            product_type: components["schemas"]["Ref"];
+            /** Psa Id */
+            psa_id: string | null;
+            /** Serial Number */
+            serial_number: string;
+            group: components["schemas"]["GroupBrief"] | null;
+            holder: components["schemas"]["MemberRef"] | null;
+            location: components["schemas"]["Ref"] | null;
+            /** Status */
+            status: string;
+            /** Lent Until */
+            lent_until: string | null;
+            /** Matched */
+            matched: string | null;
         };
         /** CustodyEventOut */
         CustodyEventOut: {
@@ -19533,7 +19576,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PartBrief"][];
+                    "application/json": components["schemas"]["PartMatch"][];
                 };
             };
         };

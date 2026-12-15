@@ -68,7 +68,7 @@ function Register({ retired }: { retired: boolean }) {
             onSort={view.toggleSort}
             columns={[
               { header: "PSA-ID", cell: (r) => <span className="mono">{r.label}</span>, sortKey: "id" },
-              { header: "Typ", cell: (r) => r.product_type.name, sortKey: "type" },
+              { header: "Produkt", cell: (r) => r.product_type.name, sortKey: "type" },
               { header: "Gehört", cell: (r) => r.group?.name ?? "Sektion" },
               { header: "Wo", cell: (r) => <Whereabouts part={r} /> },
               {

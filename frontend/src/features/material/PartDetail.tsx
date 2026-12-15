@@ -24,7 +24,6 @@ import {
   type DetailRow,
 } from "../../components/ui";
 import { useCart, WithCart } from "./cart";
-import { NewPartsModal } from "./Stock";
 import {
   BASE,
   DeficitModal,
@@ -121,7 +120,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
   const [form, setForm] = useState<PartForm>(() => toForm(part));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<
-    "" | "return" | "transfer" | "inspect" | "deficit" | "assemble" | "new-component"
+    "" | "return" | "transfer" | "inspect" | "deficit" | "assemble"
   >("");
 
   const memberId = me.data?.member_id ?? null;
@@ -255,7 +254,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
     />
   );
   const rows: DetailRow[] = [
-    { label: "Typ", value: part.product_type.name },
+    { label: "Produkt", value: part.product_type.name },
     {
       label: "Gehört",
       field: "group",
@@ -274,7 +273,7 @@ function PartDetailBody({ part }: { part: PartOut }) {
     { label: "Status", value: <PartStatus status={part.status} /> },
     // A piece built of others has an ID of its own, apart from theirs (taxis #694).
     {
-      label: part.components.length > 0 ? "Eigene PSA-ID" : "PSA-ID",
+      label: `${part.components.length > 0 ? "Eigene " : ""}${part.is_psa ? "PSA-ID" : "ID"}`,
       field: "psa_id",
       value: part.psa_id ?? "—",
       edit: input("psa_id"),
@@ -511,11 +510,6 @@ function PartDetailBody({ part }: { part: PartOut }) {
                     Teil einbauen
                   </Button>
                 )}
-                {roles.inventory && assemblable && (
-                  <Button variant="ghost" onClick={() => setDialog("new-component")}>
-                    Neues Teil einbauen
-                  </Button>
-                )}
                 {roles.inventory && part.parent && (
                   <Button
                     variant="ghost"
@@ -592,7 +586,6 @@ function PartDetailBody({ part }: { part: PartOut }) {
       )}
       {dialog === "inspect" && <InspectionModal part={part} onClose={() => setDialog("")} />}
       {dialog === "assemble" && <AssembleModal part={part} onClose={() => setDialog("")} />}
-      {dialog === "new-component" && <NewPartsModal parent={part} onClose={() => setDialog("")} />}
     </>
   );
 }
@@ -635,7 +628,7 @@ function AssembleModal({ part, onClose }: { part: PartOut; onClose: () => void }
           <input
             type="search"
             autoFocus
-            placeholder="Typ, PSA-ID, Seriennummer…"
+            placeholder="Produkt, PSA-ID, Seriennummer…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
