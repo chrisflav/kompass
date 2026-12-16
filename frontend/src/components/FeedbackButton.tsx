@@ -9,6 +9,31 @@ import { Button, Field, Modal, useToast } from "./ui";
 const MAX_LENGTH = 5000;
 
 /**
+ * Where the unsent text waits. A note that failed to send, or a dialog closed
+ * by mistake, must not cost the sender what they typed: it is there again on
+ * reopening, through a reload or a new sign-in too, and gone once it is sent.
+ * Per tab (sessionStorage), so it does not outlive the visit.
+ */
+export const DRAFT_KEY = "kompass.feedback.draft";
+
+function readDraft(): string {
+  try {
+    return sessionStorage.getItem(DRAFT_KEY) ?? "";
+  } catch {
+    return ""; // storage disabled: the draft lives as long as the dialog
+  }
+}
+
+function writeDraft(text: string) {
+  try {
+    if (text) sessionStorage.setItem(DRAFT_KEY, text);
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage disabled or full */
+  }
+}
+
+/**
  * The feedback button, carried by the site chrome so it is on every page.
  *
  * Anyone can use it — the public website included — and a signed-in sender is
@@ -37,7 +62,11 @@ export function FeedbackButton() {
 function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const location = useLocation();
-  const [message, setMessage] = useState("");
+  const [message, setMessageState] = useState(readDraft);
+  const setMessage = (text: string) => {
+    setMessageState(text);
+    writeDraft(text);
+  };
   const [withContext, setWithContext] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -59,12 +88,12 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
       ),
     {
       onSuccess: () => {
+        writeDraft("");
         toast.success("Danke für dein Feedback!");
         onClose();
       },
       onError: (e: Error) => {
         if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
-        toast.error(e.message);
       },
     },
   );
@@ -129,6 +158,15 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             </span>
           </span>
         </label>
+
+        {/* In the dialog rather than a toast: it stays beside the kept text,
+            and the sender can simply send again. An objection to the text
+            itself is shown on the field instead. */}
+        {mutation.error && !fieldErrors.message && (
+          <p className="notice" role="alert">
+            <span>{mutation.error.message}</span> Dein Text bleibt erhalten.
+          </p>
+        )}
 
         <div className="row-actions">
           <Button type="submit" busy={mutation.isPending} disabled={!message.trim() || tooLong}>

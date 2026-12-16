@@ -6,6 +6,7 @@ attributed when a bearer token is presented; reading is gated on
 """
 
 import datetime
+from unittest import mock
 
 from contrib.testing import ApiTestMixin
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import connection
+from django.test import Client
 from django.test import override_settings
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -115,6 +117,33 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
         r = self.post({"message": "Trotzdem senden."}, HTTP_AUTHORIZATION="Bearer nope")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNone(Feedback.objects.get(pk=r.json()["id"]).submitted_by)
+
+    def test_a_session_cookie_does_not_require_a_csrf_token(self):
+        """taxis #678: a browser that also holds a Django session (the sign-in
+        form's) sends its cookies along; the note must not be refused for the
+        missing CSRF token the SPA never sends."""
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        r = client.post(
+            "/api/feedback", data={"message": "Mit Cookie."}, content_type="application/json"
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_answered_in_place_without_a_redirect(self):
+        """taxis #678: a redirect (trailing slash, http to https) would turn the
+        POST into a GET or a cross-origin hop; the address the SPA uses is final."""
+        for extra in ({}, {"secure": True}):
+            with self.subTest(**extra):
+                r = self.post({"message": "Ohne Umweg."}, **extra)
+                self.assertEqual(r.status_code, 200, r.content)
+
+    def test_a_token_still_setting_up_a_second_factor_is_attributed(self):
+        """Feedback is open to everyone, so an account that must set up a second
+        factor first is not refused here as it is everywhere else."""
+        with mock.patch("contrib.api.auth.two_factor.needs_setup", return_value=True):
+            r = self.post({"message": "Noch ohne zweiten Faktor."}, **self.auth(self.user))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Feedback.objects.get(pk=r.json()["id"]).submitted_by, self.member)
 
     # --- reading ----------------------------------------------------------
 

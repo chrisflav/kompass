@@ -63,6 +63,14 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Feedback form: a failed send says why and keeps the text** (taxis #678). When a request got
+  no response at all (connection dropped, offline, reset by a proxy, blocked by a browser
+  extension), the frontend showed the browser's own error, "Failed to fetch". Every API request
+  of the frontend now reports this as "Keine Verbindung zum Server — die Anfrage ist nicht
+  angekommen …" instead. The feedback dialog shows any sending error inside the dialog, next to
+  the text, which stays for another try; an unsent note is also kept when the dialog is closed or
+  the page reloaded (per browser tab) and is discarded once sent. Sending feedback is no longer
+  refused (403) for a signed-in account that still has to set up a mandatory second factor.
 - **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
   youth leaders saw their groups in the template picker and then got a 403, and holders of list

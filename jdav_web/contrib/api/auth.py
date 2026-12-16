@@ -153,12 +153,14 @@ def optional_bearer(request):
     ``request.user`` anonymous even when a valid token was sent.
 
     The one exception is a read-only personal access token sent to write: it
-    is refused like anywhere else rather than quietly treated as anonymous.
+    is refused like anywhere else rather than quietly treated as anonymous. An
+    account that still has to set up a mandatory second factor is accepted:
+    refusing it would cost its note, which anyone may send without an account.
     """
     header = request.headers.get("Authorization", "")
     scheme, _sep, token = header.partition(" ")
     if scheme.lower() == "bearer" and token.strip():
-        user = user_for_token(token.strip(), request)
+        user = user_for_token(token.strip(), request, allow_setup_pending=True)
         if user is not None:
             request.user = user
     # Truthy: the request is always allowed through.

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { getToken } from "../../auth";
 import { allows, usePermissions } from "../../api/me";
 import { API_BASE } from "../../api/client";
-import { ApiError, client, unwrap } from "../../api/http";
+import { ApiError, apiFetch, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { useMembers } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -39,7 +39,7 @@ type StatementBrief = components["schemas"]["StatementBrief"];
  */
 export async function postMultipart(path: string, form: FormData): Promise<BillOut> {
   const token = getToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await apiFetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: form,
