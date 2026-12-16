@@ -804,6 +804,14 @@ class Member(Person):
                     "dav_confirmation_key_expire",
                     "dav_confirmation_requested",
                 }
+        # Without an alternative address there is nothing left to confirm; a
+        # pending flag would block ``confirm`` for good, since no confirmation
+        # can be requested for an empty address.
+        saves_alternative = update_fields is None or "alternative_email" in update_fields
+        if saves_alternative and not self.alternative_email:
+            self.confirmed_alternative_mail = True
+            self.confirm_alternative_mail_key = ""
+            cleared |= {"confirmed_alternative_mail", "confirm_alternative_mail_key"}
         if update_fields is not None and cleared:
             kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)

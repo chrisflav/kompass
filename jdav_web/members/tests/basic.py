@@ -1308,6 +1308,20 @@ class MailConfirmationTestCase(BasicMemberTestCase):
         self.reg.confirmed_alternative_mail = True
         self.assertFalse(self.reg.request_mail_confirmation(rerequest=False))
 
+    def test_clearing_the_alternative_email_drops_its_pending_confirmation(self):
+        self.reg.confirmed_mail = True
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.confirm_alternative_mail_key = "pending"
+        self.reg.save()
+        self.assertFalse(self.reg.confirm())
+        self.reg.alternative_email = ""
+        self.reg.save(update_fields=["alternative_email"])
+        self.reg.refresh_from_db()
+        self.assertTrue(self.reg.confirmed_alternative_mail)
+        self.assertEqual(self.reg.confirm_alternative_mail_key, "")
+        self.assertTrue(self.reg.confirm())
+
     def test_confirm_mail_memberunconfirmed(self):
         requested = self.reg.request_mail_confirmation()
         self.assertTrue(requested)
@@ -1396,6 +1410,17 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
         self.assertIsNotNone(self.invitation.confirmed_at)
         # A second confirmation changes nothing.
         self.assertFalse(self.invitation.confirm())
+
+    def test_confirm_confirmation_without_contact_email(self):
+        """The confirmation mail of a group without contact email names the
+        responsible address instead of "None"."""
+        self.waiter.invite_to_group(self.spiel)
+        invitation = InvitationToGroup.objects.get(group=self.spiel, waiter=self.waiter)
+        mail.outbox = []
+        invitation.send_confirm_confirmation()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertNotIn("None", mail.outbox[0].body)
+        self.assertIn(settings.RESPONSIBLE_MAIL, mail.outbox[0].body)
 
     def test_confirmed_invitation_does_not_expire(self):
         self.invitation.confirm()
@@ -1514,6 +1539,22 @@ class GroupTestCase(BasicMemberTestCase):
         alp_text = self.alp.get_invitation_text_template()
         self.assertIn(str(WEEKDAYS[self.alp.weekday][1]), alp_text)
         self.assertNotIn("/gruppe/", alp_text)
+
+    def test_texts_without_contact_email_name_the_responsible_address(self):
+        """A group without contact email does not leave "Gruppenleitung ()" (or
+        "None") in the invitation: the section's responsible address stands in."""
+        self.assertIsNone(self.spiel.contact_email)
+        text = self.spiel.get_invitation_text_template()
+        self.assertNotIn("()", text)
+        self.assertNotIn("None", text)
+        self.assertIn("({})".format(settings.RESPONSIBLE_MAIL), text)
+        self.assertEqual(self.alp.get_contact_address(), str(self.alp.contact_email))
+
+    def test_missing_contact_email_warning(self):
+        self.assertIsNone(self.alp.missing_contact_email_warning())
+        warning = self.spiel.missing_contact_email_warning()
+        self.assertIn(self.spiel.name, warning)
+        self.assertIn(settings.RESPONSIBLE_MAIL, warning)
 
     @override_settings(FRONTEND_BASE_URL="https://jdav-town.de")
     def test_the_group_link_is_quoted(self):

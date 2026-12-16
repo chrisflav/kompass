@@ -36,7 +36,13 @@ const GROUPS = [
     contact_email: 1,
   },
   { id: 6, name: "Bouldergruppe", invitation_text_template: "", contact_email: 2 },
-  { id: 7, name: "Wandergruppe", invitation_text_template: "Hallo!", contact_email: null },
+  {
+    id: 7,
+    name: "Wandergruppe",
+    invitation_text_template: "Hallo!",
+    contact_email: null,
+    missing_contact_email_warning: "Die Gruppe Wandergruppe hat keine Kontakt-E-Mail-Adresse.",
+  },
 ];
 
 /* --- Registrierungen ------------------------------------------------------ */
@@ -392,6 +398,17 @@ describe("Registrierungen", () => {
 
   it("only offers the forced confirmation while the alternative email is unconfirmed", async () => {
     detailReturns({ alternative_email: "alt@example.org", confirmed_alternative_mail: true });
+    renderRoute("/kompass/registrations/50");
+    await screen.findByRole("button", { name: /Aktionen/ });
+    expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer the forced confirmation while the primary email is unconfirmed", async () => {
+    detailReturns({
+      confirmed_mail: false,
+      alternative_email: "alt@example.org",
+      confirmed_alternative_mail: false,
+    });
     renderRoute("/kompass/registrations/50");
     await screen.findByRole("button", { name: /Aktionen/ });
     expect(screen.queryByRole("button", { name: "Bestätigung erzwingen" })).not.toBeInTheDocument();

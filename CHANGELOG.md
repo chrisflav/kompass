@@ -63,6 +63,21 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **A registration whose alternative email was cleared can be confirmed again** (taxis #659).
+  Clearing a pending alternative email (`PATCH /api/members/registrations/{id}`) kept it marked
+  as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override
+  and re-requesting skipped the empty field: the registration could not be confirmed at all. A
+  member without an alternative email now always counts as having it confirmed, and a pending
+  confirmation link for it is dropped. The forced confirmation only accepts a JSON `true` for
+  `acknowledge` (no longer `"yes"` or `1`), and its button is hidden while the primary email is
+  unconfirmed, which the API refuses anyway.
+- **Texts of a group without contact email no longer read "None"** (taxis #660). The mail
+  confirming a trial meeting said "unter None", and the default invitation text and the
+  missing-meeting-time hint said "Gruppenleitung ()". Where a group has no contact email, these
+  texts, including customised ones using `{contact_email}`, now name the section's responsible
+  address (`[section] responsible_mail`). The invite dialog's warning about the missing contact
+  email is now the API's text (`missing_contact_email_warning` on `GET /api/members/groups`), the
+  same one the invite endpoint refuses with, and says which address the invitation names instead.
 - **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
   youth leaders saw their groups in the template picker and then got a 403, and holders of list
