@@ -8101,7 +8101,7 @@
             }
           }
         },
-        "description": "Fill in the placeholders of the excursion or group, leave the recipient's in.\n\nThe caller must be allowed to open the object. The result is meant for a\nmessage draft, which the caller edits from there.",
+        "description": "Fill in the placeholders of the excursion or group, leave the recipient's in.\n\nThe caller must be allowed to open the excursion, or to address the group\n(:func:`listable_groups`, as for a message's ``to_groups``). A group's\nplaceholders are the group's own data (name, meeting time, contact email);\nmember data such as ``{prename}`` stays a placeholder, filled per recipient\nwhen the message is sent. The result is meant for a message draft, which the\ncaller edits from there.",
         "tags": [
           "mailer"
         ],
