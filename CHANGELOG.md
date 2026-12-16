@@ -63,6 +63,14 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Group templates render for every group one may address** (#548). Filling in a group template
+  (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
+  youth leaders saw their groups in the template picker and then got a 403, and holders of list
+  rights could write to a group but not fill a template for it. It now accepts exactly the groups
+  a message may be addressed to (those of `GET /api/mailer/recipient-groups`, whose members the
+  caller may list), and refuses others with 403. The template dialog's group picker offers these
+  groups. A group template fills in only the group's name, meeting time and contact email; the
+  recipient's name stays a placeholder until the message is sent, so list rights are enough.
 - **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
   under a form field the API does not read, so every upload was refused, on the phone as on the
   desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the

@@ -314,6 +314,21 @@ describe("mailer — Vorlage editor", () => {
     expect(body).toEqual({ group_id: 5 });
   });
 
+  it("offers the groups one may address, as the render accepts them", async () => {
+    base();
+    templateReturns(TEMPLATE);
+    // Viewable and addressable groups differ: the picker takes the latter.
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json([GROUPS[1]])),
+      http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json([GROUPS[0]])),
+    );
+    const { user } = renderRoute("/kompass/mailer/templates/11");
+    const preview = within(await screen.findByRole("region", { name: "Vorschau" }));
+    await user.click(preview.getByRole("button", { name: /^Gruppe wählen…/ }));
+    expect(await dropdown().findByRole("button", { name: "Klettergruppe" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "Boulderbande" })).not.toBeInTheDocument();
+  });
+
   it("previews a template without an object, and reports a failed render", async () => {
     base();
     templateReturns(PLAIN);

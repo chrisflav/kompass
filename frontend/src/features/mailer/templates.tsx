@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ApiError, client, unwrap } from "../../api/http";
 import { allows, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { useExcursions, useGroups } from "../../api/queries";
+import { useExcursions, useRecipientGroups } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
 import { useUnloadWarning } from "../../components/unsavedChanges";
 import {
@@ -68,8 +68,9 @@ function renderTemplate(template: MailTemplateOut, objectId: number | null) {
 }
 
 /**
- * A searchable select of the excursions or groups the user may list, to fill a
- * template in from (the render endpoint checks the user may open it).
+ * A searchable select to fill a template in from: the excursions the user may
+ * list, or the groups they may address (the composer's recipient groups, the
+ * same the render endpoint accepts).
  */
 function ObjectSelect({
   of,
@@ -81,7 +82,7 @@ function ObjectSelect({
   onChange: (next: number | null) => void;
 }) {
   const excursions = useExcursions({ enabled: of === "excursion" });
-  const groups = useGroups({ enabled: of === "group" });
+  const groups = useRecipientGroups({ enabled: of === "group" });
   const options: Option[] =
     of === "excursion"
       ? (excursions.data ?? []).map((e) => ({ value: e.id, label: `${e.code} · ${e.name}` }))

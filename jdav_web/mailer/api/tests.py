@@ -23,6 +23,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from mailer import templating
 from mailer.api import router as mailer_router
 from mailer.mailutils import SENT
 from mailer.models import Attachment
@@ -1745,21 +1746,96 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(self.render(self.writer_user, self.shared).status_code, 422)
 
-    def test_render_group(self):
-        template = MailTemplate.objects.create(
+    # Group templates render for the groups one may address: the composer's
+    # recipient groups (``listable_groups``).
+
+    def group_template(self):
+        return MailTemplate.objects.create(
             name="G",
             subject="{group}",
-            body="{name}: {contact_email}",
+            body="{prename} {name}: {group_time} {contact_email}",
             context_kind="group",
             created_by=self.writer,
         )
-        self.assertEqual(self.render(self.writer_user, template).status_code, 422)
-        data = {"group_id": self.group.pk}
-        self.assertEqual(self.render(self.writer_user, template, data).status_code, 403)
-        viewer = grant(self.writer_user, "members.view_group", app_label=None)
-        r = self.render(viewer, template, data)
+
+    def assert_renders_group(self, user, group=None):
+        group = group or self.group
+        r = self.render(user, self.group_template(), {"group_id": group.pk})
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json(), {"subject": "Gemsen", "body": "{name}: "})
+        self.assertEqual(r.json()["subject"], group.name)
+        return r.json()
+
+    def test_render_group_needs_group(self):
+        self.assertEqual(self.render(self.writer_user, self.group_template()).status_code, 422)
+
+    def test_render_group_refused_without_rights(self):
+        data = {"group_id": self.group.pk}
+        r = self.render(self.writer_user, self.group_template(), data)
+        self.assertEqual(r.status_code, 403, r.content)
+        # Seeing the members of a group, or changing them, does not list them.
+        permissions = PermissionMember.objects.create(member=self.writer)
+        permissions.view_groups.add(self.group)
+        permissions.change_groups.add(self.group)
+        r = self.render(self.writer_user, self.group_template(), data)
+        self.assertEqual(r.status_code, 403, r.content)
+
+    def test_render_group_unknown(self):
+        r = self.render(self.writer_user, self.group_template(), {"group_id": 99999})
+        self.assertEqual(r.status_code, 404, r.content)
+
+    def test_render_group_for_leader(self):
+        self.group.leiters.add(self.writer)
+        self.assert_renders_group(self.writer_user)
+
+    def test_render_group_with_list_rights(self):
+        PermissionMember.objects.create(member=self.writer).list_groups.add(self.group)
+        self.assert_renders_group(self.writer_user)
+
+    def test_render_group_with_list_rights_of_own_group(self):
+        leaders = Group.objects.create(name="Leiterrunde")
+        self.writer.group.add(leaders)
+        PermissionGroup.objects.create(group=leaders).list_groups.add(self.group)
+        self.assert_renders_group(self.writer_user)
+
+    def test_render_group_with_view_group(self):
+        viewer = grant(self.writer_user, "members.view_group", app_label=None)
+        self.assert_renders_group(viewer)
+
+    def test_render_group_accepts_the_recipient_groups(self):
+        led = Group.objects.create(name="Gefuehrte")
+        led.leiters.add(self.writer)
+        listed = Group.objects.create(name="Gelistete")
+        PermissionMember.objects.create(member=self.writer).list_groups.add(listed)
+        r = self.client.get("/api/mailer/recipient-groups", **self.auth(self.writer_user))
+        offered = {row["id"] for row in r.json()}
+        self.assertEqual(offered, {led.pk, listed.pk})
+        for group in Group.objects.all():
+            r = self.render(self.writer_user, self.group_template(), {"group_id": group.pk})
+            self.assertEqual(r.status_code, 200 if group.pk in offered else 403, group.name)
+
+    def test_render_group_fills_no_member_data(self):
+        # A group template fills in the group's own data only; the recipient's
+        # name stays a placeholder until the message is sent, so list rights
+        # are enough for every field it may use.
+        address = EmailAddress.objects.create(name="gemsen")
+        self.group.contact_email = address
+        self.group.save()
+        member = Member.objects.create(
+            prename="Mia",
+            lastname="Muster",
+            birth_date=timezone.now().date(),
+            email="mia@example.org",
+            gender=DIVERSE,
+        )
+        member.group.add(self.group)
+        self.group.leiters.add(self.writer)
+        body = self.assert_renders_group(self.writer_user)["body"]
+        self.assertTrue(body.startswith("{prename} {name}: "), body)
+        self.assertIn(address.email, body)
+        self.assertNotIn("Mia", body)
+        self.assertNotIn("Muster", body)
+        group_names = {p.name for p in templating.KINDS["group"].placeholders}
+        self.assertEqual(group_names, {"group", "group_time", "contact_email"})
 
     def test_render_without_object(self):
         r = self.render(self.writer_user, self.own)

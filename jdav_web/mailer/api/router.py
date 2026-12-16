@@ -59,7 +59,6 @@ from mailer.models import MailDeliveryState
 from mailer.models import MailTemplate
 from mailer.models import Message
 from members.api.guards import check_group_choices
-from members.api.guards import guard_view_group
 from members.api.guards import listable_groups
 from members.api.schemas import GroupBrief
 from members.models import Freizeit
@@ -386,8 +385,12 @@ def delete_template(request, template_id: int):
 def render_template(request, template_id: int, payload: TemplateRenderIn):
     """Fill in the placeholders of the excursion or group, leave the recipient's in.
 
-    The caller must be allowed to open the object. The result is meant for a
-    message draft, which the caller edits from there.
+    The caller must be allowed to open the excursion, or to address the group
+    (:func:`listable_groups`, as for a message's ``to_groups``). A group's
+    placeholders are the group's own data (name, meeting time, contact email);
+    member data such as ``{prename}`` stays a placeholder, filled per recipient
+    when the message is sent. The result is meant for a message draft, which the
+    caller edits from there.
     """
     template = get_authorized(request, MailTemplate, template_id, guard_view_template)
     kind = template.templating_kind
@@ -395,8 +398,10 @@ def render_template(request, template_id: int, payload: TemplateRenderIn):
     if template.context_kind == MailTemplate.GROUP:
         if payload.group_id is None:
             raise ValidationError({"group_id": [_("This template needs a group.")]})
-        guard_view_group(request)
-        values.update(templating.values_for(kind, get_object_or_404(Group, pk=payload.group_id)))
+        group = get_object_or_404(Group, pk=payload.group_id)
+        if not listable_groups(request.user, Group.objects.filter(pk=group.pk)).exists():
+            raise Forbidden(_("You may not address this group."))
+        values.update(templating.values_for(kind, group))
     elif template.context_kind != MailTemplate.NONE:
         if payload.excursion_id is None:
             raise ValidationError({"excursion_id": [_("This template needs an excursion.")]})
