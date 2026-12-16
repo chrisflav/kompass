@@ -32,7 +32,8 @@ alle sie verwenden können, und die Vorlagen anderer sehen. Eine Vorlage, aus de
 Nachricht entstanden ist, wird beim Löschen archiviert.
 
 In *Neue Nachricht* wählst du in der Zeile *Vorlage* eine Vorlage, bei einer Ausfahrts- oder
-Gruppenvorlage dazu die Ausfahrt oder Gruppe, und klickst *Einsetzen*. Betreff und Text bleiben
+Gruppenvorlage dazu die Ausfahrt oder Gruppe, und klickst *Einsetzen*. Zur Wahl stehen die
+Gruppen, an die du schreiben darfst. Betreff und Text bleiben
 danach bearbeitbar. Steht ``{prename}`` oder ``{name}`` im Betreff oder Text, bekommt jede*r
 Empfänger*in eine eigene Mail mit dem eigenen Vor- bzw. vollen Namen.
 

@@ -521,7 +521,9 @@ text kept). Editing parts of it keeps the link.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/mailer/templates/{id}/render</span></code> <code class="docutils literal notranslate"><span class="pre">{excursion_id</span> <span class="pre">|</span> <span class="pre">group_id}</span></code></p></td>
 <td><p>returns subject and body with the <em>object</em> placeholders filled in and
 <code class="docutils literal notranslate"><span class="pre">{prename}</span></code>/<code class="docutils literal notranslate"><span class="pre">{name}</span></code> left in. The composer puts that into the draft, and the
-user edits it from there.</p></td>
+user edits it from there. An excursion must be one the caller may view; a group
+one the caller may address (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/mailer/recipient-groups</span></code>). A group’s
+placeholders are the group’s own data, so listing its members is enough.</p></td>
 </tr>
 </tbody>
 </table>

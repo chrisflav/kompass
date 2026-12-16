@@ -322,7 +322,9 @@ text kept). Editing parts of it keeps the link.
    * - ``POST /api/mailer/templates/{id}/render`` ``{excursion_id | group_id}``
      - returns subject and body with the *object* placeholders filled in and
        ``{prename}``/``{name}`` left in. The composer puts that into the draft, and the
-       user edits it from there.
+       user edits it from there. An excursion must be one the caller may view; a group
+       one the caller may address (``GET /api/mailer/recipient-groups``). A group's
+       placeholders are the group's own data, so listing its members is enough.
 
 A message names a *shared* template to everyone who may view it. A
 *personal* template is named only to its creator and to holders of
