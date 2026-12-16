@@ -63,7 +63,7 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
-- **Group templates render for every group one may address** (#547). Filling in a group template
+- **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
   youth leaders saw their groups in the template picker and then got a 403, and holders of list
   rights could write to a group but not fill a template for it. It now accepts exactly the groups
