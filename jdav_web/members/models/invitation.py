@@ -98,7 +98,7 @@ class InvitationToGroup(CommonModel):
             settings.TRIAL_GROUP_MEETING_CONFIRMED_TEXT.format(
                 name=self.waiter.prename,
                 group=self.group,
-                contact_email=self.group.contact_email,
+                contact_email=self.group.get_contact_address(),
                 timeinfo=self.group.get_time_info(),
             ),
         )

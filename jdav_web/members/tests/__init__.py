@@ -36,3 +36,4 @@ from .excursion_registrations import *
 from .excursion_registration_api import *
 from .schedules import *
 from .api_startpage import *
+from .migrations import *

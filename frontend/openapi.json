@@ -1577,7 +1577,7 @@
             }
           }
         },
-        "description": "Invite a waiting-list applicant to a group.\n\nMirrors ``MemberWaitingListAdmin.invite_view`` (the \"Invite to group\" extra\nbutton): gated on the global ``members.change_global_memberwaitinglist``\npermission, and delegates\nto the authoritative ``MemberWaitingList.invite_to_group`` model method\n(which creates the ``InvitationToGroup`` and sends the invitation mail using\nthe group's default text template).\n\nLike the admin's two-step form, an optional ``text`` overrides the group's\ndefault invitation template (``group.get_invitation_text_template()``, which\nis what the SPA prefills the editable text with); when omitted, the model\nfalls back to that default.\n\nA group without a contact email is refused with a 422 on\n``confirm_without_contact_email`` (the SPA shows it as a warning to\nacknowledge); with the flag set the invitation goes out without CC.",
+        "description": "Invite a waiting-list applicant to a group.\n\nMirrors ``MemberWaitingListAdmin.invite_view`` (the \"Invite to group\" extra\nbutton): gated on the global ``members.change_global_memberwaitinglist``\npermission, and delegates\nto the authoritative ``MemberWaitingList.invite_to_group`` model method\n(which creates the ``InvitationToGroup`` and sends the invitation mail using\nthe group's default text template).\n\nLike the admin's two-step form, an optional ``text`` overrides the group's\ndefault invitation template (``group.get_invitation_text_template()``, which\nis what the SPA prefills the editable text with); when omitted, the model\nfalls back to that default.\n\nA group without a contact email is refused with a 422 on\n``confirm_without_contact_email`` (the SPA shows the same text, from\n``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);\nwith the flag set the invitation goes out without CC.",
         "tags": [
           "members"
         ],
@@ -15991,6 +15991,17 @@
             "default": "",
             "title": "Invitation Text Template",
             "type": "string"
+          },
+          "missing_contact_email_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Contact Email Warning"
           },
           "permissions": {
             "$ref": "#/components/schemas/GroupPermissions"

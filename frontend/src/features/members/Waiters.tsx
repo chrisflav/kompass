@@ -672,11 +672,8 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
   const groupsQuery = useGroups({ enabled: open });
   const groups = groupsQuery.data ?? [];
   const group = groups.find((x) => String(x.id) === groupId);
-  const contactWarning =
-    serverWarning ??
-    (group && !group.contact_email
-      ? `Die Gruppe ${group.name} hat keine Kontakt-E-Mail-Adresse. Es wird empfohlen, zuerst eine einzustellen, da sie für die weitere Kommunikation mit den Eingeladenen verwendet wird. Ohne sie geht die Einladung ohne Kopie an die Gruppe, und der Einladungstext nennt keine Kontaktadresse.`
-      : null);
+  // The API's text, the same one the invite endpoint refuses with.
+  const contactWarning = serverWarning ?? group?.missing_contact_email_warning ?? null;
   const missingContact = contactWarning !== null;
 
   const mutation = useApiMutation<WaiterOut, void>(

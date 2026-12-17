@@ -311,8 +311,13 @@ class ApiGapsTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422)
         # The refusal names the acknowledge flag, so the SPA can ask for it.
-        self.assertIn(self.group.name, r.json()["errors"]["confirm_without_contact_email"][0])
+        warning = r.json()["errors"]["confirm_without_contact_email"][0]
+        self.assertIn(self.group.name, warning)
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
+        # The SPA warns with the very same text before sending.
+        r = self.client.get("/api/members/groups", **self.auth(grant(manager, "view_group")))
+        listed = {row["id"]: row for row in r.json()}
+        self.assertEqual(listed[self.group.pk]["missing_contact_email_warning"], warning)
 
     def test_invite_waiter_without_contact_email_confirmed(self):
         """Acknowledging the missing contact email invites without CC (#264)."""

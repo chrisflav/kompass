@@ -646,8 +646,9 @@ export interface paths {
          *     falls back to that default.
          *
          *     A group without a contact email is refused with a 422 on
-         *     ``confirm_without_contact_email`` (the SPA shows it as a warning to
-         *     acknowledge); with the flag set the invitation goes out without CC.
+         *     ``confirm_without_contact_email`` (the SPA shows the same text, from
+         *     ``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);
+         *     with the flag set the invitation goes out without CC.
          */
         post: operations["members_api_router_invite_waiter_to_group"];
         delete?: never;
@@ -3311,8 +3312,12 @@ export interface paths {
          * Render Template
          * @description Fill in the placeholders of the excursion or group, leave the recipient's in.
          *
-         *     The caller must be allowed to open the object. The result is meant for a
-         *     message draft, which the caller edits from there.
+         *     The caller must be allowed to open the excursion, or to address the group
+         *     (:func:`listable_groups`, as for a message's ``to_groups``). A group's
+         *     placeholders are the group's own data (name, meeting time, contact email);
+         *     member data such as ``{prename}`` stays a placeholder, filled per recipient
+         *     when the message is sent. The result is meant for a message draft, which the
+         *     caller edits from there.
          */
         post: operations["mailer_api_router_render_template"];
         delete?: never;
@@ -6268,6 +6273,8 @@ export interface components {
              * @default
              */
             invitation_text_template: string;
+            /** Missing Contact Email Warning */
+            missing_contact_email_warning?: string | null;
             permissions: components["schemas"]["GroupPermissions"];
             /** Name */
             name: string;

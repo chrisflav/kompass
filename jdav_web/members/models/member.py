@@ -307,7 +307,10 @@ class Member(Person):
         return self.echo_key
 
     def confirm(self):
-        if not self.confirmed_mail or not self.confirmed_alternative_mail:
+        # Without an alternative address its flag is moot, even where a stale
+        # one was stored before ``save`` started clearing it.
+        alternative_confirmed = self.confirmed_alternative_mail or not self.alternative_email
+        if not self.confirmed_mail or not alternative_confirmed:
             return False
         self.confirmed = True
         self.save()
@@ -804,9 +807,23 @@ class Member(Person):
                     "dav_confirmation_key_expire",
                     "dav_confirmation_requested",
                 }
+        # Without an alternative address there is nothing left to confirm; a
+        # pending flag would block ``confirm`` for good, since no confirmation
+        # can be requested for an empty address.
+        saves_alternative = update_fields is None or "alternative_email" in update_fields
+        alternative_dropped = False
+        if saves_alternative and not self.alternative_email:
+            alternative_dropped = not self._state.adding and not self.confirmed_alternative_mail
+            self.confirmed_alternative_mail = True
+            self.confirm_alternative_mail_key = ""
+            cleared |= {"confirmed_alternative_mail", "confirm_alternative_mail_key"}
         if update_fields is not None and cleared:
             kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)
+        # Dropping the only pending confirmation makes the registration ready,
+        # as confirming that address would have.
+        if alternative_dropped and self.registration_ready():
+            self.notify_jugendleiters_about_confirmed_mail()
 
     def _send_login_link(self, subject, text):
         """Mail the login link to the primary, internal address only.

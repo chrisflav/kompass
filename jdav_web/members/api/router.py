@@ -845,23 +845,16 @@ def invite_waiter_to_group(request, waiter_id: int, payload: schemas.WaiterInvit
     falls back to that default.
 
     A group without a contact email is refused with a 422 on
-    ``confirm_without_contact_email`` (the SPA shows it as a warning to
-    acknowledge); with the flag set the invitation goes out without CC.
+    ``confirm_without_contact_email`` (the SPA shows the same text, from
+    ``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);
+    with the flag set the invitation goes out without CC.
     """
     guards.guard_invite_waiter(request)
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     group = get_object_or_404(Group, pk=payload.group_id)
-    if not group.contact_email and not payload.confirm_without_contact_email:
-        raise ValidationError(
-            {
-                "confirm_without_contact_email": _(
-                    "The group %(group)s does not have a contact email address configured. "
-                    "It is recommended to configure one first, as it is used for further "
-                    "communication with the invited members. Confirm to invite without it."
-                )
-                % {"group": group.name}
-            }
-        )
+    warning = group.missing_contact_email_warning()
+    if warning and not payload.confirm_without_contact_email:
+        raise ValidationError({"confirm_without_contact_email": warning})
     creator = request.user.member if hasattr(request.user, "member") else None
     waiter.invite_to_group(group, text_template=payload.text or None, creator=creator)
     return waiter

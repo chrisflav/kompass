@@ -692,6 +692,53 @@ class MembersApiTestCase(ApiTestMixin, TestCase):
         self.assertFalse(reg.confirmed)
         self.assertFalse(reg.confirmed_alternative_mail)
 
+    def test_force_confirm_acknowledgement_must_be_json_true(self):
+        """Only a real ``true`` acknowledges; truthy strings and numbers do not."""
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_alt_unconfirmed("Sloppy")
+        for value in ("true", "yes", 1):
+            r = self.force_confirm(reg, manager, {"acknowledge": value})
+            self.assertEqual(r.status_code, 422, r.content)
+        reg.refresh_from_db()
+        self.assertFalse(reg.confirmed)
+        self.assertFalse(reg.confirmed_alternative_mail)
+
+    def test_clearing_unconfirmed_alternative_mail_allows_confirmation(self):
+        """Without an alternative address there is nothing left to confirm, so
+        clearing a pending one must not leave the registration unconfirmable."""
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        for cleared in ("", None):
+            reg = self.make_alt_unconfirmed("Cleared")
+            reg.request_mail_confirmation(rerequest=False)
+            r = self.client.patch(
+                "/api/members/registrations/{}".format(reg.pk),
+                data={"alternative_email": cleared},
+                content_type="application/json",
+                **self.auth(manager),
+            )
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertTrue(r.json()["confirmed_alternative_mail"])
+            reg.refresh_from_db()
+            self.assertEqual(reg.confirm_alternative_mail_key, "")
+            r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(manager))
+            self.assertEqual(r.status_code, 200, r.content)
+            reg.refresh_from_db()
+            self.assertTrue(reg.confirmed)
+
+    def test_confirm_registration_stuck_without_alternative_mail(self):
+        """A row cleared before ``save`` dropped the pending flag can still be
+        confirmed: without an alternative address the flag is moot."""
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_unconfirmed("Stuck")
+        # ``update`` bypasses ``save``, as the data written before the fix did.
+        Member.all_objects.filter(pk=reg.pk).update(
+            alternative_email="", confirmed_alternative_mail=False
+        )
+        r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(manager))
+        self.assertEqual(r.status_code, 200, r.content)
+        reg.refresh_from_db()
+        self.assertTrue(reg.confirmed)
+
     def test_force_confirm_registration_rejected_with_unconfirmed_primary_mail(self):
         manager = grant(self.admin_user, "may_manage_all_registrations")
         reg = self.make_alt_unconfirmed("Unreachable", mail_confirmed=False)
