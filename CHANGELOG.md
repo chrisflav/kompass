@@ -68,14 +68,17 @@ work. Numbers in parentheses are pull requests on
   as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override
   and re-requesting skipped the empty field: the registration could not be confirmed at all. A
   member without an alternative email now always counts as having it confirmed, and a pending
-  confirmation link for it is dropped. The forced confirmation only accepts a JSON `true` for
+  confirmation link for it is dropped. A migration repairs registrations that are already stuck.
+  If clearing the address leaves the registration ready, the youth leaders are notified, as when
+  the address is confirmed. The forced confirmation only accepts a JSON `true` for
   `acknowledge` (no longer `"yes"` or `1`), and its button is hidden while the primary email is
   unconfirmed, which the API refuses anyway.
 - **Texts of a group without contact email no longer read "None"** (#550, taxis #660). The mail
   confirming a trial meeting said "unter None", and the default invitation text and the
   missing-meeting-time hint said "Gruppenleitung ()". Where a group has no contact email, these
   texts, including customised ones using `{contact_email}`, now name the section's responsible
-  address (`[section] responsible_mail`). The invite dialog's warning about the missing contact
+  address (`[section] responsible_mail`), and so does `{contact_email}` in the mailer's group
+  templates, which was left empty. The invite dialog's warning about the missing contact
   email is now the API's text (`missing_contact_email_warning` on `GET /api/members/groups`), the
   same one the invite endpoint refuses with, and says which address the invitation names instead.
 - **Feedback form: a failed send says why and keeps the text** (taxis #678). When a request got
