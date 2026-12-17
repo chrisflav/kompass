@@ -123,7 +123,12 @@ class EmitTestCase(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 emit("test.duty", m)
                 delay.assert_not_called()
-            delay.assert_called_once_with("test.duty", "members.Member", m.pk, ANY)
+            # A duty trigger takes the text's values and its recipients now.
+            captured = {
+                "context": {"group": "Gruppe {x}", "link": f"https://kompass.example/m/{m.pk}"},
+                "recipients": {"leaders_of_object": []},
+            }
+            delay.assert_called_once_with("test.duty", "members.Member", m.pk, ANY, captured)
             with self.assertRaises(TypeError):
                 emit("test.duty", Group.objects.create(name="G"))
         with self.assertRaises(KeyError):

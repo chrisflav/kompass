@@ -11,9 +11,11 @@ from members.models import DIVERSE
 from members.models import Group
 from members.models import InvitationToGroup
 from members.models import MemberWaitingList
+from notify import delivery
 from notify.models import NotificationDelivery
 from notify.models import NotificationRule
 
+from .dispatching import failing
 from .utils import member
 
 SEEDED = {
@@ -93,6 +95,10 @@ class DutyTriggersTestCase(TestCase):
     def mails(self):
         return {m.to[0]: m for m in mail.outbox}
 
+    def recipients(self):
+        """The addresses mailed, once per mail."""
+        return sorted(m.to[0] for m in mail.outbox)
+
     def test_registration_ready(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.newbie.notify_jugendleiters_about_confirmed_mail()
@@ -156,6 +162,73 @@ class DutyTriggersTestCase(TestCase):
         self.assertEqual(len(mail.outbox), 2)
         self.check(
             settings.GROUP_INVITATION_LEFT_WAITINGLIST, "%(waiter)s hat die Warteliste verlassen"
+        )
+
+    def test_left_waitinglist_after_the_waiter_is_deleted(self):
+        """Leaving deletes the waiter and the invitation before the mails go out (taxis #697)."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.notify_left_waitinglist()
+            self.waiter.delete()
+        self.assertEqual(self.recipients(), ["carl@example.com", "lea@example.com"])
+        self.check(
+            settings.GROUP_INVITATION_LEFT_WAITINGLIST, "%(waiter)s hat die Warteliste verlassen"
+        )
+
+    def test_confirmed_after_the_waiter_is_deleted(self):
+        """Registering through the invitation deletes the waiter, also before the mails go out."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.confirm()
+            self.waiter.delete()
+        self.assertEqual(
+            self.recipients(), ["carl@example.com", "lea@example.com", "wim@example.com"]
+        )
+        self.check(
+            settings.GROUP_INVITATION_CONFIRMED_TEXT,
+            "Teilnahme an Schnupperstunde von %(waiter)s bestätigt",
+        )
+
+    def test_rejected_after_the_waiter_is_deleted(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.reject()
+            self.waiter.delete()
+        self.assertEqual(self.recipients(), ["carl@example.com", "lea@example.com"])
+        self.check(
+            settings.GROUP_INVITATION_REJECTED,
+            "Einladung zur Schnupperstunde von %(waiter)s abgelehnt",
+        )
+
+    def test_failed_send_after_the_invitation_is_deleted_goes_to_the_digest(self):
+        """The digest sends what failed, with the values taken when it happened."""
+        with failing(), self.captureOnCommitCallbacks(execute=True):
+            self.invitation.reject()
+            self.waiter.delete()
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(NotificationDelivery.objects.filter(sent_at=None).count(), 2)
+        self.assertEqual(delivery.send_digests(), 2)
+        self.assertEqual(self.recipients(), ["carl@example.com", "lea@example.com"])
+        subject = "Einladung zur Schnupperstunde von %s abgelehnt" % self.waiter
+        for m in mail.outbox:
+            self.assertIn(subject, m.body)
+        # Sent, and the values are not kept.
+        self.assertFalse(NotificationDelivery.objects.filter(sent_at=None).exists())
+        self.assertFalse(NotificationDelivery.objects.filter(context__isnull=False).exists())
+        self.assertEqual(delivery.send_digests(), 0)
+
+    def test_task_queued_without_captured_values(self):
+        """A task queued before the values were taken still reads them from the object."""
+        delivery.dispatch(
+            "invitation.rejected", "members.InvitationToGroup", self.invitation.pk, "e1"
+        )
+        self.assertEqual(self.recipients(), ["carl@example.com", "lea@example.com"])
+
+    def test_leader_assigned_after_the_invitation(self):
+        """The leaders are those of the group when the waiter answers, not when invited."""
+        later = member("Nora", "nora@example.com")
+        self.group.leiters.add(later)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.reject()
+        self.assertEqual(
+            set(self.mails()), {"lea@example.com", "nora@example.com", "carl@example.com"}
         )
 
     def test_without_inviter(self):

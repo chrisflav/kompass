@@ -106,7 +106,9 @@ class InvitationToGroup(CommonModel):
     def notify_left_waitinglist(self):
         """
         Inform youth leaders of the group and the inviter that the waiter left the waitinglist,
-        prompted by this group invitation.
+        prompted by this group invitation. To call before the waiter is deleted:
+        the notification is taken from the invitation now and sent after the
+        commit, when the invitation is gone.
         """
         notify.emit("invitation.left_waitinglist", self)
 
