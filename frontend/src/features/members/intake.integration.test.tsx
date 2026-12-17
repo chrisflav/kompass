@@ -41,7 +41,8 @@ const GROUPS = [
     name: "Wandergruppe",
     invitation_text_template: "Hallo!",
     contact_email: null,
-    missing_contact_email_warning: "Die Gruppe Wandergruppe hat keine Kontakt-E-Mail-Adresse.",
+    // Unlike any text of the SPA's own, so the dialog is shown to use the API's.
+    missing_contact_email_warning: "Hinweis der API: Wandergruppe nennt section@example.org.",
   },
 ];
 
@@ -941,7 +942,7 @@ describe("Warteliste", () => {
     await user.click(dropdown().getByRole("button", { name: "Wandergruppe" }));
 
     expect(dialog.getByRole("alert")).toHaveTextContent(
-      "Die Gruppe Wandergruppe hat keine Kontakt-E-Mail-Adresse.",
+      "Hinweis der API: Wandergruppe nennt section@example.org.",
     );
     const invite = dialog.getByRole("button", { name: "Einladen" });
     expect(invite).toBeDisabled();
