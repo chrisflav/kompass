@@ -292,7 +292,14 @@ describe("useConfirmDialog shorthand", () => {
 describe("DownloadButton", () => {
   it("reports a rejection that is not an Error as a generic failure", async () => {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (() => Promise.reject("abgebrochen")) as typeof fetch;
+    // Reading the body rejects, not the request: a request without response
+    // is a `NetworkError` by then (see api/network.ts).
+    globalThis.fetch = (() =>
+      Promise.resolve({
+        ok: true,
+        headers: new Headers(),
+        blob: () => Promise.reject("abgebrochen"),
+      })) as unknown as typeof fetch;
     try {
       const { user } = renderWithApp(
         <DownloadButton path="/api/x">Herunterladen</DownloadButton>,

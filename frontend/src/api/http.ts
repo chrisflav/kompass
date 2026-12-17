@@ -1,5 +1,6 @@
 import { getToken } from "../auth";
 import { API_BASE, client } from "./client";
+import { apiFetch } from "./network";
 
 /* --- error normalisation --------------------------------------------------
  *
@@ -183,6 +184,7 @@ export async function unwrap<T>(
 
 /** The typed openapi-fetch client, re-exported for query/mutation functions. */
 export { client };
+export { apiFetch, NetworkError } from "./network";
 
 /**
  * Fetch a binary artifact (PDF/xlsx/docx) from a document endpoint and trigger a
@@ -194,7 +196,7 @@ export async function downloadArtifact(
   opts: { method?: "GET" | "POST"; body?: unknown; filename?: string } = {},
 ): Promise<void> {
   const token = getToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await apiFetch(`${API_BASE}${path}`, {
     method: opts.method ?? "GET",
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

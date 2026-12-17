@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../api/http";
 import { useApiMutation } from "../api/hooks";
+import { useMe } from "../api/me";
+import { getToken } from "../auth";
+import { draftKey, readDraft, writeDraft } from "./feedbackDraft";
 import { Button, Field, Modal, useToast } from "./ui";
 
 /** Mirrors MAX_MESSAGE_LENGTH in feedback/api/router.py. */
@@ -34,10 +37,34 @@ export function FeedbackButton() {
   );
 }
 
+/**
+ * Whose draft the dialog shows: the visitor's when signed out, the user's once
+ * `/me` has said who they are, and none (`null`) until then.
+ */
+function useDraftKey(): string | null {
+  const me = useMe();
+  if (!getToken()) return draftKey(null);
+  return me.data ? draftKey(me.data.user_id) : null;
+}
+
 function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const location = useLocation();
-  const [message, setMessage] = useState("");
+  const key = useDraftKey();
+  const [message, setMessageState] = useState(() => readDraft(key));
+  const setMessage = (text: string) => {
+    setMessageState(text);
+    writeDraft(key, text);
+  };
+  // Once it is known whose draft this is: show it, or keep what was typed
+  // meanwhile under that user's key.
+  useEffect(() => {
+    setMessageState((current) => {
+      if (!current) return readDraft(key);
+      writeDraft(key, current);
+      return current;
+    });
+  }, [key]);
   const [withContext, setWithContext] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -59,12 +86,12 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
       ),
     {
       onSuccess: () => {
+        writeDraft(key, "");
         toast.success("Danke für dein Feedback!");
         onClose();
       },
       onError: (e: Error) => {
         if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
-        toast.error(e.message);
       },
     },
   );
@@ -129,6 +156,15 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             </span>
           </span>
         </label>
+
+        {/* In the dialog rather than a toast: it stays beside the kept text,
+            and the sender can simply send again. An objection to the text
+            itself is shown on the field instead. */}
+        {mutation.error && !fieldErrors.message && (
+          <p className="notice" role="alert">
+            <span>{mutation.error.message}</span> Dein Text bleibt erhalten.
+          </p>
+        )}
 
         <div className="row-actions">
           <Button type="submit" busy={mutation.isPending} disabled={!message.trim() || tooLong}>

@@ -1,6 +1,7 @@
 import createClient from "openapi-fetch";
 
 import { getToken } from "../auth";
+import { apiFetch } from "./network";
 import type { paths } from "./schema";
 
 // Backend origin. Override with VITE_API_BASE when the API is elsewhere.
@@ -19,8 +20,9 @@ export const client = createClient<paths>({
   // Resolve `fetch` per request instead of letting openapi-fetch snapshot
   // `globalThis.fetch` when this module is first imported. Anything that swaps
   // the global afterwards — a test's request mock, a polyfill — is then
-  // actually used, rather than silently bypassed.
-  fetch: (request) => globalThis.fetch(request),
+  // actually used, rather than silently bypassed. A request without any
+  // response rejects with a `NetworkError` worded for the user.
+  fetch: (request) => apiFetch(request),
 });
 
 // Attach the bearer token (if any) to every request.
