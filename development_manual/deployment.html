@@ -1501,9 +1501,13 @@ people credited on a post. Every other photo is treated like a registration form
 markdown texts (<code class="docutils literal notranslate"><span class="pre">markdownx/</span></code>) need Kompass access. Any other directory in <code class="docutils literal notranslate"><span class="pre">media/</span></code> is not served at all.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">memberlists/</span></code> is never served. Generated lists and forms are written there into a
 directory of their own for each request and deleted once they have been sent to the browser
-or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
-programme export (<code class="docutils literal notranslate"><span class="pre">termine.xlsx</span></code>) there; delete those files after upgrading:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">find<span class="w"> </span>media/memberlists<span class="w"> </span>-maxdepth<span class="w"> </span><span class="m">1</span><span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span>-name<span class="w"> </span><span class="s1">'*.xlsx'</span><span class="w"> </span>-delete
+or by mail, or when generating them fails. Earlier versions wrote lists, forms, proofs and
+exports straight into <code class="docutils literal notranslate"><span class="pre">memberlists/</span></code> and left them there. <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">discard_old_renders</span></code>
+deletes every file directly in <code class="docutils literal notranslate"><span class="pre">memberlists/</span></code>, and render directories older than a day,
+which only a worker killed in the middle of a render leaves behind. The master container runs
+it on every start; without the Docker images, run it once after upgrading (<code class="docutils literal notranslate"><span class="pre">--dry-run</span></code>
+lists what it would delete):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">python<span class="w"> </span>jdav_web/manage.py<span class="w"> </span>discard_old_renders
 </span></code></pre></div>
 </div>
 </li>
