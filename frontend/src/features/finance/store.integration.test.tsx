@@ -337,6 +337,10 @@ describe("finance — Regelwerke", () => {
     expect(await screen.findByText("heidelberg")).toBeInTheDocument();
     expect(screen.getByText("Aktiv")).toBeInTheDocument();
     expect(await screen.findByText("/config/rulesets/heidelberg")).toBeInTheDocument();
+    // Searches by name (and would also match the hash).
+    await user.type(screen.getByPlaceholderText("Suchen…"), "heidelberg");
+    await waitFor(() => expect(screen.queryByText("kaputt")).not.toBeInTheDocument());
+    await user.clear(screen.getByPlaceholderText("Suchen…"));
     await sortByEveryColumn(user);
     await user.click(screen.getByRole("button", { name: /Status:/ }));
     const dropdown = document.querySelector(".ms-dropdown") as HTMLElement;

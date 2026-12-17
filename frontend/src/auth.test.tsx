@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -280,6 +280,16 @@ describe("AuthProvider logout", () => {
     await user.click(screen.getByRole("button", { name: "Abmelden" }));
     await waitFor(() => expect(assigned).toEqual(["/"]));
     expect(getToken()).toBeNull();
+  });
+});
+
+describe("useAuth", () => {
+  it("refuses to run outside an AuthProvider rather than returning a dummy session", () => {
+    // React logs the render error too; that is the point of this test.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderHook(() => useAuth())).toThrow(
+      "useAuth must be used within AuthProvider",
+    );
   });
 });
 

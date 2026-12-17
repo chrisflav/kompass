@@ -502,6 +502,21 @@ describe("finance — Buchungen", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
+  it("orders the statement filter by ascending id, not by first appearance", async () => {
+    listReturns([
+      { ...TRANSACTION, statement_id: 2 },
+      { ...TRANSACTION, id: 21, reference: "Zweite Buchung", statement_id: 1 },
+    ]);
+    const { user } = renderRoute("/kompass/finance/transactions");
+    await screen.findByText("Fahrtkosten");
+
+    await user.click(screen.getByRole("button", { name: /Abrechnung:/ }));
+    const labels = dropdown()
+      .getAllByRole("button")
+      .map((o) => o.textContent);
+    expect(labels.indexOf("F26-01 Skifreizeit")).toBeLessThan(labels.indexOf("#2"));
+  });
+
   it("opens a transaction from its row and goes back", async () => {
     listReturns();
     server.use(
@@ -702,6 +717,21 @@ describe("finance — Belege", () => {
     await screen.findAllByText("Verpflegung");
     await sortByEveryColumn(user);
     expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
+  it("orders the statement filter by ascending id, not by first appearance", async () => {
+    listReturns([
+      { ...BILL_BRIEF, statement_id: 2, statement_title: null },
+      { ...BILL_BRIEF, id: 13, short_description: "Benzin", statement_id: 1 },
+    ]);
+    const { user } = renderRoute("/kompass/finance/bills");
+    await screen.findByText("Verpflegung");
+
+    await user.click(screen.getByRole("button", { name: /Abrechnung:/ }));
+    const labels = dropdown()
+      .getAllByRole("button")
+      .map((o) => o.textContent);
+    expect(labels.indexOf("F26-01 Skifreizeit")).toBeLessThan(labels.indexOf("#2"));
   });
 
   it("hides the create button without a draft the caller may change", async () => {

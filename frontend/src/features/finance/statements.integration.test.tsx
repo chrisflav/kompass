@@ -691,6 +691,39 @@ describe("submission flow — Erstattung", () => {
     expect(screen.getByDisplayValue("a")).toBeInTheDocument();
   });
 
+  it("sends a boolean answer at once and a typed one after a pause", async () => {
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        const body = (await request.json()) as { inputs: Record<string, unknown> };
+        patches.push(body.inputs);
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = openForm({
+      inputs: [
+        declaration({ key: "nights", label: "Nächte", type: "int", max: 9 }),
+        declaration({ key: "catered", label: "Mit Verpflegung", type: "bool" }),
+        declaration({ key: "note", label: "Anmerkung", type: "text" }),
+      ],
+      answers: { nights: 3, catered: true, note: "eine Zeile" },
+    });
+
+    await screen.findByText("Mit Verpflegung");
+    // A checkbox is not typed into: it sends the instant it changes.
+    await user.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ catered: false });
+
+    const field = screen.getByDisplayValue("eine Zeile");
+    await user.clear(field);
+    await user.type(field, "neuer Text");
+    // Typing alone must not have gone out yet.
+    expect(patches).toHaveLength(1);
+    await waitFor(() => expect(patches).toHaveLength(2), { timeout: 2000 });
+    expect(patches[1]).toMatchObject({ note: "neuer Text" });
+  });
+
   it("sends an answer under the key the rules declared", async () => {
     let patched: Record<string, unknown> | null = null;
     server.use(

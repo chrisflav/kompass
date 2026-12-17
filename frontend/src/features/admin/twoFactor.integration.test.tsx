@@ -568,11 +568,13 @@ describe("managing factors once confirmed", () => {
     expect(choice).toHaveValue("webauthn:4");
     await user.selectOptions(choice, "webauthn");
     await user.selectOptions(choice, "");
+    await user.selectOptions(choice, "totp");
     await waitFor(() =>
       expect(bodies).toEqual([
         { method: "totp" },
         { method: "webauthn", key_id: null },
         { method: null },
+        { method: "totp" },
       ]),
     );
   });
