@@ -555,6 +555,23 @@ class PublicConfirmWaitingApiTestCase(TestCase):
         self.assertEqual(r.status_code, 422, r.content)
 
 
+def leader_of(group, prename, email):
+    leader = Member.objects.create(
+        prename=prename,
+        lastname="Leiterin",
+        birth_date=datetime.date(1990, 1, 1),
+        email=email,
+        gender=DIVERSE,
+    )
+    group.leiters.add(leader)
+    return leader
+
+
+def notified(waiter):
+    """The addresses notified that ``waiter`` left, once per mail."""
+    return sorted(m.to[0] for m in mail.outbox if m.subject.startswith(str(waiter)))
+
+
 class PublicLeaveWaitinglistApiTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -579,6 +596,34 @@ class PublicLeaveWaitinglistApiTestCase(TestCase):
         r = self.client.post("{}/leave-waitinglist/{}".format(BASE, "leavekey123"))
         self.assertEqual(r.status_code, 200, r.content)
         self.assertFalse(MemberWaitingList.objects.filter(pk=self.waiter.pk).exists())
+
+    def test_submit_notifies_the_leaders_of_each_open_invitation(self):
+        """Leaving deletes the invitations; the leaders of the groups still waiting for an
+        answer learn of it, those of a declined or expired invitation do not."""
+        groups = {}
+        for name, email in [
+            ("Gemsen", "gemsen@example.com"),
+            ("Murmeltiere", "murmel@example.com"),
+            ("Steinboecke", "stein@example.com"),
+            ("Adler", "adler@example.com"),
+        ]:
+            groups[name] = Group.objects.create(name=name)
+            leader_of(groups[name], name, email)
+        InvitationToGroup.objects.create(waiter=self.waiter, group=groups["Gemsen"])
+        InvitationToGroup.objects.create(waiter=self.waiter, group=groups["Murmeltiere"]).confirm()
+        InvitationToGroup.objects.create(
+            waiter=self.waiter, group=groups["Steinboecke"], rejected=True
+        )
+        InvitationToGroup.objects.create(
+            waiter=self.waiter,
+            group=groups["Adler"],
+            date=timezone.now().date() - datetime.timedelta(days=60),
+        )
+        mail.outbox = []
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post("{}/leave-waitinglist/{}".format(BASE, "leavekey123"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(notified(self.waiter), ["gemsen@example.com", "murmel@example.com"])
 
     def test_submit_invalid_key(self):
         r = self.client.post("{}/leave-waitinglist/nope".format(BASE))
@@ -649,6 +694,22 @@ class PublicRejectInvitationApiTestCase(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["left_waitinglist"])
         self.assertFalse(MemberWaitingList.objects.filter(pk=self.waiter.pk).exists())
+
+    def test_submit_leave_waitinglist_notifies_the_leaders(self):
+        """The leaders learn of it although the invitation is gone after the request (taxis #697),
+        and so do those of the waiter's other open invitations, each once."""
+        leader_of(self.group, "Lea", "lea@example.com")
+        other = Group.objects.create(name="Gemsen")
+        leader_of(other, "Gina", "gina@example.com")
+        InvitationToGroup.objects.create(waiter=self.waiter, group=other)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = json_post(
+                self.client,
+                "{}/reject-invitation/{}".format(BASE, "rejkey123"),
+                {"action": "leave"},
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(notified(self.waiter), ["gina@example.com", "lea@example.com"])
 
     def test_submit_invalid_key(self):
         r = json_post(self.client, "{}/reject-invitation/nope".format(BASE), {"action": "reject"})

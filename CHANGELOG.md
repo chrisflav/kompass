@@ -63,6 +63,19 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Leaders learn when a waiter leaves the waiting list** (taxis #697). A waiter who declined an
+  invitation and left the waiting list in the same step was deleted together with the invitation
+  before the notification was sent, so the group's youth leaders and the inviter never heard of
+  it; leaving with the leave link (`POST /leave-waitinglist/{key}`) notified nobody at all. Both
+  now notify the leaders and the inviter of every group with an open invitation. The duty
+  notifications (`invitation.*`, `registration.ready`) take their text and recipients when the
+  event happens and are still sent after the commit, so they arrive also when the waiter or the
+  invitation is deleted before the mail goes out, registering through an invitation for example.
+  A mail the outgoing server refused is sent with the next digest also in that case; before, the
+  digest dropped it. The development docs on mail routing gained a section on who gets which
+  mail (section addresses, waiting list notifications) and what to check on an instance when
+  someone gets neither.
+
 - **Feedback form: a failed send says why and keeps the text** (taxis #678). When a request got
   no response at all (connection dropped, offline, reset by a proxy, blocked by a browser
   extension), the frontend showed the browser's own error, "Failed to fetch". Every API request
