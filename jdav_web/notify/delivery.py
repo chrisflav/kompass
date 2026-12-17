@@ -8,6 +8,10 @@ a ``NotificationDelivery`` per recipient and sends the mails of an
 beyond ``[notify] max_per_rule_per_hour`` this hour, wait for ``send_digests``.
 Rules of a duty trigger are not held back: they are the notifications Kompass
 always sent at once.
+
+For a duty trigger, ``notify.emit`` takes the text's values and the members
+the object names when the event happens (``capture``), so that the mails, and
+the digest's retry of one that could not be sent, need the object no longer.
 """
 
 import datetime
@@ -63,18 +67,44 @@ def opted_out(rule, members):
     )
 
 
-def recipients(rule, trigger, obj):
+def capture(trigger, obj):
+    """What a notification of ``trigger`` about ``obj`` needs once ``obj`` may be gone, as JSON.
+
+    The values of its text, and the ids of the members each dynamic set names,
+    with the reason.
+    """
+    return {
+        "context": {key: str(value) for key, value in trigger.context(obj).items()},
+        "recipients": {
+            name: [
+                [member.pk, str(reason)]
+                for member, reason in triggers.DYNAMIC_SETS[name].members(obj)
+            ]
+            for name in trigger.dynamic
+        },
+    }
+
+
+def recipients(rule, trigger, obj, captured=None):
     """The members ``rule`` reaches for ``obj``, their reasons, and how many were left out.
 
     Returns ``(members, reasons, skipped)``: ``reasons`` maps a member id to
     why a dynamic set named them, ``skipped`` counts those left out by the
-    view filter or their opt-out.
+    view filter or their opt-out. With ``captured`` (``capture``), the dynamic
+    sets are those taken when the event happened.
     """
     reasons = {}
     for name in rule.dynamic:
         if name in trigger.dynamic:
-            for member, reason in triggers.DYNAMIC_SETS[name].members(obj):
-                reasons.setdefault(member.pk, reason)
+            if captured is None:
+                named = [
+                    (member.pk, reason)
+                    for member, reason in triggers.DYNAMIC_SETS[name].members(obj)
+                ]
+            else:
+                named = captured["recipients"].get(name, [])
+            for pk, reason in named:
+                reasons.setdefault(pk, reason)
     ids = set(reasons)
     # A duty trigger reaches only the people the object names.
     if not trigger.duty:
@@ -143,31 +173,34 @@ def flooded(rule):
     return recorded > settings.NOTIFY_MAX_PER_RULE_PER_HOUR
 
 
-def dispatch(name, model, pk, event=None):
+def dispatch(name, model, pk, event=None, captured=None):
     """Notify every active rule of trigger ``name`` about the object ``model`` ``pk``.
 
     ``event`` identifies the ``notify.emit``: dispatching it again sends
-    nothing twice.
+    nothing twice. ``captured`` is what ``notify.emit`` took of the object
+    (``capture``); with it, the object may have been deleted since.
     """
     trigger = triggers.get(name)
-    obj = apps.get_model(model)._base_manager.filter(pk=pk).first()
+    model = apps.get_model(model)
+    obj = model._base_manager.filter(pk=pk).first()
     if obj is None:
-        # Deleted before the task ran.
-        return
-    dispatch_object(trigger, obj, event or uuid.uuid4().hex)
+        if captured is None:
+            # Deleted before the task ran, and nothing was taken of it.
+            return
+        # Deleted before the task ran: what was taken of it is enough, the
+        # object stands for its id only.
+        obj = model(pk=pk)
+    event = event or uuid.uuid4().hex
+    for rule in NotificationRule.objects.filter(trigger=name, active=True).order_by("pk"):
+        dispatch_rule(rule, trigger, obj, event, captured)
 
 
-def dispatch_object(trigger, obj, event):
-    """Notify every active rule of ``trigger`` about ``obj`` for the event ``event``."""
-    for rule in NotificationRule.objects.filter(trigger=trigger.name, active=True).order_by("pk"):
-        dispatch_rule(rule, trigger, obj, event)
-
-
-def claim(rule, obj, event, members):
+def claim(rule, obj, event, members, context=None):
     """Record a delivery of ``event`` for each of ``members``; returns those this call recorded.
 
     One row at a time: of two dispatches of the same event running at once,
-    each member is claimed, and mailed, by one of them only.
+    each member is claimed, and mailed, by one of them only. ``context``, the
+    text's values taken when the event happened, is kept for the digest.
     """
     content_type = ContentType.objects.get_for_model(obj)
     claimed = []
@@ -176,22 +209,22 @@ def claim(rule, obj, event, members):
             rule=rule,
             event=event,
             member=member,
-            defaults={"content_type": content_type, "object_id": obj.pk},
+            defaults={"content_type": content_type, "object_id": obj.pk, "context": context},
         )
         if created:
             claimed.append(member)
     return claimed
 
 
-def _done(rule, event, members):
-    NotificationDelivery.objects.filter(rule=rule, event=event, member__in=members).update(
-        sent_at=timezone.now()
-    )
+def _done(deliveries):
+    # The text's values are kept only until the mail is sent.
+    deliveries.update(sent_at=timezone.now(), context=None)
 
 
-def dispatch_rule(rule, trigger, obj, event):
-    members, reasons, skipped = recipients(rule, trigger, obj)
-    members = claim(rule, obj, event, members)
+def dispatch_rule(rule, trigger, obj, event, captured=None):
+    context = None if captured is None else captured["context"]
+    members, reasons, skipped = recipients(rule, trigger, obj, captured)
+    members = claim(rule, obj, event, members, context)
     if members and rule.mode == NotificationRule.IMMEDIATE:
         if not trigger.duty and flooded(rule):
             logger.warning(
@@ -201,34 +234,39 @@ def dispatch_rule(rule, trigger, obj, event):
                 settings.NOTIFY_MAX_PER_RULE_PER_HOUR,
             )
         else:
-            send_now(rule, trigger, obj, event, members, reasons)
+            send_now(rule, trigger, obj, event, members, reasons, context)
     # One event per dispatch, also when nobody was left. Counts only: who
     # got it is in the delivery table, for a while.
     audit.event("notification.sent", obj, rule=rule.pk, recipients=len(members), skipped=skipped)
 
 
-def send_now(rule, trigger, obj, event, members, reasons):
+def send_now(rule, trigger, obj, event, members, reasons, context=None):
+    def done(members):
+        _done(NotificationDelivery.objects.filter(rule=rule, event=event, member__in=members))
+
     # Nobody to retry for a member without an address to send to.
     lost = unreachable(members)
-    _done(rule, event, [m for m in members if m.pk in lost])
+    done([m for m in members if m.pk in lost])
     members = [m for m in members if m.pk not in lost]
     if not members:
         return
+    if context is None:
+        context = trigger.context(obj)
     text = getattr(settings, trigger.default_text)
-    outcome = _send(
-        rule, trigger, str(trigger.subject), text, members, trigger.context(obj), reasons
-    )
+    outcome = _send(rule, trigger, str(trigger.subject), text, members, context, reasons)
     # Not sent: the digest tries again.
     if outcome.status != NOT_SENT:
-        _done(rule, event, members)
+        done(members)
 
 
 def send_digests():
     """Send every waiting notification: one mail per rule and member. Returns the mails sent.
 
     The view filter and the opt-out are asked again, as both may have changed
-    since. A notification about a deleted object, or of a trigger no longer
-    declared, is dropped, and so is one for a member it cannot reach.
+    since. A duty notification is sent with the values taken when it happened,
+    also when its object is gone. A notification of a configurable trigger
+    about a deleted object, or one of a trigger no longer declared, is
+    dropped, and so is one for a member it cannot reach.
     """
     waiting = defaultdict(list)
     for delivery in (
@@ -253,9 +291,7 @@ def send_digests():
             if outcome.status == NOT_SENT:
                 continue
             mails += outcome.sent
-        NotificationDelivery.objects.filter(pk__in=[d.pk for d in deliveries]).update(
-            sent_at=timezone.now()
-        )
+        _done(NotificationDelivery.objects.filter(pk__in=[d.pk for d in deliveries]))
     return mails
 
 
@@ -269,11 +305,13 @@ def _digest_items(rule, member, deliveries):
         if (delivery.content_type_id, delivery.object_id) in seen:
             continue
         seen.add((delivery.content_type_id, delivery.object_id))
-        model = delivery.content_type.model_class()
-        obj = model._base_manager.filter(pk=delivery.object_id).first()
-        if obj is None or not (trigger.duty or may_view(member, trigger, obj)):
-            continue
-        context = trigger.context(obj)
+        context = delivery.context
+        if context is None:
+            model = delivery.content_type.model_class()
+            obj = model._base_manager.filter(pk=delivery.object_id).first()
+            if obj is None or not (trigger.duty or may_view(member, trigger, obj)):
+                continue
+            context = trigger.context(obj)
         item = templating.render(str(trigger.subject), context)
         items.append("\n".join(filter(None, [item, context.get("link")])))
     return items

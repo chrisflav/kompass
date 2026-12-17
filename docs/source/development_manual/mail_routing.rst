@@ -530,7 +530,8 @@ A configured address (:class:`~mailer.models.EmailAddress`, *Kommunikation* >
 - ``to_members``: each member's own ``email``,
 - ``to_groups``: the ``email`` of every **member** of each group
   (``group.member_set``). A group's youth leaders (``Group.leiters``) are not
-  its members, so naming a group reaches the children, not their leaders. To
+  necessarily its members, so naming a group reaches the children, and its
+  leaders only if they are members too. To
   reach all youth leaders, name the group ``settings.YOUTH_LEADER_GROUP``
   (*Jugendleiter*): only its members can be picked as leaders, so a new
   group's leaders are in it,
@@ -550,9 +551,21 @@ When a waiter answers an invitation to a group, the duty notifications
 ``invitation.left_waitinglist`` (:mod:`notify.triggers`, seeded by
 ``notify/0004_seed_duty_rules``) go to the youth leaders of the invited group
 (``Group.leiters``) and to the member who sent the invitation
-(``created_by``). Who leads the group is read when the waiter answers, not
-when they were invited, so a leader added in between is notified. The mails go
-to the member's ``email`` only, they cannot be opted out of, and they need no
+(``created_by``). A waiter who leaves the waiting list on their own, with the
+leave link or by declining an invitation and leaving, is reported with
+``invitation.left_waitinglist`` for every invitation still open (neither
+declined nor expired), and for the declined one, so the leaders and inviter of
+each such group learn of it. The fourth duty notification,
+``registration.ready``, tells the youth leaders of a new member's groups that
+a registration waits for their confirmation.
+
+Who leads the group is read when the waiter answers, not when they were
+invited, so a leader added in between is notified. The text's values and the
+recipients are taken in that moment, and the mails are sent after the
+transaction commits; leaving the list deletes the waiter and their
+invitations, and registering through an invitation deletes the waiter, before
+the mails go out, so the mails do not need them any more. The mails go to the
+member's ``email`` only, they cannot be opted out of, and they need no
 account.
 
 Nobody else is notified: not the group's ``contact_email`` and not a section
@@ -571,11 +584,19 @@ What to check on an instance
    they read.
 #. **The member's notifications**: they are a leader of the invited group
    (*Gruppen* > the group > leaders) and have an ``email``. The duty rules
-   must exist and be active (*Verwaltung* > *Benachrichtigungen*). What was
-   sent is in ``notify.NotificationDelivery`` for 90 days, one row per rule,
-   event and member, with ``sent_at`` empty while it is waiting; a mail the
-   outgoing server refused is logged by ``mailer.mailutils`` and retried with
-   the next morning's digest.
+   must exist and be active (*Verwaltung* > *Benachrichtigungen*). Each
+   dispatch of a rule is recorded as the audit event ``notification.sent``
+   with the number of recipients (``recipients``, and ``skipped`` for those
+   left out), under *Verwaltung* > *Protokoll*: an entry with no recipients
+   means the rule found nobody to tell. Who exactly got it is in
+   ``notify.NotificationDelivery`` for 90 days, one row per rule, event and
+   member, with ``sent_at`` empty while it is waiting; no page shows it, it is
+   reachable from a Django shell only (``python manage.py shell``). A mail the
+   outgoing server refused is logged by ``mailer.mailutils``, its rows stay
+   without ``sent_at``, and the next morning's digest sends it again, one mail
+   per rule and member. For a duty notification the row keeps the text's
+   values taken when it happened (``context``, dropped once sent), so the
+   digest sends it also when the invitation or waiter is gone by then.
 #. **Suspended addresses**: *Kommunikation* > *Zustellstatus*
    (``/kompass/mailer/delivery-states``). An address suspended after repeated
    bounces gets neither forwarded copies nor notifications until it is
@@ -584,9 +605,10 @@ What to check on an instance
    (``/kompass/mailer/delivery-attempts``) lists every forwarded copy
    (:class:`~mailer.models.DeliveryAttempt`) with its target, whether it was
    sent and whether it bounced; search for the person's address, or filter by
-   the local address. It covers forwarded mail only: notifications and other
-   mail Kompass writes itself are not in it, so for those check the outgoing
-   server's log. A message missing from the log never reached the router: see
+   the local address. It covers forwarded copies only: notifications and
+   other mail Kompass writes itself are not in it, and neither is a copy to a
+   suspended target nor a message from a sender the address refuses, so for
+   those check the ``lmtp`` service log and the outgoing server's log. A message missing from the log never reached the router: see
    `Verifying it`_ for following one through the MTA, and probe the address
    with ``RCPT`` there.
 

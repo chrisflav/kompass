@@ -674,7 +674,8 @@ static recipients, which is today's behaviour for the four seeded rules.
 * Default texts carry **a label and a link, not data**: "Neue Abrechnung von
   *Ausfahrt X* eingereicht" plus a Kompass link, never the amount, IBAN or member data.
   Placeholders per trigger are limited to what the ``view`` capability shows anyway.
-* ``NotificationDelivery`` stores ids only and is pruned.
+* ``NotificationDelivery`` stores ids only, but for the text's values of a duty
+  notification while it waits to be sent, and is pruned.
 * Audit: rule writes are captured automatically. One event per dispatch,
   ``notification.sent`` (obj = the triggering object, data = ``rule``,
   ``recipients`` count, ``skipped`` count). No per-recipient rows in the audit table.

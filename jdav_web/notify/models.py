@@ -103,7 +103,8 @@ class NotificationDelivery(models.Model):
     a retried or doubled dispatch of the event sends nothing twice, and the
     next event about the same object, a registration that is ready again for
     example, notifies again. A row without ``sent_at`` waits for the daily
-    digest. Ids only, and pruned after ``RETENTION_DAYS``.
+    digest. Ids only, but for the ``context`` of a duty notification that
+    waits; pruned after ``RETENTION_DAYS``.
     """
 
     RETENTION_DAYS = 90
@@ -114,6 +115,9 @@ class NotificationDelivery(models.Model):
     #: the ``notify.emit`` this row is for
     event = models.CharField(max_length=32)
     member = models.ForeignKey("members.Member", on_delete=models.CASCADE, related_name="+")
+    #: the text's values of a duty notification, taken when it happened, for
+    #: the digest to send it although its object is gone; dropped once sent
+    context = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     sent_at = models.DateTimeField(null=True, blank=True)
 
