@@ -842,6 +842,39 @@ describe("submission flow — Erstattung", () => {
     await user.click(pickerFor("An"));
     expect(dropdown().getByText("Hier bieten die Regeln niemanden an.")).toBeInTheDocument();
   });
+
+  it("clears a member-valued answer back to nobody", async () => {
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = openForm({ answers: { ...FORM.answers, subsidy_to: 9 } });
+
+    await screen.findByText("Fahrt- und Übernachtungszuschuss an");
+    await user.click(pickerFor("Fahrt- und Übernachtungszuschuss an"));
+    await user.click(dropdown().getByRole("button", { name: "— niemand —" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ inputs: { subsidy_to: null } });
+  });
+
+  it("renders a blank control for every typed-into type with no answer yet", async () => {
+    openForm({
+      inputs: [
+        declaration({ key: "nights", label: "Nächte", type: "int" }),
+        declaration({ key: "note", label: "Anmerkung", type: "text" }),
+      ],
+      answers: {},
+    });
+    await screen.findByText("Nächte");
+    const nights = screen.getByText("Nächte").closest(".field")!.querySelector("input");
+    const note = screen.getByText("Anmerkung").closest(".field")!.querySelector("input");
+    expect(nights).toHaveValue(null);
+    expect(note).toHaveValue("");
+  });
 });
 
 describe("submission flow — Abschluss", () => {

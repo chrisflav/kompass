@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,6 +19,8 @@ import {
   renderRoute,
   sortByEveryColumn,
 } from "../../test/utils";
+import { postMultipart } from "./Bills";
+import { EtappenRail } from "./stages";
 
 const dropdown = () => within(document.querySelector(".ms-dropdown") as HTMLElement);
 
@@ -374,6 +376,54 @@ describe("finance — Konten", () => {
     const { user } = renderRoute("/kompass/finance/ledgers/1");
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
+  });
+
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["finance.add_ledger"] });
+    listReturns();
+    server.use(http.post(api("/api/finance/ledgers/"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/finance/ledgers");
+    await user.click(await screen.findByRole("button", { name: "Neues Konto" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Name"), "Materialkonto");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(dialog.getByDisplayValue("Materialkonto")).toBeInTheDocument();
+  });
+
+  it("reports a rename that never reached the server", async () => {
+    server.use(
+      http.get(api("/api/finance/ledgers/1"), () =>
+        HttpResponse.json({ id: 1, name: "Jugendetat" }),
+      ),
+      http.patch(api("/api/finance/ledgers/1"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/finance/ledgers/1");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("does nothing when the delete confirmation is cancelled", async () => {
+    let deleted = false;
+    server.use(
+      http.get(api("/api/finance/ledgers/1"), () =>
+        HttpResponse.json({ id: 1, name: "Jugendetat" }),
+      ),
+      http.delete(api("/api/finance/ledgers/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/ledgers/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 });
 
@@ -1219,6 +1269,79 @@ describe("finance — Belege", () => {
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
   });
+
+  it("sends no Authorization header when no token is present", async () => {
+    let authHeader: string | null | undefined;
+    server.use(
+      http.post(api("/api/finance/bills"), ({ request }) => {
+        authHeader = request.headers.get("Authorization");
+        return HttpResponse.json(BILL);
+      }),
+    );
+    const fd = new FormData();
+    fd.append("short_description", "x");
+    await postMultipart("/api/finance/bills", fd);
+    expect(authHeader).toBeNull();
+  });
+
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["finance.view_statement"] });
+    listReturns();
+    server.use(http.post(api("/api/finance/bills"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/finance/bills");
+    await user.click(await screen.findByRole("button", { name: "Neuer Beleg" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Kurzbeschreibung"), "x");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(
+      await screen.findByText(/Keine Verbindung zum Server/),
+    ).toBeInTheDocument();
+    // No field errors from a network failure, so the dialog stays open and filled.
+    expect(dialog.getByDisplayValue("x")).toBeInTheDocument();
+  });
+
+  it("reports a save that never reached the server", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/finance/bills/12"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/finance/bills/12");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(
+      await screen.findByText(/Keine Verbindung zum Server/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("treats a missing amount as zero, on load and when re-opening the edit form", async () => {
+    detailReturns({ amount: null });
+    const { user } = renderRoute("/kompass/finance/bills/12");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByDisplayValue("0")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+
+    // Re-entering edit mode resyncs the draft from the bill the same way.
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByDisplayValue("0")).toBeInTheDocument();
+  });
+
+  it("does nothing when the delete confirmation is cancelled", async () => {
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/finance/bills/12"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/bills/12");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
+  });
 });
 
 /* --- exhaustive field passes ---------------------------------------------- */
@@ -1341,5 +1464,12 @@ describe("finance — every field", () => {
       explanation: "Text",
       excursion_id: 3,
     });
+  });
+});
+
+describe("finance — Etappen rail", () => {
+  it("shows a dash for a leg with no readout of its own", () => {
+    render(<EtappenRail etappen={[{ id: "x", label: "X", state: "current" }]} />);
+    expect(screen.getByText("—")).toBeInTheDocument();
   });
 });

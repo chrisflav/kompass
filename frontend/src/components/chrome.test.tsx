@@ -684,6 +684,13 @@ describe("SiteHeader — mobile drawer", () => {
     expect(document.querySelector(".topnav-drawer")).toBeNull();
     expect(root).not.toHaveClass(DRAWER_OPEN_CLASS);
 
+    // Any other key is ignored — only Escape closes the drawer.
+    await user.click(toggle);
+    await user.keyboard("a");
+    expect(document.querySelector(".topnav-drawer")).not.toBeNull();
+    expect(root).toHaveClass(DRAWER_OPEN_CLASS);
+    await user.keyboard("{Escape}");
+
     // Leaving the page with the drawer open must not leave the lock behind.
     await user.click(toggle);
     expect(root).toHaveClass(DRAWER_OPEN_CLASS);

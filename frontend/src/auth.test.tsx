@@ -312,6 +312,20 @@ describe("another tab", () => {
     expect(screen.getByTestId("token")).toHaveTextContent("neu");
   });
 
+  it("ignores a storage event for an unrelated key", () => {
+    localStorage.setItem("kompass_token", "abc123");
+    renderAuth();
+    expect(screen.getByTestId("token")).toHaveTextContent("abc123");
+
+    // Some other tab writing to an unrelated localStorage key must not make
+    // this tab re-read (or lose) its token.
+    localStorage.setItem("kompass_token", "should-not-apply");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "unrelated_key" }));
+    });
+    expect(screen.getByTestId("token")).toHaveTextContent("abc123");
+  });
+
   it("leaves this tab signed out on a 401 when the token is already gone", async () => {
     localStorage.setItem("kompass_token", "abc123");
     server.use(
