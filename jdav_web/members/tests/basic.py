@@ -1322,6 +1322,35 @@ class MailConfirmationTestCase(BasicMemberTestCase):
         self.assertEqual(self.reg.confirm_alternative_mail_key, "")
         self.assertTrue(self.reg.confirm())
 
+    def test_clearing_the_last_pending_alternative_email_notifies(self):
+        """Dropping the only pending confirmation makes the registration ready,
+        so the youth leaders hear of it as if the address had been confirmed."""
+        self.reg.confirmed_mail = True
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.save()
+        with mock.patch.object(
+            Member, "notify_jugendleiters_about_confirmed_mail"
+        ) as notify_leaders:
+            self.reg.alternative_email = ""
+            self.reg.save(update_fields=["alternative_email"])
+            notify_leaders.assert_called_once_with()
+            # Saving again changes nothing and is no news.
+            self.reg.save()
+            notify_leaders.assert_called_once_with()
+
+    def test_clearing_the_alternative_email_does_not_notify_while_not_ready(self):
+        self.reg.confirmed_mail = False
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.save()
+        with mock.patch.object(
+            Member, "notify_jugendleiters_about_confirmed_mail"
+        ) as notify_leaders:
+            self.reg.alternative_email = None
+            self.reg.save()
+            notify_leaders.assert_not_called()
+
     def test_confirm_mail_memberunconfirmed(self):
         requested = self.reg.request_mail_confirmation()
         self.assertTrue(requested)

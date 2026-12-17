@@ -725,6 +725,20 @@ class MembersApiTestCase(ApiTestMixin, TestCase):
             reg.refresh_from_db()
             self.assertTrue(reg.confirmed)
 
+    def test_confirm_registration_stuck_without_alternative_mail(self):
+        """A row cleared before ``save`` dropped the pending flag can still be
+        confirmed: without an alternative address the flag is moot."""
+        manager = grant(self.admin_user, "may_manage_all_registrations")
+        reg = self.make_unconfirmed("Stuck")
+        # ``update`` bypasses ``save``, as the data written before the fix did.
+        Member.all_objects.filter(pk=reg.pk).update(
+            alternative_email="", confirmed_alternative_mail=False
+        )
+        r = self.client.post("/api/members/{}/confirm".format(reg.pk), **self.auth(manager))
+        self.assertEqual(r.status_code, 200, r.content)
+        reg.refresh_from_db()
+        self.assertTrue(reg.confirmed)
+
     def test_force_confirm_registration_rejected_with_unconfirmed_primary_mail(self):
         manager = grant(self.admin_user, "may_manage_all_registrations")
         reg = self.make_alt_unconfirmed("Unreachable", mail_confirmed=False)
