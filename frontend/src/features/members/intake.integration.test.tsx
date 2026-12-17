@@ -969,7 +969,7 @@ describe("Warteliste", () => {
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
-    expect(await screen.findByText("Failed to fetch")).toBeInTheDocument();
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
     expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
   });
 

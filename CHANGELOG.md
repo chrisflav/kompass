@@ -63,7 +63,7 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
-- **A registration whose alternative email was cleared can be confirmed again** (taxis #659).
+- **A registration whose alternative email was cleared can be confirmed again** (#550, taxis #659).
   Clearing a pending alternative email (`PATCH /api/members/registrations/{id}`) kept it marked
   as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override
   and re-requesting skipped the empty field: the registration could not be confirmed at all. A
@@ -71,13 +71,22 @@ work. Numbers in parentheses are pull requests on
   confirmation link for it is dropped. The forced confirmation only accepts a JSON `true` for
   `acknowledge` (no longer `"yes"` or `1`), and its button is hidden while the primary email is
   unconfirmed, which the API refuses anyway.
-- **Texts of a group without contact email no longer read "None"** (taxis #660). The mail
+- **Texts of a group without contact email no longer read "None"** (#550, taxis #660). The mail
   confirming a trial meeting said "unter None", and the default invitation text and the
   missing-meeting-time hint said "Gruppenleitung ()". Where a group has no contact email, these
   texts, including customised ones using `{contact_email}`, now name the section's responsible
   address (`[section] responsible_mail`). The invite dialog's warning about the missing contact
   email is now the API's text (`missing_contact_email_warning` on `GET /api/members/groups`), the
   same one the invite endpoint refuses with, and says which address the invitation names instead.
+- **Feedback form: a failed send says why and keeps the text** (taxis #678). When a request got
+  no response at all (connection dropped, offline, reset by a proxy, blocked by a browser
+  extension), the frontend showed the browser's own error, "Failed to fetch". Every API request
+  of the frontend now reports this as "Keine Verbindung zum Server — die Anfrage ist nicht
+  angekommen …" instead. The feedback dialog shows any sending error inside the dialog, next to
+  the text, which stays for another try; an unsent note is also kept when the dialog is closed or
+  the page reloaded (per browser tab) and is discarded once sent. The note is kept per user and
+  cleared on signing out, so on a shared device the next user neither sees nor sends it. Sending feedback is no longer
+  refused (403) for a signed-in account that still has to set up a mandatory second factor.
 - **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
   youth leaders saw their groups in the template picker and then got a 403, and holders of list

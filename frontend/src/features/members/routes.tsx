@@ -6,7 +6,7 @@ import { allows, useHiddenFields, usePermissions } from "../../api/me";
 import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
-import { ApiError, client, downloadArtifact, unwrap } from "../../api/http";
+import { ApiError, apiFetch, client, downloadArtifact, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys, useGroups, useMembers, useTrainingCategories } from "../../api/queries";
 import { useRowHints, useSectionHelp } from "../../api/helpTexts";
@@ -120,7 +120,7 @@ function RegistrationFormEdit({ member }: { member: MemberOut }) {
     async (f: File) => {
       const fd = new FormData();
       fd.append("f", f);
-      const res = await fetch(`${API_BASE}/api/members/${member.id}/registration-form`, {
+      const res = await apiFetch(`${API_BASE}/api/members/${member.id}/registration-form`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}` },
         body: fd,
@@ -180,7 +180,7 @@ function MemberImageEdit({ member }: { member: MemberOut }) {
     async (f: File) => {
       const fd = new FormData();
       fd.append("f", f);
-      const res = await fetch(`${API_BASE}/api/members/${member.id}/image`, {
+      const res = await apiFetch(`${API_BASE}/api/members/${member.id}/image`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}` },
         body: fd,
@@ -2024,7 +2024,7 @@ function EmergencyContactsInline({
 
 async function postMemberDocument(memberId: number, form: FormData): Promise<MemberDocumentOut> {
   const token = getToken();
-  const res = await fetch(`${API_BASE}/api/members/${memberId}/documents`, {
+  const res = await apiFetch(`${API_BASE}/api/members/${memberId}/documents`, {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: form,
@@ -2421,7 +2421,7 @@ function TrainingCertificate({
     async (f: File) => {
       const fd = new FormData();
       fd.append("f", f);
-      const res = await fetch(`${API_BASE}/api/members/trainings/${trainingId}/certificate`, {
+      const res = await apiFetch(`${API_BASE}/api/members/trainings/${trainingId}/certificate`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}` },
         body: fd,
