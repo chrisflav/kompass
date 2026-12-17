@@ -61,6 +61,12 @@ work. Numbers in parentheses are pull requests on
   (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
   group the user cannot pick.
 
+- **Frontend test tooling without known vulnerabilities** (taxis #542). The frontend's tests now
+  run on vitest 5 (with `@vitest/coverage-v8` 5), and `npm audit` in `frontend/` reports no
+  findings. The previous vitest 3 pulled in versions of tinypool (critical), `@vitest/mocker`,
+  `glob`, `minimatch`, `test-exclude` and `semver` with published advisories. All of these are
+  development dependencies only; none reached the built frontend.
+
 ### Fixes
 
 - **A registration whose alternative email was cleared can be confirmed again** (#550, taxis #659).
