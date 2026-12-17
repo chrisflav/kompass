@@ -63,6 +63,13 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Leaders learn when a waiter declines and leaves the waiting list** (taxis #697). A waiter who
+  declined an invitation and left the waiting list in the same step was deleted together with the
+  invitation before the notification was sent, so the group's youth leaders and the inviter never
+  heard of it. That notification is now sent before the waiter is deleted. The development docs
+  on mail routing gained a section on who gets which mail (section addresses, waiting list
+  notifications) and what to check on an instance when someone gets neither.
+
 - **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
   youth leaders saw their groups in the template picker and then got a 403, and holders of list

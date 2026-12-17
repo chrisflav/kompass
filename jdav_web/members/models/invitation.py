@@ -107,8 +107,11 @@ class InvitationToGroup(CommonModel):
         """
         Inform youth leaders of the group and the inviter that the waiter left the waitinglist,
         prompted by this group invitation.
+
+        Sent at once: leaving deletes the waiter and with it this invitation, so
+        a notification sent after the commit would find nothing to tell about.
         """
-        notify.emit("invitation.left_waitinglist", self)
+        notify.emit_now("invitation.left_waitinglist", self)
 
     def reject(self):
         """Reject this invitation, also after it was confirmed. Informs the youth

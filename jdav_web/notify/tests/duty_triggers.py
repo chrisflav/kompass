@@ -158,6 +158,22 @@ class DutyTriggersTestCase(TestCase):
             settings.GROUP_INVITATION_LEFT_WAITINGLIST, "%(waiter)s hat die Warteliste verlassen"
         )
 
+    def test_left_waitinglist_before_the_waiter_is_deleted(self):
+        """Leaving deletes the waiter and the invitation, so it is sent at once (taxis #697)."""
+        self.invitation.notify_left_waitinglist()
+        self.waiter.delete()
+        self.assertEqual(set(self.mails()), {"lea@example.com", "carl@example.com"})
+
+    def test_leader_assigned_after_the_invitation(self):
+        """The leaders are those of the group when the waiter answers, not when invited."""
+        later = member("Nora", "nora@example.com")
+        self.group.leiters.add(later)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invitation.reject()
+        self.assertEqual(
+            set(self.mails()), {"lea@example.com", "nora@example.com", "carl@example.com"}
+        )
+
     def test_without_inviter(self):
         self.invitation.created_by = None
         self.invitation.save()

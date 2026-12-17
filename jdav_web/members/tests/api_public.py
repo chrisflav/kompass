@@ -650,6 +650,26 @@ class PublicRejectInvitationApiTestCase(TestCase):
         self.assertTrue(r.json()["left_waitinglist"])
         self.assertFalse(MemberWaitingList.objects.filter(pk=self.waiter.pk).exists())
 
+    def test_submit_leave_waitinglist_notifies_the_leaders(self):
+        """The leaders learn of it although the invitation is gone after the request (taxis #697)."""
+        leader = Member.objects.create(
+            prename="Lea",
+            lastname="Leiterin",
+            birth_date=datetime.date(1990, 1, 1),
+            email="lea@example.com",
+            gender=DIVERSE,
+        )
+        self.group.leiters.add(leader)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = json_post(
+                self.client,
+                "{}/reject-invitation/{}".format(BASE, "rejkey123"),
+                {"action": "leave"},
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+        [notification] = [m for m in mail.outbox if m.to == ["lea@example.com"]]
+        self.assertIn(str(self.waiter), notification.subject)
+
     def test_submit_invalid_key(self):
         r = json_post(self.client, "{}/reject-invitation/nope".format(BASE), {"action": "reject"})
         self.assertEqual(r.status_code, 404)

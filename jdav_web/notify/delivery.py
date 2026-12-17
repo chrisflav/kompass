@@ -154,8 +154,12 @@ def dispatch(name, model, pk, event=None):
     if obj is None:
         # Deleted before the task ran.
         return
-    event = event or uuid.uuid4().hex
-    for rule in NotificationRule.objects.filter(trigger=name, active=True).order_by("pk"):
+    dispatch_object(trigger, obj, event or uuid.uuid4().hex)
+
+
+def dispatch_object(trigger, obj, event):
+    """Notify every active rule of ``trigger`` about ``obj`` for the event ``event``."""
+    for rule in NotificationRule.objects.filter(trigger=trigger.name, active=True).order_by("pk"):
         dispatch_rule(rule, trigger, obj, event)
 
 

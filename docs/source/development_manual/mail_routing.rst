@@ -512,4 +512,82 @@ the MTA will retry it until its queue lifetime expires, so check the ``lmtp``
 service log for the underlying error rather than waiting for the bounce.
 
 
+Who gets which mail
+===================
+
+Support is regularly asked why someone, often a youth leader of a new group,
+gets neither the mail to a section address nor the waiting list
+notifications. The two are unrelated mechanisms: an address forwards only to
+what is configured on it, the notifications follow who leads the group.
+
+Mail to a configured address
+----------------------------
+
+A configured address (:class:`~mailer.models.EmailAddress`, *Kommunikation* >
+*E-Mail-Adressen*) forwards to exactly what is configured on it, see
+:func:`mailer.routing.resolve`:
+
+- ``to_members``: each member's own ``email``,
+- ``to_groups``: the ``email`` of every **member** of each group
+  (``group.member_set``). A group's youth leaders (``Group.leiters``) are not
+  its members, so naming a group reaches the children, not their leaders. To
+  reach all youth leaders, name the group ``settings.YOUTH_LEADER_GROUP``
+  (*Jugendleiter*): only its members can be picked as leaders, so a new
+  group's leaders are in it,
+- ``to_external``: plain external addresses.
+
+There is no automatic mechanism: creating a group, or making someone its
+leader, changes no address. ``allowed_senders`` and ``internal_only`` only
+restrict who may write to the address, never who receives it. An address with
+an ``external_email`` is delivered by another provider and forwards nothing.
+A forwarding target that is suspended (see below) gets no copies.
+
+Waiting list notifications
+--------------------------
+
+When a waiter answers an invitation to a group, the duty notifications
+``invitation.confirmed``, ``invitation.rejected`` and
+``invitation.left_waitinglist`` (:mod:`notify.triggers`, seeded by
+``notify/0004_seed_duty_rules``) go to the youth leaders of the invited group
+(``Group.leiters``) and to the member who sent the invitation
+(``created_by``). Who leads the group is read when the waiter answers, not
+when they were invited, so a leader added in between is notified. The mails go
+to the member's ``email`` only, they cannot be opted out of, and they need no
+account.
+
+Nobody else is notified: not the group's ``contact_email`` and not a section
+address. The contact address is copied (``Cc``) on the invitation to the
+waiter itself and is named in its text, so the waiter's reply goes there, and
+it then forwards like any configured address. Being named as ``Reply-To`` or
+in a text never makes anyone a recipient of anything.
+
+What to check on an instance
+----------------------------
+
+#. **The address's forwarding targets**: on the address's page, whether the
+   person is among *Weiterleiten an Teilnehmende*, is a member of one of the
+   groups under *Weiterleiten an Gruppen* (being their leader is not enough), or
+   is an external target. Whether the member's own ``email`` is the mailbox
+   they read.
+#. **The member's notifications**: they are a leader of the invited group
+   (*Gruppen* > the group > leaders) and have an ``email``. The duty rules
+   must exist and be active (*Verwaltung* > *Benachrichtigungen*). What was
+   sent is in ``notify.NotificationDelivery`` for 90 days, one row per rule,
+   event and member, with ``sent_at`` empty while it is waiting; a mail the
+   outgoing server refused is logged by ``mailer.mailutils`` and retried with
+   the next morning's digest.
+#. **Suspended addresses**: *Kommunikation* > *Zustellstatus*
+   (``/kompass/mailer/delivery-states``). An address suspended after repeated
+   bounces gets neither forwarded copies nor notifications until it is
+   reactivated there.
+#. **The forwarding log**: *Kommunikation* > *Zustellprotokoll*
+   (``/kompass/mailer/delivery-attempts``) lists every forwarded copy
+   (:class:`~mailer.models.DeliveryAttempt`) with its target, whether it was
+   sent and whether it bounced; search for the person's address, or filter by
+   the local address. It covers forwarded mail only: notifications and other
+   mail Kompass writes itself are not in it, so for those check the outgoing
+   server's log. A message missing from the log never reached the router: see
+   `Verifying it`_ for following one through the MTA, and probe the address
+   with ``RCPT`` there.
+
 .. _Kompass-tailored mailserver: https://git.jdav-hd.merten.dev/digitales/kompass-mailserver

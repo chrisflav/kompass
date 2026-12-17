@@ -26,12 +26,32 @@ def emit(name, obj):
     from django.db import transaction
 
     from . import tasks
+
+    trigger = _checked(name, obj)
+    # Each call is an event of its own: dispatching it twice sends nothing
+    # twice, calling ``emit`` again notifies again.
+    label, pk, event = trigger.model._meta.label, obj.pk, uuid.uuid4().hex
+    transaction.on_commit(lambda: tasks.dispatch.delay(name, label, pk, event))
+
+
+def emit_now(name, obj):
+    """Notify the rules of trigger ``name`` about ``obj`` at once, in this transaction.
+
+    For an object about to be deleted: a dispatch after the commit would no
+    longer find it and notify nobody. Otherwise use :func:`emit`.
+    """
+    import uuid
+
+    from . import delivery
+
+    trigger = _checked(name, obj)
+    delivery.dispatch_object(trigger, obj, uuid.uuid4().hex)
+
+
+def _checked(name, obj):
     from .triggers import get
 
     trigger = get(name)
     if not isinstance(obj, trigger.model):
         raise TypeError(f"{name!r} is about {trigger.model.__name__}, not {type(obj).__name__}")
-    # Each call is an event of its own: dispatching it twice sends nothing
-    # twice, calling ``emit`` again notifies again.
-    label, pk, event = trigger.model._meta.label, obj.pk, uuid.uuid4().hex
-    transaction.on_commit(lambda: tasks.dispatch.delay(name, label, pk, event))
+    return trigger
