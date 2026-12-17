@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 import { API_BASE } from "./api/client";
 import { setUnauthorizedHandler } from "./api/http";
+import { clearDrafts } from "./components/feedbackDraft";
 import { leavePage } from "./components/unsavedChanges";
 
 const TOKEN_KEY = "kompass_token";
@@ -212,8 +213,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return returnTo;
   }
 
+  // The unsent feedback goes with the sign-in: the next person at a shared
+  // device starts with an empty note.
   const dropToken = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
+    clearDrafts();
     setToken(null);
   }, []);
 
@@ -228,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // only, so the page does not flash the login screen while it unloads.
     // Unsaved input was asked about before signing out began.
     localStorage.removeItem(TOKEN_KEY);
+    clearDrafts();
     leavePage("/");
   }
 

@@ -145,7 +145,9 @@ describe("mailer — attachments when the network fails", () => {
     );
 
     // The file is named, with the network error after it.
-    expect(await screen.findByText(/„Programm\.pdf“: Failed to fetch/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/„Programm\.pdf“: Keine Verbindung zum Server/),
+    ).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
     expect(submitted).toBe(false);
   });

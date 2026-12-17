@@ -3,7 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
-import { ApiError, client, unwrap } from "../../api/http";
+import { ApiError, apiFetch, client, unwrap } from "../../api/http";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { usePermissions } from "../../api/me";
 import { Badge, Button, Field, Modal, Select, useConfirmDialog, useToast } from "../../components/ui";
@@ -55,7 +55,7 @@ export async function postMultipart<T>(
   for (const [key, value] of Object.entries(fields)) {
     if (value !== null && value !== undefined && value !== "") data.append(key, value);
   }
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await apiFetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${getToken()}` },
     body: data,
