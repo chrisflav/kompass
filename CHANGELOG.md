@@ -69,7 +69,8 @@ work. Numbers in parentheses are pull requests on
   of the frontend now reports this as "Keine Verbindung zum Server — die Anfrage ist nicht
   angekommen …" instead. The feedback dialog shows any sending error inside the dialog, next to
   the text, which stays for another try; an unsent note is also kept when the dialog is closed or
-  the page reloaded (per browser tab) and is discarded once sent. Sending feedback is no longer
+  the page reloaded (per browser tab) and is discarded once sent. The note is kept per user and
+  cleared on signing out, so on a shared device the next user neither sees nor sends it. Sending feedback is no longer
   refused (403) for a signed-in account that still has to set up a mandatory second factor.
 - **Group templates render for every group one may address** (#548). Filling in a group template
   (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so

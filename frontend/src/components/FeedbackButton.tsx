@@ -1,37 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../api/http";
 import { useApiMutation } from "../api/hooks";
+import { useMe } from "../api/me";
+import { getToken } from "../auth";
+import { draftKey, readDraft, writeDraft } from "./feedbackDraft";
 import { Button, Field, Modal, useToast } from "./ui";
 
 /** Mirrors MAX_MESSAGE_LENGTH in feedback/api/router.py. */
 const MAX_LENGTH = 5000;
-
-/**
- * Where the unsent text waits. A note that failed to send, or a dialog closed
- * by mistake, must not cost the sender what they typed: it is there again on
- * reopening, through a reload or a new sign-in too, and gone once it is sent.
- * Per tab (sessionStorage), so it does not outlive the visit.
- */
-export const DRAFT_KEY = "kompass.feedback.draft";
-
-function readDraft(): string {
-  try {
-    return sessionStorage.getItem(DRAFT_KEY) ?? "";
-  } catch {
-    return ""; // storage disabled: the draft lives as long as the dialog
-  }
-}
-
-function writeDraft(text: string) {
-  try {
-    if (text) sessionStorage.setItem(DRAFT_KEY, text);
-    else sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    /* storage disabled or full */
-  }
-}
 
 /**
  * The feedback button, carried by the site chrome so it is on every page.
@@ -59,14 +37,34 @@ export function FeedbackButton() {
   );
 }
 
+/**
+ * Whose draft the dialog shows: the visitor's when signed out, the user's once
+ * `/me` has said who they are, and none (`null`) until then.
+ */
+function useDraftKey(): string | null {
+  const me = useMe();
+  if (!getToken()) return draftKey(null);
+  return me.data ? draftKey(me.data.user_id) : null;
+}
+
 function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const location = useLocation();
-  const [message, setMessageState] = useState(readDraft);
+  const key = useDraftKey();
+  const [message, setMessageState] = useState(() => readDraft(key));
   const setMessage = (text: string) => {
     setMessageState(text);
-    writeDraft(text);
+    writeDraft(key, text);
   };
+  // Once it is known whose draft this is: show it, or keep what was typed
+  // meanwhile under that user's key.
+  useEffect(() => {
+    setMessageState((current) => {
+      if (!current) return readDraft(key);
+      writeDraft(key, current);
+      return current;
+    });
+  }, [key]);
   const [withContext, setWithContext] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -88,7 +86,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
       ),
     {
       onSuccess: () => {
-        writeDraft("");
+        writeDraft(key, "");
         toast.success("Danke für dein Feedback!");
         onClose();
       },

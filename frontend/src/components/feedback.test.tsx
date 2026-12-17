@@ -1,9 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  djangoValidation,
+  http,
+  HttpResponse,
+  server,
+  useMe,
+} from "../test/server";
 import { renderRoute, renderWithApp } from "../test/utils";
-import { DRAFT_KEY } from "./FeedbackButton";
+import { draftKey } from "./feedbackDraft";
 import { SiteHeader } from "./SiteHeader";
 
 const anon = { authenticated: false as const, route: "/" };
@@ -176,7 +184,61 @@ describe("feedback button", () => {
     await user.click(dialog.getByRole("button", { name: "Absenden" }));
 
     expect(await dialog.findByRole("alert")).toHaveTextContent(/Serverfehler/);
+    // What the server said is for the logs, not for the sender.
+    expect(dialog.queryByText(/Traceback/)).not.toBeInTheDocument();
     expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Ein Hinweis.");
+  });
+
+  it("keeps a draft per user, so the next one at the device does not see it", async () => {
+    navReturns();
+    useMe({ user_id: 2 });
+    const first = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await first.user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    let dialog = within(await screen.findByRole("dialog"));
+    await first.user.type(dialog.getByLabelText("Dein Feedback"), "Von Hannah");
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(2))).toBe("Von Hannah"));
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+    first.unmount();
+
+    // Someone else signs in in the same tab.
+    useMe({ user_id: 3 });
+    const second = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await second.user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    dialog = within(await screen.findByRole("dialog"));
+    await second.user.type(dialog.getByLabelText("Dein Feedback"), "Von Ben");
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Von Ben");
+    expect(sessionStorage.getItem(draftKey(2))).toBe("Von Hannah");
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(3))).toBe("Von Ben"));
+  });
+
+  it("keeps what was typed before it is known whose draft it is", async () => {
+    navReturns();
+    let answer: () => void = () => {};
+    server.use(
+      http.get(api("/api/members/me"), async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json({ ...DEFAULT_ME, user_id: 4 });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "Schnell");
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+
+    answer();
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(4))).toBe("Schnell"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Schnell");
+  });
+
+  it("drops a draft kept before drafts were per user", async () => {
+    navReturns();
+    sessionStorage.setItem("kompass.feedback.draft", "Wessen?");
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("");
+    expect(sessionStorage.getItem("kompass.feedback.draft")).toBeNull();
   });
 
   it("keeps an unsent note across closing the dialog, and forgets it once sent", async () => {
@@ -193,14 +255,14 @@ describe("feedback button", () => {
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // Through a reload too: the draft is in the tab's session storage.
-    expect(sessionStorage.getItem(DRAFT_KEY)).toBe("Halb geschrieben");
+    expect(sessionStorage.getItem(draftKey(null))).toBe("Halb geschrieben");
 
     await user.click(screen.getByRole("button", { name: /Feedback/ }));
     dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Halb geschrieben");
     await user.click(dialog.getByRole("button", { name: "Absenden" }));
     expect(await screen.findByText("Danke für dein Feedback!")).toBeInTheDocument();
-    expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /Feedback/ }));
     dialog = within(await screen.findByRole("dialog"));

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider, getToken, redirectUri, useAuth } from "./auth";
+import { draftKey } from "./components/feedbackDraft";
 import { API_BASE } from "./api/client";
 import { client, unwrap } from "./api/http";
 import { api, http, HttpResponse, server } from "./test/server";
@@ -210,6 +211,40 @@ describe("AuthProvider logout", () => {
     expect(sessionStorage.getItem("kompass_logged_out")).toBe("1");
   });
 
+  it("clears the unsent feedback, so the next user does not see it", async () => {
+    localStorage.setItem("kompass_token", "abc123");
+    sessionStorage.setItem(draftKey(2), "Von Hannah");
+    sessionStorage.setItem(draftKey(null), "Vor der Anmeldung");
+    sessionStorage.setItem("kompass_pkce_return", "/kompass");
+    recordLogouts();
+    const user = userEvent.setup();
+    renderAuth();
+
+    await user.click(screen.getByRole("button", { name: "Abmelden" }));
+    await waitFor(() => expect(assigned).toEqual(["/"]));
+    expect(sessionStorage.getItem(draftKey(2))).toBeNull();
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+    // Only the drafts go.
+    expect(sessionStorage.getItem("kompass_pkce_return")).toBe("/kompass");
+  });
+
+  it("signs out where the browser refuses storage", async () => {
+    localStorage.setItem("kompass_token", "abc123");
+    recordLogouts();
+    const user = userEvent.setup();
+    renderAuth();
+    const blocked = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      await user.click(screen.getByRole("button", { name: "Abmelden" }));
+      await waitFor(() => expect(assigned).toEqual(["/"]));
+      expect(getToken()).toBeNull();
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
   it("still signs out when the backend refuses the expired token", async () => {
     localStorage.setItem("kompass_token", "abgelaufen");
     const sent = recordLogouts(401);
@@ -285,6 +320,7 @@ describe("another tab", () => {
 
 describe("central 401 handling", () => {
   it("logs out and shows the login screen when a request comes back 401", async () => {
+    sessionStorage.setItem(draftKey(2), "Von Hannah");
     server.use(
       http.get(api("/api/members/groups"), () =>
         HttpResponse.json({ detail: "Unauthorized" }, { status: 401 }),
@@ -299,6 +335,8 @@ describe("central 401 handling", () => {
     await waitFor(() => expect(assigned).toHaveLength(1));
     expect(new URL(assigned[0]).pathname).toBe("/o/authorize/");
     expect(sessionStorage.getItem("kompass_pkce_return")).toBe("/kompass/groups");
+    // Whoever signs in next starts without the unsent feedback.
+    expect(sessionStorage.getItem(draftKey(2))).toBeNull();
   });
 
   it("does not try to log out again when there is no token left", async () => {

@@ -17,7 +17,9 @@ here, as if unknown.
 
 No token of an account that must use a second factor and has none yet is
 accepted (403), whenever it was issued: the account sets one up at its next
-sign-in first (see ``logindata.two_factor.needs_setup``).
+sign-in first (see ``logindata.two_factor.needs_setup``). The one exception is
+:func:`optional_bearer`, that is ``POST /api/feedback``, which anyone may use
+without an account: there such a token still names the sender.
 
 Only an account with *Kompass access* (``is_staff``) may use the API with its
 token, as only such an account could enter the Django admin
