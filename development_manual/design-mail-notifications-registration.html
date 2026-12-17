@@ -902,7 +902,8 @@ static recipients, which is today’s behaviour for the four seeded rules.</p>
 <li><p>Default texts carry <strong>a label and a link, not data</strong>: „Neue Abrechnung von
 <em>Ausfahrt X</em> eingereicht“ plus a Kompass link, never the amount, IBAN or member data.
 Placeholders per trigger are limited to what the <code class="docutils literal notranslate"><span class="pre">view</span></code> capability shows anyway.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery</span></code> stores ids only and is pruned.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NotificationDelivery</span></code> stores ids only, but for the text’s values of a duty
+notification while it waits to be sent, and is pruned.</p></li>
 <li><p>Audit: rule writes are captured automatically. One event per dispatch,
 <code class="docutils literal notranslate"><span class="pre">notification.sent</span></code> (obj = the triggering object, data = <code class="docutils literal notranslate"><span class="pre">rule</span></code>,
 <code class="docutils literal notranslate"><span class="pre">recipients</span></code> count, <code class="docutils literal notranslate"><span class="pre">skipped</span></code> count). No per-recipient rows in the audit table.

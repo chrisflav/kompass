@@ -598,6 +598,102 @@ the MTA will retry it until its queue lifetime expires, so check the <code class
 service log for the underlying error rather than waiting for the bounce.</p>
 </section>
 </section>
+<section id="who-gets-which-mail">
+<h2>Who gets which mail<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#who-gets-which-mail" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#who-gets-which-mail'">¶</a></h2>
+<p>Support is regularly asked why someone, often a youth leader of a new group,
+gets neither the mail to a section address nor the waiting list
+notifications. The two are unrelated mechanisms: an address forwards only to
+what is configured on it, the notifications follow who leads the group.</p>
+<section id="mail-to-a-configured-address">
+<h3>Mail to a configured address<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#mail-to-a-configured-address" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#mail-to-a-configured-address'">¶</a></h3>
+<p>A configured address (<code class="xref py py-class docutils literal notranslate"><span class="pre">EmailAddress</span></code>, <em>Kommunikation</em> &gt;
+<em>E-Mail-Adressen</em>) forwards to exactly what is configured on it, see
+<code class="xref py py-func docutils literal notranslate"><span class="pre">mailer.routing.resolve()</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">to_members</span></code>: each member’s own <code class="docutils literal notranslate"><span class="pre">email</span></code>,</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">to_groups</span></code>: the <code class="docutils literal notranslate"><span class="pre">email</span></code> of every <strong>member</strong> of each group
+(<code class="docutils literal notranslate"><span class="pre">group.member_set</span></code>). A group’s youth leaders (<code class="docutils literal notranslate"><span class="pre">Group.leiters</span></code>) are not
+necessarily its members, so naming a group reaches the children, and its
+leaders only if they are members too. To
+reach all youth leaders, name the group <code class="docutils literal notranslate"><span class="pre">settings.YOUTH_LEADER_GROUP</span></code>
+(<em>Jugendleiter</em>): only its members can be picked as leaders, so a new
+group’s leaders are in it,</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">to_external</span></code>: plain external addresses.</p></li>
+</ul>
+<p>There is no automatic mechanism: creating a group, or making someone its
+leader, changes no address. <code class="docutils literal notranslate"><span class="pre">allowed_senders</span></code> and <code class="docutils literal notranslate"><span class="pre">internal_only</span></code> only
+restrict who may write to the address, never who receives it. An address with
+an <code class="docutils literal notranslate"><span class="pre">external_email</span></code> is delivered by another provider and forwards nothing.
+A forwarding target that is suspended (see below) gets no copies.</p>
+</section>
+<section id="waiting-list-notifications">
+<h3>Waiting list notifications<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#waiting-list-notifications" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#waiting-list-notifications'">¶</a></h3>
+<p>When a waiter answers an invitation to a group, the duty notifications
+<code class="docutils literal notranslate"><span class="pre">invitation.confirmed</span></code>, <code class="docutils literal notranslate"><span class="pre">invitation.rejected</span></code> and
+<code class="docutils literal notranslate"><span class="pre">invitation.left_waitinglist</span></code> (<code class="xref py py-mod docutils literal notranslate"><span class="pre">notify.triggers</span></code>, seeded by
+<code class="docutils literal notranslate"><span class="pre">notify/0004_seed_duty_rules</span></code>) go to the youth leaders of the invited group
+(<code class="docutils literal notranslate"><span class="pre">Group.leiters</span></code>) and to the member who sent the invitation
+(<code class="docutils literal notranslate"><span class="pre">created_by</span></code>). A waiter who leaves the waiting list on their own, with the
+leave link or by declining an invitation and leaving, is reported with
+<code class="docutils literal notranslate"><span class="pre">invitation.left_waitinglist</span></code> for every invitation still open (neither
+declined nor expired), and for the declined one, so the leaders and inviter of
+each such group learn of it. The fourth duty notification,
+<code class="docutils literal notranslate"><span class="pre">registration.ready</span></code>, tells the youth leaders of a new member’s groups that
+a registration waits for their confirmation.</p>
+<p>Who leads the group is read when the waiter answers, not when they were
+invited, so a leader added in between is notified. The text’s values and the
+recipients are taken in that moment, and the mails are sent after the
+transaction commits; leaving the list deletes the waiter and their
+invitations, and registering through an invitation deletes the waiter, before
+the mails go out, so the mails do not need them any more. The mails go to the
+member’s <code class="docutils literal notranslate"><span class="pre">email</span></code> only, they cannot be opted out of, and they need no
+account.</p>
+<p>Nobody else is notified: not the group’s <code class="docutils literal notranslate"><span class="pre">contact_email</span></code> and not a section
+address. The contact address is copied (<code class="docutils literal notranslate"><span class="pre">Cc</span></code>) on the invitation to the
+waiter itself and is named in its text, so the waiter’s reply goes there, and
+it then forwards like any configured address. Being named as <code class="docutils literal notranslate"><span class="pre">Reply-To</span></code> or
+in a text never makes anyone a recipient of anything.</p>
+</section>
+<section id="what-to-check-on-an-instance">
+<h3>What to check on an instance<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#what-to-check-on-an-instance" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#what-to-check-on-an-instance'">¶</a></h3>
+<ol class="arabic simple">
+<li><p><strong>The address’s forwarding targets</strong>: on the address’s page, whether the
+person is among <em>Weiterleiten an Teilnehmende</em>, is a member of one of the
+groups under <em>Weiterleiten an Gruppen</em> (being their leader is not enough), or
+is an external target. Whether the member’s own <code class="docutils literal notranslate"><span class="pre">email</span></code> is the mailbox
+they read.</p></li>
+<li><p><strong>The member’s notifications</strong>: they are a leader of the invited group
+(<em>Gruppen</em> &gt; the group &gt; leaders) and have an <code class="docutils literal notranslate"><span class="pre">email</span></code>. The duty rules
+must exist and be active (<em>Verwaltung</em> &gt; <em>Benachrichtigungen</em>). Each
+dispatch of a rule is recorded as the audit event <code class="docutils literal notranslate"><span class="pre">notification.sent</span></code>
+with the number of recipients (<code class="docutils literal notranslate"><span class="pre">recipients</span></code>, and <code class="docutils literal notranslate"><span class="pre">skipped</span></code> for those
+left out), under <em>Verwaltung</em> &gt; <em>Protokoll</em>: an entry with no recipients
+means the rule found nobody to tell. Who exactly got it is in
+<code class="docutils literal notranslate"><span class="pre">notify.NotificationDelivery</span></code> for 90 days, one row per rule, event and
+member, with <code class="docutils literal notranslate"><span class="pre">sent_at</span></code> empty while it is waiting; no page shows it, it is
+reachable from a Django shell only (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">manage.py</span> <span class="pre">shell</span></code>). A mail the
+outgoing server refused is logged by <code class="docutils literal notranslate"><span class="pre">mailer.mailutils</span></code>, its rows stay
+without <code class="docutils literal notranslate"><span class="pre">sent_at</span></code>, and the next morning’s digest sends it again, one mail
+per rule and member. For a duty notification the row keeps the text’s
+values taken when it happened (<code class="docutils literal notranslate"><span class="pre">context</span></code>, dropped once sent), so the
+digest sends it also when the invitation or waiter is gone by then.</p></li>
+<li><p><strong>Suspended addresses</strong>: <em>Kommunikation</em> &gt; <em>Zustellstatus</em>
+(<code class="docutils literal notranslate"><span class="pre">/kompass/mailer/delivery-states</span></code>). An address suspended after repeated
+bounces gets neither forwarded copies nor notifications until it is
+reactivated there.</p></li>
+<li><p><strong>The forwarding log</strong>: <em>Kommunikation</em> &gt; <em>Zustellprotokoll</em>
+(<code class="docutils literal notranslate"><span class="pre">/kompass/mailer/delivery-attempts</span></code>) lists every forwarded copy
+(<code class="xref py py-class docutils literal notranslate"><span class="pre">DeliveryAttempt</span></code>) with its target, whether it was
+sent and whether it bounced; search for the person’s address, or filter by
+the local address. It covers forwarded copies only: notifications and
+other mail Kompass writes itself are not in it, and neither is a copy to a
+suspended target nor a message from a sender the address refuses, so for
+those check the <code class="docutils literal notranslate"><span class="pre">lmtp</span></code> service log and the outgoing server’s log. A message missing from the log never reached the router: see
+<a class="reference internal" href="#verifying-it">Verifying it</a> for following one through the MTA, and probe the address
+with <code class="docutils literal notranslate"><span class="pre">RCPT</span></code> there.</p></li>
+</ol>
+</section>
+</section>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
 <div class="mr-auto">
@@ -634,6 +730,12 @@ service log for the underlying error rather than waiting for the bounce.</p>
 <li><a :data-current="activeSection === '#postfix'" class="reference internal" href="#postfix">Postfix</a></li>
 <li><a :data-current="activeSection === '#verifying-it'" class="reference internal" href="#verifying-it">Verifying it</a></li>
 <li><a :data-current="activeSection === '#what-the-replies-mean'" class="reference internal" href="#what-the-replies-mean">What the replies mean</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#who-gets-which-mail'" class="reference internal" href="#who-gets-which-mail">Who gets which mail</a><ul>
+<li><a :data-current="activeSection === '#mail-to-a-configured-address'" class="reference internal" href="#mail-to-a-configured-address">Mail to a configured address</a></li>
+<li><a :data-current="activeSection === '#waiting-list-notifications'" class="reference internal" href="#waiting-list-notifications">Waiting list notifications</a></li>
+<li><a :data-current="activeSection === '#what-to-check-on-an-instance'" class="reference internal" href="#what-to-check-on-an-instance">What to check on an instance</a></li>
 </ul>
 </li>
 </ul>
