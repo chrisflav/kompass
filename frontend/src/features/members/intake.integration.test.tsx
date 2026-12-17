@@ -13,6 +13,7 @@ import {
   useMe,
 } from "../../test/server";
 import {
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -527,6 +528,69 @@ describe("Registrierungen", () => {
     expect(await screen.findByText("Auf die Warteliste zurückgestuft.")).toBeInTheDocument();
   });
 
+  it("reports a refused confirmation", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/50/confirm"), () =>
+        HttpResponse.json({ detail: "Die primäre E-Mail-Adresse ist nicht bestätigt." }, { status: 400 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Bestätigen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Bestätigen" }),
+    );
+    expect(
+      await screen.findByText("Die primäre E-Mail-Adresse ist nicht bestätigt."),
+    ).toBeInTheDocument();
+  });
+
+  it("reports a refused mail confirmation request", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/50/request-mail-confirmation"), () =>
+        HttpResponse.json({ detail: "Keine E-Mail-Adresse hinterlegt." }, { status: 422 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Bestätigungsmail an alle Adressen senden" }));
+    expect(await screen.findByText("Keine E-Mail-Adresse hinterlegt.")).toBeInTheDocument();
+  });
+
+  it("reports a refused registration form request", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/50/request-registration-form"), () =>
+        HttpResponse.json({ detail: "Mailversand fehlgeschlagen." }, { status: 422 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Anmeldebogen anfordern" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Senden" }),
+    );
+    expect(await screen.findByText("Mailversand fehlgeschlagen.")).toBeInTheDocument();
+  });
+
+  it("reports a refused demotion", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/50/demote-to-waiter"), () =>
+        HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Auf Warteliste zurückstufen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Zurückstufen" }),
+    );
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
   it("hides the edit action without the permission", async () => {
     detailReturns({ permissions: denying("change") });
     renderRoute("/kompass/registrations/50");
@@ -816,13 +880,17 @@ describe("Warteliste", () => {
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
 
     // The group's stored template becomes the editable invitation text.
-    expect(dialog.getByLabelText(/Einladungstext/)).toHaveValue("Hallo! Komm vorbei.");
+    const text = dialog.getByLabelText(/Einladungstext/);
+    expect(text).toHaveValue("Hallo! Komm vorbei.");
+    // …and stays editable: the user may adjust it before sending.
+    await user.clear(text);
+    await user.type(text, "Hallo! Schön, dass du dabei bist.");
     await user.click(dialog.getByRole("button", { name: "Einladen" }));
 
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toEqual({
       group_id: 5,
-      text: "Hallo! Komm vorbei.",
+      text: "Hallo! Schön, dass du dabei bist.",
       confirm_without_contact_email: false,
     });
     expect(await screen.findByText("Einladung versendet.")).toBeInTheDocument();
@@ -1088,6 +1156,22 @@ describe("Warteliste", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Bewerbung gelöscht.")).toBeInTheDocument();
+  });
+
+  it("reports a refused deletion", async () => {
+    useMe({ permissions: ["members.delete_global_memberwaitinglist"] });
+    detailReturns();
+    server.use(
+      http.delete(api("/api/members/waiters/60"), () =>
+        HttpResponse.json({ detail: "Dazu fehlt dir die Berechtigung." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
   });
 
   it("offers neither inviting nor editing without the permissions", async () => {
@@ -1379,6 +1463,15 @@ describe("Ausbildungen", () => {
     expect(await screen.findByText("Trainer C")).toBeInTheDocument();
     expect(screen.getByText("Anna Ärmel")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Öffnen" })).toBeInTheDocument();
+  });
+
+  it("opens the certificate link without also opening the row", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/trainings");
+    await user.click(await screen.findByRole("link", { name: "Öffnen" }));
+    // The link's own click must not bubble into the row's onRowClick navigation.
+    expect(currentUrl()).toBe("/kompass/trainings");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();
   });
 
   it("says so when there are none", async () => {

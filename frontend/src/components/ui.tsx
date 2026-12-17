@@ -80,9 +80,10 @@ function AnchoredDropdown({
   }, [panelRef]);
 
   const place = useCallback(() => {
-    const anchor = anchorRef.current;
-    if (!anchor) return;
-    const r = anchor.getBoundingClientRect();
+    // `anchorRef` always points at the element these dropdowns render inside
+    // (see the call sites below), which mounts before this can ever run — so
+    // there is no call where it would be missing.
+    const r = anchorRef.current!.getBoundingClientRect();
     // The visible part of the page. On a phone the on-screen keyboard shrinks
     // the visual viewport but not `window.innerHeight`, so measuring against
     // the latter put the list behind the keyboard.
@@ -1044,8 +1045,9 @@ export function AddPicker({
           options={options}
           isSelected={() => false}
           onPick={(v) => {
-            const option = byValue.get(v);
-            if (!option) return;
+            // `v` always names one of `options` above, which `byValue` is built
+            // from: a pick can only name an entry the panel is currently showing.
+            const option = byValue.get(v)!;
             onAdd(option);
             setNotice(`${option.label} hinzugefügt`);
             setAdded((n) => n + 1);

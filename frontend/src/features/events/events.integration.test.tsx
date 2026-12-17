@@ -54,6 +54,13 @@ function detailReturns(overrides: Record<string, unknown> = {}) {
   );
 }
 
+/** No choice lists configured at all — every Select falls back to an empty list. */
+function enumsReturnEmpty() {
+  server.use(
+    http.get(api("/api/ludwigsburgalpin/enums"), () => HttpResponse.json({})),
+  );
+}
+
 /** Fill the required fields of the Termin form inside `scope`. */
 async function fillRequired(
   user: ReturnType<typeof renderRoute>["user"],
@@ -348,6 +355,77 @@ describe("events — Termine list", () => {
     expect(screen.getAllByText("Zu lang.")).toHaveLength(4);
   });
 
+  it("renders every select with no options when no choice lists are configured", async () => {
+    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    listReturns();
+    enumsReturnEmpty();
+    const { user } = renderRoute("/kompass/events");
+    await user.click(await screen.findByRole("button", { name: "Neuer Termin" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    // Every Select renders its placeholder rather than throwing on a missing list.
+    expect(dialog.getAllByText("Auswählen…").length).toBeGreaterThan(0);
+  });
+
+  it("selects every row via the header checkbox and exports all of them", async () => {
+    useMe({ permissions: ["ludwigsburgalpin.view_termin"] });
+    listReturns([
+      TERMIN_BRIEF,
+      { ...TERMIN_BRIEF, id: 7, title: "Familienwanderung", group: "FAM", group_display: "Familie" },
+    ]);
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => "blob:x",
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(api("/api/ludwigsburgalpin/documents/termine/overview"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/events");
+    await screen.findByText("Familienwanderung");
+
+    await user.click(screen.getByRole("checkbox", { name: "Alle auswählen" }));
+    await user.click(screen.getByRole("button", { name: "Übersicht (Excel, 2)" }));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ termin_ids: [TERMIN_BRIEF.id, 7] }]),
+    );
+
+    // Unchecking it again drops the selection back to "every visible Termin".
+    await user.click(screen.getByRole("checkbox", { name: "Alle auswählen" }));
+    await user.click(await screen.findByRole("button", { name: /Übersicht \(Excel\)/ }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ termin_ids: null });
+  });
+
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    listReturns();
+    server.use(http.post(api("/api/ludwigsburgalpin/termine"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/events");
+    await user.click(await screen.findByRole("button", { name: "Neuer Termin" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await fillRequired(user, dialog);
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    expect(
+      await screen.findByText("Keine Verbindung zum Server — die Anfrage ist nicht angekommen. " +
+        "Bitte prüfe deine Internetverbindung und versuche es erneut."),
+    ).toBeInTheDocument();
+    // A network error carries no field errors, so the form stays open and filled.
+    expect(dialog.getByDisplayValue("Klettersteig Allgäu")).toBeInTheDocument();
+  });
+
   it("closes the create modal on Abbrechen and on ×", async () => {
     useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
     listReturns();
@@ -488,6 +566,31 @@ describe("events — Termin detail", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
     );
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
+  it("edits with every select empty when no choice lists are configured", async () => {
+    detailReturns();
+    enumsReturnEmpty();
+    const { user } = renderRoute("/kompass/events/6");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getAllByText("Auswählen…").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("tab", { name: "Anforderungen" }));
+    expect(screen.getAllByText("Auswählen…").length).toBeGreaterThan(0);
+  });
+
+  it("reports a save that never reached the server", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/ludwigsburgalpin/termine/6"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/events/6");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(
+      await screen.findByText("Keine Verbindung zum Server — die Anfrage ist nicht angekommen. " +
+        "Bitte prüfe deine Internetverbindung und versuche es erneut."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
   });
 
   it("goes back through the browser history", async () => {

@@ -184,6 +184,21 @@ describe("activities — Aktivitätskategorien", () => {
     expect(body).toMatchObject({ name: "Text", description: "Text", ljp_category: "Winter" });
   });
 
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["members.add_activitycategory"] });
+    listReturns();
+    server.use(http.post(api("/api/members/activity-categories"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/categories");
+    await user.click(await screen.findByRole("button", { name: "Neue Kategorie" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText("Name"), "Klettern");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // A network failure carries no field errors, so none were set from it.
+    expect(screen.queryByText("Diese Kategorie gibt es schon.")).not.toBeInTheDocument();
+  });
+
   it("carries every edited field into the PATCH", async () => {
     detailReturns();
     let patched: Record<string, unknown> | null = null;
@@ -231,6 +246,19 @@ describe("activities — Aktivitätskategorien", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("reports a save that never reached the server", async () => {
+    detailReturns();
+    server.use(
+      http.patch(api("/api/members/activity-categories/1"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/categories/activity/1");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Still in edit mode: a network failure carries no field errors to show.
+    expect(screen.getByDisplayValue("Klettern")).toBeInTheDocument();
+  });
+
   it("leaves edit mode on Abbrechen", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/activity/1");
@@ -265,6 +293,25 @@ describe("activities — Aktivitätskategorien", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
     );
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
+  });
+
+  it("keeps the category when the delete confirmation is declined", async () => {
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/activity-categories/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/categories/activity/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 
   it("hides edit and delete without the permissions", async () => {
@@ -357,6 +404,19 @@ describe("activities — Ausbildungskategorien", () => {
     expect(await screen.findByText("Kategorie angelegt.")).toBeInTheDocument();
   });
 
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["members.add_trainingcategory"] });
+    listReturns();
+    server.use(http.post(api("/api/members/training-categories"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/categories?type=training");
+    await user.click(await screen.findByRole("button", { name: "Neue Kategorie" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText("Name"), "Grundkurs");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+  });
+
   it("shows a rejected create and closes on Abbrechen", async () => {
     useMe({ permissions: ["members.add_trainingcategory"] });
     listReturns();
@@ -406,6 +466,22 @@ describe("activities — Ausbildungskategorien", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("edits the name field and reports a save that never reached the server", async () => {
+    detailReturns();
+    server.use(
+      http.patch(api("/api/members/training-categories/2"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/categories/training/2");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const name = screen.getByDisplayValue("Grundkurs");
+    await user.clear(name);
+    await user.type(name, "Aufbaukurs");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Still in edit mode, with the typed value kept.
+    expect(screen.getByDisplayValue("Aufbaukurs")).toBeInTheDocument();
+  });
+
   it("leaves edit mode on Abbrechen", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/categories/training/2");
@@ -440,6 +516,25 @@ describe("activities — Ausbildungskategorien", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
     );
     expect(await screen.findByText("Gelöscht.")).toBeInTheDocument();
+  });
+
+  it("keeps the category when the delete confirmation is declined", async () => {
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/training-categories/2"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/categories/training/2");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Löschen" })).toBeInTheDocument();
   });
 
   it("hides edit and delete without the permissions", async () => {
@@ -547,6 +642,37 @@ describe("activities — Notizlisten: remaining paths", () => {
     expect(
       await screen.findByText(/Serverfehler — die Aktion konnte nicht ausgeführt werden/),
     ).toBeInTheDocument();
+  });
+
+  it("reports a create that never reached the server", async () => {
+    server.use(
+      http.get(api("/api/members/note-lists"), () => HttpResponse.json([NOTELIST])),
+      http.post(api("/api/members/note-lists"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/notelists");
+    await user.click(await screen.findByRole("button", { name: "Neue Notizliste" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Titel"), "x");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+  });
+
+  it("edits the title field and reports a save that never reached the server", async () => {
+    server.use(
+      http.get(api("/api/members/note-lists/8"), () => HttpResponse.json(NOTELIST)),
+      http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
+      http.get(api("/api/members/"), () => HttpResponse.json([])),
+      http.patch(api("/api/members/note-lists/8"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/notelists/8");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const title = screen.getByDisplayValue("Gruppenabend");
+    await user.clear(title);
+    await user.type(title, "Neuer Abend");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Still in edit mode, with the typed value kept.
+    expect(screen.getByDisplayValue("Neuer Abend")).toBeInTheDocument();
   });
 });
 

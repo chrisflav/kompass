@@ -75,13 +75,19 @@ describe("MultiSelect", () => {
     expect(screen.getByTestId("value")).toHaveTextContent("2");
   });
 
-  it("shows the raw id for a value the options no longer contain", () => {
-    renderWithApp(
-      <MultiSelect options={OPTIONS} selected={[99]} onChange={vi.fn()} />,
+  it("shows the raw id for a value the options no longer contain, and can still remove it", async () => {
+    const onChange = vi.fn();
+    const { user } = renderWithApp(
+      <MultiSelect options={OPTIONS} selected={[99]} onChange={onChange} />,
       { authenticated: false },
     );
     // A group the user may not see is still shown as selected, not dropped.
     expect(screen.getByText("99")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "99 entfernen" }));
+    expect(onChange).toHaveBeenCalledWith([]);
+    // The screen reader notice falls back to the raw id too.
+    expect(screen.getByRole("status")).toHaveTextContent("99 entfernt");
   });
 
   it("filters the options and says so when nothing matches", async () => {
@@ -340,6 +346,73 @@ describe("SearchableSelect (list filter)", () => {
     expect(dropdown().getByPlaceholderText("Suchen…")).toHaveFocus();
   });
 
+  it("calls onOpen only when the dropdown opens, not again when it closes", async () => {
+    const onOpen = vi.fn();
+    function WithOpen() {
+      const [value, setValue] = useState("");
+      return (
+        <SearchableSelect
+          label="Gruppe"
+          value={value}
+          onChange={setValue}
+          onOpen={onOpen}
+          options={OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+        />
+      );
+    }
+    const { user } = renderWithApp(<WithOpen />, { authenticated: false });
+    const trigger = screen.getByRole("button", { name: /Gruppe:/ });
+
+    await user.click(trigger);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    await user.click(trigger);
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    // Closing does not re-run the "opened" notification.
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+});
+
+describe("AnchoredDropdown — layout changes from elsewhere on the page", () => {
+  /** jsdom has no ResizeObserver; stand in for a browser that does. */
+  class FakeResizeObserver {
+    cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) {
+      this.cb = cb;
+    }
+    observe() {
+      // Fire immediately, as a real observer would once it starts watching.
+      this.cb([] as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+
+  it("re-places the panel when a ResizeObserver reports a layout change", async () => {
+    const original = globalThis.ResizeObserver;
+    // @ts-expect-error -- test-only stand-in for a browser API jsdom lacks.
+    globalThis.ResizeObserver = FakeResizeObserver;
+    try {
+      function Harness() {
+        const [value, setValue] = useState("");
+        return (
+          <SearchableSelect
+            label="Gruppe"
+            value={value}
+            onChange={setValue}
+            options={OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+          />
+        );
+      }
+      const { user } = renderWithApp(<Harness />, { authenticated: false });
+      await user.click(screen.getByRole("button", { name: /Gruppe:/ }));
+      // Did not throw, and the panel is still there, positioned.
+      expect(document.querySelector(".ms-dropdown")).toBeInTheDocument();
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
+  });
 });
 
 describe("Select (form single-select)", () => {

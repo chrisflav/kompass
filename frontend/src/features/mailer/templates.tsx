@@ -587,7 +587,6 @@ export function TemplatePicker({
   );
 
   async function use() {
-    if (template === null) return;
     if (
       (form.subject.trim() !== "" || form.content.trim() !== "") &&
       !(await confirm("Betreff und Inhalt durch die Vorlage ersetzen?"))

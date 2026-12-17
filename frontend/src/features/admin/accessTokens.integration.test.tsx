@@ -199,6 +199,22 @@ describe("access tokens", () => {
     expect(await screen.findByText("Token widerrufen.")).toBeInTheDocument();
   });
 
+  it("explains a failed revocation instead of silently keeping the token", async () => {
+    listReturns();
+    server.use(
+      http.delete(api("/api/logindata/tokens/1"), () =>
+        HttpResponse.json({ detail: "Token bereits widerrufen." }, { status: 400 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Widerrufen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Widerrufen" }));
+    expect(await screen.findByText("Token bereits widerrufen.")).toBeInTheDocument();
+    // The failed revocation leaves the token listed rather than vanishing.
+    expect(screen.getByText("Feedback abholen")).toBeInTheDocument();
+  });
+
   it("is in the user menu for those who may create tokens", async () => {
     useMe({ permissions: [CREATE] });
     listReturns();

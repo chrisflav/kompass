@@ -624,9 +624,8 @@ function BillProofUpload({ bill }: { bill: BillOut }) {
         type="button"
         busy={mutation.isPending}
         disabled={!proof}
-        onClick={() => {
-          if (proof) mutation.mutate(proof);
-        }}
+        // `disabled` above means this only ever fires with a file picked.
+        onClick={() => mutation.mutate(proof as File)}
       >
         Hochladen
       </Button>

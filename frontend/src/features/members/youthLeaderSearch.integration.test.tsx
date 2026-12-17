@@ -146,10 +146,17 @@ describe("youth leader search — contact", () => {
     expect(drafts).toEqual(["?training_category=2"]);
     await user.clear(subject);
     await user.type(subject, "Ausfahrt im Mai");
+    const content = within(dialog).getByLabelText("Nachricht");
+    expect(content).toHaveValue("Hallo Greta,\n\nich suche …");
+    await user.clear(content);
+    await user.type(content, "Hallo Greta, magst du bei der Ausfahrt im Mai helfen?");
     await user.click(within(dialog).getByRole("button", { name: "Senden" }));
 
     await waitFor(() =>
-      expect(sent).toEqual({ subject: "Ausfahrt im Mai", content: "Hallo Greta,\n\nich suche …" }),
+      expect(sent).toEqual({
+        subject: "Ausfahrt im Mai",
+        content: "Hallo Greta, magst du bei der Ausfahrt im Mai helfen?",
+      }),
     );
     expect(await screen.findByText("Nachricht an Greta Berg gesendet.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
