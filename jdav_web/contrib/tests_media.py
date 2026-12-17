@@ -111,6 +111,37 @@ class DiscardOldRendersTestCase(SimpleTestCase):
         self.assertIn("render-abandoned\n", out)
         self.assertIn("Would delete 2 entries.", out)
 
+    def test_another_master_deleting_at_the_same_time(self):
+        """A file another run removed first is skipped, and counted by that run only."""
+        os.makedirs(media_path(""))
+        self.make("Krisenliste_01_07_2025.pdf", "termine.xlsx")
+
+        def removed_by_the_other_run(path):
+            os.unlink(path)
+            raise FileNotFoundError(path)
+
+        removals = iter([removed_by_the_other_run, os.remove])
+        with mock.patch(
+            "contrib.management.commands.discard_old_renders.os.remove",
+            side_effect=lambda path: next(removals)(path),
+        ):
+            out = self.run_command()
+
+        self.assertEqual(self.remaining(), [])
+        self.assertEqual(out, "Deleted 1 entries.\n")
+
+    def test_what_could_not_be_deleted_is_not_counted(self):
+        os.makedirs(media_path(""))
+        self.make("termine.xlsx")
+        self.make("render-abandoned/", age_hours=25)
+
+        # ``rmtree`` ignores errors, so one that fails leaves the directory without a word.
+        with mock.patch("contrib.management.commands.discard_old_renders.shutil.rmtree"):
+            out = self.run_command("-v", "2")
+
+        self.assertEqual(self.remaining(), ["render-abandoned"])
+        self.assertEqual(out, "termine.xlsx\nDeleted 1 entries.\n")
+
     def test_verbose_lists_what_was_deleted(self):
         os.makedirs(media_path(""))
         self.make("termine.xlsx")

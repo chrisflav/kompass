@@ -48,16 +48,23 @@ class Command(BaseCommand):
         deleted = 0
         with os.scandir(media_dir()) as entries:
             for entry in entries:
-                if entry.is_dir(follow_symlinks=False):
-                    # Only render directories, and only abandoned ones.
-                    if not entry.name.startswith("render-"):
-                        continue
-                    if entry.stat(follow_symlinks=False).st_mtime > cutoff:
-                        continue
-                    if not dry_run:
-                        shutil.rmtree(entry.path, ignore_errors=True)
-                elif not dry_run:
-                    os.remove(entry.path)
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        # Only render directories, and only abandoned ones.
+                        if not entry.name.startswith("render-"):
+                            continue
+                        if entry.stat(follow_symlinks=False).st_mtime > cutoff:
+                            continue
+                        if not dry_run:
+                            shutil.rmtree(entry.path, ignore_errors=True)
+                    elif not dry_run:
+                        os.remove(entry.path)
+                except FileNotFoundError:
+                    # Another master starting at the same time got there first; it counts it.
+                    continue
+                # A directory ``rmtree`` could not remove entirely is not counted as deleted.
+                if not dry_run and os.path.lexists(entry.path):
+                    continue
                 # The names are those of the documents, members' names among them: not in
                 # the container's log unless asked for.
                 if dry_run or verbosity > 1:
