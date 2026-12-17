@@ -230,8 +230,14 @@ class ValuesTestCase(TestCase):
     def test_group(self):
         self.assertEqual(
             values_for("group", self.group),
-            {"group": "Jugend A", "group_time": self.group.get_time_info(), "contact_email": ""},
+            {
+                "group": "Jugend A",
+                "group_time": self.group.get_time_info(),
+                # Without its own contact email the group names the section's.
+                "contact_email": settings.RESPONSIBLE_MAIL,
+            },
         )
+        self.assertTrue(settings.RESPONSIBLE_MAIL)
         self.assertIn("17:00", self.group.get_time_info())
 
     def test_group_contact_email(self):
