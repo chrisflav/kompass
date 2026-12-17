@@ -1161,8 +1161,7 @@ class FreizeitTestCase(BasicMemberTestCase):
             with self.assertRaises(ValueError):
                 self.ex2.send_crisis_intervention_list()
         self.assertFalse(self.ex2.crisis_intervention_list_sent)
-        for directory in created:
-            self.assertFalse(os.path.exists(media_path(directory)), directory)
+        self.assertEqual([d for d in created if os.path.exists(media_path(d))], [])
 
     @override_settings(EMAIL_BACKEND="members.tests.utils.FailingEmailBackend")
     def test_send_crisis_intervention_list_keeps_flag_on_failure(self):
