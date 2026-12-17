@@ -1139,6 +1139,17 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.assertIn(self.ex2.name, text)
         self.assertIn(self.lara.name, text)
 
+    def test_send_crisis_intervention_list_leaves_nothing_behind_on_errors(self):
+        """Preparing the mail can raise too, and then the rendered list must not stay behind."""
+        self.ex2.crisis_intervention_list_sent = False
+        spy, created = spy_render_dirs()
+        with spy, mock.patch("django.utils.timezone.localtime", side_effect=ValueError):
+            with self.assertRaises(ValueError):
+                self.ex2.send_crisis_intervention_list()
+        self.assertFalse(self.ex2.crisis_intervention_list_sent)
+        for directory in created:
+            self.assertFalse(os.path.exists(media_path(directory)), directory)
+
     @override_settings(EMAIL_BACKEND="members.tests.utils.FailingEmailBackend")
     def test_send_crisis_intervention_list_keeps_flag_on_failure(self):
         """An undelivered list has to be retried, not silently marked as sent."""
