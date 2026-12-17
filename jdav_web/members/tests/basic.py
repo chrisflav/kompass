@@ -894,6 +894,20 @@ class PDFTestCase(TestCase):
         self.assertEqual(os.listdir(directory), ["Liste.pdf"])
         discard_render(filename)
 
+    def test_keep_only_refuses_anything_but_a_render_directory(self):
+        render = new_render_dir()
+        self.addCleanup(discard_render, os.path.join(render, "Liste.pdf"))
+        for filename in (
+            "Liste.pdf",
+            "other/Liste.pdf",
+            os.path.join(render, "..", "Liste.pdf"),
+            os.path.join(render, "sub", "Liste.pdf"),
+            os.path.join(media_path(render), "Liste.pdf"),
+        ):
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                keep_only(filename)
+        self.assertTrue(os.path.isdir(media_path(render)))
+
 
 class PermissionTestCase(TestCase):
     def setUp(self):

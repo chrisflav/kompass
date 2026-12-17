@@ -61,8 +61,16 @@ def render_path(name, date=None):
 
 
 def keep_only(filename):
-    """Delete everything in `filename`'s render directory except `filename` itself."""
-    with os.scandir(media_path(os.path.dirname(filename))) as entries:
+    """Delete everything in `filename`'s render directory except `filename` itself.
+
+    Raises ``ValueError`` unless `filename` lies directly in a render directory: anywhere
+    else, the directory emptied could be the media directory itself, with every other
+    render in it.
+    """
+    directory = os.path.dirname(filename)
+    if os.path.dirname(directory) or not directory.startswith("render-"):
+        raise ValueError(f"{filename!r} is not in a render directory.")
+    with os.scandir(media_path(directory)) as entries:
         for entry in entries:
             if entry.name == os.path.basename(filename):
                 continue
