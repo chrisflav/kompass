@@ -63,6 +63,16 @@ work. Numbers in parentheses are pull requests on
 
 ### Fixes
 
+- **Generated documents no longer stay on disk when generating them fails** (taxis #649). A
+  list, form or proof is written into a directory of its own and deleted once it is served or
+  sent, but a render that raised on the way (a template that cannot be rendered, `pdflatex` or
+  `pandoc` that cannot be started, a PDF that cannot be read or written, a spreadsheet export
+  that fails) left that directory, with the members' data written so far, behind. It is now
+  deleted in every case. The new `manage.py discard_old_renders` deletes what older versions
+  left directly in `media/memberlists/` (lists, proofs and exports named after the document and
+  a date) and render directories older than a day, which only an interrupted render leaves; the
+  master container runs it on every start. Without the Docker images, run it once after
+  upgrading (`--dry-run` lists what it would delete).
 - **A registration whose alternative email was cleared can be confirmed again** (#550, taxis #659).
   Clearing a pending alternative email (`PATCH /api/members/registrations/{id}`) kept it marked
   as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override

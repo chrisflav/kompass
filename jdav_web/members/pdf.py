@@ -1,11 +1,13 @@
 import json
 import logging
 import os
+import shutil
 import signal
 import subprocess
 from datetime import datetime
 from io import BytesIO
 
+from contrib.media import discard_on_error
 from contrib.media import discard_render
 from contrib.media import find_template
 from contrib.media import media_path
@@ -60,10 +62,14 @@ def render_path(name, date=None):
 
 def keep_only(filename):
     """Delete everything in `filename`'s render directory except `filename` itself."""
-    directory = media_path(os.path.dirname(filename))
-    for entry in os.listdir(directory):
-        if entry != os.path.basename(filename):
-            os.remove(os.path.join(directory, entry))
+    with os.scandir(media_path(os.path.dirname(filename))) as entries:
+        for entry in entries:
+            if entry.name == os.path.basename(filename):
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path)
+            else:
+                os.remove(entry.path)
 
 
 #: Seconds ``pdflatex`` or ``pandoc`` may take for one document before it is
@@ -162,13 +168,14 @@ def generate_tex(name, template_path, context, date=None):
     """
     filename = render_path(name, date=date)
 
-    # The engine that escapes every value for LaTeX, see ``contrib/tex.py``.
-    tmpl = engines["tex"].get_template(template_path)
-    res = tmpl.render(dict(context, creation_date=datetime.today().strftime("%d.%m.%Y")))
+    with discard_on_error(filename):
+        # The engine that escapes every value for LaTeX, see ``contrib/tex.py``.
+        tmpl = engines["tex"].get_template(template_path)
+        res = tmpl.render(dict(context, creation_date=datetime.today().strftime("%d.%m.%Y")))
 
-    source = media_path(os.path.join(os.path.dirname(filename), SOURCE + ".tex"))
-    with open(source, "w", encoding="utf-8") as f:
-        f.write(res)
+        source = media_path(os.path.join(os.path.dirname(filename), SOURCE + ".tex"))
+        with open(source, "w", encoding="utf-8") as f:
+            f.write(res)
     return filename
 
 
@@ -190,23 +197,24 @@ def render_docx(name, template_path, context, date=None, save_only=False):
     # ``cwd=`` rather than ``os.chdir``: the working directory belongs to the
     # whole process, and uwsgi runs several request threads in each one.
     directory = media_path(os.path.dirname(filename))
-    # Read the LaTeX in pandoc's sandbox, so that ``\input`` and the like cannot
-    # reach any file or URL. The DOCX is written outside of it, because pandoc
-    # before 2.18 cannot write one in its sandbox (Debian bookworm has 2.17).
-    # Images are the one thing that writer fetches, so they are dropped first.
-    result = run_sandboxed(
-        ["pandoc", "--sandbox", "--from=latex", "--to=json", "--", SOURCE + ".tex"], directory
-    )
-    if result.returncode == 0:
+    with discard_on_error(filename):
+        # Read the LaTeX in pandoc's sandbox, so that ``\input`` and the like cannot
+        # reach any file or URL. The DOCX is written outside of it, because pandoc
+        # before 2.18 cannot write one in its sandbox (Debian bookworm has 2.17).
+        # Images are the one thing that writer fetches, so they are dropped first.
         result = run_sandboxed(
-            ["pandoc", "--from=json", "--to=docx", f"--output={SOURCE}.docx"],
-            directory,
-            stdin=json.dumps(without_images(json.loads(result.stdout))),
+            ["pandoc", "--sandbox", "--from=latex", "--to=json", "--", SOURCE + ".tex"], directory
         )
-    logger.debug(f"Pandoc stdout: {result.stdout}")
-    logger.debug(f"Pandoc stderr: {result.stderr}")
-    take_output(filename_docx, template_path, result)
-    keep_only(filename_docx)
+        if result.returncode == 0:
+            result = run_sandboxed(
+                ["pandoc", "--from=json", "--to=docx", f"--output={SOURCE}.docx"],
+                directory,
+                stdin=json.dumps(without_images(json.loads(result.stdout))),
+            )
+        logger.debug(f"Pandoc stdout: {result.stdout}")
+        logger.debug(f"Pandoc stderr: {result.stderr}")
+        take_output(filename_docx, template_path, result)
+        keep_only(filename_docx)
     if save_only:
         return filename_docx
     return serve_and_discard(filename_docx, "application/docx")
@@ -215,14 +223,15 @@ def render_docx(name, template_path, context, date=None, save_only=False):
 def render_tex_with_attachments(name, template_path, context, attachments, save_only=False):
     rendered_pdf = render_tex(name, template_path, context, save_only=True)
 
-    reader = PdfReader(media_path(rendered_pdf))
-    writer = PdfWriter()
-    writer.append(reader)
+    with discard_on_error(rendered_pdf):
+        reader = PdfReader(media_path(rendered_pdf))
+        writer = PdfWriter()
+        writer.append(reader)
 
-    pdf_add_attachments(writer, attachments)
+        pdf_add_attachments(writer, attachments)
 
-    with open(media_path(rendered_pdf), "wb") as output_stream:
-        writer.write(output_stream)
+        with open(media_path(rendered_pdf), "wb") as output_stream:
+            writer.write(output_stream)
 
     if save_only:
         return rendered_pdf
@@ -232,25 +241,26 @@ def render_tex_with_attachments(name, template_path, context, attachments, save_
 def render_tex(name, template_path, context, date=None, save_only=False):
     filename = generate_tex(name, template_path, context, date=date)
     filename_pdf = filename + ".pdf"
-    # compile using pdflatex, in the render directory without changing into it
-    # (see ``render_docx``)
-    result = run_sandboxed(
-        [
-            "pdflatex",
-            "-no-shell-escape",
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            "--",
-            SOURCE + ".tex",
-        ],
-        media_path(os.path.dirname(filename)),
-    )
-    logger.debug(f"pdflatex stdout: {result.stdout}")
-    logger.debug(f"pdflatex stderr: {result.stderr}")
-    take_output(filename_pdf, template_path, result)
+    with discard_on_error(filename):
+        # compile using pdflatex, in the render directory without changing into it
+        # (see ``render_docx``)
+        result = run_sandboxed(
+            [
+                "pdflatex",
+                "-no-shell-escape",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "--",
+                SOURCE + ".tex",
+            ],
+            media_path(os.path.dirname(filename)),
+        )
+        logger.debug(f"pdflatex stdout: {result.stdout}")
+        logger.debug(f"pdflatex stderr: {result.stderr}")
+        take_output(filename_pdf, template_path, result)
 
-    # the .tex, .aux and .log hold the same personal data as the PDF
-    keep_only(filename_pdf)
+        # the .tex, .aux and .log hold the same personal data as the PDF
+        keep_only(filename_pdf)
     if save_only:
         return filename_pdf
     return serve_and_discard(filename_pdf, "application/pdf")
@@ -315,17 +325,18 @@ def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_o
 
     filename_pdf = render_path(name, date=date) + ".pdf"
 
-    reader = PdfReader(path)
-    writer = PdfWriter()
+    with discard_on_error(filename_pdf):
+        reader = PdfReader(path)
+        writer = PdfWriter()
 
-    writer.append(reader)
+        writer.append(reader)
 
-    writer.update_page_form_field_values(None, fields, auto_regenerate=False)
+        writer.update_page_form_field_values(None, fields, auto_regenerate=False)
 
-    pdf_add_attachments(writer, attachments)
+        pdf_add_attachments(writer, attachments)
 
-    with open(media_path(filename_pdf), "wb") as output_stream:
-        writer.write(output_stream)
+        with open(media_path(filename_pdf), "wb") as output_stream:
+            writer.write(output_stream)
 
     if save_only:
         return filename_pdf

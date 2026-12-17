@@ -33,6 +33,13 @@ fi
 # from serving, hence the `|| true`.
 python jdav_web/manage.py importruleset || true
 
+# Generated documents an older version left in media/memberlists, and render
+# directories a killed worker abandoned: they hold members' personal data. See
+# contrib/management/commands/discard_old_renders.py. Must not stop the
+# container from serving either.
+python jdav_web/manage.py discard_old_renders \
+    || echo 'Deleting old generated documents failed' >&2
+
 # Register the frontend's OAuth2 redirect URIs, space-separated in
 # FRONTEND_OAUTH_REDIRECT_URIS, e.g.
 # `FRONTEND_OAUTH_REDIRECT_URIS=https://jdav-town.de/callback`. The client is

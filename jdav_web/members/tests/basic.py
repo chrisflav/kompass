@@ -59,6 +59,7 @@ from members.models import WEEKDAYS
 from members.pdf import discard_render
 from members.pdf import fill_pdf_form
 from members.pdf import find_template
+from members.pdf import keep_only
 from members.pdf import media_path
 from members.pdf import new_render_dir
 from members.pdf import pdf_add_attachments
@@ -844,6 +845,54 @@ class PDFTestCase(TestCase):
             render_tex("Leere Checkliste", "members/group_checklist.tex", context)
         self.assertEqual(len(created), 1)
         self.assertFalse(os.path.exists(media_path(created[0])))
+
+    def test_renders_that_raise_are_removed(self):
+        """A render that raises on the way leaves nothing behind either.
+
+        Not only one pdflatex gives up on: a template that cannot be rendered,
+        a renderer that cannot be started, or a PDF that cannot be read or
+        written.
+        """
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        not_installed = mock.patch(
+            "members.pdf.run_sandboxed", side_effect=FileNotFoundError("pdflatex")
+        )
+        unreadable = mock.patch("members.pdf.pdf_add_attachments", side_effect=OSError)
+        spy, created = spy_render_dirs()
+        with spy:
+            with self.assertRaises(template.TemplateDoesNotExist):
+                render_tex("Foo Bar", "members/missing.tex", context)
+            with not_installed:
+                with self.assertRaises(FileNotFoundError):
+                    render_tex("Foo Bar", "members/seminar_report.tex", context)
+                with self.assertRaises(FileNotFoundError):
+                    render_docx("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+            with fake_renderer(), unreadable:
+                with self.assertRaises(OSError):
+                    render_tex_with_attachments(
+                        "Foo Bar", "members/seminar_report.tex", context, [], save_only=True
+                    )
+                with self.assertRaises(OSError):
+                    fill_pdf_form(
+                        "Foo Bar",
+                        "members/sjr_template.pdf",
+                        self.ex.sjr_application_fields(),
+                        save_only=True,
+                    )
+        self.assertEqual(len(created), 5)
+        for directory in created:
+            self.assertFalse(os.path.exists(media_path(directory)), directory)
+
+    def test_keep_only_removes_directories_too(self):
+        filename = os.path.join(new_render_dir(), "Liste.pdf")
+        directory = media_path(os.path.dirname(filename))
+        for name in ("Liste.pdf", "document.tex"):
+            with open(os.path.join(directory, name), "w"):
+                pass
+        os.makedirs(os.path.join(directory, "sub", "deeper"))
+        keep_only(filename)
+        self.assertEqual(os.listdir(directory), ["Liste.pdf"])
+        discard_render(filename)
 
 
 class PermissionTestCase(TestCase):

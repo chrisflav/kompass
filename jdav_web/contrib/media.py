@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+from contextlib import contextmanager
 
 from django import template
 from django.conf import settings
@@ -71,6 +72,22 @@ def discard_render(filename):
     directory = os.path.dirname(filename)
     if directory:
         shutil.rmtree(media_path(directory), ignore_errors=True)
+
+
+@contextmanager
+def discard_on_error(filename):
+    """Delete `filename`'s render directory if the block raises, then raise on.
+
+    Wrap everything a generator does between creating a render directory and
+    handing its file over: a template that fails to render, a corrupt
+    attachment or a renderer that cannot be started would otherwise leave the
+    directory behind, with the personal data written so far.
+    """
+    try:
+        yield
+    except BaseException:
+        discard_render(filename)
+        raise
 
 
 def serve_and_discard(filename, content_type):
