@@ -569,10 +569,12 @@ class Freizeit(CommonModel):
         handed to the mail backend, so an undelivered list is raised to the
         calling task instead of being recorded as sent.
         """
-        filename = self.crisis_intervention_list_pdf(save_only=True)
+        # Everything that can fail before the mail is sent comes before the render, so
+        # nothing raises between rendering the list and the ``try`` that discards it.
         leaders = ", ".join([yl.name for yl in self.jugendleiter.all()])
         start_date = timezone.localtime(self.date).strftime("%d.%m.%Y")
         end_date = timezone.localtime(self.end).strftime("%d.%m.%Y")
+        filename = self.crisis_intervention_list_pdf(save_only=True)
         # create email with attachment
         try:
             status = send_mail(
