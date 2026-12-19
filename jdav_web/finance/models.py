@@ -31,6 +31,7 @@ from .engine import approval_states
 from .engine import bind as bind_ruleset
 from .engine import current_constraint_rows
 from .engine import evaluate_statement
+from .engine import forget_decisions
 from .engine import freeze as freeze_obligations
 from .engine import fully_approved
 from .engine import materialise
@@ -376,6 +377,57 @@ class Statement(CommonModel):
         # The rows the statement is handed in with are the ones it is settled
         # from: frozen here, read everywhere afterwards, never recomputed.
         freeze_obligations(self)
+
+    def reject(self):
+        """Hand a submitted statement back to its creator as a draft.
+
+        What was decided about the submitted version does not carry over to
+        the next one: see :meth:`_start_approval_afresh`.
+        """
+        self._start_approval_afresh("the statement was rejected")
+        self.status = self.UNSUBMITTED
+        self.save()
+        self._uncover_bills()
+        audit.event("statement.rejected", obj=self)
+
+    def unconfirm(self):
+        """Take a confirmed statement back to submitted, to be approved again.
+
+        As with :meth:`reject`, the signatures and decisions that paid it out
+        do not count towards paying it out again.
+        """
+        self._start_approval_afresh("the statement's confirmation was undone")
+        self._uncover_bills()
+        self.status = self.SUBMITTED
+        self.confirmed_date = None
+        self.confirmed_by = None
+        self.save()
+        freeze_obligations(self)
+        audit.event("statement.unconfirmed", obj=self)
+
+    def _start_approval_afresh(self, why):
+        """Forget the signatures and the approval steps' decisions.
+
+        For a statement going back a stage. The signatures were given on the
+        statement as it stood then, and it may come back for approval changed,
+        so they are deleted rather than counted again, and the steps' recorded
+        decisions are retired (:func:`~finance.engine.statements.forget_decisions`).
+        """
+        self.approval_set.all().delete()
+        forget_decisions(self, why)
+        self.__dict__.pop("_live_states", None)
+
+    def _uncover_bills(self):
+        """Mark every bill as not covered, so the finance department decides again.
+
+        Saved one by one, so each change is on the audit trail and the
+        statement's rows follow its stage (:meth:`Bill.save`).
+        """
+        for bill in self.bill_set.filter(costs_covered=True):
+            bill.statement = self
+            bill.costs_covered = False
+            bill.save()
+        self.__dict__.pop("_frozen_result", None)
 
     @property
     def rule_result(self):

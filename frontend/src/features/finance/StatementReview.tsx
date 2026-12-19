@@ -192,7 +192,8 @@ function StatementReview({ statement }: { statement: StatementOut }) {
               onClick={async () => {
                 const ok = await confirm({
                   title: "Abrechnung zurückgeben?",
-                  message: "Die Abrechnung geht als Entwurf an die einreichende Person zurück und kann dort geändert werden.",
+                  message:
+                    "Die Abrechnung geht als Entwurf an die einreichende Person zurück und kann dort geändert werden. Freigaben und die Übernahme der Belege verfallen; nach dem erneuten Einreichen wird beides neu entschieden.",
                   confirmLabel: "Zurückgeben",
                 });
                 if (ok)
