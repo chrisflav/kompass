@@ -26,13 +26,13 @@ type TriggerOut = components["schemas"]["TriggerOut"];
 const RULES_KEY = ["notify", "rules"];
 const LIST = "/kompass/notifications/rules";
 
-export const MODE_LABELS: Record<RuleIn["mode"] & string, string> = {
+const MODE_LABELS: Record<RuleIn["mode"] & string, string> = {
   immediate: "Sofort",
   daily: "Tägliche Sammelmail",
 };
 
 /** Why a duty rule is shown but cannot be changed (D-N3). */
-export const DUTY_EXPLANATION =
+const DUTY_EXPLANATION =
   "Pflichtbenachrichtigung: Kompass schickt sie den Personen, die das Objekt nennt " +
   "(z. B. den Jugendleiter*innen der Gruppe), mit oder ohne Konto. Sie kann weder " +
   "geändert noch abbestellt werden, und es können keine Empfänger*innen hinzugefügt werden.";

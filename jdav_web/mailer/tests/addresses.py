@@ -17,7 +17,6 @@ from mailer.addresses import username_conflict
 from mailer.checks import check_reserved_usernames
 from mailer.lmtp import _deliver
 from mailer.models import EmailAddress
-from mailer.models import EmailAddressForm
 from mailer.routing import resolve
 
 from .lmtp import RAW
@@ -56,11 +55,6 @@ class AddressCollisionTestCase(BasicMailerTestCase):
 
     def test_email_address_with_a_free_name_is_valid(self):
         self.em.full_clean()
-
-    def test_email_address_form_reports_the_conflict_on_the_name(self):
-        form = EmailAddressForm(data={"name": "fritz.wulter", "to_members": [self.paul.pk]})
-        self.assertFalse(form.is_valid())
-        self.assertIn("name", form.errors)
 
     def test_username_used_by_an_email_address_is_rejected(self):
         user = LoginDatum(username="FooBar", password="x")

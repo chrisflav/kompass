@@ -9,7 +9,7 @@ export type AuditPage = components["schemas"]["AuditPage"];
 export type AuditAction = components["schemas"]["ActionOut"];
 
 /** Entries fetched per request; "Ältere laden" asks for one more page of this size. */
-export const AUDIT_PAGE_SIZE = 50;
+const AUDIT_PAGE_SIZE = 50;
 
 /**
  * The known actions and events, for the "Aktion" filter and for turning a raw

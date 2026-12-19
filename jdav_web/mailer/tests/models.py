@@ -14,10 +14,9 @@ from mailer.mailutils import SENT
 from mailer.models import Attachment
 from mailer.models import clean_external_targets
 from mailer.models import EmailAddress
-from mailer.models import EmailAddressForm
+from mailer.models import forwarding_error
 from mailer.models import MailTemplate
 from mailer.models import Message
-from mailer.models import MessageForm
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
@@ -55,52 +54,25 @@ class EmailAddressTestCase(BasicMailerTestCase):
         self.assertEqual(self.mygroup.contact_email.email, "contact@example.com")
 
 
-class EmailAddressFormTestCase(BasicMailerTestCase):
-    def test_clean(self):
-        # instantiate form with only name field set
-        form = EmailAddressForm(data={"name": "bar"})
-        # validate the form - this should fail due to missing required recipients
-        self.assertFalse(form.is_valid())
+class ForwardingErrorTestCase(BasicMailerTestCase):
+    def test_internal_alias_needs_a_target(self):
+        self.assertIsNotNone(forwarding_error("", [], []))
 
-    def test_clean_external_email_valid(self):
-        form = EmailAddressForm(data={"name": "ext", "external_email": "contact@example.com"})
-        self.assertTrue(form.is_valid(), form.errors)
+    def test_external_email_alone_is_fine(self):
+        self.assertIsNone(forwarding_error("contact@example.com", [], []))
 
-    def test_clean_external_email_with_members_invalid(self):
-        form = EmailAddressForm(
-            data={
-                "name": "ext",
-                "external_email": "contact@example.com",
-                "to_members": [self.fritz.pk],
-            }
+    def test_external_email_with_members_or_groups(self):
+        self.assertIsNotNone(forwarding_error("contact@example.com", [], [self.fritz]))
+        self.assertIsNotNone(forwarding_error("contact@example.com", [self.mygroup], []))
+
+    def test_external_targets_alone_are_fine(self):
+        self.assertIsNone(forwarding_error("", [], [], ["jugend@example.net"]))
+
+    def test_external_targets_with_external_email(self):
+        self.assertIsNotNone(
+            forwarding_error("contact@example.com", [], [], ["jugend@example.net"])
         )
-        self.assertFalse(form.is_valid())
 
-    def test_clean_external_email_with_groups_invalid(self):
-        form = EmailAddressForm(
-            data={
-                "name": "ext",
-                "external_email": "contact@example.com",
-                "to_groups": [self.mygroup.pk],
-            }
-        )
-        self.assertFalse(form.is_valid())
-
-    def test_clean_external_targets_only_valid(self):
-        form = EmailAddressForm(data={"name": "ext", "to_external": '["jugend@example.net"]'})
-        self.assertTrue(form.is_valid(), form.errors)
-
-    def test_clean_external_targets_with_external_email_invalid(self):
-        form = EmailAddressForm(
-            data={
-                "name": "ext",
-                "external_email": "contact@example.com",
-                "to_external": '["jugend@example.net"]',
-            }
-        )
-        self.assertFalse(form.is_valid())
-
-    @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=["inside.org"])
     def test_internal_only_help_text(self):
         # the model's help_text is exported into the OpenAPI schema, so it has
         # to read the same in every deployment - interpolating settings into it
@@ -112,9 +84,6 @@ class EmailAddressFormTestCase(BasicMailerTestCase):
                 str(field.help_text),
                 "Only allow forwarding to this e-mail address from one of the internal domains.",
             )
-        # only the form names the configured domains
-        form = EmailAddressForm()
-        self.assertIn("inside.org", form.fields["internal_only"].help_text)
 
 
 class CleanExternalTargetsTestCase(BasicMailerTestCase):
@@ -155,14 +124,6 @@ class CleanExternalTargetsTestCase(BasicMailerTestCase):
         self.em.to_external = [" jugend@example.net ", "JUGEND@example.net"]
         self.em.full_clean()
         self.assertEqual(self.em.to_external, ["jugend@example.net"])
-
-
-class MessageFormTestCase(BasicMailerTestCase):
-    def test_clean(self):
-        # instantiate form with only subject and content fields set
-        form = MessageForm(data={"subject": "Test Subject", "content": "Test content"})
-        # validate the form - this should fail due to missing required recipients
-        self.assertFalse(form.is_valid())
 
 
 class MessageTestCase(BasicMailerTestCase):

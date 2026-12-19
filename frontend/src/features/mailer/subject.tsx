@@ -2,7 +2,7 @@
 export const SUBJECT_MAX_LENGTH = 255;
 
 /** Characters as the API counts them: an emoji is one, not two UTF-16 units. */
-export function subjectLength(subject: string): number {
+function subjectLength(subject: string): number {
   return [...subject].length;
 }
 

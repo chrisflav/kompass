@@ -1,13 +1,11 @@
 from datetime import timedelta
 
 import audit
-from django.db.models import Case
 from django.db.models import Count
-from django.db.models import F
 from django.db.models import IntegerField
 from django.db.models import OuterRef
 from django.db.models import Subquery
-from django.db.models import When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .activity import ActivityCategory
@@ -93,89 +91,49 @@ __all__ = [
 
 
 def annotate_activity_score(queryset):
+    """Annotate ``_activity_score``: the activities of the last year, excursions counting three.
+
+    One annotation over four subqueries. Each named annotation an expression
+    refers to is inlined into the SQL again, so the score is not built from
+    intermediate annotations: that repeated the four subqueries five times over.
+    """
     one_year_ago = timezone.now() - timedelta(days=365)
-    queryset = queryset.annotate(
-        _jugendleiter_freizeit_score_calc=Subquery(
-            Freizeit.objects.filter(jugendleiter=OuterRef("pk"), date__gte=one_year_ago)
-            .values("jugendleiter")
-            .annotate(cnt=Count("pk", distinct=True))
-            .values("cnt"),
-            output_field=IntegerField(),
-        ),
-        # better solution but does not work in production apparently
-        # _jugendleiter_freizeit_score=Sum(Case(
-        #    When(
-        #        freizeit__date__gte=one_year_ago,
-        #        then=1),
-        #    default=0,
-        #    output_field=IntegerField()
-        #    ),
-        #    distinct=True),
-        _jugendleiter_klettertreff_score_calc=Subquery(
-            Klettertreff.objects.filter(jugendleiter=OuterRef("pk"), date__gte=one_year_ago)
-            .values("jugendleiter")
-            .annotate(cnt=Count("pk", distinct=True))
-            .values("cnt"),
-            output_field=IntegerField(),
-        ),
-        # better solution but does not work in production apparently
-        # _jugendleiter_klettertreff_score=Sum(Case(
-        #    When(
-        #        klettertreff__date__gte=one_year_ago,
-        #        then=1),
-        #    default=0,
-        #    output_field=IntegerField()
-        #    ),
-        #    distinct=True),
-        _freizeit_score_calc=Subquery(
-            Freizeit.objects.filter(membersonlist__member=OuterRef("pk"), date__gte=one_year_ago)
-            .values("membersonlist__member")
-            .annotate(cnt=Count("pk", distinct=True))
-            .values("cnt"),
-            output_field=IntegerField(),
-        ),
-        _klettertreff_score_calc=Subquery(
-            KlettertreffAttendee.objects.filter(
-                member=OuterRef("pk"), klettertreff__date__gte=one_year_ago
-            )
-            .values("member")
-            .annotate(cnt=Count("pk", distinct=True))
-            .values("cnt"),
-            output_field=IntegerField(),
-        ),
-    )
-    queryset = queryset.annotate(
-        _jugendleiter_freizeit_score=Case(
-            When(_jugendleiter_freizeit_score_calc=None, then=0),
-            default=F("_jugendleiter_freizeit_score_calc"),
-            output_field=IntegerField(),
-        ),
-        _jugendleiter_klettertreff_score=Case(
-            When(_jugendleiter_klettertreff_score_calc=None, then=0),
-            default=F("_jugendleiter_klettertreff_score_calc"),
-            output_field=IntegerField(),
-        ),
-        _klettertreff_score=Case(
-            When(_klettertreff_score_calc=None, then=0),
-            default=F("_klettertreff_score_calc"),
-            output_field=IntegerField(),
-        ),
-        _freizeit_score=Case(
-            When(_freizeit_score_calc=None, then=0),
-            default=F("_freizeit_score_calc"),
-            output_field=IntegerField(),
-        ),
-    )
-    queryset = queryset.annotate(
-        # _activity_score=F('_jugendleiter_freizeit_score')
+
+    def count(queryset, member):
+        return Coalesce(
+            Subquery(
+                queryset.values(member).annotate(cnt=Count("pk", distinct=True)).values("cnt"),
+                output_field=IntegerField(),
+            ),
+            0,
+        )
+
+    return queryset.annotate(
         _activity_score=(
-            F("_klettertreff_score")
-            + 3 * F("_freizeit_score")
-            + F("_jugendleiter_klettertreff_score")
-            + 3 * F("_jugendleiter_freizeit_score")
+            count(
+                KlettertreffAttendee.objects.filter(
+                    member=OuterRef("pk"), klettertreff__date__gte=one_year_ago
+                ),
+                "member",
+            )
+            + 3
+            * count(
+                Freizeit.objects.filter(
+                    membersonlist__member=OuterRef("pk"), date__gte=one_year_ago
+                ),
+                "membersonlist__member",
+            )
+            + count(
+                Klettertreff.objects.filter(jugendleiter=OuterRef("pk"), date__gte=one_year_ago),
+                "jugendleiter",
+            )
+            + 3
+            * count(
+                Freizeit.objects.filter(jugendleiter=OuterRef("pk"), date__gte=one_year_ago),
+                "jugendleiter",
+            )
         )
     )
-    return queryset
 
 
 def confirm_mail_by_key(key):
