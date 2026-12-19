@@ -6,7 +6,6 @@ import secrets
 import audit
 from contrib.models import CommonModel
 from contrib.rules import has_global_perm
-from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
@@ -192,29 +191,6 @@ def forwarding_error(external_email, groups, members, external=()):
             "as forward recipient."
         )
     return None
-
-
-class EmailAddressForm(forms.ModelForm):
-    class Meta:
-        model = EmailAddress
-        exclude = []
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["internal_only"].help_text = _(
-            "Only allow forwarding to this e-mail address from one of the following domains: %(domains)s."
-        ) % {"domains": ", ".join(settings.ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER)}
-
-    def clean(self):
-        super().clean()
-        error = forwarding_error(
-            self.cleaned_data.get("external_email"),
-            self.cleaned_data.get("to_groups"),
-            self.cleaned_data.get("to_members"),
-            self.cleaned_data.get("to_external"),
-        )
-        if error:
-            raise ValidationError(error)
 
 
 class MailTemplate(models.Model):
@@ -657,22 +633,6 @@ class Message(CommonModel):
             "change_obj": has_global_perm("mailer.change_global_message") | is_creator,
             "delete_obj": has_global_perm("mailer.delete_global_message") | is_creator,
         }
-
-
-class MessageForm(forms.ModelForm):
-    class Meta:
-        model = Message
-        exclude = []
-
-    def clean(self):
-        group = self.cleaned_data.get("to_groups")
-        freizeit = self.cleaned_data.get("to_freizeit")
-        notelist = self.cleaned_data.get("to_notelist")
-        members = self.cleaned_data.get("to_members")
-        if not group and freizeit is None and not members and notelist is None:
-            raise ValidationError(
-                _("Either a group, a memberlist or at least one member is required as recipient")
-            )
 
 
 class Attachment(CommonModel):

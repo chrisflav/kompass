@@ -28,6 +28,7 @@ from mailer.models import EmailAddress
 from mailer.models import Message
 from members.excel import generate_ljp_vbk
 from members.models import ActivityCategory
+from members.models import annotate_activity_score
 from members.models import AUSBILDUNGS_TOUR
 from members.models import DIVERSE
 from members.models import EmergencyContact
@@ -1727,6 +1728,38 @@ class KlettertreffTestCase(BasicMemberTestCase):
 
     def test_str_attendee(self):
         self.assertEqual(str(self.attendee), str(self.peter))
+
+
+class ActivityScoreTestCase(BasicMemberTestCase):
+    def excursion(self, days_ago=10):
+        return Freizeit.objects.create(
+            name="Tour",
+            kilometers_traveled=0,
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+            date=timezone.now() - datetime.timedelta(days=days_ago),
+        )
+
+    def test_score_counts_the_activities_of_the_last_year(self):
+        # Leading or joining an excursion counts three, a Klettertreff one; an
+        # excursion more than a year ago counts nothing.
+        for days_ago in (10, 20, 400):
+            excursion = self.excursion(days_ago)
+            excursion.jugendleiter.add(self.fritz)
+            NewMemberOnList.objects.create(memberlist=excursion, member=self.peter)
+        kt = Klettertreff.objects.create(location="foo", topic="bar", group=self.alp)
+        kt.jugendleiter.add(self.fritz)
+        KlettertreffAttendee.objects.create(klettertreff=kt, member=self.peter)
+        KlettertreffAttendee.objects.create(klettertreff=kt, member=self.lise)
+
+        scores = dict(
+            annotate_activity_score(Member.objects.all()).values_list("pk", "_activity_score")
+        )
+        self.assertEqual(scores[self.fritz.pk], 3 * 2 + 1)
+        self.assertEqual(scores[self.peter.pk], 3 * 2 + 1)
+        self.assertEqual(scores[self.lise.pk], 1)
+        self.assertEqual(scores[self.lara.pk], 0)
 
 
 class EmergencyContactTestCase(TestCase):

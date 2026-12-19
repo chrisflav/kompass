@@ -255,6 +255,23 @@ work. Numbers in parentheses are pull requests on
   app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
   Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
   into the image, so it is updated by upgrading to 3.0.
+- **The member list is about ten times faster.** `GET /api/members/` computed each member's
+  activity score with its four subqueries repeated five times over, and the count of excursions
+  a member took part in scanned every excursion's participant entries once per member. The score
+  is now one expression over the four subqueries, and a new index on the participant entries by
+  member and list type (`members` 0070, an index only, which runs as usual) finds a member's
+  entries directly. Measured with the benchmark at 600 members on SQLite: 731 ms before, 64 ms
+  after; the query count and the scores are unchanged.
+
+### Removed
+
+- **Leftovers of the old administration and unused code**: the admin's forms for messages and
+  e-mail addresses (`MessageForm`, `EmailAddressForm`; the forwarding rules they checked stay in
+  `forwarding_error`, which the API uses), the old start page's contact box
+  (`startpage/contact.html`), the static-recipient check of duty notification rules (the API
+  refuses duty rules altogether), and the `django-markdownify` app and its `MARKDOWNIFY` setting,
+  which nothing rendered with any more (with it `markdown`, `bleach`, `tinycss2` and
+  `webencodings` leave the image).
 
 ## 3.0.0 (2026-12-13)
 
