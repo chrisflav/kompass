@@ -67,6 +67,25 @@ work. Numbers in parentheses are pull requests on
   (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
   group the user cannot pick.
 
+- **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
+  statement and undoing a confirmation now delete its signatures, retire the decisions recorded
+  on its approval steps (signed, overridden) and mark every bill as not covered, so the finance
+  department decides again on what comes back and a payout needs every signature again. A
+  dropped override is named on the retired approval row. Decisions still carry over while the
+  same submission is resolved again, as when a bill is covered after submission.
+- **Bill writes are validated like the other writes.** Creating and changing a bill through the
+  API checks the fields it sets against the model (length of the short description, digits of
+  the amount) and answers 422 instead of storing or failing on the database.
+- **Reply-To only from the addresses the composer offers.** A message's Reply-To addresses
+  (`reply_to_email_address`) must be ones `GET /api/mailer/email-addresses` lists for the
+  writer, so all forwarding addresses with `mailer.view_emailaddress` and none without;
+  others answer 422. Addresses already on a message stay.
+- **Pinned images and Pillow 13.0.0.** The Dockerfiles and compose files name each base and
+  service image by version tag and digest instead of floating tags such as `nginx:latest`,
+  `mariadb` and `memcached:alpine`; the versions are those the tags resolved to
+  (nginx 1.31, MariaDB 13, memcached 1.6, Redis 6.2). Pillow, which reads uploaded images, is
+  updated to 13.0.0.
+
 ### Fixes
 
 - **Generated documents no longer stay on disk when generating them fails** (#553, taxis #649).

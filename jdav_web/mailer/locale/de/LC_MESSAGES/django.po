@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 22:29+0100\n"
+"POT-Creation-Date: 2026-12-19 23:04+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -65,6 +65,10 @@ msgstr "Bitte jedes Feld ausfüllen!"
 #, python-format
 msgid "You may not select these members: %(ids)s"
 msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
+
+#, python-format
+msgid "You may not select these email addresses: %(ids)s"
+msgstr "Diese E-Mail-Adressen darfst du nicht auswählen: %(ids)s"
 
 msgid ""
 "Either a group, a memberlist or at least one member is required as recipient"
