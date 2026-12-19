@@ -27,6 +27,13 @@ work. Numbers in parentheses are pull requests on
   images, run `manage.py discard_old_renders` once after upgrading (`--dry-run` lists what it
   would delete).
 
+- **Pinned service images are not updated by `docker compose pull`.** The compose files name
+  MariaDB, memcached and Redis by version tag and digest, so a copy of
+  `deploy/docker-compose.yaml` keeps the exact image it names until the line is changed. When
+  upgrading, take these lines over from the release's compose file as well. The repository's
+  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests for the base and
+  service images every week.
+
 ### New features
 
 - **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
