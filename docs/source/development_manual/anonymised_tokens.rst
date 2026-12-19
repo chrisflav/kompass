@@ -8,7 +8,7 @@ Anonymised access tokens (for agents)
 
    This is a design for review, not a description of what is implemented.
    Nothing here exists in the code yet. The implementation follows once the
-   maintainer has agreed to the design and answered the open decisions.
+   maintainer has agreed to the design.
 
 An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as "how many people attended Klettertreffs over the past
@@ -23,20 +23,16 @@ were part of an earlier draft and are cut for now (see
 Decisions
 =========
 
-Open:
+All decisions are taken:
 
-* **Who may create and use such tokens.** Recommended: everyone who may
-  create a personal access token may create an anonymised one; each table is
-  served only to owners with the global listing right for it
+* **Who may create and use such tokens.** Everyone who may create a
+  personal access token may create an anonymised one; each table is served
+  only to owners with the global listing right for it
   (``list_global_member``, ``view_klettertreff``, ``view_global_freizeit``),
   the feedback list only to owners with ``feedback.view_feedback``.
-* **Feedback: fields, masking, cut-off.** Recommended: the fields listed
-  under :ref:`feedback <development_manual/anonymised_tokens/feedback>`,
-  e-mail and phone numbers masked, resolved notes older than 12 months left
-  out.
-
-Answered:
-
+* **Feedback: fields, masking, cut-off.** The fields listed under
+  :ref:`feedback <development_manual/anonymised_tokens/feedback>`, e-mail
+  and phone numbers masked, resolved notes older than 12 months left out.
 * **Threshold k.** 5, configurable, never below 3.
 * **Legal sign-off.** Christian signs off the
   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` himself
@@ -488,7 +484,7 @@ addresses or
 descriptions in free text **cannot be removed reliably** and are not
 attempted.
 
-Fields, masking and cut-off are an open decision.
+Fields, masking and cut-off are decided as described here.
 
 
 .. _development_manual/anonymised_tokens/gdpr:
