@@ -71,6 +71,10 @@ work. Numbers in parentheses are pull requests on
     `members.view_obj_freizeit` on it, and a note list's summary `members.view_membernotelist`.
     Before, being allowed to view each participant was enough, so anyone could download those
     of an excursion without participants, receipts included.
+  - **`/confirm` refuses whom the rules exclude from signing.** Under rules with a forbid (for
+    example "nobody the statement pays signs it"), the excluded person was refused on
+    `/approve` but could pay the statement out on `/confirm` once the quorum was met, as it is
+    after an unconfirm. `/confirm` now answers 422 for them.
   - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
     `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
   - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded

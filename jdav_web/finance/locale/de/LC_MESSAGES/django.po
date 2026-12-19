@@ -328,6 +328,9 @@ msgstr ""
 msgid "The section's rules exclude you from this approval step."
 msgstr "Die Regeln der Sektion schließen dich von diesem Freigabeschritt aus."
 
+msgid "The section's rules exclude you from signing this statement."
+msgstr "Die Regeln der Sektion schließen dich vom Unterschreiben dieser Abrechnung aus."
+
 msgid "Only submitted, unconfirmed statements can be confirmed."
 msgstr ""
 "Nur eingereichte, noch nicht bestätigte Abrechnungen können abgewickelt "

@@ -306,6 +306,7 @@ class FinanceAdminParityApiTestCase(ApiTestMixin, TestCase):
 
 # ``contrib.api.perms.get_member``'s refusal.
 NO_MEMBER = "No member is linked to this account."
+EXCLUDED_SIGNER = "The section's rules exclude you from signing this statement."
 
 
 class UpgradeParityApiTestCase(ApiTestMixin, TestCase):
@@ -420,6 +421,28 @@ class FirstOfTwoSignaturesTestCase(UpgradeParityApiTestCase):
         body = r.json()
         self.assertFalse(body["confirmed"])
         self.assertTrue(says(body["message"], RECORDED, name=str(self.statement)), r.content)
+
+    def test_the_payee_may_not_confirm_their_own_payout(self):
+        # Two others sign and the statement is paid out, then unconfirmed: the
+        # quorum is still met. The payee, whom the rules exclude from signing,
+        # was refused on ``/approve`` but paid it out again on ``/confirm``.
+        _user, bernd = a_user("berta", permitted=True)
+        _user, clara = a_user("clara", permitted=True)
+        statement = a_payable_statement(self.treasurer, Decimal("1200.00"))
+        statement.approve(bernd)
+        self.assertTrue(Statement.objects.get(pk=statement.pk).approve(clara))
+        Statement.objects.filter(pk=statement.pk).update(
+            status=Statement.SUBMITTED, confirmed_date=None, confirmed_by=None
+        )
+        r = self.post(statement, "confirm", self.user)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertTrue(says(detail(r), EXCLUDED_SIGNER), r.content)
+        statement = Statement.objects.get(pk=statement.pk)
+        self.assertFalse(statement.confirmed)
+        self.assertFalse(statement.approval_set.filter(member=self.treasurer).exists())
+        self.assertFalse(statement.confirm(self.treasurer))
+        # Somebody the rules do not exclude still confirms it.
+        self.assertTrue(statement.confirm(bernd))
 
     def test_confirm_and_send_mails_nothing_before_the_payout(self):
         with mock.patch.object(Statement, "send_summary") as send_summary:
