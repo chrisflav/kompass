@@ -72,6 +72,9 @@ msgstr ""
 "Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
 "ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
 
+msgid "You may not write to this excursion."
+msgstr "An diese Ausfahrt darfst du nicht schreiben."
+
 msgid "You may not use this template."
 msgstr "Diese Vorlage darfst du nicht verwenden."
 

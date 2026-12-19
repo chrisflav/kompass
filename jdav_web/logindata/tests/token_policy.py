@@ -419,13 +419,21 @@ class SecondFactorRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertFalse(RefreshToken.objects.filter(user=self.user).exists())
         self.assertTrue(AccessToken.objects.filter(pk=own.pk).exists())
 
-    def test_resetting_ones_own_keeps_the_sign_in(self):
-        own = self.token(self.frontend, "profile email")
-        other = self.token(self.wiki, "openid")
-        r = self.reset_two_factor(own, self.user)
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertTrue(AccessToken.objects.filter(pk=own.pk).exists())
-        self.assertFalse(AccessToken.objects.filter(pk=other.pk).exists())
+    def test_ones_own_cannot_be_reset_here(self):
+        # One's own factors are removed in the two-factor settings, which ask to
+        # confirm it is you; a token alone must not take them off its account.
+        self.user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="logindata", codename="change_logindatum"
+            )
+        )
+        for by in (self.token(self.frontend, "profile email"), self.personal()):
+            r = self.client.post(
+                "/api/logindata/users/{}/reset-two-factor".format(self.user.pk),
+                HTTP_AUTHORIZATION="Bearer " + by.token,
+            )
+            self.assertEqual(r.status_code, 403, r.content)
+            self.assertTrue(AccessToken.objects.filter(pk=by.pk).exists())
 
 
 class ScheduleClearTokensMigrationTestCase(TestCase):

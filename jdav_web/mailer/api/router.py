@@ -238,6 +238,12 @@ def _apply_message(request, message, payload):
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")
         )
+    if payload.to_freizeit is not None and payload.to_freizeit != message.to_freizeit_id:
+        # Like the groups: only an excursion the caller may see, so a message can
+        # neither reach nor reveal the participants of anyone else's.
+        excursion = Freizeit.objects.filter(pk=payload.to_freizeit).first()
+        if excursion is None or not request.user.has_perm("members.view_obj_freizeit", excursion):
+            raise ValidationError({"to_freizeit": [_("You may not write to this excursion.")]})
     if payload.template is not None and payload.template != message.template_id:
         template = MailTemplate.objects.filter(pk=payload.template).first()
         if template is None or not allowed(guard_view_template, request, template):

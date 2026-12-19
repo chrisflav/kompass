@@ -954,9 +954,28 @@ class Statement(CommonModel):
         Heidelberg, which asks for exactly one from the finance department,
         this is behaviourally what it always was.
         """
-        if self.confirm_refusal() is not None:
+        if self.confirm_refusal() is not None or self.excludes_signer(confirmer):
             return False
         return self.approve(confirmer, user=user)
+
+    def excludes_signer(self, member):
+        """Whether a forbid of the rules excludes ``member`` from a step that applies.
+
+        :meth:`confirm` is a signature like :meth:`approve`, but it pays out
+        whenever the quorum is met, which after an unconfirm it can be by the
+        signatures given before. Without this, the payee a forbid excludes from
+        every step could not approve their own payout but could confirm it.
+
+        Only the steps that apply to this statement count, as for
+        :meth:`may_be_approved_by`: a step the rules do not ask for here (the
+        board's signature above some amount, say) says nothing about who may
+        sign this statement, satisfied or not.
+        """
+        return member is not None and any(
+            self.forbids_approval_by(state.name, member)
+            for state in self.live_approval_states
+            if state.applicable
+        )
 
     def confirm_refusal(self):
         """Why :meth:`confirm` would not go ahead, in words, or ``None``.

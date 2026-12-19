@@ -571,8 +571,19 @@ class LogindataAdminApiTestCase(ApiTestMixin, TestCase):
 
     def test_ones_own_password_may_be_set_despite_member_rights(self):
         self.lead_a_group(self.admin_user)
-        r = self.set_password(self.admin_user, self.as_admin("logindata.change_logindatum"))
+        headers = self.as_admin("logindata.change_logindatum")
+        with self.settings(FRONTEND_OAUTH_CLIENT_ID=self.application.client_id):
+            r = self.set_password(self.admin_user, headers)
         self.assertEqual(r.status_code, 200, r.content)
+
+    def test_ones_own_password_is_set_only_from_the_frontends_sign_in(self):
+        # A script's token that could set its account's password would hand over
+        # the sign-in for good, outliving any revocation of the token.
+        password = self.admin_user.password
+        r = self.set_password(self.admin_user, self.as_admin("logindata.change_logindatum"))
+        self.assertEqual(r.status_code, 403, r.content)
+        self.admin_user.refresh_from_db()
+        self.assertEqual(self.admin_user.password, password)
 
     def test_an_account_whose_permissions_the_caller_holds_may_be_changed(self):
         perm = self._some_permission()

@@ -57,7 +57,7 @@ MEDIA_ROOT = get_var(
 )
 
 # Use Open ID Connect if possible
-OIDC_ENABLED = get_var("oidc", "enabled", default=False)
+OIDC_ENABLED = as_bool(get_var("oidc", "enabled", default=False))
 
 # default primary key auto field type
 DEFAULT_AUTO_FIELD = "django.db.models.AutoField"

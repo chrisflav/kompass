@@ -174,7 +174,8 @@ def guard_confirm_statement(request, statement):
     refusal = statement.confirm_refusal()
     if refusal is not None:
         raise ValidationError(refusal)
-    get_member(request)
+    if statement.excludes_signer(get_member(request)):
+        raise ValidationError(_("The section's rules exclude you from signing this statement."))
 
 
 def confirm_refusal(request, statement):

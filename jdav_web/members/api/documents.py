@@ -131,7 +131,14 @@ def authorize_list_members(request, memberlist):
     ``memberlist.membersonlist.all()`` after this (the documents' templates,
     :meth:`~members.models.Freizeit.members_on_list`) reads those rows rather
     than one query for the list and one more per member.
+
+    The list itself first: an excursion or note list one may not see gives no
+    documents, even if one may see each of its members (or it has none).
     """
+    if isinstance(memberlist, Freizeit):
+        authorize(request, "members.view_obj_freizeit", memberlist)
+    else:
+        authorize(request, "members.view_membernotelist")
     prefetch_related_objects(
         [memberlist],
         Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member")),
