@@ -139,7 +139,3 @@ urlpatterns += i18n_patterns(
     re_path(r"^", include(legacy.website_patterns)),
 )
 
-
-# TODO: django serving from MEDIA_URL should be disabled in production stage
-# see
-# http://stackoverflow.com/questions/5871730/need-a-minimal-django-file-upload-example
