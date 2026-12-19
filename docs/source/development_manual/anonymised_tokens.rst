@@ -56,10 +56,15 @@ Summary
 * It is refused by every authenticated route and accepted only by
   ``/api/anonymised/``: a catalogue and a few **fixed aggregate tables**.
   No table contains a record about a person, an ID, a pseudonym or free text.
+* Every table is a **stored snapshot**: member tables are taken at the end
+  of each quarter, event tables frozen once a quarter (or year) is over. The
+  API serves only these stored snapshots and never computes a table live, so
+  reading again, or later, gives the same numbers.
 * Cells counting fewer than *k* persons are **suppressed** (*k* = 5, never
-  below 3), plus cells a total would give away. No noise, rounding or history.
+  below 3), plus cells a total or an earlier snapshot would give away, by a
+  deterministic algorithm. No noise, no rounding.
 * Only users with the global listing right may read a table, so every reader
-  gets the same tables and there is nothing to difference.
+  gets the same tables and there is nothing to difference between readers.
 * One separate route reads feedback, **minimised and masked but not
   anonymous**.
 
@@ -135,11 +140,15 @@ Endpoints
 =========
 
 ``GET /api/anonymised/catalogue``
-   Groups (ID and name as above), the age bands and the periods on offer.
-   No counts.
+   Groups (ID and name as above), the age bands and the stored snapshots
+   (table, period, revisions, when taken). No counts.
 ``GET /api/anonymised/tables/{name}``
-   One fixed table; the event tables take ``?year=…``. The agent cannot
-   choose dimensions or filters.
+   One fixed table, read from the stored
+   :ref:`snapshots <development_manual/anonymised_tokens/snapshots>`: the
+   event tables take ``?year=2026`` (the year's frozen quarters so far), the
+   member tables ``?quarter=2026-Q3``; both take ``?revision=…`` (default:
+   the latest). A period without a snapshot is a 404; nothing is computed on
+   request. The agent cannot choose dimensions or filters.
 ``GET /api/anonymised/feedback``
    See :ref:`feedback <development_manual/anonymised_tokens/feedback>`.
 
@@ -171,15 +180,15 @@ The tables
      - a completed year
    * - ``members-group-age``
      - group × age band (+ group total); members
-     - today
+     - end of a quarter
    * - ``members-group-gender``
      - group × gender (+ group total); members
-     - today
+     - end of a quarter
 
 Definitions:
 
 * *Members* are confirmed members. Age bands are taken on the last day of
-  the period, or today: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
+  the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
   over (the JDAV age limits), and "unknown" for a missing birth date.
 * The group of an event table is the **event's** group (``Klettertreff.group``,
   ``Freizeit.groups``), not the attendees' current groups. An excursion with
@@ -194,12 +203,90 @@ Definitions:
   ``Freizeit.jugendleiter``) are not counted.
 * Only **completed quarters** are filled, and the **year column only for a
   completed year**: year minus earlier quarters would give a later quarter.
-* The member tables describe **today** (Kompass stores no history). Two
-  readings may differ by one: someone in a cell of at least *k* joined, left
-  or had a birthday, which the group knows anyway. Accepted as low risk.
+* The member tables describe the **end of a quarter**, as stored then
+  (Kompass keeps no membership history, so a snapshot cannot be taken
+  afterwards).
 * **No table counts members across groups**: were every member in exactly
   one group, the group rows would add up to it and give back a column's one
   suppressed cell.
+
+.. _development_manual/anonymised_tokens/snapshots:
+
+Stored snapshots
+----------------
+
+A table computed live changes whenever the data does, so two readings a few
+days apart can be subtracted, and a cell suppressed in one reading may be
+derived from the other. Kompass keeps no history, so "has this cell been
+published before?" could not even be answered. Therefore the API serves
+**only stored snapshots**, and a snapshot never changes once taken.
+
+**Periods.** Member tables are taken at the **end of each quarter**, not of
+each month. The event tables are quarterly too, so all tables describe the
+same periods; four snapshots a year instead of twelve give four differences
+to compare instead of twelve, and over a quarter more changes pile up, so a
+difference between two snapshots is less often the change of one person.
+Planning and reporting (the yearly membership count, group sizes for the
+next season) do not need monthly figures.
+
+**When they are taken.** A management command, ``anonymised_snapshots``,
+takes every snapshot that is due and missing; it is idempotent. A Celery
+beat entry, "members: take anonymised snapshots", added to
+``members.schedules.SCHEDULES``, runs it daily at midnight while anonymised
+tokens are enabled:
+
+* the **member** tables of a quarter on the first run on or after the
+  quarter's last day ends (normally just after midnight on the 1st of
+  January, April, July or October). As there is no history, they describe
+  the moment they are taken, which is stored (``taken_at``); age bands are
+  taken on the quarter's last day. A run more than 14 days late takes no
+  member snapshot for that quarter: a gap, rather than a mislabelled one.
+* the **event** tables' quarter column once
+  ``API_ANONYMISED_FREEZE_DAYS`` (default 14) days have passed after the
+  quarter, so that attendances entered late still count; with the fourth
+  quarter also the year column and ``excursion-participants``.
+
+Edits made after a snapshot was taken (an attendee added to a past
+Klettertreff, a corrected birth date) never change it.
+
+**Storage.** A model ``members.AnonymisedSnapshot``:
+
+* ``table`` (one of the fixed names) and ``period`` (``"2026-Q3"``, or
+  ``"2026"`` for the year column and ``excursion-participants``);
+* ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on),
+  unique together with ``table`` and ``period``;
+* ``taken_at``, ``k`` and ``algorithm`` (the version of the suppression
+  code), so that every snapshot says how it was made;
+* ``cells``: JSON with the **published cells only**, each with its row
+  (group ID, ``"all"``, ``"none"`` or ``"total"``), column and values, or
+  ``{"value": null, "suppressed": true}``. The value of a suppressed cell is
+  never stored, nor any member, ID or name.
+
+Snapshots are written only by the command; ``save`` refuses to change an
+existing row, and there is no form or route to edit one. The event table of
+a year is assembled from its stored quarter and year snapshots.
+
+**Revisions.** If a published snapshot is wrong (a bug, a large import
+made too late), ``anonymised_snapshots --revise <table> <period> --reason …``
+writes a **new** snapshot with the next revision number; the earlier one is
+kept and stays readable, and responses carry ``revision`` and ``reason``.
+The revision is suppressed **against the one it revises** (see below): every
+cell suppressed there stays suppressed, and so does every cell whose
+distinct persons differ from the published value by 1 to *k* − 1, as the
+difference would show a correction of a few persons.
+
+**Retention.** Snapshots are anonymous data, but they need not be kept
+forever: the daily task deletes those whose period ended more than
+``API_ANONYMISED_SNAPSHOT_YEARS`` (default 5) full years ago, all tables of
+a year at once. Switching the feature off stops new snapshots; the command
+can delete all of them (``--delete-all``).
+
+**"Published before" is now well-defined:** a cell is published for the
+first time in a snapshot if no earlier snapshot of the same table holds it,
+that is, for event tables, no earlier quarter of the same year, and for a
+revision, nothing it revises. Cells of earlier snapshots are fixed and are
+never chosen for suppression again.
+
 
 .. _development_manual/anonymised_tokens/suppression:
 
@@ -207,9 +294,8 @@ Small-cell suppression (k-anonymity)
 ------------------------------------
 
 ``API_ANONYMISED_MIN_CELL_SIZE`` (*k*) defaults to **5**; a system check
-refuses values below 3. A cell whose number of distinct persons is below *k*,
-**zero included**, is published as ``{"value": null, "suppressed": true}``,
-together with every other value of that cell (attendances, participations).
+refuses values below 3. Raising *k* applies to new snapshots; older ones
+keep the *k* stored with them, unless revised.
 
 *Why.* Official statistics use 3 as the floor; for small, closely acquainted
 populations and minors, 5 is common. The risk is a cell telling someone who
@@ -218,30 +304,80 @@ knows a person something new: "1 of 1" (1 attendee, 9 attendances), or "all
 Suppression below *k* removes the first, and leaves the second only for
 groups of at least *k*, about what those around the person know anyway.
 
-**Complementary suppression, where totals give cells away.** These lines add
-up to a published total: the age bands or genders of a group to its group
-total; the quarters of a row to its year (sessions excluded); the rows and
-columns of ``excursion-participants``, each with its grand total; the groups
-of a ``klettertreff`` column to "all groups"; the year cells of
-``excursions`` (all rows) to the grand total of ``excursion-participants``.
-Distinct persons are always treated as adding up. The rule:
+**Lines.** These add up to a published total: the age bands or genders of a
+group to its group total; the quarters of a row to its year (sessions
+excluded); the rows and columns of ``excursion-participants``, each to its
+grand total; the groups of a ``klettertreff`` column to "all groups"; the
+year cells of ``excursions`` (all rows) to the grand total of
+``excursion-participants``. Distinct persons are always treated as adding
+up. Tables sharing a line are suppressed together, as one problem: the two
+member tables share their group totals (a group total is suppressed in both
+or in neither), and the event tables of a year share the line above.
 
-   A line with suppressed cells must have **at least two**, and the values
-   suppressed in it must **sum to at least k** (in distinct persons, and in
-   attendances or participations where the line adds them up). A cell
-   with 0 events is known to be 0 and counts as published here. If a line
-   fails, its smallest cell (by distinct persons) that has events and is
-   **published for the first time** is suppressed too: in a quarter row the
-   year cell, never a quarter already seen. Repeat until every line passes.
+A cell with 0 events is known to be 0, so here it counts as published even
+when suppressed. A line **passes** if its total is suppressed, or if it has
+no other suppressed cell with events, or if it has **at least two** and
+their values **sum to at least k** (in distinct persons, and in attendances
+or participations where the line adds them up).
 
-A line whose total is itself suppressed needs no rule. Otherwise the agent
-learns only the sum *S* ≥ *k* of the suppressed cells with events: none of
-them is pinned to 0, and all are pinned only when all are *k* − 1, which
-shows no "1 of 1" and no "all *n*".
+**Algorithm.** A snapshot is computed from the raw counts of the cells it
+publishes for the first time (the *new* cells), the cells already fixed in
+earlier snapshots of the same table, and the *previous* snapshot: for member
+tables the previous quarter's of the same year, for a revision the one it
+revises, otherwise none.
+
+1. **Primary.** Suppress every new cell with fewer than *k* distinct
+   persons, zero included, together with its other values (attendances,
+   participations).
+2. **Carry-over.** Suppress every new cell whose counterpart in the previous
+   snapshot is suppressed, primary or complementary. For a revision, also
+   every cell whose distinct persons differ from the published value by 1 to
+   *k* − 1.
+3. **Complementary.** Go through the lines in a fixed order (by table name,
+   then rows by group ID with "all", "none" and "total" last, then columns
+   in column order). At the first line that does not pass, suppress one new
+   cell of it, its total included, that is not yet suppressed and has
+   events: the one with the
+   fewest distinct persons; on a tie, the lower group ID, then the earlier
+   column (age bands and genders in their fixed order, then quarters, the
+   year, the total last). Then start again at the first line.
+4. Stop when every line passes. The total of every line is a new cell (a
+   row's year column appears only with its last quarter), a failing line has
+   cells with events and so does its total, and each pass suppresses one
+   more cell, so the loop ends.
+
+Rows are sorted explicitly and nothing is random, so the same data and the
+same previous snapshot give the same snapshot, byte for byte. A line
+whose total is suppressed needs no rule. Otherwise the agent learns only the
+sum *S* ≥ *k* of the suppressed cells with events: none of them is pinned to
+0, and all are pinned only when all are *k* − 1, which shows no "1 of 1" and
+no "all *n*".
+
+**Over time.** Readings within a period are identical, and fixed cells never
+change, so repeated reading reveals nothing. What remains is comparing
+**consecutive member snapshots**:
+
+* A suppressed cell published again in the next quarter would let the agent
+  estimate its old value from the old line sum, assuming the other cells
+  stayed the same. Carry-over prevents this within a year: once suppressed,
+  a cell stays suppressed, with its complementary partners, until the end of
+  the year. The first snapshot of a year (the first quarter) starts afresh,
+  as otherwise suppression would only ever grow.
+* Published cells may differ by one between two quarters: one person in
+  that group and age band (or gender) joined, left, changed groups or moved
+  up a band. This is not suppressed, as it would suppress nearly every cell
+  that changed; the cell is at least *k* in both snapshots, and the group
+  knows its own comings and goings anyway.
+* Late edits do not change frozen quarters, but they count in the year
+  column taken later, so year minus the quarters may show how many
+  attendances of a row were entered late in that year, not by whom.
+
+These residual risks are listed in the
+:ref:`legal note <development_manual/anonymised_tokens/gdpr>`.
 
 **No noise, no rounding.** Noise counters many overlapping queries; here the
-tables are fixed and the same for every reader, and nothing an agent does
-can change them.
+tables are fixed, stored and the same for every reader, and nothing an agent
+does can change them.
 
 
 .. _development_manual/anonymised_tokens/feedback:
@@ -284,8 +420,21 @@ person is not identifiable by "all the means reasonably likely to be used",
 such as singling out. The agent receives counts over coarse categories, with
 no IDs, names, dates of birth or free text; each published *person* count is
 at least *k*. The one realistic route back to a person, a small cell telling
-someone who knows them something new, is closed by suppression. Anonymity is
-judged from the recipient's means (CJEU, *EDPS v SRB*, C-413/23 P, 2025).
+someone who knows them something new, is closed by suppression, applied to
+stored snapshots that do not change between readings. Anonymity is judged
+from the recipient's means (CJEU, *EDPS v SRB*, C-413/23 P, 2025).
+
+**Residual risk over time**, accepted by this design and to be signed off:
+comparing two consecutive quarterly member snapshots shows net changes per
+cell, so a change of one says that one person of that group and age band (or
+gender) joined, left, changed groups or moved up a band in that quarter.
+Someone who knows who joined or left a group learns that person's age band
+or gender, which the group knows anyway. At the start of each year, when
+suppression starts afresh, a cell suppressed in the last quarter may be
+estimated from that quarter's line sum, assuming the other cells did not
+change. The year column may show how many attendances were entered late.
+None of these names a person or reveals more than coarse attributes;
+quarterly instead of monthly snapshots reduce how often they occur.
 
 **Computing them is still processing**, by the section as controller, under
 Art. 6(1)(f) (planning and reporting on the youth work), as statistical
@@ -295,19 +444,29 @@ training outcomes, finance, free text); minors (Recital 38) are why *k* is 5.
 The LLM provider receives only anonymous aggregates for the tables, so it is
 not a processor for them.
 
-**Feedback is personal data**, minimised and pseudonymised (Art. 4(5)): a
-note may name or describe its sender or others. Lawful basis Art. 6(1)(f),
-improving the software, what the note was sent for. The provider is a
-processor here: it needs an Art. 28 agreement (no training on the data) and,
-outside the EEA, a Chapter V basis; the token dialog names the providers
-approved for feedback. The feedback dialog already tells senders that AI
-models read feedback (Art. 13).
+**Feedback is personal data**, **minimised and masked**, not pseudonymised
+in the sense of Art. 4(5): free text cannot be separated from what
+identifies its sender, and a note may name or describe its sender or
+others. It may also contain **special-category data** (Art. 9, e.g. health:
+"my son can't come because of his asthma") and **data about minors**. Lawful
+basis Art. 6(1)(f), improving the software, what the note was sent for. For
+Art. 9 data an exception under Art. 9(2) is also needed; writing it into a
+note does not make it "manifestly made public" (Art. 9(2)(e)). Masking does
+not remove it, so the sign-off must decide whether that is acceptable or
+how such notes are kept out, and the provider terms must assume it occurs. The
+provider is a processor here: the **Art. 28 agreement** (no training on the
+data, deletion) and, outside the EEA, a Chapter V basis must explicitly
+cover special-category data and data about minors in free text; the token
+dialog names the providers approved for feedback. The feedback dialog
+already tells senders that AI models read feedback (Art. 13).
 
 **To confirm before switching on:** that the tables and *k* count as
 anonymous; the lawful bases; whether the privacy notice needs a sentence on
-internal statistics; an Art. 30 entry referring to this page and a short
-DPIA screening (minors and new technology are EDPB indicators); the provider
-agreement for feedback.
+internal statistics; the residual risk over time above; an Art. 30 entry
+referring to this page; a short DPIA screening (minors, new technology and,
+for feedback, possible special-category data are EDPB indicators) covering
+both the snapshots and the feedback route; the provider agreement for
+feedback, covering Art. 9 data and data about minors.
 
 
 Implementation and tests
@@ -315,11 +474,14 @@ Implementation and tests
 
 ``PersonalAccessToken.anonymised`` and the settings; the read-only check,
 ``allow_anonymised`` and ``AnonymisedBearer`` in ``contrib/api/auth.py``;
+``members.AnonymisedSnapshot`` and its migration; ``members/anonymised.py``
+with one ``Count(..., distinct=True)`` query per table and one
+``suppress(new_cells, fixed_cells, previous, k)``; the management command
+``anonymised_snapshots`` and its beat entry in ``members/schedules.py``;
 ``members/api/anonymised.py`` with the router (errors name parameters, never
-values), the catalogue, one ``Count(..., distinct=True)`` query per table
-behind the global guards, one ``suppress(table, k)``, and the feedback list
-with ``mask_contacts(text)``; the option in ``logindata/api/tokens_router.py``
-and the token dialog.
+values), the catalogue, the tables read from snapshots behind the global
+guards, and the feedback list with ``mask_contacts(text)``; the option in
+``logindata/api/tokens_router.py`` and the token dialog.
 
 Tests to write:
 
@@ -332,8 +494,16 @@ Tests to write:
   form and logout included), and an anonymised token is always created
   read-only;
 * no person field, ID or canary name in any response;
-* a property test that every line passes the suppression rule, and *k* below
-  3 fails the system check;
+* a property test that every line passes the suppression rule, that
+  ``suppress`` gives identical output for the same input in any row order,
+  that no cell suppressed in the previous snapshot of the year is published,
+  and that a revision suppresses changes of 1 to *k* − 1; *k* below 3 fails
+  the system check;
+* snapshots: the command is idempotent and takes each snapshot once, at the
+  right time (and none for a member quarter more than 14 days late); editing
+  data after a snapshot does not change any response; a period without a
+  snapshot is a 404; ``save`` refuses to change a snapshot; no snapshot
+  stores the value of a suppressed cell; retention deletes old years;
 * the global guards for each table;
 * feedback needs ``view_feedback``, returns only the listed fields, masks
   e-mails and phone numbers (not dates) and honours the cut-off.
@@ -366,7 +536,7 @@ members the owner may not change silently); whether replies to feedback need
 an AI note (AI Act Art. 50) or a rate limit; and the lawful basis for writes
 (Art. 6(1)(b)).
 
-Also not part of this design: a membership history (member tables for past
-dates), tables with sensitive attributes, scoped tables for leaders without
+Also not part of this design: a membership history (member tables for dates
+before the first snapshot, or between snapshots), tables with sensitive attributes, scoped tables for leaders without
 global rights (would need protection against differencing), and anonymised
 OAuth applications (would need an OAuth scope).
