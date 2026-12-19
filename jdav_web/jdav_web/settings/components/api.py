@@ -38,7 +38,7 @@ MIDDLEWARE.insert(
 API_DOCS = as_bool(get_var("api", "docs", default=not deployed))
 
 CORS_ALLOWED_ORIGINS = list(get_var("api", "cors_allowed_origins", default=[]))
-CORS_ALLOW_CREDENTIALS = get_var("api", "cors_allow_credentials", default=False)
+CORS_ALLOW_CREDENTIALS = as_bool(get_var("api", "cors_allow_credentials", default=False))
 
 # Rate limits applied to the ninja API (see contrib/api/throttling.py), keyed by
 # the client address (see NUM_PROXIES) for unauthenticated requests and by

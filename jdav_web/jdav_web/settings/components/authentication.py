@@ -32,7 +32,9 @@ OIDC_GROUP_SUPERUSER = get_var("oidc", "group_superuser", default="superuser")
 # Logins are matched to users by the provider's `sub` claim. With this set, the
 # first login of a subject takes over an unlinked local user whose name equals
 # the username claim; only safe while users cannot choose that claim.
-OIDC_LINK_EXISTING_BY_USERNAME = get_var("oidc", "link_existing_by_username", default=False)
+OIDC_LINK_EXISTING_BY_USERNAME = as_bool(
+    get_var("oidc", "link_existing_by_username", default=False)
+)
 
 # Where a sign-in without a `next` page ends up: the frontend's administration.
 # Relative, so it continues on the host the session was just started on; on the
@@ -44,7 +46,7 @@ LOGOUT_REDIRECT_URL = "/"
 # OAuth2 authorization endpoint the frontend starts its login at. With OIDC the
 # provider handles it; without, Django's own form at `/accounts/login/` does.
 LOGIN_URL = (
-    "/oidc/authenticate/" if get_var("oidc", "enabled", default=False) else "/accounts/login/"
+    "/oidc/authenticate/" if as_bool(get_var("oidc", "enabled", default=False)) else "/accounts/login/"
 )
 
 # The sign-in form refuses to check a password after this many wrong ones for
