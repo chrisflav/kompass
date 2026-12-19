@@ -371,11 +371,15 @@ class ExcursionBrief(ModelSchema):
     # Participants without the youth leaders, as ``ExcursionOut`` counts them;
     # the start page shows it next to each of the user's excursions.
     participant_count: int = 0
+    # Gated as in ``ExcursionOut``: null without members.view_approval_excursion.
+    approved: bool | None = None
 
     class Meta:
         model = Freizeit
         # ``place`` and ``approved`` back the admin list columns.
-        fields = ["name", "place", "approved"]
+        fields = ["name", "place"]
+
+    resolve_approved = gated(field_permission(EXCURSION, "approved"), "approved")
 
     @staticmethod
     def resolve_participant_count(obj) -> int:

@@ -317,6 +317,38 @@ class FinanceApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422)
 
+    def test_create_bill_validates_the_model_fields(self):
+        stmt = self.make_statement(self.owner)
+        for field, data in (
+            ("short_description", {"short_description": "x" * 31, "amount": "1"}),
+            ("amount", {"short_description": "Rope", "amount": "10000.00"}),
+        ):
+            with self.subTest(field=field):
+                r = self.client.post(
+                    "/api/finance/bills",
+                    data={"statement_id": stmt.pk, **data},
+                    **self.auth(self.owner_user),
+                )
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertIn(field, r.json()["errors"], r.content)
+        self.assertFalse(stmt.bill_set.exists())
+
+    def test_update_bill_validates_the_changed_fields(self):
+        stmt = self.make_statement(self.owner)
+        bill = Bill.objects.create(statement=stmt, short_description="Rope", amount=Decimal("10"))
+        for field, value in (("short_description", "x" * 31), ("amount", "10000.00")):
+            with self.subTest(field=field):
+                r = self.client.patch(
+                    f"/api/finance/bills/{bill.pk}",
+                    data={field: value},
+                    content_type="application/json",
+                    **self.auth(self.owner_user),
+                )
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertIn(field, r.json()["errors"], r.content)
+        bill.refresh_from_db()
+        self.assertEqual((bill.short_description, bill.amount), ("Rope", Decimal("10")))
+
     def test_list_bills_scoped_to_creator(self):
         mine = self.make_statement(self.owner)
         my_bill = Bill.objects.create(statement=mine, short_description="a", amount=1)

@@ -693,6 +693,8 @@ def lend(borrower, parts, by, due=None, reservation=None, sizes=(), permanent=Fa
 
     Unless the ``desk`` lends, material of a group that is not the borrower's
     own needs that group's approval: it must be covered by ``reservation``.
+    A piece someone else holds is passed on by them (see :func:`hand_over`)
+    rather than taken; only at pickup may a piece someone keeps be taken.
     """
     today = timezone.localdate()
     if reservation is not None:
@@ -716,6 +718,18 @@ def lend(borrower, parts, by, due=None, reservation=None, sizes=(), permanent=Fa
     if not pieces and not wanted:
         raise ValidationError(_("Nothing was selected."))
     _lock(pieces, by_pk.values())
+    if not desk:
+        # At pickup the borrower may take a piece someone keeps, as offered by
+        # pickup_candidates(); a piece out on someone else's loan never.
+        lent = open_loan_lines(pieces) if reservation is not None else {}
+        held = [
+            _("%(part)s is held by someone else. Only they can pass it on.") % {"part": piece}
+            for piece in pieces
+            if piece.holder_id not in (None, borrower.pk)
+            and (reservation is None or piece.pk in lent)
+        ]
+        if held:
+            raise ValidationError({"parts": held})
     problems = []
     if not desk:
         for material in _without_approval(borrower, pieces, wanted, by_pk, reservation):
@@ -894,7 +908,9 @@ def _close_loan_lines(pieces):
 
 
 @transaction.atomic
-def hand_over(parts, by, member=None, location=None, due=None, sizes=(), keep_loans=False):
+def hand_over(
+    parts, by, member=None, location=None, due=None, sizes=(), keep_loans=False, desk=False
+):
     """Hand ``parts`` to ``member`` or put them at ``location``. Returns warnings.
 
     With ``due`` the member borrows them until then, together with ``sizes``.
@@ -905,6 +921,9 @@ def hand_over(parts, by, member=None, location=None, due=None, sizes=(), keep_lo
     ``keep_loans`` keeps a lent piece on loan when it goes to a member without
     ``due``: the member takes the loan over until its due date, so passing a
     piece on cannot end the duty to bring it back.
+
+    Unless the ``desk`` hands over, lending until ``due`` needs the approval a
+    loan to ``member`` would need (see :func:`_handover_without_approval`).
     """
     pieces = _top_levels(parts)
     _lock(pieces)
@@ -919,9 +938,47 @@ def hand_over(parts, by, member=None, location=None, due=None, sizes=(), keep_lo
         return warnings + transfer(pieces, by, member=member, location=location)
     if member is None:
         raise ValidationError(_("Only a person can borrow material."))
+    if not desk:
+        missing = _handover_without_approval(pieces, sizes, by, member, due)
+        if missing:
+            raise Conflict(
+                [
+                    _(
+                        "%(part)s belongs to %(group)s. Reserve it and wait for the group's approval."
+                    )
+                    % {"part": material, "group": material.group.name}
+                    for material in missing
+                ]
+            )
     _close_loan_lines(pieces)
     lend(member, pieces, by, due=due, sizes=sizes, desk=True)
     return []
+
+
+def _handover_without_approval(pieces, sizes, by, member, due):
+    """The pieces and sizes that lending to ``member`` until ``due`` needs an approval for.
+
+    As for :func:`lend`, that is material of a group not ``member``'s own,
+    unless ``by`` leads that group and so decides for it. A lent piece passed on
+    until no later than the loan it is on needs none: that loan was approved.
+    """
+    today = timezone.localdate()
+    own = member_group_ids(member)
+    led = set(by.leited_groups.values_list("pk", flat=True))
+    dues = open_loan_dues([p.pk for p in pieces])
+    missing = [
+        piece
+        for piece in pieces
+        if needs_approval(piece, own)
+        and piece.group_id not in led
+        and (piece.pk not in dues or due > max(dues[piece.pk], today))
+    ]
+    missing += [
+        size
+        for size, quantity in sizes
+        if quantity > 0 and needs_approval(size, own) and size.group_id not in led
+    ]
+    return missing
 
 
 def _pass_loans_on(pieces, by, member):

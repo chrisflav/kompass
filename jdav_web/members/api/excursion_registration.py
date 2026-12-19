@@ -9,6 +9,10 @@ section 4.
 Everything here needs ``excursions.edit`` on the excursion, today
 ``members.change_obj_freizeit``: inviting is managing the participants
 (D-R2). Members are chosen as participants are, any confirmed member.
+Groups are limited to those a message may be addressed to, the groups whose
+members the caller may list (:func:`members.api.guards.listable_groups`,
+offered by ``GET /api/mailer/recipient-groups``); another group is refused
+on ``groups``.
 Sending needs neither ``messages.create`` nor an internal address of the
 leader: the mail goes out from the default address with the leaders as
 ``Reply-To``, and its text is a template of the kind
@@ -48,8 +52,10 @@ from ninja import Field
 from ninja import Router
 from ninja import Schema
 
+from .guards import check_group_choices
 from .guards import guard_change_excursion
 from .guards import guard_view_note_lists
+from .guards import listable_groups
 from .schemas import MemberRef
 from .validation import confirmed_members
 
@@ -206,6 +212,10 @@ def _template(request, template_id):
 def _recipient_set(request, recipients):
     """The ``RecipientSet`` of the payload, refusing unknown groups, members and note lists.
 
+    Groups must be ones the caller may address (:func:`listable_groups`, as
+    for a message's ``to_groups``): the answer and the invitations name the
+    members of the groups.
+
     A note list needs the same permission as viewing it (``guard_view_note_lists``):
     the answer, its ``skipped_members`` and the invitations would otherwise tell
     who is on a list the caller may not see.
@@ -221,6 +231,7 @@ def _recipient_set(request, recipients):
                 ]
             }
         )
+    check_group_choices(request, "groups", recipients.groups, scope=listable_groups)
     notelist = None
     if recipients.notelist is not None:
         guard_view_note_lists(request)

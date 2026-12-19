@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 00:49+0100\n"
+"POT-Creation-Date: 2026-12-19 23:04+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -62,6 +62,14 @@ msgstr ""
 #, python-format
 msgid "You may not select these groups: %(ids)s"
 msgstr "Diese Gruppen darfst du nicht auswählen: %(ids)s"
+
+#, python-format
+msgid ""
+"Only who may edit the access lists may add members to these groups, which "
+"grant rights: %(ids)s"
+msgstr ""
+"Mitglieder zu diesen Gruppen hinzufügen darf nur, wer die Zugriffslisten "
+"bearbeiten darf, denn sie vergeben Rechte: %(ids)s"
 
 msgid "Member has no internal email address or is already registered."
 msgstr ""

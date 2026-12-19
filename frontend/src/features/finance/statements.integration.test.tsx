@@ -2433,7 +2433,7 @@ describe("statement detail — submitted and confirmed", () => {
       expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument(),
     );
     await user.click(screen.getByRole("button", { name: "Bestätigung aufheben" }));
-    expect(await screen.findByText("Wirklich zurücksetzen?")).toBeInTheDocument();
+    expect(await screen.findByText(/Wirklich zurücksetzen\? Freigaben und die Übernahme der Belege verfallen/)).toBeInTheDocument();
   });
 
   it("groups two or more workflow actions into an Aktionen menu", async () => {

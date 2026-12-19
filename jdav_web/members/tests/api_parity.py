@@ -15,6 +15,7 @@ from contrib.testing import ApiTestMixin
 from contrib.testing import grant_permissions
 from contrib.testing import make_member_user
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 from members.models import ActivityCategory
@@ -28,6 +29,7 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
+from members.models import PermissionGroup
 from members.models import TrainingCategory
 
 grant = partial(grant_permissions, app_label="members")
@@ -322,6 +324,58 @@ class MembersApiParityTestCase(ApiTestMixin, TestCase):
         r = self.patch("/api/members/{}".format(self.owner.pk), allowed, group_ids=[self.group.pk])
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual({g.pk for g in self.owner.group.all()}, {self.group.pk})
+
+    def test_joining_a_group_with_access_rights_needs_the_right_to_edit_access_lists(self):
+        # A group's access list hands its rights to the group's members: who
+        # joins it may change ``other``'s record.
+        rights = Group.objects.create(name="Leiterrunde")
+        PermissionGroup.objects.create(group=rights).change_members.add(self.other)
+        plain = Group.objects.create(name="Ohne Rechte")
+        PermissionGroup.objects.create(group=plain)
+        editor = grant(self.admin_user, "may_change_member_group")
+        path = "/api/members/{}".format(self.owner.pk)
+        self.assertFalse(self.owner_user.has_perm("members.change_obj_member", self.other))
+        for group_ids in ([rights.pk], [self.group.pk, rights.pk]):
+            with self.subTest(group_ids=group_ids):
+                r = self.patch(path, editor, group_ids=group_ids)
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertIn(str(rights.pk), r.json()["errors"]["group_ids"][0])
+                self.assertFalse(self.owner.group.exists())
+        # Groups whose access list is empty, or none at all, stay open.
+        r = self.patch(path, editor, group_ids=[self.group.pk, plain.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        # Who may edit the access lists may also add members to such a group.
+        editor = grant(self.admin_user, "change_permissiongroup")
+        r = self.patch(path, editor, group_ids=[self.group.pk, plain.pk, rights.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        owner_user = User.objects.get(pk=self.owner_user.pk)
+        self.assertTrue(owner_user.has_perm("members.change_obj_member", self.other))
+        # Once a member, the group stays valid for whoever changes the other groups,
+        # and leaving it needs nothing more.
+        editor.user_permissions.remove(
+            *editor.user_permissions.filter(codename="change_permissiongroup")
+        )
+        editor = User.objects.get(pk=editor.pk)
+        r = self.patch(path, editor, group_ids=[rights.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.patch(path, editor, group_ids=[])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(self.owner.group.exists())
+
+    def test_creating_a_member_in_a_group_with_access_rights(self):
+        rights = Group.objects.create(name="Leiterrunde")
+        PermissionGroup.objects.create(group=rights).list_groups.add(self.group)
+        creator = grant(self.admin_user, "add_global_member", "may_change_member_group")
+        payload = {"prename": "Neue", "lastname": "Person", "gender": DIVERSE}
+        r = self.client.post(
+            "/api/members/",
+            data={**payload, "group_ids": [rights.pk]},
+            content_type="application/json",
+            **self.auth(creator),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("group_ids", r.json()["errors"])
+        self.assertFalse(Member.objects.filter(prename="Neue").exists())
 
     def test_member_organizational_change_requires_permission(self):
         r = self.patch("/api/members/{}".format(self.owner.pk), self.owner_user, has_key=True)

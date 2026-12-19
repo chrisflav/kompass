@@ -343,7 +343,8 @@ function StatementActions({ statement }: { statement: StatementOut }) {
       label: "Bestätigung aufheben",
       variant: "ghost",
       gate: "simple",
-      message: "Wirklich zurücksetzen?",
+      message:
+        "Wirklich zurücksetzen? Freigaben und die Übernahme der Belege verfallen und werden neu entschieden.",
       run: () => unwrap(client.POST("/api/finance/statements/{statement_id}/unconfirm", path)),
     });
   }

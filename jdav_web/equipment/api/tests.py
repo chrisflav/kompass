@@ -426,9 +426,41 @@ class MaterialApiTestCase(ApiMixin, TestCase):
         r = self.get("alice", "/parts/lookup", code="b77")
         self.assertEqual(r.json()["id"], self.slings[0].pk)
         self.assertEqual(r.json()["components"][0]["label"], "B77")
-        r = self.get("alice", "/parts/lookup", code="#{}".format(self.slings[2].pk))
+        r = self.get("bob", "/parts/lookup", code="#{}".format(self.slings[2].pk))
         self.assertEqual(r.json()["holder"]["name"], "Bob Test")
         self.assertEqual(self.get("alice", "/parts/lookup", code="nope").status_code, 422)
+
+    def test_a_single_piece_shows_what_the_piece_list_does(self):
+        """Who holds or reserved a piece only the material team sees, as on ``GET /parts``."""
+        services.reserve(self.carol, day(1), day(2), [Line(part=self.slings[2])])
+        mine = services.reserve(self.alice, day(3), day(4), [Line(part=self.slings[2])])
+        self.slings[0].parent = self.slings[2]
+        self.slings[0].save()
+        self.slings[0].holder = self.bob
+        self.slings[0].save()
+        paths = [
+            ("/parts/{}".format(self.slings[2].pk), {}),
+            ("/parts/lookup", {"code": "#{}".format(self.slings[2].pk)}),
+        ]
+        for path, params in paths:
+            data = self.get("alice", path, **params).json()
+            self.assertIsNone(data["holder"])
+            self.assertIsNone(data["components"][0]["holder"])
+            self.assertEqual([r["id"] for r in data["reservations"]], [mine.pk])
+            data = self.get("bob", path, **params).json()
+            self.assertEqual(data["holder"]["name"], "Bob Test")
+            self.assertEqual(data["reservations"], [])
+            data = self.get("dirk", path, **params).json()
+            self.assertEqual(data["holder"]["name"], "Bob Test")
+            self.assertEqual(data["components"][0]["holder"]["name"], "Bob Test")
+            self.assertEqual(len(data["reservations"]), 2)
+        r = self.get("alice", "/parts/{}".format(self.slings[0].pk))
+        self.assertIsNone(r.json()["parent"]["holder"])
+        self.harness.holder = self.carol
+        self.harness.save()
+        self.assertIsNone(self.get("alice", "/parts/match", code="G1").json()[0]["holder"])
+        r = self.get("ida", "/parts/match", code="G1")
+        self.assertEqual(r.json()[0]["holder"]["name"], "Carol Test")
 
     def test_part_detail(self):
         services.reserve(self.alice, day(1), day(2), [Line(part=self.harness)])
@@ -1174,6 +1206,76 @@ class LendingRulesApiTestCase(ApiMixin, TestCase):
         )
         self.assertEqual(r.json(), {"warnings": []})
         self.assertEqual([loan["due"] for loan in self.get("bob", "/loans").json()], [days(5)])
+
+    def test_a_lent_piece_passed_on_until_later_needs_the_groups_approval(self):
+        reservation = services.reserve(self.alice, today(), day(2), [Line(part=self.crampons[0])])
+        services.decide(reservation, self.hochtour, True, self.carol)
+        services.lend(self.alice, [self.crampons[0]], self.alice, reservation=reservation)
+        body = {"parts": [self.crampons[0].pk], "member": self.bob.pk, "due": days(9)}
+        r = self.post("alice", "/parts/transfer", body)
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(
+            r.json()["detail"],
+            [
+                site_text(
+                    "%(part)s belongs to %(group)s. Reserve it and wait for the group's approval.",
+                    part=self.crampons[0],
+                    group="Hochtour",
+                )
+            ],
+        )
+        self.assertEqual(Loan.objects.get().borrower, self.alice)
+        # Until the day it is due already, it is passed on.
+        r = self.post("alice", "/parts/transfer", {**body, "due": days(2)})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([loan["due"] for loan in self.get("bob", "/loans").json()], [days(2)])
+        # The desk lends it for longer.
+        r = self.post("dirk", "/parts/transfer", {**body, "member": self.alice.pk})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([loan["due"] for loan in self.get("alice", "/loans").json()], [days(9)])
+
+    def test_a_piece_someone_holds_is_not_lent_away_from_them(self):
+        services.lend(self.carol, [self.slings[0]], self.carol, due=day(3))
+        for part in (self.slings[0], self.slings[2]):
+            r = self.post("alice", "/loans", {"parts": [part.pk], "due": days(1)})
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(
+                r.json()["errors"],
+                {
+                    "parts": [
+                        site_text(
+                            "%(part)s is held by someone else. Only they can pass it on.",
+                            part=part,
+                        )
+                    ]
+                },
+            )
+        self.slings[2].refresh_from_db()
+        self.assertEqual(self.slings[2].holder, self.bob)
+        # The one holding it passes it on.
+        body = {"parts": [self.slings[2].pk], "member": self.alice.pk, "due": days(1)}
+        self.assertEqual(self.post("bob", "/parts/transfer", body).status_code, 200)
+
+    def test_free_text_has_a_length_limit(self):
+        body = {"start": days(1), "end": days(1), "lines": [{"part": self.harness.pk}]}
+        r = self.post("alice", "/reservations", {**body, "note": "x" * 301})
+        self.assertEqual(r.status_code, 422)
+        r = self.post("alice", "/reservations", {**body, "note": "x" * 300})
+        self.assertEqual(r.status_code, 200)
+        reservation = services.reserve(self.alice, day(1), day(2), [Line(self.crampon_type, 1)])
+        path = "/reservations/{}/decide".format(reservation.pk)
+        decision = {"group": self.hochtour.pk, "approved": True}
+        r = self.post("carol", path, {**decision, "comment": "x" * 301})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.post("carol", path, {**decision, "comment": "ok"}).status_code, 200)
+        r = self.post("alice", "/deficits", {"text": "Seil", "comment": "x" * 2001})
+        self.assertEqual(r.status_code, 422)
+        r = self.upload(
+            "ida",
+            "/parts/{}/inspections".format(self.harness.pk),
+            {"result": "ok", "comment": "x" * 2001},
+        )
+        self.assertEqual(r.status_code, 422)
 
     def test_only_the_borrower_passes_on_a_lent_piece(self):
         loan = services.lend(self.alice, [self.harness], self.alice, due=day(3))

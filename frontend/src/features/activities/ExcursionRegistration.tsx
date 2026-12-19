@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { ApiError, client, unwrap } from "../../api/http";
 import { usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
-import { useGroups, useMemberRefs } from "../../api/queries";
+import { useMemberRefs, useRecipientGroups } from "../../api/queries";
 import {
   Badge,
   Button,
@@ -220,7 +220,8 @@ function InviteForm({
   const [search, setSearch] = useState<string | null>(null);
   const [names, setNames] = useState(new Map<number, string>());
 
-  const groupsQuery = useGroups();
+  // The groups the server accepts: those whose members the user may list.
+  const groupsQuery = useRecipientGroups();
   const refs = useMemberRefs(search ?? "", { excursion_id: excursionId }, { enabled: search !== null });
   const noteLists = useApiQuery(["note-lists"], () => unwrap(client.GET("/api/members/note-lists")), {
     enabled: mayUseNoteLists,

@@ -53,6 +53,7 @@ from .statements import bind
 from .statements import cents_of
 from .statements import current_constraint_rows
 from .statements import evaluate_statement
+from .statements import forget_decisions
 from .statements import freeze
 from .statements import live_rows
 from .statements import materialise
@@ -93,6 +94,7 @@ __all__ = [
     "engine_version",
     "evaluate",
     "evaluate_statement",
+    "forget_decisions",
     "freeze",
     "fully_approved",
     "import_from_directory",

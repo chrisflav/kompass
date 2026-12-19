@@ -1319,6 +1319,61 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(list(message.to_groups.all()), [self.group])
 
+    # --- Reply-To aliases are limited to those ``GET /email-addresses`` offers
+
+    def test_create_message_reply_to_address_refused_without_view_permission(self):
+        address = EmailAddress.objects.create(name="vorstand")
+        r = self.post_message(
+            self.owner_user, to_members=[self.owner.pk], reply_to_email_address=[address.pk]
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(address.pk), r.json()["errors"]["reply_to_email_address"][0])
+        self.assertFalse(Message.objects.exists())
+
+    def test_create_message_reply_to_address_with_view_permission(self):
+        address = EmailAddress.objects.create(name="vorstand")
+        owner_user = grant(self.owner_user, "view_emailaddress")
+        r = self.client.get("/api/mailer/email-addresses", **self.auth(owner_user))
+        self.assertIn(address.pk, [row["id"] for row in r.json()])
+        r = self.post_message(
+            owner_user, to_members=[self.owner.pk], reply_to_email_address=[address.pk]
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        message = Message.objects.get(pk=r.json()["id"])
+        self.assertEqual(list(message.reply_to_email_address.all()), [address])
+
+    def test_create_message_reply_to_unknown_address_refused(self):
+        owner_user = grant(self.owner_user, "view_emailaddress")
+        r = self.post_message(owner_user, to_members=[self.owner.pk], reply_to_email_address=[999])
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("999", r.json()["errors"]["reply_to_email_address"][0])
+
+    def test_update_message_keeps_reply_to_addresses_already_set(self):
+        # Someone who may list the aliases chose one; the creator may still
+        # edit the message without dropping it, but not add another.
+        kept = EmailAddress.objects.create(name="vorstand")
+        added = EmailAddress.objects.create(name="kasse")
+        message = self.make_message(self.owner)
+        message.reply_to_email_address.add(kept)
+        data = {"subject": "Changed", "content": "x", "to_members": [self.owner.pk]}
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={**data, "reply_to_email_address": [kept.pk, added.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(added.pk), r.json()["errors"]["reply_to_email_address"][0])
+        self.assertNotIn(str(kept.pk), r.json()["errors"]["reply_to_email_address"][0])
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={**data, "reply_to_email_address": [kept.pk]},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(message.reply_to_email_address.all()), [kept])
+
     def test_email_address_to_unlistable_member_refused(self):
         self.other_user = grant(self.other_user, "add_emailaddress", "change_emailaddress")
         r = self.client.post(

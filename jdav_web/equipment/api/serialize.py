@@ -40,8 +40,12 @@ def part_label(part):
 LOOK_UP = object()
 
 
-def part_brief(part, lent_until=LOOK_UP):
-    """A piece in a list. Pass ``lent_until`` (from :func:`services.open_loan_dues`) for many pieces."""
+def part_brief(part, lent_until=LOOK_UP, viewer=None):
+    """A piece in a list. Pass ``lent_until`` (from :func:`services.open_loan_dues`) for many pieces.
+
+    With a ``viewer``, a member outside the material team, the holder is named
+    only if it is them.
+    """
     if lent_until is LOOK_UP:
         line = services.open_loan_line(part)
         lent_until = line.loan.due if line else None
@@ -52,7 +56,7 @@ def part_brief(part, lent_until=LOOK_UP):
         "psa_id": part.psa_id,
         "serial_number": part.serial_number,
         "group": ref(part.group),
-        "holder": ref(part.holder),
+        "holder": ref(part.holder) if viewer is None or part.holder_id == viewer.pk else None,
         "location": ref(part.location),
         "status": part.status,
         "lent_until": lent_until,
@@ -88,8 +92,14 @@ def custody_event(event):
     }
 
 
-def part_detail(part, manager):
+def part_detail(part, viewer=None):
+    """A piece with its details. With a ``viewer``, as in :func:`part_brief`.
+
+    The viewer then sees only their own reservations of it, and not its
+    inspections, custody or history.
+    """
     today = timezone.localdate()
+    manager = viewer is None
     reservations = (
         Reservation.objects.filter(
             reservedpart__part=part, status__in=Reservation.BLOCKING, end__gte=today
@@ -97,7 +107,9 @@ def part_detail(part, manager):
         .select_related("borrower")
         .order_by("start")
     )
-    data = part_brief(part)
+    if not manager:
+        reservations = reservations.filter(borrower=viewer)
+    data = part_brief(part, viewer=viewer)
     data.update(
         {
             "note": part.note,
@@ -106,8 +118,8 @@ def part_detail(part, manager):
             "manufactured_on": part.manufactured_on,
             "buy_date": part.buy_date,
             "home_location": ref(part.home_location),
-            "parent": part_brief(part.parent) if part.parent else None,
-            "components": [part_brief(c) for c in part.components.all()],
+            "parent": part_brief(part.parent, viewer=viewer) if part.parent else None,
+            "components": [part_brief(c, viewer=viewer) for c in part.components.all()],
             "retired_on": part.retired_on,
             "next_inspection": part.next_inspection_due(),
             "past_usage_period": part.past_usage_period(),

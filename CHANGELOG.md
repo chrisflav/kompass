@@ -103,6 +103,46 @@ work. Numbers in parentheses are pull requests on
   (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
   group the user cannot pick.
 
+- **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
+  statement and undoing a confirmation now delete its signatures, retire the decisions recorded
+  on its approval steps (signed, overridden) and mark every bill as not covered, so the finance
+  department decides again on what comes back and a payout needs every signature again. A
+  dropped override is named on the retired approval row. Decisions still carry over while the
+  same submission is resolved again, as when a bill is covered after submission.
+- **Bill writes are validated like the other writes.** Creating and changing a bill through the
+  API checks the fields it sets against the model (length of the short description, digits of
+  the amount) and answers 422 instead of storing or failing on the database.
+- **Reply-To only from the addresses the composer offers.** A message's Reply-To addresses
+  (`reply_to_email_address`) must be ones `GET /api/mailer/email-addresses` lists for the
+  writer, so all forwarding addresses with `mailer.view_emailaddress` and none without;
+  others answer 422. Addresses already on a message stay.
+- **Excursion invitations only to groups whose members one may list.** Inviting groups to an
+  excursion's registration (`groups`) now refuses a group outside the ones the mailer offers
+  for messages (`GET /api/mailer/recipient-groups`), with a 422, the dry run included. The
+  invitation dialog offers those groups. Single members and note lists are unchanged.
+- **Joining a group that grants rights.** Adding a member to a group whose access list names
+  members or groups (when creating or changing a member, `group_ids`) now also needs
+  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. Groups the
+  member already belongs to and leaving a group are unchanged.
+- **`approved` hidden in excursion lists as in the detail.** Without
+  `members.view_approval_excursion`, `approved` is `null` wherever an excursion is listed or
+  embedded (`ExcursionBrief`: the excursion list, a member's activities), as on the detail.
+- **Material: handovers, loans and single pieces.** Handing material on with a return date now
+  needs the approval a loan to the recipient would need, unless one may manage lending, leads
+  the material's group, or passes a lent piece on until no later than its loan is due.
+  `POST /api/equipment/loans` without lending rights refuses a piece another member holds
+  (422 on `parts`); at the pickup of a confirmed reservation, a piece someone keeps without a
+  loan can still be chosen. `GET /api/equipment/parts/{id}`, `/parts/lookup` and
+  `/parts/match` show the holder and reservations as the piece list does: the holder only when
+  it is the caller, and only one's own reservations, unless one may manage inventory or
+  lending. Reservation notes and decision comments are limited to 300 characters, deficit and
+  inspection comments to 2000.
+- **Pinned images and Pillow 13.0.0.** The Dockerfiles and compose files name each base and
+  service image by version tag and digest instead of floating tags such as `nginx:latest`,
+  `mariadb` and `memcached:alpine`; the versions are those the tags resolved to
+  (nginx 1.31, MariaDB 13, memcached 1.6, Redis 6.2). Pillow, which reads uploaded images, is
+  updated to 13.0.0.
+
 ### Fixes
 
 - **Generated documents no longer stay on disk when generating them fails** (#553, taxis #649).
