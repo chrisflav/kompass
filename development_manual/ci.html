@@ -211,6 +211,17 @@ them on the pull request.</p>
 <p>A pull request can be deployed to a staging server by adding the <code class="docutils literal notranslate"><span class="pre">awaiting-deployment</span></code> label
 to it. This triggers the <code class="docutils literal notranslate"><span class="pre">deploy-pr</span></code> workflow, which deploys the pull request to the staging
 server and posts a comment with the URL of the deployed instance.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">deploy-pr</span></code> workflow is always dispatched on <code class="docutils literal notranslate"><span class="pre">main</span></code>: the workflow that runs with the
+<code class="docutils literal notranslate"><span class="pre">deploy-web</span></code> environment and its secrets is <code class="docutils literal notranslate"><span class="pre">main</span></code>’s copy, whatever the pull request
+changes. It checks out no code; the staging server deploys the pull request’s published
+<code class="docutils literal notranslate"><span class="pre">pr-&lt;number&gt;</span></code> images. Only an open pull request from a branch of this repository is deployed.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">deploy-web</span></code> environment holds the secrets <code class="docutils literal notranslate"><span class="pre">SSH_PRIVATE_KEY</span></code>, <code class="docutils literal notranslate"><span class="pre">SSH_HOST</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SSH_USERNAME</span></code>, optionally <code class="docutils literal notranslate"><span class="pre">SSH_PORT</span></code> (22 if unset), and <code class="docutils literal notranslate"><span class="pre">DEPLOY_KNOWN_HOSTS</span></code>: the staging
+server’s host key in <code class="docutils literal notranslate"><span class="pre">known_hosts</span></code> format, for instance the output of
+<code class="docutils literal notranslate"><span class="pre">ssh-keyscan</span> <span class="pre">-p</span> <span class="pre">&lt;port&gt;</span> <span class="pre">&lt;host&gt;</span></code> once its fingerprint has been checked against the one the server
+itself reports (<code class="docutils literal notranslate"><span class="pre">ssh-keygen</span> <span class="pre">-lf</span> <span class="pre">/etc/ssh/ssh_host_ed25519_key.pub</span></code>). The workflow connects only
+to a server presenting that key; without the secret it stops before connecting. The environment
+should allow deployments from <code class="docutils literal notranslate"><span class="pre">main</span></code> only.</p>
 </section>
 </section>
 </div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
