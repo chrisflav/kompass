@@ -129,8 +129,11 @@ work. Numbers in parentheses are pull requests on
   invitation dialog offers those groups. Single members and note lists are unchanged.
 - **Joining a group that grants rights.** Adding a member to a group whose access list names
   members or groups (when creating or changing a member, `group_ids`) now also needs
-  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. Groups the
-  member already belongs to and leaving a group are unchanged.
+  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. The same
+  holds for inviting a waiting-list applicant to such a group and for turning an applicant
+  into a registration for it (`POST /api/members/waiters/{id}/invite` and `…/promote`,
+  `group_id`), which put the applicant into the group as well. Groups the member already
+  belongs to and leaving a group are unchanged.
 - **`approved` hidden in excursion lists as in the detail.** Without
   `members.view_approval_excursion`, `approved` is `null` wherever an excursion is listed or
   embedded (`ExcursionBrief`: the excursion list, a member's activities), as on the detail.
