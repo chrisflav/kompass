@@ -66,6 +66,11 @@ work. Numbers in parentheses are pull requests on
     they are managed in the two-factor settings, which ask to confirm it is you. One's own
     password is set there (`…/set-password`) only from the frontend's sign-in, not with a
     personal access token or another application's token.
+  - **Excursion and note-list documents need the list itself.** The documents of an excursion
+    (crisis and notes lists, seminar documents, LJP proofs, SJR application) now need
+    `members.view_obj_freizeit` on it, and a note list's summary `members.view_membernotelist`.
+    Before, being allowed to view each participant was enough, so anyone could download those
+    of an excursion without participants, receipts included.
   - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
     `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
   - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded

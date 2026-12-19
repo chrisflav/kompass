@@ -63,7 +63,16 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         cls.other_user, cls.other = make_member_user("other")
         # Global-view user: may view every member and every group.
         cls.viewer_user, cls.viewer = make_member_user("viewer")
-        cls.viewer_user = grant(cls.viewer_user, "view_global_member", "view_group")
+        cls.viewer_user = grant(
+            cls.viewer_user,
+            "view_global_member",
+            "view_group",
+            "view_global_freizeit",
+            "view_membernotelist",
+        )
+        # May view every member, but no excursion and no note list.
+        cls.member_viewer_user, _ = make_member_user("member_viewer")
+        cls.member_viewer_user = grant(cls.member_viewer_user, "view_global_member")
         cls.group = Group.objects.create(name="Alpenfuechse", year_from=2010, year_to=2015)
 
     # --- helpers ----------------------------------------------------------
@@ -163,6 +172,26 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
 
     # Compiled for real in members.tests.basic.PDFTestCase.
     @fake_renderer()
+    def test_list_documents_need_the_list_itself(self):
+        # Seeing every participant is not enough: an excursion or note list one
+        # may not see gives none of its documents, with or without participants.
+        excursion = self.make_excursion()
+        empty = Freizeit.objects.create(
+            name="Leer", place="Alpen", tour_type=GEMEINSCHAFTS_TOUR, difficulty=1
+        )
+        for target in (excursion, empty):
+            for document in ("crisis-intervention-list", "notes-list", "ljp-proofs"):
+                r = self.client.post(
+                    "/api/members/documents/excursions/{}/{}".format(target.pk, document),
+                    **self.auth(self.member_viewer_user),
+                )
+                self.assertEqual(r.status_code, 403, document)
+        r = self.client.post(
+            "/api/members/documents/note-lists/{}/summary".format(self.make_notelist().pk),
+            **self.auth(self.member_viewer_user),
+        )
+        self.assertEqual(r.status_code, 403)
+
     def test_excursion_crisis_list_allowed(self):
         excursion = self.make_excursion()
         r = self.client.post(
