@@ -45,6 +45,7 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
+from logindata.api.tokens_router import require_session
 from logindata.forms import LoginDatumCreationForm
 from logindata.forms import SetPasswordForm
 from logindata.models import AuthGroup
@@ -57,7 +58,6 @@ from logindata.rights import group_requirement_change_refusal
 from logindata.rights import MISSING_PERMISSIONS
 from logindata.rights import missing_permissions
 from logindata.rights import requirement_change_refusal
-from logindata.api.tokens_router import require_session
 from ninja import Router
 
 from .admin_schemas import AuthGroupBrief

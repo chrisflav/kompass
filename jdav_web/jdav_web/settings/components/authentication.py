@@ -46,7 +46,9 @@ LOGOUT_REDIRECT_URL = "/"
 # OAuth2 authorization endpoint the frontend starts its login at. With OIDC the
 # provider handles it; without, Django's own form at `/accounts/login/` does.
 LOGIN_URL = (
-    "/oidc/authenticate/" if as_bool(get_var("oidc", "enabled", default=False)) else "/accounts/login/"
+    "/oidc/authenticate/"
+    if as_bool(get_var("oidc", "enabled", default=False))
+    else "/accounts/login/"
 )
 
 # The sign-in form refuses to check a password after this many wrong ones for
