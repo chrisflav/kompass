@@ -52,8 +52,8 @@ Summary
 
 * An **anonymised** personal access token is **read-only** and may only
   call ``GET`` or ``HEAD``; every other method is refused with a clear 403 in
-  the API's authentication layer, for every route.
-* It is refused by every existing route and accepted only by
+  the API's authentication layer, on every authenticated route.
+* It is refused by every authenticated route and accepted only by
   ``/api/anonymised/``: a catalogue and a few **fixed aggregate tables**.
   No table contains a record about a person, an ID, a pseudonym or free text.
 * Cells counting fewer than *k* persons are **suppressed** (*k* = 5, never
@@ -75,7 +75,10 @@ always created with ``read_only = True``.
 
 Both rules are enforced in ``contrib.api.auth.user_for_token``, which every
 bearer (``OAuth2Bearer``, ``optional_bearer``) goes through, so no view
-checks anything itself:
+checks anything itself. They concern **every authenticated route**. Routes
+with ``auth=None``, such as ``/api/ping`` and the public website routes
+(``/api/public/…``), never look at a token, so an anonymised one is neither
+refused nor used there; they expose no personal data to anyone.
 
 **Read-only.** For an anonymised token, any method other than ``GET`` or
 ``HEAD`` is refused before the route runs, with
@@ -88,8 +91,13 @@ instead of treating it as anonymous.
 **Only ``/api/anonymised/``.** ``user_for_token`` gets a parameter
 ``allow_anonymised=False`` and raises
 ``Forbidden(..., code="anonymised_token")`` for an anonymised token unless
-the caller allows it. ``OAuth2Bearer`` and ``optional_bearer`` do not, so
-every existing and future route refuses such tokens without being changed. A
+the caller allows it. This refusal is **unconditional**: it comes right
+after the token has been resolved and checked (validity, ``is_api_token``,
+Kompass access, second factor) and **before** the ``request is not None``
+branch, so it also applies when ``user_for_token`` is called without a
+request; only the read-only method check needs the request. ``OAuth2Bearer``
+and ``optional_bearer`` do not allow anonymised tokens, so every existing and
+future authenticated route refuses them without being changed. A
 subclass, ``AnonymisedBearer``, allows it and is attached only to the
 ``/api/anonymised/`` router. Routes opt in; they cannot forget to opt out.
 Kompass access and a second factor are checked as before. Such a token cannot
@@ -315,7 +323,10 @@ and the token dialog.
 
 Tests to write:
 
-* every existing route refuses an anonymised token;
+* every existing authenticated route refuses an anonymised token (routes
+  with ``auth=None``, such as ``/api/ping`` and ``/api/public/…``, are
+  excluded: they never read a token), also when ``user_for_token`` is called
+  without a request;
 * every non-``GET``/``HEAD`` request with an anonymised token is refused with
   ``anonymised_read_only``, on ``/api/anonymised/`` and elsewhere (feedback
   form and logout included), and an anonymised token is always created
