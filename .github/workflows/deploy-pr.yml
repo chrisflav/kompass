@@ -1,5 +1,20 @@
 name: Deploy PR to Remote Server
 
+# Dispatched by check-deployment.yml and build-test-shared.yml, always on main,
+# so the workflow that runs with the `deploy-web` environment and its secrets
+# is main's copy of this file. It checks out no code: the server it calls
+# deploys the pull request's published `pr-<number>` images.
+#
+# Secrets of the `deploy-web` environment:
+#   SSH_PRIVATE_KEY     the deploy key
+#   SSH_HOST            the server
+#   SSH_PORT            optional, 22 if unset
+#   SSH_USERNAME        the account the deploy key logs into
+#   DEPLOY_KNOWN_HOSTS  the server's host key(s), in known_hosts format, e.g.
+#                       `ssh-keyscan -p <port> <host>` checked against the
+#                       fingerprint the server itself reports. Without it the
+#                       deployment stops before it connects.
+
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +32,7 @@ env:
   APP_IMAGE_NAME: ${{ github.repository }}
   NGINX_IMAGE_NAME: ${{ github.repository }}-nginx
   SPA_IMAGE_NAME: ${{ github.repository }}-spa
+  PR_NUMBER: ${{ inputs.pr_number }}
 
 jobs:
   deploy:
@@ -26,42 +42,67 @@ jobs:
       pull-requests: write
 
     steps:
+      # Only an open pull request from a branch of this repository has
+      # published images to deploy.
       - name: Get PR details
         id: pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prNumber = ${{ inputs.pr_number }};
+            const prNumber = Number(process.env.PR_NUMBER);
             const { data: pr } = await github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: prNumber
             });
+            if (pr.state !== 'open') {
+              core.setFailed(`PR #${prNumber} is not open`);
+              return;
+            }
+            if (pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.setFailed(`PR #${prNumber} does not come from a branch of this repository`);
+              return;
+            }
             core.setOutput('head_ref', pr.head.ref);
             core.setOutput('pr_number', prNumber);
 
       - name: Setup SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::error::The secret DEPLOY_KNOWN_HOSTS is not set: the server's host key cannot be verified"
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/deploy_known_hosts
 
       - name: Deploy to remote server
         id: deploy
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
         run: |
-          OUTPUT=$(ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT || 22 }} ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} ${{ inputs.pr_number }})
+          OUTPUT=$(ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/deploy_known_hosts" \
+            "$SSH_USERNAME@$SSH_HOST" "$PR_NUMBER")
           echo "$OUTPUT"
           DEPLOY_URL=$(echo "$OUTPUT" | tail -n 1)
-          echo "url=$DEPLOY_URL" >> $GITHUB_OUTPUT
+          echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
 
       - name: Cleanup SSH
         if: always()
         run: |
-          rm -f ~/.ssh/deploy_key
+          rm -f ~/.ssh/deploy_key ~/.ssh/deploy_known_hosts
 
       - name: Comment deployment and documentation links
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
         with:
           number: ${{ steps.pr.outputs.pr_number }}
           header: deployment
@@ -79,14 +120,14 @@ jobs:
 
       - name: Remove awaiting-deployment label
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             try {
               await github.rest.issues.removeLabel({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: ${{ steps.pr.outputs.pr_number }},
+                issue_number: Number(process.env.PR_NUMBER),
                 name: 'awaiting-deployment'
               });
             } catch (error) {
