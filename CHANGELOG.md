@@ -79,6 +79,11 @@ work. Numbers in parentheses are pull requests on
     values of secret query parameters (`key`, `token`, `code`, …) as `***`, in the URL, the
     `GET` data, `QUERY_STRING` and the `Referer` of the frontend page. Before, a 500 on a
     public route mailed a key that still worked.
+  - **Browser security headers for the frontend.** nginx serves the app with
+    `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and
+    `Referrer-Policy: same-origin`, so other sites cannot frame it and the keys in the links
+    of its self-service pages do not reach them as `Referer`. `.venv/` is kept out of the
+    image's build context.
   - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
     `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
   - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded
