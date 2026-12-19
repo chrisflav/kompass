@@ -184,7 +184,7 @@ export async function unwrap<T>(
 
 /** The typed openapi-fetch client, re-exported for query/mutation functions. */
 export { client };
-export { apiFetch, NetworkError } from "./network";
+export { apiFetch } from "./network";
 
 /**
  * Fetch a binary artifact (PDF/xlsx/docx) from a document endpoint and trigger a

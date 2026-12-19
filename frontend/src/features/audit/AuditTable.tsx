@@ -63,7 +63,7 @@ function relationCounts(relation: Record<string, unknown>): string {
  * removed, a list's `{ids}` the count. Anything else — an event's own payload —
  * falls back to its keys, since there is no one shape to summarise.
  */
-export function AuditDataSummary({ entry }: { entry: Pick<AuditEntry, "data" | "field_labels"> }) {
+function AuditDataSummary({ entry }: { entry: Pick<AuditEntry, "data" | "field_labels"> }) {
   const data = entry.data;
   if (!data || Object.keys(data).length === 0) return <span className="muted">—</span>;
   if (Array.isArray(data.fields))
