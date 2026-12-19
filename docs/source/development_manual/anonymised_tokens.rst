@@ -401,6 +401,18 @@ change, so repeated reading reveals nothing. What remains is comparing
   a cell stays suppressed, with its complementary partners, until the end of
   the year. The first snapshot of a year (the first quarter) starts afresh,
   as otherwise suppression would only ever grow.
+* The other direction is not prevented: a cell published in one quarter
+  (at least *k*) and suppressed in the next, because it dropped below *k*,
+  can be estimated from the new quarter's line sum, assuming its
+  complementary partners stayed as they were last quarter. This can happen
+  in every quarter, not only at the start of a year. Carrying publication
+  forward is not possible, as it would publish a cell below *k*;
+  suppressing more partners does not help either, as the estimate needs
+  only the line sum and the assumption. The estimate is only as good as the
+  assumption, which the agent cannot check, as the partners change from
+  quarter to quarter too. It shows at most that a group and age band (or
+  gender) shrank by a few persons, which the group knows anyway, not who
+  left. The design accepts this.
 * Published cells may differ by one between two quarters: one person in
   that group and age band (or gender) joined, left, changed groups or moved
   up a band. This is not suppressed, as it would suppress nearly every cell
@@ -470,7 +482,11 @@ Someone who knows who joined or left a group learns that person's age band
 or gender, which the group knows anyway. At the start of each year, when
 suppression starts afresh, a cell suppressed in the last quarter may be
 estimated from that quarter's line sum, assuming the other cells did not
-change. The year column may show how many attendances were entered late.
+change. In every quarter, a cell that was published (at least *k*) and is
+suppressed in the next quarter because it dropped below *k* may likewise
+be estimated from the new line sum, assuming its partners did not change;
+this shows a cell below *k* shrinking by a few persons, not who left. The
+year column may show how many attendances were entered late.
 None of these names a person or reveals more than coarse attributes;
 quarterly instead of monthly snapshots reduce how often they occur.
 
