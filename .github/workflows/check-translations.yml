@@ -8,6 +8,10 @@ on:
 jobs:
   check-translations:
     runs-on: ubuntu-latest
+    # Runs the pull request's code and needs nothing but the checkout, so it
+    # gets a read-only token whatever the repository default is.
+    permissions:
+      contents: read
     env:
       # Match the Docker images; uv would otherwise pick the newest CPython,
       # for which dependencies like Pillow may not ship wheels yet.
@@ -16,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install gettext
         run: sudo apt-get update && sudo apt-get install -y gettext

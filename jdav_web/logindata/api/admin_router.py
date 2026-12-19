@@ -45,6 +45,7 @@ from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from logindata import two_factor
+from logindata.api.tokens_router import require_session
 from logindata.forms import LoginDatumCreationForm
 from logindata.forms import SetPasswordForm
 from logindata.models import AuthGroup
@@ -259,6 +260,10 @@ def set_user_password(request, user_id: int, payload: SetPasswordIn):
     if refusal:
         raise Forbidden(refusal)
     own = user.pk == request.user.pk
+    if own:
+        # Only from the frontend's sign-in: a script's token that could set its
+        # account's password would outlive any revocation of that token.
+        require_session(request, _("Your own password can only be set after signing in."))
     form = SetPasswordForm(
         user,
         {"new_password1": payload.new_password1, "new_password2": payload.new_password2},
@@ -287,12 +292,14 @@ def reset_two_factor(request, user_id: int):
     refusal = credential_refusal(request.user, user)
     if refusal:
         raise Forbidden(refusal)
+    if user.pk == request.user.pk:
+        # One's own factors are changed in the two-factor settings, which ask to
+        # confirm it is you; here a token alone could remove them all.
+        raise Forbidden(_("Manage your own second factors in your two-factor settings."))
     two_factor.remove_all(user)
     audit.event("auth.two_factor_reset", obj=user)
-    # A token obtained with the lost factor ends with it, but the caller's own.
-    two_factor.revoke_other_tokens(
-        user, request.access_token if user.pk == request.user.pk else None
-    )
+    # A token obtained with the lost factor ends with it.
+    two_factor.revoke_other_tokens(user, None)
     two_factor.notify(
         user,
         _("The two-factor authentication of your Kompass login was reset"),

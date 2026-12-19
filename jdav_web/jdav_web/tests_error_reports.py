@@ -7,12 +7,15 @@ from celery import shared_task
 from django.core import mail
 from django.core.cache.backends.locmem import LocMemCache
 from django.test import override_settings
+from django.test import RequestFactory
 from django.test import SimpleTestCase
+from django.views.debug import get_exception_reporter_class
 from mailer.lmtp import RouterHandler
 
 from jdav_web import error_reports
 from jdav_web.error_reports import AdminErrorEmailHandler
 from jdav_web.error_reports import TASK_LOGGER
+from jdav_web.exception_reporter import RedactingExceptionReporter
 
 ADMINS = [("Admin", "admin@example.org")]
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
@@ -254,3 +257,41 @@ class SettingsTestCase(SimpleTestCase):
         # Never through Celery: a failing mail task would report itself.
         self.assertNotIn("Celery", handler["email_backend"])
         self.assertIsInstance(handler["interval"], int)
+
+
+class RequestErrorReportTestCase(SimpleTestCase):
+    """The admins' mail about an error in a request leaves out the keys of links."""
+
+    def report(self, path, **headers):
+        request = RequestFactory().get(path, **headers)
+        error = _failure()
+        reporter = get_exception_reporter_class(request)(
+            request, type(error), error, error.__traceback__, is_email=True
+        )
+        return reporter.get_traceback_text()
+
+    def test_secret_query_parameters_are_redacted(self):
+        text = self.report(
+            "/api/members/public/echo?key=0f1e2d3c&page=2",
+            HTTP_REFERER="https://kompass.example/echo?key=0f1e2d3c",
+        )
+        self.assertNotIn("0f1e2d3c", text)
+        self.assertIn("http://testserver/api/members/public/echo?key=***&page=2", text)
+        self.assertIn("key = '***'", text)
+        self.assertIn("QUERY_STRING = 'key=***&page=2'", text)
+        self.assertIn("HTTP_REFERER = 'https://kompass.example/echo?key=***'", text)
+        # What is no secret stays, for whoever looks into the error.
+        self.assertIn("page = '2'", text)
+
+    def test_a_request_without_a_query_string_is_reported_as_is(self):
+        text = self.report("/api/members/", HTTP_REFERER="https://kompass.example/members")
+        self.assertIn("Request URL: http://testserver/api/members/\n", text)
+        self.assertIn("HTTP_REFERER = 'https://kompass.example/members'", text)
+        self.assertIn("No GET data", text)
+
+    def test_a_report_without_a_request(self):
+        error = _failure("no request")
+        reporter = RedactingExceptionReporter(
+            None, type(error), error, error.__traceback__, is_email=True
+        )
+        self.assertIn("Request data not supplied", reporter.get_traceback_text())

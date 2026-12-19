@@ -304,6 +304,10 @@ class DeployedSettingsTestCase(TestCase):
         "USE_X_FORWARDED_HOST",
         "API_DOCS",
         "FRONTEND_BASE_URL",
+        "OIDC_ENABLED",
+        "OIDC_LINK_EXISTING_BY_USERNAME",
+        "LOGIN_URL",
+        "CORS_ALLOW_CREDENTIALS",
     ]
 
     KEY = CheckDeploymentTestCase.KEY
@@ -343,6 +347,19 @@ class DeployedSettingsTestCase(TestCase):
         self.assertIs(loaded["SESSION_COOKIE_SECURE"], False)
         self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 0)
         self.assertIs(loaded["API_DOCS"], True)
+
+    def test_switches_written_as_false_are_off(self):
+        # "false" in quotes is a non-empty string; read as is, it would turn
+        # linking OIDC sign-ins to accounts by username back on.
+        loaded = self.loaded(
+            "[django]\nsecret_key = '{KEY}'\n"
+            "[oidc]\nenabled = 'false'\nlink_existing_by_username = 'false'\n"
+            "[api]\ncors_allow_credentials = 'false'\n"
+        )
+        self.assertIs(loaded["OIDC_ENABLED"], False)
+        self.assertIs(loaded["OIDC_LINK_EXISTING_BY_USERNAME"], False)
+        self.assertEqual(loaded["LOGIN_URL"], "/accounts/login/")
+        self.assertIs(loaded["CORS_ALLOW_CREDENTIALS"], False)
 
     def test_the_frontend_is_on_the_main_domain(self):
         loaded = self.loaded(

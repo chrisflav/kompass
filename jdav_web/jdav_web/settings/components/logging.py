@@ -26,6 +26,10 @@ LOG_WORKER_ERROR_INTERVAL = as_int(
 )
 LOG_WORKER_ERROR_HANDLERS = ["report_worker_errors"] if LOG_WORKER_ERRORS_TO_EMAIL else []
 
+# The error mails of requests leave out the keys of secret links, see
+# jdav_web/exception_reporter.py.
+DEFAULT_EXCEPTION_REPORTER = "jdav_web.exception_reporter.RedactingExceptionReporter"
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

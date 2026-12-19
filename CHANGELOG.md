@@ -55,6 +55,40 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **Security audit of December 2026**, written up in `docs/security/audit-2026-12.md` with the
+  findings that still need a decision. Fixed with it:
+  - **A message only to an excursion one may see.** Addressing a message to an excursion now
+    refuses one the writer may not view, with a 422 on `to_freizeit`. Before, anyone who may
+    write messages could mail any excursion's participants and read its participants from the
+    answer. An excursion already on the message stays.
+  - **A token no longer weakens its own account's sign-in.** The user administration
+    (`/api/logindata/users/{id}/reset-two-factor`) refuses to remove one's own second factors;
+    they are managed in the two-factor settings, which ask to confirm it is you. One's own
+    password is set there (`…/set-password`) only from the frontend's sign-in, not with a
+    personal access token or another application's token.
+  - **Excursion and note-list documents need the list itself.** The documents of an excursion
+    (crisis and notes lists, seminar documents, LJP proofs, SJR application) now need
+    `members.view_obj_freizeit` on it, and a note list's summary `members.view_membernotelist`.
+    Before, being allowed to view each participant was enough, so anyone could download those
+    of an excursion without participants, receipts included.
+  - **`/confirm` refuses whom the rules exclude from signing.** Under rules with a forbid (for
+    example "nobody the statement pays signs it"), the excluded person was refused on
+    `/approve` but could pay the statement out on `/confirm` once the quorum was met, as it is
+    after an unconfirm. `/confirm` now answers 422 for them.
+  - **No link keys in the admins' error mails.** The mail about an error in a request shows the
+    values of secret query parameters (`key`, `token`, `code`, …) as `***`, in the URL, the
+    `GET` data, `QUERY_STRING` and the `Referer` of the frontend page. Before, a 500 on a
+    public route mailed a key that still worked.
+  - **Browser security headers for the frontend.** nginx serves the app with
+    `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and
+    `Referrer-Policy: same-origin`, so other sites cannot frame it and the keys in the links
+    of its self-service pages do not reach them as `Referer`. `.venv/` is kept out of the
+    image's build context.
+  - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
+    `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
+  - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded
+    receipts are read with it), and an updated certifi.
+
 - **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
   one to another group, and addressing a message to groups now refuse a group the caller may not
   pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those

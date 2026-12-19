@@ -1242,6 +1242,35 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertFalse(Message.objects.exists())
         self.assertEqual(self.recipient_group_ids(self.owner_user), [])
 
+    def test_create_message_to_excursion_one_may_not_see_refused(self):
+        excursion = Freizeit.objects.create(
+            name="Fremde Tour",
+            place="Hütte",
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+        )
+        r = self.post_message(self.owner_user, to_freizeit=excursion.pk)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("to_freizeit", r.json()["errors"])
+        self.assertNotIn("Fremde Tour", r.content.decode())
+        self.assertFalse(Message.objects.exists())
+        r = self.post_message(self.owner_user, to_freizeit=excursion.pk + 1000)
+        self.assertEqual(r.status_code, 422, r.content)
+        excursion.jugendleiter.add(self.owner)
+        r = self.post_message(self.owner_user, to_freizeit=excursion.pk)
+        self.assertEqual(r.status_code, 200, r.content)
+        # Kept as it is by whoever edits the message later, as with the groups.
+        message = Message.objects.get()
+        excursion.jugendleiter.remove(self.owner)
+        r = self.client.put(
+            "/api/mailer/messages/{}".format(message.pk),
+            data={"subject": "Changed", "content": "x", "to_freizeit": excursion.pk},
+            content_type="application/json",
+            **self.auth(self.owner_user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
     def test_create_message_to_unknown_group_refused(self):
         r = self.post_message(self.owner_user, to_groups=[self.group.pk + 1000])
         self.assertEqual(r.status_code, 422, r.content)

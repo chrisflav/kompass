@@ -212,6 +212,7 @@ class DocumentQueryCountTestCase(ApiTestMixin, TestCase):
         cls.group = Group.objects.create(name="Gruppe")
         cls.user, cls.leader = make_member_user("leader")
         PermissionMember.objects.create(member=cls.leader).view_groups.set([cls.group])
+        cls.user = grant(cls.user, "view_membernotelist")
         cls.excursion = Freizeit.objects.create(
             name="Seminar",
             place="Alpen",
