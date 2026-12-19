@@ -64,7 +64,8 @@ work. Numbers in parentheses are pull requests on
     (`/api/logindata/users/{id}/reset-two-factor`) refuses to remove one's own second factors;
     they are managed in the two-factor settings, which ask to confirm it is you. One's own
     password is set there (`…/set-password`) only from the frontend's sign-in, not with a
-    personal access token or another application's token.
+    personal access token or another application's token. The user administration of the
+    frontend no longer offers either on one's own account.
   - **Excursion and note-list documents need the list itself.** The documents of an excursion
     (crisis and notes lists, seminar documents, LJP proofs, SJR application) now need
     `members.view_obj_freizeit` on it, and a note list's summary `members.view_membernotelist`.

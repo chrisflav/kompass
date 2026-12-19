@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { useMe, usePermissions } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys } from "../../api/queries";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -228,6 +228,9 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
   const { can, isSuperuser } = usePermissions();
   // A superuser's account is changed by superusers only; the API refuses the rest.
   const mayChange = isSuperuser || !user.is_superuser;
+  // One's own second factors and password are not changed here: the factors are
+  // managed in the two-factor settings, which ask to confirm it is you.
+  const own = useMe().data?.user_id === user.id;
   const [editing, setEditing] = useState(false);
   const [settingPassword, setSettingPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -357,7 +360,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
       value: user.two_factor_enabled ? (
         <span className="row-actions inline-actions">
           <Badge tone="success">eingerichtet</Badge>
-          {can("logindata.change_logindatum") && (
+          {!own && can("logindata.change_logindatum") && (
             <Button
               type="button"
               variant="ghost"
@@ -436,7 +439,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {mayChange && can("logindata.change_logindatum") && (
+              {mayChange && !own && can("logindata.change_logindatum") && (
                 <Button type="button" variant="ghost" onClick={() => setSettingPassword(true)}>
                   Passwort setzen
                 </Button>
