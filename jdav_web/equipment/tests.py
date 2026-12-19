@@ -150,7 +150,7 @@ class AvailabilityTestCase(MaterialFixture, TestCase):
 
     def test_reservations_and_loans_block(self):
         services.reserve(self.alice, days(5), days(6), [Line(self.sling_type, 2)])
-        services.lend(self.alice, [self.slings[3]], self.alice, due=days(10))
+        services.lend(self.alice, [self.slings[3]], self.alice, due=days(10), desk=True)
         counts = services.availability([self.sling_type], days(5), days(5), self.alice)
         self.assertEqual(counts[self.sling_type.pk]["available"], 1)
         # Before the reservation only the loan blocks.
@@ -460,8 +460,19 @@ class LendingTestCase(MaterialFixture, TestCase):
             services.lend(self.alice, [self.slings[1]], self.alice, due=days(1))
         services.lend(self.alice, [self.slings[0]], self.alice, due=days(1))
         with self.assertRaises(Conflict) as context:
-            services.lend(self.bob, [self.slings[0]], self.bob, due=days(1))
+            services.lend(self.bob, [self.slings[0]], self.bob, due=days(1), desk=True)
         self.assertIn("still lent to Alice Test", context.exception.messages[0])
+        # Anyone else is told it is someone else's to pass on, without a name.
+        with self.assertRaises(ValidationError) as context:
+            services.lend(self.bob, [self.slings[0]], self.bob, due=days(1))
+        self.assertEqual(
+            context.exception.message_dict,
+            {
+                "parts": [
+                    "{} is held by someone else. Only they can pass it on.".format(self.slings[0])
+                ]
+            },
+        )
 
     def test_pickup_swaps_in_the_pieces_taken(self):
         reservation = services.reserve(self.alice, today(), days(2), [Line(self.sling_type, 2)])
@@ -518,7 +529,7 @@ class LendingTestCase(MaterialFixture, TestCase):
             services.assemble(self.slings[0], self.slings[0], self.alice)
         with self.assertRaises(ValidationError):
             services.assemble(self.slings[0], self.slings[1], self.alice)
-        services.lend(self.alice, [self.slings[2]], self.alice, due=days(1))
+        services.lend(self.alice, [self.slings[2]], self.alice, due=days(1), desk=True)
         with self.assertRaises(ValidationError):
             services.assemble(self.slings[2], self.slings[0], self.alice)
         with self.assertRaises(ValidationError) as context:
@@ -1181,6 +1192,48 @@ class ApprovalAtLendingTestCase(MaterialFixture, TestCase):
         )
         with self.assertRaisesMessage(ValidationError, "Only a confirmed reservation"):
             services.lend(self.alice, [self.slings[0]], self.alice, reservation=stale)
+
+    def test_a_piece_someone_holds_is_passed_on_not_taken(self):
+        held = "{} is held by someone else. Only they can pass it on."
+        with self.assertRaises(ValidationError) as context:
+            services.lend(self.alice, [self.slings[2]], self.alice, due=days(1))
+        self.assertEqual(context.exception.message_dict, {"parts": [held.format(self.slings[2])]})
+        # At pickup a piece someone keeps may be taken, one out on a loan not.
+        reservation = services.reserve(self.alice, today(), days(1), [Line(self.sling_type, 1)])
+        services.lend(self.bob, [self.slings[1]], self.bob, due=days(1))
+        with self.assertRaises(ValidationError) as context:
+            services.lend(self.alice, [self.slings[1]], self.alice, reservation=reservation)
+        self.assertEqual(context.exception.message_dict, {"parts": [held.format(self.slings[1])]})
+        services.lend(self.alice, [self.slings[3]], self.alice, reservation=reservation)
+        # The desk lends it all the same.
+        loan = services.lend(self.alice, [self.slings[2]], self.carol, due=days(1), desk=True)
+        self.assertEqual([line.part for line in loan.lines.all()], [self.slings[2]])
+
+    def test_handing_over_until_later_needs_the_groups_approval(self):
+        reservation = self.approved([Line(part=self.crampons[0])])
+        crampon = self.crampons[0]
+        services.lend(self.alice, [crampon], self.alice, reservation=reservation)
+        # Passed on until no later than the approved loan, it needs nothing more.
+        services.hand_over([crampon], self.alice, member=self.bob, due=days(2))
+        self.assertEqual(Loan.objects.get(borrower=self.bob).due, days(2))
+        with self.assertRaisesMessage(Conflict, "belongs to Hochtour"):
+            services.hand_over([crampon], self.bob, member=self.alice, due=days(5))
+        # The group's leaders decide for it, and the desk lends anything.
+        services.hand_over([crampon], self.carol, member=self.alice, due=days(5))
+        services.hand_over([crampon], self.bob, member=self.alice, due=days(9), desk=True)
+        self.assertEqual(Loan.objects.filter(borrower=self.alice).latest("pk").due, days(9))
+
+    def test_handing_over_a_kept_piece_until_a_day_needs_the_groups_approval(self):
+        services.transfer([self.crampons[0]], self.carol, member=self.alice)
+        with self.assertRaisesMessage(Conflict, "belongs to Hochtour"):
+            services.hand_over([self.crampons[0]], self.alice, member=self.bob, due=days(1))
+        with self.assertRaisesMessage(Conflict, "Friends 3 belongs to Hochtour"):
+            services.hand_over(
+                [], self.alice, member=self.bob, due=days(1), sizes=[(self.size3, 1)]
+            )
+        # To the group's own members it is lent like any loan of theirs.
+        services.hand_over([self.crampons[0]], self.alice, member=self.carol, due=days(1))
+        self.assertTrue(Loan.objects.filter(borrower=self.carol).exists())
 
 
 class ClaimTestCase(MaterialFixture, TestCase):

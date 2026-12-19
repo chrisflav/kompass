@@ -11,7 +11,13 @@ from decimal import Decimal
 from contrib.api.resolvers import patch_of
 from members.api.schemas import GroupBrief
 from members.api.schemas import MemberRef
+from ninja import Field
 from ninja import Schema
+
+#: The longest note on a reservation or comment on a decision, as the database keeps them.
+NOTE_LENGTH = 300
+#: The longest free-text comment kept without a fixed length.
+COMMENT_LENGTH = 2000
 
 
 class Ref(Schema):
@@ -338,7 +344,7 @@ class ReservationIn(Schema):
     start: date
     end: date
     lines: list[LineIn]
-    note: str = ""
+    note: str = Field("", max_length=NOTE_LENGTH)
     #: Reserve for someone else. Needs the lending permission.
     borrower: int | None = None
     #: Reserved only to be taken along at once: no mail says it is reserved.
@@ -402,7 +408,7 @@ class PickupChoice(Schema):
 class DecisionIn(Schema):
     group: int
     approved: bool
-    comment: str = ""
+    comment: str = Field("", max_length=NOTE_LENGTH)
 
 
 # --- loans -------------------------------------------------------------------
@@ -500,7 +506,7 @@ class DeficitIn(Schema):
     text: str = ""
     wanted_from: date | None = None
     wanted_to: date | None = None
-    comment: str = ""
+    comment: str = Field("", max_length=COMMENT_LENGTH)
 
 
 class DeficitOut(Schema):
