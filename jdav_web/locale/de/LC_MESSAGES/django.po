@@ -794,7 +794,9 @@ msgid "Your own password can only be set after signing in."
 msgstr "Dein eigenes Passwort lässt sich nur nach einer Anmeldung setzen."
 
 msgid "Manage your own second factors in your two-factor settings."
-msgstr "Deine eigenen zweiten Faktoren verwaltest du in deinen Einstellungen zur Zwei-Faktor-Authentifizierung."
+msgstr ""
+"Deine eigenen zweiten Faktoren verwaltest du in deinen Einstellungen zur "
+"Zwei-Faktor-Authentifizierung."
 
 msgid "The two-factor authentication of your Kompass login was reset"
 msgstr ""
