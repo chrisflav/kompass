@@ -322,7 +322,9 @@ text kept). Editing parts of it keeps the link.
    * - ``POST /api/mailer/templates/{id}/render`` ``{excursion_id | group_id}``
      - returns subject and body with the *object* placeholders filled in and
        ``{prename}``/``{name}`` left in. The composer puts that into the draft, and the
-       user edits it from there.
+       user edits it from there. An excursion must be one the caller may view; a group
+       one the caller may address (``GET /api/mailer/recipient-groups``). A group's
+       placeholders are the group's own data, so listing its members is enough.
 
 A message names a *shared* template to everyone who may view it. A
 *personal* template is named only to its creator and to holders of
@@ -672,7 +674,8 @@ static recipients, which is today's behaviour for the four seeded rules.
 * Default texts carry **a label and a link, not data**: "Neue Abrechnung von
   *Ausfahrt X* eingereicht" plus a Kompass link, never the amount, IBAN or member data.
   Placeholders per trigger are limited to what the ``view`` capability shows anyway.
-* ``NotificationDelivery`` stores ids only and is pruned.
+* ``NotificationDelivery`` stores ids only, but for the text's values of a duty
+  notification while it waits to be sent, and is pruned.
 * Audit: rule writes are captured automatically. One event per dispatch,
   ``notification.sent`` (obj = the triggering object, data = ``rule``,
   ``recipients`` count, ``skipped`` count). No per-recipient rows in the audit table.

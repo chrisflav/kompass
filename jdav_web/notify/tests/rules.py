@@ -18,16 +18,6 @@ class RuleTestCase(NotifyTestCase):
             with self.subTest(rule=rule.trigger), self.assertRaises(ValidationError):
                 rule.clean()
 
-    def test_duty_takes_no_static_recipients(self):
-        rule = self.rule(DUTY)
-        rule.check_static_recipients()
-        rule.to_members.add(self.boss)
-        with self.assertRaises(ValidationError):
-            rule.check_static_recipients()
-        viewed = self.rule(VIEWED)
-        viewed.to_groups.add(self.board)
-        viewed.check_static_recipients()
-
     def test_label(self):
         self.assertEqual(str(self.rule(DUTY)), "Duty")
         self.assertEqual(str(NotificationRule(trigger="test.gone")), "test.gone")

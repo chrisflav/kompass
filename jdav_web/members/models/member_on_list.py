@@ -28,9 +28,14 @@ class NewMemberOnList(CommonModel):
         verbose_name_plural = _("Members")
         # Every read of a list (an excursion's participants, a note list) asks
         # for one ``(content_type, object_id)``; with only the content type
-        # indexed that scanned every excursion's entries.
+        # indexed that scanned every excursion's entries. The member list's
+        # activity score asks, per member, for the excursions they took part
+        # in: with ``member`` and ``content_type`` indexed only one by one,
+        # SQLite picked the content type and scanned every excursion's entries
+        # once per member.
         indexes = [
             models.Index(fields=["content_type", "object_id"], name="members_mol_list_idx"),
+            models.Index(fields=["member", "content_type"], name="members_mol_member_idx"),
         ]
         rules_permissions = {
             "add_obj": is_leader,

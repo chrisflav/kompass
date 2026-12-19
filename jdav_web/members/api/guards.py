@@ -14,8 +14,10 @@ from contrib.api.perms import Forbidden
 from contrib.api.perms import requires
 from contrib.api.perms import requires_on
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_refusal
+from members.models import Group
 from ninja import Schema
 
 from .documents import authorize_list_members
@@ -53,6 +55,12 @@ class WaiterPermissions(ObjectPermissions):
 
     invite: bool = False
     promote: bool = False
+
+
+class InvitationPermissions(Schema):
+    """``change``: edit the invitation's note."""
+
+    change: bool = False
 
 
 class ExcursionPermissions(ObjectPermissions):
@@ -111,6 +119,66 @@ def _refuse_login(request, member):
 guard_view_group = requires("members.view_group")
 guard_change_group = requires("members.change_group")
 guard_delete_group = requires("members.delete_group")
+
+
+def visible_groups(user, queryset):
+    """The groups in ``queryset`` that ``user`` may see and pick.
+
+    The scope of ``GET /groups``, which the SPA's group pickers are built
+    from: holders of ``members.view_group`` reach every group, everyone else
+    the groups they lead (``member.leited_groups``). Callers without a linked
+    member reach none.
+    """
+    if user.has_perm("members.view_group"):
+        return queryset
+    member = getattr(user, "member", None)
+    if member is None:
+        return queryset.none()
+    return queryset.filter(pk__in=member.leited_groups.values("pk"))
+
+
+def listable_groups(user, queryset):
+    """The groups in ``queryset`` whose members ``user`` may list.
+
+    The groups a message may be addressed to. Holders of
+    ``members.list_global_member`` (the right :func:`contrib.permissions.scope_queryset`
+    lists every member by) or ``members.view_group`` reach every group;
+    everyone else the groups they lead and those whose members the member
+    rights name (:meth:`members.models.Member.group_acl_q`, the groups
+    ``scope_queryset`` lists the members of). Callers without a linked member
+    reach none.
+    """
+    if user.has_perm("members.list_global_member") or user.has_perm("members.view_group"):
+        return queryset
+    member = getattr(user, "member", None)
+    if member is None:
+        return queryset.none()
+    return queryset.filter(Q(pk__in=member.leited_groups.values("pk")) | member.group_acl_q("list"))
+
+
+def check_group_choices(request, field, requested, current=(), scope=visible_groups):
+    """Refuse group ids in ``field`` that the caller may not pick (422).
+
+    A group is a valid choice if ``scope`` (:func:`visible_groups` unless
+    given) reaches it. Groups in ``current``, those already set on the saved
+    record, stay valid, so editing a record that someone with a wider scope
+    prepared does not fail on groups the caller did not add. Unknown ids are
+    refused the same way.
+    """
+    requested = set(requested) - set(current)
+    if not requested:
+        return
+    reachable = scope(request.user, Group.objects.filter(pk__in=requested))
+    refused = requested - set(reachable.values_list("pk", flat=True))
+    if refused:
+        raise ValidationError(
+            {
+                field: [
+                    _("You may not select these groups: %(ids)s")
+                    % {"ids": ", ".join(str(pk) for pk in sorted(refused))}
+                ]
+            }
+        )
 
 
 def group_permissions(request, group):
@@ -193,6 +261,13 @@ def guard_promote_waiter(request, waiter):
     """Inviting, and deleting the entry, which promoting replaces by the registration."""
     guard_invite_waiter(request)
     guard_delete_waiter(request, waiter)
+
+
+guard_change_invitation = requires_on("members.change_obj_invitationtogroup")
+
+
+def invitation_permissions(request, invitation):
+    return {"change": allowed(guard_change_invitation, request, invitation)}
 
 
 def waiter_permissions(request, waiter):

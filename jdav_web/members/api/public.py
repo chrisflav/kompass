@@ -501,7 +501,7 @@ def leave_waitinglist_submit(request, key: str):
     """Remove the applicant identified by the leave key from the waiting list."""
     waiter = _leaving_waiter(key)
     name = waiter.name
-    waiter.unregister()
+    waiter.leave()
     return {"name": name}
 
 
@@ -523,8 +523,7 @@ def reject_invitation_submit(request, key: str, payload: RejectInvitationIn):
         invitation.reject()
         return RejectInvitationOut(groupname=groupname, left_waitinglist=False)
     if payload.action == "leave":
-        invitation.notify_left_waitinglist()
-        invitation.waiter.unregister()
+        invitation.waiter.leave(invitation)
         return RejectInvitationOut(groupname=groupname, left_waitinglist=True)
     raise ValidationError(_("Unknown action."))
 

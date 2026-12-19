@@ -383,8 +383,13 @@ a.btn {
   font-weight: 600;
 }
 
+/* A <button> among the links (Abmelden): takes the family from the page but
+   keeps the item's own size — `font: inherit` would reset that to the
+   dropdown's and set it apart from the links above it. */
 .nav-drop-item.as-button {
-  font: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
   text-align: left;
   border: none;
   background: none;
@@ -1951,14 +1956,12 @@ input[type="radio"] {
   font-size: 0.9rem;
 }
 
+/* A row links to its detail page; its actions sit beside the link at the
+   row's end, since a link cannot hold another. */
 .dash-row {
   display: flex;
-  align-items: baseline;
-  gap: 0.85rem;
-  padding: 0.7rem 1rem;
+  align-items: center;
   border-bottom: 1px solid var(--border);
-  color: var(--text);
-  text-decoration: none;
 }
 
 .dash-row:last-child {
@@ -1967,6 +1970,156 @@ input[type="radio"] {
 
 .dash-row:hover {
   background: var(--panel-2);
+}
+
+.dash-row-link {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.7rem 1rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Submitted statements: still the user's, but nothing left for them to do. */
+.dash-row.is-muted .dash-row-link {
+  opacity: 0.6;
+}
+
+.dash-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex: none;
+  padding-right: 0.75rem;
+}
+
+.btn.dash-row-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.8rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* The work sections: activities on the left, money and material on the right. */
+.dash-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.dash-head h3.eyebrow {
+  margin-top: 0;
+}
+
+.btn.dash-action {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dash-section > .dash-seeall,
+.dash-material-links {
+  display: inline-flex;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.dash-material {
+  padding: 0.9rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.dash-search {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.dash-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dash-material-counts {
+  margin: 0.7rem 0 0;
+  font-size: 0.9rem;
+}
+
+.dash-material-links {
+  margin-top: 0.6rem;
+}
+
+/* --- links, collapsed ------------------------------------------------------
+   Below the work sections, the links take one row of icon plates with their
+   titles; "Alle Links" opens the full tiles with their descriptions. */
+.dash-links-section {
+  margin-top: 2rem;
+}
+
+.dash-links-toggle {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.dash-links-row {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.6rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.dash-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  max-width: 14rem;
+  padding: 0.25rem 0.6rem 0.25rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.dash-chip:hover {
+  background: var(--panel-2);
+}
+
+.dash-chip .dash-link-mark {
+  width: 1.7rem;
+  height: 1.7rem;
+  font-size: 0.8rem;
+}
+
+.dash-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-weight: 600;
 }
 
 .dash-row-text {
@@ -2125,9 +2278,37 @@ input[type="radio"] {
   min-width: 0;
 }
 
+/* Phones: one column in the sections' order, the hero down to the greeting
+   and its message button, primary actions across the full width, and row
+   actions wrapping below their row's text. */
 @media (max-width: 820px) {
   .dash-columns {
     grid-template-columns: 1fr;
+  }
+
+  .dash-hero-sub,
+  .dash-hero-docs,
+  .dash-hero-meta {
+    display: none;
+  }
+
+  .dash-head {
+    flex-wrap: wrap;
+  }
+
+  .btn.dash-action {
+    flex-basis: 100%;
+    justify-content: center;
+    padding: 0.55rem 0.8rem;
+  }
+
+  .dash-row {
+    flex-wrap: wrap;
+  }
+
+  .dash-row-actions {
+    justify-content: flex-start;
+    padding: 0 1rem 0.7rem;
   }
 }
 
@@ -2279,18 +2460,11 @@ a:focus-visible,
     font-size: 1.3rem;
   }
 
-  /* Drop the action + status onto their own full-width line below the greeting;
-     wrap if the button and readout can't share the row on very narrow screens. */
+  /* Only the message button is left beside the greeting (see the 820px
+     rules); it wraps below it when the two can't share the row. */
   .dash-hero-side {
-    order: 3;
-    flex-basis: 100%;
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 0.85rem;
-    margin-left: 0;
-    width: 100%;
   }
 
   .detail-row {
@@ -3746,6 +3920,11 @@ button.etappe-body:hover {
   white-space: pre-wrap;
 }
 
+/* A waiting-list invitation's note (taxis #684): kept as typed, line breaks included. */
+.invitation-note {
+  white-space: pre-wrap;
+}
+
 .schedule-activity-edit {
   display: flex;
   gap: 0.4rem;
@@ -4279,6 +4458,16 @@ a.tab {
   padding: 0;
   color: var(--accent);
   cursor: pointer;
+}
+
+/* A type carrying a tag on the tags overview, with its button to take the tag off. */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
 .mono {

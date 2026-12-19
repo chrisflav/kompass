@@ -162,6 +162,28 @@ class MemberWaitingList(Person):
         )
         audit.event("invitation.sent", obj=invitation, waiter=self.pk, group=group.pk)
 
+    def open_invitations(self):
+        """The invitations to groups that can still be answered: not rejected, not expired."""
+        return [
+            invitation
+            for invitation in self.invitationtogroup_set.filter(rejected=False).order_by("pk")
+            if not invitation.is_expired()
+        ]
+
+    def leave(self, invitation=None):
+        """Leave the waiting list on one's own, from the leave link or from ``invitation``.
+
+        The youth leaders and the inviter of every group with an open invitation,
+        and of ``invitation``'s group, learn of it before the waiter, and with
+        them their invitations, are deleted.
+        """
+        invitations = {each.pk: each for each in self.open_invitations()}
+        if invitation is not None:
+            invitations.setdefault(invitation.pk, invitation)
+        for each in invitations.values():
+            each.notify_left_waitinglist()
+        self.unregister()
+
     def unregister(self):
         """Delete the waiter and inform them about the deletion via email."""
         self.send_mail(

@@ -524,7 +524,7 @@ const MESSAGE = {
 function messageBase() {
   server.use(
     http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
-    http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+    http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/excursions"), () => HttpResponse.json(EXCURSIONS)),
     http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([ADDRESS_BRIEF])),
   );
@@ -743,6 +743,93 @@ describe("mailer — Nachrichten", () => {
     expect(body).toMatchObject({ subject: "Treffpunkt", to_members: [9] });
   });
 
+  it("starts with the start page's group as recipient", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+
+    expect(await screen.findByRole("button", { name: "Klettergruppe entfernen" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Betreff"), "Treffpunkt");
+    await user.type(screen.getByLabelText("Inhalt"), "Um acht.");
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ to_groups: [5] });
+  });
+
+  it("leaves the start page's preset group without asking, as nothing was entered", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    messageBase();
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+    await screen.findByRole("button", { name: "Klettergruppe entfernen" });
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByRole("button", { name: "Neue Nachricht" })).toBeInTheDocument();
+    expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
+  });
+
+  it("asks before leaving once the start page's preset group is removed", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
+    await user.click(await screen.findByRole("button", { name: "Klettergruppe entfernen" }));
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByText("Änderungen verwerfen?")).toBeInTheDocument();
+  });
+
+  it("offers the groups one may address, not those one may open", async () => {
+    // A leader with list rights on the youth leader group: not among the
+    // groups of `GET /api/members/groups`, but a recipient the server accepts.
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json([])),
+      http.get(api("/api/mailer/recipient-groups"), () =>
+        HttpResponse.json([{ id: 8, name: "Jugendleiter" }]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=8");
+    expect(await screen.findByRole("button", { name: "Jugendleiter entfernen" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Jugendleiter entfernen" }));
+    await user.click(screen.getByRole("button", { name: "+ Gruppe hinzufügen" }));
+    expect(dropdown().getByRole("button", { name: "Jugendleiter" })).toBeInTheDocument();
+  });
+
+  it("ignores a preset group the user may not address", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    const { user } = renderRoute("/kompass/mailer/messages/new?group=99");
+    await screen.findByLabelText("Betreff");
+    // No bare id as a recipient, and nothing entered, so leaving does not ask.
+    expect(screen.queryByText("99")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /entfernen$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(await screen.findByRole("button", { name: "Neue Nachricht" })).toBeInTheDocument();
+    expect(screen.queryByText("Änderungen verwerfen?")).not.toBeInTheDocument();
+  });
+
+  it("ignores the preset group when the groups cannot be loaded", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    server.use(
+      http.get(api("/api/mailer/recipient-groups"), () =>
+        HttpResponse.json({ detail: "kaputt" }, { status: 500 }),
+      ),
+    );
+    renderRoute("/kompass/mailer/messages/new?group=5");
+    await screen.findByLabelText("Betreff");
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
+  });
+
   it("shows a rejected content on the compose form", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     listReturns();
@@ -771,7 +858,7 @@ describe("mailer — Nachrichten", () => {
     detailReturns();
     const pickerLists = [
       "/api/members/",
-      "/api/members/groups",
+      "/api/mailer/recipient-groups",
       "/api/members/excursions",
       "/api/mailer/email-addresses",
     ];
@@ -803,7 +890,7 @@ describe("mailer — Nachrichten", () => {
         await held;
         return HttpResponse.json(MEMBERS);
       }),
-      http.get(api("/api/members/groups"), async () => {
+      http.get(api("/api/mailer/recipient-groups"), async () => {
         await held;
         return HttpResponse.json(GROUPS);
       }),
@@ -1015,6 +1102,57 @@ describe("mailer — Nachrichten", () => {
     await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
 
     expect(await screen.findAllByText("Der Betreff ist zu lang.")).not.toHaveLength(0);
+  });
+
+  it("counts the subject and sends brackets, arrows and emoji as typed", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/mailer/messages"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+      http.get(api("/api/mailer/messages/4"), () => HttpResponse.json(MESSAGE)),
+      http.get(api("/api/mailer/messages/4/attachments"), () => HttpResponse.json([])),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?members=9");
+    const subject = await screen.findByLabelText("Betreff");
+    expect(screen.getByText("0/255 Zeichen")).toBeInTheDocument();
+    // Past the old limit of 50; an emoji counts as one character, as for the API.
+    const text = "[Jugend] Ausfahrt (Allgäu) → Treffpunkt & Ausrüstung 👍";
+    await user.click(subject);
+    await user.paste(text);
+    expect(screen.getByText("54/255 Zeichen")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Inhalt"), "Grüße → bis bald 👍");
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ subject: text, content: "Grüße → bis bald 👍" });
+  });
+
+  it("refuses a subject past the limit before saving, and says why", async () => {
+    useMe({ permissions: ["mailer.add_global_message"] });
+    listReturns();
+    let posted = false;
+    server.use(
+      http.post(api("/api/mailer/messages"), () => {
+        posted = true;
+        return HttpResponse.json(MESSAGE);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new?members=9");
+    await user.click(await screen.findByLabelText("Betreff"));
+    await user.paste("x".repeat(256));
+    await user.type(screen.getByLabelText("Inhalt"), "I");
+    expect(
+      screen.getByText("1 Zeichen zu viel: Der Betreff darf höchstens 255 Zeichen lang sein."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Senden" }));
+    expect(
+      await screen.findByText("Der Betreff darf höchstens 255 Zeichen lang sein."),
+    ).toBeInTheDocument();
+    expect(posted).toBe(false);
   });
 
   it("reports a rejected send without leaving the compose page", async () => {

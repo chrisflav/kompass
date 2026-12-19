@@ -165,6 +165,61 @@ describe("activities — Klettertreff list", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
+  it("opens the create form with the start page's group and today's date preset", async () => {
+    listReturns();
+    let body: unknown = null;
+    server.use(
+      http.post(api("/api/members/klettertreff"), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(KT);
+      }),
+    );
+    detailReturns();
+    const { user } = renderRoute("/kompass/klettertreff?new=1&group=5");
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Neuer Klettertreff" }));
+    expect(dialog.getByLabelText("Datum")).toHaveValue(todayInputValue());
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Anlegen" })).toBeEnabled());
+    await user.type(dialog.getByLabelText("Ort"), "Kletterhalle");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    // Not created in one click: the entry exists only once the form is sent.
+    await waitFor(() =>
+      expect(body).toMatchObject({ group_id: 5, date: todayInputValue(), location: "Kletterhalle" }),
+    );
+  });
+
+  it.each([
+    ["an unknown group", "99"],
+    ["no group id", "x"],
+  ])("ignores a preset of %s", async (_case, group) => {
+    listReturns();
+    const { user } = renderRoute(`/kompass/klettertreff?new=1&group=${group}`);
+    const dialog = within(await screen.findByRole("dialog", { name: "Neuer Klettertreff" }));
+    // Once the groups have loaded, none is chosen, so nothing can be sent.
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await dropdown().findByRole("button", { name: "Klettergruppe" });
+    expect(dialog.getByRole("button", { name: "Anlegen" })).toBeDisabled();
+  });
+
+  it("drops the start page's preset once the form is closed", async () => {
+    listReturns();
+    const { user } = renderRoute("/kompass/klettertreff?new=1&group=5");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Neuer Klettertreff" }));
+    const again = within(await screen.findByRole("dialog"));
+    expect(again.getByRole("button", { name: "Anlegen" })).toBeDisabled();
+  });
+
+  it("ignores ?new=1 without the create permission", async () => {
+    useMe({ capabilities: NO_CAPABILITIES });
+    listReturns();
+    renderRoute("/kompass/klettertreff?new=1&group=5");
+    await screen.findByText("Kletterhalle");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("hides the create button without the permission", async () => {
     useMe({ capabilities: NO_CAPABILITIES });
     listReturns();

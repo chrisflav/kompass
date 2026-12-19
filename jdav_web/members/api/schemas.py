@@ -38,6 +38,7 @@ from members.models import NewMemberOnList
 from members.models import TrainingCategory
 from ninja import ModelSchema
 from ninja import Schema
+from pydantic import StrictBool
 
 from . import guards
 from .capabilities import Capabilities
@@ -290,6 +291,9 @@ class GroupOut(ModelSchema):
     # Prefill for the waiting-list invite dialog's editable text (the admin form's
     # initial value).
     invitation_text_template: str = ""
+    # The invite dialog's warning for a group without contact email; the same
+    # text the invite endpoint refuses with.
+    missing_contact_email_warning: str | None = None
     permissions: guards.GroupPermissions
 
     class Meta:
@@ -313,6 +317,7 @@ class GroupOut(ModelSchema):
 
     resolve_contact_email_display = optional_text("contact_email")
     resolve_invitation_text_template = attr("get_invitation_text_template")
+    resolve_missing_contact_email_warning = optional_text("missing_contact_email_warning")
     resolve_weekday_display = text("get_weekday_display_info")
     resolve_time_info = text("get_time_info")
     resolve_age_info = text("get_age_info")
@@ -363,11 +368,20 @@ class ExcursionBrief(ModelSchema):
     # Back the list's group + participant filters (the admin's list_filter).
     groups: list[GroupBrief] = []
     participant_ids: list[int] = []
+    # Participants without the youth leaders, as ``ExcursionOut`` counts them;
+    # the start page shows it next to each of the user's excursions.
+    participant_count: int = 0
 
     class Meta:
         model = Freizeit
         # ``place`` and ``approved`` back the admin list columns.
         fields = ["name", "place", "approved"]
+
+    @staticmethod
+    def resolve_participant_count(obj) -> int:
+        # From the prefetched rows, like ``participant_ids``: no query per row.
+        leaders = {j.pk for j in obj.jugendleiter.all()}
+        return len({mol.member_id for mol in obj.membersonlist.all()} - leaders)
 
     @staticmethod
     def resolve_participant_ids(obj) -> list[int]:
@@ -931,8 +945,9 @@ class ForceConfirmIn(Schema):
     """Explicit acknowledgement for overriding the alternative email confirmation."""
 
     # Must be ``true``: the override is deliberate, like the admin's required
-    # checkbox it replaces.
-    acknowledge: bool = False
+    # checkbox it replaces. Strict, so only a JSON ``true`` counts (not ``"yes"``
+    # or ``1``); a missing or ``false`` value is refused with a field error.
+    acknowledge: StrictBool = False
 
 
 # ``InvitationToGroup.status_code()``; ``status`` carries the translated label.
@@ -946,17 +961,30 @@ class InvitationBrief(ModelSchema):
     group: GroupBrief
     status: str
     status_code: InvitationStatus
+    permissions: guards.InvitationPermissions
 
     class Meta:
         model = InvitationToGroup
-        fields = ["date", "confirmed_at"]
+        fields = ["date", "confirmed_at", "note"]
 
     resolve_status = text("status")
+    resolve_permissions = flags_of(guards.invitation_permissions, guards.InvitationPermissions)
+
+
+class InvitationUpdate(Schema):
+    """The editable field of a waiter's group invitation."""
+
+    note: str | None = None
 
 
 def latest_invitation_status(waiter) -> str | None:
     invitation = waiter.latest_invitation()
     return invitation.status_code() if invitation else None
+
+
+def latest_invitation_note(waiter) -> str:
+    invitation = waiter.latest_invitation()
+    return invitation.note if invitation else ""
 
 
 class WaiterBrief(ModelSchema):
@@ -965,6 +993,7 @@ class WaiterBrief(ModelSchema):
     age: int | None = None
     latest_group_invitation: str
     latest_group_invitation_status: InvitationStatus | None = None
+    latest_group_invitation_note: str = ""
     waiting_confirmed: bool | None = None
     permissions: guards.WaiterPermissions
 
@@ -985,6 +1014,7 @@ class WaiterBrief(ModelSchema):
 
     resolve_age = staticmethod(age_of)
     resolve_latest_group_invitation_status = staticmethod(latest_invitation_status)
+    resolve_latest_group_invitation_note = staticmethod(latest_invitation_note)
     resolve_permissions = flags_of(guards.waiter_permissions, guards.WaiterPermissions)
 
 

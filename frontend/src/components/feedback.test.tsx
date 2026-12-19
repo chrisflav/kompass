@@ -1,8 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../test/server";
+import {
+  api,
+  DEFAULT_ME,
+  djangoValidation,
+  http,
+  HttpResponse,
+  server,
+  useMe,
+} from "../test/server";
 import { renderRoute, renderWithApp } from "../test/utils";
+import { draftKey } from "./feedbackDraft";
 import { SiteHeader } from "./SiteHeader";
 
 const anon = { authenticated: false as const, route: "/" };
@@ -129,6 +138,166 @@ describe("feedback button", () => {
     expect(screen.getByDisplayValue("Ein Hinweis.")).toBeInTheDocument();
   });
 
+  it("says in words that the note did not arrive, and keeps it for another try", async () => {
+    // taxis #678: a request without any response showed the browser's "Failed to fetch".
+    navReturns();
+    let attempts = 0;
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/feedback"), async ({ request }) => {
+        attempts += 1;
+        if (attempts === 1) return HttpResponse.error();
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 1, message: "x", created: "2026-09-14T10:00:00Z" });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "Ein Verbesserungsvorschlag.");
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+
+    const alert = await dialog.findByRole("alert");
+    expect(alert).toHaveTextContent(/Keine Verbindung zum Server/);
+    expect(alert).toHaveTextContent(/Dein Text bleibt erhalten/);
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Ein Verbesserungsvorschlag.");
+
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect((body as unknown as { message: string }).message).toBe("Ein Verbesserungsvorschlag.");
+  });
+
+  it("keeps the text when the server fails", async () => {
+    navReturns();
+    server.use(
+      http.post(api("/api/feedback"), () =>
+        HttpResponse.json({ detail: "Traceback …" }, { status: 500 }),
+      ),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "Ein Hinweis.");
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(/Serverfehler/);
+    // What the server said is for the logs, not for the sender.
+    expect(dialog.queryByText(/Traceback/)).not.toBeInTheDocument();
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Ein Hinweis.");
+  });
+
+  it("keeps a draft per user, so the next one at the device does not see it", async () => {
+    navReturns();
+    useMe({ user_id: 2 });
+    const first = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await first.user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    let dialog = within(await screen.findByRole("dialog"));
+    await first.user.type(dialog.getByLabelText("Dein Feedback"), "Von Hannah");
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(2))).toBe("Von Hannah"));
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+    first.unmount();
+
+    // Someone else signs in in the same tab.
+    useMe({ user_id: 3 });
+    const second = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await second.user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    dialog = within(await screen.findByRole("dialog"));
+    await second.user.type(dialog.getByLabelText("Dein Feedback"), "Von Ben");
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Von Ben");
+    expect(sessionStorage.getItem(draftKey(2))).toBe("Von Hannah");
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(3))).toBe("Von Ben"));
+  });
+
+  it("keeps what was typed before it is known whose draft it is", async () => {
+    navReturns();
+    let answer: () => void = () => {};
+    server.use(
+      http.get(api("/api/members/me"), async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json({ ...DEFAULT_ME, user_id: 4 });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "Schnell");
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+
+    answer();
+    await waitFor(() => expect(sessionStorage.getItem(draftKey(4))).toBe("Schnell"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Schnell");
+  });
+
+  it("drops a draft kept before drafts were per user", async () => {
+    navReturns();
+    sessionStorage.setItem("kompass.feedback.draft", "Wessen?");
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("");
+    expect(sessionStorage.getItem("kompass.feedback.draft")).toBeNull();
+  });
+
+  it("keeps an unsent note across closing the dialog, and forgets it once sent", async () => {
+    navReturns();
+    server.use(
+      http.post(api("/api/feedback"), () =>
+        HttpResponse.json({ id: 1, message: "x", created: "2026-09-14T10:00:00Z" }),
+      ),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+    let dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Dein Feedback"), "Halb geschrieben");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // Through a reload too: the draft is in the tab's session storage.
+    expect(sessionStorage.getItem(draftKey(null))).toBe("Halb geschrieben");
+
+    await user.click(screen.getByRole("button", { name: /Feedback/ }));
+    dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Halb geschrieben");
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+    expect(await screen.findByText("Danke für dein Feedback!")).toBeInTheDocument();
+    expect(sessionStorage.getItem(draftKey(null))).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /Feedback/ }));
+    dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("");
+  });
+
+  it("still works where the browser refuses storage", async () => {
+    navReturns();
+    // Only the session storage refuses; the sign-in token lives in localStorage.
+    const { getItem, setItem } = Storage.prototype;
+    const spies = [
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+        if (this === sessionStorage) throw new DOMException("denied", "SecurityError");
+        return getItem.call(this, key);
+      }),
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key,
+        value,
+      ) {
+        if (this === sessionStorage) throw new DOMException("denied", "SecurityError");
+        setItem.call(this, key, value);
+      }),
+    ];
+    try {
+      const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+      await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Dein Feedback"), "Ohne Speicher.");
+      expect(dialog.getByLabelText("Dein Feedback")).toHaveValue("Ohne Speicher.");
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("counts down once the note nears the limit", async () => {
     navReturns();
     const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
@@ -153,6 +322,31 @@ describe("feedback button", () => {
 
     expect(await dialog.findByText("10 Zeichen zu viel.")).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Absenden" })).toBeDisabled();
+  });
+
+  it("sends arrows and emoji as typed, counting an emoji as one character", async () => {
+    // taxis #680: such characters had to be written out as `U+2192`.
+    navReturns();
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post(api("/api/feedback"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 1, message: "x", created: "2026-09-14T10:00:00Z" });
+      }),
+    );
+    const { user } = renderWithApp(<SiteHeader variant="public" />, anon);
+    await user.click(await screen.findByRole("button", { name: /Feedback/ }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByLabelText("Dein Feedback"));
+    const note = "Pfeil → und Daumen 👍" + "👍".repeat(4580);
+    await user.paste(note);
+    // 4600 characters, though twice as many UTF-16 units.
+    expect(await dialog.findByText("Noch 400 Zeichen.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Absenden" }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect((body as unknown as { message: string }).message).toBe(note);
   });
 
   it("shows the server's objection to the note on the field", async () => {

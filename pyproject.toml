@@ -12,7 +12,6 @@ dependencies = [
     "django-celery-beat",
     "django-celery-email",
     "django-cors-headers>=4.9.0",
-    "django-markdownify",
     "django-ninja>=1.6.2",
     "django-oauth-toolkit",
     "django-split-settings",

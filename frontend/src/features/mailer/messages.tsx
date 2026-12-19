@@ -10,8 +10,8 @@ import {
   queryKeys,
   useEmailAddresses,
   useExcursions,
-  useGroups,
   useMembers,
+  useRecipientGroups,
 } from "../../api/queries";
 import { AuditHistoryTab } from "../audit/AuditHistoryTab";
 import { ListToolbar, useListView, type ListViewConfig } from "../../components/list";
@@ -31,6 +31,7 @@ import {
   Modal,
   PageHeader,
   QueryBoundary,
+  Spinner,
   Tabs,
   type Crumb,
   type DetailRow,
@@ -39,6 +40,7 @@ import {
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 import { MultiSelect, SingleSelect, type Option, withSelected } from "./selects";
+import { SUBJECT_MAX_LENGTH, SubjectCounter, subjectTooLong } from "./subject";
 import { TemplatePicker } from "./templates";
 
 type MessageBrief = components["schemas"]["MessageBrief"];
@@ -205,8 +207,22 @@ export function MessagesList() {
  */
 export function MessageComposePage() {
   const { capable, loaded } = usePermissions();
+  // A group's "Nachricht" on the start page arrives with `?group=`. The id
+  // comes from the URL, so it counts only once the groups one may address have
+  // loaded and name it: an unknown or foreign id is dropped, not sent unseen.
+  const [searchParams] = useSearchParams();
+  const requestedGroup = Number(searchParams.get("group")) || null;
+  const mayCompose = loaded && capable("create_message");
+  const groups = useRecipientGroups({ enabled: mayCompose && requestedGroup !== null });
+  // Decided once: the composer's own pickers load the groups again, and a
+  // failed list refetching then must not swap the form back for the spinner.
+  const [preset, setPreset] = useState<{ group: number | null } | null>(null);
+  if (preset === null && mayCompose && (requestedGroup === null || !groups.isPending)) {
+    const known = (groups.data ?? []).some((g) => g.id === requestedGroup);
+    setPreset({ group: known ? requestedGroup : null });
+  }
   if (!loaded) return null;
-  if (!capable("create_message")) {
+  if (!mayCompose) {
     return (
       <div>
         <PageHeader breadcrumbs={COMPOSE_CRUMBS} />
@@ -214,7 +230,13 @@ export function MessageComposePage() {
       </div>
     );
   }
-  return <MessageComposer />;
+  if (preset === null) return <Spinner />;
+  return <MessageComposer presetGroup={preset.group} />;
+}
+
+/** Whether two id lists hold the same ids, whatever their order. */
+function sameIds(a: number[], b: number[]) {
+  return a.length === b.length && a.every((id) => b.includes(id));
 }
 
 const COMPOSE_CRUMBS: Crumb[] = [
@@ -222,17 +244,20 @@ const COMPOSE_CRUMBS: Crumb[] = [
   { label: "Neue Nachricht" },
 ];
 
-function MessageComposer() {
+function MessageComposer({ presetGroup }: { presetGroup: number | null }) {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
   // "Nachricht an Auswahl" on the member list arrives with `?members=`, as the
   // admin's add form did: those members start as recipients. An excursion's
   // "Mail an Teilnehmende" arrives with `?excursion=` and offers its templates.
+  // A group's "Nachricht" on the start page arrives with `?group=`, checked by
+  // MessageComposePage before it gets here as `presetGroup`.
   const [searchParams] = useSearchParams();
   const excursion = Number(searchParams.get("excursion")) || null;
   const [form, setForm] = useState<MessageFormState>(() => ({
     ...emptyMessage(),
+    to_groups: presetGroup === null ? [] : [presetGroup],
     to_members: parseMemberSelection(searchParams.get("members")),
     to_freizeit: excursion,
   }));
@@ -279,7 +304,9 @@ function MessageComposer() {
   const dirty =
     form.subject.trim() !== "" ||
     form.content.trim() !== "" ||
-    form.to_groups.length > 0 ||
+    // The preset group alone is no input of the user's; removing it, or adding
+    // another group, is.
+    !sameIds(form.to_groups, presetGroup === null ? [] : [presetGroup]) ||
     form.to_members.length > 0 ||
     form.to_freizeit !== excursion ||
     form.reply_to.length > 0 ||
@@ -299,6 +326,10 @@ function MessageComposer() {
   async function save(send: boolean) {
     if (!form.subject.trim() || !form.content.trim()) {
       toast.error("Betreff und Inhalt sind erforderlich.");
+      return;
+    }
+    if (subjectTooLong(form.subject)) {
+      toast.error(`Der Betreff darf höchstens ${SUBJECT_MAX_LENGTH} Zeichen lang sein.`);
       return;
     }
     if (send && !(await confirm(sendQuestion(form)))) return;
@@ -384,7 +415,7 @@ function useMessageRows(
   editing: boolean,
 ): DetailRow[] {
   const members = useMembers({ enabled: editing });
-  const groups = useGroups({ enabled: editing });
+  const groups = useRecipientGroups({ enabled: editing });
   const excursions = useExcursions({ enabled: editing });
   const addresses = useEmailAddresses({ enabled: editing });
 
@@ -418,12 +449,15 @@ function useMessageRows(
       field: "subject",
       value: message?.subject,
       edit: (
-        <input
-          aria-label="Betreff"
-          value={form.subject}
-          onChange={(e) => setForm({ ...form, subject: e.target.value })}
-          required
-        />
+        <>
+          <input
+            aria-label="Betreff"
+            value={form.subject}
+            onChange={(e) => setForm({ ...form, subject: e.target.value })}
+            required
+          />
+          <SubjectCounter subject={form.subject} />
+        </>
       ),
     },
     {

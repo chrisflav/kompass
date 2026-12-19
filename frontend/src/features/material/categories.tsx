@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
 import { usePermissions } from "../../api/me";
@@ -8,57 +8,83 @@ import { ListToolbar, useListView, type ListViewConfig } from "../../components/
 import {
   Button,
   DataTable,
-  EditableDetail,
   Field,
   Modal,
   PageHeader,
   QueryBoundary,
   useConfirmDialog,
   useToast,
-  type DetailRow,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
-import { StockTabs } from "./shared";
+import { BASE, errorText, MATERIAL, StockTabs } from "./shared";
 
-type TagBrief = components["schemas"]["TagBrief"];
 type TagOut = components["schemas"]["TagOut"];
 
-/* --- list ---------------------------------------------------------------- */
-
+/**
+ * The tags, each with the types that carry it. The material team adds,
+ * renames and deletes them here, and takes a tag off a type, without a page
+ * of each tag's own (taxis #694).
+ */
 export function CategoriesList() {
   const { can } = usePermissions();
-  const navigate = useNavigate();
+  const inventory = can("equipment.manage_inventory");
+  const toast = useToast();
+  const confirm = useConfirmDialog();
   const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<TagOut | null>(null);
   const query = useApiQuery(["material", "categories"], () =>
     unwrap(client.GET("/api/material/categories")),
   );
   const rows = query.data ?? [];
 
-  // Admin has no search_fields / list_filter; ordering = name.
-  const config: ListViewConfig<TagBrief> = useMemo(
+  const config: ListViewConfig<TagOut> = useMemo(
     () => ({
-      sort: { name: (c) => c.name },
+      search: (c) => [c.name, ...c.product_types.map((t) => t.name)],
+      sort: { name: (c) => c.name, count: (c) => c.product_types.length },
       defaultSort: { key: "name", dir: "asc" },
     }),
     [],
   );
-
   const view = useListView(rows, config);
+
+  // Tags are on the types' cards and pages too, so every material query is refreshed.
+  const remove = useApiMutation(
+    (tag: TagOut) =>
+      unwrap(
+        client.DELETE("/api/material/categories/{category_id}", {
+          params: { path: { category_id: tag.id } },
+        }),
+      ),
+    {
+      invalidate: [MATERIAL],
+      onSuccess: () => toast.success("Tag gelöscht."),
+      onError: (e) => toast.error(errorText(e)),
+    },
+  );
+  const untag = useApiMutation(
+    ({ tag, type }: { tag: TagOut; type: TagOut["product_types"][number] }) =>
+      unwrap(
+        client.DELETE("/api/material/categories/{category_id}/types/{type_id}", {
+          params: { path: { category_id: tag.id, type_id: type.id } },
+        }),
+      ),
+    {
+      invalidate: [MATERIAL],
+      onSuccess: (_tag, { tag, type }) => toast.success(`${type.name} hat den Tag ${tag.name} nicht mehr.`),
+      onError: (e) => toast.error(errorText(e)),
+    },
+  );
 
   return (
     <div>
       <PageHeader
         breadcrumbs={[
-          { label: "Material", to: "/kompass/material" },
-          { label: "Bestand", to: "/kompass/material/stock" },
+          { label: "Material", to: BASE },
+          { label: "Materialverwaltung", to: `${BASE}/stock` },
           { label: "Tags" },
         ]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={
-          can("equipment.manage_inventory") && (
-            <Button onClick={() => setCreating(true)}>Neuer Tag</Button>
-          )
-        }
+        actions={inventory && <Button onClick={() => setCreating(true)}>Neuer Tag</Button>}
       />
       <StockTabs />
       {creating && (
@@ -67,11 +93,27 @@ export function CategoriesList() {
             initial={{ name: "" }}
             submitLabel="Anlegen"
             onSubmit={(body) => unwrap(client.POST("/api/material/categories", { body }))}
-            onSuccess={(c) => {
-              setCreating(false);
-              navigate(`/kompass/material/categories/${c.id}`);
-            }}
+            // The new tag shows in the list; one stays where one was.
+            onSuccess={() => setCreating(false)}
             onCancel={() => setCreating(false)}
+          />
+        </Modal>
+      )}
+      {renaming && (
+        <Modal title={`Tag ${renaming.name} umbenennen`} onClose={() => setRenaming(null)}>
+          <CategoryForm
+            initial={{ name: renaming.name }}
+            submitLabel="Speichern"
+            onSubmit={(body) =>
+              unwrap(
+                client.PUT("/api/material/categories/{category_id}", {
+                  params: { path: { category_id: renaming.id } },
+                  body,
+                }),
+              )
+            }
+            onSuccess={() => setRenaming(null)}
+            onCancel={() => setRenaming(null)}
           />
         </Modal>
       )}
@@ -81,10 +123,73 @@ export function CategoriesList() {
           <DataTable
             rows={view.rows}
             rowKey={(c) => c.id}
-            onRowClick={(c) => navigate(`/kompass/material/categories/${c.id}`)}
             sort={view.sort}
             onSort={view.toggleSort}
-            columns={[{ header: "Name", cell: (c) => c.name, sortKey: "name" }]}
+            columns={[
+              { header: "Name", cell: (c) => c.name, sortKey: "name" },
+              {
+                header: "Materialtypen",
+                sortKey: "count",
+                cell: (c) =>
+                  c.product_types.length === 0 ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <span className="badge-row">
+                      {c.product_types.map((t) => (
+                        <span key={t.id} className="tag-chip">
+                          <Link to={`${BASE}/types/${t.id}`}>{t.name}</Link>
+                          {inventory && (
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={`Tag ${c.name} von ${t.name} entfernen`}
+                              title="Tag entfernen"
+                              disabled={untag.isPending}
+                              onClick={() => untag.mutate({ tag: c, type: t })}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  ),
+              },
+              ...(inventory
+                ? [
+                    {
+                      header: "",
+                      className: "inline-actions",
+                      cell: (c: TagOut) => (
+                        <span className="row-actions">
+                          <Button variant="ghost" aria-label={`${c.name} umbenennen`} onClick={() => setRenaming(c)}>
+                            Umbenennen
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-label={`${c.name} löschen`}
+                            busy={remove.isPending && remove.variables?.id === c.id}
+                            onClick={async () => {
+                              const message =
+                                c.product_types.length === 0
+                                  ? `Tag ${c.name} löschen?`
+                                  : `Tag ${c.name} löschen? Er wird von ${
+                                      c.product_types.length === 1
+                                        ? "einem Materialtyp"
+                                        : `${c.product_types.length} Materialtypen`
+                                    } entfernt.`;
+                              if (await confirm({ message, danger: true, confirmLabel: "Löschen" }))
+                                remove.mutate(c);
+                            }}
+                          >
+                            Löschen
+                          </Button>
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
           />
         )}
       </QueryBoundary>
@@ -92,163 +197,7 @@ export function CategoriesList() {
   );
 }
 
-/* --- detail -------------------------------------------------------------- */
-
-export function CategoryDetailPage() {
-  const { id } = useParams();
-  const categoryId = Number(id);
-  const query = useApiQuery(["material", "categories", categoryId], () =>
-    unwrap(
-      client.GET("/api/material/categories/{category_id}", {
-        params: { path: { category_id: categoryId } },
-      }),
-    ),
-  );
-
-  return (
-    <QueryBoundary query={query}>
-      {(category: TagOut) => <CategoryDetailBody category={category} />}
-    </QueryBoundary>
-  );
-}
-
-function CategoryDetailBody({ category }: { category: TagOut }) {
-  const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(() => ({ name: category.name }));
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const navigate = useNavigate();
-  const toast = useToast();
-  const confirm = useConfirmDialog();
-
-  const mutation = useApiMutation(
-    (body: typeof form) =>
-      unwrap(
-        client.PUT("/api/material/categories/{category_id}", {
-          params: { path: { category_id: category.id } },
-          body,
-        }),
-      ),
-    {
-      invalidate: [
-        ["material", "categories"],
-        ["material", "categories", category.id],
-      ],
-      onSuccess: () => {
-        toast.success("Gespeichert.");
-        setEditing(false);
-      },
-      onError: (e: Error) => {
-        if (e instanceof ApiError) setFieldErrors(e.fieldErrors);
-        toast.error(e.message);
-      },
-    },
-  );
-
-  const deletion = useApiMutation(
-    () =>
-      unwrap(
-        client.DELETE("/api/material/categories/{category_id}", {
-          params: { path: { category_id: category.id } },
-        }),
-      ),
-    {
-      invalidate: [["material", "categories"]],
-      onSuccess: () => {
-        toast.success("Tag gelöscht.");
-        navigate("/kompass/material/categories");
-      },
-      onError: (e: Error) => toast.error(e.message),
-    },
-  );
-
-  function startEditing() {
-    setForm({ name: category.name });
-    setFieldErrors({});
-    setEditing(true);
-  }
-
-  const rows: DetailRow[] = [
-    {
-      label: "Name",
-      field: "name",
-      value: category.name,
-      edit: (
-        <input
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          required
-        />
-      ),
-    },
-  ];
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        setFieldErrors({});
-        mutation.mutate(form);
-      }}
-    >
-      <PageHeader
-        breadcrumbs={[
-          { label: "Material", to: "/kompass/material" },
-          { label: "Tags", to: "/kompass/material/categories" },
-          { label: category.name },
-        ]}
-        actions={
-          editing ? (
-            <Fragment key="edit">
-              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                Abbrechen
-              </Button>
-              <Button type="submit" busy={mutation.isPending}>
-                Speichern
-              </Button>
-            </Fragment>
-          ) : (
-            <Fragment key="view">
-              <Button type="button" variant="ghost" onClick={() => history.back()}>
-                Zurück
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                busy={deletion.isPending}
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      message: "Tag wirklich löschen?",
-                      danger: true,
-                      confirmLabel: "Löschen",
-                    })
-                  )
-                    deletion.mutate(undefined);
-                }}
-              >
-                Löschen
-              </Button>
-              <Button type="button" onClick={startEditing}>
-                Bearbeiten
-              </Button>
-            </Fragment>
-          )
-        }
-      />
-      <EditableDetail rows={rows} editing={editing} errors={fieldErrors} />
-      <h3>Materialtypen mit diesem Tag</h3>
-      <DataTable
-        rows={category.product_types}
-        rowKey={(p) => p.id}
-        onRowClick={(p) => navigate(`/kompass/material/types/${p.id}`)}
-        columns={[{ header: "Name", cell: (p) => p.name }]}
-        empty="Kein Materialtyp hat diesen Tag."
-      />
-    </form>
-  );
-}
-
-/* --- shared form --------------------------------------------------------- */
+/* --- form ---------------------------------------------------------------- */
 
 type CategoryFormState = components["schemas"]["TagIn"];
 
@@ -258,21 +207,19 @@ function CategoryForm({
   onSubmit,
   onSuccess,
   onCancel,
-  invalidate = [["material", "categories"]],
 }: {
   initial: CategoryFormState;
   submitLabel: string;
   onSubmit: (body: CategoryFormState) => Promise<TagOut>;
   onSuccess: (c: TagOut) => void;
-  onCancel?: () => void;
-  invalidate?: unknown[][];
+  onCancel: () => void;
 }) {
   const toast = useToast();
   const [form, setForm] = useState<CategoryFormState>(initial);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   const mutation = useApiMutation((body: CategoryFormState) => onSubmit(body), {
-    invalidate,
+    invalidate: [MATERIAL],
     onSuccess: (c) => {
       toast.success("Gespeichert.");
       onSuccess(c);
@@ -293,22 +240,16 @@ function CategoryForm({
       }}
     >
       <Field label="Name">
-        <input
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          required
-        />
+        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
         {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
       </Field>
       <div className="row-actions">
         <Button type="submit" busy={mutation.isPending}>
           {submitLabel}
         </Button>
-        {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            Abbrechen
-          </Button>
-        )}
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Abbrechen
+        </Button>
       </div>
     </form>
   );

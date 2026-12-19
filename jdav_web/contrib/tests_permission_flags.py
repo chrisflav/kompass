@@ -480,6 +480,28 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         self.check(path, actions)
         self.check_rows("/api/members/waiters", lambda pk: actions)
 
+    def test_waiter_invitations(self):
+        path = "/api/members/waiters/{}".format(self.waiter.pk)
+        permitted = self.superuser_flags_of_invitations(path)
+        for role, user in self.roles.items():
+            response = self.call(user, "get", path)
+            if response.status_code != 200:
+                continue
+            for invitation in response.json()["invitations"]:
+                actions = {
+                    "change": ("patch", "{}/invitations/{}".format(path, invitation["id"]), {})
+                }
+                self.assertEqual(set(invitation["permissions"]), set(actions))
+                for flag, value in invitation["permissions"].items():
+                    self.assert_parity(
+                        role, path, flag, value, actions[flag], permitted[invitation["id"]][flag]
+                    )
+
+    def superuser_flags_of_invitations(self, path):
+        response = self.call(self.roles["superuser"], "get", path)
+        self.assertEqual(response.status_code, 200, path)
+        return {i["id"]: i["permissions"] for i in response.json()["invitations"]}
+
     # --- excursions -----------------------------------------------------------
 
     def excursion_actions(self, excursion):
@@ -625,7 +647,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
         "manage_notification_rules": ("get", "/api/notify/rules"),
     }
 
-    def capability_action(self, name):
+    def capability_action(self, name, member=None):
         if name == "create_training":
             return (
                 "post",
@@ -643,10 +665,16 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
                 {"name": "Neu", "subject": "Neu", "body": "x", "shared": True},
             )
         if name == "create_message":
+            # The flag says who may compose; which groups one may address is the
+            # endpoint's (``check_group_choices``), so a member writes to
+            # themselves, whom they may always address.
+            recipients = (
+                {"to_groups": [self.group.pk]} if member is None else {"to_members": [member.pk]}
+            )
             return (
                 "post",
                 "/api/mailer/messages",
-                {"subject": "Neu", "content": "x", "to_groups": [self.group.pk]},
+                {"subject": "Neu", "content": "x", **recipients},
             )
         return self.CAPABILITIES[name]
 
@@ -661,7 +689,7 @@ class PermissionFlagParityTestCase(ApiTestMixin, TestCase):
             send = capabilities.pop("send_messages")
             for name, value in capabilities.items():
                 self.assert_parity(
-                    role, "me", name, value, self.capability_action(name), permitted[name]
+                    role, "me", name, value, self.capability_action(name, member), permitted[name]
                 )
             # Sending needs a message the caller may change: their own.
             if member is None:

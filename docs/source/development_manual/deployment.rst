@@ -64,11 +64,12 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
 
       PASSWORD=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
 
-   Now create a MySQL user with the generated password, by executing:
+   Now create the database and a MySQL user with the generated password, by executing:
 
    .. code-block:: console
 
       mysql <<EOF
+      CREATE DATABASE kompass CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
       CREATE USER 'kompass'@'10.26.42.0/255.255.255.0' IDENTIFIED BY '$PASSWORD';
       GRANT ALL PRIVILEGES ON kompass.* to 'kompass'@'10.26.42.0/255.255.255.0';
       FLUSH PRIVILEGES;
@@ -283,6 +284,53 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
       Kompass runs on Django 5.2 LTS, which supports MariaDB 10.5 or later, MySQL 8.0.11 or
       later and PostgreSQL 14 or later. Debian Bookworm ships MariaDB 10.11. Django connects to
       MySQL and MariaDB with the ``utf8mb4`` character set unless ``charset`` says otherwise.
+
+   .. note::
+      The tables themselves must use ``utf8mb4`` as well. A database created under an older
+      server default (``latin1``, or the three-byte ``utf8``) has tables that refuse arrows,
+      emoji and other characters outside their set, and saving a message or a piece of
+      feedback with one fails with a server error. ``migrate`` and
+      ``manage.py check --database default`` warn about such tables (``mailer.W002``) and name
+      them, also when only some of a table's columns are in another character set. A
+      database created as in step 2 has none.
+
+      Convert every table the warning names, after a backup. Use the ``utf8mb4`` collation the
+      other tables already have, so that comparisons between tables do not fail with "Illegal
+      mix of collations"; MariaDB 10.11 defaults to ``utf8mb4_general_ci``. This lists the
+      collations in use:
+
+      .. code-block:: console
+
+         mysql kompass -e "SELECT table_collation, COUNT(*) FROM information_schema.tables
+           WHERE table_schema = DATABASE() GROUP BY table_collation"
+
+      With ``COLLATION`` set to that collation, this generates one ``ALTER TABLE`` per affected
+      table (the same ones ``mailer.W002`` names) and runs them:
+
+      .. code-block:: console
+
+         COLLATION=utf8mb4_general_ci
+         mysql -N kompass -e "
+           SELECT DISTINCT CONCAT('ALTER TABLE \`', t.table_name, '\` CONVERT TO CHARACTER SET utf8mb4 COLLATE $COLLATION;')
+           FROM information_schema.tables t
+           LEFT JOIN information_schema.columns c
+             ON c.table_schema = t.table_schema AND c.table_name = t.table_name
+           WHERE t.table_schema = DATABASE() AND t.table_type = 'BASE TABLE'
+             AND (t.table_collation NOT LIKE 'utf8mb4%'
+                  OR (c.character_set_name IS NOT NULL AND c.character_set_name <> 'utf8mb4'))" \
+           > convert.sql
+         (echo 'SET foreign_key_checks = 0;'; cat convert.sql) | mysql kompass
+
+      Check ``convert.sql`` before running it; it typically contains ``mailer_message``,
+      ``feedback_feedback`` and further tables. ``foreign_key_checks`` is turned off for the
+      session only, so that text columns referenced by a foreign key can be converted along
+      with the others. Then set the database's default for tables created later:
+
+      .. code-block:: console
+
+         mysql -e "ALTER DATABASE kompass CHARACTER SET utf8mb4 COLLATE $COLLATION"
+
+      ``manage.py check --database default`` no longer shows ``mailer.W002`` afterwards.
 
    .. note::
       We recommend to initialize a ``git`` repository in the ``config`` folder to version control any changes
@@ -1488,12 +1536,16 @@ never point a web server directly at ``media/``.
   markdown texts (``markdownx/``) need Kompass access. Any other directory in ``media/`` is not served at all.
 * ``memberlists/`` is never served. Generated lists and forms are written there into a
   directory of their own for each request and deleted once they have been sent to the browser
-  or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
-  programme export (``termine.xlsx``) there; delete those files after upgrading:
+  or by mail, or when generating them fails. Earlier versions wrote lists, forms, proofs and
+  exports straight into ``memberlists/`` and left them there. ``manage.py discard_old_renders``
+  deletes every file directly in ``memberlists/``, and render directories older than a day,
+  which only a worker killed in the middle of a render leaves behind. The master container runs
+  it on every start; without the Docker images, run it once after upgrading (``--dry-run``
+  lists what it would delete):
 
   .. code-block:: bash
 
-     find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
+     python jdav_web/manage.py discard_old_renders
 
 Networks and internal services
 ==============================

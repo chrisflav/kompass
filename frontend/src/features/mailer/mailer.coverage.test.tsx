@@ -47,7 +47,7 @@ const MESSAGE = {
 function messageBase() {
   server.use(
     http.get(api("/api/members/"), () => HttpResponse.json([{ id: 7, name: "Hannah Beckers" }])),
-    http.get(api("/api/members/groups"), () =>
+    http.get(api("/api/mailer/recipient-groups"), () =>
       HttpResponse.json([{ id: 5, name: "Klettergruppe" }]),
     ),
     http.get(api("/api/members/excursions"), () =>
@@ -145,7 +145,9 @@ describe("mailer — attachments when the network fails", () => {
     );
 
     // The file is named, with the network error after it.
-    expect(await screen.findByText(/„Programm\.pdf“: Failed to fetch/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/„Programm\.pdf“: Keine Verbindung zum Server/),
+    ).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
     expect(submitted).toBe(false);
   });

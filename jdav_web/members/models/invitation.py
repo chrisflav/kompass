@@ -25,6 +25,14 @@ class InvitationToGroup(CommonModel):
         verbose_name=_("Invitation confirmed at"), blank=True, null=True
     )
     key = models.CharField(max_length=32, default=gen_key, db_index=True)
+    # Kept by whoever manages the waiting list, e.g. why the place was declined,
+    # so the next person reading the list knows when to ask again (taxis #684).
+    note = models.TextField(
+        _("Note"),
+        default="",
+        blank=True,
+        help_text=_("For example why the invitation was declined."),
+    )
     created_by = models.ForeignKey(
         "Member",
         verbose_name=_("Created by"),
@@ -90,7 +98,7 @@ class InvitationToGroup(CommonModel):
             settings.TRIAL_GROUP_MEETING_CONFIRMED_TEXT.format(
                 name=self.waiter.prename,
                 group=self.group,
-                contact_email=self.group.contact_email,
+                contact_email=self.group.get_contact_address(),
                 timeinfo=self.group.get_time_info(),
             ),
         )
@@ -98,7 +106,9 @@ class InvitationToGroup(CommonModel):
     def notify_left_waitinglist(self):
         """
         Inform youth leaders of the group and the inviter that the waiter left the waitinglist,
-        prompted by this group invitation.
+        prompted by this group invitation. To call before the waiter is deleted:
+        the notification is taken from the invitation now and sent after the
+        commit, when the invitation is gone.
         """
         notify.emit("invitation.left_waitinglist", self)
 

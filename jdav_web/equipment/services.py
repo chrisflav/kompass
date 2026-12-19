@@ -5,13 +5,14 @@ the admin actions and the daily task enforce the same rules:
 
 - a piece is never in two blocking reservations whose periods overlap;
 - a piece out on a loan is blocked until its due date;
-- holding a piece blocks nothing;
+- holding a piece blocks nothing, but it is not offered to its holder again;
 - every change of custody writes a ``CustodyEvent``.
 
 Reservations are made for a product type and a quantity, or for one specific
 piece. A type line is allocated to concrete pieces at booking, so that the
-holders of exactly those pieces can be asked to bring them back. A piece picked
-from the cupboard at pickup may replace the allocated one; an allocation that was
+holders of exactly those pieces can be asked to bring them back. At pickup the
+borrower chooses the pieces they take (:func:`pickup_candidates`), which then
+replace the allocated ones; an allocation that was
 not pinned to a piece is moved to another free piece when its piece is lent to
 someone else.
 
@@ -196,8 +197,12 @@ def open_loans():
     return Loan.objects.filter(Exists(lines) | Exists(sizes))
 
 
-def availability(product_types, start=None, end=None, member=None):
+def availability(product_types, start=None, end=None, member=None, kept=False):
     """Per type id: what exists and what is free in ``start``–``end``.
+
+    ``member`` decides which pieces need no approval. With ``kept``, what
+    ``member`` keeps already is not free either: that is what they can borrow
+    themselves. Inventory overviews leave it out and count every free piece.
 
     Each entry holds ``total``, ``available`` and ``available_direct`` (free and
     needing no approval), ``groups`` (free per owner group id, with its name),
@@ -221,7 +226,7 @@ def availability(product_types, start=None, end=None, member=None):
         for e in rows
         if e.product_type_id not in known
     }
-    counts = _counts(product_types + list(members.values()), start, end, member)
+    counts = _counts(product_types + list(members.values()), start, end, member, kept)
     for product_type in product_types:
         rows = entries[product_type.pk]
         if rows:
@@ -235,9 +240,11 @@ def availability(product_types, start=None, end=None, member=None):
     return counts
 
 
-def _counts(product_types, start, end, member):
+def _counts(product_types, start, end, member, kept):
     """:func:`availability` of pieces and sizes, without looking at sets."""
     blocked = blocked_part_ids(start, end)
+    if kept:
+        blocked |= kept_part_ids(member)
     own = member_group_ids(member)
     counts = {
         pt.pk: {
@@ -289,19 +296,25 @@ def _counts(product_types, start, end, member):
 # --- allocation --------------------------------------------------------------
 
 
-def _rank(part, borrower, own, holder_counts):
-    """Order candidates: no approval first, then with the borrower, at a location, held by few people."""
-    if part.holder_id is None:
-        place = 1
-    elif borrower is not None and part.holder_id == borrower.pk:
-        place = 0
-    else:
-        place = 2
+def _rank(part, own, holder_counts):
+    """Order candidates: no approval first, then at a location, then held by few people."""
     return (
         needs_approval(part, own),
-        place,
+        part.holder_id is not None,
         -holder_counts.get(part.holder_id, 0),
         part.pk,
+    )
+
+
+def kept_part_ids(member):
+    """Ids of the pieces ``member`` holds and keeps: not offered to them again.
+
+    A piece they have on loan is not among them. It is blocked until it is due,
+    and after that it is back in the stock.
+    """
+    open_line = LoanLine.objects.filter(part=OuterRef("pk"), returned_at__isnull=True)
+    return set(
+        Part.objects.filter(holder=member).filter(~Exists(open_line)).values_list("pk", flat=True)
     )
 
 
@@ -312,6 +325,7 @@ def allocate(lines, start, end, borrower):
     one user-facing message per line that cannot be served.
     """
     blocked = blocked_part_ids(start, end)
+    kept = kept_part_ids(borrower)
     own = member_group_ids(borrower)
     chosen, pinned, problems = [], set(), []
     taken = set()
@@ -351,12 +365,12 @@ def allocate(lines, start, end, borrower):
         candidates = [
             p
             for p in lendable().filter(product_type=line.product_type)
-            if p.pk not in blocked and p.pk not in taken
+            if p.pk not in blocked and p.pk not in taken and p.pk not in kept
         ]
         holder_counts = {}
         for p in candidates:
             holder_counts[p.holder_id] = holder_counts.get(p.holder_id, 0) + 1
-        candidates.sort(key=lambda p: _rank(p, borrower, own, holder_counts))
+        candidates.sort(key=lambda p: _rank(p, own, holder_counts))
         if len(candidates) < line.quantity:
             problems.append(
                 _("Only %(count)d of %(type)s are free in this period.")
@@ -434,8 +448,15 @@ def _period_problems(start, end):
 
 
 @transaction.atomic
-def reserve(borrower, start, end, lines, by=None, note=""):
-    """Reserve ``lines`` for ``borrower``. Raises :class:`Conflict` if they cannot all be served."""
+def reserve(borrower, start, end, lines, by=None, note="", take_now=False):
+    """Reserve ``lines`` for ``borrower``. Raises :class:`Conflict` if they cannot all be served.
+
+    ``take_now`` reserves only so the pieces can be picked up at once: the
+    borrower is not told by mail that they are reserved. A request still goes to
+    the groups that have to approve it. It counts only for a period starting
+    today: a reservation ahead is told by mail like any other.
+    """
+    take_now = take_now and start == timezone.localdate()
     problems = _period_problems(start, end)
     if problems:
         raise Conflict(problems)
@@ -470,9 +491,62 @@ def reserve(borrower, start, end, lines, by=None, note=""):
         Approval.objects.create(reservation=reservation, group=group)
     if groups:
         notify_request(reservation, groups)
-    else:
+    elif not take_now:
         notify_reservation_confirmed(reservation)
     return reservation
+
+
+def pickup_candidates(reservation):
+    """The pieces the borrower may choose from when picking ``reservation`` up.
+
+    Returns ``(product_type, reserved, parts)`` for each type the reservation
+    holds unpinned pieces of: ``reserved`` are those allocated pieces, and
+    ``parts`` every piece that may be taken in their place, best first. That is
+    a piece of the type free from today to the end of the reservation, which
+    the borrower does not hold already and which needs no approval they have
+    not got (it belongs to a group of an allocated piece of the type). Pieces
+    the borrower pinned are theirs to take and not offered here.
+    """
+    today = timezone.localdate()
+    allocated = list(
+        reservation.reservedpart_set.select_related("part__product_type", "part__group")
+    )
+    pinned = {rp.part_id for rp in allocated if rp.pinned}
+    reserved = {}
+    for rp in allocated:
+        if not rp.pinned:
+            reserved.setdefault(rp.part.product_type, []).append(rp.part)
+    if not reserved:
+        return []
+    others = blocking_reservations(today, reservation.end).exclude(reservation=reservation)
+    lent = LoanLine.objects.filter(_still_out(today), returned_at__isnull=True)
+    blocked = (
+        set(others.values_list("part_id", flat=True))
+        | set(lent.values_list("part_id", flat=True))
+        | pinned
+        | kept_part_ids(reservation.borrower)
+    )
+    own = member_group_ids(reservation.borrower)
+    pieces = lendable().filter(product_type__in=list(reserved))
+    by_type = {}
+    for piece in pieces.select_related("product_type", "group", "holder", "location"):
+        by_type.setdefault(piece.product_type_id, []).append(piece)
+    choices = []
+    for product_type, parts in sorted(reserved.items(), key=lambda item: item[0].name):
+        groups = {p.group_id for p in parts}
+        ids = {p.pk for p in parts}
+        candidates = [
+            p
+            for p in by_type.get(product_type.pk, [])
+            if p.pk in ids
+            or (p.pk not in blocked and (not needs_approval(p, own) or p.group_id in groups))
+        ]
+        holder_counts = {}
+        for p in candidates:
+            holder_counts[p.holder_id] = holder_counts.get(p.holder_id, 0) + 1
+        candidates.sort(key=lambda p: _rank(p, own, holder_counts))
+        choices.append((product_type, parts, candidates))
+    return choices
 
 
 @transaction.atomic
@@ -517,7 +591,11 @@ def cancel(reservation):
 def _reallocate(reserved_part, start, end, avoid):
     """Move an unpinned allocation to another free piece of the same type. Returns success."""
     reservation = reserved_part.reservation
-    blocked = blocked_part_ids(reservation.start, reservation.end) | avoid
+    blocked = (
+        blocked_part_ids(reservation.start, reservation.end)
+        | avoid
+        | kept_part_ids(reservation.borrower)
+    )
     own = member_group_ids(reservation.borrower)
     candidates = [
         p
@@ -527,7 +605,7 @@ def _reallocate(reserved_part, start, end, avoid):
     ]
     if not candidates:
         return False
-    candidates.sort(key=lambda p: _rank(p, reservation.borrower, own, {}))
+    candidates.sort(key=lambda p: _rank(p, own, {}))
     reserved_part.part = candidates[0]
     reserved_part.save(update_fields=["part"])
     return True
@@ -946,23 +1024,48 @@ def inspect(part, result, by, date=None, comment="", photo=None):
     part.inspection_reminder_sent = None
     part.save(update_fields=["inspection_reminder_sent"])
     if result == Inspection.RETIRED:
-        part.status = Part.RETIRED
-        part.retired_on = inspection.date
-        part.save(update_fields=["status", "retired_on"])
-        CustodyEvent.objects.create(
-            part=part,
-            kind=CustodyEvent.RETIRE,
-            from_member=part.holder,
-            from_location=part.location,
-            to_member=part.holder,
-            to_location=part.location,
-            by=by,
-        )
-        _release(part)
+        retire(part, by, inspection.date)
     elif part.status == Part.INSPECTION_DUE:
         part.status = Part.ACTIVE
         part.save(update_fields=["status"])
     return inspection
+
+
+@transaction.atomic
+def retire(part, by, date=None):
+    """Take ``part`` out of the stock for good, keeping everything recorded about it.
+
+    A retired piece is no one's any longer: whoever held it does not keep it as
+    their material, and the custody history says who had it. A piece still out
+    on loan stays with its borrower until it is taken back, so it can be.
+
+    The pieces built into ``part`` leave the stock with it: nothing can be built
+    into a retired piece, so they would otherwise sit unreachable inside it.
+    """
+    if part.status == Part.RETIRED:
+        raise ValidationError(_("This piece is retired."))
+    lent = open_loan_line(part.top_level) is not None
+    date = date or timezone.localdate()
+    for piece in _with_components(part):
+        if piece.status == Part.RETIRED:
+            continue
+        CustodyEvent.objects.create(
+            part=piece,
+            kind=CustodyEvent.RETIRE,
+            from_member=piece.holder,
+            from_location=piece.location,
+            to_member=piece.holder if lent else None,
+            to_location=piece.location,
+            by=by,
+        )
+        piece.status = Part.RETIRED
+        piece.retired_on = date
+        piece.inspection_reminder_sent = None
+        if not lent:
+            piece.holder = None
+        piece.save(update_fields=["status", "retired_on", "inspection_reminder_sent", "holder"])
+        _release(piece)
+    return part
 
 
 @transaction.atomic

@@ -56,7 +56,7 @@ export function TypeDetailPage() {
     () =>
       unwrap(
         client.GET("/api/material/types/{type_id}", {
-          params: { path: { type_id: typeId }, query: { start: cart.start, end: cart.end } },
+          params: { path: { type_id: typeId }, query: { start: cart.start, end: cart.end, mine: true } },
         }),
       ),
     // A new period keeps the page in place while its availability loads.
@@ -94,7 +94,8 @@ function toForm(t: ProductTypeOut): TypeForm {
     is_psa: t.is_psa,
     article_number: t.article_number,
     usage_years: t.usage_years?.toString() ?? "",
-    inspection_interval_days: String(t.inspection_interval_days),
+    // Offered when the type is made PSA.
+    inspection_interval_days: String(t.inspection_interval_days ?? 365),
     daily_rate: t.daily_rate?.toString() ?? "",
     tags: t.tags.map((tag) => tag.id),
   };
@@ -104,7 +105,8 @@ function fromForm(f: TypeForm) {
   return {
     ...f,
     usage_years: f.usage_years ? Number(f.usage_years) : null,
-    inspection_interval_days: Number(f.inspection_interval_days) || 365,
+    // Only PSA is inspected: other types have no interval.
+    inspection_interval_days: f.is_psa ? Number(f.inspection_interval_days) || 365 : null,
     daily_rate: f.daily_rate || null,
   };
 }
@@ -203,12 +205,16 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
     },
     text("article_number", "Artikelnummer", type.article_number),
     text("usage_years", "Nutzungsdauer (Jahre)", type.usage_years?.toString() ?? "", "number"),
-    text(
-      "inspection_interval_days",
-      "Prüfintervall (Tage)",
-      String(type.inspection_interval_days),
-      "number",
-    ),
+    ...((editing ? form.is_psa : type.is_psa)
+      ? [
+          text(
+            "inspection_interval_days",
+            "Prüfintervall (Tage)",
+            type.inspection_interval_days?.toString() ?? "",
+            "number",
+          ),
+        ]
+      : []),
     text("daily_rate", "Tagessatz", type.daily_rate ? euro(Number(type.daily_rate)) : "", "number"),
     {
       label: "Tags",
@@ -564,7 +570,7 @@ function TypeDetailBody({ type }: { type: ProductTypeOut }) {
 }
 
 /** Add a type to a set, or change how many of it go into one set. */
-function SetEntryModal({
+export function SetEntryModal({
   type,
   entry,
   onClose,

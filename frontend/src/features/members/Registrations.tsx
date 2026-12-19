@@ -558,7 +558,8 @@ function RegistrationEmergencyContacts({ registrationId }: { registrationId: num
 /** Confirm a registration whose alternative email cannot be confirmed (issue
  * #286): behind an explicit acknowledgement, the API marks the alternative
  * address confirmed and confirms the registration. Only offered while that
- * address is set and unconfirmed — otherwise the plain confirmation applies. */
+ * address is set and unconfirmed — otherwise the plain confirmation applies —
+ * and once the primary address is confirmed, which the API still requires. */
 function ForceConfirmAction({ member }: { member: MemberOut }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -592,7 +593,12 @@ function ForceConfirmAction({ member }: { member: MemberOut }) {
     },
   );
 
-  if (!allows(member, "confirm") || !member.alternative_email || member.confirmed_alternative_mail)
+  if (
+    !allows(member, "confirm") ||
+    !member.confirmed_mail ||
+    !member.alternative_email ||
+    member.confirmed_alternative_mail
+  )
     return null;
 
   return (

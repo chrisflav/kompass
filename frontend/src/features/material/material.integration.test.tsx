@@ -148,6 +148,7 @@ function partOut(overrides: Record<string, unknown> = {}) {
     ...part(1),
     psa_id: "E1351",
     label: "E1351",
+    is_psa: true,
     note: "",
     photo: null,
     manufactured_on: "2024-01-01",
@@ -209,6 +210,12 @@ beforeEach(() => {
     http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut())),
     http.get(api("/api/material/parts/match"), () => HttpResponse.json([])),
     http.get(api("/api/material/reservations"), () => HttpResponse.json([])),
+    // At pickup the borrower chooses among the free slings.
+    http.get(api("/api/material/reservations/20/candidates"), () =>
+      HttpResponse.json([
+        { product_type: ref(10, "Bandschlinge 120 cm"), reserved: [1, 2], parts: [part(1), part(2)], limits: [] },
+      ]),
+    ),
   );
 });
 
@@ -236,6 +243,21 @@ describe("material — Materialbrowser", () => {
     await user.type(screen.getByLabelText("Material suchen"), "seil");
     await waitFor(() => expect(seen[seen.length - 1]?.get("q")).toBe("seil"));
     expect(seen[seen.length - 1]?.get("start")).toBe(TODAY);
+    // The catalogue counts what one can borrow oneself; the stock pages count everything.
+    expect(seen[seen.length - 1]?.get("mine")).toBe("true");
+  });
+
+  it("starts with the start page's search", async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get(api("/api/material/types"), ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json([]);
+      }),
+    );
+    renderRoute("/kompass/material?q=Seil");
+    expect(await screen.findByLabelText("Material suchen")).toHaveValue("Seil");
+    await waitFor(() => expect(seen[0]?.get("q")).toBe("Seil"));
   });
 
   it("filters by the groups that own material, and only by those", async () => {
@@ -331,6 +353,7 @@ describe("material — Materialbrowser", () => {
         start: TODAY,
         end: TOMORROW,
         note: "Hochtour",
+        take_now: false,
         lines: [{ product_type: 10, quantity: 5 }],
       }),
     );
@@ -534,6 +557,7 @@ describe("material — Materialbrowser", () => {
         start: TODAY,
         end: TOMORROW,
         note: "",
+        take_now: false,
         lines: [
           { product_type: 13, quantity: 1 },
           { product_type: 14, quantity: 2 },
@@ -659,8 +683,11 @@ describe("material — Materialbrowser", () => {
     const { user } = renderRoute("/kompass/material");
     await user.click(await screen.findByRole("button", { name: "Bandschlinge 120 cm in den Korb" }));
     await user.click(screen.getByRole("button", { name: "Jetzt mitnehmen" }));
-    await waitFor(() => expect(calls.reservation).toMatchObject({ start: TODAY }));
+    // Taken along at once: no mail says it is reserved (taxis #688).
+    await waitFor(() => expect(calls.reservation).toMatchObject({ start: TODAY, take_now: true }));
     const d = await dialog();
+    await user.click(await d.findByLabelText(/S1/));
+    await user.click(d.getByLabelText(/S2/));
     await user.click(d.getByLabelText(/dauerhaft behalten/));
     await user.click(d.getByRole("button", { name: "2 Teile ausgeben" }));
     await waitFor(() =>
@@ -1526,12 +1553,12 @@ describe("material — Mein Material", () => {
     expect(menu.getByRole("link", { name: "Materialbrowser" })).not.toHaveClass("active");
   });
 
-  it("marks the Bestand in the menu on its tabs", async () => {
+  it("marks the Materialverwaltung in the menu on its tabs", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     const { user } = renderRoute("/kompass/material/locations");
     await user.click(await screen.findByRole("button", { name: /^Material/ }));
     const menu = within(document.querySelector(".nav-dropdown") as HTMLElement);
-    expect(menu.getByRole("link", { name: "Bestand" })).toHaveClass("active");
+    expect(menu.getByRole("link", { name: "Materialverwaltung" })).toHaveClass("active");
     expect(menu.getByRole("link", { name: "Materialbrowser" })).not.toHaveClass("active");
   });
 
@@ -1618,7 +1645,7 @@ describe("material — Mein Material", () => {
 
     await user.click(screen.getByRole("button", { name: "Abholen" }));
     const d = await dialog();
-    await user.click(d.getByLabelText(/S2/));
+    await user.click(await d.findByLabelText(/S1/));
     await user.type(d.getByLabelText("Anderes Teil per ID"), "S9");
     await user.click(d.getByRole("button", { name: "Hinzufügen" }));
     await user.click(await d.findByRole("button", { name: "4 Teile ausgeben" }));
@@ -1791,7 +1818,10 @@ describe("material — Ausgabe", () => {
     );
     const { user } = renderRoute("/kompass/material/desk");
     await user.click(await screen.findByRole("button", { name: "Ausgeben" }));
-    await user.click((await dialog()).getByRole("button", { name: "2 Teile ausgeben" }));
+    const out = await dialog();
+    await user.click(await out.findByLabelText(/S1/));
+    await user.click(out.getByLabelText(/S2/));
+    await user.click(out.getByRole("button", { name: "2 Teile ausgeben" }));
     await waitFor(() =>
       expect(calls.loans).toEqual({ parts: [1, 2], sizes: [], reservation: 20, borrower: 8, permanent: false }),
     );
@@ -2038,12 +2068,12 @@ describe("material — Wunschliste, Orte, Tags", () => {
 
   it("shows the types carrying a tag", async () => {
     server.use(
-      http.get(api("/api/material/categories/1"), () =>
-        HttpResponse.json({ id: 1, name: "Hochtour", product_types: [ref(10, "Bandschlinge 120 cm")] }),
+      http.get(api("/api/material/categories"), () =>
+        HttpResponse.json([{ id: 1, name: "Hochtour", product_types: [ref(10, "Bandschlinge 120 cm")] }]),
       ),
     );
-    const { user } = renderRoute("/kompass/material/categories/1");
-    await user.click(await screen.findByText("Bandschlinge 120 cm"));
+    const { user } = renderRoute("/kompass/material/categories");
+    await user.click(await screen.findByRole("link", { name: "Bandschlinge 120 cm" }));
     await waitFor(() => expect(currentUrl()).toBe("/kompass/material/types/10"));
   });
 

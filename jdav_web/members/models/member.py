@@ -19,6 +19,7 @@ from django.db.models import Q
 from django.db.models import Value
 from django.db.models import When
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from mailer.mailutils import flow_link
 from mailer.mailutils import get_echo_link
@@ -306,7 +307,10 @@ class Member(Person):
         return self.echo_key
 
     def confirm(self):
-        if not self.confirmed_mail or not self.confirmed_alternative_mail:
+        # Without an alternative address its flag is moot, even where a stale
+        # one was stored before ``save`` started clearing it.
+        alternative_confirmed = self.confirmed_alternative_mail or not self.alternative_email
+        if not self.confirmed_mail or not alternative_confirmed:
             return False
         self.confirmed = True
         self.save()
@@ -566,19 +570,34 @@ class Member(Person):
         able = "{}able_by".format(action)
         by_group = "group_members_{}able_by".format(action)
         group_members = Member._base_manager if unconfirmed else Member.objects
+        groups = Group.objects.filter(self.group_acl_q(action)).values("pk")
         sources = [
             # self.permissions.<action>_members
             (Member.objects, {"{}__member".format(able): self}),
-            # members of self.permissions.<action>_groups
-            (group_members, {"group__{}__member".format(able): self}),
             # <own group>.permissions.<action>_members
             (Member.objects, {"{}__group__member".format(by_group): self}),
-            # members of <own group>.permissions.<action>_groups
-            (group_members, {"group__{}__group__member".format(by_group): self}),
+            # members of the groups of group_acl_q
+            (group_members, {"group__in": groups}),
         ]
         q = Q(pk=self.pk)
         for manager, lookup in sources:
             q |= Q(pk__in=manager.filter(**lookup).values("pk"))
+        return q
+
+    def group_acl_q(self, action):
+        """A ``Q`` on ``Group`` matching the groups whose members ``self`` may ``action``.
+
+        ``action`` is ``"list"`` or ``"view"``, as in :meth:`member_acl_q`,
+        which grants the members of these groups: the groups named in
+        ``self.permissions.<action>_groups``, and those named in the
+        ``<action>_groups`` of the permissions of a group ``self`` belongs to.
+        Leading a group is not part of it.
+        """
+        able = "{}able_by".format(action)
+        by_group = "group_members_{}able_by".format(action)
+        q = Q()
+        for lookup in ("{}__member".format(able), "{}__group__member".format(by_group)):
+            q |= Q(pk__in=Group.objects.filter(**{lookup: self}).values("pk"))
         return q
 
     def filter_members_by_permissions(self, queryset, annotate=False):
@@ -788,9 +807,23 @@ class Member(Person):
                     "dav_confirmation_key_expire",
                     "dav_confirmation_requested",
                 }
+        # Without an alternative address there is nothing left to confirm; a
+        # pending flag would block ``confirm`` for good, since no confirmation
+        # can be requested for an empty address.
+        saves_alternative = update_fields is None or "alternative_email" in update_fields
+        alternative_dropped = False
+        if saves_alternative and not self.alternative_email:
+            alternative_dropped = not self._state.adding and not self.confirmed_alternative_mail
+            self.confirmed_alternative_mail = True
+            self.confirm_alternative_mail_key = ""
+            cleared |= {"confirmed_alternative_mail", "confirm_alternative_mail_key"}
         if update_fields is not None and cleared:
             kwargs["update_fields"] = set(update_fields) | cleared
         super().save(*args, **kwargs)
+        # Dropping the only pending confirmation makes the registration ready,
+        # as confirming that address would have.
+        if alternative_dropped and self.registration_ready():
+            self.notify_jugendleiters_about_confirmed_mail()
 
     def _send_login_link(self, subject, text):
         """Mail the login link to the primary, internal address only.
@@ -841,11 +874,24 @@ class Member(Person):
         comments), as is the state of the email confirmation. What the waiting list
         does not collect (address, phone number, the signed registration form) stays
         empty, so the registration remains incomplete until it is filled in. The
-        waiter, and with it their group invitations, is removed."""
+        waiter, and with it their group invitations, is removed; the non-empty
+        invitation notes are appended to the comments with group and date."""
         comments = waiter.comments
         if waiter.application_text:
             note = "{}\n{}".format(
                 _("Application text from the waiting list:"), waiter.application_text
+            )
+            comments = "{}\n\n{}".format(comments, note) if comments else note
+        # The invitation notes are the history of the entry (taxis #684) and would
+        # go with the invitations, so they are kept in the comments as well.
+        invitation_notes = [
+            "{} ({}): {}".format(inv.group.name, date_format(inv.date), inv.note.strip())
+            for inv in waiter.invitationtogroup_set.select_related("group").order_by("date", "pk")
+            if inv.note.strip()
+        ]
+        if invitation_notes:
+            note = "{}\n{}".format(
+                _("Notes on the group invitations:"), "\n".join(invitation_notes)
             )
             comments = "{}\n\n{}".format(comments, note) if comments else note
         member = cls(

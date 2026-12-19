@@ -5,6 +5,241 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes
+
+- **Tables must be `utf8mb4` on MySQL/MariaDB** (taxis #680). A database created under an older
+  server default has tables that refuse arrows, emoji and other characters outside `latin1` or
+  the three-byte `utf8`, and saving a message or feedback containing one failed with a server
+  error. After upgrading, run `manage.py check --database default`: it warns about tables with
+  text columns that are not `utf8mb4` (`mailer.W002`) and names them, typically including
+  `mailer_message` and `feedback_feedback`. After a backup, convert every named table with
+  `ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4`, using the collation the other tables have
+  (MariaDB 10.11: `utf8mb4_general_ci`), as the database notes under "Initial installation" in
+  the deployment docs describe; they give a statement that converts them all. New installations
+  create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
+  and runs as usual.
+
+- **Delete the generated documents older versions kept** (#553, taxis #649). Older versions
+  wrote every list, proof and export directly into `media/memberlists/` and never deleted it.
+  The master container deletes them on its first start after the upgrade. Without the Docker
+  images, run `manage.py discard_old_renders` once after upgrading (`--dry-run` lists what it
+  would delete).
+
+### New features
+
+- **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
+  record on an invitation why it was declined (say, the group's weekday does not fit), so the
+  next person reading the list knows when it is worth asking again. The note is edited on the
+  entry's *Einladungen* tab (`PATCH /api/members/waiters/{id}/invitations/{invitation_id}`,
+  `members.change_global_memberwaitinglist`, like changing the entry), and the latest
+  invitation's note shows under its status in the list (`/kompass/waiters`), where the search
+  finds it too. It is visible to whoever sees the entry. When the entry is taken over directly as
+  a member, the non-empty notes are appended to the member's comments with group and date;
+  otherwise they are deleted with the entry and its invitations. A migration adds the field
+  (`members` 0068).
+
+- **Messages to every group whose members one may list.** A message may now be addressed to
+  a group if the writer may list its members: with `members.list_global_member` or
+  `members.view_group` every group, otherwise the groups they lead and the groups named in
+  their member rights' *May list members of groups* (`PermissionMember.list_groups`), directly
+  or through the rights of a group they belong to (`PermissionGroup.list_groups`). Before, only
+  `members.view_group` and the groups one leads counted, unlike the individual recipients, who
+  were already checked by the list rights. To let youth leaders write to, say, the
+  "Jugendleiter" group, grant the group's members list rights on it, for example through the
+  *Jugendleiter* group's own group permissions. The composer's group picker and the start
+  page's `?group=` preset offer exactly these groups, from the new
+  `GET /api/mailer/recipient-groups`; other group pickers and `GET /api/members/groups` are
+  unchanged, as is the Klettertreff group check.
+
+### Security
+
+- **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
+  one to another group, and addressing a message to groups now refuse a group the caller may not
+  pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
+  `GET /api/members/groups` lists: every group with `members.view_group`, otherwise the groups one
+  leads (for messages, also the groups whose members one may list, see above). Before, the API
+  checked only the permission to create the Klettertreff or message, so a hand-made request
+  could file a Klettertreff under, or write to, any group; the SPA never
+  offered those groups. A message's or Klettertreff's groups that are already set stay valid when
+  someone with a narrower scope edits it. The start page's group presets
+  (`/kompass/klettertreff?new=1&group=`, `/kompass/mailer/messages/new?group=`) likewise ignore a
+  group the user cannot pick.
+
+### Fixes
+
+- **Generated documents no longer stay on disk when generating them fails** (#553, taxis #649).
+  A list, form or proof is written into a directory of its own and deleted once it is served or
+  sent, but a render that raised on the way (a template that cannot be rendered, `pdflatex` or
+  `pandoc` that cannot be started, a PDF that cannot be read or written, a spreadsheet export
+  that fails) left that directory, with the members' data written so far, behind. It is now
+  deleted in every case. The new `manage.py discard_old_renders` deletes what older versions
+  left directly in `media/memberlists/` (lists, proofs and exports named after the document and
+  a date) and render directories older than a day, which only an interrupted render leaves; the
+  master container runs it on every start.
+- **A registration whose alternative email was cleared can be confirmed again** (#550, taxis #659).
+  Clearing a pending alternative email (`PATCH /api/members/registrations/{id}`) kept it marked
+  as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override
+  and re-requesting skipped the empty field: the registration could not be confirmed at all. A
+  member without an alternative email now always counts as having it confirmed, and a pending
+  confirmation link for it is dropped. A migration repairs registrations that are already stuck.
+  If clearing the address leaves the registration ready, the youth leaders are notified, as when
+  the address is confirmed. The forced confirmation only accepts a JSON `true` for
+  `acknowledge` (no longer `"yes"` or `1`), and its button is hidden while the primary email is
+  unconfirmed, which the API refuses anyway.
+- **Texts of a group without contact email no longer read "None"** (#550, taxis #660). The mail
+  confirming a trial meeting said "unter None", and the default invitation text and the
+  missing-meeting-time hint said "Gruppenleitung ()". Where a group has no contact email, these
+  texts, including customised ones using `{contact_email}`, now name the section's responsible
+  address (`[section] responsible_mail`), and so does `{contact_email}` in the mailer's group
+  templates, which was left empty. The invite dialog's warning about the missing contact
+  email is now the API's text (`missing_contact_email_warning` on `GET /api/members/groups`), the
+  same one the invite endpoint refuses with, and says which address the invitation names instead.
+
+- **Leaders learn when a waiter leaves the waiting list** (taxis #697). A waiter who declined an
+  invitation and left the waiting list in the same step was deleted together with the invitation
+  before the notification was sent, so the group's youth leaders and the inviter never heard of
+  it; leaving with the leave link (`POST /leave-waitinglist/{key}`) notified nobody at all. Both
+  now notify the leaders and the inviter of every group with an open invitation. The duty
+  notifications (`invitation.*`, `registration.ready`) take their text and recipients when the
+  event happens and are still sent after the commit, so they arrive also when the waiter or the
+  invitation is deleted before the mail goes out, registering through an invitation for example.
+  A mail the outgoing server refused is sent with the next digest also in that case; before, the
+  digest dropped it. The development docs on mail routing gained a section on who gets which
+  mail (section addresses, waiting list notifications) and what to check on an instance when
+  someone gets neither.
+- **Feedback form: a failed send says why and keeps the text** (taxis #678). When a request got
+  no response at all (connection dropped, offline, reset by a proxy, blocked by a browser
+  extension), the frontend showed the browser's own error, "Failed to fetch". Every API request
+  of the frontend now reports this as "Keine Verbindung zum Server — die Anfrage ist nicht
+  angekommen …" instead. The feedback dialog shows any sending error inside the dialog, next to
+  the text, which stays for another try; an unsent note is also kept when the dialog is closed or
+  the page reloaded (per browser tab) and is discarded once sent. The note is kept per user and
+  cleared on signing out, so on a shared device the next user neither sees nor sends it. Sending feedback is no longer
+  refused (403) for a signed-in account that still has to set up a mandatory second factor.
+- **Group templates render for every group one may address** (#548). Filling in a group template
+  (`POST /api/mailer/templates/{id}/render` with `group_id`) required `members.view_group`, so
+  youth leaders saw their groups in the template picker and then got a 403, and holders of list
+  rights could write to a group but not fill a template for it. It now accepts exactly the groups
+  a message may be addressed to (those of `GET /api/mailer/recipient-groups`, whose members the
+  caller may list), and refuses others with 403. The template dialog's group picker offers these
+  groups. A group template fills in only the group's name, meeting time and contact email; the
+  recipient's name stays a placeholder until the message is sent, so list rights are enough.
+- **Dashboard links: replacing the icon works again** (taxis #686). The frontend sent the file
+  under a form field the API does not read, so every upload was refused, on the phone as on the
+  desktop. An icon picked while editing is now also uploaded by "Speichern", once the rest of the
+  form is saved, not only by its own "Hochladen" button, which is easy to scroll past on a small
+  screen.
+- **Less jumping when opening Kompass** (taxis #682). While the workspace's code loads, the
+  loading message now shows inside the regular page frame (top bar, content column, footer)
+  instead of alone in the top-left corner of a blank page, and the frame is not rebuilt when the
+  page arrives. A signed-out visitor goes straight to the sign-in. The top bar's name and
+  sections still settle once the account has loaded.
+- **Profile menu entries share one font size** (taxis #683). "Abmelden" was larger than the
+  entries above it.
+- **Messages: a subject can be up to 255 characters, and a longer one is refused visibly**
+  (taxis #679). The limit for message and template subjects was 50 characters. The API did not
+  check it, so on MariaDB a longer subject failed as a server error, and saving or sending
+  failed without saying why. The API now answers 422 on the `subject` field. The composer, the
+  message editor and the template editor count the subject against the limit. A subject filled in
+  from a template is no longer cut at the limit: it is kept whole and the editor asks for a shorter
+  one. Brackets and other punctuation were always accepted.
+- **Arrows, emoji and other non-ASCII text in messages and feedback** (taxis #680). Subject and
+  body are sent as before (RFC 2047 encoded subject, UTF-8 body), and tests now cover it. The
+  server error came from tables that are not `utf8mb4`; see the upgrade note. The feedback form
+  counts an emoji as one character, as the API does.
+
+### Changes
+
+- **Start page: everyday actions first** (taxis #695). The start page now opens with the user's
+  own work, each section with one primary action and at most five items:
+  - *Meine Aktivität*: the user's upcoming excursions (where they are a youth leader), with
+    participant count and a message button, under *Neue Ausfahrt*.
+  - *Meine Gruppen*: the groups they lead, each with *Klettertreff* (opens the form with the group
+    and today's date filled in) and *Nachricht* (opens a message to the group).
+  - *Abrechnungen*: their statements in preparation, then the submitted ones greyed, under
+    *Neue Abrechnung*.
+  - *Material*: a catalogue search, and counts of borrowed material, reservations and requests to
+    decide; *Ausgabe* for the material team.
+  - The links, collapsed to one row below.
+
+  An action appears only when the user may do it; a section with neither an action nor items is
+  left out. On phones the sections stack in that order. `GET /api/members/excursions` takes
+  `mine` and `upcoming`, `GET /api/finance/statements` takes `mine` and `status`; both only narrow
+  what the user may list. `ExcursionBrief` gains `participant_count`. The excursion and Klettertreff
+  lists open their create form for `?new=1` (the latter with `&group=`), the message form presets
+  `?group=`, and the material browser `?q=`. The design and its decisions are in
+  `docs/source/development_manual/startpage_design.rst`.
+- **Material: the catalogue search also matches the description and the article number**
+  (taxis #685), so a piece is found by what people call it.
+- **Material: a retired piece is no one's any longer** (taxis #687). Retiring ends whoever held
+  it, recorded in its custody history; a piece still out on loan stays with its borrower until it
+  is taken back. Retiring a set retires the pieces built into it. "My material" leaves out
+  retired pieces, including those retired before.
+- **Material: taking material along at once sends no reservation mail** (taxis #688). The
+  reservation the cart makes to pick "any N of a type" up straight away no longer mails the
+  borrower that it is reserved (`take_now` on `POST /api/material/reservations`, honoured only
+  for a period starting today). A request to another group still goes out.
+- **Material: only PSA is inspected** (taxis #689). Other material gets no inspection, unless it
+  was returned damaged, and is retired with the new action "Aussondern"
+  (`POST /api/material/parts/{id}/retire`, inventory permission). Only PSA types have an
+  inspection interval: it is no longer shown or stored for other types, and existing ones are
+  cleared by a migration.
+- **Material: the borrower chooses the pieces at pickup** (taxis #692). Picking up a reservation
+  of "any N of a type" lists every piece of the type that is free, with its ID and where it is
+  (a cupboard, or the person who has it), and nothing is ticked: the borrower ticks the ones
+  they take, up to the number reserved (new `GET /api/material/reservations/{id}/candidates`,
+  for the borrower or the desk, like picking up). Pieces reserved by their ID stay ticked, and
+  others can still be added by their ID. Of another group's pieces, no more can be ticked than
+  the group approved (the endpoint returns these `limits`). Handing out fewer pieces of a type
+  than were reserved asks first, since the rest of the reservation is then released.
+- **Material: what a borrower keeps already is not reserved for them again** (taxis #692).
+  A reservation of "any N" no longer takes pieces the borrower holds without a loan (it
+  preferred them until now), and the catalogue does not count them as free for them
+  (`mine=true` on `GET /api/material/types` and `/types/{id}`). The Materialverwaltung and its
+  Sätze still count every free piece, whoever looks. A piece can still be reserved by its ID.
+- **Material: sets are put together in the Materialverwaltung** (taxis #693). A new tab
+  "Sätze" lists the sets with the types they are made of. The inventory creates a set there
+  with its first type, and adds, changes and removes its types, as on the type's page.
+- **Material: "Bestand" is now "Materialverwaltung"** (taxis #694), in the menu and the page
+  titles.
+- **Material: tags are managed on their overview** (taxis #694). Creating a tag keeps one on
+  the overview, which lists the types carrying each tag. It renames and deletes tags and takes
+  a tag off a type (`DELETE /api/material/categories/{id}/types/{type_id}`, inventory
+  permission). The separate page of a tag is gone; old links lead to the overview.
+  `GET /api/material/categories` returns each tag's types.
+- **Material: a set's own PSA-ID apart from its components'** (taxis #694). On a piece with
+  pieces built into it, the field reads "Eigene PSA-ID", and the IDs of its components are
+  listed apart under "IDs der Bestandteile".
+- **User manual matches the frontend** (taxis #681). The pages the dashboard's
+  "Dokumentation" link opens no longer name screens of the old administration: menu paths
+  (*Verwaltung* > *Benutzer\*innen*, *Teilnehmende* > *Registrierungen*, *Alle Teilnehmende*),
+  confirming a registration via *Aktionen*, where the registration form and photo are, and new
+  how-tos for the *Dokumente* menu of an excursion (crisis intervention list, LJP documents, SJR
+  application, which was "tbd"). Screens that want a picture carry a TODO comment instead of an
+  old screenshot. A frontend test now checks that every link of the manual leads to a page of the
+  app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
+  Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
+  into the image, so it is updated by upgrading to 3.0.
+- **The member list is about ten times faster.** `GET /api/members/` computed each member's
+  activity score with its four subqueries repeated five times over, and the count of excursions
+  a member took part in scanned every excursion's participant entries once per member. The score
+  is now one expression over the four subqueries, and a new index on the participant entries by
+  member and list type (`members` 0070, an index only, which runs as usual) finds a member's
+  entries directly. Measured with the benchmark at 600 members on SQLite: 731 ms before, 64 ms
+  after; the query count and the scores are unchanged.
+
+### Removed
+
+- **Leftovers of the old administration and unused code**: the admin's forms for messages and
+  e-mail addresses (`MessageForm`, `EmailAddressForm`; the forwarding rules they checked stay in
+  `forwarding_error`, which the API uses), the old start page's contact box
+  (`startpage/contact.html`), the static-recipient check of duty notification rules (the API
+  refuses duty rules altogether), and the `django-markdownify` app and its `MARKDOWNIFY` setting,
+  which nothing rendered with any more (with it `markdown`, `bleach`, `tinycss2` and
+  `webencodings` leave the image).
+
 ## 3.0.0 (2026-12-13)
 
 Kompass 3.0 is a single-page application on a REST API, without the Django admin.

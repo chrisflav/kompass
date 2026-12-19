@@ -28,6 +28,7 @@ from mailer.models import EmailAddress
 from mailer.models import Message
 from members.excel import generate_ljp_vbk
 from members.models import ActivityCategory
+from members.models import annotate_activity_score
 from members.models import AUSBILDUNGS_TOUR
 from members.models import DIVERSE
 from members.models import EmergencyContact
@@ -59,6 +60,7 @@ from members.models import WEEKDAYS
 from members.pdf import discard_render
 from members.pdf import fill_pdf_form
 from members.pdf import find_template
+from members.pdf import keep_only
 from members.pdf import media_path
 from members.pdf import new_render_dir
 from members.pdf import pdf_add_attachments
@@ -845,6 +847,68 @@ class PDFTestCase(TestCase):
         self.assertEqual(len(created), 1)
         self.assertFalse(os.path.exists(media_path(created[0])))
 
+    def test_renders_that_raise_are_removed(self):
+        """A render that raises on the way leaves nothing behind either.
+
+        Not only one pdflatex gives up on: a template that cannot be rendered,
+        a renderer that cannot be started, or a PDF that cannot be read or
+        written.
+        """
+        context = dict(memberlist=self.ex, settings=settings, mode="basic")
+        not_installed = mock.patch(
+            "members.pdf.run_sandboxed", side_effect=FileNotFoundError("pdflatex")
+        )
+        unreadable = mock.patch("members.pdf.pdf_add_attachments", side_effect=OSError)
+        spy, created = spy_render_dirs()
+        with spy:
+            with self.assertRaises(template.TemplateDoesNotExist):
+                render_tex("Foo Bar", "members/missing.tex", context)
+            with not_installed:
+                with self.assertRaises(FileNotFoundError):
+                    render_tex("Foo Bar", "members/seminar_report.tex", context)
+                with self.assertRaises(FileNotFoundError):
+                    render_docx("Foo Bar", "members/seminar_report.tex", context, save_only=True)
+            with fake_renderer(), unreadable:
+                with self.assertRaises(OSError):
+                    render_tex_with_attachments(
+                        "Foo Bar", "members/seminar_report.tex", context, [], save_only=True
+                    )
+                with self.assertRaises(OSError):
+                    fill_pdf_form(
+                        "Foo Bar",
+                        "members/sjr_template.pdf",
+                        self.ex.sjr_application_fields(),
+                        save_only=True,
+                    )
+        self.assertEqual(len(created), 5)
+        for directory in created:
+            self.assertFalse(os.path.exists(media_path(directory)), directory)
+
+    def test_keep_only_removes_directories_too(self):
+        filename = os.path.join(new_render_dir(), "Liste.pdf")
+        directory = media_path(os.path.dirname(filename))
+        for name in ("Liste.pdf", "document.tex"):
+            with open(os.path.join(directory, name), "w"):
+                pass
+        os.makedirs(os.path.join(directory, "sub", "deeper"))
+        keep_only(filename)
+        self.assertEqual(os.listdir(directory), ["Liste.pdf"])
+        discard_render(filename)
+
+    def test_keep_only_refuses_anything_but_a_render_directory(self):
+        render = new_render_dir()
+        self.addCleanup(discard_render, os.path.join(render, "Liste.pdf"))
+        for filename in (
+            "Liste.pdf",
+            "other/Liste.pdf",
+            os.path.join(render, "..", "Liste.pdf"),
+            os.path.join(render, "sub", "Liste.pdf"),
+            os.path.join(media_path(render), "Liste.pdf"),
+        ):
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                keep_only(filename)
+        self.assertTrue(os.path.isdir(media_path(render)))
+
 
 class PermissionTestCase(TestCase):
     def setUp(self):
@@ -1090,6 +1154,16 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.assertIn(self.ex2.name, text)
         self.assertIn(self.lara.name, text)
 
+    def test_send_crisis_intervention_list_leaves_nothing_behind_on_errors(self):
+        """Preparing the mail can raise too, and then the rendered list must not stay behind."""
+        self.ex2.crisis_intervention_list_sent = False
+        spy, created = spy_render_dirs()
+        with spy, mock.patch("django.utils.timezone.localtime", side_effect=ValueError):
+            with self.assertRaises(ValueError):
+                self.ex2.send_crisis_intervention_list()
+        self.assertFalse(self.ex2.crisis_intervention_list_sent)
+        self.assertEqual([d for d in created if os.path.exists(media_path(d))], [])
+
     @override_settings(EMAIL_BACKEND="members.tests.utils.FailingEmailBackend")
     def test_send_crisis_intervention_list_keeps_flag_on_failure(self):
         """An undelivered list has to be retried, not silently marked as sent."""
@@ -1308,6 +1382,49 @@ class MailConfirmationTestCase(BasicMemberTestCase):
         self.reg.confirmed_alternative_mail = True
         self.assertFalse(self.reg.request_mail_confirmation(rerequest=False))
 
+    def test_clearing_the_alternative_email_drops_its_pending_confirmation(self):
+        self.reg.confirmed_mail = True
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.confirm_alternative_mail_key = "pending"
+        self.reg.save()
+        self.assertFalse(self.reg.confirm())
+        self.reg.alternative_email = ""
+        self.reg.save(update_fields=["alternative_email"])
+        self.reg.refresh_from_db()
+        self.assertTrue(self.reg.confirmed_alternative_mail)
+        self.assertEqual(self.reg.confirm_alternative_mail_key, "")
+        self.assertTrue(self.reg.confirm())
+
+    def test_clearing_the_last_pending_alternative_email_notifies(self):
+        """Dropping the only pending confirmation makes the registration ready,
+        so the youth leaders hear of it as if the address had been confirmed."""
+        self.reg.confirmed_mail = True
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.save()
+        with mock.patch.object(
+            Member, "notify_jugendleiters_about_confirmed_mail"
+        ) as notify_leaders:
+            self.reg.alternative_email = ""
+            self.reg.save(update_fields=["alternative_email"])
+            notify_leaders.assert_called_once_with()
+            # Saving again changes nothing and is no news.
+            self.reg.save()
+            notify_leaders.assert_called_once_with()
+
+    def test_clearing_the_alternative_email_does_not_notify_while_not_ready(self):
+        self.reg.confirmed_mail = False
+        self.reg.alternative_email = "alt@example.org"
+        self.reg.confirmed_alternative_mail = False
+        self.reg.save()
+        with mock.patch.object(
+            Member, "notify_jugendleiters_about_confirmed_mail"
+        ) as notify_leaders:
+            self.reg.alternative_email = None
+            self.reg.save()
+            notify_leaders.assert_not_called()
+
     def test_confirm_mail_memberunconfirmed(self):
         requested = self.reg.request_mail_confirmation()
         self.assertTrue(requested)
@@ -1396,6 +1513,17 @@ class InvitationToGroupTestCase(BasicMemberTestCase):
         self.assertIsNotNone(self.invitation.confirmed_at)
         # A second confirmation changes nothing.
         self.assertFalse(self.invitation.confirm())
+
+    def test_confirm_confirmation_without_contact_email(self):
+        """The confirmation mail of a group without contact email names the
+        responsible address instead of "None"."""
+        self.waiter.invite_to_group(self.spiel)
+        invitation = InvitationToGroup.objects.get(group=self.spiel, waiter=self.waiter)
+        mail.outbox = []
+        invitation.send_confirm_confirmation()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertNotIn("None", mail.outbox[0].body)
+        self.assertIn(settings.RESPONSIBLE_MAIL, mail.outbox[0].body)
 
     def test_confirmed_invitation_does_not_expire(self):
         self.invitation.confirm()
@@ -1515,6 +1643,22 @@ class GroupTestCase(BasicMemberTestCase):
         self.assertIn(str(WEEKDAYS[self.alp.weekday][1]), alp_text)
         self.assertNotIn("/gruppe/", alp_text)
 
+    def test_texts_without_contact_email_name_the_responsible_address(self):
+        """A group without contact email does not leave "Gruppenleitung ()" (or
+        "None") in the invitation: the section's responsible address stands in."""
+        self.assertIsNone(self.spiel.contact_email)
+        text = self.spiel.get_invitation_text_template()
+        self.assertNotIn("()", text)
+        self.assertNotIn("None", text)
+        self.assertIn("({})".format(settings.RESPONSIBLE_MAIL), text)
+        self.assertEqual(self.alp.get_contact_address(), str(self.alp.contact_email))
+
+    def test_missing_contact_email_warning(self):
+        self.assertIsNone(self.alp.missing_contact_email_warning())
+        warning = self.spiel.missing_contact_email_warning()
+        self.assertIn(self.spiel.name, warning)
+        self.assertIn(settings.RESPONSIBLE_MAIL, warning)
+
     @override_settings(FRONTEND_BASE_URL="https://jdav-town.de")
     def test_the_group_link_is_quoted(self):
         self.alp.name = "Jugend & Familie"
@@ -1584,6 +1728,38 @@ class KlettertreffTestCase(BasicMemberTestCase):
 
     def test_str_attendee(self):
         self.assertEqual(str(self.attendee), str(self.peter))
+
+
+class ActivityScoreTestCase(BasicMemberTestCase):
+    def excursion(self, days_ago=10):
+        return Freizeit.objects.create(
+            name="Tour",
+            kilometers_traveled=0,
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+            date=timezone.now() - datetime.timedelta(days=days_ago),
+        )
+
+    def test_score_counts_the_activities_of_the_last_year(self):
+        # Leading or joining an excursion counts three, a Klettertreff one; an
+        # excursion more than a year ago counts nothing.
+        for days_ago in (10, 20, 400):
+            excursion = self.excursion(days_ago)
+            excursion.jugendleiter.add(self.fritz)
+            NewMemberOnList.objects.create(memberlist=excursion, member=self.peter)
+        kt = Klettertreff.objects.create(location="foo", topic="bar", group=self.alp)
+        kt.jugendleiter.add(self.fritz)
+        KlettertreffAttendee.objects.create(klettertreff=kt, member=self.peter)
+        KlettertreffAttendee.objects.create(klettertreff=kt, member=self.lise)
+
+        scores = dict(
+            annotate_activity_score(Member.objects.all()).values_list("pk", "_activity_score")
+        )
+        self.assertEqual(scores[self.fritz.pk], 3 * 2 + 1)
+        self.assertEqual(scores[self.peter.pk], 3 * 2 + 1)
+        self.assertEqual(scores[self.lise.pk], 1)
+        self.assertEqual(scores[self.lara.pk], 0)
 
 
 class EmergencyContactTestCase(TestCase):

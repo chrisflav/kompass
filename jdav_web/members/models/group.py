@@ -166,6 +166,27 @@ class Group(models.Model):
             return _("years %(from)s to %(to)s") % {"from": self.year_from, "to": self.year_to}
         return ""
 
+    def get_contact_address(self):
+        """The address waiters are told to write to about this group: its
+        contact email, or the section's responsible address while it has none.
+        The configurable texts put it in place of ``{contact_email}``, so they
+        never read "None" or "Gruppenleitung ()"."""
+        return str(self.contact_email) if self.contact_email else settings.RESPONSIBLE_MAIL
+
+    def missing_contact_email_warning(self):
+        """Why inviting to this group needs an acknowledgement, or ``None`` when
+        it has a contact email. The API refuses the invitation with this text
+        and the SPA shows the same one before sending."""
+        if self.contact_email:
+            return None
+        return _(
+            "The group %(group)s does not have a contact email address configured. "
+            "It is recommended to configure one first, as it is used for further "
+            "communication with the invited members. Without it, the invitation goes "
+            "out without a copy to the group and names %(fallback)s as the contact "
+            "address."
+        ) % {"group": self.name, "fallback": settings.RESPONSIBLE_MAIL}
+
     def get_invitation_text_template(self):
         """The text template used to invite waiters to this group. This contains
         placeholders for the name of the waiter and personalized links."""
@@ -179,7 +200,7 @@ class Group(models.Model):
             group_time = self.get_time_info()
         else:
             group_time = settings.GROUP_TIME_UNAVAILABLE_TEXT.format(
-                contact_email=self.contact_email or ""
+                contact_email=self.get_contact_address()
             )
         if self.has_age_info():
             group_age = self.get_age_info()
@@ -191,5 +212,5 @@ class Group(models.Model):
             group_name=self.name,
             group_age=group_age,
             group_link=group_link,
-            contact_email=self.contact_email or "",
+            contact_email=self.get_contact_address(),
         )

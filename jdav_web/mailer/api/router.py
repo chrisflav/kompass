@@ -13,7 +13,10 @@ Permission model:
 Member recipients (``to_members``/``reply_to`` of a message, ``to_members`` of an
 alias) are limited to the members the caller may list, as the admin's
 ``FilteredMemberFieldMixin`` limited the form choices; see
-:func:`_check_member_choices`.
+:func:`_check_member_choices`. A message's recipient groups (``to_groups``) are
+limited to the groups whose members the caller may list
+(:func:`members.api.guards.listable_groups`), which ``GET /recipient-groups``
+offers to the composer.
 
 Attachment writes are authorized through their parent ``Message`` (matching the
 admin, where attachments are edited inline in the message change view), so the
@@ -55,7 +58,9 @@ from mailer.models import forwarding_error
 from mailer.models import MailDeliveryState
 from mailer.models import MailTemplate
 from mailer.models import Message
-from members.api.guards import guard_view_group
+from members.api.guards import check_group_choices
+from members.api.guards import listable_groups
+from members.api.schemas import GroupBrief
 from members.models import Freizeit
 from members.models import Group
 from members.models import Member
@@ -204,6 +209,16 @@ def list_messages(request, since: datetime.date | None = None):
     return Message.prefetch_recipients(scope_queryset(request.user, queryset, model=Message))
 
 
+@router.get("/recipient-groups", response=list[GroupBrief])
+def list_recipient_groups(request):
+    """The groups a message may be addressed to, for the composer's picker.
+
+    Those whose members the caller may list (:func:`listable_groups`), the
+    same scope ``to_groups`` is checked against when a message is saved.
+    """
+    return listable_groups(request.user, Group.objects.order_by("name"))
+
+
 @router.get("/messages/{message_id}", response=MessageOut)
 def retrieve_message(request, message_id: int):
     """Full message detail, authorized per object."""
@@ -212,6 +227,13 @@ def retrieve_message(request, message_id: int):
 
 def _apply_message(request, message, payload):
     _check_member_choices(request, payload, message, ["to_members", "reply_to"])
+    check_group_choices(
+        request,
+        "to_groups",
+        payload.to_groups,
+        message.to_groups.values_list("pk", flat=True) if message.pk is not None else (),
+        scope=listable_groups,
+    )
     if not payload.to_groups and not payload.to_members and payload.to_freizeit is None:
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")
@@ -224,6 +246,8 @@ def _apply_message(request, message, payload):
     message.content = payload.content
     message.to_freizeit_id = payload.to_freizeit
     message.template_id = payload.template
+    # A subject past its limit is a 422 on the field, not a database error.
+    message.full_clean()
     message.save()
     message.to_groups.set(payload.to_groups)
     message.to_members.set(payload.to_members)
@@ -361,8 +385,12 @@ def delete_template(request, template_id: int):
 def render_template(request, template_id: int, payload: TemplateRenderIn):
     """Fill in the placeholders of the excursion or group, leave the recipient's in.
 
-    The caller must be allowed to open the object. The result is meant for a
-    message draft, which the caller edits from there.
+    The caller must be allowed to open the excursion, or to address the group
+    (:func:`listable_groups`, as for a message's ``to_groups``). A group's
+    placeholders are the group's own data (name, meeting time, contact email);
+    member data such as ``{prename}`` stays a placeholder, filled per recipient
+    when the message is sent. The result is meant for a message draft, which the
+    caller edits from there.
     """
     template = get_authorized(request, MailTemplate, template_id, guard_view_template)
     kind = template.templating_kind
@@ -370,8 +398,10 @@ def render_template(request, template_id: int, payload: TemplateRenderIn):
     if template.context_kind == MailTemplate.GROUP:
         if payload.group_id is None:
             raise ValidationError({"group_id": [_("This template needs a group.")]})
-        guard_view_group(request)
-        values.update(templating.values_for(kind, get_object_or_404(Group, pk=payload.group_id)))
+        group = get_object_or_404(Group, pk=payload.group_id)
+        if not listable_groups(request.user, Group.objects.filter(pk=group.pk)).exists():
+            raise Forbidden(_("You may not address this group."))
+        values.update(templating.values_for(kind, group))
     elif template.context_kind != MailTemplate.NONE:
         if payload.excursion_id is None:
             raise ValidationError({"excursion_id": [_("This template needs an excursion.")]})

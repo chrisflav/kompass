@@ -79,6 +79,7 @@ function base() {
   server.use(
     http.get(api("/api/mailer/templates/placeholders"), () => HttpResponse.json(PLACEHOLDERS)),
     http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
+    http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json(GROUPS)),
     http.get(api("/api/members/excursions"), () => HttpResponse.json(EXCURSIONS)),
     http.get(api("/api/members/"), () => HttpResponse.json([])),
     http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])),
@@ -313,6 +314,21 @@ describe("mailer — Vorlage editor", () => {
     expect(body).toEqual({ group_id: 5 });
   });
 
+  it("offers the groups one may address, as the render accepts them", async () => {
+    base();
+    templateReturns(TEMPLATE);
+    // Viewable and addressable groups differ: the picker takes the latter.
+    server.use(
+      http.get(api("/api/members/groups"), () => HttpResponse.json([GROUPS[1]])),
+      http.get(api("/api/mailer/recipient-groups"), () => HttpResponse.json([GROUPS[0]])),
+    );
+    const { user } = renderRoute("/kompass/mailer/templates/11");
+    const preview = within(await screen.findByRole("region", { name: "Vorschau" }));
+    await user.click(preview.getByRole("button", { name: /^Gruppe wählen…/ }));
+    expect(await dropdown().findByRole("button", { name: "Klettergruppe" })).toBeInTheDocument();
+    expect(dropdown().queryByRole("button", { name: "Boulderbande" })).not.toBeInTheDocument();
+  });
+
   it("previews a template without an object, and reports a failed render", async () => {
     base();
     templateReturns(PLAIN);
@@ -383,23 +399,58 @@ describe("mailer — Vorlage im Composer", () => {
     await user.click(
       dropdown().getByRole("button", { name: "Gruppenstunde fällt aus (Gruppe)" }),
     );
-    // The group comes from the recipients.
-    expect(screen.getAllByText("Klettergruppe").length).toBeGreaterThan(1);
+    // The group comes from the recipients (named once the dialog's list loads).
+    await waitFor(() => expect(screen.getAllByText("Klettergruppe").length).toBeGreaterThan(1));
     await user.click(screen.getByRole("button", { name: "Einsetzen" }));
 
     await waitFor(() => expect(rendered).toEqual({ group_id: 5 }));
-    expect(
-      await screen.findByText("Der Betreff ist länger als 50 Zeichen und wurde gekürzt."),
-    ).toBeInTheDocument();
+    // Longer than the old limit of 50 characters, and kept whole.
     expect(screen.getByLabelText("Betreff")).toHaveValue(
-      "Klettergruppe fällt aus, und zwar heute leider gan",
+      "Klettergruppe fällt aus, und zwar heute leider ganz und gar ohne Ersatz",
     );
+    expect(screen.getByText("71/255 Zeichen")).toBeInTheDocument();
     expect(screen.getByLabelText("Inhalt")).toHaveValue(
       "Hallo {prename},\nheute keine Klettergruppe.",
     );
 
     await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
     await waitFor(() => expect(posted).toMatchObject({ template: 11, to_groups: [5] }));
+  });
+
+  it("keeps a rendered subject past the limit whole and asks to shorten it", async () => {
+    base();
+    let posted = false;
+    server.use(
+      http.get(api("/api/mailer/templates"), () => HttpResponse.json([PLAIN])),
+      http.post(api("/api/mailer/templates/13/render"), () =>
+        HttpResponse.json({ subject: "→".repeat(260), body: "Hallo" }),
+      ),
+      http.post(api("/api/mailer/messages"), () => {
+        posted = true;
+        return HttpResponse.json(MESSAGE);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/new");
+    await user.click(await screen.findByRole("button", { name: /^Vorlage wählen…/ }));
+    await user.click(dropdown().getByRole("button", { name: "Jahresversammlung (Ohne Bezug)" }));
+    await user.click(screen.getByRole("button", { name: "Einsetzen" }));
+    expect(
+      await screen.findByText(
+        "Der Betreff ist länger als 255 Zeichen. Bitte kürze ihn vor dem Senden.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Betreff")).toHaveValue("→".repeat(260));
+    expect(
+      screen.getByText(
+        "5 Zeichen zu viel: Der Betreff darf höchstens 255 Zeichen lang sein.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
+    expect(
+      await screen.findByText("Der Betreff darf höchstens 255 Zeichen lang sein."),
+    ).toBeInTheDocument();
+    expect(posted).toBe(false);
   });
 
   it("asks before replacing typed text, and leaves it on no", async () => {
@@ -526,7 +577,7 @@ describe("mailer — Vorlage im Composer", () => {
     );
     expect(screen.getByRole("button", { name: "Einsetzen" })).toBeEnabled();
     // The group picker shows the group of the recipients: clear it.
-    await user.click(screen.getByRole("button", { name: /^Klettergruppe\s*▾/ }));
+    await user.click(await screen.findByRole("button", { name: /^Klettergruppe\s*▾/ }));
     await user.click(dropdown().getByRole("button", { name: "Gruppe wählen…" }));
     expect(screen.getByRole("button", { name: "Einsetzen" })).toBeDisabled();
   });

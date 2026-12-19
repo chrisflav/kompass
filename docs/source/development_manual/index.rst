@@ -18,6 +18,7 @@ This part of the documentation describes the development and maintenance of the 
    anonymised_tokens
    permissions-redesign
    design-mail-notifications-registration
+   startpage_design
    testing
    performance
    audit

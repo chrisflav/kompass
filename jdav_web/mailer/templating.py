@@ -225,7 +225,7 @@ register(
         Placeholder(
             "contact_email",
             _("Contact email of the group"),
-            lambda g: g.contact_email.email if g.contact_email else "",
+            lambda g: g.get_contact_address(),
         ),
     ],
 )
