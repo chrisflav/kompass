@@ -138,4 +138,3 @@ urlpatterns += i18n_patterns(
     path("o/", include((oauth2_urlpatterns, oauth2_urls.app_name))),
     re_path(r"^", include(legacy.website_patterns)),
 )
-
