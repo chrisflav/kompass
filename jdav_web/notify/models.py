@@ -69,12 +69,6 @@ class NotificationRule(models.Model):
                 {"dynamic": _("Choose among the recipients this trigger offers.")}
             )
 
-    def check_static_recipients(self):
-        """A duty trigger takes no static recipients (to call once they are set)."""
-        trigger = triggers.get(self.trigger)
-        if trigger.duty and (self.to_groups.exists() or self.to_members.exists()):
-            raise ValidationError(_("This trigger takes no groups or single members."))
-
 
 class NotificationOptOut(models.Model):
     """A member's state for a rule, with the key of the opt-out link in their mails."""
