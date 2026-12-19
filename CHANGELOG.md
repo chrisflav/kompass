@@ -55,6 +55,22 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **Security audit of December 2026**, written up in `docs/security/audit-2026-12.md` with the
+  findings that still need a decision. Fixed with it:
+  - **A message only to an excursion one may see.** Addressing a message to an excursion now
+    refuses one the writer may not view, with a 422 on `to_freizeit`. Before, anyone who may
+    write messages could mail any excursion's participants and read its participants from the
+    answer. An excursion already on the message stays.
+  - **A token no longer weakens its own account's sign-in.** The user administration
+    (`/api/logindata/users/{id}/reset-two-factor`) refuses to remove one's own second factors;
+    they are managed in the two-factor settings, which ask to confirm it is you. One's own
+    password is set there (`…/set-password`) only from the frontend's sign-in, not with a
+    personal access token or another application's token.
+  - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
+    `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
+  - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded
+    receipts are read with it), and an updated certifi.
+
 - **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
   one to another group, and addressing a message to groups now refuse a group the caller may not
   pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
