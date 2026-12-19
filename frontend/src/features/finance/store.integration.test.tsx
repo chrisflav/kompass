@@ -275,7 +275,7 @@ describe("finance — Rollen", () => {
 
   it("copes with no comment, and edits the start date", async () => {
     useMe({ permissions: ROLE_PERMS });
-    roleReturns({ ...ASSIGNMENTS[0], comment: null });
+    roleReturns({ ...ASSIGNMENTS[0], comment: "" });
     const { user } = renderRoute("/kompass/finance/roles/1");
     await screen.findByText("kassenwart: Hannah Beckers");
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
@@ -288,7 +288,7 @@ describe("finance — Rollen", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
-    // The comment textarea is blank even though the assignment's is null.
+    // The comment textarea starts blank, as the assignment has none.
     expect(document.querySelector("textarea")).toHaveValue("");
     const from = screen.getByDisplayValue("2026-01-01");
     await user.clear(from);

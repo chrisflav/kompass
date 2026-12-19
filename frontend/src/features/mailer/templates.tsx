@@ -586,13 +586,13 @@ export function TemplatePicker({
     },
   );
 
-  async function use() {
+  async function use(t: MailTemplateOut) {
     if (
       (form.subject.trim() !== "" || form.content.trim() !== "") &&
       !(await confirm("Betreff und Inhalt durch die Vorlage ersetzen?"))
     )
       return;
-    apply.mutate(template);
+    apply.mutate(t);
   }
 
   const options: Option[] = (templates.data ?? []).map((t) => ({
@@ -616,7 +616,8 @@ export function TemplatePicker({
         variant="ghost"
         busy={apply.isPending}
         disabled={template === null || (of !== null && object === null)}
-        onClick={use}
+        // Disabled without a template, so it is set when this runs.
+        onClick={() => use(template!)}
       >
         Einsetzen
       </Button>

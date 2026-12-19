@@ -391,7 +391,6 @@ describe("AnchoredDropdown — layout changes from elsewhere on the page", () =>
 
   it("re-places the panel when a ResizeObserver reports a layout change", async () => {
     const original = globalThis.ResizeObserver;
-    // @ts-expect-error -- test-only stand-in for a browser API jsdom lacks.
     globalThis.ResizeObserver = FakeResizeObserver;
     try {
       function Harness() {
