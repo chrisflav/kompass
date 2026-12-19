@@ -67,6 +67,9 @@ def _apply_member_update(request, member, payload, validate_iban=False):
         check_iban(data["iban"])
     if "group_ids" in data:
         authorize(request, "members.may_change_member_group")
+        guards.check_rights_groups(
+            request, "group_ids", data["group_ids"], member.group.values_list("pk", flat=True)
+        )
     if "user_id" in data:
         authorize(request, "members.may_set_auth_user")
     if any(field in data for field in schemas.MEMBER_ORGANIZATIONAL_FIELDS):
@@ -324,12 +327,15 @@ def create_member(request, payload: schemas.MemberCreate):
     Collects the admin add form's required subset (name, gender, email, groups);
     the remaining fields default per the model and are edited afterwards.
     Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
-    admin's add form shows the groups read-only without it.
+    admin's add form shows the groups read-only without it. A group whose
+    access list grants rights needs ``members.change_permissiongroup`` as well
+    (:func:`guards.check_rights_groups`, 422).
     """
     guards.guard_create_member(request)
     data = payload.dict(exclude_unset=True)
     if data.get("group_ids"):
         authorize(request, "members.may_change_member_group")
+        guards.check_rights_groups(request, "group_ids", data["group_ids"])
     return 201, save_payload(Member(), data, m2m={"group_ids": "group"})
 
 
@@ -1279,7 +1285,9 @@ def update_member(request, member_id: int, payload: schemas.MemberUpdate):
 
     In addition to the object-level ``change_obj_member`` gate, the admin's
     per-field permissions are enforced: supplying ``group_ids`` requires
-    ``members.may_change_member_group``; ``user_id`` requires
+    ``members.may_change_member_group``, and joining a group whose access
+    list grants rights ``members.change_permissiongroup`` as well (422,
+    :func:`guards.check_rights_groups`); ``user_id`` requires
     ``members.may_set_auth_user``; and the organizational fields
     (``good_conduct_certificate_presented_date``, ``has_key``,
     ``has_free_ticket_gym``) require ``members.may_change_organizationals``.

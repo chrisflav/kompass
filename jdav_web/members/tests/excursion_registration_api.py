@@ -49,6 +49,8 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         cls.nomail.save()
         for member in (cls.mia, cls.ben, cls.quiet, cls.nomail, cls.leader):
             member.group.add(cls.group)
+        # Groups are those the leader may address (``listable_groups``).
+        cls.group.leiters.add(cls.leader)
         cls.template = MailTemplate.objects.get(
             context_kind=MailTemplate.EXCURSION_INVITATION, shared=True
         )
@@ -267,6 +269,29 @@ class RegistrationApiTestCase(AuditTestMixin, ApiTestMixin, TestCase):
             with self.subTest(recipients=recipients):
                 self.assertEqual(self.invite(recipients, user=user).status_code, 422)
         self.assertFalse(ExcursionInvitation.objects.exists())
+
+    def test_groups_are_those_the_caller_may_address(self):
+        self.open()
+        other_group = Group.objects.create(name="J2")
+        other_group.leiters.add(self.other)
+        self.quiet.group.add(other_group)
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                r = self.invite({"groups": [self.group.pk, other_group.pk]}, dry_run=dry_run)
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertIn(str(other_group.pk), r.json()["errors"]["groups"][0])
+                self.assertNotIn(b"Quiet", r.content)
+        self.assertFalse(ExcursionInvitation.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+        # Single members stay open, as for participants.
+        r = self.invite({"members": [self.quiet.pk, self.mia.pk]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["invited"], 1)
+        # The groups whose members one may list may be addressed.
+        user = grant_permissions(self.leader_user, "members.list_global_member")
+        r = self.invite({"groups": [other_group.pk]}, user=user, dry_run=True)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["skipped"], 1)
 
     def test_a_user_without_a_member_invites_as_nobody(self):
         self.open()

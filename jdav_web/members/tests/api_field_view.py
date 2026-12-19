@@ -19,6 +19,7 @@ from members.api.schemas import ExcursionOut
 from members.api.schemas import MemberOut
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
+from members.models import NewMemberOnList
 
 from .api import AccessToken
 from .api import grant
@@ -144,6 +145,19 @@ class FieldViewPermissionsTestCase(FieldViewFixture, TestCase):
         body = self.excursion_detail("view_approval_excursion")
         self.assertTrue(body["approved"])
         self.assertEqual(body["approval_comments"], "Passt so.")
+
+    def test_excursion_list_and_activities_gate_approval(self):
+        # The list and a member's activities (``ExcursionBrief``) gate
+        # ``approved`` as the detail does.
+        NewMemberOnList.objects.create(memberlist=self.excursion, member=self.subject)
+        grant(self.viewer_user, "list_global_freizeit")
+        for codenames, expected in [((), None), (("view_approval_excursion",), True)]:
+            with self.subTest(codenames=codenames):
+                rows = self.get("/api/members/excursions", *codenames)
+                row = next(row for row in rows if row["id"] == self.excursion.pk)
+                self.assertIs(row["approved"], expected)
+                activities = self.member(*codenames)["activities"]
+                self.assertEqual([a["approved"] for a in activities], [expected])
 
     def test_excursion_without_request_hides_approval(self):
         body = ExcursionOut.from_orm(self.excursion).dict()
