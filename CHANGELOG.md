@@ -111,11 +111,18 @@ work. Numbers in parentheses are pull requests on
   group the user cannot pick.
 
 - **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
-  statement and undoing a confirmation now delete its signatures, retire the decisions recorded
-  on its approval steps (signed, overridden) and mark every bill as not covered, so the finance
-  department decides again on what comes back and a payout needs every signature again. A
-  dropped override is named on the retired approval row. Decisions still carry over while the
-  same submission is resolved again, as when a bill is covered after submission.
+  statement and undoing a confirmation now withdraw its signatures, retire the decisions
+  recorded on its approval steps (signed, overridden) and mark every bill as not covered, so the
+  finance department decides again on what comes back and a payout needs every signature again.
+  Withdrawn signatures no longer count but are kept: the approval page lists them below the
+  current ones with the date they were withdrawn (`withdrawn_signatures` in
+  `GET /api/finance/statements/{id}/approval`, migration `finance/0032`). A dropped override is
+  named on the retired approval row. Decisions still carry over while the same submission is
+  resolved again, as when a bill is covered after submission. Rejecting, undoing a confirmation
+  and signing lock the statement and check its stage under that lock, so they run one after
+  the other: a signature given while the statement is taken back is either refused or withdrawn
+  with the others, and a reject or undo of a statement whose stage changed since the request
+  read it is refused with 422.
 - **Bill writes are validated like the other writes.** Creating and changing a bill through the
   API checks the fields it sets against the model (length of the short description, digits of
   the amount) and answers 422 instead of storing or failing on the database.

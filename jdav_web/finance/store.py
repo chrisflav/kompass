@@ -477,6 +477,19 @@ class Obligation(models.Model):
         return str(dict(PARTY_KINDS)[kind])
 
 
+class ApprovalManager(models.Manager):
+    """The signatures that count: those not withdrawn.
+
+    The default manager, so that ``statement.approval_set`` and every quorum
+    read off it see only these, as :class:`ApprovalConstraintManager` does for
+    the constraint rows. :attr:`Approval.all_objects` sees the withdrawn ones
+    too.
+    """
+
+    def get_queryset(self):
+        return super().get_queryset().filter(withdrawn_at__isnull=True)
+
+
 class Approval(models.Model):
     """One signature on one statement.
 
@@ -484,6 +497,11 @@ class Approval(models.Model):
     named by two eligible sets signs once and advances both, because what they
     did was approve the payout (GitLab's rule, and the only one that does not
     ask somebody to click twice for the same decision).
+
+    A signature is **withdrawn, never deleted**, when the statement goes back
+    a stage (:meth:`finance.models.Statement.reject` and ``unconfirm``): it
+    was given on the statement as it stood then and does not count again, but
+    who signed the earlier version stays on the record.
     """
 
     statement = models.ForeignKey(
@@ -517,6 +535,26 @@ class Approval(models.Model):
     )
     at = models.DateTimeField(verbose_name=_("Signed on"), auto_now_add=True)
     note = models.TextField(verbose_name=_("Note"), blank=True, default="")
+    withdrawn_at = models.DateTimeField(
+        verbose_name=_("Withdrawn on"),
+        null=True,
+        blank=True,
+        default=None,
+        help_text=_(
+            "Set when the statement went back a stage. The signature no longer "
+            "counts, and is kept as a record of who signed the earlier version."
+        ),
+    )
+    #: ``True`` while the signature counts, ``NULL`` once it is withdrawn.
+    #: Only there for the unique constraints below: a withdrawn signature must
+    #: not stop its signer from signing again, and a condition on
+    #: ``withdrawn_at`` is no option on MariaDB (see there), but a ``NULL``
+    #: never collides in a unique index.
+    current = models.BooleanField(null=True, default=True, editable=False)
+
+    objects = ApprovalManager()
+    #: Every signature, withdrawn ones included.
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _("Approval")
@@ -534,15 +572,16 @@ class Approval(models.Model):
         # need no condition: in SQLite, MySQL/MariaDB and PostgreSQL alike a
         # `NULL` never collides with another `NULL` in a unique index, which is
         # exactly the rule wanted here — any number of signatures with no
-        # member, at most one per member who has one.
+        # member, at most one per member who has one. ``current`` takes the
+        # withdrawn signatures out the same way.
         constraints = [
             models.UniqueConstraint(
-                fields=["statement", "member"],
-                name="finance_approval_once_per_member",
+                fields=["statement", "member", "current"],
+                name="finance_approval_current_once_per_member",
             ),
             models.UniqueConstraint(
-                fields=["statement", "user"],
-                name="finance_approval_once_per_account",
+                fields=["statement", "user", "current"],
+                name="finance_approval_current_once_per_account",
             ),
         ]
 

@@ -651,6 +651,10 @@ export interface paths {
          *     ``confirm_without_contact_email`` (the SPA shows the same text, from
          *     ``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);
          *     with the flag set the invitation goes out without CC.
+         *
+         *     The registration that follows puts the applicant into the group, so a
+         *     group whose access list grants rights needs what adding a member to it
+         *     needs (:func:`guards.check_rights_groups`, 422).
          */
         post: operations["members_api_router_invite_waiter_to_group"];
         delete?: never;
@@ -678,7 +682,9 @@ export interface paths {
          *     the waiting list does not collect, such as the address and the signed
          *     registration form; it is completed and confirmed through the registration
          *     endpoints. The waiter is removed, so this needs both inviting and deleting
-         *     the entry (:func:`~members.api.guards.guard_promote_waiter`).
+         *     the entry (:func:`~members.api.guards.guard_promote_waiter`), and a group
+         *     whose access list grants rights needs what adding a member to it needs
+         *     (:func:`guards.check_rights_groups`, 422).
          */
         post: operations["members_api_router_promote_waiter"];
         delete?: never;
@@ -9933,6 +9939,33 @@ export interface components {
              * @default []
              */
             signatures: components["schemas"]["SignatureOut"][];
+            /**
+             * Withdrawn Signatures
+             * @default []
+             */
+            withdrawn_signatures: components["schemas"]["WithdrawnSignatureOut"][];
+        };
+        /**
+         * WithdrawnSignatureOut
+         * @description A signature on an earlier version, withdrawn when the statement went back a stage.
+         */
+        WithdrawnSignatureOut: {
+            member?: components["schemas"]["MemberRef"] | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Withdrawn At
+             * Format: date-time
+             */
+            withdrawn_at: string;
         };
         /**
          * ApprovalCreate

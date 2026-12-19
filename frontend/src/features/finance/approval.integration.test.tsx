@@ -35,6 +35,7 @@ function approvalReturns(overrides: Record<string, unknown> = {}) {
     may_approve: false,
     constraints: [constraint()],
     signatures: [],
+    withdrawn_signatures: [],
     ...overrides,
   };
   server.use(
@@ -155,6 +156,24 @@ describe("statement approval — the record", () => {
     approvalReturns({ signatures: [{ member: null, at: "2026-05-02T10:00:00Z", note: "" }] });
     renderRoute(APPROVAL);
     expect(await screen.findByText(/unbekannte Person/)).toBeInTheDocument();
+  });
+
+  it("lists withdrawn signatures apart, with when they were withdrawn", async () => {
+    approvalReturns({
+      withdrawn_signatures: [
+        {
+          member: MILA,
+          at: "2026-05-02T10:00:00Z",
+          note: "geprüft",
+          withdrawn_at: "2026-05-03T09:00:00Z",
+        },
+      ],
+    });
+    renderRoute(APPROVAL);
+    // Withdrawn signatures do not count: the current list stays empty.
+    expect(await screen.findByText("Noch niemand.")).toBeInTheDocument();
+    expect(screen.getByText(/Mila Nowak · .* · geprüft · zurückgezogen am .*2026/))
+      .toBeInTheDocument();
   });
 
   it("says when nobody has signed yet", async () => {

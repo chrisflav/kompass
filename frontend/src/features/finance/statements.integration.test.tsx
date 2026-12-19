@@ -2398,6 +2398,7 @@ describe("statement detail — submitted and confirmed", () => {
           may_approve: false,
           constraints: [],
           signatures: [],
+          withdrawn_signatures: [],
         }),
       ),
     );
