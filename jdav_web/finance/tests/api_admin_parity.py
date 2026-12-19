@@ -450,3 +450,135 @@ class FirstOfTwoSignaturesTestCase(UpgradeParityApiTestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertRecordedButUnconfirmed()
         send_summary.assert_not_called()
+
+
+#: Rules with a step that applies only to large statements and a forbid that
+#: leaves a member out of that step alone: the board signs from 1,000 euro on,
+#: but not a statement one of them created.
+BOARD_ABOVE_A_THOUSAND = '''
+from kompass.rules import Constraint, Forbid, Ruleset, SECTION, PARTICIPANTS, Transfer
+
+
+class BoardAboveAThousand(Ruleset):
+    """The treasury signs, the board too from 1,000 euro on; nobody signs their own."""
+
+    name = "board-above-a-thousand"
+    permissions = (
+        "finance.process_statementsubmitted",
+        "finance.may_manage_confirmed_statements",
+    )
+    balance = (PARTICIPANTS, SECTION, "participant_contribution")
+
+    def inputs(self, ctx):
+        return []
+
+    def transfers(self, ctx):
+        transfers = []
+        for bill in ctx.bills:
+            if bill.covered and bill.payer is not None:
+                transfers.append(
+                    Transfer(SECTION, bill.payer, bill.amount, "bill", rule_id="bills")
+                )
+        return transfers, []
+
+    def approval(self, ctx, transfers):
+        board = ctx.permission_holders("finance.may_manage_confirmed_statements")
+        treasury = [
+            m for m in ctx.permission_holders("finance.process_statementsubmitted")
+            if m not in board
+        ]
+        return (
+            [
+                Constraint(
+                    name="Kasse",
+                    description="Eine Unterschrift aus der Kasse",
+                    applicable=True,
+                    required=1,
+                    eligible=treasury,
+                ),
+                Constraint(
+                    name="Vorstand",
+                    description="Eine Unterschrift aus dem Vorstand ab 1.000 Euro",
+                    applicable=sum((t.amount for t in transfers), 0) >= 1000,
+                    required=1,
+                    eligible=board,
+                ),
+            ],
+            [Forbid("Ersteller", applies_to=lambda m: m == ctx.statement.creator)],
+        )
+
+
+ruleset = BoardAboveAThousand()
+'''
+
+
+class ExcludedFromAStepThatDoesNotApplyTestCase(UpgradeParityApiTestCase):
+    """A forbid on a step the statement does not need does not refuse a confirm."""
+
+    def setUp(self):
+        super().setUp()
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "__init__.py").write_text(BOARD_ABOVE_A_THOUSAND, encoding="utf-8")
+            _row, problems = import_from_directory(Path(directory), name="board-above-a-thousand")
+        self.assertEqual(problems, [])
+        _user, self.treasurer = a_user("kasse", permitted=True)
+        self.board_user, self.board = a_user("vorstand", permitted=True)
+        self.board_user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="finance", codename="may_manage_confirmed_statements"
+            )
+        )
+        self.board_user.is_staff = True
+        self.board_user.save()
+        self.board_user = User.objects.get(pk=self.board_user.pk)
+
+    def a_paid_out_then_unconfirmed_statement(self, amount, signers):
+        # Created by the board member for somebody else; the signers pay it out
+        # and an unconfirm hands it back with the quorum still met.
+        statement = Statement.objects.create(short_description="Seil", created_by=self.board)
+        Bill.objects.create(
+            statement=statement,
+            short_description="Seil",
+            amount=amount,
+            costs_covered=True,
+            paid_by=self.payee,
+        )
+        statement.submit(submitter=self.payee)
+        statement.generate_transactions()
+        statement.transaction_set.update(ledger=Ledger.objects.get_or_create(name="Konto")[0])
+        statement = Statement.objects.get(pk=statement.pk)
+        for signer in signers:
+            statement.approve(signer)
+        statement = Statement.objects.get(pk=statement.pk)
+        self.assertTrue(statement.confirmed)
+        Statement.objects.filter(pk=statement.pk).update(
+            status=Statement.SUBMITTED, confirmed_date=None, confirmed_by=None
+        )
+        return Statement.objects.get(pk=statement.pk)
+
+    def test_the_board_member_confirms_below_a_thousand(self):
+        # The board's step does not apply, so its forbid says nothing here.
+        statement = self.a_paid_out_then_unconfirmed_statement(Decimal("10.00"), [self.treasurer])
+        excluded = {s.name: s.excluded for s in statement.live_approval_states}
+        self.assertEqual([e.member for e in excluded["Vorstand"]], [self.board.pk])
+        self.assertFalse(statement.excludes_signer(self.board))
+        r = self.post(statement, "confirm", self.board_user)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(Statement.objects.get(pk=statement.pk).confirmed)
+
+    def test_the_board_member_is_refused_from_a_thousand_on(self):
+        # Where the step applies, the forbid holds, as on ``/approve``.
+        _user, other = a_user("berta", permitted=True)
+        other.user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="finance", codename="may_manage_confirmed_statements"
+            )
+        )
+        statement = self.a_paid_out_then_unconfirmed_statement(
+            Decimal("1200.00"), [self.treasurer, other]
+        )
+        self.assertTrue(statement.excludes_signer(self.board))
+        r = self.post(statement, "confirm", self.board_user)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertTrue(says(detail(r), EXCLUDED_SIGNER), r.content)
+        self.assertFalse(Statement.objects.get(pk=statement.pk).confirmed)
