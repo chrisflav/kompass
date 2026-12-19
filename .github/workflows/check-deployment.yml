@@ -11,12 +11,12 @@ jobs:
     permissions:
       actions: write
       pull-requests: read
-      contents: write
+      contents: read
 
     steps:
       - name: Check build workflow status
         id: check
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const prNumber = context.payload.pull_request.number;
@@ -64,16 +64,19 @@ jobs:
             console.log('Build check completed successfully, ready to deploy');
             core.setOutput('should_deploy', 'true');
 
+      # The deployment always runs main's copy of deploy-pr.yml, whatever the
+      # pull request changes; it learns which pull request to deploy from its
+      # input.
       - name: Trigger deployment
         if: steps.check.outputs.should_deploy == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             await github.rest.actions.createWorkflowDispatch({
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: 'deploy-pr.yml',
-              ref: context.payload.pull_request.head.ref,
+              ref: 'main',
               inputs: {
                 pr_number: context.payload.pull_request.number.toString()
               }
