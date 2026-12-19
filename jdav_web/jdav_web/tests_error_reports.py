@@ -16,6 +16,7 @@ from jdav_web import error_reports
 from jdav_web.error_reports import AdminErrorEmailHandler
 from jdav_web.error_reports import TASK_LOGGER
 from jdav_web.exception_reporter import RedactingExceptionReporter
+from jdav_web.exception_reporter import RedactingExceptionReporterFilter
 
 ADMINS = [("Admin", "admin@example.org")]
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
@@ -295,3 +296,51 @@ class RequestErrorReportTestCase(SimpleTestCase):
             None, type(error), error, error.__traceback__, is_email=True
         )
         self.assertIn("Request data not supplied", reporter.get_traceback_text())
+
+
+def _failing_view(request, key, page):
+    raise RuntimeError("boom")
+
+
+class FrameVariablesTestCase(SimpleTestCase):
+    """With ``error_report_include_html``, the frames' variables leave out the keys too."""
+
+    def report(self, request, **kwargs):
+        try:
+            _failing_view(request, **kwargs)
+        except RuntimeError as e:
+            error = e
+        reporter = get_exception_reporter_class(request)(
+            request, type(error), error, error.__traceback__, is_email=True
+        )
+        return reporter.get_traceback_html()
+
+    def test_the_request_and_the_view_arguments_are_redacted(self):
+        request = RequestFactory().get("/api/members/public/echo?key=0f1e2d3c&page=2")
+        html = self.report(request, key="0f1e2d3c", page="2")
+        self.assertNotIn("0f1e2d3c", html)
+        # The request is still told, with its link.
+        self.assertIn("/api/members/public/echo?key=***&amp;page=2", html)
+
+    def test_secret_path_parameters_are_redacted(self):
+        request = RequestFactory().get("/api/members/public/echo/5a6b7c8d")
+        request.resolver_match = mock.Mock(kwargs={"key": "5a6b7c8d"})
+        html = self.report(request, key="5a6b7c8d", page="2")
+        self.assertNotIn("5a6b7c8d", html)
+        self.assertIn("at /api/members/public/echo/***", html)
+
+    def test_variables_without_a_secret_stay(self):
+        request = RequestFactory().get("/api/members/?page=2")
+        html = self.report(request, key="", page="seite-zwei")
+        self.assertIn("seite-zwei", html)
+        self.assertIn("/api/members/?page=2", html)
+
+    def test_a_report_without_a_request(self):
+        filter = RedactingExceptionReporterFilter()
+        try:
+            _failing_view(None, key="0f1e2d3c", page="seite-zwei")
+        except RuntimeError as e:
+            tb = e.__traceback__.tb_next
+        variables = dict(filter.get_traceback_frame_variables(None, tb.tb_frame))
+        self.assertEqual(variables["key"], "***")
+        self.assertEqual(variables["page"], "seite-zwei")

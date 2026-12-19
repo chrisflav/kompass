@@ -12,6 +12,13 @@ request URL, the ``GET`` items, ``QUERY_STRING`` and the ``Referer`` header. A
 of parameters named like a secret as ``***``, the names the audit trail redacts
 in paths (:data:`audit.context.SECRET_PARAM`), as well as secret path
 parameters in the request URL.
+
+With ``[logging] error_report_include_html`` on, the mail carries the local
+variables of every frame as well: the request, whose ``repr`` holds the URL,
+and the view's arguments, such as ``key``. ``RedactingExceptionReporterFilter``
+(``DEFAULT_EXCEPTION_REPORTER_FILTER``) shows variables named like a secret as
+``***``, and the reporter replaces the secrets of the request's link wherever
+else they appear in the report.
 """
 
 from urllib.parse import parse_qsl
@@ -23,6 +30,7 @@ from audit.context import REDACTED
 from audit.context import redacted_path
 from audit.context import SECRET_PARAM
 from django.views.debug import ExceptionReporter
+from django.views.debug import SafeExceptionReporterFilter
 
 #: ``META`` entries that hold a whole URL, and with it a query string.
 URL_HEADERS = ("HTTP_REFERER", "REQUEST_URI", "RAW_URI")
@@ -46,6 +54,23 @@ def redacted_url(url):
 
 
 class RedactingExceptionReporter(ExceptionReporter):
+    def get_traceback_html(self):
+        return self.without_secrets(super().get_traceback_html())
+
+    def get_traceback_text(self):
+        return self.without_secrets(super().get_traceback_text())
+
+    def without_secrets(self, report):
+        """``report`` with the secrets of the request's link as ``***`` wherever they are.
+
+        The redactions of the report's data keep the names around a secret; this
+        catches what they cannot name: the ``repr`` of the request and of other
+        variables, and the path in the report's title.
+        """
+        for secret in sorted(link_secrets(self.request), key=len, reverse=True):
+            report = report.replace(secret, REDACTED)
+        return report
+
     def get_traceback_data(self):
         data = super().get_traceback_data()
         request = self.request
@@ -70,3 +95,32 @@ class RedactingExceptionReporter(ExceptionReporter):
                 meta[name] = redacted_url(meta[name])
         data["request_meta"] = meta
         return data
+
+
+def link_secrets(request):
+    """The values of the secret parameters of ``request``'s link, query and path."""
+    if request is None:
+        return set()
+    secrets = {
+        value
+        for name, values in request.GET.lists()
+        if SECRET_PARAM.search(name)
+        for value in values
+    }
+    match = getattr(request, "resolver_match", None)
+    secrets.update(
+        str(value)
+        for name, value in (getattr(match, "kwargs", None) or {}).items()
+        if SECRET_PARAM.search(name)
+    )
+    return {secret for secret in secrets if secret}
+
+
+class RedactingExceptionReporterFilter(SafeExceptionReporterFilter):
+    """Shows the frames' variables named like a secret, such as ``key``, as ``***``."""
+
+    def get_traceback_frame_variables(self, request, tb_frame):
+        return [
+            (name, REDACTED if SECRET_PARAM.search(name) else value)
+            for name, value in super().get_traceback_frame_variables(request, tb_frame)
+        ]
