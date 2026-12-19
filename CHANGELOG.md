@@ -75,6 +75,10 @@ work. Numbers in parentheses are pull requests on
     example "nobody the statement pays signs it"), the excluded person was refused on
     `/approve` but could pay the statement out on `/confirm` once the quorum was met, as it is
     after an unconfirm. `/confirm` now answers 422 for them.
+  - **No link keys in the admins' error mails.** The mail about an error in a request shows the
+    values of secret query parameters (`key`, `token`, `code`, …) as `***`, in the URL, the
+    `GET` data, `QUERY_STRING` and the `Referer` of the frontend page. Before, a 500 on a
+    public route mailed a key that still worked.
   - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
     `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
   - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded
