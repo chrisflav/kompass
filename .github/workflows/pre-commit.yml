@@ -8,10 +8,16 @@ on:
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
+    # Runs the pull request's code and needs nothing but the checkout, so it
+    # gets a read-only token whatever the repository default is.
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5

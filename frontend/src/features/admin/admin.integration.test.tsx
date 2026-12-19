@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
 import {
@@ -262,6 +262,9 @@ describe("users list — remaining paths", () => {
 });
 
 describe("user detail", () => {
+  // The account shown is someone else's, unless a test says otherwise.
+  beforeEach(() => useMe({ user_id: 1 }));
+
   const DETAIL = {
     id: 2,
     username: "hannah.becker",
@@ -380,6 +383,21 @@ describe("user detail", () => {
     await user.click(await screen.findByRole("button", { name: "Zurücksetzen" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/bei der nächsten Anmeldung einen neuen ein/)).toBeInTheDocument();
+  });
+
+  it("offers neither a reset nor a password on one's own account", async () => {
+    useMe({ user_id: 2 });
+    server.use(
+      http.get(api("/api/logindata/users/2"), () =>
+        HttpResponse.json({ ...DETAIL, two_factor_enabled: true }),
+      ),
+      http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json(GROUPS)),
+    );
+    renderRoute("/kompass/users/2");
+    expect(await screen.findByText("eingerichtet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bearbeiten" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zurücksetzen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Passwort setzen" })).toBeNull();
   });
 
   it("offers no reset without the right to change accounts", async () => {
@@ -549,7 +567,7 @@ describe("user detail", () => {
   });
 
   it("lets a superuser change a superuser's account and the flag itself", async () => {
-    useMe({ is_superuser: true });
+    useMe({ is_superuser: true, user_id: 1 });
     server.use(
       http.get(api("/api/logindata/users/2"), () =>
         HttpResponse.json({ ...DETAIL, is_superuser: true }),

@@ -21,6 +21,12 @@ work. Numbers in parentheses are pull requests on
   create the database with `CHARACTER SET utf8mb4`. Migration `mailer/0021` widens two columns
   and runs as usual.
 
+- **Delete the generated documents older versions kept** (#553, taxis #649). Older versions
+  wrote every list, proof and export directly into `media/memberlists/` and never deleted it.
+  The master container deletes them on its first start after the upgrade. Without the Docker
+  images, run `manage.py discard_old_renders` once after upgrading (`--dry-run` lists what it
+  would delete).
+
 ### New features
 
 - **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
@@ -49,6 +55,42 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
+- **Security hardening from the December 2026 audit** (#555):
+  - **A message only to an excursion one may see.** Addressing a message to an excursion now
+    refuses one the writer may not view, with a 422 on `to_freizeit`. Before, anyone who may
+    write messages could mail any excursion's participants and read its participants from the
+    answer. An excursion already on the message stays.
+  - **A token no longer weakens its own account's sign-in.** The user administration
+    (`/api/logindata/users/{id}/reset-two-factor`) refuses to remove one's own second factors;
+    they are managed in the two-factor settings, which ask to confirm it is you. One's own
+    password is set there (`…/set-password`) only from the frontend's sign-in, not with a
+    personal access token or another application's token. The user administration of the
+    frontend no longer offers either on one's own account.
+  - **Excursion and note-list documents need the list itself.** The documents of an excursion
+    (crisis and notes lists, seminar documents, LJP proofs, SJR application) now need
+    `members.view_obj_freizeit` on it, and a note list's summary `members.view_membernotelist`.
+    Before, being allowed to view each participant was enough, so anyone could download those
+    of an excursion without participants, receipts included.
+  - **`/confirm` refuses whom the rules exclude from signing.** Under rules with a forbid (for
+    example "nobody the statement pays signs it"), the excluded person was refused on
+    `/approve` but could pay the statement out on `/confirm` once the quorum was met, as it is
+    after an unconfirm. `/confirm` now answers 422 for them.
+  - **No link keys in the admins' error mails.** The mail about an error in a request shows the
+    values of secret query parameters (`key`, `token`, `code`, …) as `***`, in the URL, the
+    `GET` data, `QUERY_STRING` and the `Referer` of the frontend page, and, with
+    `[logging] error_report_include_html` on, in the variables of the traceback's frames
+    (the request, a view's `key`). Before, a 500 on a public route mailed a key that still
+    worked.
+  - **Browser security headers for the frontend.** nginx serves the app with
+    `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and
+    `Referrer-Policy: same-origin`, so other sites cannot frame it and the keys in the links
+    of its self-service pages do not reach them as `Referer`. `.venv/` is kept out of the
+    image's build context.
+  - **`"false"` in quotes is off** for `[oidc] enabled`, `[oidc] link_existing_by_username` and
+    `[api] cors_allow_credentials`. Before, a quoted `"false"` counted as on.
+  - **pypdf 6.21.4**, which fixes many denial-of-service advisories for crafted PDFs (uploaded
+    receipts are read with it), and an updated certifi.
+
 - **Klettertreffs and messages only for groups one may pick.** Creating a Klettertreff, or moving
   one to another group, and addressing a message to groups now refuse a group the caller may not
   pick, with a 422 on the field (`group_id`, `to_groups`). The groups one may pick are those
@@ -66,9 +108,57 @@ work. Numbers in parentheses are pull requests on
   findings. The previous vitest 3 pulled in versions of tinypool (critical), `@vitest/mocker`,
   `glob`, `minimatch`, `test-exclude` and `semver` with published advisories. All of these are
   development dependencies only; none reached the built frontend.
+- **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
+  statement and undoing a confirmation now delete its signatures, retire the decisions recorded
+  on its approval steps (signed, overridden) and mark every bill as not covered, so the finance
+  department decides again on what comes back and a payout needs every signature again. A
+  dropped override is named on the retired approval row. Decisions still carry over while the
+  same submission is resolved again, as when a bill is covered after submission.
+- **Bill writes are validated like the other writes.** Creating and changing a bill through the
+  API checks the fields it sets against the model (length of the short description, digits of
+  the amount) and answers 422 instead of storing or failing on the database.
+- **Reply-To only from the addresses the composer offers.** A message's Reply-To addresses
+  (`reply_to_email_address`) must be ones `GET /api/mailer/email-addresses` lists for the
+  writer, so all forwarding addresses with `mailer.view_emailaddress` and none without;
+  others answer 422. Addresses already on a message stay.
+- **Excursion invitations only to groups whose members one may list.** Inviting groups to an
+  excursion's registration (`groups`) now refuses a group outside the ones the mailer offers
+  for messages (`GET /api/mailer/recipient-groups`), with a 422, the dry run included. The
+  invitation dialog offers those groups. Single members and note lists are unchanged.
+- **Joining a group that grants rights.** Adding a member to a group whose access list names
+  members or groups (when creating or changing a member, `group_ids`) now also needs
+  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. Groups the
+  member already belongs to and leaving a group are unchanged.
+- **`approved` hidden in excursion lists as in the detail.** Without
+  `members.view_approval_excursion`, `approved` is `null` wherever an excursion is listed or
+  embedded (`ExcursionBrief`: the excursion list, a member's activities), as on the detail.
+- **Material: handovers, loans and single pieces.** Handing material on with a return date now
+  needs the approval a loan to the recipient would need, unless one may manage lending, leads
+  the material's group, or passes a lent piece on until no later than its loan is due.
+  `POST /api/equipment/loans` without lending rights refuses a piece another member holds
+  (422 on `parts`); at the pickup of a confirmed reservation, a piece someone keeps without a
+  loan can still be chosen. `GET /api/equipment/parts/{id}`, `/parts/lookup` and
+  `/parts/match` show the holder and reservations as the piece list does: the holder only when
+  it is the caller, and only one's own reservations, unless one may manage inventory or
+  lending. Reservation notes and decision comments are limited to 300 characters, deficit and
+  inspection comments to 2000.
+- **Pinned images and Pillow 13.0.0.** The Dockerfiles and compose files name each base and
+  service image by version tag and digest instead of floating tags such as `nginx:latest`,
+  `mariadb` and `memcached:alpine`; the versions are those the tags resolved to
+  (nginx 1.31, MariaDB 13, memcached 1.6, Redis 6.2). Pillow, which reads uploaded images, is
+  updated to 13.0.0.
 
 ### Fixes
 
+- **Generated documents no longer stay on disk when generating them fails** (#553, taxis #649).
+  A list, form or proof is written into a directory of its own and deleted once it is served or
+  sent, but a render that raised on the way (a template that cannot be rendered, `pdflatex` or
+  `pandoc` that cannot be started, a PDF that cannot be read or written, a spreadsheet export
+  that fails) left that directory, with the members' data written so far, behind. It is now
+  deleted in every case. The new `manage.py discard_old_renders` deletes what older versions
+  left directly in `media/memberlists/` (lists, proofs and exports named after the document and
+  a date) and render directories older than a day, which only an interrupted render leaves; the
+  master container runs it on every start.
 - **A registration whose alternative email was cleared can be confirmed again** (#550, taxis #659).
   Clearing a pending alternative email (`PATCH /api/members/registrations/{id}`) kept it marked
   as unconfirmed, so *Bestätigen* refused, the forced confirmation found no address to override
@@ -213,6 +303,23 @@ work. Numbers in parentheses are pull requests on
   app, every "*Area* > *Item*" is an entry of the navigation, and nothing points at the admin.
   Instances still on 2.x serve their own, older manual under `/static/docs/`: the manual is built
   into the image, so it is updated by upgrading to 3.0.
+- **The member list is about ten times faster.** `GET /api/members/` computed each member's
+  activity score with its four subqueries repeated five times over, and the count of excursions
+  a member took part in scanned every excursion's participant entries once per member. The score
+  is now one expression over the four subqueries, and a new index on the participant entries by
+  member and list type (`members` 0070, an index only, which runs as usual) finds a member's
+  entries directly. Measured with the benchmark at 600 members on SQLite: 731 ms before, 64 ms
+  after; the query count and the scores are unchanged.
+
+### Removed
+
+- **Leftovers of the old administration and unused code**: the admin's forms for messages and
+  e-mail addresses (`MessageForm`, `EmailAddressForm`; the forwarding rules they checked stay in
+  `forwarding_error`, which the API uses), the old start page's contact box
+  (`startpage/contact.html`), the static-recipient check of duty notification rules (the API
+  refuses duty rules altogether), and the `django-markdownify` app and its `MARKDOWNIFY` setting,
+  which nothing rendered with any more (with it `markdown`, `bleach`, `tinycss2` and
+  `webencodings` leave the image).
 
 ## 3.0.0 (2026-12-13)
 

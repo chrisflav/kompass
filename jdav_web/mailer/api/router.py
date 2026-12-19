@@ -16,7 +16,10 @@ alias) are limited to the members the caller may list, as the admin's
 :func:`_check_member_choices`. A message's recipient groups (``to_groups``) are
 limited to the groups whose members the caller may list
 (:func:`members.api.guards.listable_groups`), which ``GET /recipient-groups``
-offers to the composer.
+offers to the composer. Its Reply-To aliases (``reply_to_email_address``) are
+limited to those ``GET /email-addresses`` offers, so all of them with
+``mailer.view_emailaddress`` and none without; see
+:func:`_check_reply_to_address_choices`.
 
 Attachment writes are authorized through their parent ``Message`` (matching the
 admin, where attachments are edited inline in the message change view), so the
@@ -131,6 +134,34 @@ def _check_member_choices(request, payload, instance, fields):
         raise ValidationError(errors)
 
 
+def _check_reply_to_address_choices(request, payload, message):
+    """Refuse Reply-To alias ids the caller may not choose (422).
+
+    An alias is a valid choice if the composer offers it, that is if the caller
+    may list the aliases (``mailer.view_emailaddress``, as
+    :func:`list_email_addresses`). Aliases already set on the saved ``message``
+    stay valid, as for :func:`_check_member_choices`. Unknown ids are refused
+    the same way.
+    """
+    requested = set(payload.reply_to_email_address)
+    if message.pk is not None:
+        requested -= set(message.reply_to_email_address.values_list("pk", flat=True))
+    if not requested:
+        return
+    if request.user.has_perm("mailer.view_emailaddress"):
+        known = EmailAddress.objects.filter(pk__in=requested).values_list("pk", flat=True)
+        requested -= set(known)
+    if requested:
+        raise ValidationError(
+            {
+                "reply_to_email_address": [
+                    _("You may not select these email addresses: %(ids)s")
+                    % {"ids": ", ".join(str(pk) for pk in sorted(requested))}
+                ]
+            }
+        )
+
+
 # --- email addresses (plain model, default Django perms) ------------------
 
 
@@ -227,6 +258,7 @@ def retrieve_message(request, message_id: int):
 
 def _apply_message(request, message, payload):
     _check_member_choices(request, payload, message, ["to_members", "reply_to"])
+    _check_reply_to_address_choices(request, payload, message)
     check_group_choices(
         request,
         "to_groups",
@@ -238,6 +270,12 @@ def _apply_message(request, message, payload):
         raise ValidationError(
             _("Either a group, a memberlist or at least one member is required as recipient")
         )
+    if payload.to_freizeit is not None and payload.to_freizeit != message.to_freizeit_id:
+        # Like the groups: only an excursion the caller may see, so a message can
+        # neither reach nor reveal the participants of anyone else's.
+        excursion = Freizeit.objects.filter(pk=payload.to_freizeit).first()
+        if excursion is None or not request.user.has_perm("members.view_obj_freizeit", excursion):
+            raise ValidationError({"to_freizeit": [_("You may not write to this excursion.")]})
     if payload.template is not None and payload.template != message.template_id:
         template = MailTemplate.objects.filter(pk=payload.template).first()
         if template is None or not allowed(guard_view_template, request, template):

@@ -22,18 +22,24 @@ concurrency:
 jobs:
   check-source:
     runs-on: ubuntu-latest
+    # Reads the event only; no token needed.
+    permissions: {}
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       is_fork: ${{ steps.check.outputs.is_fork }}
     steps:
       - name: Check if internal PR or push
         id: check
+        # From the environment rather than spliced into the script, as anything
+        # taken from the pull request should be.
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [ "${{ github.event_name }}" == "push" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "is_fork=false" >> "$GITHUB_OUTPUT"
             echo "Push to main or a version tag - will run and publish"
-          elif [ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]; then
+          elif [ "$HEAD_REPO" == "${{ github.repository }}" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "is_fork=false" >> "$GITHUB_OUTPUT"
             echo "Internal PR - will run and publish"

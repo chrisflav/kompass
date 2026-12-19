@@ -86,3 +86,16 @@ Deploying pull requests to a staging server
 A pull request can be deployed to a staging server by adding the ``awaiting-deployment`` label
 to it. This triggers the ``deploy-pr`` workflow, which deploys the pull request to the staging
 server and posts a comment with the URL of the deployed instance.
+
+The ``deploy-pr`` workflow is always dispatched on ``main``: the workflow that runs with the
+``deploy-web`` environment and its secrets is ``main``'s copy, whatever the pull request
+changes. It checks out no code; the staging server deploys the pull request's published
+``pr-<number>`` images. Only an open pull request from a branch of this repository is deployed.
+
+The ``deploy-web`` environment holds the secrets ``SSH_PRIVATE_KEY``, ``SSH_HOST``,
+``SSH_USERNAME``, optionally ``SSH_PORT`` (22 if unset), and ``DEPLOY_KNOWN_HOSTS``: the staging
+server's host key in ``known_hosts`` format, for instance the output of
+``ssh-keyscan -p <port> <host>`` once its fingerprint has been checked against the one the server
+itself reports (``ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub``). The workflow connects only
+to a server presenting that key; without the secret it stops before connecting. The environment
+should allow deployments from ``main`` only.

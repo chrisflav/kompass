@@ -623,6 +623,53 @@ def _carried_decision(recorded: Recorded | None, row: Mapping[str, Any]) -> dict
     return carried
 
 
+def forget_decisions(statement: Any, why: str) -> None:
+    """Start the statement's approval afresh: no step keeps a decision.
+
+    For a statement that goes back a stage, rejected to a draft or unconfirmed
+    to submitted. What was signed and waived was signed and waived on the
+    statement as it stood then, and the statement that comes back for
+    approval may differ from it, so none of it may count again. A decision
+    carries only while the same submission is frozen again
+    (:func:`_carried_decision`).
+
+    The rows stay, as everywhere else in this module: the most recent row of
+    every step is superseded and followed by a superseded copy without the
+    decision, so the next resolution carries nothing however it comes out,
+    also for a step it does not name. An override that is dropped this way is
+    named on the copy, with ``why``. The caller resolves the statement again
+    afterwards; the signatures themselves are the caller's to delete.
+    """
+    now = timezone.now()
+    copies = []
+    for row in latest_constraint_rows(statement):
+        withdrawn = ""
+        if row.overridden:
+            who = f" by {row.overridden_by.name}" if row.overridden_by else ""
+            withdrawn = f"the override{who} ({row.override_reason}) was withdrawn: {why}"
+        copies.append(
+            ApprovalConstraint(
+                statement=statement,
+                position=row.position,
+                name=row.name,
+                description=row.description,
+                applicable=row.applicable,
+                required=row.required,
+                eligible_member_ids=row.eligible_member_ids,
+                excluded=row.excluded,
+                error=row.error,
+                rule_version=row.rule_version,
+                frozen_at=row.frozen_at,
+                superseded_at=now,
+                override_withdrawn=withdrawn[:500],
+            )
+        )
+    ApprovalConstraint.all_objects.filter(statement=statement, superseded_at__isnull=True).update(
+        superseded_at=now
+    )
+    ApprovalConstraint.all_objects.bulk_create(copies)
+
+
 def _approver_ids() -> set[int]:
     """The members who hold the capability to sign anything off, today."""
     return {

@@ -95,7 +95,7 @@ services:
     # `backend` network only, which nothing but the Kompass containers joins.
     cache:
         restart: always
-        image: memcached:alpine
+        image: memcached:1.6-alpine@sha256:6cddaa7796e9322de7ca2778b48ed7878c51b6514acaa68773f3282a75c76f32
         networks:
           - backend
 
@@ -103,7 +103,7 @@ services:
     # Anyone who can write to redis can queue tasks, mail sending included.
     redis:
         restart: always
-        image: redis:6-alpine
+        image: redis:6.2-alpine@sha256:3f9c6e23ed6bea3b41d0ef709fc164c1a0b7c00d5a21a60e0e9c33ada5496881
         environment:
           - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
         command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\""]

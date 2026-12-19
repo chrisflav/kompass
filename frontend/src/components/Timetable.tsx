@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { EmptyState } from "./ui";
 
 /** Weekday labels, indexed like ``members.models.constants.WEEKDAYS`` (0 = Monday). */
-export const WEEKDAYS = [
+const WEEKDAYS = [
   "Montag",
   "Dienstag",
   "Mittwoch",
@@ -32,7 +32,7 @@ export interface TimetableEntry {
 const hhmm = (time: string) => time.slice(0, 5);
 
 /** By weekday, then start time (entries without a time last), then name. */
-export function sortTimetable(entries: TimetableEntry[]): TimetableEntry[] {
+function sortTimetable(entries: TimetableEntry[]): TimetableEntry[] {
   return [...entries].sort(
     (a, b) =>
       a.weekday - b.weekday ||

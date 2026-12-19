@@ -1536,12 +1536,16 @@ never point a web server directly at ``media/``.
   markdown texts (``markdownx/``) need Kompass access. Any other directory in ``media/`` is not served at all.
 * ``memberlists/`` is never served. Generated lists and forms are written there into a
   directory of their own for each request and deleted once they have been sent to the browser
-  or by mail. Earlier versions left the group overview, the LJP V-BK form and the Ludwigsburg
-  programme export (``termine.xlsx``) there; delete those files after upgrading:
+  or by mail, or when generating them fails. Earlier versions wrote lists, forms, proofs and
+  exports straight into ``memberlists/`` and left them there. ``manage.py discard_old_renders``
+  deletes every file directly in ``memberlists/``, and render directories older than a day,
+  which only a worker killed in the middle of a render leaves behind. The master container runs
+  it on every start; without the Docker images, run it once after upgrading (``--dry-run``
+  lists what it would delete):
 
   .. code-block:: bash
 
-     find media/memberlists -maxdepth 1 -type f -name '*.xlsx' -delete
+     python jdav_web/manage.py discard_old_renders
 
 Networks and internal services
 ==============================

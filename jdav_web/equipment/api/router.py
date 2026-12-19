@@ -85,6 +85,15 @@ def _manager(request):
     return _can(request, INVENTORY) or _can(request, LENDING)
 
 
+def _piece_viewer(request, member):
+    """Whom the pieces are shown to: None for the material team, who see every piece.
+
+    Anyone else is ``member``, who sees of a piece who holds or reserved it only
+    where that is themselves (see :func:`serialize.part_brief`).
+    """
+    return None if _manager(request) else member
+
+
 def _led_group_ids(request, member):
     """Groups ``member`` decides for: those they lead, or all with the lending permission."""
     if _can(request, LENDING):
@@ -451,8 +460,8 @@ def list_parts(
     status: str | None = None,
     top_level: bool = False,
 ):
-    get_member(request)
-    if not _manager(request):
+    member = get_member(request)
+    if _piece_viewer(request, member) is not None:
         raise Forbidden(_("Only the material team sees every single piece."))
     parts = Part.objects.select_related("product_type", "group", "holder", "location")
     if q:
@@ -481,15 +490,17 @@ def list_parts(
 @router.get("/parts/match", response=list[schemas.PartBrief])
 def match_parts(request, code: str):
     """The piece whose PSA ID is ``code``, ignoring case, so a search can lead straight to it."""
-    get_member(request)
+    viewer = _piece_viewer(request, get_member(request))
     parts = Part.objects.select_related("product_type", "group", "holder", "location")
-    return [serialize.part_brief(p) for p in parts.filter(psa_id__iexact=code.strip())]
+    return [
+        serialize.part_brief(p, viewer=viewer) for p in parts.filter(psa_id__iexact=code.strip())
+    ]
 
 
 @router.get("/parts/lookup", response=schemas.PartOut)
 def lookup_part(request, code: str):
     """Find the piece whose PSA ID or serial number is ``code``, and lend its outermost assembly."""
-    get_member(request)
+    viewer = _piece_viewer(request, get_member(request))
     code = code.strip()
     part = (
         Part.objects.filter(psa_id__iexact=code).first()
@@ -499,7 +510,7 @@ def lookup_part(request, code: str):
         part = Part.objects.filter(pk=int(code.lstrip("#"))).first()
     if part is None:
         raise ValidationError(_("No material has this ID."))
-    return serialize.part_detail(part.top_level, _manager(request))
+    return serialize.part_detail(part.top_level, viewer)
 
 
 @router.post("/parts/transfer", response=schemas.WarningsOut)
@@ -546,15 +557,16 @@ def transfer_parts(request, payload: schemas.TransferIn):
         due=payload.due,
         sizes=sizes,
         keep_loans=not lending,
+        desk=lending,
     )
     return {"warnings": warnings}
 
 
 @router.get("/parts/{part_id}", response=schemas.PartOut)
 def retrieve_part(request, part_id: int):
-    get_member(request)
+    viewer = _piece_viewer(request, get_member(request))
     part = get_object_or_404(Part, pk=part_id)
-    return serialize.part_detail(part, _manager(request))
+    return serialize.part_detail(part, viewer)
 
 
 PART_FKS = {"group": Group, "home_location": Location}
@@ -606,7 +618,7 @@ def update_part(request, part_id: int, payload: schemas.PartUpdate):
             setattr(part, key, value)
         part.full_clean(exclude=["photo"])
         part.save()
-    return serialize.part_detail(part, True)
+    return serialize.part_detail(part)
 
 
 @router.delete("/parts/{part_id}")
@@ -623,7 +635,7 @@ def update_part_photo(request, part_id: int, photo: UploadedFile = File(...)):
     _validate_upload(photo, ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE)
     part.photo = photo
     part.save()
-    return serialize.part_detail(part, True)
+    return serialize.part_detail(part)
 
 
 @router.post("/parts/{part_id}/inspections", response=schemas.InspectionOut)
@@ -632,7 +644,7 @@ def create_inspection(
     part_id: int,
     result: str = Form(...),
     date: date | None = Form(None),
-    comment: str = Form(""),
+    comment: str = Form("", max_length=schemas.COMMENT_LENGTH),
     photo: UploadedFile = File(None),
 ):
     authorize(request, INVENTORY)
@@ -663,7 +675,7 @@ def retire_part(request, part_id: int):
     if part.product_type.is_psa:
         raise ValidationError(_("Personal protective equipment is retired by an inspection."))
     services.retire(part, member)
-    return serialize.part_detail(part, True)
+    return serialize.part_detail(part)
 
 
 @router.get("/psa", response=list[schemas.PsaRow])

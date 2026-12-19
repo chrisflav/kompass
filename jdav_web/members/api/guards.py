@@ -6,6 +6,9 @@ Each ``guard_*`` raises what its endpoint answers before it changes anything
 so the flags cannot drift from the endpoints. See :mod:`contrib.api.flags`.
 """
 
+from functools import reduce
+from operator import or_
+
 from contrib.api.flags import allowed
 from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
@@ -18,6 +21,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_refusal
 from members.models import Group
+from members.models import PermissionGroup
 from ninja import Schema
 
 from .documents import authorize_list_members
@@ -176,6 +180,41 @@ def check_group_choices(request, field, requested, current=(), scope=visible_gro
                 field: [
                     _("You may not select these groups: %(ids)s")
                     % {"ids": ", ".join(str(pk) for pk in sorted(refused))}
+                ]
+            }
+        )
+
+
+def check_rights_groups(request, field, requested, current=()):
+    """Refuse adding members to groups whose access list grants rights (422).
+
+    The members of a group get the rights of its access list
+    (:class:`members.models.PermissionGroup`), so adding a member to a group
+    whose list names any member or group is reserved to who may edit the
+    access lists (``members.change_permissiongroup``), as for editing the list
+    itself. Groups in ``current``, those the member already belongs to, stay
+    valid, and leaving a group needs nothing more.
+    """
+    requested = set(requested) - set(current)
+    if not requested or request.user.has_perm("members.change_permissiongroup"):
+        return
+    grants = reduce(
+        or_,
+        (
+            Q(**{"permissions__{}__isnull".format(f.name): False})
+            for f in PermissionGroup._meta.many_to_many
+        ),
+    )
+    refused = Group.objects.filter(grants, pk__in=requested).values_list("pk", flat=True)
+    if refused:
+        raise ValidationError(
+            {
+                field: [
+                    _(
+                        "Only who may edit the access lists may add members to these groups, "
+                        "which grant rights: %(ids)s"
+                    )
+                    % {"ids": ", ".join(str(pk) for pk in sorted(set(refused)))}
                 ]
             }
         )

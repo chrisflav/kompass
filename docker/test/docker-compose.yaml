@@ -30,15 +30,15 @@ services:
 
     cache:
         restart: always
-        image: memcached:alpine
+        image: memcached:1.6-alpine@sha256:6cddaa7796e9322de7ca2778b48ed7878c51b6514acaa68773f3282a75c76f32
 
     redis:
         restart: always
-        image: redis:6-alpine
+        image: redis:6.2-alpine@sha256:3f9c6e23ed6bea3b41d0ef709fc164c1a0b7c00d5a21a60e0e9c33ada5496881
 
     db:
         restart: always
-        image: mariadb
+        image: mariadb:13@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
         volumes:
           - ./db:/var/lib/mysql
           - ./provision/mysql/init:/docker-entrypoint-initdb.d

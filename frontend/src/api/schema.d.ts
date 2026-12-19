@@ -195,7 +195,9 @@ export interface paths {
          *     Collects the admin add form's required subset (name, gender, email, groups);
          *     the remaining fields default per the model and are edited afterwards.
          *     Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
-         *     admin's add form shows the groups read-only without it.
+         *     admin's add form shows the groups read-only without it. A group whose
+         *     access list grants rights needs ``members.change_permissiongroup`` as well
+         *     (:func:`guards.check_rights_groups`, 422).
          */
         post: operations["members_api_router_create_member"];
         delete?: never;
@@ -1192,7 +1194,9 @@ export interface paths {
          *
          *     In addition to the object-level ``change_obj_member`` gate, the admin's
          *     per-field permissions are enforced: supplying ``group_ids`` requires
-         *     ``members.may_change_member_group``; ``user_id`` requires
+         *     ``members.may_change_member_group``, and joining a group whose access
+         *     list grants rights ``members.change_permissiongroup`` as well (422,
+         *     :func:`guards.check_rights_groups`); ``user_id`` requires
          *     ``members.may_set_auth_user``; and the organizational fields
          *     (``good_conduct_certificate_presented_date``, ``has_key``,
          *     ``has_free_ticket_gym``) require ``members.may_change_organizationals``.
@@ -6473,6 +6477,8 @@ export interface components {
              * @default 0
              */
             participant_count: number;
+            /** Approved */
+            approved?: boolean | null;
             /**
              * Activity
              * @default
@@ -6483,11 +6489,6 @@ export interface components {
              * @default
              */
             place: string;
-            /**
-             * Approved
-             * @description Choose no in case of rejection or yes in case of approval. Leave empty, if not yet decided.
-             */
-            approved?: boolean | null;
         };
         /** GroupBrief */
         GroupBrief: {

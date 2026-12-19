@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 10:39+0100\n"
+"POT-Creation-Date: 2026-12-19 23:04+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -66,11 +66,18 @@ msgstr "Bitte jedes Feld ausfüllen!"
 msgid "You may not select these members: %(ids)s"
 msgstr "Diese Mitglieder darfst du nicht auswählen: %(ids)s"
 
+#, python-format
+msgid "You may not select these email addresses: %(ids)s"
+msgstr "Diese E-Mail-Adressen darfst du nicht auswählen: %(ids)s"
+
 msgid ""
 "Either a group, a memberlist or at least one member is required as recipient"
 msgstr ""
 "Es muss entweder eine Gruppe, eine Teilnehmer*innenliste oder mindestens "
 "ein*e Teilnehmer*in als Empfänger*in ausgewählt werden."
+
+msgid "You may not write to this excursion."
+msgstr "An diese Ausfahrt darfst du nicht schreiben."
 
 msgid "You may not use this template."
 msgstr "Diese Vorlage darfst du nicht verwenden."
@@ -183,14 +190,6 @@ msgid ""
 msgstr ""
 "Es muss entweder eine Gruppe, mindestens ein*e Teilnehmer*in oder eine "
 "externe Adresse als Empfänger*in angegeben werden."
-
-#, python-format
-msgid ""
-"Only allow forwarding to this e-mail address from one of the following "
-"domains: %(domains)s."
-msgstr ""
-"Leite nur E-Mails weiter, die von einer der folgenden Domains verschickt "
-"wurden: %(domains)s."
 
 msgid "No object"
 msgstr "Ohne Bezug"

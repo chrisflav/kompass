@@ -44,17 +44,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref }}
           submodules: recursive
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GitHub Container Registry
         if: inputs.publish
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -62,7 +62,7 @@ jobs:
 
       - name: Extract metadata for application image
         id: meta-app
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.APP_IMAGE_NAME }}
           tags: |
@@ -79,7 +79,7 @@ jobs:
 
       - name: Extract metadata for nginx image
         id: meta-nginx
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}
           tags: |
@@ -96,7 +96,7 @@ jobs:
 
       - name: Extract metadata for spa image
         id: meta-spa
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.SPA_IMAGE_NAME }}
           tags: |
@@ -130,7 +130,7 @@ jobs:
       # `coverage`. The image that is published is the `production` stage,
       # built in the next step from the same layers, without it.
       - name: Build test image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: docker/production/Dockerfile
@@ -159,7 +159,7 @@ jobs:
       # published image builds.
       - name: Build application image
         id: build-app
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: docker/production/Dockerfile
@@ -214,7 +214,7 @@ jobs:
 
       - name: Comment docker image tags
         if: inputs.is_pr && inputs.publish
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
         with:
           number: ${{ inputs.pr_number }}
           header: deployment
@@ -277,9 +277,11 @@ jobs:
 
       - name: Tag and push application image
         if: inputs.publish
+        env:
+          TAGS: ${{ steps.meta-app.outputs.tags }}
         run: |
           # Tag the built image with all required tags
-          echo "${{ steps.meta-app.outputs.tags }}" | while read -r tag; do
+          echo "$TAGS" | while read -r tag; do
             docker tag kompass:production "$tag"
             docker push "$tag"
           done
@@ -287,7 +289,7 @@ jobs:
       # Without `publish`, the nginx and spa images are still built, so a fork
       # PR learns whether they build, but nothing is pushed.
       - name: Build and push nginx image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: docker/production/nginx
           file: docker/production/nginx/Dockerfile
@@ -304,7 +306,7 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
 
       - name: Build and push spa image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           # The SPA sources live outside docker/, so this builds from the root.
           context: .
@@ -324,7 +326,7 @@ jobs:
       # The two builds above only push. The smoke test below needs the images
       # in the local image store; both come out of the cache just written.
       - name: Load nginx image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: docker/production/nginx
           file: docker/production/nginx/Dockerfile
@@ -333,7 +335,7 @@ jobs:
           cache-from: type=gha,scope=nginx-${{ github.ref_name }}
 
       - name: Load spa image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: docker/production/spa/Dockerfile
@@ -359,22 +361,31 @@ jobs:
 
       - name: Output image tags
         if: inputs.publish
+        env:
+          APP_TAGS: ${{ steps.meta-app.outputs.tags }}
+          NGINX_TAGS: ${{ steps.meta-nginx.outputs.tags }}
+          SPA_TAGS: ${{ steps.meta-spa.outputs.tags }}
         run: |
           echo "Application image tags:"
-          echo "${{ steps.meta-app.outputs.tags }}"
+          echo "$APP_TAGS"
           echo ""
           echo "Nginx image tags:"
-          echo "${{ steps.meta-nginx.outputs.tags }}"
+          echo "$NGINX_TAGS"
           echo ""
           echo "SPA image tags:"
-          echo "${{ steps.meta-spa.outputs.tags }}"
+          echo "$SPA_TAGS"
 
+      # Like check-deployment.yml, this always dispatches main's copy of
+      # deploy-pr.yml. (In a pull request run, github.ref_name is
+      # `<number>/merge`, not a branch that could be dispatched.)
       - name: Check for awaiting-deployment label and trigger deploy
         if: inputs.is_pr && inputs.publish
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
         with:
           script: |
-            const prNumber = ${{ inputs.pr_number }};
+            const prNumber = Number(process.env.PR_NUMBER);
 
             // Check if PR has awaiting-deployment label
             const { data: pr } = await github.rest.pulls.get({
@@ -391,7 +402,7 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 workflow_id: 'deploy-pr.yml',
-                ref: '${{ github.ref_name }}',
+                ref: 'main',
                 inputs: {
                   pr_number: prNumber.toString()
                 }

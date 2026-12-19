@@ -57,7 +57,7 @@ MEDIA_ROOT = get_var(
 )
 
 # Use Open ID Connect if possible
-OIDC_ENABLED = get_var("oidc", "enabled", default=False)
+OIDC_ENABLED = as_bool(get_var("oidc", "enabled", default=False))
 
 # default primary key auto field type
 DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
@@ -114,7 +114,6 @@ INSTALLED_APPS = [
     "ludwigsburgalpin.apps.LudwigsburgalpinConfig",
     "feedback.apps.FeedbackConfig",
     "access.apps.AccessConfig",
-    "markdownify.apps.MarkdownifyConfig",
     "djcelery_email",
     "django_celery_beat",
     "mozilla_django_oidc",
@@ -231,53 +230,6 @@ PASSWORD_HASHERS = [
 
 # Sets what only a test run may have, such as a fast password hasher.
 TEST_RUNNER = "jdav_web.test_runner.KompassTestRunner"
-
-MARKDOWNIFY = {
-    "default": {
-        "WHITELIST_TAGS": [
-            "img",
-            "abbr",
-            "acronym",
-            "a",
-            "b",
-            "blockquote",
-            "em",
-            "i",
-            "li",
-            "ol",
-            "p",
-            "strong",
-            "ul",
-            "br",
-            "code",
-            "span",
-            "div",
-            "class",
-            "pre",
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "h5",
-            "h6",
-        ],
-        # No `style`: an inline style can lay a post over the whole page, as a
-        # fake sign-in form for one. The frontend's renderer drops it as well.
-        "WHITELIST_ATTRS": [
-            "src",
-            "href",
-            "alt",
-            "class",
-        ],
-        "LINKIFY_TEXT": {
-            "PARSE_URLS": True,
-            # Next key/value-pairs only have effect if "PARSE_URLS" is True
-            "PARSE_EMAIL": True,
-            "CALLBACKS": [],
-            "SKIP_TAGS": [],
-        },
-    }
-}
 
 # allowed characters in names appearing in urls on the website
 STARTPAGE_URL_NAME_PATTERN = r"[\w\-: *]"

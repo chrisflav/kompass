@@ -67,7 +67,7 @@ function returns(settings: Record<string, unknown> = {}, invitations: unknown[] 
   server.use(
     http.get(api(`${BASE}/registration`), () => HttpResponse.json({ ...SETTINGS, ...settings })),
     http.get(api(`${BASE}/invitations`), () => HttpResponse.json(invitations)),
-    http.get(api("/api/members/groups"), () =>
+    http.get(api("/api/mailer/recipient-groups"), () =>
       HttpResponse.json([{ id: 5, name: "Klettergruppe" }]),
     ),
     http.get(api("/api/members/note-lists"), () =>

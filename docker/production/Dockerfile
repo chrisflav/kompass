@@ -6,7 +6,7 @@
 # The HTML documentation, served under /static/docs/ and linked from the
 # startpage. Built here, in a throwaway stage with the `docs` dependency group,
 # so that the image itself needs no Sphinx: none of its containers builds it.
-FROM python:3.13-trixie AS docs
+FROM python:3.13-trixie@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de AS docs
 WORKDIR /src
 COPY ./pyproject.toml ./uv.lock /src/
 RUN pip install --no-cache-dir uv && uv export --only-group docs -o requirements-docs.txt \
@@ -20,7 +20,7 @@ RUN KOMPASS_VERSION=$KOMPASS_VERSION sphinx-build -b html docs/source /docs-html
 # The Python dependencies, in a virtual environment under /opt/venv that `base`
 # copies as it is. `mysqlclient` and `uwsgi` are source-only on PyPI, and the
 # full Python image has the compiler and the header files they build against.
-FROM python:3.13-trixie AS python
+FROM python:3.13-trixie@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de AS python
 COPY ./pyproject.toml ./uv.lock /src/
 # The application's own requirements, without the `dev` and `docs` dependency
 # groups (coverage, Sphinx), which it never imports. `uv` itself goes into the
@@ -52,7 +52,7 @@ RUN /tmp/runtime-packages.sh > /runtime-packages.txt \
 # install from trixie, but each is cached on its own, so the copies can come
 # from an older point release than the TeX Live in `base` until the cache is
 # rebuilt; the check in `base` compiles them against it.
-FROM debian:trixie-slim AS tex-extras
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS tex-extras
 RUN apt-get update \
     && mkdir -p /tmp/debs /tmp/root && cd /tmp/debs \
     && apt-get download texlive-fonts-extra texlive-latex-extra \
@@ -67,7 +67,7 @@ RUN apt-get update \
     && mv /tmp/root/usr/share/texlive/texmf-dist /texmf \
     && rm -rf /texmf/doc /texmf/source /tmp/debs /tmp/root /var/lib/apt/lists/*
 
-FROM python:3.13-slim-trixie AS base
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS base
 
 # Fail a `RUN` whose pipeline fails anywhere, not only in its last command.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

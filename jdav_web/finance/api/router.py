@@ -18,7 +18,6 @@ Permission model reuse:
   through the inline on a submitted statement (see ``finance.api.inlines``).
 """
 
-import audit
 from contrib.api.perms import authorize
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
@@ -527,9 +526,7 @@ def reject_statement(request, statement_id: int):
     guard_process_statement(
         request, statement, _("Only submitted, unconfirmed statements can be rejected.")
     )
-    statement.status = Statement.UNSUBMITTED
-    statement.save()
-    audit.event("statement.rejected", obj=statement)
+    statement.reject()
     return _statement_response(statement)
 
 
@@ -537,11 +534,7 @@ def reject_statement(request, statement_id: int):
 def unconfirm_statement(request, statement_id: int):
     """Revert a confirmed statement back to the submitted state."""
     statement = get_authorized(request, Statement, statement_id, guard_confirmed_statement)
-    statement.status = Statement.SUBMITTED
-    statement.confirmed_date = None
-    statement.confirmed_by = None
-    statement.save()
-    audit.event("statement.unconfirmed", obj=statement)
+    statement.unconfirm()
     return _statement_response(statement)
 
 
@@ -598,6 +591,7 @@ def create_bill(
     )
     if proof is not None:
         bill.proof = proof
+    partial_clean(bill, ["short_description", "explanation", "amount"])
     bill.save()
     return bill
 
@@ -625,7 +619,9 @@ def update_bill(request, bill_id: int, payload: BillUpdate):
     if "paid_by" in data:
         paid_by_id = data.pop("paid_by")
         bill.paid_by = get_object_or_404(Member, pk=paid_by_id) if paid_by_id is not None else None
-    set_scalar_fields(bill, data, list(data.keys()))
+    changed = list(data.keys())
+    set_scalar_fields(bill, data, changed)
+    partial_clean(bill, changed)
     bill.save()
     return bill
 
