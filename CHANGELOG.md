@@ -77,8 +77,10 @@ work. Numbers in parentheses are pull requests on
     after an unconfirm. `/confirm` now answers 422 for them.
   - **No link keys in the admins' error mails.** The mail about an error in a request shows the
     values of secret query parameters (`key`, `token`, `code`, …) as `***`, in the URL, the
-    `GET` data, `QUERY_STRING` and the `Referer` of the frontend page. Before, a 500 on a
-    public route mailed a key that still worked.
+    `GET` data, `QUERY_STRING` and the `Referer` of the frontend page, and, with
+    `[logging] error_report_include_html` on, in the variables of the traceback's frames
+    (the request, a view's `key`). Before, a 500 on a public route mailed a key that still
+    worked.
   - **Browser security headers for the frontend.** nginx serves the app with
     `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and
     `Referrer-Policy: same-origin`, so other sites cannot frame it and the keys in the links
