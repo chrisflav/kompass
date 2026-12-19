@@ -55,7 +55,7 @@ work. Numbers in parentheses are pull requests on
 
 ### Security
 
-- **Security hardening from the December 2026 audit:**
+- **Security hardening from the December 2026 audit** (#555):
   - **A message only to an excursion one may see.** Addressing a message to an excursion now
     refuses one the writer may not view, with a 422 on `to_freizeit`. Before, anyone who may
     write messages could mail any excursion's participants and read its participants from the

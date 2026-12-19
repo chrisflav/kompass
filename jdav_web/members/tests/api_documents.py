@@ -170,8 +170,6 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
             ("members.freizeit", str(excursion.pk), self.owner_user.pk),
         )
 
-    # Compiled for real in members.tests.basic.PDFTestCase.
-    @fake_renderer()
     def test_list_documents_need_the_list_itself(self):
         # Seeing every participant is not enough: an excursion or note list one
         # may not see gives none of its documents, with or without participants.
@@ -192,6 +190,8 @@ class MembersDocumentsApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 403)
 
+    # Compiled for real in members.tests.basic.PDFTestCase.
+    @fake_renderer()
     def test_excursion_crisis_list_allowed(self):
         excursion = self.make_excursion()
         r = self.client.post(
