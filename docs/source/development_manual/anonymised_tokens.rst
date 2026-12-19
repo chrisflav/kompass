@@ -147,8 +147,11 @@ Endpoints
    :ref:`snapshots <development_manual/anonymised_tokens/snapshots>`: the
    event tables take ``?year=2026`` (the year's frozen quarters so far), the
    member tables ``?quarter=2026-Q3``; both take ``?revision=…`` (default:
-   the latest). A period without a snapshot is a 404; nothing is computed on
-   request. The agent cannot choose dimensions or filters.
+   the latest), which selects a whole
+   :ref:`revision set <development_manual/anonymised_tokens/revisions>`, so
+   the quarters and the year column of a response always come from the same
+   revision and add up. A period without a snapshot is a 404; nothing is
+   computed on request. The agent cannot choose dimensions or filters.
 ``GET /api/anonymised/feedback``
    See :ref:`feedback <development_manual/anonymised_tokens/feedback>`.
 
@@ -254,7 +257,9 @@ Klettertreff, a corrected birth date) never change it.
 * ``table`` (one of the fixed names) and ``period`` (``"2026-Q3"``, or
   ``"2026"`` for the year column and ``excursion-participants``);
 * ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on),
-  unique together with ``table`` and ``period``;
+  unique together with ``table`` and ``period``. All snapshots of one
+  :ref:`revision set <development_manual/anonymised_tokens/revisions>` carry
+  the same number;
 * ``taken_at``, ``k`` and ``algorithm`` (the version of the suppression
   code), so that every snapshot says how it was made;
 * ``cells``: JSON with the **published cells only**, each with its row
@@ -266,14 +271,46 @@ Snapshots are written only by the command; ``save`` refuses to change an
 existing row, and there is no form or route to edit one. The event table of
 a year is assembled from its stored quarter and year snapshots.
 
-**Revisions.** If a published snapshot is wrong (a bug, a large import
-made too late), ``anonymised_snapshots --revise <table> <period> --reason …``
-writes a **new** snapshot with the next revision number; the earlier one is
-kept and stays readable, and responses carry ``revision`` and ``reason``.
-The revision is suppressed **against the one it revises** (see below): every
-cell suppressed there stays suppressed, and so does every cell whose
-distinct persons differ from the published value by 1 to *k* − 1, as the
-difference would show a correction of a few persons.
+.. _development_manual/anonymised_tokens/revisions:
+
+**Revisions.** If published snapshots are wrong (a bug, a large import made
+too late), they are revised. A revision never covers a single table or
+quarter: tables that share a line are suppressed as one problem (see
+:ref:`lines <development_manual/anonymised_tokens/suppression>`), and
+revising part of a problem could leave a shared total suppressed in one
+table and published in the other, or leave a failing line with no new cell
+to suppress. A revision therefore covers a **whole problem**:
+
+* ``--revise members 2026-Q3``: both member tables of that quarter;
+* ``--revise events 2026``: all event tables of that year, that is every
+  frozen quarter of ``klettertreff`` and ``excursions``, their year columns
+  and ``excursion-participants`` (the latter two only once the year is
+  complete).
+
+``anonymised_snapshots --revise <members|events> <period> --reason …``
+recomputes the whole set as **one problem**, with every cell new and the
+set it revises (its latest revision) as *previous*, and writes a **new**
+snapshot for each of its tables and periods, all with the same, next
+revision number. The earlier set is kept and stays readable, and responses
+carry ``revision`` and ``reason``. The revision is suppressed **against the
+set it revises** (see below): every cell suppressed there stays suppressed,
+and so does every cell whose distinct persons differ from the published
+value by 1 to *k* − 1, as the difference would show a correction of a few
+persons.
+
+A member quarter can only be revised while it could still be taken, that
+is within 14 days after the quarter: Kompass keeps no membership history,
+so a later revision would describe another date. A later quarter of the
+same year is therefore never based on a revision made after it. An event
+year can be revised at any time, as events and their attendees carry
+dates. Quarters frozen after a revision of an incomplete year belong to the
+latest revision and are suppressed with its quarters as fixed cells;
+earlier revisions of that year stay as they were.
+
+A response for ``?year=…`` or ``?quarter=…`` comes from one revision set:
+``?revision=latest`` (the default) means the highest revision of that year
+or quarter, and a number that does not exist for it is a 404. Quarters of
+one revision and the year column of another are never combined.
 
 **Retention.** Snapshots are anonymous data, but they need not be kept
 forever: the daily task deletes those whose period ended more than
@@ -282,10 +319,10 @@ a year at once. Switching the feature off stops new snapshots; the command
 can delete all of them (``--delete-all``).
 
 **"Published before" is now well-defined:** a cell is published for the
-first time in a snapshot if no earlier snapshot of the same table holds it,
-that is, for event tables, no earlier quarter of the same year, and for a
-revision, nothing it revises. Cells of earlier snapshots are fixed and are
-never chosen for suppression again.
+first time in a snapshot if no earlier snapshot of the same revision set
+holds it, that is, for event tables, no earlier quarter of the same year;
+in a revision every cell is new. Cells of earlier snapshots of the set are
+fixed and are never chosen for suppression again.
 
 
 .. _development_manual/anonymised_tokens/suppression:
@@ -322,9 +359,9 @@ or participations where the line adds them up).
 
 **Algorithm.** A snapshot is computed from the raw counts of the cells it
 publishes for the first time (the *new* cells), the cells already fixed in
-earlier snapshots of the same table, and the *previous* snapshot: for member
-tables the previous quarter's of the same year, for a revision the one it
-revises, otherwise none.
+earlier snapshots of the same revision set, and the *previous* snapshot:
+for member tables the previous quarter's of the same year, for a revision
+the whole set it revises, otherwise none.
 
 1. **Primary.** Suppress every new cell with fewer than *k* distinct
    persons, zero included, together with its other values (attendances,
@@ -342,9 +379,10 @@ revises, otherwise none.
    column (age bands and genders in their fixed order, then quarters, the
    year, the total last). Then start again at the first line.
 4. Stop when every line passes. The total of every line is a new cell (a
-   row's year column appears only with its last quarter), a failing line has
-   cells with events and so does its total, and each pass suppresses one
-   more cell, so the loop ends.
+   row's year column appears only with its last quarter, and a revision
+   recomputes the whole problem, so all its cells are new), a failing line
+   has cells with events and so does its total, and each pass suppresses
+   one more cell, so the loop ends.
 
 Rows are sorted explicitly and nothing is random, so the same data and the
 same previous snapshot give the same snapshot, byte for byte. A line
@@ -499,6 +537,11 @@ Tests to write:
   that no cell suppressed in the previous snapshot of the year is published,
   and that a revision suppresses changes of 1 to *k* − 1; *k* below 3 fails
   the system check;
+* revisions: ``--revise`` writes every table and period of the problem with
+  one revision number, a shared group total is suppressed in both member
+  tables or in neither, every line of a revised event year passes,
+  ``?revision=latest`` never mixes revisions, and a member quarter cannot be
+  revised more than 14 days after it;
 * snapshots: the command is idempotent and takes each snapshot once, at the
   right time (and none for a member quarter more than 14 days late); editing
   data after a snapshot does not change any response; a period without a
