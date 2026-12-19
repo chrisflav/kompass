@@ -1,4 +1,4 @@
-FROM python:3.13-trixie
+FROM python:3.13-trixie@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
 
 # install additional dependencies: the full TeX collections rather than the
 # production image's selection (docker/production/Dockerfile), so a template
