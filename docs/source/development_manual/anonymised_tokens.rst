@@ -78,6 +78,11 @@ Tokens and enforcement
 set when the token is created and never changed. An anonymised token is
 always created with ``read_only = True``.
 
+The feature is switched on by ``API_ANONYMISED_ENABLED`` (default off,
+``anonymised_enabled`` in ``[api]`` of ``settings.toml``). While it is off,
+the token dialog offers no anonymised option, ``AnonymisedBearer`` refuses
+every token, and no snapshots are taken.
+
 Both rules are enforced in ``contrib.api.auth.user_for_token``, which every
 bearer (``OAuth2Bearer``, ``optional_bearer``) goes through, so no view
 checks anything itself. They concern **every authenticated route**. Routes
@@ -158,6 +163,14 @@ Endpoints
 No other route accepts an anonymised token. Adding a route, a table or a
 dimension is a design change that needs review.
 
+``/api/anonymised/`` also accepts **ordinary** credentials: an ordinary
+personal access token and the app's own login, with the same global
+guards. A reader with the global listing right may see far more through
+the ordinary routes, and every reader gets the same stored tables, so this
+gives nobody anything new; it lets an owner check what an agent would see
+before handing out a token. Only the refusal elsewhere is specific to
+anonymised tokens.
+
 .. _development_manual/anonymised_tokens/tables:
 
 The tables
@@ -190,7 +203,10 @@ The tables
 
 Definitions:
 
-* *Members* are confirmed members. Age bands are taken on the last day of
+* *Members* are members that are confirmed (``confirmed``), active
+  (``active``) and have not left by the end of the period (no
+  ``leave_date``, or one after the period's last day); people who left
+  are not counted. Age bands are taken on the last day of
   the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
   over (the JDAV age limits), and "unknown" for a missing birth date.
 * The group of an event table is the **event's** group (``Klettertreff.group``,
@@ -232,14 +248,29 @@ difference between two snapshots is less often the change of one person.
 Planning and reporting (the yearly membership count, group sizes for the
 next season) do not need monthly figures.
 
-**When they are taken.** A management command, ``anonymised_snapshots``,
-takes every snapshot that is due and missing; it is idempotent. A Celery
-beat entry, "members: take anonymised snapshots", added to
-``members.schedules.SCHEDULES``, runs it daily at midnight while anonymised
-tokens are enabled:
+**When they are taken.** ``members.anonymised.take_snapshots()`` takes
+every snapshot that is due and missing; it is idempotent. It runs daily as
+the Celery task ``members.tasks.take_anonymised_snapshots``, whose beat
+entry is added to ``members.schedules.SCHEDULES`` like the others::
+
+   (
+       "members: take anonymised snapshots",
+       "members.tasks.take_anonymised_snapshots",
+       "ANONYMISED_SNAPSHOTS_TIME",
+   ),
+
+``ANONYMISED_SNAPSHOTS_TIME`` is ``anonymised_snapshots`` in
+``[schedules]``, default ``"00:00"``; ``""`` switches the entry off, as for
+the other tasks. Whether the feature is on is checked **in the task**, not
+through the time: with ``API_ANONYMISED_ENABLED`` off, the task takes no
+snapshot and only applies retention (below), so switching the feature on or
+off needs no change to the schedule, and old snapshots still expire while
+it is off. The management command ``anonymised_snapshots`` calls the same
+function, for a run by hand and for ``--revise`` and ``--delete-all``. The
+task takes:
 
 * the **member** tables of a quarter on the first run on or after the
-  quarter's last day ends (normally just after midnight on the 1st of
+  quarter's last day ends (normally at the configured time on the 1st of
   January, April, July or October). As there is no history, they describe
   the moment they are taken, which is stored (``taken_at``); age bands are
   taken on the quarter's last day. A run more than 14 days late takes no
@@ -450,7 +481,10 @@ always included.
 **Masking**, on the server, in notes and responses alike: e-mail addresses
 (``\S+@\S+\.\w+``) become ``[E-Mail]``; phone numbers (an optional ``+``,
 then at least six digits separated only by spaces, ``/``, ``-`` or brackets,
-so dates with dots stay) become ``[Telefon]``. Names, addresses or
+so dates with dots stay) become ``[Telefon]``. The phone pattern also
+masks other runs of digits, such as "2024 2025" or an order number; this
+over-masking is accepted, as it hides nothing about a person. Names,
+addresses or
 descriptions in free text **cannot be removed reliably** and are not
 attempted.
 
@@ -530,8 +564,10 @@ Implementation and tests
 ``allow_anonymised`` and ``AnonymisedBearer`` in ``contrib/api/auth.py``;
 ``members.AnonymisedSnapshot`` and its migration; ``members/anonymised.py``
 with one ``Count(..., distinct=True)`` query per table and one
-``suppress(new_cells, fixed_cells, previous, k)``; the management command
-``anonymised_snapshots`` and its beat entry in ``members/schedules.py``;
+``suppress(new_cells, fixed_cells, previous, k)`` and ``take_snapshots()``;
+the task ``members.tasks.take_anonymised_snapshots`` and its beat entry and
+``ANONYMISED_SNAPSHOTS_TIME`` in ``members/schedules.py``; the management
+command ``anonymised_snapshots``;
 ``members/api/anonymised.py`` with the router (errors name parameters, never
 values), the catalogue, the tables read from snapshots behind the global
 guards, and the feedback list with ``mask_contacts(text)``; the option in
@@ -558,14 +594,22 @@ Tests to write:
   tables or in neither, every line of a revised event year passes,
   ``?revision=latest`` never mixes revisions, and a member quarter cannot be
   revised more than 14 days after it;
-* snapshots: the command is idempotent and takes each snapshot once, at the
-  right time (and none for a member quarter more than 14 days late); editing
+* snapshots: the task is idempotent and takes each snapshot once, at the
+  right time (and none for a member quarter more than 14 days late), takes
+  none but still deletes expired ones while ``API_ANONYMISED_ENABLED`` is
+  off, and the beat entry follows ``ANONYMISED_SNAPSHOTS_TIME``; members
+  who are unconfirmed, inactive or left by the quarter's end are not
+  counted; editing
   data after a snapshot does not change any response; a period without a
   snapshot is a 404; ``save`` refuses to change a snapshot; no snapshot
   stores the value of a suppressed cell; retention deletes old years;
-* the global guards for each table;
+* the global guards for each table, for anonymised and ordinary tokens
+  alike; an ordinary token and an anonymised one of the same owner get the
+  same response for every ``/api/anonymised/`` route;
 * feedback needs ``view_feedback``, returns only the listed fields, masks
-  e-mails and phone numbers (not dates) and honours the cut-off.
+  e-mails and phone numbers (not dates such as "24.12.2026") and honours the
+  cut-off; a test pins down the accepted over-masking ("2024 2025" becomes
+  ``[Telefon]``), so that a change to the pattern is noticed.
 
 
 .. _development_manual/anonymised_tokens/later:
