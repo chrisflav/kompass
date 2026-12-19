@@ -382,7 +382,9 @@ class ApiGapsTestCase(ApiTestMixin, TestCase):
         self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
         editor = grant(manager, "change_permissiongroup")
-        r = self.client.post(path, data=payload, content_type="application/json", **self.auth(editor))
+        r = self.client.post(
+            path, data=payload, content_type="application/json", **self.auth(editor)
+        )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(InvitationToGroup.objects.filter(waiter=waiter, group=rights).exists())
 
