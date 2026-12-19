@@ -874,7 +874,7 @@ describe("member detail — uploads and actions", () => {
       document.querySelectorAll('input[type="file"]')[1] as HTMLElement
     ).closest(".stack") as HTMLElement;
     await user.click(within(imageBlock).getByRole("button", { name: "Entfernen" }));
-    expect(await screen.findByText("Kein Bild.")).toBeInTheDocument();
+    expect(await screen.findByText("Nicht gefunden.")).toBeInTheDocument();
   });
 
   it("reports a failed confirmation unconfirm", async () => {
@@ -890,7 +890,7 @@ describe("member detail — uploads and actions", () => {
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Aufheben" }),
     );
-    expect(await screen.findByText("Nicht erlaubt.")).toBeInTheDocument();
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
   });
 
   it("confirms and reports a failed DAV membership confirmation", async () => {
