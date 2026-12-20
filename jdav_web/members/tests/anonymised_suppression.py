@@ -237,15 +237,16 @@ def by_quarter(cells, k):
 
 class SuppressionTestCase(SimpleTestCase):
     def assertSafe(self, cells, suppressed, k, new=None):
-        """No agent narrows a suppressed cell below ``k`` whole values: none at
-        all with fewer than ``k`` persons, and no other one more than
-        suppressing every ``new`` cell (by default all) would allow."""
+        """No agent narrows a suppressed cell below ``k`` whole values more than
+        suppressing every ``new`` cell (by default all) would; and none of
+        fewer than ``k`` persons unless the events alone give it away."""
         found = attack(cells, suppressed)
         best = attack(cells, suppressed, cells if new is None else new)
-        for (value, key), width in found.items():
-            if cells[key].persons < k:
-                self.assertGreaterEqual(width, k, (value, key))
-            self.assertGreaterEqual(width, min(k, best[(value, key)]), (value, key))
+        events = attack(cells, suppressed, cells)
+        for target, width in found.items():
+            if cells[target[1]].persons < k:
+                self.assertGreaterEqual(width, min(k, events[target]), target)
+            self.assertGreaterEqual(width, min(k, best[target]), target)
 
     def assertNoSmallCellPublished(self, cells, suppressed, k):
         for key, cell in cells.items():

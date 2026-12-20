@@ -79,7 +79,8 @@ def reduce(row, value, scale):
 
 
 def eliminate(row, value, scale, pivot_row, pivot_value, j):
-    """``row`` minus the multiple of ``pivot_row`` that clears column ``j``."""
+    """``row`` minus the multiple of ``pivot_row`` that clears column ``j``
+    (``pivot_row[j] > 0``)."""
     a, f = pivot_row[j], row[j]
     out = {c: v * a for c, v in row.items()}
     for c, v in pivot_row.items():
@@ -88,10 +89,7 @@ def eliminate(row, value, scale, pivot_row, pivot_value, j):
             out[c] = new
         else:
             out.pop(c, None)
-    value, scale = value * a - f * pivot_value, scale * a
-    if scale < 0:
-        out, value, scale = {c: -v for c, v in out.items()}, -value, -scale
-    return reduce(out, value, scale)
+    return reduce(out, value * a - f * pivot_value, scale * a)
 
 
 def feasible(constraints, n):

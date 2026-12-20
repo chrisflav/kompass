@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.db import IntegrityError
 from django.db import transaction
 from django.db.models import Case
 from django.db.models import CharField
@@ -791,7 +792,6 @@ def apply_retention(now):
     return deleted
 
 
-@transaction.atomic
 def take_snapshots(now=None):
     """Take every snapshot that is due and missing, and apply retention; idempotent.
 
@@ -799,6 +799,17 @@ def take_snapshots(now=None):
     Returns the snapshots taken.
     """
     now = now or timezone.now()
+    try:
+        return take_due(now)
+    except IntegrityError:
+        # A concurrent run (the daily task and the command at once) stored
+        # one of these snapshots first, and this one stored none; once more,
+        # it takes what that run left.
+        return take_due(now)
+
+
+@transaction.atomic
+def take_due(now):
     apply_retention(now)
     if not settings.API_ANONYMISED_ENABLED:
         return []
@@ -814,6 +825,18 @@ def take_snapshots(now=None):
             if not snapshots_of([KLETTERTREFF], period=quarter.label).exists():
                 taken += take_event_quarter(quarter, now)
     return taken
+
+
+def stored_alone(write):
+    """``write()`` the snapshots of a revision, or none if a concurrent run stored
+    one of the same table, period and revision first."""
+    try:
+        with transaction.atomic():
+            return write()
+    except IntegrityError:
+        raise SnapshotError(
+            _("A concurrent run stored a snapshot of the same period. Nothing was stored.")
+        )
 
 
 def check_reason(reason):
@@ -840,7 +863,7 @@ def revise_members(label, reason, now=None):
     revise = latest_revision(snapshots_of(MEMBER_TABLES, period=quarter.label))
     if revise is None:
         raise SnapshotError(_("There is no snapshot of that quarter to revise."))
-    return take_member_tables(quarter, now, revise=revise, reason=reason)
+    return stored_alone(lambda: take_member_tables(quarter, now, revise=revise, reason=reason))
 
 
 @transaction.atomic
@@ -854,7 +877,7 @@ def revise_events(label, reason, now=None):
     revise = latest_revision(snapshots_of(EVENT_TABLES, year=int(label)))
     if revise is None or not quarters:
         raise SnapshotError(_("There is no snapshot of that year to revise."))
-    return take_event_tables(quarters, now, revise=revise, reason=reason)
+    return stored_alone(lambda: take_event_tables(quarters, now, revise=revise, reason=reason))
 
 
 def delete_all():

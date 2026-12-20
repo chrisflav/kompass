@@ -9,6 +9,7 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import IntegrityError
 from django.test import override_settings
 from django.test import TestCase
 from django_celery_beat.models import PeriodicTask
@@ -34,6 +35,7 @@ from members.models.anonymised import MEMBERS_GROUP_AGE
 from members.models.anonymised import MEMBERS_GROUP_GENDER
 from members.schedules import ensure_beat_schedules
 from members.tasks import take_anonymised_snapshots
+from members.tests.anonymised_suppression import attack
 
 BERLIN = ZoneInfo("Europe/Berlin")
 CANARY = "Canary"
@@ -41,6 +43,29 @@ CANARY = "Canary"
 
 def at(year, month, day, hour=0, minute=0):
     return datetime.datetime(year, month, day, hour, minute, tzinfo=BERLIN)
+
+
+def assertNoSmallCellRecovered(test, year, revision, k):
+    """No agent narrows a stored cell of fewer than ``k`` persons of the event
+    tables of ``year`` below ``k`` whole values, unless the events published
+    anyway give it away (a year without excursions has no participants)."""
+    groups = set(Group.objects.values_list("pk", flat=True))
+    cells = {}
+    for quarter in anonymised.year_quarters(year):
+        cells |= anonymised.event_cells(quarter.label, quarter.start, quarter.next_start, groups)
+    cells |= anonymised.event_cells(
+        str(year), datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1), groups
+    )
+    cells |= anonymised.participant_cells(year)
+    stored = anonymised.stored_cells(
+        anonymised.snapshots_of(EVENT_TABLES, year=year, revision=revision)
+    )
+    test.assertEqual(set(stored), set(cells))
+    suppressed = {key for key, (hidden, _value) in stored.items() if hidden}
+    best = attack(cells, suppressed, cells)
+    for target, width in attack(cells, suppressed).items():
+        if cells[target[1]].persons < k:
+            test.assertGreaterEqual(width, min(k, best[target]), target)
 
 
 class AnonymisedDataMixin:
@@ -302,6 +327,27 @@ class TakeSnapshotsTestCase(AnonymisedDataMixin, TestCase):
         self.assertGreater(suppressed, 0)
         self.assertNotIn(CANARY, str([s.cells for s in AnonymisedSnapshot.objects.all()]))
 
+    def test_a_concurrent_run_that_stored_first(self):
+        """The daily task and the command at once: the unique constraint stops
+        the second, which stores nothing, and then takes what the first left."""
+        take = anonymised.take_member_tables
+        calls = []
+
+        def raced(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                raise IntegrityError("members_anonymised_snapshot_unique")
+            return take(*args, **kwargs)
+
+        with mock.patch.object(anonymised, "take_member_tables", side_effect=raced):
+            taken = anonymised.take_snapshots(at(2026, 10, 1))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(
+            sorted(s.table for s in taken if s.period == "2026-Q3"),
+            [MEMBERS_GROUP_AGE, MEMBERS_GROUP_GENDER],
+        )
+        self.assertEqual(AnonymisedSnapshot.objects.count(), len(taken))
+
     def test_save_refuses_to_change_a_snapshot(self):
         snapshot = self.stored(2026)
         snapshot.cells = [{"row": 1}]
@@ -425,29 +471,25 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             with self.assertRaises(anonymised.SnapshotError):
                 call()
 
+    def test_a_concurrent_revision_stores_nothing(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        before = AnonymisedSnapshot.objects.count()
+        for name, revise, period in (
+            ("take_member_tables", anonymised.revise_members, "2026-Q3"),
+            ("take_event_tables", anonymised.revise_events, "2026"),
+        ):
+            with (
+                self.subTest(revise=revise.__name__),
+                mock.patch.object(anonymised, name, side_effect=IntegrityError("unique")),
+                self.assertRaises(anonymised.SnapshotError),
+            ):
+                revise(period, "Grund", at(2026, 10, 2))
+        self.assertEqual(AnonymisedSnapshot.objects.count(), before)
+
     @override_settings(API_ANONYMISED_ENABLED=False)
     def test_not_while_switched_off(self):
         with self.assertRaises(anonymised.SnapshotError):
             anonymised.revise_events("2026", "Grund", at(2026, 10, 2))
-
-    def assertEveryLinePasses(self, year, revision):
-        groups = set(Group.objects.values_list("pk", flat=True))
-        cells = {}
-        for quarter in anonymised.year_quarters(year):
-            cells |= anonymised.event_cells(
-                quarter.label, quarter.start, quarter.next_start, groups
-            )
-        cells |= anonymised.event_cells(
-            str(year), datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1), groups
-        )
-        cells |= anonymised.participant_cells(year)
-        stored = anonymised.stored_cells(
-            anonymised.snapshots_of(EVENT_TABLES, year=year, revision=revision)
-        )
-        self.assertEqual(set(stored), set(cells))
-        suppressed = {key for key, (hidden, _value) in stored.items() if hidden}
-        for line in anonymised.lines(cells):
-            self.assertTrue(anonymised.passes(line, cells, suppressed, 3), line)
 
     def test_revising_an_event_year_writes_the_whole_problem(self):
         anonymised.take_snapshots(at(2027, 1, 15))
@@ -465,7 +507,7 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             ),
         )
         self.assertEqual({s.revision for s in taken}, {2})
-        self.assertEveryLinePasses(2026, 2)
+        assertNoSmallCellRecovered(self, 2026, 2, 3)
         # 5 instead of 4 attendees: suppressed, a change by 1.
         self.assertTrue(
             self.cell(KLETTERTREFF, "2026-Q3", self.j1.pk, "2026-Q3", revision=2)["suppressed"]
@@ -484,7 +526,7 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             ).exists()
         )
         anonymised.take_snapshots(at(2027, 1, 15))
-        self.assertEveryLinePasses(2026, 2)
+        assertNoSmallCellRecovered(self, 2026, 2, 3)
         self.assertEqual(
             sorted(
                 AnonymisedSnapshot.objects.filter(
@@ -493,6 +535,38 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             ),
             ["2026-Q1", "2026-Q2"],
         )
+
+
+@override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=5)
+class SuppressionAuditTestCase(TestCase):
+    """Group A met once in Q1 with 2 attendees, group B once in each later
+    quarter with the same 6. Before the audit, the stored year gave back
+    A's year (all groups minus B's four published quarters: 2 attendances of
+    1 session, so 2 attendees) and the Q1 total (the year minus the Q2 to Q4
+    totals, each the sum of its published groups)."""
+
+    def test_no_small_cell_is_recovered_from_the_stored_year(self):
+        a = Group.objects.create(name="A", show_website=True)
+        b = Group.objects.create(name="B", show_website=True)
+        people = [
+            AnonymisedDataMixin.member(f"p{i}", datetime.date(2012, 1, 1), MALE, a)
+            for i in range(8)
+        ]
+
+        def treff(group, day, attendees):
+            session = Klettertreff.objects.create(group=group, location="Halle", date=day)
+            for member in attendees:
+                KlettertreffAttendee.objects.create(member=member, klettertreff=session)
+
+        treff(a, datetime.date(2026, 2, 1), people[:2])
+        for month in (5, 8, 11):
+            treff(b, datetime.date(2026, month, 1), people[2:])
+        for when in (at(2026, 4, 20), at(2026, 7, 20), at(2026, 10, 20), at(2027, 1, 20)):
+            anonymised.take_snapshots(when)
+        stored = anonymised.stored_cells(anonymised.snapshots_of([KLETTERTREFF], year=2026))
+        self.assertTrue(stored[(KLETTERTREFF, a.pk, "2026")][0])
+        self.assertTrue(stored[(KLETTERTREFF, "all", "2026-Q1")][0])
+        assertNoSmallCellRecovered(self, 2026, 1, 5)
 
 
 @override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=3)
