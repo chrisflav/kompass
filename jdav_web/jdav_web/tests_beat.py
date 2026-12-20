@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import redis
 from django.conf import settings
-from django.test import TestCase
+from django.test import SimpleTestCase
 from django_celery_beat.schedulers import DatabaseScheduler
 
 from .beat import ACQUIRE
@@ -51,7 +51,7 @@ class BrokenRedis:
     get = eval
 
 
-class BeatLockTestCase(TestCase):
+class BeatLockTestCase(SimpleTestCase):
     def setUp(self):
         self.redis = FakeRedis()
         self.first = BeatLock(self.redis, timeout=60)
@@ -101,7 +101,7 @@ def redis_reachable():
 
 
 @skipUnless(redis_reachable(), "no Redis at the broker URL")
-class BeatLockRedisTestCase(TestCase):
+class BeatLockRedisTestCase(SimpleTestCase):
     """The scripts themselves, against the Redis of the test stack."""
 
     def setUp(self):
@@ -125,23 +125,28 @@ class BeatLockRedisTestCase(TestCase):
         self.assertTrue(second.acquire())
 
 
-class SingleBeatSchedulerTestCase(TestCase):
+class SingleBeatSchedulerTestCase(SimpleTestCase):
+    """What the lock decides, without the database: django-celery-beat's
+    reading and writing of the schedule (`lazy`, `tick`, `sync`) is left out.
+    It commits and closes the connection itself, which a test cannot have."""
+
     def setUp(self):
         self.redis = FakeRedis()
         tick = patch.object(DatabaseScheduler, "tick", return_value=5)
         self.sent = tick.start()
         self.addCleanup(tick.stop)
+        sync = patch.object(DatabaseScheduler, "sync")
+        sync.start()
+        self.addCleanup(sync.stop)
 
     def scheduler(self, client=None):
-        scheduler = SingleBeatScheduler(app=app, lock=BeatLock(client or self.redis))
-        # The finaliser django-celery-beat registers would sync after the test's
-        # database is gone.
+        scheduler = SingleBeatScheduler(app=app, lazy=True, lock=BeatLock(client or self.redis))
         scheduler._finalize.cancel()
         return scheduler
 
     def test_lock_from_settings(self):
         with patch.object(BeatLock, "from_settings", return_value=BeatLock(self.redis)):
-            scheduler = SingleBeatScheduler(app=app)
+            scheduler = SingleBeatScheduler(app=app, lazy=True)
         scheduler._finalize.cancel()
         self.assertIs(scheduler.lock.client, self.redis)
 
