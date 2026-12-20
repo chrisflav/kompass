@@ -1598,6 +1598,53 @@ describe("mailer — Nachrichten", () => {
     expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
   });
 
+  it("shows the reply addresses and keeps them on save", async () => {
+    detailReturns({
+      reply_to: [{ id: 9, name: "Tobias Werner" }],
+      reply_to_email_address: [{ id: 2, email: "jugend@example.org" }],
+    });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.put(api("/api/mailer/messages/4"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Tobias Werner")).toBeInTheDocument();
+    expect(screen.getByText("jugend@example.org")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ reply_to: [9], reply_to_email_address: [2] });
+  });
+
+  it("goes back from a message through the browser history", async () => {
+    detailReturns();
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: "Zurück" }));
+    expect(back).toHaveBeenCalled();
+  });
+
+  it("reports a refused delete and keeps the message", async () => {
+    detailReturns();
+    server.use(
+      http.delete(api("/api/mailer/messages/4"), () =>
+        HttpResponse.json({ detail: "Wird gerade gesendet." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Wird gerade gesendet.")).toBeInTheDocument();
+    expect(screen.queryByText("Nachricht gelöscht.")).not.toBeInTheDocument();
+  });
+
   it("leaves edit mode on Abbrechen", async () => {
     detailReturns();
     const { user } = renderRoute("/kompass/mailer/messages/4");
