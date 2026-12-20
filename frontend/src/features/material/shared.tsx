@@ -621,8 +621,9 @@ export function HandOverModal({
             </li>
           ))}
           {Object.keys(counts).map((id) => {
-            // Counted sizes are only ever added from this same size list.
-            const size = sizeById.get(Number(id))!;
+            // A refetch can drop a counted size (deleted or retired elsewhere) while the modal is open.
+            const size = sizeById.get(Number(id));
+            if (!size) return null;
             const name = `${size.product_type.name} ${size.name}`;
             return (
               <li key={`s${id}`} className="row-actions">

@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { delay } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1004,6 +1005,37 @@ describe("material — Übergabe und Abholung", () => {
     await user.tripleClick(count);
     await user.keyboard("3");
     expect(screen.getByRole("dialog", { name: "3 Teile übergeben" })).toBeInTheDocument();
+  });
+
+  it("keeps the hand-over open when a refetch drops a counted size", async () => {
+    let sizes = [size(1, "1"), size(2, "2")];
+    server.use(
+      http.get(api("/api/material/desk"), () =>
+        HttpResponse.json({ pickups: [], due: [], overdue: [], requests: [], inspection_due: [] }),
+      ),
+      http.get(api("/api/material/sizes"), () => HttpResponse.json(sizes)),
+    );
+    const { user } = renderRoute("/kompass/material/desk");
+    await user.click(await screen.findByRole("button", { name: "Übergeben" }));
+    const d = await dialog();
+    await user.click(d.getByRole("button", { name: "Größen ohne ID" }));
+    await user.click(await waitFor(() => dropdown().getByRole("button", { name: "Friends 1" })));
+    await user.click(d.getByRole("button", { name: "Größen ohne ID" }));
+    await user.click(dropdown().getByRole("button", { name: "Friends 2" }));
+    expect(d.getByLabelText("Anzahl Friends 2")).toHaveValue(1);
+
+    // Friends 2 is retired elsewhere; the size list is fetched again on focus.
+    sizes = [size(1, "1")];
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(d.queryByLabelText("Anzahl Friends 2")).not.toBeInTheDocument());
+    const count = d.getByLabelText("Anzahl Friends 1");
+    await user.tripleClick(count);
+    await user.keyboard("3");
+    expect(count).toHaveValue(3);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("lets the borrower choose the pieces to pick up, seeing where each is", async () => {
