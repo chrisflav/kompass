@@ -31,8 +31,9 @@ work. Numbers in parentheses are pull requests on
   MariaDB, memcached and Redis by version tag and digest, so a copy of
   `deploy/docker-compose.yaml` keeps the exact image it names until the line is changed. When
   upgrading, take these lines over from the release's compose file as well. The repository's
-  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests for the base and
-  service images every week.
+  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests and minor or patch
+  version tags for the base and service images every week; a new major version is not proposed
+  and is upgraded on its own.
 
 ### New features
 
@@ -118,10 +119,12 @@ work. Numbers in parentheses are pull requests on
   current ones with the date they were withdrawn (`withdrawn_signatures` in
   `GET /api/finance/statements/{id}/approval`, migration `finance/0032`). A dropped override is
   named on the retired approval row. Decisions still carry over while the same submission is
-  resolved again, as when a bill is covered after submission. Rejecting, undoing a confirmation
-  and signing lock the statement and check its stage under that lock, so they run one after
-  the other: a signature given while the statement is taken back is either refused or withdrawn
-  with the others, and a reject or undo of a statement whose stage changed since the request
+  resolved again, as when a bill is covered after submission. Rejecting, undoing a confirmation,
+  signing and overriding an approval step lock the statement and check its stage under that
+  lock, so they run one after the other: a signature or override given while the statement is
+  taken back is either refused or withdrawn with the others, an override can no longer pay out a
+  statement that was rejected since the request read it (which a statement without bills was
+  open to), and a reject, undo or override of a statement whose stage changed since the request
   read it is refused with 422.
 - **Bill writes are validated like the other writes.** Creating and changing a bill through the
   API checks the fields it sets against the model (length of the short description, digits of

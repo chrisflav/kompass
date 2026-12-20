@@ -819,9 +819,8 @@ def override_statement_approval(request, statement_id: int, payload: ApprovalOve
     if not payload.reason.strip():
         raise ValidationError(_("An override has to say why."))
     member = get_member(request)
-    refusal = statement.override_refusal(payload.name, member)
+    refusal, _confirmed = statement.apply_override(payload.name, member, payload.reason)
     if refusal is not None:
         raise ValidationError(refusal)
-    statement.override_approval(payload.name, member, payload.reason)
     statement.refresh_from_db()
     return approval_payload(statement, member)
