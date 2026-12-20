@@ -37,6 +37,14 @@ const ACCESS_OPTIONS = [
   { value: "write", label: "Lesen und schreiben" },
 ];
 
+const ORDINARY = "ordinary";
+const ANONYMISED = "anonymised";
+
+const KIND_OPTIONS = [
+  { value: ORDINARY, label: "Normal" },
+  { value: ANONYMISED, label: "Anonymisiert (für KI-Agenten)" },
+];
+
 function formatDateTime(value: string): string {
   const d = new Date(value);
   return d.toLocaleString("de-DE", {
@@ -54,6 +62,10 @@ function formatDateTime(value: string): string {
  * Listing and revoking one's own tokens is open to everyone; creating one takes
  * `logindata.create_personalaccesstoken`. A superuser manages every account's
  * tokens and creates them for other accounts too, such as a bot's.
+ *
+ * While the server has them switched on, a token can be *anonymised*: for an AI
+ * agent, it only reads, and only the anonymised tables and the masked feedback
+ * of `/api/anonymised/`; every other route refuses it.
  */
 export function AccessTokensList() {
   const { can, isSuperuser } = usePermissions();
@@ -120,7 +132,9 @@ export function AccessTokensList() {
               {
                 header: "Rechte",
                 cell: (t) =>
-                  t.read_only ? (
+                  t.anonymised ? (
+                    <Badge tone="success">anonymisiert, nur lesen</Badge>
+                  ) : t.read_only ? (
                     <Badge tone="info">nur lesen</Badge>
                   ) : (
                     <Badge tone="warning">lesen und schreiben</Badge>
@@ -194,6 +208,7 @@ function CreateTokenModal({
   const me = useMe();
   const [name, setName] = useState("");
   const [access, setAccess] = useState("read");
+  const [kind, setKind] = useState(ORDINARY);
   const [days, setDays] = useState("30");
   // "" is the signed-in account; a superuser may pick another one.
   const [account, setAccount] = useState("");
@@ -201,6 +216,11 @@ function CreateTokenModal({
   const users = useApiQuery(["auth", "users"], () => unwrap(client.GET("/api/logindata/users")), {
     enabled: isSuperuser,
   });
+  const options = useApiQuery(["auth", "tokens", "options"], () =>
+    unwrap(client.GET("/api/logindata/tokens/options")),
+  );
+  const anonymised = kind === ANONYMISED;
+  const providers = options.data?.feedback_providers ?? [];
   const accountOptions = (users.data ?? [])
     .filter((u) => u.id !== me.data?.user_id)
     .map((u) => ({ value: String(u.id), label: u.username }));
@@ -211,7 +231,8 @@ function CreateTokenModal({
         client.POST("/api/logindata/tokens", {
           body: {
             name,
-            read_only: access === "read",
+            read_only: anonymised || access === "read",
+            anonymised,
             days: days === NEVER ? null : Number(days),
             user_id: account ? Number(account) : null,
           },
@@ -241,9 +262,35 @@ function CreateTokenModal({
           <input value={name} onChange={(e) => setName(e.target.value)} required />
           {fieldErrors.name && <div className="field-error">{fieldErrors.name.join(" ")}</div>}
         </Field>
-        <Field label="Rechte" hint="„Nur lesen“ genügt, um Daten abzurufen.">
-          <Select value={access} onChange={setAccess} options={ACCESS_OPTIONS} />
-        </Field>
+        {options.data?.anonymised && (
+          <Field
+            label="Art"
+            hint={
+              anonymised
+                ? "Für einen KI-Agenten: liest nur die anonymisierten Tabellen und das Feedback " +
+                  "(E-Mail-Adressen und Telefonnummern maskiert) unter /api/anonymised/ und " +
+                  "ändert nichts. Alle anderen Daten bleiben ihm verschlossen."
+                : undefined
+            }
+          >
+            <Select value={kind} onChange={setKind} options={KIND_OPTIONS} />
+            {fieldErrors.anonymised && (
+              <div className="field-error">{fieldErrors.anonymised.join(" ")}</div>
+            )}
+          </Field>
+        )}
+        {anonymised ? (
+          <p className="fieldset-help">
+            Feedback ist nicht anonym: Es kann Namen und Gesundheitsangaben enthalten.{" "}
+            {providers.length > 0
+              ? `Gib das Token nur an diese Anbieter: ${providers.join(", ")}.`
+              : "Kein KI-Anbieter ist für Feedback freigegeben."}
+          </p>
+        ) : (
+          <Field label="Rechte" hint="„Nur lesen“ genügt, um Daten abzurufen.">
+            <Select value={access} onChange={setAccess} options={ACCESS_OPTIONS} />
+          </Field>
+        )}
         <Field
           label="Gültigkeit"
           hint={
@@ -290,7 +337,8 @@ function CreatedTokenModal({
 }) {
   const toast = useToast();
   // Built like the API client's own URLs, so a base with a path prefix is kept.
-  const example = `${API_BASE || window.location.origin}/api/feedback`;
+  const path = token.anonymised ? "/api/anonymised/catalogue" : "/api/feedback";
+  const example = `${API_BASE || window.location.origin}${path}`;
 
   return (
     <Modal title="Token erstellt" onClose={onClose} size="sm">
