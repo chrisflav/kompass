@@ -88,8 +88,10 @@ EVENTS = {KLETTERTREFF: "sessions", EXCURSIONS: "excursions"}
 #: A member snapshot is taken at most this long after its quarter, and revised as long.
 MEMBER_GRACE = datetime.timedelta(days=14)
 
-QUARTER_RE = re.compile(r"^(\d{4})-Q([1-4])$")
-YEAR_RE = re.compile(r"^\d{4}$")
+QUARTER_RE = re.compile(r"([0-9]{4})-Q([1-4])")
+YEAR_RE = re.compile(r"[0-9]{4}")
+#: A revision, limit or offset: ASCII digits only, as ``int`` takes others too.
+NUMBER_RE = re.compile(r"[0-9]+")
 
 
 class SnapshotError(Exception):
@@ -111,7 +113,7 @@ class Quarter:
 
     @classmethod
     def parse(cls, label):
-        match = QUARTER_RE.match(label or "")
+        match = QUARTER_RE.fullmatch(label or "")
         return cls(int(match[1]), int(match[2])) if match else None
 
     @classmethod
@@ -176,7 +178,7 @@ def column_order(column):
     quarter = Quarter.parse(column)
     if quarter is not None:
         return (2, quarter.year, quarter.number)
-    if YEAR_RE.match(column):
+    if YEAR_RE.fullmatch(column):
         return (3, int(column), 0)
     return (4, 0, 0)
 
@@ -231,7 +233,7 @@ def lines(keys):
         grid[table][1].add(column)
     for table in (KLETTERTREFF, EXCURSIONS):
         rows, columns = grid[table]
-        years = [c for c in columns if YEAR_RE.match(c)]
+        years = [c for c in columns if YEAR_RE.fullmatch(c)]
         for year in years:
             quarters = [q.label for q in year_quarters(int(year))]
             for row in rows:
@@ -713,7 +715,7 @@ def revise_events(label, reason, now=None):
     """Revise every event table of the year ``label`` (``"2026"``) as one problem."""
     now = now or timezone.now()
     reason = check_reason(reason)
-    if not YEAR_RE.match(label or ""):
+    if not YEAR_RE.fullmatch(label or ""):
         raise SnapshotError(_("Name a year such as 2026."))
     quarters = [q for q in year_quarters(int(label)) if frozen(q, now)]
     revise = latest_revision(snapshots_of(EVENT_TABLES, year=int(label)))

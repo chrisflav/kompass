@@ -151,6 +151,23 @@ class AnonymisedTablesTestCase(AnonymisedApiTestCase):
                 self.assertEqual(list(r.json()["errors"]), [parameter])
                 self.assertNotIn("xyz", r.content.decode())
 
+    def test_only_ascii_digits_and_nothing_after_them(self):
+        # "²" and "٢" are digits to str.isdigit() and int(); a trailing
+        # newline passes a "$" anchor.
+        for path, parameter in (
+            ("/tables/klettertreff?year=2026&revision=%C2%B2", "revision"),
+            ("/tables/klettertreff?year=2026&revision=%D9%A2", "revision"),
+            ("/feedback?limit=%C2%B2", "limit"),
+            ("/feedback?offset=%C2%B2", "offset"),
+            ("/tables/klettertreff?year=2026%0A", "year"),
+            ("/tables/klettertreff?year=%D9%A2%D9%A0%D9%A2%D9%A6", "year"),
+            ("/tables/members-group-age?quarter=2026-Q3%0A", "quarter"),
+        ):
+            with self.subTest(path=path):
+                r = self.get(path)
+                self.assertEqual(r.status_code, 422, r.content)
+                self.assertEqual(list(r.json()["errors"]), [parameter])
+
     def test_latest_never_mixes_revisions(self):
         anonymised.revise_events("2026", "Korrektur", at(2026, 10, 16))
         anonymised.take_snapshots(at(2027, 1, 15))

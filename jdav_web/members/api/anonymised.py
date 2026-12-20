@@ -214,7 +214,7 @@ def revision_of(revision, snapshots):
     """The revision ``revision`` (``"latest"`` or a number) names among ``snapshots``, or 404."""
     if revision == "latest":
         found = anonymised.latest_revision(snapshots)
-    elif revision.isdigit():
+    elif anonymised.NUMBER_RE.fullmatch(revision):
         found = int(revision)
         if not snapshots.filter(revision=found).exists():
             found = None
@@ -244,7 +244,7 @@ def read_table(request, name: str, year: str = "", quarter: str = "", revision: 
         period = parsed.label
         revision_set = anonymised.snapshots_of(MEMBER_TABLES, period=period)
     else:
-        if not anonymised.YEAR_RE.match(year):
+        if not anonymised.YEAR_RE.fullmatch(year):
             raise ValidationError({"year": [_("Give a year such as 2026.")]})
         period = year
         revision_set = anonymised.snapshots_of(EVENT_TABLES, year=int(year))
@@ -275,11 +275,11 @@ def read_feedback(request, limit: str = "50", offset: str = "0"):
     resolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` are left out.
     """
     authorize(request, "feedback.view_feedback")
-    if not limit.isdigit() or not 1 <= int(limit) <= MAX_LIMIT:
+    if not anonymised.NUMBER_RE.fullmatch(limit) or not 1 <= int(limit) <= MAX_LIMIT:
         raise ValidationError(
             {"limit": [_("Give a limit from 1 to %(max)s.") % {"max": MAX_LIMIT}]}
         )
-    if not offset.isdigit():
+    if not anonymised.NUMBER_RE.fullmatch(offset):
         raise ValidationError({"offset": [_("Give an offset of 0 or more.")]})
     cutoff = timezone.now() - relativedelta(months=settings.API_ANONYMISED_FEEDBACK_MONTHS)
     notes = Feedback.objects.filter(Q(resolved_at__isnull=True) | Q(created__gte=cutoff))
