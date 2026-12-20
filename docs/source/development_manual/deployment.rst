@@ -1608,9 +1608,14 @@ Each of these can be changed in the container's environment, without editing the
    ``true`` runs beat inside the Celery worker, as a process forked from it, which costs
    ~25 MB instead of the ``celery_beat`` container's ~135 MB. That container then only waits;
    delete it from your ``docker-compose.yaml``. The compose files pass this variable to every
-   Kompass container, so set it in ``.env``: the beat container has to see it as well, or
-   every periodic job (reminders, crisis intervention lists) runs twice. Only for a single
-   Celery worker, as each would run a beat of its own.
+   Kompass container, so set it in ``.env``. Set only for ``celery_worker`` (or with a second
+   worker), two beats run, but only one of them sends the periodic jobs (reminders, crisis
+   intervention lists): every beat takes a lock in Redis before it sends anything and renews
+   it every few seconds. The other one stands by and logs ``Another Celery beat runs (…),
+   this one stands by``, naming the container and process that holds the lock. When the
+   holder stops, the other takes over within ten seconds; when it dies without releasing the
+   lock, within about a minute, once the lock has expired. The memory of the second beat is
+   then still spent, so set the variable where the beat container sees it as well.
 ``LD_PRELOAD``
    Empty switches jemalloc off and Python back to glibc's allocator.
 
