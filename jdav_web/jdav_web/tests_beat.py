@@ -96,7 +96,7 @@ class BeatLockTestCase(TestCase):
 def redis_reachable():
     try:
         return redis.Redis.from_url(settings.BROKER_URL, socket_connect_timeout=1).ping()
-    except redis.RedisError:
+    except redis.RedisError:  # pragma: no cover - CI's test stack has Redis
         return False
 
 

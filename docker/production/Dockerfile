@@ -97,15 +97,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s "$(dpkg -L libjemalloc2 | grep '/libjemalloc\.so\.2$')" /usr/local/lib/libjemalloc.so.2
 
-# jemalloc in place of glibc's malloc. Python keeps its small objects in its own
-# pools, but everything larger (query results, response bodies, the strings of a
-# rendered document) comes from malloc, and glibc's holds on to what a request
-# used long after it is freed. jemalloc hands it back to the system sooner:
-# the frontend's uwsgi pool settles ~100 MB (12 %) lower under load, at the
-# same speed. A deployment can switch it off with an empty LD_PRELOAD in the
-# container's environment.
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
-
 # Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled. The
 # updmap.cfg Debian generates comes first and names only the maps of installed
 # packages, so the map is enabled in /etc/texmf/web2c/updmap.cfg, which comes
@@ -186,6 +177,22 @@ COPY --from=docs --chown=app:app /docs-html /app/jdav_web/static/docs
 # compiled already, and a single one of them failing `msgfmt --check-format`
 # would fail the build.
 RUN cd jdav_web && python manage.py compilemessages --locale de
+
+# jemalloc in place of glibc's malloc. Python keeps its small objects in its own
+# pools, but everything larger (query results, response bodies, the strings of a
+# rendered document) comes from malloc, and glibc's holds on to what a request
+# used long after it is freed. jemalloc hands it back to the system sooner:
+# the frontend's uwsgi pool settles ~100 MB (12 %) lower under load, at the
+# same speed. A deployment can switch it off with an empty LD_PRELOAD in the
+# container's environment.
+#
+# Set once the image is built, so that the build steps above (apt, TeX, the
+# library check, compilemessages) run with the allocator they were made for.
+# The `test` stage inherits it: the suite runs with the allocator production
+# runs with. The check fails the build if the library is not loaded: a
+# preload that fails is only a warning of the dynamic linker.
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
+RUN python -c "assert 'libjemalloc' in open('/proc/self/maps').read()"
 
 # Which Kompass this image is, read by `settings.KOMPASS_VERSION` and
 # `KOMPASS_BUILD_SHA` and served by `/api/startpage/public/site`. The build
