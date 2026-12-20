@@ -649,8 +649,8 @@ def serialise(table, cells, suppressed):
     return out
 
 
-def write(cells, suppressed, period_of, revision, reason, now, k):
-    """Store ``cells`` as one snapshot per table and period (``period_of(key)``)."""
+def build(cells, suppressed, period_of, revision, reason, now, k):
+    """``cells`` as one unsaved snapshot per table and period (``period_of(key)``)."""
     by_snapshot = defaultdict(dict)
     hidden = set(suppressed)
     for key, cell in cells.items():
@@ -663,7 +663,7 @@ def write(cells, suppressed, period_of, revision, reason, now, k):
             if key in suppressed:
                 hidden.add(twin)
     return [
-        AnonymisedSnapshot.objects.create(
+        AnonymisedSnapshot(
             table=table,
             period=period,
             year=int(period[:4]),
@@ -692,6 +692,27 @@ def snapshots_of(tables, year=None, period=None, revision=None):
 def latest_revision(snapshots):
     """The highest revision among ``snapshots``, ``None`` if there are none."""
     return snapshots.aggregate(r=Max("revision"))["r"]
+
+
+class Raced(Exception):
+    """A concurrent run stored a snapshot that the ones to store were computed without."""
+
+
+def basis_of(tables, year):
+    """What snapshots of ``tables`` in ``year`` are computed from, of what is stored:
+    the year's snapshots of those tables."""
+    return sorted(snapshots_of(tables, year=year).values_list("table", "period", "revision"))
+
+
+def store(snapshots, tables, year, basis):
+    """Save ``snapshots`` in one transaction, unless the stored ``basis`` they
+    were computed from changed meanwhile (:class:`Raced`)."""
+    with transaction.atomic():
+        if basis_of(tables, year) != basis:
+            raise Raced
+        for snapshot in snapshots:
+            snapshot.save()
+    return snapshots
 
 
 # Member tables
@@ -724,16 +745,23 @@ def take_member_tables(quarter, now, revise=None, reason=""):
     """Take both member tables of ``quarter`` as they are at ``now``, as one problem.
 
     ``revise`` is the revision a revision revises, which is then its *previous*.
+    The counts are read in one transaction and the snapshots stored in
+    another (:func:`store`): none is open while they are suppressed.
     """
     k = settings.API_ANONYMISED_MIN_CELL_SIZE
-    cells = member_cells(quarter)
-    if revise is None:
-        previous, revision = previous_member_cells(quarter), 1
-    else:
-        previous = stored_cells(snapshots_of(MEMBER_TABLES, period=quarter.label, revision=revise))
-        revision = revise + 1
+    with transaction.atomic():
+        basis = basis_of(MEMBER_TABLES, quarter.year)
+        cells = member_cells(quarter)
+        if revise is None:
+            previous, revision = previous_member_cells(quarter), 1
+        else:
+            previous = stored_cells(
+                snapshots_of(MEMBER_TABLES, period=quarter.label, revision=revise)
+            )
+            revision = revise + 1
     hidden = suppress(cells, {}, previous, k, revision=revise is not None)
-    return write(cells, hidden, lambda key: quarter.label, revision, reason, now, k)
+    snapshots = build(cells, hidden, lambda key: quarter.label, revision, reason, now, k)
+    return store(snapshots, MEMBER_TABLES, quarter.year, basis)
 
 
 # Event tables
@@ -751,56 +779,55 @@ def event_period(key):
     return column
 
 
-def take_event_tables(quarters, now, fixed_snapshots=(), revise=None, revision=1, reason=""):
+def take_event_tables(quarters, now, revise=None, reason=""):
     """Take the event tables of ``quarters`` (of one year) as one problem.
 
     With the year's fourth quarter come its year columns and
-    ``excursion-participants``. ``fixed_snapshots`` are the year's earlier
-    snapshots of the same revision set; ``revise`` the revision a revision
-    revises, which is then its *previous*.
+    ``excursion-participants``. The quarters join the year's latest revision
+    set, with its earlier snapshots as fixed cells; or, with ``revise``, they
+    are a revision of that revision, which is then their *previous*. Read,
+    suppressed and stored as :func:`take_member_tables`.
     """
     k = settings.API_ANONYMISED_MIN_CELL_SIZE
     year = quarters[0].year
-    stored = stored_cells(fixed_snapshots)
-    groups = set(Group.objects.values_list("pk", flat=True))
-    groups |= {row for _table, row, _column in stored if isinstance(row, int)}
-    cells = {}
-    for quarter in quarters:
-        cells |= event_cells(quarter.label, quarter.start, quarter.next_start, groups)
-    if quarters[-1].number == 4:
-        cells |= event_cells(
-            str(year), datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1), groups
-        )
-        cells |= participant_cells(year)
-    fixed = {}
-    # The counts of the fixed cells as they are now: a suppressed one was never stored.
-    for label in sorted({column for _table, _row, column in stored}):
-        quarter = Quarter.parse(label)
-        now_cells = event_cells(label, quarter.start, quarter.next_start, groups)
-        for key, (hidden, _published) in stored.items():
-            if key[2] == label:
-                fixed[key] = (now_cells.get(key, Cell(0, 0, 0)), hidden)
-    previous = {}
-    if revise is not None:
-        previous = stored_cells(snapshots_of(EVENT_TABLES, year=year, revision=revise))
-        revision = revise + 1
+    with transaction.atomic():
+        basis = basis_of(EVENT_TABLES, year)
+        year_snapshots = snapshots_of(EVENT_TABLES, year=year)
+        previous = {}
+        if revise is None:
+            revision = latest_revision(year_snapshots) or 1
+            fixed_snapshots = list(year_snapshots.filter(revision=revision))
+            reason = fixed_snapshots[0].reason if fixed_snapshots else ""
+        else:
+            revision = revise + 1
+            fixed_snapshots = []
+            previous = stored_cells(year_snapshots.filter(revision=revise))
+        stored = stored_cells(fixed_snapshots)
+        groups = set(Group.objects.values_list("pk", flat=True))
+        groups |= {row for _table, row, _column in stored if isinstance(row, int)}
+        cells = {}
+        for quarter in quarters:
+            cells |= event_cells(quarter.label, quarter.start, quarter.next_start, groups)
+        if quarters[-1].number == 4:
+            cells |= event_cells(
+                str(year), datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1), groups
+            )
+            cells |= participant_cells(year)
+        fixed = {}
+        # The counts of the fixed cells as they are now: a suppressed one was never stored.
+        for label in sorted({column for _table, _row, column in stored}):
+            quarter = Quarter.parse(label)
+            now_cells = event_cells(label, quarter.start, quarter.next_start, groups)
+            for key, (hidden, _published) in stored.items():
+                if key[2] == label:
+                    fixed[key] = (now_cells.get(key, Cell(0, 0, 0)), hidden)
     hidden = suppress(cells, fixed, previous, k, revision=revise is not None)
 
     def period_of(key):
         return event_period(key) or str(year)
 
-    return write(cells, hidden, period_of, revision, reason, now, k)
-
-
-def take_event_quarter(quarter, now):
-    """Freeze ``quarter``'s event tables into the year's latest revision set."""
-    year_snapshots = snapshots_of(EVENT_TABLES, year=quarter.year)
-    revision = latest_revision(year_snapshots) or 1
-    fixed = year_snapshots.filter(revision=revision)
-    first = fixed.first()
-    return take_event_tables(
-        [quarter], now, fixed, revision=revision, reason=first.reason if first else ""
-    )
+    snapshots = build(cells, hidden, period_of, revision, reason, now, k)
+    return store(snapshots, EVENT_TABLES, year, basis)
 
 
 # Taking, revising, deleting
@@ -826,22 +853,24 @@ def take_snapshots(now=None):
     Returns the snapshots taken.
     """
     now = now or timezone.now()
+    taken = []
     try:
-        return take_due(now)
-    except IntegrityError:
+        take_due(now, taken)
+    except (IntegrityError, Raced):
         # A concurrent run (the daily task and the command at once) stored
-        # one of these snapshots first, and this one stored none; once more,
-        # it takes what that run left.
-        return take_due(now)
+        # one of these snapshots first, or one they depend on, and this one
+        # stored none of them; once more, it takes what that run left.
+        take_due(now, taken)
+    return taken
 
 
-@transaction.atomic
-def take_due(now):
+def take_due(now, taken):
+    """Take what is due into ``taken``, one problem after the other, each
+    stored in its own transaction (a later quarter's depends on the earlier ones)."""
     apply_retention(now)
     if not settings.API_ANONYMISED_ENABLED:
-        return []
+        return
     today = local_date(now)
-    taken = []
     quarter = Quarter.of(today).previous
     if member_due(quarter, now) and not snapshots_of(MEMBER_TABLES, period=quarter.label).exists():
         taken += take_member_tables(quarter, now)
@@ -850,17 +879,15 @@ def take_due(now):
             if not frozen(quarter, now):
                 break
             if not snapshots_of([KLETTERTREFF], period=quarter.label).exists():
-                taken += take_event_quarter(quarter, now)
-    return taken
+                taken += take_event_tables([quarter], now)
 
 
-def stored_alone(write):
-    """``write()`` the snapshots of a revision, or none if a concurrent run stored
-    one of the same table, period and revision first."""
+def stored_alone(take):
+    """``take()`` the snapshots of a revision, or none if a concurrent run stored
+    a snapshot of the same tables and year first."""
     try:
-        with transaction.atomic():
-            return write()
-    except IntegrityError:
+        return take()
+    except (IntegrityError, Raced):
         raise SnapshotError(
             _("A concurrent run stored a snapshot of the same period. Nothing was stored.")
         )
@@ -908,7 +935,6 @@ def check_reason(reason):
     return reason
 
 
-@transaction.atomic
 def revise_members(label, reason, now=None):
     """Revise both member tables of the quarter ``label`` (``"2026-Q3"``)."""
     now = now or timezone.now()
@@ -926,7 +952,6 @@ def revise_members(label, reason, now=None):
     return stored_alone(lambda: take_member_tables(quarter, now, revise=revise, reason=reason))
 
 
-@transaction.atomic
 def revise_events(label, reason, now=None):
     """Revise every event table of the year ``label`` (``"2026"``) as one problem."""
     now = now or timezone.now()

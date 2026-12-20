@@ -9,6 +9,7 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.db import IntegrityError
 from django.test import override_settings
 from django.test import TestCase
@@ -348,6 +349,46 @@ class TakeSnapshotsTestCase(AnonymisedDataMixin, TestCase):
         )
         self.assertEqual(AnonymisedSnapshot.objects.count(), len(taken))
 
+    def test_no_transaction_is_open_while_suppressing(self):
+        # A big year's audit may take a while; it holds no database transaction.
+        outside = len(connection.atomic_blocks)
+        suppress = anonymised.suppress
+        depths = []
+
+        def suppressing(*args, **kwargs):
+            depths.append(len(connection.atomic_blocks))
+            return suppress(*args, **kwargs)
+
+        with mock.patch.object(anonymised, "suppress", side_effect=suppressing):
+            anonymised.take_snapshots(at(2027, 1, 15))
+            anonymised.revise_events("2026", "Grund", at(2027, 1, 16))
+        self.assertGreater(len(depths), 4)
+        self.assertEqual(set(depths), {outside})
+
+    def test_a_concurrent_run_that_stored_what_these_depend_on(self):
+        """While this run suppresses a quarter's member tables, another stores
+        them: this one stores nothing it computed, and then takes the rest."""
+        suppress = anonymised.suppress
+        calls = []
+
+        def suppressing(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                anonymised.take_member_tables(Quarter(2026, 3), at(2026, 10, 1))
+            return suppress(*args, **kwargs)
+
+        with mock.patch.object(anonymised, "suppress", side_effect=suppressing):
+            taken = anonymised.take_snapshots(at(2026, 10, 1))
+        self.assertEqual(
+            sorted(s.table for s in AnonymisedSnapshot.objects.filter(period="2026-Q3")),
+            [MEMBERS_GROUP_AGE, MEMBERS_GROUP_GENDER],
+        )
+        self.assertEqual(
+            sorted((s.table, s.period) for s in taken if s.year == 2026),
+            sorted((t, q) for q in ("2026-Q1", "2026-Q2") for t in (EXCURSIONS, KLETTERTREFF)),
+        )
+        self.assertEqual(AnonymisedSnapshot.objects.count(), len(taken) + 2)
+
     def test_save_refuses_to_change_a_snapshot(self):
         snapshot = self.stored(2026)
         snapshot.cells = [{"row": 1}]
@@ -505,6 +546,25 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
                 revise(period, "Grund", at(2026, 10, 2))
         self.assertEqual(AnonymisedSnapshot.objects.count(), before)
 
+    def test_a_revision_that_another_stored_first_stores_nothing(self):
+        anonymised.take_snapshots(at(2027, 1, 15))
+        suppress = anonymised.suppress
+        calls = []
+
+        def suppressing(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                anonymised.revise_events("2026", "Grund", at(2027, 1, 16))
+            return suppress(*args, **kwargs)
+
+        with (
+            mock.patch.object(anonymised, "suppress", side_effect=suppressing),
+            self.assertRaises(anonymised.SnapshotError),
+        ):
+            anonymised.revise_events("2026", "Anderer Grund", at(2027, 1, 16))
+        revised = anonymised.snapshots_of(EVENT_TABLES, year=2026).filter(revision__gt=1)
+        self.assertEqual({(s.revision, s.reason) for s in revised}, {(2, "Grund")})
+
     @override_settings(API_ANONYMISED_ENABLED=False)
     def test_not_while_switched_off(self):
         with self.assertRaises(anonymised.SnapshotError):
@@ -515,7 +575,7 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
         KlettertreffAttendee.objects.create(member=self.counted[4], klettertreff=self.treff)
         taken = anonymised.revise_events("2026", "Teilnehmende nachgetragen", at(2027, 2, 1))
         self.assertEqual(
-            sorted((s.table, s.period) for s in taken),
+            sorted((s.table, s.period) for s in taken if s.year == 2026),
             sorted(
                 [
                     (t, p)

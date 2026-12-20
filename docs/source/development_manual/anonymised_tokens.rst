@@ -459,7 +459,20 @@ own denominator, so every bound is an exact fraction), with Bland's rule,
 so that it always ends, solving each group of cells that share no line on
 its own. The project has no numerical dependency; ``scipy`` (with ``numpy``)
 would add tens of megabytes to the image for problems of at most a few
-hundred variables. A Klettertreff year of 25 groups is audited in seconds.
+hundred variables.
+
+The audit bounds each suppressed value once: suppressing one more cell
+only widens what is allowed, so a value found wide enough stays so; and it
+looks for the largest value only until it is *k* above the smallest. On a
+dense synthetic year, every group active in every quarter, a whole event
+year (the fourth quarter, or a revision) takes about 0.3 s with 10 groups,
+2 s with 25 and 9 s with 40, growing about with the cube of the number of
+active groups; a member quarter is smaller. There is no size limit: the
+counts are read in one transaction and the snapshots stored in another,
+and none is open while they are suppressed, so a longer audit only delays
+the daily task. If a concurrent run stored a snapshot of the same tables
+and year in between, nothing is stored: the daily task then takes what is
+still due once more, and a revision fails and is made again.
 Dropping a margin instead, such as the "all groups" quarters, would remove one
 direction of ``klettertreff`` but not of ``excursion-participants``, and
 change the tables; the audit needs neither.
@@ -763,8 +776,12 @@ Tests to write:
   data after a snapshot does not change any response; a period without a
   snapshot is a 404; ``save`` refuses to change a snapshot; no snapshot
   stores the value of a suppressed cell; retention deletes old years; a
-  run that loses the race against a concurrent one stores nothing and
-  takes what that one left, a concurrent revision stores nothing;
+  run that loses the race against a concurrent one, or whose stored basis
+  changed while it suppressed, stores nothing and takes what that one
+  left, a concurrent revision stores nothing; no transaction is open while
+  a snapshot is suppressed; a revision refuses a reason with a digit or a
+  member's or group's name, and suppresses a total whose attendances
+  changed by 1 to *k* − 1;
 * the global guards for each table, for anonymised and ordinary tokens
   alike; an ordinary token and an anonymised one of the same owner get the
   same response for every ``/api/anonymised/`` route;
