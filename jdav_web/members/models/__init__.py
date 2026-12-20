@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from .activity import ActivityCategory
 from .anonymised import AnonymisedSnapshot
+from .anonymised import AnonymisedSnapshotLock
 from .base import Contact
 from .base import ContactWithPhoneNumber
 from .base import gen_key
@@ -52,6 +53,7 @@ from .waiting_list import MemberWaitingList
 __all__ = [
     "ActivityCategory",
     "AnonymisedSnapshot",
+    "AnonymisedSnapshotLock",
     "Group",
     "Member",
     "MemberManager",

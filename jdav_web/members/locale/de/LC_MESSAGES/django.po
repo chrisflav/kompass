@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 04:57+0100\n"
+"POT-Creation-Date: 2026-12-20 05:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -445,6 +445,12 @@ msgstr "anonymisierter Stand"
 
 msgid "anonymised snapshots"
 msgstr "anonymisierte Stände"
+
+msgid "anonymised snapshot lock"
+msgstr "Sperre anonymisierter Stände"
+
+msgid "anonymised snapshot locks"
+msgstr "Sperren anonymisierter Stände"
 
 msgid "prename"
 msgstr "Vorname"

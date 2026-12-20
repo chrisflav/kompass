@@ -476,7 +476,15 @@ counts are read in one transaction and the snapshots stored in another,
 and none is open while they are suppressed, so a longer audit only delays
 the daily task. If a concurrent run stored a snapshot of the same tables
 and year in between, nothing is stored: the daily task then takes what is
-still due once more, and a revision fails and is made again.
+still due once more, and a revision fails and is made again. The storing
+transaction first locks a row of the year (``AnonymisedSnapshotLock``,
+``select_for_update``) and only then compares what is stored with what
+the snapshots were computed from, so two runs storing different snapshots
+of the same year, such as a quarter frozen into one revision set and a
+revision of that set, store one after the other, and the second finds the
+first's. SQLite takes no row locks, but runs one writing transaction at a
+time and refuses one that read before another wrote ("database is
+locked"), so there overlapping runs fail instead of both storing.
 Dropping a margin instead, such as the "all groups" quarters, would remove one
 direction of ``klettertreff`` but not of ``excursion-participants``, and
 change the tables; the audit needs neither.
