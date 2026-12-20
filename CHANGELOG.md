@@ -115,6 +115,7 @@ work. Numbers in parentheses are pull requests on
   findings. The previous vitest 3 pulled in versions of tinypool (critical), `@vitest/mocker`,
   `glob`, `minimatch`, `test-exclude` and `semver` with published advisories. All of these are
   development dependencies only; none reached the built frontend.
+
 - **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
   statement and undoing a confirmation now withdraw its signatures, retire the decisions
   recorded on its approval steps (signed, overridden) and mark every bill as not covered, so the

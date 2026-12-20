@@ -977,7 +977,6 @@ function Attachments({
     serverRows,
     editing,
     create: upload,
-    update: async () => {},
     remove: (id) => deleteM.mutateAsync(id),
     registerFlush,
   });
