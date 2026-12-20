@@ -84,6 +84,21 @@ describe("statement approval — the record", () => {
     ).toBeInTheDocument();
   });
 
+  it("names an unattributable exclusion rather than dropping it", async () => {
+    approvalReturns({
+      constraints: [
+        constraint({
+          excluded: [{ member: null, forbid: "bekommt Geld aus dieser Abrechnung" }],
+        }),
+      ],
+    });
+    renderRoute(APPROVAL);
+
+    expect(
+      await screen.findByText("unbekannt (bekommt Geld aus dieser Abrechnung)"),
+    ).toBeInTheDocument();
+  });
+
   it("keeps an overridden step in the list with who did it and why", async () => {
     approvalReturns({
       approved: true,
@@ -104,6 +119,29 @@ describe("statement approval — the record", () => {
     expect(await screen.findByText("Übergangen")).toBeInTheDocument();
     expect(screen.getByText("Hannah Beckers · Vorstand per Mail zugestimmt")).toBeInTheDocument();
     expect(screen.getByText("Alle Freigaben liegen vor.")).toBeInTheDocument();
+  });
+
+  it("names an unattributable override rather than dropping it", async () => {
+    approvalReturns({
+      approved: true,
+      constraints: [
+        constraint({
+          satisfied: true,
+          overridden: true,
+          open: false,
+          missing: 0,
+          state_display: "Übergangen",
+          overridden_by: null,
+          override_reason: "",
+        }),
+      ],
+    });
+    renderRoute(APPROVAL);
+
+    expect(await screen.findByText("Übergangen")).toBeInTheDocument();
+    // Neither who overrode it nor why is known, so just "unbekannt" — no
+    // trailing "· " for the empty reason.
+    expect(screen.getByText("unbekannt")).toBeInTheDocument();
   });
 
   it("marks a signed step as signed", async () => {
@@ -299,6 +337,39 @@ describe("statement approval — the actions", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("also closes the override dialog on its own × button, falling back to the name", async () => {
+    // No description on this constraint, so the dialog's warning falls back
+    // to the bare name instead.
+    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    approvalReturns({ constraints: [constraint({ description: "" })] });
+    const { user } = renderRoute(APPROVAL);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Ohne Unterschrift freigeben" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/„kassenwart"/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Schließen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("reports an override that never reached the server", async () => {
+    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    approvalReturns();
+    server.use(
+      http.post(api("/api/finance/statements/1/override-approval"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute(APPROVAL);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Ohne Unterschrift freigeben" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByRole("textbox"), "weil");
+    await user.click(dialog.getByRole("button", { name: "Übergehen" }));
+    expect(await screen.findAllByText(/Keine Verbindung zum Server/)).not.toHaveLength(0);
   });
 
   it("goes back through the browser history", async () => {

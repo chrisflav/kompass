@@ -66,6 +66,25 @@ describe("feedback detail", () => {
     expect(screen.getByText("Die Suche findet meinen Namen nicht.")).toBeInTheDocument();
   });
 
+  it("keeps the note when the deletion is cancelled", async () => {
+    useMe({ permissions: [DELETE] });
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/feedback/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/feedback/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleted).toBe(false);
+    expect(screen.getByText("Die Suche findet meinen Namen nicht.")).toBeInTheDocument();
+  });
+
   it("goes back to the list on \"Zurück\"", async () => {
     detailReturns();
     server.use(

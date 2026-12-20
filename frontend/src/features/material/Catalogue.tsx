@@ -211,12 +211,12 @@ export function Catalogue() {
               options={(tags.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
             />
             {/* Only groups owning material are offered; with none, there is nothing to filter by. */}
-            {Boolean(groups.data?.length) && (
+            {groups.data && groups.data.length > 0 && (
               <SearchableSelect
                 label="Gruppe"
                 value={group}
                 onChange={setGroup}
-                options={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}
+                options={groups.data.map((g) => ({ value: String(g.id), label: g.name }))}
               />
             )}
           </div>

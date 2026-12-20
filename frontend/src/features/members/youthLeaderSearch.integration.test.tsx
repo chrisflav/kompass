@@ -185,6 +185,58 @@ describe("youth leader search — contact", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("shows the API's objections on both fields at once", async () => {
+    maySearch();
+    serveSearch();
+    serveDraft();
+    server.use(
+      http.post(api("/api/members/youth-leaders/11/contact"), () =>
+        djangoValidation({
+          subject: ["Bitte gib einen Betreff ein."],
+          content: ["Bitte gib eine Nachricht ein."],
+        }),
+      ),
+    );
+    const { user } = renderRoute(ROUTE);
+    await screen.findByText("Greta Berg");
+    const greta = screen.getByText("Greta Berg").closest("tr") as HTMLElement;
+    await user.click(within(greta).getByRole("button", { name: "Kontaktieren" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByDisplayValue(/Anfrage/);
+    await user.click(within(dialog).getByRole("button", { name: "Senden" }));
+
+    expect(await within(dialog).findByText("Bitte gib einen Betreff ein.")).toHaveClass(
+      "field-error",
+    );
+    expect(within(dialog).getByText("Bitte gib eine Nachricht ein.")).toHaveClass("field-error");
+  });
+
+  it("reports a send that never reached the server, without touching the field errors", async () => {
+    maySearch();
+    serveSearch();
+    serveDraft();
+    server.use(
+      http.post(api("/api/members/youth-leaders/11/contact"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute(ROUTE);
+    await screen.findByText("Greta Berg");
+    const greta = screen.getByText("Greta Berg").closest("tr") as HTMLElement;
+    await user.click(within(greta).getByRole("button", { name: "Kontaktieren" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByDisplayValue(/Anfrage/);
+    await user.click(within(dialog).getByRole("button", { name: "Senden" }));
+
+    expect(
+      await screen.findByText(
+        "Keine Verbindung zum Server — die Anfrage ist nicht angekommen. " +
+          "Bitte prüfe deine Internetverbindung und versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
+    // A network error carries no field errors, and the dialog stays open and filled.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(dialog.querySelector(".field-error")).not.toBeInTheDocument();
+  });
+
   it("closes without sending on Abbrechen", async () => {
     maySearch();
     serveSearch();

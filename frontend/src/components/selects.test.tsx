@@ -199,6 +199,34 @@ describe("MultiSelect", () => {
     await waitFor(() => expect(search).not.toHaveFocus());
   });
 
+  it("opens upward when an on-screen keyboard has shrunk the visual viewport", async () => {
+    // Anchor sits near the bottom of a normal-height window: with the full
+    // window height available below it, the panel would drop down as usual.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ top: 670, bottom: 700, left: 10, right: 210, width: 200, height: 30 } as DOMRect);
+    const visualViewport = {
+      height: 400,
+      offsetTop: 0,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const original = window.visualViewport;
+    Object.defineProperty(window, "visualViewport", { value: visualViewport, configurable: true });
+    try {
+      const { user } = renderWithApp(<Harness />, { authenticated: false });
+      await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+      const panel = document.querySelector(".ms-dropdown") as HTMLElement;
+      // A keyboard shrinks the *visible* viewport but not `window.innerHeight`,
+      // so without accounting for it the panel would be placed behind the
+      // keyboard. Anchored from the bottom instead, it stays visible.
+      expect(panel.style.bottom).not.toBe("");
+      expect(panel.style.top).toBe("");
+    } finally {
+      Object.defineProperty(window, "visualViewport", { value: original, configurable: true });
+      rect.mockRestore();
+    }
+  });
 });
 
 describe("MultiSelect double-click", () => {

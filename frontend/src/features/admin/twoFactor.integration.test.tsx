@@ -579,6 +579,68 @@ describe("managing factors once confirmed", () => {
     );
   });
 
+  it("sets a security key as the default by its id", async () => {
+    const bodies: unknown[] = [];
+    statusReturns([{ ...APP, default: true }, PASSKEY]);
+    server.use(
+      http.put(api(`${BASE}/default`), async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/security");
+    const keyRow = within((await screen.findByText("YubiKey")).closest("tr") as HTMLElement);
+    await user.click(keyRow.getByRole("button", { name: "Als Standard festlegen" }));
+    await waitFor(() => expect(bodies).toEqual([{ method: "webauthn", key_id: 4 }]));
+
+    // Picking that same key from the dropdown sends the same id, not `null`.
+    const choice = screen.getByLabelText("Bei der Anmeldung zuerst");
+    await user.selectOptions(choice, "webauthn:4");
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { method: "webauthn", key_id: 4 },
+        { method: "webauthn", key_id: 4 },
+      ]),
+    );
+  });
+
+  it("keeps the factor when its removal is cancelled", async () => {
+    let removed = false;
+    statusReturns([APP, PASSKEY]);
+    server.use(
+      http.post(api(`${BASE}/totp/1/remove`), () => {
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/security");
+    const appRow = within((await screen.findByText("Handy")).closest("tr") as HTMLElement);
+    await user.click(appRow.getByRole("button", { name: "Entfernen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(removed).toBe(false);
+    expect(screen.getByText("Handy")).toBeInTheDocument();
+  });
+
+  it("keeps the recovery codes when regenerating them is cancelled", async () => {
+    let regenerated = false;
+    statusReturns([APP]);
+    server.use(
+      http.post(api(`${BASE}/recovery-codes`), () => {
+        regenerated = true;
+        return HttpResponse.json({ codes: CODES });
+      }),
+    );
+    const { user } = renderRoute("/kompass/security");
+    expect(await screen.findByText("8")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Neue Codes erzeugen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(regenerated).toBe(false);
+  });
+
   it("says when a key was added without passkey support", async () => {
     statusReturns([APP]);
     stubWebAuthn({

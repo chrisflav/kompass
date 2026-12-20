@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { delay } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -378,19 +378,37 @@ const SET_CARD = {
 describe("material — Sätze", () => {
   it("lists the sets in the Materialverwaltung, for the desk to look at", async () => {
     useMe({ permissions: ["equipment.manage_lending"] });
+    const klemmkeile = {
+      ...SET_CARD,
+      id: 31,
+      name: "Klemmkeile Satz",
+      sets: null,
+      available: 2,
+      set_entries: [{ id: 2, product_type: ref(12, "Karabiner"), per_set: 4, position: 1, available: 2 }],
+    };
     server.use(
-      http.get(api("/api/material/types"), () => HttpResponse.json([CARD, SET_CARD])),
+      http.get(api("/api/material/types"), () => HttpResponse.json([CARD, SET_CARD, klemmkeile])),
       http.get(api("/api/material/types/30"), () => HttpResponse.json({ ...TYPE, ...SET_CARD })),
     );
     const { user } = renderRoute("/kompass/material/sets");
     expect(await screen.findByText("Totem Satz")).toBeInTheDocument();
     expect(screen.getByText("2 × Bandschlinge 120 cm")).toBeInTheDocument();
-    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    // A set with no count of complete sets on record falls back to what is simply free.
+    expect(screen.getByText("Klemmkeile Satz").closest("tr")).toHaveTextContent("2");
     expect(screen.getByRole("link", { name: "Sätze" })).toHaveClass("active");
     expect(screen.getByRole("link", { name: "Materialverwaltung" })).toBeInTheDocument();
     // Only the inventory puts sets together.
     expect(screen.queryByRole("button", { name: "Neuer Satz" })).not.toBeInTheDocument();
-    await user.click(screen.getByText("Totem Satz"));
+
+    // Searching finds a set by a type it is made of, not only by its own name.
+    await user.type(screen.getByPlaceholderText("Suchen…"), "Bandschlinge");
+    expect(screen.getByText("Totem Satz")).toBeInTheDocument();
+    expect(screen.queryByText("Klemmkeile Satz")).not.toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText("Suchen…"));
+    await sortByEveryColumn(user);
+
+    await user.click(await screen.findByText("Totem Satz"));
     await waitFor(() => expect(currentUrl()).toBe("/kompass/material/types/30"));
   });
 
@@ -534,6 +552,59 @@ describe("material — Sätze", () => {
     expect(await screen.findByText(/Der Typ „Klemmkeile“ ist angelegt, aber ließ sich nicht wieder löschen/)).toBeInTheDocument();
     expect((await d.findAllByText("Mindestens eins.")).length).toBeGreaterThan(0);
   });
+
+  it("says when a set's name is rejected, and copes with no connection on a later try", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let tries = 0;
+    server.use(
+      http.post(api("/api/material/types"), () => {
+        tries += 1;
+        if (tries === 1) return djangoValidation({ name: ["Diesen Namen gibt es schon."] });
+        if (tries === 2) return HttpResponse.error();
+        return HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" });
+      }),
+      http.post(api("/api/material/types/31/set-entries"), () =>
+        HttpResponse.json(SET_CARD.set_entries[0]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Typ wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await d.findByText("Diesen Namen gibt es schon.")).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText("Satz Klemmkeile angelegt.")).toBeInTheDocument();
+    expect(tries).toBe(3);
+  });
+
+  it("says when a set's first type is rejected, with the count left blank", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let entrySent: { product_type?: number; per_set?: number } | null = null;
+    server.use(
+      http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
+      http.post(api("/api/material/types/31/set-entries"), async ({ request }) => {
+        entrySent = (await request.json()) as { product_type: number; per_set: number };
+        return djangoValidation({ product_type: ["Pflichtfeld."] });
+      }),
+      http.delete(api("/api/material/types/31"), () => HttpResponse.json({ success: true })),
+    );
+    const { user } = renderRoute("/kompass/material/sets");
+    await user.click(await screen.findByRole("button", { name: "Neuer Satz" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name des Satzes"), "Klemmkeile");
+    await user.click(d.getByText("Typ wählen…"));
+    await user.click(dropdown().getByRole("button", { name: "Bandschlinge 120 cm" }));
+    // Left blank, the count sent is not meaningless — it reads as none at all.
+    await user.clear(d.getByLabelText("Im Satz"));
+    await user.click(d.getByRole("button", { name: "Anlegen" }));
+    expect(await d.findByText("Pflichtfeld.")).toBeInTheDocument();
+    expect(entrySent).toMatchObject({ per_set: 0 });
+  });
 });
 
 /* --- stock ------------------------------------------------------------------ */
@@ -654,7 +725,13 @@ describe("material — Bestand filtern", () => {
       await screen.findByRole("button", { name: "Teile anlegen" }),
     );
     const d = await dialog();
-    await user.type(await d.findByLabelText("Name des Typs"), "Seil");
+    // Blank (or whitespace-only) is not a name: submitting creates nothing.
+    const nameField = await d.findByLabelText("Name des Typs");
+    await user.type(nameField, "   ");
+    fireEvent.submit(nameField.closest("form") as HTMLFormElement);
+    expect(body).toBeNull();
+    await user.clear(nameField);
+    await user.type(nameField, "Seil");
     await user.click(d.getByRole("checkbox", { name: /PSA/ }));
     await user.click(d.getByRole("button", { name: "Typ anlegen" }));
     expect(
@@ -933,6 +1010,44 @@ describe("material — Orte im Einzelnen", () => {
     expect(
       await screen.findByText("Am Ort liegt noch Material."),
     ).toBeInTheDocument();
+  });
+
+  it("reports a save that never reached the server", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.post(api("/api/material/locations"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/material/locations");
+    await user.click(await screen.findByRole("button", { name: "Neuer Ort" }));
+    const d = await dialog();
+    await user.type(d.getByLabelText("Name"), "Keller");
+    await user.click(d.getByRole("button", { name: "Speichern" }));
+    expect(
+      await screen.findByText(/Keine Verbindung zum Server/),
+    ).toBeInTheDocument();
+    // The dialog stays open with what was typed, so nothing is lost.
+    expect(d.getByDisplayValue("Keller")).toBeInTheDocument();
+  });
+
+  it("keeps a location when its deletion is cancelled", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/material/locations/3"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/locations");
+    await user.click(await screen.findByText("Griffwerk"));
+    const d = await dialog();
+    await user.click(d.getByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(2));
+    await user.click(lastDialog().getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    expect(deleted).toBe(false);
+    // The edit dialog for the location stays open, untouched by the cancelled deletion.
+    expect(d.getByDisplayValue("Griffwerk")).toBeInTheDocument();
   });
 });
 

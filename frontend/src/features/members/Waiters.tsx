@@ -707,10 +707,13 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
   );
 
   // Prefill the editable invitation text with the selected group's template.
+  // `v` always comes from this same `groups` list via the Select's own
+  // options, so the lookup always finds its group, and GroupOut.invitation_text_template
+  // is a required string (default ""), never null — there is no missing-value case to fall back for.
   function selectGroup(v: string) {
     setGroupId(v);
-    const g = groups.find((x) => String(x.id) === v);
-    setText(g?.invitation_text_template ?? "");
+    const g = groups.find((x) => String(x.id) === v)!;
+    setText(g.invitation_text_template);
     setConfirmed(false);
     setServerWarning(null);
   }
@@ -773,10 +776,9 @@ function WaiterInvite({ waiter }: { waiter: WaiterOut }) {
               <Button
                 type="button"
                 busy={mutation.isPending}
+                // Disabled without a group, so the click handler never fires without one.
                 disabled={!groupId || (missingContact && !confirmed)}
-                onClick={() => {
-                  if (groupId) mutation.mutate();
-                }}
+                onClick={() => mutation.mutate()}
               >
                 Einladen
               </Button>

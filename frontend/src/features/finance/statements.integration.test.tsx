@@ -1179,7 +1179,10 @@ describe("submission flow — remaining branches", () => {
     const { user } = renderRoute("/kompass/finance/statements/new?excursion=3");
     await user.type(screen.getByLabelText(/Kurzbeschreibung/), "Eigener Titel");
     resolveDetail(EXCURSION_DETAIL);
-    await waitFor(() => expect(screen.getByDisplayValue("Eigener Titel")).toBeInTheDocument());
+    // Wait for the trip's own facts to actually land — only then has the
+    // naming effect had its one chance to run and race against the typed text.
+    await screen.findByText("Übernachtungen");
+    expect(screen.getByDisplayValue("Eigener Titel")).toBeInTheDocument();
   });
 
   it("adds a receipt with a payer and a proof image", async () => {

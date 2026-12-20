@@ -669,6 +669,108 @@ describe("Registrierungen", () => {
     await user.click(await screen.findByRole("button", { name: "Zurück" }));
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();
   });
+
+  it("shows the alternative address's confirmation badge in the list", async () => {
+    listReturns([
+      {
+        ...REGISTRATION_BRIEF,
+        confirmed_mail: false,
+        registration_form_uploaded: false,
+        alternative_email: "alt@example.org",
+        confirmed_alternative_mail: true,
+      },
+    ]);
+    renderRoute("/kompass/registrations");
+    await screen.findByText("Nils Neu");
+    expect(screen.getByText("Ja")).toBeInTheDocument();
+  });
+
+  it("sends an empty gender as undefined and a cleared birth date as null", async () => {
+    detailReturns({ gender: null, gender_display: null, gender_str: "—" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/registrations/50"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(REGISTRATION);
+      }),
+    );
+    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+
+    // Gender starts unset and is left that way; the birth date is cleared.
+    await user.clear(screen.getByDisplayValue("2012-03-01"));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).not.toHaveProperty("gender");
+    expect(patched).toMatchObject({ birth_date: null });
+  });
+
+  it("reports a save that never reached the server, without field errors", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/members/registrations/50"), () => HttpResponse.error()));
+    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    const { user } = renderRoute("/kompass/registrations/50");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(document.querySelector(".field-error")).not.toBeInTheDocument();
+    // Still in edit mode: the save was never confirmed.
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("shows a dash for the login account without one, with the permission", async () => {
+    detailReturns({ user_display: "" });
+    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_set_auth_user"] });
+    renderRoute("/kompass/registrations/50");
+    const row = (await screen.findByText("Nutzer*in")).closest(".detail-row") as HTMLElement;
+    expect(within(row).getByText("—")).toBeInTheDocument();
+  });
+
+  it("cancels the registration-workflow actions without sending a request", async () => {
+    detailReturns();
+    let called = false;
+    server.use(
+      http.post(api("/api/members/50/confirm"), () => {
+        called = true;
+        return HttpResponse.json({ id: 50 });
+      }),
+      http.post(api("/api/members/50/request-registration-form"), () => {
+        called = true;
+        return HttpResponse.json({ id: 50 });
+      }),
+      http.post(api("/api/members/50/demote-to-waiter"), () => {
+        called = true;
+        return HttpResponse.json({ id: 50 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/registrations/50");
+
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Bestätigen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Anmeldebogen anfordern" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Auf Warteliste zurückstufen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(called).toBe(false);
+  });
 });
 
 /* --- Warteliste ----------------------------------------------------------- */
@@ -749,6 +851,13 @@ describe("Warteliste", () => {
     listReturns([]);
     renderRoute("/kompass/waiters");
     expect(await screen.findByText("Keine Wartelisten-Bewerbungen sichtbar.")).toBeInTheDocument();
+  });
+
+  it("falls back to the raw value for a gender outside the known choices", async () => {
+    listReturns([{ ...WAITER_BRIEF, gender: 9 }]);
+    renderRoute("/kompass/waiters");
+    await screen.findByText("Wanda Wartend");
+    expect(screen.getByText("9")).toBeInTheDocument();
   });
 
   it("filters by mail confirmation, gender, age and waiting status", async () => {
@@ -860,6 +969,18 @@ describe("Warteliste", () => {
 
     await user.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByDisplayValue("Wanda")).not.toBeInTheDocument();
+  });
+
+  it("reports a save that never reached the server", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/members/waiters/60"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(document.querySelector(".field-error")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
   });
 
   it("invites the applicant into a group, prefilling the group's text", async () => {
@@ -1130,6 +1251,25 @@ describe("Warteliste", () => {
     expect(called).toEqual(["wait", "mail:true", "mail:false"]);
   });
 
+  it("cancels a reminder without sending a request", async () => {
+    detailReturns();
+    let called = false;
+    server.use(
+      http.post(api("/api/members/waiters/60/request-wait-confirmation"), () => {
+        called = true;
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: /Erinnerungen/ }));
+    await user.click(screen.getByRole("button", { name: "Wartebestätigung anfordern" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(called).toBe(false);
+  });
+
   it("hides the reminders from an account without the permission", async () => {
     detailReturns({ permissions: denying("invite", "delete") });
     renderRoute("/kompass/waiters/60");
@@ -1172,6 +1312,25 @@ describe("Warteliste", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
     );
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
+  it("cancels the deletion of an application without a request", async () => {
+    useMe({ permissions: ["members.delete_global_memberwaitinglist"] });
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/waiters/60"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deleted).toBe(false);
   });
 
   it("offers neither inviting nor editing without the permissions", async () => {
@@ -1303,6 +1462,17 @@ describe("Warteliste", () => {
     );
     expect(await screen.findByText("Notiz gespeichert.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("starts the note editor empty for an invitation without one", async () => {
+    detailReturns({ invitations: [{ ...DECLINED, note: null }] });
+    const { user } = renderRoute("/kompass/waiters/60");
+    await user.click(await screen.findByRole("tab", { name: "Einladungen" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Notiz bearbeiten: Klettergruppe, 1.3.2026" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("textbox", { name: /Notiz/ })).toHaveValue("");
   });
 
   it("reports a refused note and closes the dialog on Abbrechen", async () => {
@@ -1799,6 +1969,86 @@ describe("Ausbildungen", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
     );
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["members.add_global_membertraining"] });
+    listReturns();
+    server.use(http.post(api("/api/members/trainings"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/trainings");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausbildung" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Teilnehmende" }));
+    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.type(dialog.getByLabelText("Titel"), "Trainer C");
+    await user.click(dialog.getByRole("button", { name: "Kategorie" }));
+    await user.click(dropdown().getByRole("button", { name: /Grundkurs/ }));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(document.querySelector(".field-error")).not.toBeInTheDocument();
+    expect(dialog.getByLabelText("Titel")).toHaveValue("Trainer C");
+  });
+
+  it("reports a save that never reached the server", async () => {
+    useMe({ permissions: ["members.manage_success_trainings"] });
+    detailReturns();
+    server.use(http.patch(api("/api/members/trainings/70"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(document.querySelector(".field-error")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("sends a null category when the training has none", async () => {
+    detailReturns({ category: null, category_id: null });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/trainings/70"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(TRAINING);
+      }),
+    );
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    // Left unset, the category stays empty: no category to carry into the PATCH.
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ category_id: null });
+  });
+
+  it("cancels the deletion of a training without a request", async () => {
+    useMe({ permissions: ["members.delete_global_membertraining"] });
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/members/trainings/70"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deleted).toBe(false);
+  });
+
+  it("falls back to a generic name when confirming the deletion of an untitled training", async () => {
+    useMe({ permissions: ["members.delete_global_membertraining"] });
+    detailReturns({ title: "" });
+    const { user } = renderRoute("/kompass/trainings/70");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    expect(
+      within(await screen.findByRole("dialog")).getByText(/„Ausbildung“ wirklich löschen\?/),
+    ).toBeInTheDocument();
   });
 
   it("goes back through the browser history", async () => {

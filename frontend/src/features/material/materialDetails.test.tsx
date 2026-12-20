@@ -622,6 +622,37 @@ describe("material — Teil im Detail", () => {
     );
   });
 
+  it("starts blank where a piece has no manufacturing date, clears its home, and copes with no connection", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    server.use(
+      http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ manufactured_on: null }))),
+    );
+    let tries = 0;
+    let body: unknown = null;
+    server.use(
+      http.patch(api("/api/material/parts/1"), async ({ request }) => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        body = await request.json();
+        return HttpResponse.json(partOut());
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/parts/1");
+    await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    // No manufacturing date on record: the field starts empty, not showing a stale one.
+    expect(cell("Herstellungsdatum").getByDisplayValue("")).toBeInTheDocument();
+    await user.click(cell("Stammort").getByRole("button"));
+    await user.click(await waitFor(() => dropdown().getByRole("button", { name: "—" })));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Nothing is lost: the form is still open with what was chosen.
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() =>
+      expect(body).toMatchObject({ manufactured_on: null, home_location: null }),
+    );
+  });
+
   it("says when a new photo or deleting a piece without history fails", async () => {
     useMe({ permissions: ["equipment.manage_inventory"] });
     server.use(
@@ -668,6 +699,15 @@ describe("material — Teil im Detail", () => {
     renderRoute("/kompass/material/parts/1");
     expect(await screen.findByText("PSA-ID")).toBeInTheDocument();
     expect(screen.queryByText("IDs der Bestandteile")).not.toBeInTheDocument();
+  });
+
+  it("has no history tab for a piece with no custody record", async () => {
+    server.use(
+      http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ custody: null }))),
+    );
+    renderRoute("/kompass/material/parts/1");
+    await screen.findByText("PSA-ID");
+    expect(screen.queryByRole("tab", { name: "Verlauf" })).not.toBeInTheDocument();
   });
 
   it("says when a piece cannot be taken out or built in", async () => {
@@ -731,6 +771,30 @@ describe("material — Teil im Detail", () => {
     expect(fields).toEqual({ result: "retired", date: "2026-01-02", photo: true });
   });
 
+  it("lets a chosen inspection photo be deselected again", async () => {
+    useMe({ permissions: ["equipment.manage_inventory"] });
+    let hadPhoto: boolean | null = null;
+    server.use(
+      http.post(api("/api/material/parts/1/inspections"), async ({ request }) => {
+        const data = await request.formData();
+        hadPhoto = data.get("photo") instanceof File;
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/material/parts/1");
+    await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Prüfung eintragen" }));
+    const d = await dialog();
+    const file = d.getByLabelText("Foto");
+    await user.upload(file, new File(["x"], "riss.png", { type: "image/png" }));
+    expect((file as HTMLInputElement).files).toHaveLength(1);
+    fireEvent.change(file, { target: { files: [] } });
+    expect((file as HTMLInputElement).files).toHaveLength(0);
+    await user.click(d.getByRole("button", { name: "Eintragen" }));
+    expect(await screen.findByText("Prüfung eingetragen.")).toBeInTheDocument();
+    expect(hadPhoto).toBe(false);
+  });
+
   it("retires a piece that is not PSA without an inspection, after a failed try", async () => {
     // taxis #689: only PSA is inspected; other material is retired directly.
     useMe({ permissions: ["equipment.manage_inventory"] });
@@ -760,6 +824,14 @@ describe("material — Teil im Detail", () => {
     await user.click(screen.getByRole("button", { name: "Aussondern" }));
     d = await dialog();
     expect(d.getByText(/gehört niemandem mehr/)).toBeInTheDocument();
+    // Thinking better of it leaves the piece as it was, with no request sent.
+    await user.click(d.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(tries).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));
+    await user.click(screen.getByRole("button", { name: "Aussondern" }));
+    d = await dialog();
     await user.click(d.getByRole("button", { name: "Aussondern" }));
     expect(await screen.findByText("Gerade nicht.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Aktionen ▾" }));

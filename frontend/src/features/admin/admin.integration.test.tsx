@@ -236,6 +236,21 @@ describe("users list — search, filter and create", () => {
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+
+  it("toasts a network failure on create without marking any field", async () => {
+    listReturns();
+    server.use(http.post(api("/api/logindata/users"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/users");
+    await user.click(await screen.findByRole("button", { name: "Neue*r Benutzer*in" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Benutzername/), "neu");
+    await user.type(dialog.getByLabelText(/^Passwort \*/), "x");
+    await user.type(dialog.getByLabelText(/Passwort wiederholen/), "x");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
 });
 
 describe("users list — remaining paths", () => {
@@ -258,6 +273,30 @@ describe("users list — remaining paths", () => {
     renderRoute("/kompass/users");
     await screen.findByText("hannah.becker");
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  it("finds and sorts an account with no linked member by its username alone", async () => {
+    server.use(
+      http.get(api("/api/logindata/users"), () =>
+        HttpResponse.json([
+          { ...USERS[1], id: 5, username: "bot_runner", member_name: null, groups: [] },
+          USERS[0],
+        ]),
+      ),
+    );
+    const { user } = renderRoute("/kompass/users");
+    await screen.findByText("jdav_admin");
+
+    // No member to match on, but the username alone still finds it.
+    await user.type(screen.getByPlaceholderText("Suchen…"), "bot_runner");
+    expect(await screen.findByText("bot_runner")).toBeInTheDocument();
+    expect(screen.queryByText("jdav_admin")).not.toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText("Suchen…"));
+
+    // Sorting by the linked member treats "none" as empty, so it sorts last.
+    await user.click(screen.getByRole("button", { name: /^Teilnehmenden-Profil/ }));
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[rows.length - 1]).getByText("bot_runner")).toBeInTheDocument();
   });
 });
 
@@ -296,10 +335,16 @@ describe("user detail", () => {
     );
   });
 
-  it("shows an em dash for an account with no member profile", async () => {
+  it("shows an em dash for an account with no member profile or creation date, but a last login", async () => {
     server.use(
       http.get(api("/api/logindata/users/2"), () =>
-        HttpResponse.json({ ...DETAIL, member_id: null, member_name: null }),
+        HttpResponse.json({
+          ...DETAIL,
+          member_id: null,
+          member_name: null,
+          date_joined: null,
+          last_login: "2026-09-01T08:00:00Z",
+        }),
       ),
       http.get(api("/api/logindata/permission-groups"), () => HttpResponse.json(GROUPS)),
     );
@@ -307,6 +352,8 @@ describe("user detail", () => {
     await screen.findByRole("button", { name: "Passwort setzen" });
     expect(screen.queryByRole("link", { name: /Beckers/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    // No creation date on record, but the last login is still shown formatted.
+    expect(screen.getByText(/1\.9\.2026/)).toBeInTheDocument();
   });
 
   it("never displays a password hash", async () => {
@@ -531,6 +578,31 @@ describe("user detail", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("toasts a network failure on save without marking any field", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/logindata/users/2"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/users/2");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("toasts a network failure setting a password without marking any field", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/logindata/users/2/set-password"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/users/2");
+    await user.click(await screen.findByRole("button", { name: "Passwort setzen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Neues Passwort/), "x");
+    await user.type(dialog.getByLabelText(/Passwort wiederholen/), "x");
+    await user.click(dialog.getByRole("button", { name: "Passwort setzen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("hides both edit actions from a read-only account", async () => {
     useMe({ permissions: ["logindata.view_logindatum"] });
     detailReturns();
@@ -618,6 +690,23 @@ describe("user detail", () => {
     await user.click(dialog.getByRole("button", { name: "Löschen" }));
 
     await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("keeps the account when the delete is cancelled", async () => {
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/logindata/users/2"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/users/2");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleted).toBe(false);
   });
 });
 
@@ -787,6 +876,21 @@ describe("permission groups", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("toasts a network failure on create without marking any field", async () => {
+    useMe({ permissions: ["logindata.add_authgroup"] });
+    listReturns();
+    server.use(http.post(api("/api/logindata/permission-groups"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/permission-groups");
+    await user.click(await screen.findByRole("button", { name: "Neue Rechtegruppe" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "Standard");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // The dialog stays open — a network failure carries no field to mark.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("lists a group's rights with their codenames", async () => {
     detailReturns();
     renderRoute("/kompass/permission-groups/1");
@@ -863,6 +967,34 @@ describe("permission groups", () => {
 
     await user.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByDisplayValue("Standard")).not.toBeInTheDocument();
+  });
+
+  it("toasts a network failure on save without marking any field", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/logindata/permission-groups/1"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/permission-groups/1");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Still in edit mode — a network failure carries no field to mark.
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("keeps the group when the delete is cancelled", async () => {
+    detailReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/logindata/permission-groups/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/permission-groups/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleted).toBe(false);
   });
 
   it("warns how many users a delete affects", async () => {
@@ -1060,6 +1192,21 @@ describe("registration passwords", () => {
 
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("toasts a network failure without marking any field", async () => {
+    useMe({ permissions: ALL });
+    listReturns();
+    server.use(http.post(api("/api/logindata/registration-passwords"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/registration-passwords");
+    await user.click(await screen.findByRole("button", { name: "Neues Passwort" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Passwort/), "x");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Still open — a network failure carries no field to mark.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("warns that deleting one invalidates open invitations", async () => {

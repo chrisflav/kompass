@@ -1611,10 +1611,11 @@ type InterventionData = { date_start: string; duration: string; activity: string
 // The duration is optional: an entry that is not course content has none.
 const emptyIntervention: InterventionData = { date_start: "", duration: "", activity: "" };
 
+// Only ever called with a `fromDatetimeLocal` result (null or a valid ISO
+// string it produced itself), so there is no invalid-but-truthy case to format.
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString("de-DE");
+  return new Date(value).toLocaleString("de-DE");
 }
 
 /**
@@ -1644,10 +1645,9 @@ function normalizeHours(raw: string): string {
 /** End of a schedule entry, as a timestamp; null when it is not yet usable. */
 function entryEnd(startLocal: string, hours: string): number | null {
   const start = fromDatetimeLocal(startLocal);
+  // `fromDatetimeLocal` already validates: whatever it returns parses fine.
   if (!start) return null;
-  const ms = Date.parse(start);
-  if (Number.isNaN(ms)) return null;
-  return ms + (Number(hours) || 0) * 3600_000;
+  return Date.parse(start) + (Number(hours) || 0) * 3600_000;
 }
 
 /** Entry starts, chronological, ignoring rows that have no usable time yet. */
@@ -1747,7 +1747,9 @@ function InterventionsInline({
       .map((r) => entryEnd(r.data.date_start, r.data.duration))
       .filter((e): e is number => e !== null);
     if (ends.length === 0) return "";
-    return toDatetimeLocal(new Date(Math.max(...ends)).toISOString()) ?? "";
+    // `toDatetimeLocal` of a timestamp's own `toISOString()` always succeeds
+    // and returns a string (never null/undefined), so there is no fallback case.
+    return toDatetimeLocal(new Date(Math.max(...ends)).toISOString());
   }, [ordered]);
 
   // Two entries claiming the same minute is nearly always a mistake, but it is
