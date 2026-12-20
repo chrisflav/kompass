@@ -1551,6 +1551,84 @@ never point a web server directly at ``media/``.
 
      python jdav_web/manage.py discard_old_renders
 
+Memory and worker processes
+===========================
+
+Most of a Kompass installation's memory goes to its Python processes, each a full copy of
+Django: the two uwsgi pools (``spa_master`` and ``master``), the Celery worker, beat and the
+LMTP router. What they settle at, measured with a section of 1500 members and a mix of the
+frontend's API calls, PDFs and messages to groups:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Container
+     - Processes
+     - Memory under load
+   * - ``spa_master``
+     - uwsgi master + 4 workers × 4 threads
+     - ~750 MB
+   * - ``master``
+     - uwsgi master + 1 worker × 2 threads
+     - ~190 MB
+   * - ``celery_worker``
+     - main process + 2 children
+     - ~225 MB
+   * - ``celery_beat``
+     - 1 (none with ``CELERY_BEAT_EMBEDDED=true``)
+     - ~135 MB
+   * - ``lmtp``
+     - 1
+     - ~120 MB
+   * - ``redis``, ``cache``, ``nginx``, ``spa``
+     -
+     - a few MB each
+
+uwsgi and Celery load the application once and fork their workers from it, so the workers
+share what was loaded until they write to it (``jdav_web/preload.py``). The memory of a
+single process (``RSS``, what ``top`` shows) therefore counts the shared part in every worker
+again; ``docker stats`` shows what a container really uses. The image runs every process with
+jemalloc as its memory allocator, which hands memory back to the system sooner than glibc's.
+
+Each of these can be changed in the container's environment, without editing the image:
+
+``UWSGI_PROCESSES``, ``UWSGI_THREADS``, ``UWSGI_RELOAD_ON_RSS``
+   The uwsgi pool of the container they are set in (``spa_master``: ``4``, ``4``, ``400``;
+   ``master``: ``1``, ``2``, none). One process per CPU of the host is what keeps a page's
+   five or six parallel API calls from queuing; fewer save ~150 MB each. ``reload-on-rss``
+   replaces a worker whose RSS, the shared part included, grows past this many MB.
+``CELERY_CONCURRENCY`` (``2``), ``CELERY_PREFETCH_MULTIPLIER`` (``16``)
+   The Celery worker's children and how many tasks it reserves per child. Tasks are rare and
+   short, so two children are plenty; each one more costs ~20 MB. The worker has to reserve
+   enough tasks to get past the mail chunks waiting for their rate limit, or every other task
+   queues behind them: keep the product of the two at 32 or more.
+``CELERY_MAX_TASKS_PER_CHILD`` (``200``), ``CELERY_MAX_MEMORY_PER_CHILD`` (``300000``, KiB)
+   When a child is replaced by a fresh one.
+``CELERY_BEAT_EMBEDDED`` (``false``)
+   ``true`` runs beat inside the Celery worker, as a process forked from it, which costs
+   ~25 MB instead of the ``celery_beat`` container's ~135 MB. That container then only waits;
+   delete it from your ``docker-compose.yaml``. The compose files pass this variable to every
+   Kompass container, so set it in ``.env``: the beat container has to see it as well, or
+   every periodic job (reminders, crisis intervention lists) runs twice. Only for a single
+   Celery worker, as each would run a beat of its own.
+``LD_PRELOAD``
+   Empty switches jemalloc off and Python back to glibc's allocator.
+
+Set them per service in a ``docker-compose.override.yaml`` beside your
+``docker-compose.yaml``, which ``docker compose`` reads as well and merges with it (an
+``environment`` list in the service itself would replace the shared one):
+
+.. code-block:: yaml
+
+   services:
+     spa_master:
+       environment:
+         - UWSGI_PROCESSES=2
+
+redis and memcached are left as they come. redis holds the task queue and nothing else, a
+few MB; an eviction policy (``maxmemory-policy``) would drop queued tasks, mail among them.
+memcached is capped at 64 MB, its default.
+
 Networks and internal services
 ==============================
 

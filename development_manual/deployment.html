@@ -1517,6 +1517,88 @@ lists what it would delete):</p>
 </li>
 </ul>
 </section>
+<section id="memory-and-worker-processes">
+<h2>Memory and worker processes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#memory-and-worker-processes" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#memory-and-worker-processes'">¶</a></h2>
+<p>Most of a Kompass installation’s memory goes to its Python processes, each a full copy of
+Django: the two uwsgi pools (<code class="docutils literal notranslate"><span class="pre">spa_master</span></code> and <code class="docutils literal notranslate"><span class="pre">master</span></code>), the Celery worker, beat and the
+LMTP router. What they settle at, measured with a section of 1500 members and a mix of the
+frontend’s API calls, PDFs and messages to groups:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Container</p></th>
+<th class="head"><p>Processes</p></th>
+<th class="head"><p>Memory under load</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spa_master</span></code></p></td>
+<td><p>uwsgi master + 4 workers × 4 threads</p></td>
+<td><p>~750 MB</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">master</span></code></p></td>
+<td><p>uwsgi master + 1 worker × 2 threads</p></td>
+<td><p>~190 MB</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">celery_worker</span></code></p></td>
+<td><p>main process + 2 children</p></td>
+<td><p>~225 MB</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">celery_beat</span></code></p></td>
+<td><p>1 (none with <code class="docutils literal notranslate"><span class="pre">CELERY_BEAT_EMBEDDED=true</span></code>)</p></td>
+<td><p>~135 MB</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lmtp</span></code></p></td>
+<td><p>1</p></td>
+<td><p>~120 MB</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redis</span></code>, <code class="docutils literal notranslate"><span class="pre">cache</span></code>, <code class="docutils literal notranslate"><span class="pre">nginx</span></code>, <code class="docutils literal notranslate"><span class="pre">spa</span></code></p></td>
+<td></td>
+<td><p>a few MB each</p></td>
+</tr>
+</tbody>
+</table>
+<p>uwsgi and Celery load the application once and fork their workers from it, so the workers
+share what was loaded until they write to it (<code class="docutils literal notranslate"><span class="pre">jdav_web/preload.py</span></code>). The memory of a
+single process (<code class="docutils literal notranslate"><span class="pre">RSS</span></code>, what <code class="docutils literal notranslate"><span class="pre">top</span></code> shows) therefore counts the shared part in every worker
+again; <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">stats</span></code> shows what a container really uses. The image runs every process with
+jemalloc as its memory allocator, which hands memory back to the system sooner than glibc’s.</p>
+<p>Each of these can be changed in the container’s environment, without editing the image:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">UWSGI_PROCESSES</span></code>, <code class="docutils literal notranslate"><span class="pre">UWSGI_THREADS</span></code>, <code class="docutils literal notranslate"><span class="pre">UWSGI_RELOAD_ON_RSS</span></code></dt><dd><p>The uwsgi pool of the container they are set in (<code class="docutils literal notranslate"><span class="pre">spa_master</span></code>: <code class="docutils literal notranslate"><span class="pre">4</span></code>, <code class="docutils literal notranslate"><span class="pre">4</span></code>, <code class="docutils literal notranslate"><span class="pre">400</span></code>;
+<code class="docutils literal notranslate"><span class="pre">master</span></code>: <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">2</span></code>, none). One process per CPU of the host is what keeps a page’s
+five or six parallel API calls from queuing; fewer save ~150 MB each. <code class="docutils literal notranslate"><span class="pre">reload-on-rss</span></code>
+replaces a worker whose RSS, the shared part included, grows past this many MB.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">CELERY_CONCURRENCY</span></code> (<code class="docutils literal notranslate"><span class="pre">2</span></code>), <code class="docutils literal notranslate"><span class="pre">CELERY_PREFETCH_MULTIPLIER</span></code> (<code class="docutils literal notranslate"><span class="pre">16</span></code>)</dt><dd><p>The Celery worker’s children and how many tasks it reserves per child. Tasks are rare and
+short, so two children are plenty; each one more costs ~20 MB. The worker has to reserve
+enough tasks to get past the mail chunks waiting for their rate limit, or every other task
+queues behind them: keep the product of the two at 32 or more.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">CELERY_MAX_TASKS_PER_CHILD</span></code> (<code class="docutils literal notranslate"><span class="pre">200</span></code>), <code class="docutils literal notranslate"><span class="pre">CELERY_MAX_MEMORY_PER_CHILD</span></code> (<code class="docutils literal notranslate"><span class="pre">300000</span></code>, KiB)</dt><dd><p>When a child is replaced by a fresh one.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">CELERY_BEAT_EMBEDDED</span></code> (<code class="docutils literal notranslate"><span class="pre">false</span></code>)</dt><dd><p><code class="docutils literal notranslate"><span class="pre">true</span></code> runs beat inside the Celery worker, as a process forked from it, which costs
+~25 MB instead of the <code class="docutils literal notranslate"><span class="pre">celery_beat</span></code> container’s ~135 MB. That container then only waits;
+delete it from your <code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>. The compose files pass this variable to every
+Kompass container, so set it in <code class="docutils literal notranslate"><span class="pre">.env</span></code>: the beat container has to see it as well, or
+every periodic job (reminders, crisis intervention lists) runs twice. Only for a single
+Celery worker, as each would run a beat of its own.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">LD_PRELOAD</span></code></dt><dd><p>Empty switches jemalloc off and Python back to glibc’s allocator.</p>
+</dd>
+</dl>
+<p>Set them per service in a <code class="docutils literal notranslate"><span class="pre">docker-compose.override.yaml</span></code> beside your
+<code class="docutils literal notranslate"><span class="pre">docker-compose.yaml</span></code>, which <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span></code> reads as well and merges with it (an
+<code class="docutils literal notranslate"><span class="pre">environment</span></code> list in the service itself would replace the shared one):</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="nt">services</span><span class="p">:</span>
+</span><span id="line-2"><span class="w">  </span><span class="nt">spa_master</span><span class="p">:</span>
+</span><span id="line-3"><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+</span><span id="line-4"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">UWSGI_PROCESSES=2</span>
+</span></code></pre></div>
+</div>
+<p>redis and memcached are left as they come. redis holds the task queue and nothing else, a
+few MB; an eviction policy (<code class="docutils literal notranslate"><span class="pre">maxmemory-policy</span></code>) would drop queued tasks, mail among them.
+memcached is capped at 64 MB, its default.</p>
+</section>
 <section id="networks-and-internal-services">
 <h2>Networks and internal services<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#networks-and-internal-services" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#networks-and-internal-services'">¶</a></h2>
 <p>Besides the containers serving Kompass, the compose files run redis (the task queue) and
@@ -1633,6 +1715,7 @@ of the <code class="docutils literal notranslate"><span class="pre">docker-compo
 <li><a :data-current="activeSection === '#forwarding-addresses-and-usernames'" class="reference internal" href="#forwarding-addresses-and-usernames">Forwarding addresses and usernames</a></li>
 <li><a :data-current="activeSection === '#reporting-who-holds-which-permission'" class="reference internal" href="#reporting-who-holds-which-permission">Reporting who holds which permission</a></li>
 <li><a :data-current="activeSection === '#who-sees-uploaded-files'" class="reference internal" href="#who-sees-uploaded-files">Who sees uploaded files</a></li>
+<li><a :data-current="activeSection === '#memory-and-worker-processes'" class="reference internal" href="#memory-and-worker-processes">Memory and worker processes</a></li>
 <li><a :data-current="activeSection === '#networks-and-internal-services'" class="reference internal" href="#networks-and-internal-services">Networks and internal services</a><ul>
 <li><a :data-current="activeSection === '#id3'" class="reference internal" href="#id3">Kubernetes</a></li>
 </ul>
