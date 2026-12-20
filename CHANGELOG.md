@@ -65,7 +65,8 @@ work. Numbers in parentheses are pull requests on
   published and so may name no date, number, member or group) or deletes (`--delete-all`)
   snapshots; a revision also suppresses every cell whose persons, attendances or participations
   changed by 1 to *k* − 1. Years are deleted after `[api] anonymised_snapshot_years` (5).
-  Snapshots are suppressed outside any database transaction.
+  Snapshots are suppressed outside any database transaction, and stored under a lock of their
+  year, so that two runs storing snapshots of the same year store one after the other.
   Tokens of third-party applications are refused on `/api/anonymised/` even with the
   `kompass-api` scope. **The feature stays off** (`[api] anonymised_enabled = false`) until the
   legal points in the development manual's "Anonymised access tokens" are signed off; while it is

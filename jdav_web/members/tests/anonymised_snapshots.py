@@ -17,6 +17,7 @@ from django_celery_beat.models import PeriodicTask
 from members import anonymised
 from members.anonymised import Quarter
 from members.models import AnonymisedSnapshot
+from members.models import AnonymisedSnapshotLock
 from members.models import DIVERSE
 from members.models import FEMALE
 from members.models import Freizeit
@@ -564,6 +565,45 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             anonymised.revise_events("2026", "Anderer Grund", at(2027, 1, 16))
         revised = anonymised.snapshots_of(EVENT_TABLES, year=2026).filter(revision__gt=1)
         self.assertEqual({(s.revision, s.reason) for s in revised}, {(2, "Grund")})
+
+    def test_a_run_that_stored_until_the_lock_was_granted(self):
+        """A revision and a quarter freeze of the same year at once, with
+        different snapshots to store: the year's lock makes them store one
+        after the other, and the revision, compared only once it holds the
+        lock, finds the frozen quarter and stores nothing."""
+        anonymised.take_snapshots(at(2026, 10, 1))
+        outside = len(connection.atomic_blocks)
+        lock = AnonymisedSnapshotLock.objects.select_for_update
+        depths = []
+
+        def locking():
+            depths.append(len(connection.atomic_blocks))
+            if len(depths) == 1:
+                # The quarter freeze held the lock until now, and stored.
+                anonymised.take_snapshots(at(2026, 10, 15))
+            return lock()
+
+        with (
+            mock.patch.object(
+                AnonymisedSnapshotLock.objects, "select_for_update", side_effect=locking
+            ),
+            self.assertRaises(anonymised.SnapshotError),
+        ):
+            anonymised.revise_events("2026", "Grund", at(2026, 10, 14))
+        # Both lock inside the transaction that compares and saves.
+        self.assertEqual(depths, [outside + 1, outside + 2])
+        self.assertFalse(anonymised.snapshots_of(EVENT_TABLES, revision=2).exists())
+        # On one test connection, the freeze stored inside the revision's
+        # transaction and was rolled back with it; once more, it stores.
+        anonymised.take_snapshots(at(2026, 10, 15))
+        self.assertEqual(
+            set(
+                anonymised.snapshots_of(EVENT_TABLES, year=2026).values_list("revision", flat=True)
+            ),
+            {1},
+        )
+        self.assertTrue(anonymised.snapshots_of([KLETTERTREFF], period="2026-Q3").exists())
+        self.assertEqual(str(AnonymisedSnapshotLock.objects.get(year=2026)), "2026")
 
     @override_settings(API_ANONYMISED_ENABLED=False)
     def test_not_while_switched_off(self):

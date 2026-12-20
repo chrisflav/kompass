@@ -56,3 +56,22 @@ class AnonymisedSnapshot(models.Model):
                 fields=["table", "period", "revision"], name="members_anonymised_snapshot_unique"
             )
         ]
+
+
+class AnonymisedSnapshotLock(models.Model):
+    """One row per year that snapshots were stored for, locked while storing them.
+
+    :func:`members.anonymised.store` locks it (``select_for_update``) before
+    it compares what is stored and saves, so that two runs storing snapshots
+    of the same year do so one after the other. Holds nothing else.
+    """
+
+    year = models.PositiveSmallIntegerField(_("year"), primary_key=True)
+
+    def __str__(self):
+        return str(self.year)
+
+    class Meta:
+        verbose_name = _("anonymised snapshot lock")
+        verbose_name_plural = _("anonymised snapshot locks")
+        default_permissions = ()

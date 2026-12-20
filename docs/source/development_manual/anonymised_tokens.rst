@@ -353,7 +353,11 @@ suppressed in both: the year of the set before, minus its published
 quarters, gives Q2 and Q3 together, and, assuming they did not change, any
 sum the new set publishes that holds the new Q4 with them gives it. A
 change of 1 to *k* − 1 in such a sum is suppressed, so this needs a sum
-that changed by *k* or more. The agent cannot check the assumption from
+that changed by *k* or more. Without such a sum, the old value of a
+corrected cell suppressed in both sets may still be narrowed by comparing
+them, again assuming its partners did not change: the bounds of the two
+sets together can be closer than those of either, though not pinned to one
+value. The agent cannot check the assumption from
 the tables, which is why the design accepts this (see the
 :ref:`legal note <development_manual/anonymised_tokens/gdpr>`); a reason
 that names what was corrected would make it certain. The **reason** is
@@ -472,7 +476,15 @@ counts are read in one transaction and the snapshots stored in another,
 and none is open while they are suppressed, so a longer audit only delays
 the daily task. If a concurrent run stored a snapshot of the same tables
 and year in between, nothing is stored: the daily task then takes what is
-still due once more, and a revision fails and is made again.
+still due once more, and a revision fails and is made again. The storing
+transaction first locks a row of the year (``AnonymisedSnapshotLock``,
+``select_for_update``) and only then compares what is stored with what
+the snapshots were computed from, so two runs storing different snapshots
+of the same year, such as a quarter frozen into one revision set and a
+revision of that set, store one after the other, and the second finds the
+first's. SQLite takes no row locks, but runs one writing transaction at a
+time and refuses one that read before another wrote ("database is
+locked"), so there overlapping runs fail instead of both storing.
 Dropping a margin instead, such as the "all groups" quarters, would remove one
 direction of ``klettertreff`` but not of ``excursion-participants``, and
 change the tables; the audit needs neither.
@@ -657,7 +669,9 @@ year column may show how many attendances were entered late. A
 value changes by 1 to *k* − 1 (in persons, attendances or participations);
 but a corrected cell suppressed in the revision may likewise be estimated
 from the line sums of both revisions, assuming its partners did not
-change, and then its new value is exact, even below *k*. A published reason
+change, and then its new value is exact, even below *k*; the old value of
+a corrected cell suppressed in both revisions may likewise be narrowed,
+though not pinned. A published reason
 that named the corrected record would make that assumption certain, so a
 reason says only what kind of correction was made: the command refuses
 one with a digit or with the name of a member or a group. Such an estimate

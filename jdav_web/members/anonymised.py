@@ -36,6 +36,7 @@ from django.utils.translation import gettext_lazy as _
 
 from . import lp
 from .models import AnonymisedSnapshot
+from .models import AnonymisedSnapshotLock
 from .models import DIVERSE
 from .models import FEMALE
 from .models import Freizeit
@@ -706,8 +707,22 @@ def basis_of(tables, year):
 
 def store(snapshots, tables, year, basis):
     """Save ``snapshots`` in one transaction, unless the stored ``basis`` they
-    were computed from changed meanwhile (:class:`Raced`)."""
+    were computed from changed meanwhile (:class:`Raced`).
+
+    The year's lock row is locked first, so that the comparison and the
+    saving are one step: two runs storing snapshots of the same year, even
+    of different tables, periods or revisions, store one after the other,
+    and the second finds the first's snapshots in its basis. The row is
+    created, if missing, in a transaction of its own before: a plain read
+    in this one would fix what MySQL and MariaDB show it before the lock is
+    held, and so compare an outdated basis.
+    SQLite ignores ``select_for_update`` but runs one writing transaction at
+    a time and refuses ("database is locked") one that read before another
+    wrote, so overlapping runs fail there instead of storing both.
+    """
+    AnonymisedSnapshotLock.objects.get_or_create(year=year)
     with transaction.atomic():
+        AnonymisedSnapshotLock.objects.select_for_update().get(year=year)
         if basis_of(tables, year) != basis:
             raise Raced
         for snapshot in snapshots:
