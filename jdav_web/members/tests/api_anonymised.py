@@ -188,7 +188,7 @@ class AnonymisedTablesTestCase(AnonymisedApiTestCase):
                 self.assertFalse(PERSON_KEYS & keys(r.json()))
         groups = self.ok("/catalogue")["groups"]
         self.assertIn({"id": self.j1.pk, "name": "J1"}, groups)
-        self.assertIn({"id": self.internal.pk, "name": f"Group {self.internal.pk}"}, groups)
+        self.assertIn({"id": self.internal.pk, "name": f"Gruppe {self.internal.pk}"}, groups)
 
     def test_the_catalogue(self):
         data = self.ok("/catalogue")
