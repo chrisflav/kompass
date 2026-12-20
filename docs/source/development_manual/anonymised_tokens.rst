@@ -552,7 +552,8 @@ Feedback (read only)
 it by topic. It is **not anonymous**.
 
 For owners with ``feedback.view_feedback``, checked by ``authorize`` as in
-``list_feedback``. Newest first, paged by ``limit``/``offset``; per note only
+``list_feedback``. Newest first, paged by ``limit``/``offset`` (like a
+table's ``revision``, one to nine ASCII digits, else 422); per note only
 ``id``, ``message``, ``date`` (``created`` as a date), ``status``
 (``"open"`` or ``"resolved"``) and ``responses`` (``message`` and ``date``
 each). Never ``submitted_by``, ``resolved_by``, ``author``, ``page_url``,

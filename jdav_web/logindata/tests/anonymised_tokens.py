@@ -142,12 +142,18 @@ class AnonymisedRefusalTestCase(AnonymisedTokenTestCase):
             self.assertEqual(user_for_token(token, request, allow_anonymised=True), self.owner)
             self.assertEqual(request.personal_token.name, "Agent")
         # /api/anonymised/ has only GET routes: Ninja refuses any other
-        # method with 405, before it looks at the token.
-        for method in ("POST", "HEAD", "OPTIONS"):
+        # method with 405, before it looks at the token. A response to HEAD
+        # has no body.
+        for method, body in (
+            ("POST", b"Method not allowed"),
+            ("HEAD", b""),
+            ("OPTIONS", b"Method not allowed"),
+        ):
             with self.subTest(method=method):
                 r = self.call(method, CATALOGUE, token)
                 self.assertEqual(r.status_code, 405)
-                self.assertIn(r.content, (b"", b"Method not allowed"))
+                self.assertEqual(r.content, body)
+                self.assertEqual(r.headers["Allow"], "GET")
 
     def test_an_ordinary_token_still_works_elsewhere(self):
         r = self.client.get("/api/members/me", **bearer(self.personal(anonymised=False)))

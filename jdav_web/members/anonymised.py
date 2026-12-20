@@ -93,8 +93,9 @@ MEMBER_GRACE = datetime.timedelta(days=14)
 
 QUARTER_RE = re.compile(r"([0-9]{4})-Q([1-4])")
 YEAR_RE = re.compile(r"[0-9]{4}")
-#: A revision, limit or offset: ASCII digits only, as ``int`` takes others too.
-NUMBER_RE = re.compile(r"[0-9]+")
+#: A revision, limit or offset: ASCII digits only, as ``int`` takes others too,
+#: and at most nine, so that ``int`` and every database take the value.
+NUMBER_RE = re.compile(r"[0-9]{1,9}")
 
 
 class SnapshotError(Exception):

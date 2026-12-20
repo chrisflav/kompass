@@ -168,6 +168,27 @@ class AnonymisedTablesTestCase(AnonymisedApiTestCase):
                 self.assertEqual(r.status_code, 422, r.content)
                 self.assertEqual(list(r.json()["errors"]), [parameter])
 
+    def test_at_most_nine_digits(self):
+        # Longer ones overflow a database integer, or pass Python's limit
+        # on the digits ``int`` converts.
+        long = "9" * 5000
+        for path, parameter in (
+            ("/feedback?offset=9999999999999999999", "offset"),
+            ("/feedback?offset=1000000000", "offset"),
+            (f"/feedback?limit={long}", "limit"),
+            (f"/feedback?offset={long}", "offset"),
+            (f"/tables/klettertreff?year=2026&revision={long}", "revision"),
+            ("/tables/klettertreff?year=2026&revision=9999999999999999999", "revision"),
+        ):
+            with self.subTest(path=path[:60]):
+                r = self.get(path)
+                self.assertEqual(r.status_code, 422, r.content[:200])
+                self.assertEqual(list(r.json()["errors"]), [parameter])
+        self.assertEqual(self.ok("/feedback?offset=999999999")["items"], [])
+        self.assertEqual(
+            self.get("/tables/klettertreff?year=2026&revision=999999999").status_code, 404
+        )
+
     def test_latest_never_mixes_revisions(self):
         anonymised.revise_events("2026", "Korrektur", at(2026, 10, 16))
         anonymised.take_snapshots(at(2027, 1, 15))
