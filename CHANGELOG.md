@@ -31,8 +31,9 @@ work. Numbers in parentheses are pull requests on
   MariaDB, memcached and Redis by version tag and digest, so a copy of
   `deploy/docker-compose.yaml` keeps the exact image it names until the line is changed. When
   upgrading, take these lines over from the release's compose file as well. The repository's
-  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests for the base and
-  service images every week.
+  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests and minor or patch
+  version tags for the base and service images every week; a new major version is not proposed
+  and is upgraded on its own.
 
 ### New features
 
