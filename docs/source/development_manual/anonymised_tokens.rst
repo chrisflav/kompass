@@ -6,9 +6,10 @@ Anonymised access tokens (for agents)
 
 .. note::
 
-   This is a design for review, not a description of what is implemented.
-   Nothing here exists in the code yet. The implementation follows once the
-   maintainer has agreed to the design.
+   This is implemented and **switched off** (``API_ANONYMISED_ENABLED``,
+   default off). It stays off until the
+   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` are signed
+   off.
 
 An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as "how many people attended Klettertreffs over the past
@@ -167,6 +168,12 @@ gives nobody anything new; it lets an owner check what an agent would see
 before handing out a token. Only the refusal elsewhere is specific to
 anonymised tokens.
 
+A token a **third-party application** obtained with the ``kompass-api``
+scope is refused there (403, ``code="anonymised_application"``), although
+every other authenticated route accepts it: such an application is not one
+of the credentials named above, and handing anonymous tables to whatever
+application a user once consented to is not what that consent was for.
+
 .. _development_manual/anonymised_tokens/tables:
 
 The tables
@@ -202,7 +209,9 @@ Definitions:
 * *Members* are members that are confirmed (``confirmed``), active
   (``active``) and have not left by the end of the period (no
   ``leave_date``, or one after the period's last day); people who left
-  are not counted. Age bands are taken on the last day of
+  are not counted, nor those who joined after it (a ``join_date`` after
+  the period's last day, as a snapshot taken a few days late would see
+  them). Age bands are taken on the last day of
   the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
   over (the JDAV age limits), and "unknown" for a missing birth date.
 * The group of an event table is the **event's** group (``Klettertreff.group``,
@@ -210,6 +219,9 @@ Definitions:
   several groups counts in each, so ``excursions`` has no "all groups" row:
   whether the group rows add up to it would show whether excursions shared
   groups. An excursion counts in the quarter it starts in.
+* Quarters and years are those of the **local date** in ``TIME_ZONE``:
+  ``Freizeit.date`` is a date and time, and an excursion starting at
+  00:30 on 1 July belongs to the third quarter wherever the server runs.
 * *Sessions* and *excursions* count events and are always published.
   *Attendances* (attendee rows) and *distinct attendees* share one
   suppression decision, made on distinct attendees. Only attendees count:
@@ -379,7 +391,8 @@ member tables share their group totals (a group total is suppressed in both
 or in neither), and the event tables of a year share the line above.
 
 A cell with 0 events is known to be 0, so here it counts as published even
-when suppressed. A line **passes** if its total is suppressed, or if it has
+when suppressed. Member-table cells count members, not events, and always
+count as cells with events. A line **passes** if its total is suppressed, or if it has
 no other suppressed cell with events, or if it has **at least two** and
 their values **sum to at least k** (in distinct persons, and in attendances
 or participations where the line adds them up).
@@ -387,8 +400,10 @@ or participations where the line adds them up).
 **Algorithm.** A snapshot is computed from the raw counts of the cells it
 publishes for the first time (the *new* cells), the cells already fixed in
 earlier snapshots of the same revision set, and the *previous* snapshot:
-for member tables the previous quarter's of the same year, for a revision
-the whole set it revises, otherwise none.
+for member tables the latest earlier member snapshot of the same year (the
+previous quarter's, or an earlier one if a quarter was skipped, so that a
+gap does not end carry-over), for a revision the whole set it revises,
+otherwise none.
 
 1. **Primary.** Suppress every new cell with fewer than *k* distinct
    persons, zero included, together with its other values (attendances,
@@ -516,7 +531,11 @@ change. In every quarter, a cell that was published (at least *k*) and is
 suppressed in the next quarter because it dropped below *k* may likewise
 be estimated from the new line sum, assuming its partners did not change;
 this shows a cell below *k* shrinking by a few persons, not who left. The
-year column may show how many attendances were entered late.
+year column may show how many attendances were entered late. A
+**revision** may likewise show that a cell was corrected: a cell published
+in one revision and suppressed in the next was changed by 1 to *k* − 1, or
+fell below *k*, which tells that the data was corrected by a few persons,
+not by whom.
 None of these names a person or reveals more than coarse attributes;
 quarterly instead of monthly snapshots reduce how often they occur.
 
