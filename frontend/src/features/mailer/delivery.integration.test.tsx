@@ -185,6 +185,24 @@ describe("mailer — Zustellstatus", () => {
     expect(await screen.findByText("Gerade nicht möglich.")).toBeInTheDocument();
   });
 
+  it("closes the suspend dialog without sending anything", async () => {
+    useMe({ permissions: [...STATE_PERMS, "mailer.change_maildeliverystate"] });
+    statesReturn();
+    let called = false;
+    server.use(
+      http.post(api("/api/mailer/delivery-states/suspend"), () => {
+        called = true;
+        return HttpResponse.json(HEALTHY);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/delivery-states");
+    await user.click(await screen.findByRole("button", { name: "Adresse sperren" }));
+    const modal = within(await screen.findByRole("dialog", { name: "Adresse sperren" }));
+    await user.click(modal.getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByRole("dialog", { name: "Adresse sperren" })).not.toBeInTheDocument();
+    expect(called).toBe(false);
+  });
+
   it("offers no manual suspension to viewers", async () => {
     useMe({ permissions: STATE_PERMS });
     statesReturn();
@@ -241,6 +259,27 @@ describe("mailer — Zustellstatus", () => {
     const dialog = await confirmIn(/Zustellstatus von ok@foo.com löschen/);
     await user.click(dialog.getByRole("button", { name: "Löschen" }));
     expect(await screen.findByText(/Nicht gefunden/)).toBeInTheDocument();
+  });
+
+  it("does nothing when the delete is declined", async () => {
+    useMe({ permissions: [...STATE_PERMS, "mailer.delete_maildeliverystate"] });
+    statesReturn();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/mailer/delivery-states/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/delivery-states");
+    await user.click(await screen.findByText("gone@foo.com"));
+    const modal = within(await screen.findByRole("dialog"));
+    await user.click(modal.getByRole("button", { name: "Löschen" }));
+    const dialog = await confirmIn(/Zustellstatus von gone@foo.com löschen/);
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(deleted).toBe(false);
+    // The record's own modal is still open; nothing closed it.
+    expect(screen.getByRole("dialog", { name: "gone@foo.com" })).toBeInTheDocument();
   });
 
   it("hides the delete button without the delete permission", async () => {

@@ -146,10 +146,17 @@ describe("youth leader search — contact", () => {
     expect(drafts).toEqual(["?training_category=2"]);
     await user.clear(subject);
     await user.type(subject, "Ausfahrt im Mai");
+    const content = within(dialog).getByLabelText("Nachricht");
+    expect(content).toHaveValue("Hallo Greta,\n\nich suche …");
+    await user.clear(content);
+    await user.type(content, "Hallo Greta, magst du bei der Ausfahrt im Mai helfen?");
     await user.click(within(dialog).getByRole("button", { name: "Senden" }));
 
     await waitFor(() =>
-      expect(sent).toEqual({ subject: "Ausfahrt im Mai", content: "Hallo Greta,\n\nich suche …" }),
+      expect(sent).toEqual({
+        subject: "Ausfahrt im Mai",
+        content: "Hallo Greta, magst du bei der Ausfahrt im Mai helfen?",
+      }),
     );
     expect(await screen.findByText("Nachricht an Greta Berg gesendet.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -176,6 +183,58 @@ describe("youth leader search — contact", () => {
       "field-error",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("shows the API's objections on both fields at once", async () => {
+    maySearch();
+    serveSearch();
+    serveDraft();
+    server.use(
+      http.post(api("/api/members/youth-leaders/11/contact"), () =>
+        djangoValidation({
+          subject: ["Bitte gib einen Betreff ein."],
+          content: ["Bitte gib eine Nachricht ein."],
+        }),
+      ),
+    );
+    const { user } = renderRoute(ROUTE);
+    await screen.findByText("Greta Berg");
+    const greta = screen.getByText("Greta Berg").closest("tr") as HTMLElement;
+    await user.click(within(greta).getByRole("button", { name: "Kontaktieren" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByDisplayValue(/Anfrage/);
+    await user.click(within(dialog).getByRole("button", { name: "Senden" }));
+
+    expect(await within(dialog).findByText("Bitte gib einen Betreff ein.")).toHaveClass(
+      "field-error",
+    );
+    expect(within(dialog).getByText("Bitte gib eine Nachricht ein.")).toHaveClass("field-error");
+  });
+
+  it("reports a send that never reached the server, without touching the field errors", async () => {
+    maySearch();
+    serveSearch();
+    serveDraft();
+    server.use(
+      http.post(api("/api/members/youth-leaders/11/contact"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute(ROUTE);
+    await screen.findByText("Greta Berg");
+    const greta = screen.getByText("Greta Berg").closest("tr") as HTMLElement;
+    await user.click(within(greta).getByRole("button", { name: "Kontaktieren" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByDisplayValue(/Anfrage/);
+    await user.click(within(dialog).getByRole("button", { name: "Senden" }));
+
+    expect(
+      await screen.findByText(
+        "Keine Verbindung zum Server — die Anfrage ist nicht angekommen. " +
+          "Bitte prüfe deine Internetverbindung und versuche es erneut.",
+      ),
+    ).toBeInTheDocument();
+    // A network error carries no field errors, and the dialog stays open and filled.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(dialog.querySelector(".field-error")).not.toBeInTheDocument();
   });
 
   it("closes without sending on Abbrechen", async () => {

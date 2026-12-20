@@ -401,6 +401,39 @@ describe("activities — Klettertreff list", () => {
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+
+  it("reports a create that never reached the server", async () => {
+    useMe({ permissions: ["members.add_klettertreff"] });
+    listReturns();
+    server.use(http.post(api("/api/members/klettertreff"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/klettertreff");
+    await user.click(await screen.findByRole("button", { name: "Neuer Klettertreff" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Gruppe" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+  });
+
+  it("selects and deselects every row with the header checkbox", async () => {
+    listReturns([
+      KT_BRIEF,
+      { ...KT_BRIEF, id: 10, location: "Fels" },
+    ]);
+    const { user } = renderRoute("/kompass/klettertreff");
+    await screen.findByText("Kletterhalle");
+    const selectAll = screen.getByRole("checkbox", { name: "Alle auswählen" });
+
+    await user.click(selectAll);
+    expect(screen.getByRole("button", { name: "Übersicht (2)" })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("checkbox", { name: "Zeile auswählen" }).every((c) => (c as HTMLInputElement).checked),
+    ).toBe(true);
+
+    await user.click(selectAll);
+    expect(screen.queryByRole("button", { name: /Übersicht/ })).not.toBeInTheDocument();
+  });
 });
 
 describe("activities — Klettertreff detail", () => {

@@ -53,6 +53,27 @@ describe("asking the browser", () => {
     await expect(createCredential(CREATE_OPTIONS)).rejects.toThrow("für jdav-town.de");
   });
 
+  it("answers a successful get as JSON, with no handle for a non-resident key", async () => {
+    const bytes = (s: string) => new TextEncoder().encode(s).buffer;
+    browserAnswers({
+      get: vi.fn().mockResolvedValue({
+        id: "a2V5",
+        rawId: bytes("key"),
+        type: "public-key",
+        response: {
+          clientDataJSON: bytes("client"),
+          authenticatorData: bytes("auth"),
+          signature: bytes("sig"),
+          userHandle: null,
+        },
+        getClientExtensionResults: () => ({}),
+      }),
+    });
+    const answer = await getCredential(GET_OPTIONS);
+    // A key not bound to a specific account on the server sends no handle back.
+    expect(answer.response).toMatchObject({ userHandle: null });
+  });
+
   it("says the key did not answer when the browser returns nothing", async () => {
     browserAnswers({ get: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue(null) });
     await expect(getCredential(GET_OPTIONS)).rejects.toThrow("Der Sicherheitsschlüssel hat nicht geantwortet.");

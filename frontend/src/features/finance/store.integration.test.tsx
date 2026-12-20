@@ -247,6 +247,85 @@ describe("finance — Rollen", () => {
     expect(await screen.findByText("kassenwart: Hannah Beckers")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Zurück" }));
   });
+
+  it("closes the create modal with ×", async () => {
+    useMe({ permissions: ROLE_PERMS });
+    rolesReturn();
+    const { user } = renderRoute("/kompass/finance/roles");
+    await user.click(await screen.findByRole("button", { name: "Rolle vergeben" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("reports an assignment that never reached the server", async () => {
+    useMe({ permissions: ROLE_PERMS });
+    rolesReturn();
+    server.use(http.post(api("/api/finance/roles"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/finance/roles");
+    await user.click(await screen.findByRole("button", { name: "Rolle vergeben" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Rolle/), "kassenwart");
+    await pick(user, dialog.getByRole("button", { name: /Mitglied wählen/ }), "Hannah Beckers");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(dialog.getByDisplayValue("kassenwart")).toBeInTheDocument();
+  });
+
+  it("copes with no comment, and edits the start date", async () => {
+    useMe({ permissions: ROLE_PERMS });
+    roleReturns({ ...ASSIGNMENTS[0], comment: "" });
+    const { user } = renderRoute("/kompass/finance/roles/1");
+    await screen.findByText("kassenwart: Hannah Beckers");
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+
+    let patched: unknown = null;
+    server.use(
+      http.patch(api("/api/finance/roles/1"), async ({ request }) => {
+        patched = await request.json();
+        return HttpResponse.json(ASSIGNMENTS[0]);
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    // The comment textarea starts blank, as the assignment has none.
+    expect(document.querySelector("textarea")).toHaveValue("");
+    const from = screen.getByDisplayValue("2026-01-01");
+    await user.clear(from);
+    await user.type(from, "2026-02-01");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).toMatchObject({ valid_from: "2026-02-01" }));
+  });
+
+  it("reports a change that never reached the server", async () => {
+    useMe({ permissions: ROLE_PERMS });
+    roleReturns();
+    server.use(http.patch(api("/api/finance/roles/1"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/finance/roles/1");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("does nothing when the removal is cancelled", async () => {
+    useMe({ permissions: ROLE_PERMS });
+    roleReturns();
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/finance/roles/1"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/roles/1");
+    await user.click(await screen.findByRole("button", { name: "Entfernen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    expect(deleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Entfernen" })).toBeInTheDocument();
+  });
 });
 
 /* --- Regelwerke ------------------------------------------------------------ */
@@ -337,6 +416,10 @@ describe("finance — Regelwerke", () => {
     expect(await screen.findByText("heidelberg")).toBeInTheDocument();
     expect(screen.getByText("Aktiv")).toBeInTheDocument();
     expect(await screen.findByText("/config/rulesets/heidelberg")).toBeInTheDocument();
+    // Searches by name (and would also match the hash).
+    await user.type(screen.getByPlaceholderText("Suchen…"), "heidelberg");
+    await waitFor(() => expect(screen.queryByText("kaputt")).not.toBeInTheDocument());
+    await user.clear(screen.getByPlaceholderText("Suchen…"));
     await sortByEveryColumn(user);
     await user.click(screen.getByRole("button", { name: /Status:/ }));
     const dropdown = document.querySelector(".ms-dropdown") as HTMLElement;
@@ -420,6 +503,7 @@ describe("finance — Regelwerke", () => {
           supersedes: { id: 9, name: "heidelberg", short_hash: "cccccccccccc" },
           problems: ["zu alt"],
           revision: "abc123",
+          engine_version: "",
         }),
       ),
     );
@@ -429,6 +513,8 @@ describe("finance — Regelwerke", () => {
     expect(screen.getByText("heidelberg@cccccccccccc")).toBeInTheDocument();
     expect(screen.getByText("zu alt")).toBeInTheDocument();
     expect(screen.getByText(/ALLOWANCE_PER_DAY/)).toBeInTheDocument();
+    // No engine version reported falls back to the same dash as other optional fields.
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
     // `change_ruleset` admits the page, but the dry run asks for view.
     expect(screen.queryByText("Probelauf")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).not.toBeInTheDocument();

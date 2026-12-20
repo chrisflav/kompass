@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -283,6 +283,16 @@ describe("AuthProvider logout", () => {
   });
 });
 
+describe("useAuth", () => {
+  it("refuses to run outside an AuthProvider rather than returning a dummy session", () => {
+    // React logs the render error too; that is the point of this test.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderHook(() => useAuth())).toThrow(
+      "useAuth must be used within AuthProvider",
+    );
+  });
+});
+
 describe("another tab", () => {
   it("follows a sign-out and a sign-in made there", () => {
     localStorage.setItem("kompass_token", "abc123");
@@ -300,6 +310,20 @@ describe("another tab", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: "kompass_token" }));
     });
     expect(screen.getByTestId("token")).toHaveTextContent("neu");
+  });
+
+  it("ignores a storage event for an unrelated key", () => {
+    localStorage.setItem("kompass_token", "abc123");
+    renderAuth();
+    expect(screen.getByTestId("token")).toHaveTextContent("abc123");
+
+    // Some other tab writing to an unrelated localStorage key must not make
+    // this tab re-read (or lose) its token.
+    localStorage.setItem("kompass_token", "should-not-apply");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "unrelated_key" }));
+    });
+    expect(screen.getByTestId("token")).toHaveTextContent("abc123");
   });
 
   it("leaves this tab signed out on a 401 when the token is already gone", async () => {

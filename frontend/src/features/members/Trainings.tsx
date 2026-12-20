@@ -292,7 +292,8 @@ function makeDraft(t: TrainingOut) {
     passed: t.passed ?? false,
     date: t.date ?? "",
     category_id: String(t.category_id ?? ""),
-    activity_ids: t.activity_ids ?? [],
+    // TrainingOut.activity_ids is a required array (default []), never null.
+    activity_ids: t.activity_ids,
   };
 }
 

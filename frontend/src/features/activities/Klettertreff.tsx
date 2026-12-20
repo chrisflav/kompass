@@ -721,7 +721,6 @@ function KlettertreffAttendeesInline({
     editing,
     // Attendees carry no editable fields, so only create/delete run.
     create: (d) => createM.mutateAsync({ member_id: d.member_id ?? 0 }),
-    update: () => Promise.resolve(),
     remove: (id) => removeM.mutateAsync(id),
     registerFlush,
   });

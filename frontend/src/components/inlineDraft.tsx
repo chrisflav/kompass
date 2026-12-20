@@ -93,7 +93,8 @@ export function useInlineDraft<T>({
   serverRows: { id: number; data: T }[];
   editing: boolean;
   create: (data: T) => Promise<unknown>;
-  update: (id: number, data: T) => Promise<unknown>;
+  /** Left out by inlines whose rows are not editable in place (they never call `setRow`). */
+  update?: (id: number, data: T) => Promise<unknown>;
   remove: (id: number) => Promise<unknown>;
   /** Whether an edited existing row differs from its server value (skip clean rows). */
   dirty?: (current: T, original: T) => boolean;
@@ -160,8 +161,11 @@ export function useInlineDraft<T>({
   }, []);
 
   // Reassigned every render so it always closes over the latest staged state;
-  // the registered wrapper is stable and just calls the current impl.
-  const flushImpl = useRef<() => Promise<void>>(async () => {});
+  // the registered wrapper is stable and just calls the current impl. Always
+  // set below before `flush` can run (registerFlush fires from an effect,
+  // after this render's body already assigned it), so there is no real
+  // "unset" state to default to.
+  const flushImpl = useRef<(() => Promise<void>) | null>(null);
   // Each applied step leaves the working set as it succeeds, so a Save that
   // fails partway is retried with only what is still outstanding: the rows it
   // created come back as server rows and are neither shown nor created twice.
@@ -175,14 +179,14 @@ export function useInlineDraft<T>({
       const id = Number(idStr);
       if (deleted.has(id)) continue;
       const orig = originalById.get(id);
-      if (orig === undefined || dirty(data, orig)) await update(id, data);
+      if (orig === undefined || dirty(data, orig)) await update!(id, data);
     }
     for (const n of pendingNew) {
       await create(n.data);
       setPendingNew((prev) => prev.filter((p) => p.key !== n.key));
     }
   };
-  const flush = useCallback(() => flushImpl.current(), []);
+  const flush = useCallback(() => flushImpl.current!(), []);
   useEffect(() => registerFlush(flush), [registerFlush, flush]);
 
   return { rows, setRow, removeRow, addRow };

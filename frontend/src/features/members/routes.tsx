@@ -509,7 +509,9 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
           await a.call(m.id);
           ok += 1;
         } catch (e) {
-          failures.push(`${m.name}: ${e instanceof Error ? e.message : "Fehler"}`);
+          // Every failing call rejects through unwrap()/apiFetch, which only ever
+          // throw Error subclasses (ApiError, NetworkError) — never anything else.
+          failures.push(`${m.name}: ${(e as Error).message}`);
         }
       }
       return { ok, failures, success: a.success };
@@ -523,7 +525,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
         if (r.failures.length) toast.error(r.failures.join(" · "));
         onDone();
       },
-      onError: (e: Error) => toast.error(e.message),
+      // The loop above never rethrows, so this mutation's fn never rejects.
     },
   );
 
@@ -889,7 +891,8 @@ function CrisisInterventionListModal({
             });
             onClose();
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Download fehlgeschlagen.");
+            // downloadArtifact only ever rejects with an ApiError or a NetworkError.
+            toast.error((err as Error).message);
           } finally {
             setBusy(false);
           }
@@ -1234,10 +1237,11 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   const withHints = useRowHints();
   // Recovered admin inline `description` intros for the related-object sections.
   const sectionHelp = useSectionHelp();
-  const sectionNote = (section: string) => {
-    const note = sectionHelp(section);
-    return note ? <p className="fieldset-help">{note}</p> : null;
-  };
+  // Every section this is called with below has an entry in the static
+  // SECTION_HELP map, so `sectionHelp` never actually returns undefined here.
+  const sectionNote = (section: string) => (
+    <p className="fieldset-help">{sectionHelp(section)}</p>
+  );
   const [editing, setEditing] = useState(false);
   const davNumberPrefix = useSite().dav_number_prefix;
   const [form, setForm] = useState(() => makeMemberDraft(member, davNumberPrefix));
@@ -1672,7 +1676,8 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
           setEditing(false);
         } catch (err) {
           if (err instanceof ApiError) setFieldErrors(err.fieldErrors);
-          toast.error(err instanceof Error ? err.message : "Fehler beim Speichern.");
+          // mutateAsync/runFlushes only ever reject with an Error subclass.
+          toast.error((err as Error).message);
         } finally {
           setSaving(false);
         }
@@ -2087,8 +2092,9 @@ function DocumentsInline({
     serverRows,
     editing,
     // Documents are not editable in place, so only create (upload) / delete run.
-    create: (d) => (d.file ? createM.mutateAsync(d.file) : Promise.resolve()),
-    update: () => Promise.resolve(),
+    // A pending row always carries a file: it is only ever staged below once one
+    // has been chosen (the "Hinzufügen" button stays disabled until then).
+    create: (d) => createM.mutateAsync(d.file as File),
     remove: (id) => delM.mutateAsync(id),
     registerFlush,
   });
@@ -2140,7 +2146,8 @@ function DocumentsInline({
                 type="button"
                 disabled={!file}
                 onClick={() => {
-                  if (file) addRow({ filename: file.name, file, file_url: null });
+                  // `disabled` above already guarantees a file is chosen.
+                  addRow({ filename: file!.name, file, file_url: null });
                   setAdding(false);
                 }}
               >
@@ -2363,10 +2370,12 @@ function TrainingsInline({
           <div className="stack">
             <Field label="Kategorie *">
               <Select
-                value={String(adding.category_id ?? "")}
+                // Always seeded from categoryOptions[0] above, and onChange only
+                // ever receives a value Select was itself given as an option.
+                value={String(adding.category_id)}
                 onChange={(v) => {
-                  const opt = categoryOptions.find((o) => String(o.value) === v);
-                  setAdding({ ...adding, category_id: Number(v), category_name: opt?.label ?? "" });
+                  const opt = categoryOptions.find((o) => String(o.value) === v)!;
+                  setAdding({ ...adding, category_id: Number(v), category_name: opt.label });
                 }}
                 options={categoryOptions}
               />

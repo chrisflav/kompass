@@ -113,6 +113,23 @@ describe("mailer — Vorlagen list", () => {
     expect(seen).toEqual(["?archived=false&others=false"]);
     await sortByEveryColumn(user);
 
+    // The search and the "Bezug"/"Freigabe" filters narrow the list client-side.
+    await user.type(screen.getByPlaceholderText("Suchen…"), "Gruppenstunde");
+    expect(screen.queryByText("Ausfahrt-Infos")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+
+    await user.click(screen.getByText("Bezug:"));
+    await user.click(dropdown().getByText("Gruppe"));
+    expect(screen.getByText("Gruppenstunde fällt aus")).toBeInTheDocument();
+    expect(screen.queryByText("Ausfahrt-Infos")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+
+    await user.click(screen.getByText("Freigabe:"));
+    await user.click(dropdown().getByText("Geteilt"));
+    expect(screen.queryByText("Gruppenstunde fällt aus")).not.toBeInTheDocument();
+    expect(screen.getByText("Ausfahrt-Infos")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+
     // Archived ones and, for managers, the personal templates of others on request.
     await user.click(screen.getByRole("checkbox", { name: /Archivierte zeigen/ }));
     await user.click(screen.getByRole("checkbox", { name: /anderer zeigen/ }));
@@ -248,6 +265,32 @@ describe("mailer — Vorlage editor", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("reports a save that never reached the server, without touching field errors", async () => {
+    base();
+    templateReturns(TEMPLATE);
+    server.use(http.put(api("/api/mailer/templates/11"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/mailer/templates/11");
+    await user.click(await screen.findByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Not an ApiError, so there is no per-field verdict to show instead.
+    expect(screen.queryByText(/Unbekannter Platzhalter/)).not.toBeInTheDocument();
+  });
+
+  it("leaves no placeholders listed for a kind the registry does not cover", async () => {
+    // `excursion_invitation` is one of the four context kinds the form
+    // offers, but the fixture answer from the registry only names "none",
+    // "group" and "excursion" — the shape of a kind nobody has used yet.
+    base();
+    const { user } = renderRoute("/kompass/mailer/templates/new");
+    await user.selectOptions(await screen.findByLabelText(/^Bezug/), "excursion_invitation");
+    const section = await screen.findByRole("region", { name: "Platzhalter" });
+    const placeholders = within(section);
+    // The explanatory paragraph is always there; only the list of actual
+    // placeholders (one <dt>/<dd> pair each) is empty for an uncovered kind.
+    await placeholders.findByText(/Andere Namen in geschweiften Klammern/);
+    expect(section.querySelectorAll("dt")).toHaveLength(0);
+  });
+
   it("shows a template the user may not change read-only", async () => {
     base();
     useMe({ capabilities: { ...DEFAULT_ME.capabilities, manage_mail_templates: false } });
@@ -290,6 +333,23 @@ describe("mailer — Vorlage editor", () => {
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
     await user.click(modal().getByRole("button", { name: "Löschen" }));
     expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+    expect(currentUrl()).toBe("/kompass/mailer/templates/11");
+  });
+
+  it("does nothing when the deletion is declined", async () => {
+    base();
+    templateReturns(TEMPLATE);
+    let deleted = false;
+    server.use(
+      http.delete(api("/api/mailer/templates/11"), () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/templates/11");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(modal().getByRole("button", { name: "Abbrechen" }));
+    expect(deleted).toBe(false);
     expect(currentUrl()).toBe("/kompass/mailer/templates/11");
   });
 

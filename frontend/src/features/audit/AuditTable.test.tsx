@@ -174,4 +174,13 @@ describe("AuditTable", () => {
     });
     expect(screen.getByText('group: {"id":5}')).toBeInTheDocument();
   });
+
+  it("shows a dash for a null or undefined field of an event's own payload", () => {
+    renderWithApp(
+      <AuditTable entries={[entry({ data: { reason: null, note: undefined } })]} />,
+      { authenticated: false },
+    );
+    expect(screen.getByText("reason: –")).toBeInTheDocument();
+    expect(screen.getByText("note: –")).toBeInTheDocument();
+  });
 });

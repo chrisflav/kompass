@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,8 +10,10 @@ import {
   formatDate,
   Modal,
   Select,
+  ToastProvider,
   useConfirmDialog,
   useRowSelection,
+  useToast,
 } from "./ui";
 
 describe("formatDate", () => {
@@ -273,5 +275,101 @@ describe("useConfirmDialog", () => {
     await user.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(onResult).toHaveBeenCalledWith(false);
     expect(screen.queryByText("Wirklich löschen?")).not.toBeInTheDocument();
+  });
+
+  it("also resolves false on a click on the backdrop, like Abbrechen", async () => {
+    // The dialog's own onClose (backdrop click / × button) is a separate path
+    // from the Abbrechen button and must settle the promise the same way.
+    const user = userEvent.setup();
+    const onResult = vi.fn();
+    render(
+      <ConfirmProvider>
+        <Harness onResult={onResult} />
+      </ConfirmProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    const backdrop = document.querySelector(".modal-backdrop") as HTMLElement;
+    await user.click(backdrop);
+    expect(onResult).toHaveBeenCalledWith(false);
+    expect(screen.queryByText("Wirklich löschen?")).not.toBeInTheDocument();
+  });
+});
+
+describe("ToastProvider / useToast", () => {
+  function Harness() {
+    const toast = useToast();
+    return (
+      <div>
+        <button type="button" onClick={() => toast.success("Gespeichert.")}>
+          success
+        </button>
+        <button type="button" onClick={() => toast.error("Fehlgeschlagen.")}>
+          error
+        </button>
+      </div>
+    );
+  }
+
+  it("auto-dismisses a success toast after its (shorter) ttl", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ToastProvider>
+          <Harness />
+        </ToastProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "success" }));
+      expect(screen.getByText("Gespeichert.")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Erledigt");
+
+      act(() => void vi.advanceTimersByTime(4000));
+      expect(screen.queryByText("Gespeichert.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps an error toast up past a success's ttl, and dismisses it early on a click", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ToastProvider>
+          <Harness />
+        </ToastProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "error" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Fehlgeschlagen.");
+
+      act(() => void vi.advanceTimersByTime(4000));
+      // Still up: an error's ttl is longer than a success's.
+      expect(screen.getByText("Fehlgeschlagen.")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("Fehlgeschlagen.").closest(".toast") as HTMLElement);
+      expect(screen.queryByText("Fehlgeschlagen.")).not.toBeInTheDocument();
+
+      // The original timer firing later, for an id already gone, must not throw.
+      act(() => void vi.advanceTimersByTime(3000));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stacks several toasts with distinct ids", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ToastProvider>
+          <Harness />
+        </ToastProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "success" }));
+      fireEvent.click(screen.getByRole("button", { name: "success" }));
+      expect(screen.getAllByText("Gespeichert.")).toHaveLength(2);
+
+      act(() => void vi.advanceTimersByTime(4000));
+      expect(screen.queryByText("Gespeichert.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

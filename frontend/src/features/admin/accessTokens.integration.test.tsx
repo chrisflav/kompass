@@ -181,6 +181,39 @@ describe("access tokens", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("toasts a network failure without field errors, since there are none to show", async () => {
+    useMe({ permissions: [CREATE] });
+    listReturns([]);
+    server.use(http.post(api("/api/logindata/tokens"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Neues Token" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Name/), "Claude");
+    await user.click(dialog.getByRole("button", { name: "Erstellen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // The dialog stays open and unmarked: a network failure carries no field.
+    expect(dialog.queryByText(/field-error/)).toBeNull();
+  });
+
+  it("shows the reason an expiry was refused on its own field", async () => {
+    useMe({ permissions: [CREATE] });
+    listReturns([]);
+    server.use(
+      http.post(api("/api/logindata/tokens"), () =>
+        HttpResponse.json(
+          { detail: ["Ungültige Gültigkeitsdauer."], errors: { days: ["Ungültige Gültigkeitsdauer."] } },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Neues Token" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Name/), "Claude");
+    await user.click(dialog.getByRole("button", { name: "Erstellen" }));
+    expect(await dialog.findByText("Ungültige Gültigkeitsdauer.")).toHaveClass("field-error");
+  });
+
   it("revokes a token after asking", async () => {
     listReturns();
     let revoked = false;
@@ -197,6 +230,40 @@ describe("access tokens", () => {
     await user.click(confirm.getByRole("button", { name: "Widerrufen" }));
     await waitFor(() => expect(revoked).toBe(true));
     expect(await screen.findByText("Token widerrufen.")).toBeInTheDocument();
+  });
+
+  it("keeps the token when the revocation is cancelled", async () => {
+    listReturns();
+    let revoked = false;
+    server.use(
+      http.delete(api("/api/logindata/tokens/1"), () => {
+        revoked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Widerrufen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(revoked).toBe(false);
+    expect(screen.getByText("Feedback abholen")).toBeInTheDocument();
+  });
+
+  it("explains a failed revocation instead of silently keeping the token", async () => {
+    listReturns();
+    server.use(
+      http.delete(api("/api/logindata/tokens/1"), () =>
+        HttpResponse.json({ detail: "Token bereits widerrufen." }, { status: 400 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Widerrufen" }));
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Widerrufen" }));
+    expect(await screen.findByText("Token bereits widerrufen.")).toBeInTheDocument();
+    // The failed revocation leaves the token listed rather than vanishing.
+    expect(screen.getByText("Feedback abholen")).toBeInTheDocument();
   });
 
   it("is in the user menu for those who may create tokens", async () => {

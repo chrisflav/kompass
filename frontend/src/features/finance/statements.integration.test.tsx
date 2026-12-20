@@ -386,6 +386,50 @@ describe("statements list — remaining paths", () => {
     await waitFor(() => expect(unconfirmed).toBe(true));
   });
 
+  it("keeps a paid statement when the unconfirm is cancelled or refused", async () => {
+    detailReturns({
+      submitted: true,
+      confirmed: true,
+      status: 2,
+      status_display: "Bezahlt",
+      allowance_to: [
+        { id: 9, name: "Mila Nowak" },
+        { id: 8, name: "Tobias Werner" },
+      ],
+    });
+    let calls = 0;
+    server.use(
+      http.post(api("/api/finance/statements/1/unconfirm"), () => {
+        calls += 1;
+        return HttpResponse.json({ detail: "Schon ausgezahlt." }, { status: 409 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    // Everyone receiving the allowance is named.
+    expect(await screen.findByText("Mila Nowak, Tobias Werner")).toBeInTheDocument();
+
+    const unconfirm = await screen.findByRole("button", { name: "Bestätigung aufheben" });
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).toBe(0);
+
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Bestätigen" }),
+    );
+    expect(await screen.findByText("Schon ausgezahlt.")).toBeInTheDocument();
+    expect(calls).toBe(1);
+    // The prompt stays open for another try.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("offers neither unconfirm nor the summary without managing confirmed statements", async () => {
     detailReturns({
       submitted: true,
@@ -691,6 +735,39 @@ describe("submission flow — Erstattung", () => {
     expect(screen.getByDisplayValue("a")).toBeInTheDocument();
   });
 
+  it("sends a boolean answer at once and a typed one after a pause", async () => {
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        const body = (await request.json()) as { inputs: Record<string, unknown> };
+        patches.push(body.inputs);
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = openForm({
+      inputs: [
+        declaration({ key: "nights", label: "Nächte", type: "int", max: 9 }),
+        declaration({ key: "catered", label: "Mit Verpflegung", type: "bool" }),
+        declaration({ key: "note", label: "Anmerkung", type: "text" }),
+      ],
+      answers: { nights: 3, catered: true, note: "eine Zeile" },
+    });
+
+    await screen.findByText("Mit Verpflegung");
+    // A checkbox is not typed into: it sends the instant it changes.
+    await user.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ catered: false });
+
+    const field = screen.getByDisplayValue("eine Zeile");
+    await user.clear(field);
+    await user.type(field, "neuer Text");
+    // Typing alone must not have gone out yet.
+    expect(patches).toHaveLength(1);
+    await waitFor(() => expect(patches).toHaveLength(2), { timeout: 2000 });
+    expect(patches[1]).toMatchObject({ note: "neuer Text" });
+  });
+
   it("sends an answer under the key the rules declared", async () => {
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -808,6 +885,39 @@ describe("submission flow — Erstattung", () => {
     await screen.findByText("An");
     await user.click(pickerFor("An"));
     expect(dropdown().getByText("Hier bieten die Regeln niemanden an.")).toBeInTheDocument();
+  });
+
+  it("clears a member-valued answer back to nobody", async () => {
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/finance/statements/1"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(statement());
+      }),
+    );
+    const { user } = openForm({ answers: { ...FORM.answers, subsidy_to: 9 } });
+
+    await screen.findByText("Fahrt- und Übernachtungszuschuss an");
+    await user.click(pickerFor("Fahrt- und Übernachtungszuschuss an"));
+    await user.click(dropdown().getByRole("button", { name: "— niemand —" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ inputs: { subsidy_to: null } });
+  });
+
+  it("renders a blank control for every typed-into type with no answer yet", async () => {
+    openForm({
+      inputs: [
+        declaration({ key: "nights", label: "Nächte", type: "int" }),
+        declaration({ key: "note", label: "Anmerkung", type: "text" }),
+      ],
+      answers: {},
+    });
+    await screen.findByText("Nächte");
+    const nights = screen.getByText("Nächte").closest(".field")!.querySelector("input");
+    const note = screen.getByText("Anmerkung").closest(".field")!.querySelector("input");
+    expect(nights).toHaveValue(null);
+    expect(note).toHaveValue("");
   });
 });
 
@@ -1113,7 +1223,10 @@ describe("submission flow — remaining branches", () => {
     const { user } = renderRoute("/kompass/finance/statements/new?excursion=3");
     await user.type(screen.getByLabelText(/Kurzbeschreibung/), "Eigener Titel");
     resolveDetail(EXCURSION_DETAIL);
-    await waitFor(() => expect(screen.getByDisplayValue("Eigener Titel")).toBeInTheDocument());
+    // Wait for the trip's own facts to actually land — only then has the
+    // naming effect had its one chance to run and race against the typed text.
+    await screen.findByText("Übernachtungen");
+    expect(screen.getByDisplayValue("Eigener Titel")).toBeInTheDocument();
   });
 
   it("adds a receipt with a payer and a proof image", async () => {
@@ -1378,6 +1491,22 @@ describe("statement detail — validity and rejected saves", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Abrechnung gelöscht.")).toBeInTheDocument();
+  });
+
+  it("reports a refused delete and stays on the draft", async () => {
+    detailReturns();
+    server.use(
+      http.delete(api("/api/finance/statements/1"), () =>
+        HttpResponse.json({ detail: "Hat schon Belege." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Hat schon Belege.")).toBeInTheDocument();
+    expect(screen.queryByText("Abrechnung gelöscht.")).not.toBeInTheDocument();
   });
 
   it("does nothing when the delete is cancelled", async () => {
@@ -1977,9 +2106,17 @@ describe("review pipeline", () => {
 
   it("adds a booking next to existing ones and can be abandoned", async () => {
     const { user } = openStage("bookings", {}, [TRANSACTION]);
-    await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    // Wait for the bookings, so this is the button beside them, not the empty state's.
+    await screen.findByText("Mila Nowak");
+    await user.click(screen.getByRole("button", { name: "Buchung hinzufügen" }));
+    let dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Closing it with its × abandons it just the same.
+    await user.click(screen.getByRole("button", { name: "Buchung hinzufügen" }));
+    dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Schließen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
